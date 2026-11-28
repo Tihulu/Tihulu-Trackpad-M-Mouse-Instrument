@@ -26,6 +26,12 @@ public struct TrackpadSongStepSession: Sendable {
     /// samples cannot advance or release a current contact. A replacement
     /// stream needs a new session after explicit close and confirmed cleanup.
     public mutating func observe(sequence: UInt64, contacts: [Int], valid: Bool = true) -> [Action] {
+        observe(sequence: sequence, contacts: contacts, valid: valid, allowStart: true)
+    }
+
+    /// Internal Ready Songs admission policy. The original public entry point
+    /// remains unconditional and keeps its exact signature.
+    mutating func observe(sequence: UInt64, contacts: [Int], valid: Bool, allowStart: Bool) -> [Action] {
         guard !isClosed, lastSequence.map({ sequence > $0 }) ?? true else { return [] }
         lastSequence = sequence
         guard valid, contacts.count <= 1, contacts.allSatisfy({ $0 >= 0 }) else {
@@ -42,6 +48,8 @@ public struct TrackpadSongStepSession: Sendable {
             return interrupt()
         }
         guard !requiresNeutral else { return [] }
+        // Busy transport consumes the contact edge, not the next song step.
+        guard allowStart else { requiresNeutral = true; return [] }
         if nextStep == stepCount {
             guard loop else { return [] }
             nextStep = 0
