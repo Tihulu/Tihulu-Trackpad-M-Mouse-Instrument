@@ -148,11 +148,14 @@ private final class VoicePCMCollector: @unchecked Sendable {
 public enum VoiceHapticService {
     /// Models are user-supplied and stay local. Do not download, redistribute,
     /// or presume commercial rights to any third-party voice automatically.
-    public static func piperVoiceDirectory() -> URL {
+    public static func piperVoiceLibraryDirectory() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Tihulu Trackpad & M. Mouse Instrument", isDirectory: true)
             .appendingPathComponent("Voices", isDirectory: true)
-            .appendingPathComponent("tr_TR", isDirectory: true)
+    }
+
+    public static func piperVoiceDirectory() -> URL {
+        piperVoiceLibraryDirectory().appendingPathComponent("tr_TR", isDirectory: true)
     }
 
     private static let piperExecutablePreference = "Tihulu.PiperExecutablePath"
@@ -184,29 +187,33 @@ public enum VoiceHapticService {
 
     public static func piperIsInstalled() -> Bool { localPiperExecutable() != nil }
 
-    private static func localPiperVoices(language: VoiceLanguage) -> [VoiceOption] {
-        guard language == .turkish else { return [] }
-        let directory = piperVoiceDirectory()
-        let fileManager = FileManager.default
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ) else { return [] }
-        return urls.filter { LocalVoiceModel.validPair($0) }.map { model in
-            VoiceOption(id:"piper:"+model.lastPathComponent,
-                title:model.deletingPathExtension().lastPathComponent+" · Piper (local)",
-                language:"tr_TR",backend:.piper)
+    private static func localPiperVoices() -> [VoiceOption] {
+        PiperVoiceLocation.discover(in: piperVoiceLibraryDirectory()).map { entry in
+            VoiceOption(id: entry.identifier,
+                        title: entry.filename + " · " + entry.locale + " · Piper (local)",
+                        language: entry.locale, backend: .piper)
         }
     }
 
-    public static func piperModelCount() -> Int { localPiperVoices(language:.turkish).count }
+    public static func piperModelCount() -> Int { localPiperVoices().count }
 
     /// Explicit import only. Never execute or download a model during import.
-    public static func importPiperModel(_ model: URL) throws {
+    public static func importPiperModel(_ model: URL, allowLegacyTurkishName: Bool = true) throws {
         guard LocalVoiceModel.validPair(model) else { throw VoiceHapticError.piperModelMissing }
         let fm = FileManager.default
-        let directory = piperVoiceDirectory()
-        try fm.createDirectory(at:directory,withIntermediateDirectories:true)
-        let dest = directory.appendingPathComponent(model.lastPathComponent)
+        guard let locale = PiperVoiceLocation.declaredLocale(filename: model.lastPathComponent) ?? (allowLegacyTurkishName ? "tr_TR" : nil),
+              let entry = PiperVoiceLocation(locale: locale, filename: model.lastPathComponent) else {
+            throw VoiceHapticError.piperModelMissing
+        }
+        let root = piperVoiceLibraryDirectory()
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        guard PiperVoiceLocation.isDirectoryWithoutSymlink(root) else { throw VoiceHapticError.piperModelMissing }
+        let directory = entry.directory(in: root)
+        if !fm.fileExists(atPath: directory.path) {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: false)
+        }
+        guard PiperVoiceLocation.isDirectoryWithoutSymlink(directory) else { throw VoiceHapticError.piperModelMissing }
+        let dest = entry.model(in: root)
         let config = URL(fileURLWithPath:model.path+".json")
         let destConfig = URL(fileURLWithPath:dest.path+".json")
         guard !fm.fileExists(atPath:dest.path), !fm.fileExists(atPath:destConfig.path) else {
@@ -230,14 +237,12 @@ public enum VoiceHapticService {
         }
     }
 
-    private static func renderLocalPiper(text: String, filename: String, cancellation: VoiceRenderCancellation) throws -> [ScheduledHapticEvent] {
-        let modelURL = piperVoiceDirectory().appendingPathComponent(filename)
-        // Never execute an arbitrary path as an audio model. Only local voice
-        // files stored directly inside the dedicated application directory.
-        guard LocalVoiceModel.validName(filename), filename == modelURL.lastPathComponent,
-              LocalVoiceModel.validPair(modelURL) else {
+    private static func renderLocalPiper(text: String, identifier: String, cancellation: VoiceRenderCancellation) throws -> [ScheduledHapticEvent] {
+        let root = piperVoiceLibraryDirectory()
+        guard let entry = PiperVoiceLocation(identifier: identifier), entry.isAvailable(in: root) else {
             throw VoiceHapticError.piperModelMissing
         }
+        let modelURL = entry.model(in: root)
         guard let executable = localPiperExecutable() else {
             throw VoiceHapticError.piperNotInstalled
         }
@@ -358,7 +363,7 @@ public enum VoiceHapticService {
                 language: av.language, backend: .avSpeech
             ))
         }
-        if piperIsInstalled() { options.append(contentsOf: localPiperVoices(language: .turkish)) }
+        if piperIsInstalled() { options.append(contentsOf: localPiperVoices()) }
         var seen = Set<String>()
         return options.filter { seen.insert((VoiceLanguageCode.primary($0.language) ?? "") + "|" + $0.id).inserted }
             .sorted {
@@ -401,7 +406,7 @@ public enum VoiceHapticService {
         try cancellation.check()
         guard text.utf8.count <= 16*1024 else { throw VoiceHapticError.piperTextTooLong }
         if let voice, voice.hasPrefix("piper:") {
-            return try renderLocalPiper(text:text,filename:String(voice.dropFirst(6)),cancellation:cancellation)
+            return try renderLocalPiper(text:text,identifier:voice,cancellation:cancellation)
         }
         if let voice, voice.hasPrefix("av:") {
             return try renderAVSpeech(text:text,identifier:String(voice.dropFirst(3)),cancellation:cancellation)
