@@ -5,10 +5,8 @@ public enum LiveHapticFrameSelection {
     public static func select(held: HapticFrame?, attack: HapticFrame?) -> HapticFrame? {
         // Admit each source independently so a malformed or silent frame
         // cannot escape validation or suppress an otherwise valid source.
-        guard let held, valid(held) else {
-            return attack.flatMap { valid($0) ? $0 : nil }
-        }
-        guard let attack, valid(attack) else { return held }
+        guard let held = audible(held) else { return audible(attack) }
+        guard let attack = audible(attack) else { return held }
         let safety = HapticSafetyPolicy()
         guard held.tones.count < safety.maxTonesPerFrame else { return held }
         var frequencies = Set(held.tones.map(\.frequencyHz))
@@ -30,6 +28,14 @@ public enum LiveHapticFrameSelection {
         // The driver normalizes amplitudes; extra voices may share energy.
         return safety.clamp(.init(tones:tones,durationMS:min(held.durationMS,attack.durationMS),
                                   level:max(held.level,attack.level)))
+    }
+
+    // Validate the whole source before removing zero-amplitude slots.
+    // Silent tones must not reserve physical voices or mask a new pitch.
+    private static func audible(_ input: HapticFrame?) -> HapticFrame? {
+        guard var frame = input, valid(frame) else { return nil }
+        frame.tones.removeAll { $0.amplitude == 0 }
+        return frame
     }
 
     private static func valid(_ frame: HapticFrame) -> Bool {
