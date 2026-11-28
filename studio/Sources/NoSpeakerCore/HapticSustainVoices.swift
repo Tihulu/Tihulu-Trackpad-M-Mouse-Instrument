@@ -8,7 +8,9 @@ public struct HapticSustainVoices<Value: Sendable>: Sendable {
 
     public mutating func remember(id: String, value: Value) {
         if let index = retained.firstIndex(where: { $0.id == id }) {
-            retained[index].value = value
+            // A refreshed contact is the newest retained voice.
+            retained.remove(at: index)
+            retained.append((id,value))
             return
         }
         if retained.count == Self.capacity { retained.removeFirst() }

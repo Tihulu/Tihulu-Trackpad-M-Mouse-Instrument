@@ -3,8 +3,10 @@
 /// for distinct recent pitches. The physical motor still has six voices.
 public enum LiveHapticFrameSelection {
     public static func select(held: HapticFrame?, attack: HapticFrame?) -> HapticFrame? {
-        guard let held else { return attack }
-        guard let attack, valid(held), valid(attack) else { return held }
+        // Admit each source independently so a malformed or silent frame
+        // cannot escape validation or suppress an otherwise valid source.
+        guard let held = audible(held) else { return audible(attack) }
+        guard let attack = audible(attack) else { return held }
         let safety = HapticSafetyPolicy()
         guard held.tones.count < safety.maxTonesPerFrame else { return held }
         var frequencies = Set(held.tones.map(\.frequencyHz))
@@ -28,10 +30,19 @@ public enum LiveHapticFrameSelection {
                                   level:max(held.level,attack.level)))
     }
 
+    // Validate the whole source before removing zero-amplitude slots.
+    // Silent tones must not reserve physical voices or mask a new pitch.
+    private static func audible(_ input: HapticFrame?) -> HapticFrame? {
+        guard var frame = input, valid(frame) else { return nil }
+        frame.tones.removeAll { $0.amplitude == 0 }
+        return frame
+    }
+
     private static func valid(_ frame: HapticFrame) -> Bool {
         frame.level.isFinite && frame.level > 0 && frame.level <= 1 &&
         frame.durationMS.isFinite && (0.5...120).contains(frame.durationMS) &&
         (1...6).contains(frame.tones.count) &&
+        frame.tones.contains { $0.amplitude > 0 } &&
         frame.tones.allSatisfy {
             $0.frequencyHz.isFinite && (98...3951).contains($0.frequencyHz) &&
             $0.amplitude.isFinite && (0...1).contains($0.amplitude)
