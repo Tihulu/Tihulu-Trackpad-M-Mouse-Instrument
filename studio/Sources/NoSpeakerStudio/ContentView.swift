@@ -779,11 +779,9 @@ private struct VoiceModeView: View {
             piperFound = result.1
             piperModels = result.2
             loadingVoices = false
-            if !voices.contains(where: { $0.id == selectedVoice }) {
-                selectedVoice = (language == .turkish
-                    ? voices.first(where:{ $0.id == "say:Yelda" })?.id
-                    : nil) ?? voices.first?.id ?? ""
-            }
+            selectedVoice = VoiceSelectionPolicy.preferredID(
+                availableIDs: voices.map(\.id), selectedID: selectedVoice,
+                preferYelda: language == .turkish)
         }
     }
 
