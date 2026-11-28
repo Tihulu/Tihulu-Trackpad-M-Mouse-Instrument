@@ -1,0 +1,60 @@
+import Testing
+@testable import NoSpeakerCore
+
+@Test func readySongCoordinatorBusyEdgeDoesNotSkipOrReplayStep() throws {
+    var c = try #require(TrackpadSongCoordinator(stepCount: 3))
+    let neutral = c.observe(sequence: 1, contacts: [])
+    #expect(neutral == nil)
+    let first = c.observe(sequence: 2, contacts: [1])
+    let start = try #require(first)
+    let lift = c.observe(sequence: 3, contacts: [])
+    #expect(lift == nil)
+    let blocked = c.observe(sequence: 4, contacts: [2])
+    #expect(blocked == nil)
+    #expect(c.nextStep == 1)
+    let releaseResult = c.acknowledge(start, succeeded: true)
+    let release = try #require(releaseResult)
+    let ack = c.acknowledge(release, succeeded: true)
+    #expect(ack == nil)
+    let held = c.observe(sequence: 5, contacts: [2])
+    #expect(held == nil)
+    let stale = c.observe(sequence: 4, contacts: [])
+    #expect(stale == nil)
+    let stillHeld = c.observe(sequence: 6, contacts: [2])
+    #expect(stillHeld == nil)
+    let freshNeutral = c.observe(sequence: 7, contacts: [])
+    #expect(freshNeutral == nil)
+    let second = c.observe(sequence: 8, contacts: [2])
+    #expect(second?.action == .start(step: 1))
+    #expect(c.nextStep == 2)
+}
+
+@Test func readySongCoordinatorFailureClosesIntentAndRetainsDebt() throws {
+    var c = try #require(TrackpadSongCoordinator(stepCount: 2, loop: true))
+    _ = c.observe(sequence: 1, contacts: [])
+    let startResult = c.observe(sequence: 2, contacts: [1])
+    let start = try #require(startResult)
+    let failure = c.acknowledge(start, succeeded: false)
+    #expect(failure == nil)
+    #expect(c.state == .cleanupRequired)
+    #expect(c.possibleSoundingStep == 0)
+    _ = c.observe(sequence: 3, contacts: [])
+    let later = c.observe(sequence: 4, contacts: [1])
+    #expect(later == nil)
+    #expect(c.nextStep == 1)
+}
+
+@Test func readySongCoordinatorRetirementReleasesOutstandingStart() throws {
+    var c = try #require(TrackpadSongCoordinator(stepCount: 1))
+    _ = c.observe(sequence: 1, contacts: [])
+    let startResult = c.observe(sequence: 2, contacts: [1])
+    let start = try #require(startResult)
+    let stop = c.retire()
+    #expect(stop == nil)
+    let releaseResult = c.acknowledge(start, succeeded: true)
+    let release = try #require(releaseResult)
+    #expect(release.action == .release(step: 0))
+    _ = c.acknowledge(release, succeeded: true)
+    #expect(c.state == .retired)
+    #expect(c.possibleSoundingStep == nil)
+}
