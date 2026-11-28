@@ -25,8 +25,7 @@ public struct VoiceMarketManifest: Equatable, Sendable {
         func hex(_ value: String, length: Int) -> Bool {
             value.utf8.count == length && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }
-        let locale = language.split(separator: "_", omittingEmptySubsequences: false)
-        guard locale.count == 2, let family = VoiceLanguageCode.primary(language),
+        guard PiperVoiceLocation.validLocale(language), let family = VoiceLanguageCode.primary(language),
               safeToken(language), safeToken(voice), ["x_low", "low", "medium", "high"].contains(quality),
               hex(revision, length: 40), (1...512*1024*1024).contains(modelBytes),
               (1...1024*1024).contains(configBytes), (1...256*1024).contains(cardBytes),

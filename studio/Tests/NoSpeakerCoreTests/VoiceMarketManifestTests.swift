@@ -34,3 +34,8 @@ func voiceMarketManifestRejectsUnsafeVoicePath(voice: String) {
     #expect(manifest(cardBytes: 256*1024+1) == nil)
     #expect(manifest(license: " \n") == nil)
 }
+
+@Test(arguments: ["EN_US", "en_us", "en_123", "en_ABC", "en_1", "eng_US", "tr_TR"])
+func voiceMarketManifestLocaleMatchesLibrary(locale: String) {
+    #expect((manifest(language: locale) != nil) == PiperVoiceLocation.validLocale(locale))
+}
