@@ -145,21 +145,31 @@ public enum VoiceHapticService {
             .appendingPathComponent("tr_TR", isDirectory: true)
     }
 
+    private static let piperExecutablePreference = "Tihulu.PiperExecutablePath"
+
+    /// Explicit user choice only. Discovery never launches the executable.
+    @discardableResult
+    public static func selectPiperExecutable(_ url: URL) -> Bool {
+        guard url.isFileURL, PiperExecutableDiscovery.executable(at: url.path) != nil else { return false }
+        UserDefaults.standard.set(url.path, forKey: piperExecutablePreference)
+        return true
+    }
+
+    public static func resetPiperExecutableSelection() {
+        UserDefaults.standard.removeObject(forKey: piperExecutablePreference)
+    }
+
     private static func localPiperExecutable() -> URL? {
-        let fileManager = FileManager.default
-        let env = ProcessInfo.processInfo.environment
-        let explicit = env["TIHULU_PIPER_BINARY"].map { URL(fileURLWithPath: $0) }
-        let candidates = [explicit,
-            URL(fileURLWithPath: "/opt/homebrew/bin/piper"),
-            URL(fileURLWithPath: "/usr/local/bin/piper"),
-            URL(fileURLWithPath: "/usr/local/opt/piper/bin/piper"),
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/piper")
-        ].compactMap { $0 }
-        return candidates.first {
-            guard $0.path.hasPrefix("/"), fileManager.isExecutableFile(atPath:$0.path),
-                  let values = try? $0.resolvingSymlinksInPath().resourceValues(forKeys:[.isRegularFileKey]) else { return false }
-            return values.isRegularFile == true
-        }
+        PiperExecutableDiscovery.resolve(
+            selectedPath: UserDefaults.standard.string(forKey: piperExecutablePreference),
+            environmentPath: ProcessInfo.processInfo.environment["TIHULU_PIPER_BINARY"],
+            defaultPaths: [
+                "/opt/homebrew/bin/piper",
+                "/opt/homebrew/opt/piper/bin/piper",
+                "/usr/local/bin/piper",
+                "/usr/local/opt/piper/bin/piper",
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/piper").path
+            ])
     }
 
     public static func piperIsInstalled() -> Bool { localPiperExecutable() != nil }
