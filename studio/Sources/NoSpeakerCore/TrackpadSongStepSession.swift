@@ -25,7 +25,7 @@ public struct TrackpadSongStepSession: Sendable {
     /// Sequence numbers belong to one monotonic acquisition stream. Stale
     /// samples cannot advance or release a current contact. A replacement
     /// stream needs a new session after explicit close and confirmed cleanup.
-    public mutating func observe(sequence: UInt64, contacts: [Int], valid: Bool = true) -> [Action] {
+    public mutating func observe(sequence: UInt64, contacts: [Int], valid: Bool = true, allowStart: Bool = true) -> [Action] {
         guard !isClosed, lastSequence.map({ sequence > $0 }) ?? true else { return [] }
         lastSequence = sequence
         guard valid, contacts.count <= 1, contacts.allSatisfy({ $0 >= 0 }) else {
@@ -42,6 +42,8 @@ public struct TrackpadSongStepSession: Sendable {
             return interrupt()
         }
         guard !requiresNeutral else { return [] }
+        // Busy transport consumes the contact edge, not the next song step.
+        guard allowStart else { requiresNeutral = true; return [] }
         if nextStep == stepCount {
             guard loop else { return [] }
             nextStep = 0
