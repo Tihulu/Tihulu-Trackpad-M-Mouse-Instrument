@@ -1,0 +1,117 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import NoSpeakerCore
+import NoSpeakerMac
+
+/// User-selected, externally reviewed catalog. Structural validation is not
+/// a signature, and no catalog or model is downloaded without explicit action.
+struct VoiceMarketPanel: View {
+    @Binding var busy: Bool
+    let manualImportBusy: Bool
+    let onInstalled: () -> Void
+    @State private var catalog: VoiceMarketCatalog?
+    @State private var selection = ""
+    @State private var status = ""
+    @State private var approval: VoiceMarketManifest?
+    @State private var confirming = false
+    @State private var installTask: Task<Void, Never>?
+
+    private var selected: VoiceMarketManifest? {
+        catalog?.entries.first { $0.model.url.absoluteString == selection }
+    }
+
+    var body: some View {
+        GroupBox("Voice Market · Optional Piper Models") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Load a reviewed catalog JSON. This build has no bundled verified catalog. Catalog hashes and license summaries are supplied by its author; check the original model card before trusting them.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Load Reviewed Catalog…") { chooseCatalog() }
+                    .disabled(busy || manualImportBusy)
+                if let catalog {
+                    Text("\(catalog.entries.count) model(s) in catalog").font(.caption)
+                    if !catalog.entries.isEmpty {
+                        Picker("Model", selection: $selection) {
+                            ForEach(catalog.entries, id: \.model.url) { entry in
+                                Text(entry.model.url.lastPathComponent).tag(entry.model.url.absoluteString)
+                            }
+                        }.disabled(busy || manualImportBusy)
+                    }
+                }
+                if let entry = selected {
+                    Text("Language: \(entry.language) · \(ByteCountFormatter.string(fromByteCount: Int64(entry.model.byteCount + entry.configuration.byteCount + entry.modelCard.byteCount), countStyle: .file))")
+                        .font(.caption)
+                    Text(entry.licenseSummary).font(.caption).textSelection(.enabled)
+                    Link("Review pinned model card", destination: entry.modelCard.url)
+                    Button("Review and Download…") {
+                        approval = entry
+                        confirming = true
+                    }.disabled(busy || manualImportBusy)
+                }
+                if busy {
+                    HStack {
+                        ProgressView("Downloading, verifying or installing…").controlSize(.small)
+                        Button("Cancel") { installTask?.cancel() }
+                            .disabled(installTask == nil)
+                    }
+                }
+                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+            }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .confirmationDialog("Download and install this optional model?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("I Reviewed the Source and License — Download") {
+                if let entry = approval { startInstall(entry) }
+                approval = nil
+            }
+            Button("Cancel", role: .cancel) { approval = nil }
+        } message: {
+            Text("This contacts Hugging Face and its permitted asset hosts, downloads the pinned model, configuration and card, verifies them, and installs locally. It does not install or run Piper. Only continue if you trust the catalog and have reviewed the individual model terms.")
+        }
+        .onDisappear { installTask?.cancel() }
+    }
+
+    private func chooseCatalog() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            var data = Data()
+            let limit = 1024 * 1024
+            while let chunk = try handle.read(upToCount: min(64 * 1024, limit + 1 - data.count)), !chunk.isEmpty {
+                data.append(chunk)
+                guard data.count <= limit else { throw VoiceMarketCatalog.Failure.oversized }
+            }
+            let parsed = try VoiceMarketCatalog.decode(data)
+            catalog = parsed
+            selection = parsed.entries.first?.model.url.absoluteString ?? ""
+            status = "Catalog structure accepted. Model provenance and license still require your review."
+        } catch {
+            status = "Catalog rejected; previous catalog unchanged: \(error)"
+        }
+    }
+
+    private func startInstall(_ entry: VoiceMarketManifest) {
+        guard !busy, !manualImportBusy, installTask == nil else { return }
+        busy = true
+        status = ""
+        installTask = Task { @MainActor in
+            defer { busy = false; installTask = nil }
+            do {
+                let id = try await VoiceMarketInstaller.shared.install(manifest: entry, approved: true)
+                status = "Installed \(id). Refreshing local voices; select a voice explicitly to test it."
+                onInstalled()
+            } catch is CancellationError {
+                status = "Download or installation cancelled."
+            } catch {
+                status = "Installation did not complete: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+#endif
