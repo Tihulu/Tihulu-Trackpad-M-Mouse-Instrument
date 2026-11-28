@@ -711,8 +711,7 @@ private struct VoiceModeView: View {
 
                 Text("Speech stays on your Mac. All discovered system voice languages are listed. Optional Piper models can be installed separately; native voices work without Piper.")
                     .font(.callout).foregroundStyle(.secondary)
-                if selectedLanguage == .turkish {
-                    GroupBox("Additional Turkish Voices · Offline") {
+                GroupBox("Additional Voices · Offline") {
                         VStack(alignment: .leading, spacing: 9) {
                             Text("Optional. Native Apple voices work without Piper. Use only trusted models and check their individual licenses.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -724,13 +723,13 @@ private struct VoiceModeView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             HStack {
                                 Link("Official Piper setup",destination:URL(string:"https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/CLI.md")!)
-                                Link("Turkish voice catalog",destination:URL(string:"https://huggingface.co/rhasspy/piper-voices/tree/main/tr/tr_TR")!)
+                                Link("Browse voice catalog",destination:URL(string:"https://huggingface.co/rhasspy/piper-voices/tree/main")!)
                             }
                             HStack(spacing:12) {
                                 Button("Import Voice Model…") { importVoice() }
                                     .disabled(importingVoice || loadingVoices)
                                 Button("Open Local Voice Folder") {
-                                    let url = VoiceHapticService.piperVoiceDirectory()
+                                    let url = VoiceHapticService.piperVoiceLibraryDirectory()
                                     do {
                                         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
                                         if !NSWorkspace.shared.open(url) { voiceSetupStatus = "Could not open the voice folder." }
@@ -753,7 +752,6 @@ private struct VoiceModeView: View {
                             }
                         }.padding(8)
                     }
-                }
                 Button("Refresh Installed Voices") { reloadVoices() }
                     .disabled(loadingVoices || importingVoice)
                     .buttonStyle(.bordered)
@@ -773,7 +771,7 @@ private struct VoiceModeView: View {
             let result = await Task.detached(priority:.utility) {
                 (VoiceHapticService.allVoiceOptions(),
                  VoiceHapticService.piperIsInstalled(),
-                 language == .turkish ? VoiceHapticService.piperModelCount() : 0)
+                 VoiceHapticService.piperModelCount())
             }.value
             guard reloadToken == token, selectedLanguage == language else { return }
             languages = VoiceLanguage.available(in: result.0)
@@ -809,14 +807,15 @@ private struct VoiceModeView: View {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.message = "Select a trusted .onnx file. Keep its matching .onnx.json alongside it. Existing models will not be overwritten."
+        panel.message = "Select a trusted .onnx file with its matching .onnx.json. Use a locale-prefixed name such as ja_JP-name-medium.onnx. Unprefixed legacy names are accepted only for Turkish."
         guard panel.runModal() == .OK, let model = panel.url else { return }
+        let allowLegacyTurkishName = selectedLanguage == .turkish
         importingVoice = true
         voiceSetupStatus = ""
         Task { @MainActor in
             do {
                 try await Task.detached(priority:.utility) {
-                    try VoiceHapticService.importPiperModel(model)
+                    try VoiceHapticService.importPiperModel(model, allowLegacyTurkishName: allowLegacyTurkishName)
                 }.value
                 voiceSetupStatus = "Model imported. Install Piper if needed, then choose the voice and test it."
             } catch { voiceSetupStatus = error.localizedDescription }
