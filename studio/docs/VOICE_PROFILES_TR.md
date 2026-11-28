@@ -26,3 +26,7 @@ Selected Piper binary receives text only via standard input. The voice is render
 ## Acceptance
 
 Test an installed male and female model on the target Mac and verify both produce distinct local audio and haptic events. Check licensing/attribution separately before packaging any voice weights. macOS CI validates the Swift build but cannot certify a particular user-provided model or installed Piper binary.
+
+## Multilingual local library (candidate)
+
+The Voices folder can contain locale directories such as tr_TR, en_US, de_DE and ja_JP. Existing Turkish files and saved piper:filename identifiers remain unchanged; new locales use piper:locale/filename. Import a model with its original locale-prefixed filename and matching configuration; the prefix determines the destination. Unprefixed legacy names are accepted only when Turkish is selected. Folder labels and names are user-supplied metadata, not language or license verification. The local library panel and external catalog link are available for all selected languages. Model discovery does not download or execute anything. Full Market downloads, real model synthesis, and physical acceptance remain separate gates.
