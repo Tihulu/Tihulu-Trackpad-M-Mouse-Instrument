@@ -5,7 +5,7 @@ The app uses Apple's installed `say` and AVSpeech voices. On macOS, an available
 ## Local model discovery
 
 1. Install a compatible **Piper CLI** for your own Mac using its official installation instructions (for example `pipx install piper-tts` if available for your platform, or a locally supported binary). The app looks for `piper` at `/opt/homebrew/bin/piper`, `/usr/local/bin/piper`, `~/.local/bin/piper`, or an explicit `TIHULU_PIPER_BINARY` environment variable.
-2. In **Voice**, choose Turkish and click **Open Local Voice Folder**.
+2. In **Voice**, choose Turkish. If Piper is installed but not found, click **Locate Piper Executable…** and select its trusted CLI file (including a pipx symlink or virtual environment executable). This choice persists; if it disappears, detection reports missing until you locate it again or choose **Use Automatic Detection**. Finding a file does not prove synthesis works. Then click **Open Local Voice Folder**.
 3. Put each downloaded model's **`.onnx` plus corresponding `.onnx.json`** in this folder. Files must keep the matching filenames: `model.onnx` / `model.onnx.json`.
 4. Click **Refresh Profiles**. Each installed model appears in the Voice picker as **Piper (local)**. Select it and choose **Speak on Trackpad**.
 
