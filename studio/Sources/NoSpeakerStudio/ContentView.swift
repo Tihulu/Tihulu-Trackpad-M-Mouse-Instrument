@@ -719,7 +719,7 @@ private struct VoiceModeView: View {
                                   systemImage:piperFound ? "checkmark.circle" : "exclamationmark.triangle")
                                 .font(.caption)
                             Text("\(piperModels) structurally valid local model pair(s). " +
-                                 (piperFound ? "Choose an available voice to test synthesis." : "Install the optional engine before selecting these models."))
+                                 (piperFound ? "Choose an available voice to test synthesis." : "Install the optional engine or locate an existing executable before selecting these models."))
                                 .font(.caption).foregroundStyle(.secondary)
                             HStack {
                                 Link("Official Piper setup",destination:URL(string:"https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/CLI.md")!)
@@ -738,6 +738,14 @@ private struct VoiceModeView: View {
                                 Button("Refresh Profiles") { reloadVoices() }
                                     .disabled(loadingVoices || importingVoice)
                             }
+                            HStack {
+                                Button("Locate Piper Executable…") { locatePiper() }
+                                Button("Use Automatic Detection") {
+                                    VoiceHapticService.resetPiperExecutableSelection()
+                                    voiceSetupStatus = "Automatic detection restored."
+                                    reloadVoices()
+                                }
+                            }.disabled(loadingVoices || importingVoice)
                             if importingVoice { ProgressView("Importing model…").controlSize(.small) }
                             if !voiceSetupStatus.isEmpty {
                                 Text(voiceSetupStatus).font(.caption).foregroundStyle(.secondary)
@@ -777,6 +785,21 @@ private struct VoiceModeView: View {
                     : nil) ?? voices.first?.id ?? ""
             }
         }
+    }
+
+    private func locatePiper() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a trusted installed Piper CLI executable. It will not be launched until you request speech."
+        guard panel.runModal() == .OK, let executable = panel.url else { return }
+        guard VoiceHapticService.selectPiperExecutable(executable) else {
+            voiceSetupStatus = "Not a regular executable file. Existing selection was not changed."
+            return
+        }
+        voiceSetupStatus = "Piper executable selected. Choose a voice and test synthesis."
+        reloadVoices()
     }
 
     private func importVoice() {
