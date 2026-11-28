@@ -1846,6 +1846,7 @@ private struct NoteSequencerView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Note Sequencer", subtitle: "Build or generate a 16-step melody and play it directly through the haptic motor.")
             NoteComposerPanel(notes: $notes)
+            MelodicGeneratorPanel(notes: $notes, bpm: studio.bpm)
             GroovePanel(settings: $groove)
             SequencerOutputPanel(output: $output)
             SequencerTakeStatus(kind: .notes)
