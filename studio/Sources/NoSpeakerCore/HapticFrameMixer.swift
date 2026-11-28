@@ -99,8 +99,12 @@ public struct HapticFrameMixer: Sendable {
         guard now.isFinite, now >= lastTime, sliceMS.isFinite,
               (0.5...18).contains(sliceMS) else { return nil }
         lastTime = now
+        // A source with less than one representable actuator slice left
+        // cannot contribute again; do not let it block longer-lived sources.
+        let minimumDeadline = now + 0.0005
+        guard minimumDeadline > now else { return nil }
         for source in Array(slots.keys) {
-            if let slot = slots[source], slot.expiresAt <= now {
+            if let slot = slots[source], slot.expiresAt < minimumDeadline {
                 slots[source]?.frame = nil
             }
         }
@@ -116,8 +120,9 @@ public struct HapticFrameMixer: Sendable {
             audible = active
         }
         let remainingMS = (audible.map(\.expiresAt).min()! - now) * 1000
-        let duration = min(sliceMS, remainingMS)
-        guard duration >= 0.5 else { return nil }
+        // The absolute deadline check above admits the rounded 0.5 ms
+        // boundary even if subtraction rounds its remaining duration down.
+        let duration = min(sliceMS, max(0.5, remainingMS))
 
         // Preserve single-source tone shape and effective gain exactly, apart
         // from the slice duration and the already validated safety limits.
