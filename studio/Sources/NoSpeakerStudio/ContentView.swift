@@ -654,6 +654,7 @@ private struct VoiceModeView: View {
     @Binding var selectedLanguage: VoiceLanguage
     @Binding var selectedVoice: String
     @State private var voices: [VoiceOption] = []
+    @State private var languages = VoiceLanguage.allCases
     @State private var piperFound = false
     @State private var piperModels = 0
     @State private var loadingVoices = false
@@ -670,7 +671,7 @@ private struct VoiceModeView: View {
 
                 HStack(spacing: 16) {
                     Picker("Language", selection: $selectedLanguage) {
-                        ForEach(VoiceLanguage.allCases) { language in
+                        ForEach(languages.contains(selectedLanguage) ? languages : languages + [selectedLanguage]) { language in
                             Text(language.rawValue).tag(language)
                         }
                     }
@@ -708,18 +709,18 @@ private struct VoiceModeView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text("Speech stays on your Mac. The app lists installed macOS voices plus optional user-installed local Piper models. Turkish female/male options appear when compatible voice files and the Piper engine are installed.")
+                Text("Speech stays on your Mac. All discovered system voice languages are listed. Optional Piper models can be installed separately; native voices work without Piper.")
                     .font(.callout).foregroundStyle(.secondary)
                 if selectedLanguage == .turkish {
                     GroupBox("Additional Turkish Voices · Offline") {
                         VStack(alignment: .leading, spacing: 9) {
                             Text("Optional. Native Apple voices work without Piper. Use only trusted models and check their individual licenses.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Label(piperFound ? "Piper executable found (not yet synthesis-tested)" : "Piper engine not installed or not found",
-                                  systemImage:piperFound ? "checkmark.circle" : "exclamationmark.triangle")
+                            Label(piperFound ? "Optional Piper executable found (not yet synthesis-tested)" : "Optional Piper engine not installed or not found",
+                                  systemImage:piperFound ? "checkmark.circle" : "info.circle")
                                 .font(.caption)
                             Text("\(piperModels) structurally valid local model pair(s). " +
-                                 (piperFound ? "Choose an available voice to test synthesis." : "Install the optional engine before selecting these models."))
+                                 (piperFound ? "Choose an available voice to test synthesis." : "Install the optional engine or locate an existing executable before selecting these models."))
                                 .font(.caption).foregroundStyle(.secondary)
                             HStack {
                                 Link("Official Piper setup",destination:URL(string:"https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/CLI.md")!)
@@ -738,6 +739,14 @@ private struct VoiceModeView: View {
                                 Button("Refresh Profiles") { reloadVoices() }
                                     .disabled(loadingVoices || importingVoice)
                             }
+                            HStack {
+                                Button("Locate Piper Executable…") { locatePiper() }
+                                Button("Use Automatic Detection") {
+                                    VoiceHapticService.resetPiperExecutableSelection()
+                                    voiceSetupStatus = "Automatic detection restored."
+                                    reloadVoices()
+                                }
+                            }.disabled(loadingVoices || importingVoice)
                             if importingVoice { ProgressView("Importing model…").controlSize(.small) }
                             if !voiceSetupStatus.isEmpty {
                                 Text(voiceSetupStatus).font(.caption).foregroundStyle(.secondary)
@@ -762,12 +771,13 @@ private struct VoiceModeView: View {
         loadingVoices = true
         Task { @MainActor in
             let result = await Task.detached(priority:.utility) {
-                (VoiceHapticService.voiceOptions(language:language),
+                (VoiceHapticService.allVoiceOptions(),
                  VoiceHapticService.piperIsInstalled(),
                  language == .turkish ? VoiceHapticService.piperModelCount() : 0)
             }.value
             guard reloadToken == token, selectedLanguage == language else { return }
-            voices = result.0
+            languages = VoiceLanguage.available(in: result.0)
+            voices = result.0.filter { VoiceLanguageCode.matches($0.language, language: language.localePrefix) }
             piperFound = result.1
             piperModels = result.2
             loadingVoices = false
@@ -777,6 +787,21 @@ private struct VoiceModeView: View {
                     : nil) ?? voices.first?.id ?? ""
             }
         }
+    }
+
+    private func locatePiper() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a trusted installed Piper CLI executable. It will not be launched until you request speech."
+        guard panel.runModal() == .OK, let executable = panel.url else { return }
+        guard VoiceHapticService.selectPiperExecutable(executable) else {
+            voiceSetupStatus = "Not a regular executable file. Existing selection was not changed."
+            return
+        }
+        voiceSetupStatus = "Piper executable selected. Choose a voice and test synthesis."
+        reloadVoices()
     }
 
     private func importVoice() {

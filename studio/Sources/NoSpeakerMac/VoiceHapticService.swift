@@ -28,18 +28,28 @@ public enum VoiceHapticError: LocalizedError {
     }
 }
 
-public enum VoiceLanguage: String, CaseIterable, Identifiable, Sendable {
-    case english = "English"
-    case turkish = "Turkish"
-    case german = "German"
+public struct VoiceLanguage: Hashable, CaseIterable, Identifiable, Sendable {
+    public let localePrefix: String
+    private init(code: String) { localePrefix = code }
+    public init?(locale: String) {
+        guard let code = VoiceLanguageCode.primary(locale) else { return nil }
+        self.init(code: code)
+    }
 
-    public var id: String { rawValue }
+    public static let english = Self(code: "en")
+    public static let turkish = Self(code: "tr")
+    public static let german = Self(code: "de")
+    public static let allCases: [Self] = [.english, .turkish, .german]
 
-    public var localePrefix: String {
-        switch self {
-        case .english: return "en"
-        case .turkish: return "tr"
-        case .german: return "de"
+    public var id: String { localePrefix }
+    public var rawValue: String {
+        Locale(identifier: "en").localizedString(forLanguageCode: localePrefix) ?? localePrefix
+    }
+
+    public static func available(in voices: [VoiceOption]) -> [Self] {
+        Array(Set(allCases + voices.compactMap { Self(locale: $0.language) })).sorted {
+            if $0.rawValue == $1.rawValue { return $0.id < $1.id }
+            return $0.rawValue < $1.rawValue
         }
     }
 }
@@ -145,21 +155,31 @@ public enum VoiceHapticService {
             .appendingPathComponent("tr_TR", isDirectory: true)
     }
 
+    private static let piperExecutablePreference = "Tihulu.PiperExecutablePath"
+
+    /// Explicit user choice only. Discovery never launches the executable.
+    @discardableResult
+    public static func selectPiperExecutable(_ url: URL) -> Bool {
+        guard url.isFileURL, PiperExecutableDiscovery.executable(at: url.path) != nil else { return false }
+        UserDefaults.standard.set(url.path, forKey: piperExecutablePreference)
+        return true
+    }
+
+    public static func resetPiperExecutableSelection() {
+        UserDefaults.standard.removeObject(forKey: piperExecutablePreference)
+    }
+
     private static func localPiperExecutable() -> URL? {
-        let fileManager = FileManager.default
-        let env = ProcessInfo.processInfo.environment
-        let explicit = env["TIHULU_PIPER_BINARY"].map { URL(fileURLWithPath: $0) }
-        let candidates = [explicit,
-            URL(fileURLWithPath: "/opt/homebrew/bin/piper"),
-            URL(fileURLWithPath: "/usr/local/bin/piper"),
-            URL(fileURLWithPath: "/usr/local/opt/piper/bin/piper"),
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/piper")
-        ].compactMap { $0 }
-        return candidates.first {
-            guard $0.path.hasPrefix("/"), fileManager.isExecutableFile(atPath:$0.path),
-                  let values = try? $0.resolvingSymlinksInPath().resourceValues(forKeys:[.isRegularFileKey]) else { return false }
-            return values.isRegularFile == true
-        }
+        PiperExecutableDiscovery.resolve(
+            selectedPath: UserDefaults.standard.string(forKey: piperExecutablePreference),
+            environmentPath: ProcessInfo.processInfo.environment["TIHULU_PIPER_BINARY"],
+            defaultPaths: [
+                "/opt/homebrew/bin/piper",
+                "/opt/homebrew/opt/piper/bin/piper",
+                "/usr/local/bin/piper",
+                "/usr/local/opt/piper/bin/piper",
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/piper").path
+            ])
     }
 
     public static func piperIsInstalled() -> Bool { localPiperExecutable() != nil }
@@ -305,50 +325,46 @@ public enum VoiceHapticService {
     }
 
     public static func installedVoices(language: VoiceLanguage) -> [String] {
-        let prefix = language.localePrefix.lowercased()
         return Array(Set(
             installedVoiceRecords()
-                .filter { $0.locale.lowercased().hasPrefix(prefix) }
+                .filter { VoiceLanguageCode.matches($0.locale, language: language.localePrefix) }
                 .map(\.name)
         )).sorted()
     }
 
     public static func voiceOptions(language: VoiceLanguage) -> [VoiceOption] {
-        let prefix = language.localePrefix.lowercased()
-        let say = installedVoiceRecords().filter { $0.locale.lowercased().hasPrefix(prefix) }
+        allVoiceOptions().filter { VoiceLanguageCode.matches($0.language, language: language.localePrefix) }
+    }
+
+    /// One discovery snapshot for both the language and the voice picker.
+    public static func allVoiceOptions() -> [VoiceOption] {
+        let say = installedVoiceRecords().filter { VoiceLanguageCode.primary($0.locale) != nil }
         var options: [VoiceOption] = say.map {
             VoiceOption(id: "say:" + $0.name,
-                        title: (language == .turkish && $0.name.lowercased() == "yelda" ? "Tihulu" : $0.name) + " · macOS say",
+                        title: (VoiceLanguageCode.matches($0.locale, language: "tr") && $0.name.lowercased() == "yelda" ? "Tihulu" : $0.name) + " · macOS say",
                         language: $0.locale, backend: .say)
         }
-        let existingNames = Set(say.map { $0.name.lowercased() })
-        let avOptions = AVSpeechSynthesisVoice.speechVoices().filter {
-            $0.language.lowercased().hasPrefix(prefix)
-        }
-        for av in avOptions {
+        for av in AVSpeechSynthesisVoice.speechVoices() where VoiceLanguageCode.primary(av.language) != nil {
             let qualityLabel: String
             switch av.quality {
             case .premium: qualityLabel = " · Premium"
             case .enhanced: qualityLabel = " · Enhanced"
             default: qualityLabel = ""
             }
-            // Keep the AVFoundation renderer visible for high-quality or
-            // additional voices even if the name resembles a say voice.
-            if !existingNames.contains(av.name.lowercased()) || av.quality != .default {
-                options.append(VoiceOption(
-                    id: "av:" + av.identifier,
-                    title: (language == .turkish && av.name.lowercased() == "yelda" ? "Tihulu" : av.name) + qualityLabel + " · Apple Speech",
-                    language: av.language,
-                    backend: .avSpeech
-                ))
-            }
+            // Distinct backends remain selectable even for the same voice name.
+            options.append(VoiceOption(
+                id: "av:" + av.identifier,
+                title: (VoiceLanguageCode.matches(av.language, language: "tr") && av.name.lowercased() == "yelda" ? "Tihulu" : av.name) + qualityLabel + " · Apple Speech",
+                language: av.language, backend: .avSpeech
+            ))
         }
-        // Do not offer a selectable backend which cannot be started.
-        if piperIsInstalled() { options.append(contentsOf: localPiperVoices(language: language)) }
-        // Deduplicate by ID while preserving the distinct speech backends.
+        if piperIsInstalled() { options.append(contentsOf: localPiperVoices(language: .turkish)) }
         var seen = Set<String>()
-        return options.filter { seen.insert($0.id).inserted }
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return options.filter { seen.insert((VoiceLanguageCode.primary($0.language) ?? "") + "|" + $0.id).inserted }
+            .sorted {
+                if $0.title == $1.title { return ($0.language + $0.id) < ($1.language + $1.id) }
+                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            }
     }
 
     private static func renderAVSpeech(text: String, identifier: String, cancellation: VoiceRenderCancellation) throws -> [ScheduledHapticEvent] {
