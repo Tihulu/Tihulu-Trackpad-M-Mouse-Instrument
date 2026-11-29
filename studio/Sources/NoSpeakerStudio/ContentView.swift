@@ -3095,14 +3095,27 @@ private struct TouchBarModeView: View {
                                         Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class and individual-key exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
-                                    HStack(spacing: 4) {
-                                        Text("Piano · hold").frame(width: 115, alignment: .leading)
-                                        ForEach(studio.touchBarProfile.pianoKeys) { key in
-                                            TouchBarNotePad(note: key.note, label: key.label,
-                                                permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
-                                                scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note),
-                                                manuallyUnlocked: pianoScaleMode == .locked && pianoPractice?.isException(key.note) == true)
-                                        }
+                                    Text("Piano · hold").font(.caption)
+                                    if let first = studio.touchBarProfile.pianoKeys.first,
+                                       let layout = PianoRangeLayout(low: first.note, count: studio.touchBarProfile.pianoKeys.count) {
+                                        GeometryReader { geo in
+                                            ZStack(alignment: .topLeading) {
+                                                ForEach(layout.keys) { position in
+                                                    if let key = studio.touchBarProfile.pianoKeys.first(where: { $0.note == position.note }) {
+                                                        TouchBarNotePad(note: key.note, label: key.label,
+                                                            permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
+                                                            scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note),
+                                                            manuallyUnlocked: pianoScaleMode == .locked && pianoPractice?.isException(key.note) == true,
+                                                            isBlack: position.isBlack)
+                                                            .frame(width: max(1, geo.size.width * CGFloat(position.width)),
+                                                                   height: geo.size.height * CGFloat(position.height))
+                                                            .offset(x: geo.size.width * CGFloat(position.x))
+                                                            .zIndex(position.isBlack ? 1 : 0)
+                                                    }
+                                                }
+                                            }
+                                        }.frame(height: 120)
+                                        .id(first.note * 32 + studio.touchBarProfile.pianoKeys.count)
                                     }
                                 }
                             case .chords:
@@ -3384,18 +3397,23 @@ private struct TouchBarNotePad: View {
     let permitted: Bool
     let scaleMember: Bool?
     let manuallyUnlocked: Bool
+    let isBlack: Bool
     @State private var isDown = false
     @State private var contactActive = false
     @State private var gesture: UInt64?
 
     var body: some View {
-        Text(label)
-            .font(.caption.bold())
-            .frame(maxWidth: .infinity, minHeight: 34)
-            .background(isDown ? Color.accentColor.opacity(0.65) : scaleMember == true ? Color.accentColor.opacity(0.24) : manuallyUnlocked ? Color.orange.opacity(0.35) : Color.secondary.opacity(permitted ? 0.22 : 0.08))
-            .opacity(permitted ? 1 : 0.45)
+        let state: BasicPianoOctaveView.State = scaleMember == true ? .member : manuallyUnlocked ? .unlocked : permitted ? .free : .muted
+        return ZStack(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: 4).fill(isDown ? Color.accentColor : state.color(black: isBlack))
+            RoundedRectangle(cornerRadius: 4).strokeBorder(Color(white: 0.18), lineWidth: 1)
+            VStack(spacing: 2) {
+                Text(label).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                if !permitted { Image(systemName: "lock").font(.caption2) }
+            }.foregroundStyle(isBlack ? Color.white : Color.black).padding(.bottom, 8)
+        }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : manuallyUnlocked ? "outside scale, manually unlocked" : "playable") : "outside scale, muted")")
-            .clipShape(RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in
