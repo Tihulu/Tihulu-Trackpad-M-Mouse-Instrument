@@ -58,6 +58,9 @@ final class StudioController: ObservableObject {
     private var customPadTask: Task<Void, Never>?
     private var customPadHost: NativeCustomSurfaceMIDIHost { .shared }
     private var customPadBlocksOtherStarts: Bool { customPadInbox != nil || customPadGroupInput != nil || customPadRunID != nil || !customPadHost.statuses.isEmpty || customPadHost.groupPhase != .idle }
+    var workspaceRecoveryBlocked: Bool {
+        customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0
+    }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
     @Published private(set) var patchMessages: [String] = []
@@ -413,6 +416,7 @@ final class StudioController: ObservableObject {
         groupTimingAccumulator = .init()
         groupTiming = .init()
         groupTimingLastPublished = ProcessInfo.processInfo.systemUptime
+        stopTiltSimulator(sendNeutral: false)
         groupGamepadsRunning = true
         groupFaultIDs = []
         groupStoppedIDs = []
@@ -1256,12 +1260,16 @@ final class StudioController: ObservableObject {
     @Published private(set) var touchBarSlideSustain = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
     @Published private(set) var tiltSimulator = TiltSimulatorAdmission()
-    var tiltSimulatorReady: Bool {
-        guard !liveHingeEnabled, hingeSensor == nil, patchHinge == nil, !groupGamepadsRunning,
-              touchBarProfile.tiltTarget != .disabled,
+    private var tiltSimulatorOutputAvailable: Bool {
+        guard !groupGamepadsRunning, touchBarProfile.tiltTarget != .disabled,
               touchBarProfile.tiltTarget != .wah || touchBarProfile.effectiveOutput.sendsMIDI else { return false }
         if touchBarProfile.effectiveOutput.sendsHaptics { return touchBarOutputArmed }
         return midiRunning && midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset == false
+    }
+    var tiltSimulatorReady: Bool {
+        tiltSimulatorOutputAvailable && !liveHingeEnabled && hingeSensor == nil && patchHinge == nil &&
+        !customPadBlocksOtherStarts && !speakerBusy && !sequenceOwnsHaptics &&
+        renderedOutputPolicy.permitsLiveStart
     }
     @Published private(set) var liveTiltIntendedPosition: Double?
     @Published var liveHingeEnabled = false
@@ -1676,8 +1684,8 @@ final class StudioController: ObservableObject {
                     return
                 }
             }
-            if sources.contains(.lid) && liveHingeEnabled {
-                patchStatus = "Stop the independent Tilt sensor before starting Builder lid input."
+            if sources.contains(.lid) && (liveHingeEnabled || tiltSimulator.armed) {
+                patchStatus = "Stop independent Tilt hardware or simulator output before starting Builder lid input."
                 return
             }
             if needsSurface {
@@ -3054,7 +3062,7 @@ final class StudioController: ObservableObject {
            zone == target || (target == .pitchBend && zone == .fretless) {
             // Another Touch Bar control takes over this shared target.
             // Do not send a simulator neutral over its incoming value.
-            _ = tiltSimulator.stop()
+            stopTiltSimulator(sendNeutral: false)
         }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed, value.isFinite else { return }
@@ -3239,6 +3247,7 @@ final class StudioController: ObservableObject {
             touchBarSlideSustain.reset()
             nativePianoTokens.removeAll()
         }
+        if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         let channel = touchBarProfile.channel
         _ = touchBarLocalState.reset(channel: channel)
         touchBarHaptics?.update(frame: nil, masterLevel: 0,discardPendingAttacks:true)
@@ -3359,17 +3368,22 @@ final class StudioController: ObservableObject {
 
     func setTiltSimulatorOutput(_ enabled: Bool) {
         if enabled {
-            guard allowLivePerformance(), tiltSimulator.arm(ready: tiltSimulatorReady) else {
-                lastError = "Start the MIDI bridge or arm the selected output before enabling simulator output."
+            if tiltSimulator.armed { return }
+            guard tiltSimulator.arm(ready: tiltSimulatorReady) else {
+                hingeSensorStatus = "Preview only · start MIDI or arm the selected output first; stop competing performance."
                 return
             }
+            hingeSensorStatus = "Simulator output armed · move the slider to send"
         } else { stopTiltSimulator() }
     }
 
-    func stopTiltSimulator() {
+    func stopTiltSimulator(sendNeutral: Bool = true) {
+        let wasArmed = tiltSimulator.armed
         let cleanup = tiltSimulator.stop()
-        guard cleanup, tiltSimulatorReady, let neutral = touchBarProfile.neutralTilt else { return }
-        touchBarValue(neutral.zone, normalized: neutral.value, releaseOnly: true, simulator: true)
+        if cleanup, sendNeutral, tiltSimulatorOutputAvailable, let neutral = touchBarProfile.neutralTilt {
+            touchBarValue(neutral.zone, normalized: neutral.value, releaseOnly: true, simulator: true)
+        }
+        if wasArmed && !liveHingeEnabled { hingeSensorStatus = "Simulator preview only" }
     }
 
     func returnTiltToNeutral() {
@@ -3382,9 +3396,14 @@ final class StudioController: ObservableObject {
     func applySimulatedHingeAngle(_ degrees: Double) {
         guard degrees.isFinite, !liveHingeEnabled, hingeSensor == nil else { return }
         simulatedHingeAngle = min(175, max(5, degrees))
-        guard let neutral = touchBarProfile.neutralTilt,
-              let value = touchBarProfile.normalizedTilt(degrees),
-              tiltSimulator.sample(ready: tiltSimulatorReady) else { return }
+        guard tiltSimulator.armed else { return }
+        guard tiltSimulatorReady, let neutral = touchBarProfile.neutralTilt,
+              let value = touchBarProfile.normalizedTilt(degrees) else {
+            stopTiltSimulator()
+            hingeSensorStatus = "Simulator disarmed · output no longer ready"
+            return
+        }
+        guard tiltSimulator.sample(ready: true) else { return }
         touchBarValue(neutral.zone, normalized: value, simulator: true)
     }
 

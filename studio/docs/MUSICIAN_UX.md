@@ -31,3 +31,13 @@ Every substantial increment should review three perspectives: UI/UX designer (co
 R59 findings: simulator consent previously lived in the view and could restart a stopped bridge; now controller-owned and requires an already active output. No neutral is sent by an untouched simulator; another Touch Bar control taking over the same zone retires it. Shared bridge/custom synth/DAW target conflicts remain a physical acceptance concern. Universal FX preset picker is grouped by musical intent and lists compatible sources/signals only; switching to an incompatible preset selects a compatible source in the visible picker, never starts output. Custom macro title and instructions follow the selected learned CC. Performance overview no longer calls Camera/Remote merely planned, and group performance blocks workspace replacement.
 
 Physical acceptance: start MIDI, arm simulator, move slider, Stop MIDI or Panic, move slider again (no output or rearm). Arm without moving, disarm (no neutral); move then exit page (neutral only if still owned). Switch to hardware lid or change profile (old simulator retired). Verify source picker for tilt and XY, DAW Learn and workspace switch refusal during group play. Inspect all three perspectives with actual UI and devices.
+
+## R60 review and reconciliation
+
+Reviewed both independent R59 candidates (#410 and #411). Continue from #411 to retain the FX picker and corrected review gate; incorporate #410's additional competing-output guards, group startup retirement, Builder lid exclusion and optional-output reset retirement. A failed admission after an attempted write is cleaned up when the original output still accepts release, rather than requiring all new-start conditions to hold. Duplicate arm must not erase ownership. Do not merge both overlapping branches without reconciliation.
+
+- UI/UX: Performance gains a goal-based Start here section, active Builder/group/simulator status and explicit recovery wording. All entry buttons navigate only.
+- Musician: group and Builder starts cannot silently coexist with an armed independent lid simulator; Stop is scoped. MIDI bridge remains shared and has no misleading independent Stop button on the overview.
+- First-time user: quick-start workspace descriptions distinguish local output, DAW routing, and two-device setup; workspace replacement is blocked by retained Custom Pad/group recovery.
+
+Verify the real app at minimum window size, with VoiceOver and on a physical Mac. Check that navigation never starts output; stop one session without affecting unrelated sessions; recover from failed MIDI release; repeat simulator arm/stop and competing-output scenarios. Code review and CI do not prove those physical workflows.

@@ -5,8 +5,8 @@ public struct TiltSimulatorAdmission: Equatable, Sendable {
     private var attempted = false
     public init() {}
     @discardableResult public mutating func arm(ready: Bool) -> Bool {
-        guard ready else { return false }
-        if !armed { armed = true; attempted = false }
+        guard ready, !armed else { return false }
+        armed = true; attempted = false
         return true
     }
     public mutating func sample(ready: Bool) -> Bool {

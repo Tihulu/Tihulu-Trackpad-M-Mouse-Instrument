@@ -171,7 +171,7 @@ struct ContentView: View {
     private var workspaceEditable: Bool {
         !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
         !studio.speakerBusy && !studio.chordArmed && !studio.touchBarOutputArmed && !studio.isPlaying && !studio.liveHingeEnabled &&
-        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning
+        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning && !studio.workspaceRecoveryBlocked && !studio.sequenceCleanupPending
     }
 
     private var navigationGroups: [(String, [StudioMode])] {
@@ -304,7 +304,11 @@ struct ContentView: View {
         touchDraft = instrument
         helperDraft = helper
         workspaceName = template.rawValue
-        workspaceMessage = "Prepared. Open Touch Instrument and press Start when ready. Start MIDI Helper separately if needed."
+        switch template {
+        case .solo, .drums: workspaceMessage = "Prepared for local Trackpad output. Press Start in Touch Instrument when ready."
+        case .logic: workspaceMessage = "Prepared for MIDI. Select a receiving instrument in your DAW, then start Touch Instrument."
+        case .hybrid, .reverse: workspaceMessage = "Prepared two device roles. Start Touch Instrument, then open MIDI Helper and explicitly start the second device."
+        }
         mode = .touch
     }
 
@@ -370,7 +374,8 @@ struct ContentView: View {
         case .midiHelper: studio.midiHelperRunning
         case .midi: studio.midiRunning
         case .speaker: studio.systemAudioRunning
-        case .touchBar: studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed
+        case .touchBar: studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
+        case .mapping: studio.patchRunning || studio.groupGamepadsRunning || studio.workspaceRecoveryBlocked
         default: false
         }
     }
@@ -529,6 +534,19 @@ private struct PerformanceOverview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 PageHeader(title: "Performance", subtitle: "Choose an instrument, keep other sessions running, and stop each source independently.")
+                GroupBox("Start here") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Choose a goal, configure an instrument, then explicitly start it. Opening a page does not send MIDI or play audio.")
+                            .font(.callout)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
+                            launch("Play on this Mac", "Trackpad melody or drums; select local output.", "hand.tap", .touch)
+                            launch("Play into Logic / DAW", "Choose MIDI output, then connect the receiving instrument.", "cable.connector", .midi)
+                            launch("Learn scales & chords", "Pick a scale, inspect keys and play chord pads.", "pianokeys", .chords)
+                        }
+                        Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.padding(6)
+                }
                 GroupBox("Live sessions") {
                     VStack(spacing: 0) {
                         session("Chord Pads", detail: studio.chordBank.effectiveOutput.rawValue + " · shared chord bank", symbol: "pianokeys",
@@ -551,6 +569,30 @@ private struct PerformanceOverview: View {
                         Divider()
                         session("Lid Sensor", detail: studio.hingeSensorStatus, symbol: "laptopcomputer",
                                 active: studio.liveHingeEnabled, page: .touchBar, stop: { studio.enableLiveHinge(false) })
+                        if studio.tiltSimulator.armed {
+                            Divider()
+                            session("Tilt Simulator", detail: "Output armed · manual angle control", symbol: "slider.horizontal.3",
+                                    active: true, page: .touchBar, stop: { studio.stopTiltSimulator() })
+                        }
+                        Divider()
+                        session("Instrument Builder", detail: studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
+                                active: studio.patchRunning, page: .mapping, stop: { studio.stopInstrumentPatch() })
+                        Divider()
+                        session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
+                                active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
+                        if studio.sequenceRunning || studio.sequenceCleanupPending {
+                            Divider()
+                            session("Sequencer MIDI", detail: studio.sequenceStatus, symbol: "music.note.list",
+                                    active: studio.sequenceRunning, page: .notes, stop: { studio.stopLiveSequence() })
+                            if studio.sequenceCleanupPending {
+                                Button("Retry sequencer MIDI cleanup") { studio.stopLiveSequence() }
+                                    .help("Retry release of the sequencer's owned MIDI values")
+                            }
+                        }
+                        if studio.workspaceRecoveryBlocked {
+                            Text("Custom Pad or group MIDI requires attention. Open Instrument Builder and finish stopping or recovery before replacing the workspace.")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
                     }.padding(6)
                 }
                 GroupBox("Workspace & quick setup") {
@@ -575,7 +617,7 @@ private struct PerformanceOverview: View {
                             }
                         }.disabled(!workspaceEditable)
                         if !workspaceEditable {
-                            Text("Stop live sessions and playback, disable the MIDI bridge, hinge and Global Capture before replacing a workspace.")
+                            Text("Stop live sessions and playback, disable MIDI, Tilt and Global Capture, and resolve any Custom Pad, group or sequencer MIDI recovery before replacing a workspace.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if !workspaceMessage.isEmpty {
