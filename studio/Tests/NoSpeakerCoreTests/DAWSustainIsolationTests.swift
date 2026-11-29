@@ -1,6 +1,14 @@
 import Testing
 @testable import NoSpeakerCore
 
+@Test func displayedDAWChannelsRejectInvalidAndDuplicateValuesBeforeConversion() {
+    let split = DAWSurfaceChannels(displayTrackpad: 1, displayMagicMouse: 16)
+    #expect(split == DAWSurfaceChannels(trackpad: 0, magicMouse: 15))
+    #expect(DAWSurfaceChannels(displayTrackpad: 9, displayMagicMouse: 9) == nil)
+    #expect(DAWSurfaceChannels(displayTrackpad: Int.min, displayMagicMouse: 3) == nil)
+    #expect(DAWSurfaceChannels(displayTrackpad: 3, displayMagicMouse: Int.max) == nil)
+}
+
 @Test func splitDAWSustainTargetsEachSurfaceIncludingBeforeNotes() throws {
     let split = try #require(DAWSurfaceChannels(trackpad:0,magicMouse:2))
     for trackpad in [false,true] {

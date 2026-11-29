@@ -1,0 +1,89 @@
+# Tihulu Instrument product acceptance
+
+Scope v1 was frozen on 2026-11-29 for the supplied continuation brief. It covers
+the known A–K scope and the matching master-plan backlog. Recovering additional
+approved requirements requires a new scope version. Treat the detailed
+[master plan](../studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md) as the feature
+backlog and the [regression ledger](REPORTED_PERFORMANCE_REGRESSIONS.md) as the
+record of reported performance defects. This page tracks acceptance evidence.
+
+## Source review coverage
+
+| Source and date | Reviewed coverage | Still needed |
+| --- | --- | --- |
+| Maintainer continuation brief, 2026-11-29 | Mission, priorities, A–K scope, three review perspectives, progress rules and checkpoint constraints | Recover exact historical variants before closing disputed requirements |
+| [Coordination #172](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172), 2026-11-26 to 2026-11-29 | PR description, early ownership/timing findings, selected later checkpoints including the Basic/Pro decision and R66–R75. The record contains 725 comments | Review older sections by module. Historical native timing failures and later passing runs both remain evidence |
+| [R75 draft #427](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/427), 2026-11-29 | Exact head, MPE/Both/string changes and physical acceptance boundary | Instrument and receiver evidence |
+| Current checkout, 2026-11-29 | Root guidance, README, capability/SDK maps, roadmap, regression ledger, R66/R68/R74/R75 notes, relevant native source and exact-R76 verification | Complete module-by-module source, design, and integration audit |
+| ChatGPT project and handoff conversation, supplied 2026-11-29 | Both URLs identified. Project browser access timed out, and direct retrieval returned no content for either URL | Conversation excerpts or export and image/design history if needed to settle open requirements |
+
+The historical R75 73.76% / 26.24% figure has no recoverable calculation in the
+reviewed materials. It is non-comparable with v1. The earlier 28/34 roadmap tally
+counts a legacy checklist and is retired as an overall product measure. Stable
+release remains HOLD. Live native Sound/MIDI activation, physical acceptance,
+merging, installing and publishing are separate decisions. Only three recurring
+product perspectives apply. R76 clarifies the live label from **Contact Pressure**
+to **Contact Size**. The stored Press value retains its behavior. The native
+primary button stream remains an unscoped observation.
+
+## Scope and evidence
+
+Each numbered criterion has weight 1. Four criteria in each of eleven modules
+give scope weight 44. Checked criteria passed at the named revision for their
+stated evidence layer. Each unchecked criterion earns zero. Subfeatures listed
+under a criterion retain scope and must meet the whole criterion before it earns
+weight. The P1–P6 labels express execution priority, with P1 highest.
+
+| ID / module and source | Priority and dependencies | Acceptance criteria and implementation evidence | Remaining work |
+| --- | --- | --- | --- |
+| A · Surfaces and expression. Brief A and R66–R75, Nov 29 | P3. C, D, E, F | **A1 ✓** Offline piano, string, drum and chord target selection with aim/held separation and release ([surface parity](../studio/docs/INSTRUMENT_SURFACE_PARITY_R66.md), NaturalSurfaceContact regressions). **A2 ✓** Native-compiled fretted/fretless string projection with per-contact bend, glide and tuned MPE/Both (R75 exact CI and pitch regressions). **A3 ○** Useful expressive piano/chord/arpeggiator, combined slide/bend/vibrato and configurable string selection across supported surfaces. **A4 ○** Physical musical acceptance for trackpad, mouse, camera, gamepad, phone and tablet routes. | Prove string transitions and combined controls on devices. Audit per-surface play/visual/animation parity and expressive piano. |
+| B · Basic / Pro. Brief B and #417, Nov 29 | P4. A, C, E, K | **B1 ✓** Shared settings/density policy keeps active and recovery sessions visible (`interfaceDensityNeverHidesActiveOrRecoverySessions`). **B2 ○** Incompatible saved MIDI split has an explicit visible recovery in Basic and Pro and tuning guidance follows selected MIDI mode. R77 corrective code and focused tests pending automated checkpoint. **B3 ○** Shared groups/layouts/presets survive view change and every core page passes resize/accessibility review. **B4 ○** Observed clean start to first sound in both Basic and Pro. | Verify R77 in CI. Run real-app first-note, VoiceOver, resize and active-session mode-switch acceptance. |
+| C · Touch, capture and clicks. Brief C, R68/R75 and regression ledger, Nov 25–29 | P1/P2. D, E, native registration | **C1 ✓** Automated touch-size trigger, scoped sustain and stale/capture safety behavior (`activeTouchControlsKeepExplicitTriggerAndVelocityChanges`, `nativeTouchUnknownDevicesCannotReleaseOrTriggerTrackpad` and capture policy tests). **C2 ✓** Offline physical-edge note assignment and loss/ambiguity retirement, plus accurate threshold labels (R76 four named regressions and macOS build). **C3 ○** Native Play on Click through supported source evidence or explicitly approved association, ordered delivery, sustained holds and independent click pedals. **C4 ○** Physical trackpad/mouse and Logic rapid playing, multitouch, capture recovery/Escape and separate haptic/speaker proof. | Validate native source evidence before wiring the gate. Retest stalls, missed notes, pressure support and sustained retrigger with actual hardware. |
+| D · Helpers and ownership. Brief D and #172, Nov 26–29 | P1/P2. C, E, H | **D1 ✓** Independent sustain/effects and scoped release with no CC7/CC11 gain spike (`helperGainReleaseNeverSendsMaximumAndDoesNotKeepOwnership`, `sharedTouchPedalOffKeepsIndependentHelperOwner`). **D2 ✓** Bounded local Relative clutch policy with explicit virtual/receiver evidence (`NativeHelperRelative*` tests, [acceptance boundary](../studio/docs/RELATIVE_SEQUENCER_NATIVE_ACCEPTANCE.md)). **D3 ○** Reconcile absolute/relative XY and XYZ, actual DAW feedback, latch/slide semantics and adapters across applicable sources. **D4 ○** Physical sustain-only wire/audio isolation and end-to-end relative handoff acceptance. | Check CC64-only with held keyboard notes and measured DAW levels, then trace camera/gyro relative paths. |
+| E · Groups and DAWs. Brief E and #172, Nov 26–29 | P1/P2/P4. D, F, I | **E1 ✓** Independent group identity and scoped leases/cleanup in automated tests (`groupEndpointPlanIdentitySurvivesArchiveRenameAndReorder`, `groupPhysicalChordExpiryStopsSecondNoteAndRetainsIndependentEndpoint`). **E2 ○** Complete 4–6 instrument concurrency matrix with actual port/channel/MPE budget, safe stop/panic and cross-device ownership. **E3 ○** Real Logic notes, tails, expression, MPE and Continuity audio-route regression. **E4 ○** GarageBand and other DAW compatibility and validated routing recovery. | Validate admitted port budgets and real receivers, including collisions, disconnected clients and failed cleanup. |
+| F · Scales and tuning. Brief F and #393–#416, Nov 29 | P3. A, E | **F1 ✓** Jazz presets plus tonic-aware exact key lock/highlight (`jazzScaleLockAcrossEveryTonicAndMIDIKey`, `jazzScreenPracticeLockHighlightsWithoutRemapping`). **F2 ✓** Exact cent/MPE projection for multiple string divisions and portable playback math (R75 pitch tests). **F3 ○** Native USB ingress and cross-surface permission/remap parity, source-reviewed Turkey/Iran/Levant and subsequent makam entries. **F4 ○** Physical/DAW verification of microtonal polyphony, receiver range and accepted musical usability. | Audit full library provenance and USB-to-DAW case, then exercise same tonic/exception across surfaces. |
+| G · Sequencers, chords, songs and drums. Brief G, #172, master plan, Nov 26–29 | P3/P4. A, E, F | **G1 ✓** Bounded sequencer/Ready Songs import and scoped transport (`readySongTransportRepeatedNotesAndRetirementAreScoped`, `readySongImportRejectsChordsAndOverlapsRatherThanFlattening`). **G2 ✓** Offline generator styles, keys, bass/solo range and shared jazz presets (`melodicGeneratorRespectsKeyRegisterAndClipBounds`, `generatorSharesEveryJazzPresetAndPreservesLegacyScaleIdentifiers`). **G3 ○** Full chord/arpeggiator/JSON content and editable drum/cymbal reassignment with active-pad confirmation. **G4 ○** Physical tempo, live remap and arrangement acceptance with lawful song content. | Keep Imperial March as an unavailable named content request until authorized local MIDI is available. Verify transport/arp sync and snare-to-ride cleanup. |
+| H · Sensors. Brief H and Air/mobile native docs, Nov 27–29 | P5. D, E, I | **H1 ✓** Offline camera gesture hysteresis, tracking-loss retirement and measured-vs-estimated depth policy (`airThereminPinchGateHysteresisAndLoss`, depth model tests). **H2 ○** Complete per-device camera/lens/zoom/orientation, two-camera/phone, gyro and calibration capability matrix. **H3 ○** Custom Touch Bar and calibrated lid controls verified with concurrent instruments. **H4 ○** Physical tracking, two-hand/phone Air Sticks, supported depth and recovery acceptance. | Probe available hardware under explicit permission. Verify front/rear/inverted behavior and simultaneous ownership. |
+| I · Gamepad, mobile and Jam. Brief I and Mobile/Jam docs, Nov 26–29 | P5. D, E, H | **I1 ✓** Automated peer note isolation, disconnect fences and bounded local web ownership (`remotePeerReleasePreservesOtherPeerAndLocalOwners`, `remoteGroupBridgeDisconnectSuppressesQueuedOnsetAndPreservesOtherSource`). **I2 ○** Native iOS/Android and Web capability/transition parity, IP/QR/Wi-Fi/Bluetooth evidence separately. **I3 ○** Multi-controller, multi-phone and ready Jam combinations with truthful live/simulated roles. **I4 ○** Physical throughput, reconnection, held transitions and independent MIDI/haptics acceptance. | Verify platform matrix and three-device Jam, four gamepads and scoped stop. Treat Bluetooth as its own capability. |
+| J · Audio, speech and models. Brief J and [offline voice](OFFLINE_VOICE_SETUP.md), Nov 26–29 | P5. C, E, K | **J1 ✓** Installed voice language mapping and validated optional model catalog/import (`voiceLanguageCatalogGroupsAllInstalledLocalesWithoutPrefixCollisions`, `voiceCatalogRejectsMalformedOversizedAndUnsupportedCatalogs`). **J2 ○** Complete Voice/market optional behavior and reconciled local/remote model decisions. **J3 ○** Complete PTT/record key, audio and live speaker profile and recovery acceptance. **J4 ○** Physical EN/TR/DE voice and Speaker intelligibility, permission, capture timing and audio-route checks. | Validate installed vs optional voices, authorizations and content provenance. Compare local speech profiles and conventional audio separately. |
+| K · Presets, docs and distribution. Brief K and master plan, Nov 27–29 | P4/P6. All release-facing modules | **K1 ✓** Verifiable SDK, external consumer and lexical RAG provenance (R76 local verify and RAG CI). **K2 ○** Full Builder, workspace/preset portability, knobs/layouts, accepted CLI/agent options, diagrams/demos, Logic/GarageBand guides and EN/TR/DE coverage. **K3 ○** Branding, licensing attribution inventory, signing, notarization and candidate package approval. **K4 ○** Clean install, update, uninstall, rollback and release acceptance on physical systems. | Keep optional helpers off by default. Review licensing drafts #399/#400 separately from a release decision and audit compatibility identities. |
+
+## Reproducible progress
+
+The reconstructed R75 baseline credits A1–A2, B1, C1, D1–D2, E1, F1–F2,
+G1–G2, H1, I1, J1 and K1. R76 closes C2. Verified v1 progress moves from
+15/44 (34.1%) to 16/44 (36.4%), a gain of 2.3 percentage points. Overall
+remaining is 28/44 (63.6%). No implementation estimate is used. Each module's
+remaining contribution is `100 × unchecked criteria / 44`. Each module's own
+completion is `100 × checked criteria / 4`. Calculate totals from counts
+before rounding. Physical/DAW evidence remains open across all modules.
+
+## Handoff and next action
+
+- Last verified checkpoint at writing: `codex/r76-click-note-gating`,
+  `7a664dd83496f00d85604cef7c0f24475e6cad97`, [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46244368856)
+  and [RAG](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46244368857) passed.
+  Clean local source passed macOS test/build, CLI, SDK consumer and provenance
+  checks (152 XCTest and 1,512 Swift Testing methods). Lexical matrices measured
+  engine 3/4, app 3/3, docs 3/3, with the new click query at file rank 1.
+  Semantic/hybrid cells were NOT_RUN. The Turkish tuned export query missed
+  its expected file at k=8. Preserve this benchmark finding.
+- R76 phase: 4/6 items complete (66.7%). Native adapter and physical acceptance
+  remain open. R77 addresses B2. UI/UX: surface the disabled-start reason near
+  Start. Musician: keep split/channel intent until explicit recovery and make
+  tuning advice agree with MPE. First-time user: recover without opening Pro.
+  R77 criterion gates are code review, focused regression/native compile, and
+  exact candidate CI. Real-window and through-to-sound checks remain B3/B4.
+- Local host: Apple silicon, macOS 26.3.1 (a), Xcode 26.6, Swift 6.3.3;
+  `git`, `gh`, `node`, `python3`, and `xcrun` available. The original SSD
+  generates AppleDouble metadata in SwiftPM source folders. An exact-commit
+  temporary checkout on a local volume allows a clean verification run. Keep
+  the user's working copy and sidecars intact. No physical devices or DAWs
+  were exercised by these builds. Studio startup prepares the engine and can
+  play the greeting, so this run did not launch the live application.
+- Next P1/P2 package: inspect pointer-event provenance and define a scoped
+  native click admission adapter with a common clock, complete contact
+  evidence and a dedicated release path. Validate contact continuity and
+  actual click source behavior before exposing Start on this mode. Existing
+  [Mac acceptance](../studio/docs/MAC_HARDWARE_ACCEPTANCE.md) covers safe
+  capture and Panic. Add a repeatable click/MPE hardware recipe with the adapter.

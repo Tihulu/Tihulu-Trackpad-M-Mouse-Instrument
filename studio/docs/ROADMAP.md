@@ -1,5 +1,8 @@
 # Implementation Status
 
+For current candidate evidence, weighted scope progress and remaining acceptance,
+use the [product acceptance ledger](../../docs/PRODUCT_ACCEPTANCE.md).
+
 ## Implemented in this package
 
 - [x] Preserve MIT license and explicit Cody Collier / os6 attribution.

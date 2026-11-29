@@ -8,6 +8,12 @@ public struct DAWSurfaceChannels: Sendable, Equatable {
         self.trackpad = trackpad
         self.magicMouse = magicMouse
     }
+
+    /// Convert the 1-based channels shown in Studio and DAWs.
+    public init?(displayTrackpad: Int, displayMagicMouse: Int) {
+        guard (1...16).contains(displayTrackpad), (1...16).contains(displayMagicMouse) else { return nil }
+        self.init(trackpad: displayTrackpad - 1, magicMouse: displayMagicMouse - 1)
+    }
     public var all: Set<Int> { [trackpad,magicMouse] }
 
     /// Shared is the legacy behavior. Independent mode maps each pedal to

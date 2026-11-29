@@ -989,10 +989,23 @@ private struct TouchInstrumentView: View {
 
     private var separateDAWChannels: DAWSurfaceChannels? {
         guard let mouse = separateMouseMIDIChannel else { return nil }
-        return DAWSurfaceChannels(trackpad:midiChannel-1,magicMouse:mouse-1)
+        return DAWSurfaceChannels(displayTrackpad: midiChannel, displayMagicMouse: mouse)
     }
     private var canSplitDAWChannels: Bool {
         configuration.permitsSeparateDAWSurfaceChannels && midiMode == .standard
+    }
+    private var hasInvalidDAWSplit: Bool {
+        separateMouseMIDIChannel != nil && (!canSplitDAWChannels || separateDAWChannels == nil)
+    }
+
+    private var midiSplitRecovery: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Start is blocked by the separate MIDI channel setting.", systemImage: "exclamationmark.triangle")
+                .font(.callout.weight(.medium))
+            Text("Separate channels need two pitched MIDI surfaces in Standard mode and different channel numbers.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Use Shared MIDI Channel") { separateMouseMIDIChannel = nil }
+        }
     }
 
     private var mappedMIDINotes: [Int] { configuration.mappedMIDINotes }
@@ -1085,7 +1098,7 @@ private struct TouchInstrumentView: View {
                         } else {
                             // A requested split must be valid rather than silently
                             // falling back to one shared MIDI channel.
-                            if separateMouseMIDIChannel != nil && (!canSplitDAWChannels || separateDAWChannels == nil) { return }
+                            guard !hasInvalidDAWSplit else { return }
                             let selectedMode: TouchMIDIMode = needsFretlessMPE ? .mpe : midiMode
                             midiMode = selectedMode
                             studio.startTouch(
@@ -1109,7 +1122,11 @@ private struct TouchInstrumentView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!studio.touchRunning && separateMouseMIDIChannel != nil && (!canSplitDAWChannels || separateDAWChannels == nil))
+                    .disabled(!studio.touchRunning && hasInvalidDAWSplit)
+                }
+
+                if !studio.touchRunning && hasInvalidDAWSplit {
+                    midiSplitRecovery
                 }
 
                 if needsFretlessMPE && !studio.touchRunning {
@@ -1237,8 +1254,8 @@ private struct TouchInstrumentView: View {
                                 Text("Optional: reuse any built-in or custom chord-bank scale for fretted notes.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            if !configuration.permitsMelodicMIDI {
-                                Text("Choose a haptic melodic route or allow equal-tempered MIDI in the bank's Scale Editor, then re-copy.")
+                            if !configuration.permitsMelodicMIDI(isMPE: midiMode == .mpe) {
+                                Text("For custom cent offsets, select MPE in MIDI routing, choose a haptic-only route, or explicitly allow Standard MIDI approximation in the bank's Scale Editor and re-copy.")
                                     .font(.caption).foregroundStyle(.orange)
                             }
                         }.padding(6)
@@ -1387,7 +1404,7 @@ private struct TouchInstrumentView: View {
                                         get:{ separateMouseMIDIChannel ?? 3 },
                                         set:{ separateMouseMIDIChannel = $0 }
                                     ),in:1...16).disabled(studio.touchRunning)
-                                    if !canSplitDAWChannels || separateDAWChannels == nil {
+                                    if hasInvalidDAWSplit {
                                         Text("Choose two distinct channels, Standard MIDI, and two pitched MIDI surfaces; turn off Fretless. Disable this split to use another mode.")
                                             .font(.caption).foregroundStyle(.orange)
                                     } else {
