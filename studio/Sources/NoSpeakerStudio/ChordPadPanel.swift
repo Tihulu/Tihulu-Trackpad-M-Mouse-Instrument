@@ -20,7 +20,14 @@ struct SharedNoteOutputSetting: View {
 struct ChordPadPanel: View {
     @EnvironmentObject private var studio: StudioController
     let compact: Bool
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var advanced: Bool?
     @State private var editSlot: Int?
+    @State private var presetRoot = 60
+    @State private var presetQuality: ChordVoicingPreset = .major
+    private var advancedBinding: Binding<Bool> {
+        Binding(get: { advanced ?? interfaceDensity.expandsAdvancedByDefault }, set: { advanced = $0 })
+    }
     @State private var customName = ""
     @State private var customNotes = ""
     @State private var editError = ""
@@ -71,6 +78,7 @@ struct ChordPadPanel: View {
                         )) {
                             ForEach(MusicalOutput.allCases) { Text($0.rawValue).tag($0) }
                         }.pickerStyle(.segmented).disabled(studio.chordArmed)
+                        DisclosureGroup("Advanced output and MIDI settings", isExpanded: advancedBinding) {
                         if studio.chordBank.effectiveOutput.sendsMIDI {
                             Toggle("Dedicated MPE tuning (experimental)", isOn: Binding(
                                 get: { studio.chordBank.microtonalMPE == true },
@@ -88,6 +96,7 @@ struct ChordPadPanel: View {
                         SharedNoteOutputSetting()
                         Text("Trackpad uses up to six tones with octave folding. Standard MIDI retains the complete voicing; dedicated MPE supports up to 15 simultaneous notes. Other legacy haptic performances require disarming first.")
                             .font(.caption).foregroundStyle(.secondary)
+                        }
                     }.padding(8)
                 }
                 GroupBox("Harmony") {
@@ -108,10 +117,12 @@ struct ChordPadPanel: View {
                             }
                             Stepper("Inversion \(studio.chordBank.inversion)", value: binding(\.inversion), in: 0...2)
                         }
+                        if advancedBinding.wrappedValue {
                         HStack {
                             Stepper("MIDI channel \(studio.chordBank.channel)", value: binding(\.channel), in: 1...16)
                                 .disabled(studio.chordBank.usesMPE)
                             Stepper("Velocity \(studio.chordBank.velocity)", value: binding(\.velocity), in: 1...127)
+                        }
                         }
                         HStack {
                             Toggle("Latch / toggle chords", isOn: binding(\.latch))
@@ -123,7 +134,9 @@ struct ChordPadPanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8).disabled(studio.chordArmed)
                 }
-                CustomScalePanel().disabled(studio.chordArmed)
+                if advancedBinding.wrappedValue || studio.chordBank.customScale != nil {
+                    CustomScalePanel().disabled(studio.chordArmed)
+                }
             } else {
                 Text(compactSummary)
                     .font(.caption).foregroundStyle(.secondary)
@@ -138,6 +151,26 @@ struct ChordPadPanel: View {
         .sheet(isPresented: Binding(get: { editSlot != nil }, set: { if !$0 { editSlot = nil } })) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Assign custom chord").font(.title2.bold())
+                HStack {
+                    Picker("Root", selection: $presetRoot) {
+                        ForEach(36...84, id: \.self) { note in
+                            Text((try? MusicTheory.noteName(midi: note)) ?? String(note)).tag(note)
+                        }
+                    }
+                    Picker("Chord type", selection: $presetQuality) {
+                        ForEach(ChordVoicingPreset.allCases) { quality in
+                            Text(quality.rawValue).tag(quality)
+                        }
+                    }
+                }
+                Button("Use chord type") {
+                    guard let pad = presetQuality.pad(root: presetRoot) else { return }
+                    customName = pad.name
+                    customNotes = pad.notes.map(String.init).joined(separator: ", ")
+                    editError = ""
+                }
+                Divider()
+                Text("Or enter your own voicing").font(.caption)
                 TextField("Chord name", text: $customName)
                 TextField("Notes or MIDI numbers", text: $customNotes)
                 Text("Enter 1–8 distinct notes, separated by commas or spaces. Examples: C4 E4 G4 B4 or 60, 64, 67, 71.")
@@ -203,6 +236,8 @@ struct ChordPadPanel: View {
             Button("Assign") {
                 editSlot = slot
                 customName = pad.name
+                presetRoot = min(84, max(36, pad.notes.min() ?? studio.chordBank.root))
+                presetQuality = .major
                 customNotes = pad.notes.map(String.init).joined(separator: ", ")
                 editError = ""
             }
