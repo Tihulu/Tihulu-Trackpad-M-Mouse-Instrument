@@ -1038,7 +1038,9 @@ public final class TouchInstrumentService: @unchecked Sendable {
                     pendingMelodicAttacks.removeAll()
                     drumStrikes.discardPending()
                     sustainedHapticStates.removeAll()
-                    localStringGestures.removeAll()
+                    // Motor retirement must not reanchor a still-playing MPE voice.
+                    // Preserve MIDI-capable contacts; haptic-only origins retire.
+                    localStringGestures = localStringGestures.filter { configuration.permitsMPEStringBend(for: $0.key) }
                     sustainActive=false
                 }
                 lock.unlock()
