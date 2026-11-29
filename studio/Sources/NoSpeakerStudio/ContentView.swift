@@ -7,6 +7,16 @@ import UniformTypeIdentifiers
 import NoSpeakerCore
 import NoSpeakerMac
 
+private struct StudioInterfaceDensityKey: EnvironmentKey {
+    static let defaultValue: StudioInterfaceDensity = .basic
+}
+private extension EnvironmentValues {
+    var studioInterfaceDensity: StudioInterfaceDensity {
+        get { self[StudioInterfaceDensityKey.self] }
+        set { self[StudioInterfaceDensityKey.self] = newValue }
+    }
+}
+
 private struct VoiceDraft {
     var text: String = StudioController.startupGreeting
     var selectedLanguage: VoiceLanguage = .turkish
@@ -148,7 +158,11 @@ struct ContentView: View {
     @State private var noteDraft = NoteDraft()
     @State private var drumDraft = DrumDraft()
     @State private var tapTempo = TapTempo()
-    @State private var compactTransport = false
+    @AppStorage("TIHULU.interfaceDensity.v1") private var interfaceDensity: StudioInterfaceDensity = .basic
+    @State private var captureControlsOverride: Bool?
+    private var captureControlsVisible: Bool {
+        interfaceDensity.showsCaptureControls(override:captureControlsOverride,armed:studio.captureArmed,captured:studio.pointerCaptured)
+    }
     @State private var showChordStrip = false
     @State private var workspaceName = "Untitled Workspace"
     @State private var workspaceMessage = ""
@@ -176,7 +190,15 @@ struct ContentView: View {
     private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
 
     private var navigationGroups: [(String, [StudioMode])] {
-        [
+        if interfaceDensity == .basic {
+            return [
+                ("Start & play", [.performance,.touch,.chords,.midiHelper]),
+                ("Compose & connect", [.notes,.drums,.midi]),
+                ("Sound", [.voice,.audio,.speaker]),
+                ("Advanced tools", [.mapping,.touchBar,.diagnostics,.about])
+            ]
+        }
+        return [
             ("Workspace", [.performance, .mapping]),
             ("Play", [.chords, .touch, .midiHelper, .touchBar]),
             ("Compose", [.notes, .drums, .midi]),
@@ -206,7 +228,17 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 280)
             .navigationTitle("TIHULU Instrument")
-            .safeAreaInset(edge: .bottom) { attribution }
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment:.leading,spacing:6) {
+                    Picker("Interface", selection:$interfaceDensity) {
+                        ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+                        .accessibilityLabel("Interface detail level")
+                    Text(interfaceDensity == .basic ? "Simple controls · all tools remain available" : "Detailed controls · same instruments and settings")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    attribution
+                }.padding(.horizontal,8)
+            }
         } detail: {
             VStack(spacing: 0) {
                 transport
@@ -244,6 +276,8 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .environment(\.studioInterfaceDensity, interfaceDensity)
+        .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .alert("Tihulu Instrument", isPresented: Binding(
             get: { studio.lastError != nil },
             set: { if !$0 { studio.lastError = nil } }
@@ -463,12 +497,13 @@ struct ContentView: View {
               Button { showChordStrip.toggle() } label: {
                   Label(showChordStrip ? "Hide Chord Pads" : "Chord Pads", systemImage: "pianokeys")
               }.help("Open shared chord pads alongside any performance mode")
-              Button { compactTransport.toggle() } label: {
-                  Label("Capture Settings", systemImage: compactTransport ? "chevron.down" : "chevron.up")
+              Button { captureControlsOverride = !captureControlsVisible } label: {
+                  Label("Capture Settings", systemImage: captureControlsVisible ? "chevron.up" : "chevron.down")
                       .labelStyle(.iconOnly)
-              }.help("Show or hide capture and mouse orientation controls")
+              }.disabled(studio.captureArmed || studio.pointerCaptured)
+                  .help("Show or hide capture and mouse orientation controls; armed capture remains visible")
           }
-          if !compactTransport {
+          if captureControlsVisible {
           HStack(spacing: 12) {
               Toggle("Global Capture", isOn: Binding(
                   get: { studio.captureArmed },
@@ -550,6 +585,7 @@ struct ContentView: View {
 
 private struct PerformanceOverview: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let open: (StudioMode) -> Void
     let workspaceName: String
     let workspaceMessage: String
@@ -578,39 +614,33 @@ private struct PerformanceOverview: View {
                 }
                 GroupBox("Live sessions") {
                     VStack(spacing: 0) {
+                        if interfaceDensity == .basic {
+                            Text("Active sessions and recovery only. Idle tools remain available in the sidebar or Pro view.")
+                                .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                        }
                         session("Chord Pads", detail: studio.chordBank.effectiveOutput.rawValue + " · shared chord bank", symbol: "pianokeys",
                                 active: studio.chordArmed, page: .chords, stop: { studio.disarmChordPads() })
-                        Divider()
                         session("Touch Instrument", detail: studio.touchSessionSummary, symbol: "hand.point.up.left",
                                 active: studio.touchRunning, page: .touch, stop: { studio.stopTouch() })
-                        Divider()
                         session("MIDI Helper", detail: studio.helperSessionSummary, symbol: "slider.horizontal.3",
                                 active: studio.midiHelperRunning, page: .midiHelper, stop: { studio.stopMIDIHelper() })
-                        Divider()
                         session("MIDI / Logic", detail: "Virtual MIDI bridge", symbol: "cable.connector",
                                 active: studio.midiRunning, page: .midi, stop: nil)
-                        Divider()
                         session("Trackpad Speaker", detail: "Live system audio", symbol: "speaker.wave.2",
                                 active: studio.systemAudioRunning, page: .speaker, stop: { studio.stopSystemAudio() })
-                        Divider()
                         session("Touch Bar Output", detail: studio.touchBarOutputStatus, symbol: "pianokeys",
                                 active: studio.touchBarOutputArmed, page: .touchBar, stop: { studio.disarmTouchBarOutput() })
-                        Divider()
                         session("Lid Sensor", detail: studio.hingeSensorStatus, symbol: "laptopcomputer",
                                 active: studio.liveHingeEnabled, page: .touchBar, stop: { studio.enableLiveHinge(false) })
                         if studio.tiltSimulator.armed {
-                            Divider()
                             session("Tilt Simulator", detail: "Output armed · manual angle control", symbol: "slider.horizontal.3",
                                     active: true, page: .touchBar, stop: { studio.stopTiltSimulator() })
                         }
-                        Divider()
                         session("Instrument Builder", detail: studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
                                 active: studio.patchRunning, page: .mapping, stop: { studio.stopInstrumentPatch() })
-                        Divider()
                         session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
                                 active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
                         if studio.sequenceRunning || studio.sequenceCleanupPending {
-                            Divider()
                             session("Sequencer MIDI", detail: studio.sequenceStatus, symbol: "music.note.list",
                                     active: studio.sequenceRunning, page: .notes, stop: { studio.stopLiveSequence() })
                             if studio.sequenceCleanupPending {
@@ -677,8 +707,9 @@ private struct PerformanceOverview: View {
         }
     }
 
-    private func session(_ name: String, detail: String, symbol: String, active: Bool,
+    @ViewBuilder private func session(_ name: String, detail: String, symbol: String, active: Bool,
                          page: StudioMode, stop: (() -> Void)?) -> some View {
+        if interfaceDensity.showsSession(active:active) {
         HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 25).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
@@ -695,6 +726,8 @@ private struct PerformanceOverview: View {
                     .accessibilityLabel("Stop " + name)
             }
         }.padding(.vertical, 9)
+        Divider()
+        }
     }
 
     private func launch(_ name: String, _ detail: String, _ symbol: String, _ page: StudioMode) -> some View {
@@ -901,7 +934,11 @@ private struct VoiceModeView: View {
 
 private struct TouchInstrumentView: View {
     @EnvironmentObject private var studio: StudioController
-    @State private var showAdvanced = false
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var showAdvanced: Bool?
+    private var advancedExpanded: Binding<Bool> {
+        Binding(get:{ showAdvanced ?? interfaceDensity.expandsAdvancedByDefault },set:{ showAdvanced = $0 })
+    }
 
     @Binding var root: Int
     @Binding var scale: TouchScale
@@ -1214,7 +1251,7 @@ private struct TouchInstrumentView: View {
                     )
                 }
 
-                DisclosureGroup("Advanced controls: trigger, velocity, MIDI routing and sustain", isExpanded: $showAdvanced) {
+                DisclosureGroup("Advanced controls: trigger, velocity, MIDI routing and sustain", isExpanded: advancedExpanded) {
                 VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 14) {
                     GroupBox("Trigger") {
@@ -1439,6 +1476,7 @@ private struct TouchInstrumentView: View {
         .task {
             studio.startTouchPreview(configuration: configuration)
         }
+        .onChange(of:interfaceDensity) { _ in showAdvanced = nil }
         .onDisappear {
             studio.stopTouchPreview()
         }
