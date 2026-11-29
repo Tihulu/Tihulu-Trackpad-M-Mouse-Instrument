@@ -260,6 +260,8 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
     public var customFretCents: [Int]?
     /// Backward-compatible opt-in; only the local haptic route may use it.
     public var localStringBend: Bool? = nil
+    /// Only meaningful when localStringBend is explicitly enabled.
+    public var localStringGlide: Bool? = nil
     public init(tuning:StringTuning = .standard, frets:Int = 12, customOpenNotes:[Int]? = nil,
                 fretDivision:StringFretDivision? = nil, customFretCents:[Int]? = nil) {
         self.tuning = tuning; self.frets = frets; self.customOpenNotes = customOpenNotes
