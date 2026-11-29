@@ -45,7 +45,7 @@ Pedalboard macro).
    controlling another effect, then select **Guitar Wah · MIDI CC4 preset**.
    This selects MIDI-only output and an initial 70–120 degree calibration;
    it never starts the sensor.
-2. Enable the MIDI bridge, use the manual lid-angle slider first and observe
+2. Enable the MIDI bridge, explicitly enable simulator output, use the manual lid-angle slider first and observe
    intended CC4 values. In Logic select the wah parameter or macro value,
    open Control Surfaces > Learn Assignment (Command-L), move the simulator,
    and finish Learn. Confirm the assignment input is **NoSpeaker Touch MIDI Out**
@@ -69,3 +69,7 @@ a DAW acknowledgement.
 
 Apple references: [Pedalboard](https://support.apple.com/en-mt/guide/logicpro/lgcef14a2681/mac),
 [Controller Assignments](https://support.apple.com/en-mt/guide/logicpro/ctls71c31855/mac).
+
+### Response tuning
+
+The simulator starts in preview-only mode; enable its output intentionally for MIDI Learn. Disable output or use Stop Tilt to request neutral on the existing route. Linear, soft-start (quadratic) and fast-start (square-root) responses are available; inversion and the neutral angle remain consistent with the curve. Optional live-only smoothing (off, 40, 100 or 200 ms time constant) processes real sensor samples without generating extra MIDI events. It resets when the lid session stops, rejects non-increasing timestamps, snaps to endpoints and bypasses interpolation across gaps over 500 ms. This is not a latency measurement or a higher sensor polling rate. Smoothing adds response lag; leave it off for fast playing until hardware measurements are available.

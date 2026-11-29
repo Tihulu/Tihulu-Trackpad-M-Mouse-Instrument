@@ -1255,6 +1255,7 @@ final class StudioController: ObservableObject {
     @Published private(set) var touchBarSynthIntent:[UUID:Double]=[:]
     @Published private(set) var touchBarSlideSustain = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
+    @Published private(set) var liveTiltIntendedPosition: Double?
     @Published var liveHingeEnabled = false
     @Published var hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
     @Published private(set) var hingeProbeStatus = "Not probed"
@@ -1533,6 +1534,7 @@ final class StudioController: ObservableObject {
     private var helperPreviewRequested = false
     private var touchBarBridge: StudioTouchBarBridge?
     private var hingeSensor: MacBookHingeAngleSource?
+    private var tiltSampleFilter = TiltSampleFilter()
     private var midiTouchBarNotes = TouchBarNoteState()
     private var clickedSurface: TouchSurfaceKind?
     private var clickAttributionNotBefore:Double?
@@ -3228,6 +3230,7 @@ final class StudioController: ObservableObject {
         if touchBarOutputArmed { touchBarSustainOn = false }
         let released = touchBarOutputLedger.releaseAll(send:{ touchBarDedicatedMIDI.send($0) })
         if !released {
+            retireHingeForOptionalOutputStop()
             touchBarOutputToken = nil
             touchBarHaptics?.stop()
             touchBarHaptics = nil
@@ -3237,7 +3240,22 @@ final class StudioController: ObservableObject {
         }
     }
 
+    /// The optional output ledger settles its own controls. Do not route
+    /// a second neutral through a failed/disarming output (which can recurse).
+    private func retireHingeForOptionalOutputStop() {
+        guard touchBarProfile.effectiveOutput.sendsHaptics,
+              hingeSensor != nil || liveHingeEnabled else { return }
+        hingeSensor?.stop()
+        hingeSensor = nil
+        liveHingeEnabled = false
+        tiltSampleFilter.reset()
+        liveTiltIntendedPosition = nil
+        if let neutral = touchBarProfile.neutralTilt { simulatedHingeAngle = neutral.angle }
+        hingeSensorStatus = "Lid sensor stopped with optional output · manual simulator available"
+    }
+
     func disarmTouchBarOutput() {
+        retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
         touchBarHaptics?.stop()
         touchBarHaptics = nil
@@ -3270,6 +3288,8 @@ final class StudioController: ObservableObject {
             hingeSensor?.stop()
             hingeSensor = nil
             liveHingeEnabled = false
+            tiltSampleFilter.reset()
+            liveTiltIntendedPosition = nil
             if wasLive,let neutral = touchBarProfile.neutralTilt {
                 simulatedHingeAngle = neutral.angle
                 touchBarValue(neutral.zone,normalized:neutral.value,releaseOnly:true)
@@ -3292,9 +3312,11 @@ final class StudioController: ObservableObject {
         }
         let sensor = MacBookHingeAngleSource()
         hingeSensor = sensor
-        sensor.onAngle = { [weak self, weak sensor] degrees,_ in
+        tiltSampleFilter.reset()
+        liveTiltIntendedPosition = nil
+        sensor.onAngle = { [weak self, weak sensor] degrees,receipt in
             guard let self, let sensor, self.hingeSensor === sensor else { return }
-            self.applySimulatedHingeAngle(degrees)
+            self.receiveLiveHingeAngle(degrees, receipt: receipt)
         }
         sensor.onLoss = { [weak self, weak sensor] reason in
             guard let self, let sensor, self.hingeSensor === sensor else { return }
@@ -3305,9 +3327,15 @@ final class StudioController: ObservableObject {
             liveHingeEnabled = true
             hingeSensorStatus = "Live hardware angle sensor active · MIDI mappings enabled"
         } else {
-            hingeSensor = nil
-            hingeSensorStatus = sensor.status
+            // A synchronous first sample may have retired this source after
+            // output failure. Preserve that retirement status.
+            if hingeSensor === sensor {
+                hingeSensor = nil
+                hingeSensorStatus = sensor.status
+            }
             liveHingeEnabled = false
+            tiltSampleFilter.reset()
+            liveTiltIntendedPosition = nil
         }
     }
 
@@ -3323,11 +3351,24 @@ final class StudioController: ObservableObject {
         }
     }
 
-    func applySimulatedHingeAngle(_ degrees: Double) {
-        guard degrees.isFinite else { return }
+    func applySimulatedHingeAngle(_ degrees: Double, sendOutput: Bool = true) {
+        guard degrees.isFinite, !liveHingeEnabled, hingeSensor == nil else { return }
         simulatedHingeAngle = min(175, max(5, degrees))
-        guard patchHinge == nil else { return }
-        guard let value = touchBarProfile.normalizedTilt(degrees) else { return }
+        guard sendOutput, patchHinge == nil,
+              let value = touchBarProfile.normalizedTilt(degrees) else { return }
+        routeTiltPosition(value)
+    }
+
+    private func receiveLiveHingeAngle(_ degrees: Double, receipt: Double) {
+        guard degrees.isFinite, patchHinge == nil,
+              let raw = touchBarProfile.normalizedTilt(degrees),
+              let position = tiltSampleFilter.sample(raw, at: receipt, smoothing: touchBarProfile.effectiveTiltSmoothing) else { return }
+        simulatedHingeAngle = min(175, max(5, degrees))
+        liveTiltIntendedPosition = position
+        routeTiltPosition(position)
+    }
+
+    private func routeTiltPosition(_ value: Double) {
         switch touchBarProfile.tiltTarget {
         case .disabled: break
         case .filter: touchBarValue(.filter, normalized: value)

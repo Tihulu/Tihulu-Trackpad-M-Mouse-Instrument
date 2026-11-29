@@ -2945,6 +2945,7 @@ private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
+    @State private var simulatorOutput = false
 
     private var pianoPractice: PracticeKeyPolicy? {
         PracticeKeyPolicy(intervals: studio.chordBank.customScale?.intervals ?? studio.chordBank.scale.intervals,
@@ -3157,11 +3158,18 @@ private struct TouchBarModeView: View {
                                 Text(target.rawValue).tag(target)
                             }
                         }.frame(width: 240)
+                        Toggle("Send simulator movement to MIDI / selected output", isOn: $simulatorOutput)
+                            .disabled(studio.liveHingeEnabled)
+                            .onChange(of: simulatorOutput) { enabled in
+                                if !enabled && !studio.liveHingeEnabled { studio.returnTiltToNeutral() }
+                            }
+                        Text("Simulator is preview-only until output is explicitly enabled. Enabling does not send a value until you move the slider.")
+                            .font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Text("Lid angle")
                             Slider(value: Binding(
                                 get: { studio.simulatedHingeAngle },
-                                set: { studio.applySimulatedHingeAngle($0) }
+                                set: { studio.applySimulatedHingeAngle($0, sendOutput: simulatorOutput) }
                             ), in: 5...175)
                             .disabled(studio.liveHingeEnabled)
                             Text("\(Int(studio.simulatedHingeAngle))°")
@@ -3183,8 +3191,20 @@ private struct TouchBarModeView: View {
                             get: { studio.touchBarProfile.tiltInverted == true },
                             set: { value in setProfile { $0.tiltInverted = value } }
                         )).disabled(studio.liveHingeEnabled)
+                        Picker("Pedal response", selection: Binding(
+                            get: { studio.touchBarProfile.effectiveTiltCurve },
+                            set: { value in setProfile { $0.tiltCurve = value } }
+                        )) {
+                            ForEach(TiltResponseCurve.allCases) { Text($0.rawValue).tag($0) }
+                        }.disabled(studio.liveHingeEnabled)
+                        Picker("Live smoothing", selection: Binding(
+                            get: { studio.touchBarProfile.effectiveTiltSmoothing },
+                            set: { value in setProfile { $0.tiltSmoothing = value } }
+                        )) {
+                            ForEach(TiltSmoothing.allCases) { Text($0.label).tag($0) }
+                        }.disabled(studio.liveHingeEnabled)
                         if studio.touchBarProfile.tiltTarget == .wah,
-                           let position = studio.touchBarProfile.normalizedTilt(studio.simulatedHingeAngle) {
+                           let position = studio.liveTiltIntendedPosition ?? studio.touchBarProfile.normalizedTilt(studio.simulatedHingeAngle) {
                             Text("Wah position preview · Ch \(studio.touchBarProfile.channel + 1) · CC4 = \(Int((position * 127).rounded())) / 127")
                                 .font(.caption.monospacedDigit())
                             ProgressView(value: position)
@@ -3195,6 +3215,15 @@ private struct TouchBarModeView: View {
                             studio.returnTiltToNeutral()
                         }
                         .disabled(studio.touchBarProfile.tiltTarget == .disabled)
+                        .onChange(of: studio.liveHingeEnabled) { enabled in
+                            if enabled { simulatorOutput = false }
+                        }
+                        .onDisappear {
+                            if simulatorOutput && !studio.liveHingeEnabled {
+                                studio.returnTiltToNeutral()
+                            }
+                            simulatorOutput = false
+                        }
                     }.padding(8)
                 }
                 Text("Safety: Hinge sensor is explicitly opt-in and uses a read-only, undocumented HID report on compatible MacBooks. An unavailable sensor never starts monitoring. The app does not move the display, modify sleep settings, or send any telemetry.")

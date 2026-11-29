@@ -170,3 +170,38 @@ extension TouchBarProfileTests {
         XCTAssertEqual(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)), profile)
     }
 }
+
+extension TouchBarProfileTests {
+    func testTiltCurvesAreMonotonicAndNeutralIsInvertible() throws {
+        for curve in TiltResponseCurve.allCases {
+            for reversed in [false, true] {
+                for target in TiltMIDITarget.allCases where target != .disabled {
+                    var profile = TouchBarProfile(tiltTarget: target, tiltMinDegrees: 70, tiltMaxDegrees: 120)
+                    profile.tiltCurve = curve; profile.tiltInverted = reversed
+                    let neutral = try XCTUnwrap(profile.neutralTilt)
+                    XCTAssertEqual(try XCTUnwrap(profile.normalizedTilt(neutral.angle)), neutral.value, accuracy: 0.000001)
+                    let positions = try (70...120).map { try XCTUnwrap(profile.normalizedTilt(Double($0))) }
+                    XCTAssertEqual(positions.first, reversed ? 1 : 0)
+                    XCTAssertEqual(positions.last, reversed ? 0 : 1)
+                    XCTAssertEqual(positions, positions.sorted(by: reversed ? (>) : (<)))
+                    XCTAssertEqual(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)), profile)
+                }
+            }
+        }
+    }
+
+    func testLiveTiltSmoothingRejectsStaleAndResetsAcrossSessions() throws {
+        var filter = TiltSampleFilter()
+        XCTAssertEqual(filter.sample(0.2, at: 1, smoothing: .medium), 0.2)
+        let next = try XCTUnwrap(filter.sample(0.8, at: 1.1, smoothing: .medium))
+        XCTAssertGreaterThan(next, 0.2)
+        XCTAssertLessThan(next, 0.8)
+        XCTAssertNil(filter.sample(0.9, at: 1.1, smoothing: .medium))
+        XCTAssertNil(filter.sample(.nan, at: 1.2, smoothing: .medium))
+        XCTAssertEqual(filter.sample(1, at: 1.2, smoothing: .medium), 1)
+        XCTAssertEqual(filter.sample(0.3, at: 2, smoothing: .medium), 0.3)
+        filter.reset()
+        XCTAssertEqual(filter.sample(0.7, at: 0, smoothing: .strong), 0.7)
+        XCTAssertEqual(filter.sample(0.1, at: 0.1, smoothing: .off), 0.1)
+    }
+}
