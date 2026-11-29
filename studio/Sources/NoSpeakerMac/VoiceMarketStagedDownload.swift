@@ -23,6 +23,14 @@ public enum VoiceMarketStagedDownload {
         manifest: VoiceMarketManifest, approved: Bool,
         body: @Sendable (Files) async throws -> T
     ) async throws -> T {
+        try await withVerifiedFiles(manifest: manifest, approved: approved, progress: nil, body: body)
+    }
+
+    public static func withVerifiedFiles<T: Sendable>(
+        manifest: VoiceMarketManifest, approved: Bool,
+        progress: (@Sendable (VoiceMarketDownloadProgress) async -> Void)?,
+        body: @Sendable (Files) async throws -> T
+    ) async throws -> T {
         guard approved else { throw Failure.approvalRequired }
         try Task.checkCancellation()
         let fm = FileManager.default
@@ -41,16 +49,30 @@ public enum VoiceMarketStagedDownload {
         let session = URLSession(configuration: config, delegate: RedirectFence(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
-        let model = try await download(manifest.model, in: root, session: session)
-        let configuration = try await download(manifest.configuration, in: root, session: session)
-        let card = try await download(manifest.modelCard, in: root, session: session)
+        let total = manifest.model.byteCount + manifest.configuration.byteCount + manifest.modelCard.byteCount
+        let model = try await download(manifest.model, in: root, session: session, phase: .model,
+                                       offset: 0, total: total, progress: progress)
+        let configuration = try await download(manifest.configuration, in: root, session: session, phase: .configuration,
+                                               offset: manifest.model.byteCount, total: total, progress: progress)
+        let card = try await download(manifest.modelCard, in: root, session: session, phase: .modelCard,
+                                      offset: manifest.model.byteCount + manifest.configuration.byteCount, total: total, progress: progress)
         guard LocalVoiceModel.validPair(model) else { throw Failure.invalidModelPair }
+        try Task.checkCancellation()
+        if let value = VoiceMarketDownloadProgress(phase: .installing, receivedBytes: total, totalBytes: total) {
+            await progress?(value)
+        }
         try Task.checkCancellation()
         return try await body(Files(model: model, configuration: configuration, modelCard: card))
     }
 
     private static func download(_ asset: VoiceMarketManifest.Asset, in root: URL,
-                                 session: URLSession) async throws -> URL {
+                                 session: URLSession, phase: VoiceMarketDownloadProgress.Phase,
+                                 offset: Int, total: Int,
+                                 progress: (@Sendable (VoiceMarketDownloadProgress) async -> Void)?) async throws -> URL {
+        try Task.checkCancellation()
+        if let value = VoiceMarketDownloadProgress(phase: phase, receivedBytes: offset, totalBytes: total) {
+            await progress?(value)
+        }
         try Task.checkCancellation()
         guard VoiceMarketTransferBudget.allowsURL(asset.url) else { throw VoiceMarketTransferBudget.Failure.unsafeURL }
         var request = URLRequest(url: asset.url)
@@ -61,14 +83,19 @@ public enum VoiceMarketStagedDownload {
         try budget.admit(status: http.statusCode, length: http.expectedContentLength,
                          encoding: http.value(forHTTPHeaderField: "Content-Encoding"), finalURL: finalURL)
         let file = root.appendingPathComponent(asset.url.lastPathComponent)
-        try await writeVerified(bytes, to: file, budget: budget)
+        try await writeVerified(bytes, to: file, budget: budget, written: { count in
+            if let value = VoiceMarketDownloadProgress(phase: phase, receivedBytes: offset + count, totalBytes: total) {
+                await progress?(value)
+            }
+        })
         return file
     }
 
     /// Separated from networking so the real SHA-256, truncation and overflow
     /// paths can be exercised using synthetic byte streams without internet.
     static func writeVerified<S: AsyncSequence>(_ bytes: S, to file: URL,
-                                                 budget initial: VoiceMarketTransferBudget) async throws where S.Element == UInt8 {
+                                                 budget initial: VoiceMarketTransferBudget,
+                                                 written: (@Sendable (Int) async -> Void)? = nil) async throws where S.Element == UInt8 {
         var budget = initial
         let fm = FileManager.default
         try Task.checkCancellation()
@@ -92,6 +119,10 @@ public enum VoiceMarketStagedDownload {
                 hash.update(data: chunk)
                 try handle.write(contentsOf: chunk)
                 chunk.removeAll(keepingCapacity: true)
+                // Bounded update rate: at most once per MiB plus asset completion.
+                if budget.received.isMultiple(of: 1024 * 1024) {
+                    await written?(budget.received)
+                }
             }
         }
         try Task.checkCancellation()
@@ -105,6 +136,10 @@ public enum VoiceMarketStagedDownload {
         try handle.close()
         try Task.checkCancellation()
         verified = true
+        // A final count is published only after successful digest and disk checks.
+        if !budget.received.isMultiple(of: 1024 * 1024) {
+            await written?(budget.received)
+        }
     }
 
     private final class RedirectFence: NSObject, URLSessionTaskDelegate, @unchecked Sendable {

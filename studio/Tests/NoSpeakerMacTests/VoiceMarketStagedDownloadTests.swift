@@ -47,4 +47,28 @@ func marketStagingRemovesUnverifiedFiles(value: String) async throws {
     }
     #expect(!FileManager.default.fileExists(atPath: file.path))
 }
+
+private actor WrittenCounts {
+    private var values: [Int] = []
+    func add(_ count: Int) { values.append(count) }
+    func snapshot() -> [Int] { values }
+}
+
+@Test func marketStagingReportsFinalVerifiedByteCount() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let counts = WrittenCounts()
+    try await VoiceMarketStagedDownload.writeVerified(marketBytes("abc"), to: dir.appendingPathComponent("good"),
+        budget: marketBudget(), written: { await counts.add($0) })
+    let observed = await counts.snapshot()
+    #expect(observed == [3])
+    let rejected = WrittenCounts()
+    await #expect(throws: VoiceMarketTransferBudget.Failure.digestMismatch) {
+        try await VoiceMarketStagedDownload.writeVerified(marketBytes("xyz"), to: dir.appendingPathComponent("bad"),
+            budget: marketBudget(), written: { await rejected.add($0) })
+    }
+    let rejectedCounts = await rejected.snapshot()
+    #expect(rejectedCounts.isEmpty)
+}
 #endif
