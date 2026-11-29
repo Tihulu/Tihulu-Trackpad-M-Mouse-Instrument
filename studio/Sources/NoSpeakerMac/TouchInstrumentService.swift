@@ -154,9 +154,8 @@ public struct TouchInstrumentConfiguration: Sendable, Equatable {
 
     public func permitsMPEStringBend(for surface: TouchSurfaceKind) -> Bool {
         let layout = strings(for: surface)
-        return requestsMPEStringBend(for: surface) && instrument(for: surface) == .guitar &&
-            output(for: surface) == .midiInstrument && layout.isValid &&
-            !layout.isMicrotonal && layout.effectiveLocalStringResponse.isValid
+        return requestsMPEStringBend(for: surface) && layout.isValid &&
+            layout.effectiveLocalStringResponse.isValid
     }
 
     public func permitsExpressiveStringMIDI(isMPE: Bool) -> Bool {
@@ -1005,7 +1004,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
             }
             // Y selects the string; it must not simultaneously add vibrato.
             let vibrato = config.instrument(for:state.surface).isStringSurface ? 0 : 0.5 * state.vibrato * sin(now * 6 * 2 * Double.pi)
-            let bend = config.output(for: state.surface) == .trackpadHaptic ? state.localStringBendSemitones : 0
+            let bend = config.permitsLocalStringBend(for: state.surface) || config.permitsMPEStringBend(for: state.surface)
+                ? state.localStringBendSemitones : 0
             voices.append(.init(frequencies:[baseFrequency * pow(2,(vibrato + bend)/12)],gain:gain))
         }
 
@@ -1038,7 +1038,9 @@ public final class TouchInstrumentService: @unchecked Sendable {
                     pendingMelodicAttacks.removeAll()
                     drumStrikes.discardPending()
                     sustainedHapticStates.removeAll()
-                    localStringGestures.removeAll()
+                    // Motor retirement must not reanchor a still-playing MPE voice.
+                    // Preserve MIDI-capable contacts; haptic-only origins retire.
+                    localStringGestures = localStringGestures.filter { configuration.permitsMPEStringBend(for: $0.key) }
                     sustainActive=false
                 }
                 lock.unlock()

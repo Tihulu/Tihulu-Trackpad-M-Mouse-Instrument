@@ -25,7 +25,7 @@ struct LocalStringResponseControls: View {
                         control("Full bend travel (string spacing)", value: $response.travel, bounds: 0.25...2, step: 0.05)
                         control("Dead zone (string spacing)", value: $response.deadZone, bounds: 0...0.2, step: 0.01)
                         control("Glide boundary margin", value: $response.glideMargin, bounds: 0...0.45, step: 0.01)
-                        Text(midiResponse ? "MPE receiver must accept the member-channel bend range. Fretted X motion rearticulates notes; Y bends the member pitch." : "These settings control the local motor only. The motor may not reproduce the full requested pitch range.")
+                        Text(midiResponse ? "MPE receiver must accept the member-channel bend range. Fretted X rearticulates; fretless X slides. Y adds bend to the tuned pitch." : "These settings control the local motor only. The motor may not reproduce the full requested pitch range.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(.top, 4)
                 }

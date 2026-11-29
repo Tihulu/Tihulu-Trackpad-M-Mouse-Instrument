@@ -1316,7 +1316,7 @@ private struct TouchInstrumentView: View {
                                 get:{ effectiveStringLayout },
                                 set:{ stringLayout = $0 }
                             ), localBendAvailable: trackpadOutput == .trackpadHaptic,
-                            mpeBendAvailable: trackpadOutput == .midiInstrument && trackpadInstrument == .guitar,
+                            mpeBendAvailable: trackpadOutput.sendsMIDI && trackpadInstrument.isStringSurface,
                             mpeSelected: midiMode == .mpe)
                         }.disabled(studio.touchRunning)
                     }
@@ -1331,7 +1331,7 @@ private struct TouchInstrumentView: View {
                                     get:{ mouseStringLayout ?? effectiveStringLayout },
                                     set:{ mouseStringLayout = $0 }
                                 ), localBendAvailable: magicMouseOutput == .trackpadHaptic,
-                                mpeBendAvailable: magicMouseOutput == .midiInstrument && magicMouseInstrument == .guitar,
+                                mpeBendAvailable: magicMouseOutput.sendsMIDI && magicMouseInstrument.isStringSurface,
                                 mpeSelected: midiMode == .mpe).disabled(mouseStringLayout == nil)
                                 if mouseStringLayout == nil {
                                     Text("Using the shared/Trackpad string layout. Enable independent tuning to edit the mouse separately.")
@@ -1660,9 +1660,9 @@ private struct StringLayoutEditor: View {
                             Toggle("Independent string bend (MPE MIDI)", isOn: Binding(
                                 get: { layout.mpeStringBend == true },
                                 set: { enabled in var next = layout; next.mpeStringBend = enabled ? true : nil; layout = next }
-                            )).disabled(layout.mpeStringBend != true && (!mpeBendAvailable || layout.isMicrotonal))
-                            if layout.mpeStringBend == true && (!mpeBendAvailable || layout.isMicrotonal || !mpeSelected) {
-                                Label("MPE bend needs MIDI-only, 12-TET fretted guitar and MPE mode. Turn off this setting to use another MIDI route.", systemImage: "exclamationmark.triangle")
+                            )).disabled(layout.mpeStringBend != true && !mpeBendAvailable)
+                            if layout.mpeStringBend == true && (!mpeBendAvailable || !mpeSelected) {
+                                Label("MPE bend needs a MIDI-capable string output and MPE mode. Select MPE or turn off this setting.", systemImage: "exclamationmark.triangle")
                                     .font(.caption).foregroundStyle(.orange)
                             }
                             if layout.localStringBend == true || layout.mpeStringBend == true {
@@ -1680,7 +1680,7 @@ private struct StringLayoutEditor: View {
                                     set: { value in var next = layout; next.localStringResponse = value; layout = next }
                                 ), midiResponse: layout.mpeStringBend == true && mpeBendAvailable)
                             }
-                            Text("Experimental: X selects frets or slides; Y bends the held string. Lock retains it until release; Glide crosses strings after the configured margin. Local bend uses haptic-only output; MPE bend uses MIDI-only output.")
+                            Text("Experimental: X selects frets or slides; Y bends the held string. Lock retains it until release; Glide crosses strings after the configured margin. Local bend uses haptic-only output; MPE bend supports MIDI and Both.")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text("Without local bend, X selects pitch and Y selects string. Fretted mode steps between notes; fretless mode slides continuously and requires MPE for MIDI. The haptic motor has a narrower frequency range than MIDI.")
                                 .font(.caption).foregroundStyle(.secondary)

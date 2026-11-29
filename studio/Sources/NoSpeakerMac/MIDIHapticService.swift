@@ -487,21 +487,34 @@ public final class MIDIHapticService: @unchecked Sendable {
             let instrument = configuration.instrument(for:state.surface)
             let isGuitar = instrument.isStringSurface
             let layout = configuration.strings(for:state.surface)
-            let stringCell = instrument == .fretlessStrings
-                ? layout.continuousCell(x:state.x,y:state.y)
-                : (instrument == .guitar ? layout.microtonalCell(x:state.x,y:state.y) : nil)
-            if instrument == .guitar && layout.isMicrotonal && stringCell == nil {
-                if let old = outgoingTouches.removeValue(forKey:key) { releaseOutgoingTouch(key,outgoing:old) }
-                continue
-            }
             let expressiveRequested = configuration.requestsMPEStringBend(for: state.surface)
-            let expressivePitch: FrettedStringMPEPitch? = expressiveRequested &&
-                midiMode == .mpe && configuration.permitsMPEStringBend(for: state.surface) &&
-                state.localStringRow.map { (0..<layout.rows).contains($0) } == true &&
-                state.localStringBendRange == layout.effectiveLocalStringResponse.range
-                ? FrettedStringMPEPitch(anchor: state.quantizedMIDI, semitones: state.localStringBendSemitones,
-                                       range: state.localStringBendRange) : nil
-            if expressiveRequested && expressivePitch == nil {
+            var expressivePitch: ExpressiveStringMPEPitch? = nil
+            if expressiveRequested {
+                if midiMode == .mpe, configuration.permitsMPEStringBend(for: state.surface),
+                   let row = state.localStringRow,
+                   state.localStringBendRange == layout.effectiveLocalStringResponse.range {
+                    expressivePitch = ExpressiveStringMPEPitch(layout: layout, row: row, x: state.x,
+                        fretless: instrument == .fretlessStrings, semitones: state.localStringBendSemitones,
+                        response: layout.effectiveLocalStringResponse)
+                }
+                guard expressivePitch != nil else {
+                    if let old = outgoingTouches.removeValue(forKey: key) { releaseOutgoingTouch(key, outgoing: old) }
+                    continue
+                }
+            }
+            // Expressive contacts are projected from their acquired string,
+            // never from the moving raw Y coordinate. Legacy tuning is unchanged.
+            let stringCell: StringSurfaceLayout.ContinuousCell?
+            if expressiveRequested {
+                stringCell = nil
+            } else if instrument == .fretlessStrings {
+                stringCell = layout.continuousCell(x: state.x, y: state.y)
+            } else if instrument == .guitar {
+                stringCell = layout.microtonalCell(x: state.x, y: state.y)
+            } else {
+                stringCell = nil
+            }
+            if !expressiveRequested && instrument == .guitar && layout.isMicrotonal && stringCell == nil {
                 if let old = outgoingTouches.removeValue(forKey: key) { releaseOutgoingTouch(key, outgoing: old) }
                 continue
             }
