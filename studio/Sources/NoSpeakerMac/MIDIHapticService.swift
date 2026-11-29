@@ -497,7 +497,8 @@ public final class MIDIHapticService: @unchecked Sendable {
             let expressiveRequested = configuration.requestsMPEStringBend(for: state.surface)
             let expressivePitch: FrettedStringMPEPitch? = expressiveRequested &&
                 midiMode == .mpe && configuration.permitsMPEStringBend(for: state.surface) &&
-                state.localStringRow != nil && state.localStringBendRange == layout.effectiveLocalStringResponse.range
+                state.localStringRow.map { (0..<layout.rows).contains($0) } == true &&
+                state.localStringBendRange == layout.effectiveLocalStringResponse.range
                 ? FrettedStringMPEPitch(anchor: state.quantizedMIDI, semitones: state.localStringBendSemitones,
                                        range: state.localStringBendRange) : nil
             if expressiveRequested && expressivePitch == nil {
