@@ -20,23 +20,18 @@ struct LiveStringBendOverlay: View {
 
     private func draw(context: GraphicsContext, size: CGSize) {
         guard rows > 0, size.width > 0, size.height > 0 else { return }
-        let held = states.filter { state in
-            guard let row = state.localStringRow else { return false }
-            return state.isDown && (0..<rows).contains(row) &&
-                state.x.isFinite && state.localStringBendSemitones.isFinite
+        let held: [LiveStringBendFeedback] = states.compactMap { state in
+            guard state.isDown, let row = state.localStringRow else { return nil }
+            return LiveStringBendFeedback(row: row, rows: rows, x: state.x,
+                                          bend: state.localStringBendSemitones, reduceMotion: reduceMotion)
         }
-        let rowHeight = size.height / CGFloat(rows)
         var counts: [Int: Int] = [:]
-        for state in held {
-            if let row = state.localStringRow { counts[row, default: 0] += 1 }
-        }
-        for state in held {
-            guard let row = state.localStringRow else { continue }
-            let y: CGFloat = (CGFloat(row) + 0.5) * rowHeight
-            let x: CGFloat = min(size.width, max(0, CGFloat(state.x) * size.width))
-            let bend: Double = min(2, max(-2, state.localStringBendSemitones))
-            let offset: CGFloat = reduceMotion ? 0 : CGFloat(bend / 2) * rowHeight * 0.65
-            let tipY: CGFloat = min(size.height, max(0, y - offset))
+        for sample in held { counts[sample.row, default: 0] += 1 }
+        for sample in held {
+            let row = sample.row
+            let y = CGFloat(sample.centerY) * size.height
+            let x = CGFloat(sample.x) * size.width
+            let tipY = CGFloat(sample.tipY) * size.height
             if counts[row] == 1 {
                 var curve = Path()
                 curve.move(to: CGPoint(x: 0, y: y))
