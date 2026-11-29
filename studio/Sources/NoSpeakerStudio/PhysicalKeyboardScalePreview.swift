@@ -19,11 +19,18 @@ struct PhysicalKeyboardScalePreview: View {
     @State private var selected:Int?
     @State private var inputOctave = 4
     @State private var useWorkspaceUnlocks = false
+    @State private var localUnlocks = ""
+    @State private var allOctaves = false
     @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
     private var previewLock: PhysicalKeyboardScaleLock? {
         guard layout == .lock else { return nil }
         return .init(intervals: scale.intervals, root: root, allowOutsideScale: !scaleLock,
-                     overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : "")
+                     overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : localUnlocks)
+    }
+    private var permissionPolicy: PracticeKeyPolicy? {
+        guard layout == .lock else { return nil }
+        return .init(intervals:scale.intervals,root:root,mode:scaleLock ? .locked : .free,
+                     overrideToken:useWorkspaceUnlocks ? workspaceUnlocks : localUnlocks)
     }
     private var inputStart: Int { (inputOctave + 1) * 12 }
     private var plan:PhysicalKeyboardScaleMap? {
@@ -54,8 +61,12 @@ struct PhysicalKeyboardScalePreview: View {
                 if layout == .lock {
                     Button("Use chord-bank tonic") { root = workspaceRoot; selected = nil }
                         .disabled(!(0...127).contains(workspaceRoot) || root == workspaceRoot)
-                    Toggle("Preview matching workspace unlocks", isOn: $useWorkspaceUnlocks)
+                    Toggle("Preview matching workspace unlocks (read-only)", isOn: $useWorkspaceUnlocks)
                         .disabled(!scaleLock)
+                    if !useWorkspaceUnlocks {
+                        Button("Clear local preview unlocks") { localUnlocks = "" }.disabled(localUnlocks.isEmpty || !scaleLock)
+                        Text("Manual edits here are local to this preview; they do not change the screen piano or any running instrument.").font(.caption).foregroundStyle(.secondary)
+                    }
                     if useWorkspaceUnlocks && root % 12 != workspaceRoot % 12 {
                         Text("Workspace tonic differs. Use chord-bank tonic to preview its scoped exceptions.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -72,6 +83,10 @@ struct PhysicalKeyboardScalePreview: View {
                 }
                 if let plan {
                     let lock = previewLock
+                    if let policy = permissionPolicy {
+                        PianoPermissionEditor(start:inputStart,policy:policy,selected:$selected,
+                                              allOctaves:$allOctaves,editable:scaleLock && !useWorkspaceUnlocks) { localUnlocks = $0 }
+                    } else {
                     BasicPianoOctaveView(start: inputStart, selected: selected, state: { note in
                         switch lock?.output(note) ?? plan.output(note) {
                         case .tuned: return .member
@@ -80,7 +95,9 @@ struct PhysicalKeyboardScalePreview: View {
                         case .unavailable: return .unavailable
                         }
                     }, canEdit: { _ in true }, action: { selected = $0 })
-                    Text("Green: in scale / assigned pitch · amber: manual unlock · neutral: free · lock icon: muted · cross: unavailable. Click a key to inspect.")
+                    PianoPermissionLegend()
+                    }
+                    Text("Click a key to inspect. No live MIDI or audio is sent.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let selected {
                         switch lock?.output(selected) ?? plan.output(selected) {
