@@ -3654,48 +3654,73 @@ private struct TouchBarNotePad: View {
     @State private var contactActive = false
     @State private var gesture: UInt64?
     @GestureState private var tracking = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         let state: BasicPianoOctaveView.State = scaleMember == true ? .member : manuallyUnlocked ? .unlocked : permitted ? .free : .muted
-        return ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 4).fill(isDown ? Color.accentColor : state.color(black: isBlack))
-            RoundedRectangle(cornerRadius: 4).strokeBorder(Color(white: 0.18), lineWidth: 1)
-            VStack(spacing: 2) {
-                Text(label).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.5)
-                if !permitted { Image(systemName: "lock").font(.caption2) }
-            }.foregroundStyle(isBlack ? Color.white : Color.black).padding(.bottom, 8)
-        }
+        Button {
+            if permitted { studio.touchBarScreenTap(note) }
+        } label: {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 4).fill(isDown ? Color.accentColor : state.color(black: isBlack))
+                RoundedRectangle(cornerRadius: 4).strokeBorder(
+                    focused ? Color.accentColor : Color(white: 0.18), lineWidth: focused ? 3 : 1
+                )
+                VStack(spacing: 2) {
+                    Text(label).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                    if !permitted { Image(systemName: "lock").font(.caption2) }
+                }.foregroundStyle(isBlack ? Color.white : Color.black).padding(.bottom, 8)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : manuallyUnlocked ? "outside scale, manually unlocked" : "playable") : "outside scale, muted")")
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .updating($tracking) { _, active, _ in active = true }
-                .onChanged { _ in
-                    if !contactActive {
-                        contactActive = true
-                        guard permitted else { return }
-                        isDown = true
-                        gesture = studio.touchBarGestureEpoch.revision
-                        studio.touchBarKey(note, pressed: true)
-                    }
-                }
-                .onEnded { _ in
-                    contactActive = false
-                    if isDown { release() }
-                }
-            )
-            .onChange(of: tracking) { active in
-                if !active { contactActive = false; release() }
-            }
-            .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
-                // A retired epoch may not visually stay pressed or retrigger
-                // until the current pointer contact has ended.
+        }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .disabled(!permitted)
+        .accessibilityLabel(label)
+        .accessibilityValue(scaleMember == nil && permitted ? "Playable" : state.description)
+        .accessibilityHint(permitted ? "Plays a short note" : "")
+        .overlay {
+            // Pointer presses have their own hold lifetime. Keyboard and VoiceOver
+            // invoke the button, without also sending a press from this layer.
+            Color.clear
+                .contentShape(Rectangle())
+                .accessibilityHidden(true)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($tracking) { _, active, _ in active = true }
+                        .onChanged { _ in
+                            if !contactActive {
+                                contactActive = true
+                                guard permitted else { return }
+                                isDown = true
+                                gesture = studio.touchBarGestureEpoch.revision
+                                studio.touchBarKey(note, pressed: true)
+                            }
+                        }
+                        .onEnded { _ in
+                            contactActive = false
+                            if isDown { release() }
+                        }
+                )
+        }
+        .onChange(of: tracking) { active in
+            if !active { contactActive = false; release() }
+        }
+        .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
+            // A retired epoch cannot stay pressed or retrigger during the same contact.
+            release()
+        }
+        .onChange(of: permitted) { allowed in
+            if !allowed {
                 release()
+                studio.releaseTouchBarScreenTap(note)
             }
-            .onChange(of: permitted) { allowed in
-                if !allowed { release() }
-            }
-            .onDisappear { contactActive = false; release() }
+        }
+        .onDisappear {
+            contactActive = false
+            release()
+            studio.releaseTouchBarScreenTap(note)
+        }
     }
 
     private func release() {

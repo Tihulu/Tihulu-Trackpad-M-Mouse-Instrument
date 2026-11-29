@@ -3,7 +3,7 @@ import Foundation
 /// Local Touch Bar notes use independent source ownership. Sustain is
 /// implemented as note ownership, so local and dedicated MIDI output agree.
 public enum TouchBarNoteOwner: String, Hashable, Sendable {
-    case screenPiano, nativePiano, screenRibbon, nativeRibbon
+    case screenPiano, screenPianoTap, nativePiano, screenRibbon, nativeRibbon
 }
 
 public struct TouchBarNoteState: Sendable {
@@ -34,11 +34,15 @@ public struct TouchBarNoteState: Sendable {
         return diff(before, channel: channel, velocity: velocity)
     }
 
-    /// Native piano segments are taps. Rearticulate a rapid second tap while
-    /// leaving a pitch held by the ribbon, screen, or local sustain intact.
+    /// Rearticulate a rapid second tap while preserving other owners and sustain.
     public mutating func nativeTap(_ note: Int, channel: Int, velocity: Int) -> [SensorCommand] {
-        let release = key(note, owner: .nativePiano, pressed: false, channel: channel, velocity: velocity)
-        let attack = key(note, owner: .nativePiano, pressed: true, channel: channel, velocity: velocity)
+        pianoTap(note, owner: .nativePiano, channel: channel, velocity: velocity)
+    }
+
+    public mutating func pianoTap(_ note: Int, owner: TouchBarNoteOwner,
+                                 channel: Int, velocity: Int) -> [SensorCommand] {
+        let release = key(note, owner: owner, pressed: false, channel: channel, velocity: velocity)
+        let attack = key(note, owner: owner, pressed: true, channel: channel, velocity: velocity)
         return release + attack
     }
 

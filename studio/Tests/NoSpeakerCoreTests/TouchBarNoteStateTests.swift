@@ -92,3 +92,19 @@ import Testing
     let pedalUp = state.setSustain(false, channel: 3, velocity: 100)
     #expect(pedalUp == [.init(.init(.note, channel: 3, number: 60), value: 0)])
 }
+
+@Test func touchBarScreenPianoTapRearticulatesAndReleasesOnlyItsOwnInput() {
+    var state = TouchBarNoteState()
+    let note = SensorDestination(.note, channel: 3, number: 60)
+    let on = SensorCommand(note, value: 100)
+    let off = SensorCommand(note, value: 0)
+
+    #expect(state.pianoTap(60, owner: .screenPianoTap, channel: 3, velocity: 100) == [on])
+    #expect(state.pianoTap(60, owner: .screenPianoTap, channel: 3, velocity: 100) == [off, on])
+    #expect(state.key(60, owner: .screenPiano, pressed: true, channel: 3, velocity: 100).isEmpty)
+    #expect(state.nativeTap(60, channel: 3, velocity: 100).isEmpty)
+    #expect(state.key(60, owner: .screenPianoTap, pressed: false, channel: 3, velocity: 100).isEmpty)
+    #expect(state.key(60, owner: .nativePiano, pressed: false, channel: 3, velocity: 100).isEmpty)
+    #expect(state.key(60, owner: .screenPiano, pressed: false, channel: 3, velocity: 100) == [off])
+    #expect(state.notes.isEmpty)
+}

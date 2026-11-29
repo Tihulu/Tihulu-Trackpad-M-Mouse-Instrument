@@ -1226,7 +1226,11 @@ final class StudioController: ObservableObject {
     private var touchBarLocalState = TouchBarNoteState()
     private var touchBarOutputLedger = TouchBarOutputLedger()
     private var touchBarOutputToken: UUID?
-    private var nativePianoTokens: [Int: UUID] = [:]
+    private struct TouchBarPianoTap: Hashable {
+        let note: Int
+        let owner: TouchBarNoteOwner
+    }
+    private var touchBarPianoTapTokens: [TouchBarPianoTap: UUID] = [:]
     private(set) var touchBarGestureEpoch = TouchBarGestureEpoch()
     var touchBarOwnsHaptics: Bool { touchBarOutputArmed }
     var liveNoteOwnsHaptics: Bool { chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil || groupHaptics != nil }
@@ -3018,7 +3022,7 @@ final class StudioController: ObservableObject {
         touchBarSynthIntent.removeAll()
         touchBarBridge?.refreshSynthControls()
         touchBarSlideSustain.reset()
-        nativePianoTokens.removeAll()
+        touchBarPianoTapTokens.removeAll()
         releaseOptionalTouchBarNotes()
         for command in midiTouchBarNotes.reset(channel:touchBarProfile.channel) {
             midi?.sendPerformanceNote(note:command.destination.number,velocity:0,isOn:false,channel:command.destination.channel)
@@ -3030,8 +3034,8 @@ final class StudioController: ObservableObject {
         let channel = touchBarProfile.channel
         let velocity = touchBarProfile.noteVelocity
         func commands(_ state: inout TouchBarNoteState, playing note: Int) -> [SensorCommand] {
-            if owner == .nativePiano && pressed {
-                return state.nativeTap(note, channel: channel, velocity: velocity)
+            if pressed && (owner == .nativePiano || owner == .screenPianoTap) {
+                return state.pianoTap(note, owner: owner, channel: channel, velocity: velocity)
             }
             return state.key(note, owner: owner, pressed: pressed, channel: channel, velocity: velocity)
         }
@@ -3169,17 +3173,33 @@ final class StudioController: ObservableObject {
     }
 
     func touchBarNativeTap(_ note: Int) {
+        startTouchBarPianoTap(.init(note: note, owner: .nativePiano))
+    }
+
+    func touchBarScreenTap(_ note: Int) {
+        startTouchBarPianoTap(.init(note: note, owner: .screenPianoTap))
+    }
+
+    func releaseTouchBarScreenTap(_ note: Int) {
+        finishTouchBarPianoTap(.init(note: note, owner: .screenPianoTap))
+    }
+
+    private func startTouchBarPianoTap(_ tap: TouchBarPianoTap) {
         guard !groupGamepadsRunning else { return }
         guard !touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed else { return }
         let token = UUID()
-        nativePianoTokens[note] = token
-        touchBarKey(note, pressed: true, owner: .nativePiano)
+        touchBarPianoTapTokens[tap] = token
+        touchBarKey(tap.note, pressed: true, owner: tap.owner)
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(180))
-            guard let self, self.nativePianoTokens[note] == token else { return }
-            self.nativePianoTokens.removeValue(forKey: note)
-            self.touchBarKey(note, pressed: false, owner: .nativePiano)
+            guard let self, self.touchBarPianoTapTokens[tap] == token else { return }
+            self.finishTouchBarPianoTap(tap)
         }
+    }
+
+    private func finishTouchBarPianoTap(_ tap: TouchBarPianoTap) {
+        guard touchBarPianoTapTokens.removeValue(forKey: tap) != nil else { return }
+        touchBarKey(tap.note, pressed: false, owner: tap.owner)
     }
 
     func armTouchBarOutput() {
@@ -3266,7 +3286,7 @@ final class StudioController: ObservableObject {
             sendsHaptics: touchBarProfile.effectiveOutput.sendsHaptics, armed: touchBarOutputArmed
         ) {
             touchBarSlideSustain.reset()
-            nativePianoTokens.removeAll()
+            touchBarPianoTapTokens.removeAll()
         }
         if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         let channel = touchBarProfile.channel

@@ -214,3 +214,21 @@ Overall verified acceptance stayed at 38.6% (17/44, +0 percentage points,
 The separate BAR rapid-repeat, focus-release and concurrent-source checks
 remain 0/3 physically verified. See the module table above for the remaining
 scope. Device and packet records are retained locally.
+
+R83 `dfd132fdcab7e6551d50431e52df24f664d7ee43` passed [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46259079434)
+and [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46259079503).
+The downloaded Preview DMG passed checksum, signature, commit and read-only
+mount cleanup checks. An offline six-channel playback run processed 48 note-ons
+and 48 note-offs with zero outstanding notes. All 192 injected delivery-fault
+scenarios cleared their owned notes. The R83 lexical benchmark measured
+engine 3/4, app 3/3 and docs 3/3 at k=8. Semantic and hybrid remain NOT RUN.
+
+### R84 screen piano accessibility
+
+Each on-screen piano key exposes its own button, pitch and scale status.
+Keyboard and assistive activation play a 180 ms tap through the selected
+Touch Bar output. Pointer input continues to sustain a note until release.
+The tap has independent ownership, so its release preserves the same pitch
+when a native, pointer or ribbon owner is still holding it. Scale locking,
+leaving the view, profile changes and scoped release retire pending taps.
+Broader VoiceOver, minimum-window and first-sound acceptance remain B3/B4.

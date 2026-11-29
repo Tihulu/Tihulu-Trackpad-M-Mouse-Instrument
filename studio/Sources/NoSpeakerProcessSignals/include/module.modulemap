@@ -1,0 +1,4 @@
+module NoSpeakerProcessSignals {
+    header "ProcessStop.h"
+    export *
+}
