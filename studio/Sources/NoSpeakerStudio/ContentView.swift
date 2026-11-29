@@ -1688,6 +1688,10 @@ private struct TouchSurfaceMap: View {
         return 1 - (Double(row) + 0.5) / Double(stringLayout.rows)
     }
 
+    private func drawsLiveCurve(row: Int) -> Bool {
+        states.filter { $0.isDown && $0.localStringRow == row }.count == 1
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let count = max(instrument == .drums ? drumPads.count : notes.count, 1)
@@ -1708,7 +1712,7 @@ private struct TouchSurfaceMap: View {
                             path.move(to:CGPoint(x:x,y:0))
                             path.addLine(to:CGPoint(x:x,y:proxy.size.height))
                         }
-                        for i in 0..<stringLayout.rows {
+                        for i in 0..<stringLayout.rows where !drawsLiveCurve(row: i) {
                             let y = (CGFloat(i)+0.5)*h
                             path.move(to:CGPoint(x:0,y:y))
                             path.addLine(to:CGPoint(x:proxy.size.width,y:y))
@@ -1728,7 +1732,9 @@ private struct TouchSurfaceMap: View {
                         ZStack(alignment:.leading) {
                             Rectangle().fill(states.contains { $0.isDown && stringLayout.continuousCell(x:$0.x,y:mappedStringY($0))?.string == row }
                                 ? Color.accentColor.opacity(0.20) : Color.secondary.opacity(0.04))
-                            Rectangle().fill(Color.secondary.opacity(0.6)).frame(height:1)
+                            if !drawsLiveCurve(row: row) {
+                                Rectangle().fill(Color.secondary.opacity(0.6)).frame(height:1)
+                            }
                             Text((try? MusicTheory.noteName(midi:openNote)) ?? String(openNote))
                                 .font(.caption2).padding(4).background(.background)
                         }.frame(width:proxy.size.width,height:height)
@@ -1747,7 +1753,9 @@ private struct TouchSurfaceMap: View {
                             ZStack {
                                 Rectangle().fill(hit ? Color.accentColor.opacity(0.55) : Color.secondary.opacity(fret == 0 ? 0.18 : 0.04))
                                 Rectangle().strokeBorder(Color.secondary.opacity(instrument == .fretlessStrings ? 0.035 : 0.18))
+                                if !drawsLiveCurve(row: row) {
                                 Rectangle().fill(Color.secondary.opacity(0.6)).frame(height:1)
+                            }
                                 if fret == 0 {
                                     Text((try? MusicTheory.noteName(midi:openNote)) ?? String(openNote)).font(.caption2)
                                         .padding(2).background(.background)
