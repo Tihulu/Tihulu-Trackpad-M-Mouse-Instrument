@@ -15,16 +15,27 @@ record of reported performance defects. This page tracks acceptance evidence.
 | [Coordination #172](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172), 2026-11-26 to 2026-11-29 | PR description, early ownership/timing findings, selected later checkpoints including the Basic/Pro decision and R66–R75. The record contains 725 comments | Review older sections by module. Historical native timing failures and later passing runs both remain evidence |
 | [R75 draft #427](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/427), 2026-11-29 | Exact head, MPE/Both/string changes and physical acceptance boundary | Instrument and receiver evidence |
 | Current checkout, 2026-11-29 | Root guidance, README, capability/SDK maps, roadmap, regression ledger, R66/R68/R74/R75 notes, relevant native source and exact-R76 verification | Complete module-by-module source, design, and integration audit |
-| ChatGPT project and handoff conversation, supplied 2026-11-29 | Both URLs identified. Project browser access timed out, and direct retrieval returned no content for either URL | Conversation excerpts or export and image/design history if needed to settle open requirements |
+| ChatGPT project handoff and selected earlier chats, 2026-11-27 to 2026-11-29 | Authenticated native reader returned actual user messages and replies. R75 report read in full. Earlier turns reviewed by topic and reconciled against code, CI and coordination. Exact source IDs, dates and coverage are in the local, ignored `.instrument-context/SOURCES.md` | Project home returned metadata only. Project-level instructions, original screenshots, project uploads and other accepted design references remain inaccessible. The total of relevant sources is unknown |
+| Supplied continuation prompt and pasted brief, 2026-11-29 | Fully reviewed. Unchanged byte copies stored under the local ignored `.instrument-context/originals/` | Neither file contains a raw project conversation export |
 
-The historical R75 73.76% / 26.24% figure has no recoverable calculation in the
-reviewed materials. It is non-comparable with v1. The earlier 28/34 roadmap tally
+The full R75 reply identifies 73.76% / 26.24% as a carried-forward engineering
+estimate. It supplies no reproducible overall acceptance denominator. Its
+R75-only 73.13% was a separate estimate. Both are non-comparable with v1. The earlier 28/34 roadmap tally
 counts a legacy checklist and is retired as an overall product measure. Stable
 release remains HOLD. Live native Sound/MIDI activation, physical acceptance,
 merging, installing and publishing are separate decisions. Only three recurring
 product perspectives apply. R76 clarifies the live label from **Contact Pressure**
 to **Contact Size**. The stored Press value retains its behavior. The native
 primary button stream remains an unscoped observation.
+
+## Decisions recovered from direct user messages
+
+| Source date and requirement | Decision and evidence boundary |
+| --- | --- |
+| Nov 29, review and progress | The UI/UX designer, musician and first-time user reviews supersede the earlier scientist/developer persona suggestion. The same messages require continued autonomous work and progress deltas. |
+| Nov 29, B and F | Basic/Pro differ in workflow and density. Locked and manually allowed piano keys must look different and be selectable. Jazz practice needs optional scale locking. Validate against #417, #416 and the jazz regressions before closing native parity. The original piano screenshot is still unavailable. |
+| Nov 28, G, J and K | The Voice Market is optional, with installed system languages available and macOS say/AVSpeech retained for Turkish as a starting path. The requested Imperial March Ready Song is specifically played by trackpad sensor, with lawful local content required before playback can be accepted. Audit used sources and add readable credits in About. The original voice error screenshot is still unavailable. |
+| Nov 27, K and coordination | Retrieval and vector matrix work should progress alongside product work. Repository rules require explicit local embedding provenance for semantic/hybrid measurements. The older temporary staffing/posting protocol is historical; the current instruction is one session and authorized draft checkpoints. |
 
 ## Scope and evidence
 
@@ -56,7 +67,30 @@ G1–G2, H1, I1, J1 and K1. R76 closes C2. Verified v1 progress moves from
 remaining is 28/44 (63.6%). No implementation estimate is used. Each module's
 remaining contribution is `100 × unchecked criteria / 44`. Each module's own
 completion is `100 × checked criteria / 4`. Calculate totals from counts
-before rounding. Physical/DAW evidence remains open across all modules.
+before rounding. The physical, DAW and observed first-sound subset comprises
+A4, B4, C4, D4, E3, E4, F4, G4, H4, I4, J4 and K4. It is 0/12 accepted.
+
+| Metric | Previous verified checkpoint | Current recorded | Change (pp) | Remaining |
+| --- | ---: | ---: | ---: | ---: |
+| Overall scope v1 | 34.1% (15/44, R75) | 36.4% (16/44, R76) | +2.3 | 63.6% |
+| R76 click package | 0/6 before work | 66.7% (4/6) | +66.7 | 33.3% |
+| R77 routing correction | 0/3 before work | 66.7% (2/3, local) | +66.7 | 33.3% |
+| Physical/DAW/first sound | 0/12 | 0/12 | +0 | 100% |
+
+| Module | Weight | Complete | Remaining | Contribution to overall remaining |
+| --- | ---: | ---: | ---: | ---: |
+| A — Surfaces | 4 | 50% | 50% | 2/44 |
+| B — Basic/Pro | 4 | 25% | 75% | 3/44 |
+| C — Touch and capture | 4 | 50% | 50% | 2/44 |
+| D — Helpers | 4 | 50% | 50% | 2/44 |
+| E — Groups/DAWs | 4 | 25% | 75% | 3/44 |
+| F — Scales/tuning | 4 | 50% | 50% | 2/44 |
+| G — Sequencers/chords/drums | 4 | 50% | 50% | 2/44 |
+| H — Sensors | 4 | 25% | 75% | 3/44 |
+| I — Mobile/gamepad/Jam | 4 | 25% | 75% | 3/44 |
+| J — Audio/voice | 4 | 25% | 75% | 3/44 |
+| K — Presets/docs/distribution | 4 | 25% | 75% | 3/44 |
+| Overall | 44 | 36.4% | 63.6% | 28/44 |
 
 ## Handoff and next action
 
@@ -74,11 +108,22 @@ before rounding. Physical/DAW evidence remains open across all modules.
   tuning advice agree with MPE. First-time user: recover without opening Pro.
   R77 criterion gates are code review, focused regression/native compile, and
   exact candidate CI. Real-window and through-to-sound checks remain B3/B4.
-- Local host: Apple silicon, macOS 26.3.1 (a), Xcode 26.6, Swift 6.3.3;
+- R77 `cdfa23470a6f8e998553cbe972f721d4ecddb494` is pushed. Clean exact local
+  verification passed, including 152 XCTest and 1,513 Swift Testing methods,
+  native compile, SDK, CLI and lexical provenance. The new channel conversion
+  regression covers duplicate and out-of-range inputs. Product CI
+  [46249436428](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46249436428)
+  was dispatched for that commit. Exact RAG
+  [46249436383](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46249436383)
+  passed. Credit B2 after exact product CI passes. Gate K in the Mac checklist
+  covers the first-time and musician flows still awaiting real-app evidence.
+- Local host: MacBook Pro with Apple M2, macOS 26.3.1 (a), Xcode 26.6, Swift 6.3.3;
   `git`, `gh`, `node`, `python3`, and `xcrun` available. The original SSD
   generates AppleDouble metadata in SwiftPM source folders. An exact-commit
   temporary checkout on a local volume allows a clean verification run. Keep
-  the user's working copy and sidecars intact. No physical devices or DAWs
+  the user's working copy and sidecars intact. Three AppleMultitouchDevice
+  registry entries were visible. Registry entries alone do not identify three
+  independent usable devices. No physical devices or DAWs
   were exercised by these builds. Studio startup prepares the engine and can
   play the greeting, so this run did not launch the live application.
 - Next P1/P2 package: inspect pointer-event provenance and define a scoped

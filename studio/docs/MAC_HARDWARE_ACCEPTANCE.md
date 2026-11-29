@@ -105,6 +105,26 @@ If macOS does not produce the interruption during the session, use NOT RUN.
 Compare counter deltas within one monitor lifetime. Save separate snapshots
 after explicit re-enablement, which can create a monitor with fresh counters.
 
+## Gate K — Touch startup recovery and expressive output
+
+Record the candidate SHA, interface mode, selected surface and output route.
+For MIDI checks, record the DAW version, instrument and receiver bend range.
+Use an isolated software-instrument track or MIDI monitor and record actual
+events separately from audible or haptic observations.
+
+| Check | Action and expected result |
+| --- | --- |
+| Basic startup recovery | Configure distinct channels for two pitched Standard MIDI surfaces. Stop, choose a single surface, and switch to Basic. Start is disabled with an explanation beside it. **Use Shared MIDI Channel** makes the channel change explicit. Start remains a separate action. Repeat in Pro. |
+| Custom cent guidance | Copy a custom scale with nonzero cent offsets and choose melodic MIDI. Standard mode should show the tuning requirement. MPE should clear that message. Start on a compatible receiver and compare the emitted note, bend range and bend value with the selected cents. |
+| Expressive strings | With a supported physical surface and MPE, hold two strings, bend one and release it. The other keeps its own pitch. Repeat with Sustain, then switch it off and check note-off/cleanup. In fretless mode a slide retains its anchor within its span. Record Both separately from MIDI-only. |
+| Rapid playing and capture | Play repeated short notes and a two-finger pattern while the MIDI monitor is running. Record attempted strikes and captured on/off pairs. Repeat with pointer capture toggled, then press Escape while captured. The pointer releases and scoped note/driver cleanup follows existing Panic behavior. Record any missing or duplicate events. |
+
+R76 provides offline click policy. Native Play on Click remains pending.
+When testing a later adapter, test both an intended surface click and an
+unrelated pointer click while a finger rests on that surface. Include ambiguous
+two-contact clicks, button-up, lift, disconnect, timeout and rapid retrigger.
+Record how the host attributes each click before crediting native acceptance.
+
 ## Release decision
 
 Record PASS/FAIL for every gate. Any private-framework crash, inability to panic-stop, or level-control regression blocks release.

@@ -30,6 +30,29 @@ existing scoped MIDI and haptic owners, and keep note gating independent of
 click sustain. Verify lost edges, stationary holds, combined outputs, rapid
 retrigger, independent MPE bend, disconnect and Panic on physical devices.
 
+### Device evidence candidate
+
+[Quartz event fields](https://developer.apple.com/documentation/coregraphics/cgeventfield?language=occ)
+can pair mouse-down/up using `mouseEventNumber`. That identifier describes
+an event pair. The documented fields expose no hardware registration for it.
+The existing event tap can continue its separate cursor and pedal roles.
+
+The [IOHID device API](https://developer.apple.com/documentation/iokit/iohiddevice_h_user-space)
+and installed macOS SDK headers expose per-device input-value callbacks,
+input-element matching, service identity and timestamps. This is a candidate
+for observation only. First establish whether the built-in trackpad, external
+trackpad and Magic Mouse expose discrete hardware button elements, and whether
+those services can be matched one-to-one with the app's touch registrations.
+Do not infer that a value is a hardware click from its pressure, display name,
+vendor, or proximity to another event.
+
+An opt-in diagnostic should observe just the selected device's button element
+without taking exclusive control, report scoped counts instead of identities,
+and produce no notes. A matched device must ignore unrelated pointer clicks,
+retire its observation on disconnect, and keep button edges distinguishable
+from tap-to-click. If evidence is unavailable, show the reason and keep Touch
+and Contact Size available. Live routing remains gated on these observations.
+
 ## Progress accounting
 
 R76 tracks six items: baseline verification, offline policy, trigger UI,
