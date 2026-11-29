@@ -74,3 +74,18 @@ import Testing
         #expect(blocked.permits(note) == filter.permits(note))
     }
 }
+
+@Test func permissionEditCannotChangeMembersOrUnavailableKeys() throws {
+    let policy = try #require(PracticeKeyPolicy(intervals:[0,2,4,5,7,9,11],root:60,mode:.locked))
+    for note in [-1,0,60,127,128] {
+        if !policy.disposition(note).canChangePermission {
+            for scope in [false,true] {
+                for allowed in [false,true] {
+                    let next = try #require(PracticeKeyPolicy(intervals:[0,2,4,5,7,9,11],root:60,mode:.locked,
+                        overrideToken:policy.settingException(note,allowed:allowed,allOctaves:scope)))
+                    #expect(next == policy)
+                }
+            }
+        }
+    }
+}

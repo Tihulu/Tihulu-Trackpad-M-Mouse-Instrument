@@ -157,7 +157,7 @@ struct PianoPermissionEditor: View {
                     Label("\(labels[note%12])\(note/12-1) · MIDI \(note) · \(state.description)",systemImage:state.symbol)
                         .font(.callout.weight(.medium))
                     if policy.hasExactOverride(note) {
-                        Text("Single-key exception takes precedence over all-octave permission.").font(.caption)
+                        Text(policy.mode == .locked ? "Single-key exception takes precedence over all-octave permission." : "Single-key exception stored · inactive until Scale Lock.").font(.caption)
                     } else if policy.isClassException(note) {
                         Text("All-octave exception stored" + (policy.mode == .locked ? "." : " · inactive until Scale Lock.")).font(.caption)
                     }
@@ -183,7 +183,7 @@ struct PianoPermissionEditor: View {
                 }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
                     .background(Color.secondary.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
             }
-            Text("Select any key to inspect it, including locked keys. Selecting never changes permission or plays a note.")
+            Text("Select any available MIDI key to inspect it, including locked keys. Selecting never changes permission or plays a note.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

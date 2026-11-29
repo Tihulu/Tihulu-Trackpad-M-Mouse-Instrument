@@ -110,7 +110,7 @@ struct PhysicalKeyboardScalePreview: View {
                                     .font(.caption.monospacedDigit())
                             }
                         case .originalMIDI(let note):
-                            Text("Input \(label(selected)) · outside mapping · original MIDI \(note), A4 = 440 Hz").font(.caption)
+                            Text("Input \(label(selected)) · \(layout == .lock && scaleLock ? "manual unlock" : "free outside mapping") · original MIDI \(note), A4 = 440 Hz").font(.caption)
                         case .unavailable:
                             Text("Input \(label(selected)) · unavailable pitch").font(.caption)
                         case .muted:
