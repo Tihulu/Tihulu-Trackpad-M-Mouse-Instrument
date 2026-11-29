@@ -8,17 +8,46 @@ public enum MelodicPatternGenerator {
     }
     public enum Scale: String, Codable, CaseIterable, Sendable {
         case major, minor, dorian, mixolydian, majorPentatonic, minorPentatonic, blues, phrygian, harmonicMinor
+        case lydian, locrian, jazzMelodicMinor, lydianDominant, altered, locrianNatural2, phrygianDominant, wholeTone
+        case diminishedHalfWhole, diminishedWholeHalf, bebopDominant, bebopMajor, bebopDorian, bluesMajor
+        public var jazzPreset: JazzScalePreset? {
+            switch self {
+            case .dorian: .dorian
+            case .mixolydian: .mixolydian
+            case .blues: .bluesMinor
+            case .lydian: .lydian
+            case .locrian: .locrian
+            case .jazzMelodicMinor: .melodicMinor
+            case .lydianDominant: .lydianDominant
+            case .altered: .altered
+            case .locrianNatural2: .locrianNatural2
+            case .phrygianDominant: .phrygianDominant
+            case .wholeTone: .wholeTone
+            case .diminishedHalfWhole: .diminishedHalfWhole
+            case .diminishedWholeHalf: .diminishedWholeHalf
+            case .bebopDominant: .bebopDominant
+            case .bebopMajor: .bebopMajor
+            case .bebopDorian: .bebopDorian
+            case .bluesMajor: .bluesMajor
+            default: nil
+            }
+        }
+        public var title: String { jazzPreset?.title ?? rawValue }
         public var intervals: [Int] {
             switch self {
             case .major: [0, 2, 4, 5, 7, 9, 11]
             case .minor: [0, 2, 3, 5, 7, 8, 10]
-            case .dorian: [0, 2, 3, 5, 7, 9, 10]
-            case .mixolydian: [0, 2, 4, 5, 7, 9, 10]
+            case .dorian: JazzScalePreset.dorian.intervals
+            case .mixolydian: JazzScalePreset.mixolydian.intervals
             case .majorPentatonic: [0, 2, 4, 7, 9]
             case .minorPentatonic: [0, 3, 5, 7, 10]
-            case .blues: [0, 3, 5, 6, 7, 10]
+            case .blues: JazzScalePreset.bluesMinor.intervals
             case .phrygian: [0, 1, 3, 5, 7, 8, 10]
             case .harmonicMinor: [0, 2, 3, 5, 7, 8, 11]
+            case .lydian, .locrian, .jazzMelodicMinor, .lydianDominant, .altered, .locrianNatural2,
+                 .phrygianDominant, .wholeTone, .diminishedHalfWhole, .diminishedWholeHalf,
+                 .bebopDominant, .bebopMajor, .bebopDorian, .bluesMajor:
+                jazzPreset!.intervals
             }
         }
     }
