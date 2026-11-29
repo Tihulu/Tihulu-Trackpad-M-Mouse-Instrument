@@ -11,30 +11,45 @@ struct OrderedTouchInboxLiveHandoffTests {
         var value: Int { lock.lock(); defer { lock.unlock() }; return count }
     }
 
-    // A semaphore wait must not occupy a cooperative Swift Testing worker.
-    // Use independent threads for the blocking producer and bounded waits;
-    // assertions still run in the original asynchronous test task.
-    private func waitOffExecutor(_ wait: @escaping @Sendable () -> Bool) async -> Bool {
-        await withCheckedContinuation { continuation in
-            Thread.detachNewThread { continuation.resume(returning: wait()) }
-        }
+    private struct HandoffReport: Sendable {
+        var received: [Int] = []
+        var callbacks = 0
+        var requested = 0
+        var producerTimeouts = 0
+        var problems: [String] = []
+        var joined = false
     }
 
-    // One producer and one serialized consumer run simultaneously. A wave
-    // acknowledgement bounds outstanding input; no assumption about thread
-    // scheduling or how many batches a wave will require.
+    // Run the entire blocking consumer on a dedicated thread. Resuming a
+    // cooperative executor between each callback can starve the producer's
+    // acknowledgement while unrelated suites occupy the executor.
     @Test(arguments: [1, 4, 16, 32], [1, 8, 32])
     func liveProducerConsumerHandoff(waveSize: Int, waves: Int) async {
+        let report: HandoffReport = await withCheckedContinuation { continuation in
+            Thread.detachNewThread {
+                continuation.resume(returning: Self.runHandoff(waveSize: waveSize, waves: waves))
+            }
+        }
+        #expect(report.problems.isEmpty, "Handoff issues: \(report.problems)")
+        #expect(report.joined)
+        #expect(report.producerTimeouts == 0)
+        #expect(report.received == Array(0..<(waveSize * waves)))
+        #expect(report.callbacks == report.requested)
+    }
+
+    private static func runHandoff(waveSize: Int, waves: Int) -> HandoffReport {
         let inbox = OrderedTouchInbox<Int>()
         let callback = DispatchSemaphore(value: 0)
         let acknowledgement = DispatchSemaphore(value: 0)
         let finished = DispatchGroup()
         let requested = Counter()
         let producerTimeouts = Counter()
+        let abort = Counter()
         finished.enter()
         Thread.detachNewThread {
             defer { finished.leave() }
             for wave in 0..<waves {
+                if abort.value != 0 { return }
                 for index in 0..<waveSize {
                     if inbox.submit(wave * waveSize + index) {
                         requested.increment()
@@ -47,49 +62,44 @@ struct OrderedTouchInboxLiveHandoffTests {
                 }
             }
         }
-        var received: [Int] = []
-        var callbackCount = 0
+        var report = HandoffReport()
         var previous: OrderedTouchInbox<Int>.Batch?
-        func drain() async {
-            while received.count < waveSize * waves {
-                let signalled = await waitOffExecutor { callback.wait(timeout: .now() + 5) == .success }
-                guard signalled else {
-                    Issue.record("Producer scheduling handoff lost")
+        func drain() {
+            while report.received.count < waveSize * waves {
+                guard callback.wait(timeout: .now() + 5) == .success else {
+                    report.problems.append("Producer scheduling handoff lost")
                     return
                 }
-                callbackCount += 1
+                report.callbacks += 1
                 while true {
                     let batch = inbox.take()
                     guard !batch.overflow, !batch.samples.isEmpty else {
-                        Issue.record("Unexpected empty or overflow callback")
+                        report.problems.append("Unexpected empty or overflow callback")
                         return
                     }
-                    #expect(inbox.permits(batch))
-                    if let previous { #expect(!inbox.permits(previous)) }
+                    if !inbox.permits(batch) { report.problems.append("Current batch not admitted") }
+                    if let previous, inbox.permits(previous) { report.problems.append("Previous batch still admitted") }
                     previous = batch
-                    received.append(contentsOf: batch.samples)
-                    if received.count.isMultiple(of: waveSize) { acknowledgement.signal() }
+                    report.received.append(contentsOf: batch.samples)
+                    if report.received.count.isMultiple(of: waveSize) { acknowledgement.signal() }
                     if !batch.more { break }
                 }
             }
-            let producerFinished = await waitOffExecutor { finished.wait(timeout: .now() + 5) == .success }
-            #expect(producerFinished)
-            #expect(producerTimeouts.value == 0)
-            #expect(received == Array(0..<(waveSize * waves)))
-            #expect(callbackCount == requested.value)
-            let noExtraCallback = await waitOffExecutor { callback.wait(timeout: .now()) == .timedOut }
-            #expect(noExtraCallback)
-            #expect(inbox.take().samples.isEmpty)
-            if let previous { #expect(inbox.permits(previous)) }
-            inbox.close()
-            if let previous { #expect(!inbox.permits(previous)) }
-            #expect(!inbox.submit(-1))
+            if finished.wait(timeout: .now() + 5) != .success { report.problems.append("Producer did not finish") }
+            if callback.wait(timeout: .now()) != .timedOut { report.problems.append("Extra callback") }
+            if !inbox.take().samples.isEmpty { report.problems.append("Unexpected pending samples") }
+            if let previous, !inbox.permits(previous) { report.problems.append("Empty probe revoked last batch") }
         }
-        await drain()
+        drain()
         inbox.close()
+        if let previous, inbox.permits(previous) { report.problems.append("Close failed to revoke batch") }
+        if inbox.submit(-1) { report.problems.append("Closed inbox admitted input") }
+        abort.increment()
         acknowledgement.signal()
-        let joined = await waitOffExecutor { finished.wait(timeout: .now() + 6) == .success }
-        #expect(joined)
+        report.joined = finished.wait(timeout: .now() + 6) == .success
+        report.requested = requested.value
+        report.producerTimeouts = producerTimeouts.value
+        return report
     }
 
     // Closing while producers are released together must revoke the old
