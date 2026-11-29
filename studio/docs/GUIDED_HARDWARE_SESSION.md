@@ -22,6 +22,26 @@ mismatch. A visual rehearsal or synthetic callback provides its own evidence.
    or tactile results separately. Warm-up and render timings belong in the
    matching test only. Any latency claim needs an explicit measurement method.
 
+## Automated Preview preflight
+
+Run the full `studio/scripts/verify.sh` suite from the candidate checkout.
+Collect the exact product and retrieval CI runs. Check that the macOS job
+executed every isolated fixture in `tools/test_native_fixture_inventory.py`.
+Verify the matching downloaded DMG with `studio/scripts/verify-preview-dmg.sh`
+using the published checksum and checkout SHA. The CI fixture suite uses
+disposable runners for virtual MIDI playback and receiver measurements.
+
+When a physical MIDI keyboard is already connected, use the native CLI
+`midi endpoints --names` to select its musical input. A receive-only
+`midi monitor NAME 10 --confirm` run can verify presence and monitor cleanup.
+Record zero packets as an idle observation. Keep the played note, pedal,
+device disconnect and physical Touch Bar cases together for a hardware pass.
+
+For a focus test, record the app activation transition alongside MIDI
+timestamps. Count a release only when the target was active with a held note
+or pedal before the confirmed transition and the corresponding release was
+received. Check the second source on both sides of the same transition.
+
 The development host reports `Mac14,7`, the [13-inch M2 MacBook Pro](https://support.apple.com/en-us/108052).
 Apple lists a [Touch Bar](https://support.apple.com/en-us/111869) for this model.
 This establishes that the physical model is suitable. BAR still needs a human

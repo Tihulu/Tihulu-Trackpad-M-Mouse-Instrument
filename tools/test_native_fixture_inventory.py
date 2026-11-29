@@ -21,6 +21,9 @@ PATTERN = re.compile(
 def inventory():
     names = []
     for path in sorted(TESTS.rglob("*.swift")):
+        # External macOS volumes can write AppleDouble metadata beside Swift files.
+        if path.name.startswith("._"):
+            continue
         source = path.read_text(encoding="utf-8")
         found = PATTERN.findall(source)
         assert source.count(MARKER) == len(found), (

@@ -159,13 +159,13 @@ does not accept the broader concurrent Touch Bar and calibrated lid criterion.
 | R79 `ef1e9d0` | Native build passed. Real window review showed the keyboard and scoped release in view before setup. Pro expanded setup and Basic collapsed it. The selected Trackpad output survived switching mode without arming. The signed bundle tool accepted the debug build and rejected a binary without its marker. Real-window R77 rerun recovered the disabled Start using **Use Shared MIDI Channel** while Advanced stayed closed. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252720933). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252721176) was still running at the evidence check. Broader B3 and first-sound B4 remain open. |
 | R80 `c2817e3` | Native CLI built, black-box boundary tests passed, and the local snapshot found three anonymous matching service records with unavailable usage/element evidence. This is not click attribution. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013366). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013337) failed the same catalog assertion on core and macOS. R82 repairs it. A physical edge and registration match are still needed. |
 | R81 `d9a1f5d` rapid native taps | Both focused rapid-repeat tests passed, as did local compilation and all 152 XCTest and 1,516 Swift Testing methods. The full verification script then caught a missing `pointer descriptors` claim in the SDK capability manifest. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253269184). | Keep the failure and validate its R82 correction. [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253269185) was still running at the evidence check. Physical same-key rearticulation remains BAR. |
-| R82 `1336800d9038789e55a460829c93799a37e8a69a` | Aligned the capability catalog with executable help. Full exact local verification passed with 152 XCTest, 1,516 Swift Testing methods, Studio build, CLI contract, external consumer, 15 repository index tests and source validation. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583780). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583457) was running at handoff. |
+| R82 `1336800d9038789e55a460829c93799a37e8a69a` | Aligned the capability catalog with executable help. Full exact local verification passed again with 152 XCTest, 1,516 Swift Testing methods, Studio build, CLI contract, external consumer, 15 repository index tests and source validation. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583780). | [Exact product CI passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583457), including 18 isolated native MIDI fixtures and Preview DMG packaging. The downloaded DMG also passed local checksum, signature and checkout verification. |
 
 | Follow-up metric | Before | At handoff | Change (pp) | Remaining |
 | --- | ---: | ---: | ---: | ---: |
 | R78/R79 Touch Bar release and UI phase | 0/8 | 87.5% (7/8) | +87.5 | 12.5% |
 | R81 tap work package | 0/4 | 75% (3/4) | +75 | 25% |
-| R82 catalog work package | 0/3 | 66.7% (2/3, linked catalog and local verification) | +66.7 | 33.3% |
+| R82 catalog work package | 66.7% (2/3 at handoff) | 100% (3/3 with product CI) | +33.3 | 0% |
 | UI accessibility and first sound (B3/B4) | 0/2 | 0/2 | +0 | 100% |
 | Stable acceptance (K3/K4) | 0/2 | 0/2 | +0 | 100% |
 
@@ -194,3 +194,23 @@ still needs proven per-device edges and explicit physical authorization for
 the observation session. Keep model verification and physical acceptance
 separate. Standalone Basic/Pro, trackpad/mouse, lid, instrument groups and other
 performance work can continue independently on the draft branch.
+
+### R82 batch acceptance follow-up · 2026-11-29
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Screen piano repeat | PASS | A pair of automated C4 presses produced Note On, Note Off, Note On, Note Off on channel 1. The onsets were 125.9 ms apart at the CoreMIDI monitor. |
+| Touch Bar note ownership | PASS · automated core | Three focused cases passed, covering rapid rearticulation, shared or sustained pitch ownership, and scoped release with an independent note and tilt. |
+| App deactivation and concurrent MIDI | NOT RUN · confirmed transition | The CI Preview sent C4 and sustain through the shared output while the separate sequencer sent notes. Activation markers never showed a Studio-to-other transition, so release and continuity at that boundary remain open. |
+| USB MIDI keyboard availability | PASS · preflight | CoreMIDI detected the connected USB MIDI source. A 10-second receive-only monitor confirmed source presence and cleanup, with zero callbacks and packets. Played notes, pedal and disconnect remain open under USB. |
+| Repeat UI review | BLOCKED · desktop approval | The inspection bundle built and its signature verified. Computer Use access to that bundle was declined by the desktop permission layer. Prior R79 and R82 screen evidence remains recorded. |
+
+The fixture inventory guard was updated after the external checkout exposed
+binary AppleDouble sidecars alongside Swift tests. It still compares every
+Swift fixture declaration with the mandatory workflow schedule.
+
+Overall verified acceptance stayed at 38.6% (17/44, +0 percentage points,
+61.4% remaining). Physical, DAW and first-sound acceptance stayed at 0/12.
+The separate BAR rapid-repeat, focus-release and concurrent-source checks
+remain 0/3 physically verified. See the module table above for the remaining
+scope. Device and packet records are retained locally.
