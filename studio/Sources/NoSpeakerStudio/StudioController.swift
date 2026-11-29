@@ -3230,6 +3230,7 @@ final class StudioController: ObservableObject {
         if touchBarOutputArmed { touchBarSustainOn = false }
         let released = touchBarOutputLedger.releaseAll(send:{ touchBarDedicatedMIDI.send($0) })
         if !released {
+            retireHingeForOptionalOutputStop()
             touchBarOutputToken = nil
             touchBarHaptics?.stop()
             touchBarHaptics = nil
@@ -3239,7 +3240,22 @@ final class StudioController: ObservableObject {
         }
     }
 
+    /// The optional output ledger settles its own controls. Do not route
+    /// a second neutral through a failed/disarming output (which can recurse).
+    private func retireHingeForOptionalOutputStop() {
+        guard touchBarProfile.effectiveOutput.sendsHaptics,
+              hingeSensor != nil || liveHingeEnabled else { return }
+        hingeSensor?.stop()
+        hingeSensor = nil
+        liveHingeEnabled = false
+        tiltSampleFilter.reset()
+        liveTiltIntendedPosition = nil
+        if let neutral = touchBarProfile.neutralTilt { simulatedHingeAngle = neutral.angle }
+        hingeSensorStatus = "Lid sensor stopped with optional output · manual simulator available"
+    }
+
     func disarmTouchBarOutput() {
+        retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
         touchBarHaptics?.stop()
         touchBarHaptics = nil
@@ -3311,9 +3327,15 @@ final class StudioController: ObservableObject {
             liveHingeEnabled = true
             hingeSensorStatus = "Live hardware angle sensor active · MIDI mappings enabled"
         } else {
-            hingeSensor = nil
-            hingeSensorStatus = sensor.status
+            // A synchronous first sample may have retired this source after
+            // output failure. Preserve that retirement status.
+            if hingeSensor === sensor {
+                hingeSensor = nil
+                hingeSensorStatus = sensor.status
+            }
             liveHingeEnabled = false
+            tiltSampleFilter.reset()
+            liveTiltIntendedPosition = nil
         }
     }
 

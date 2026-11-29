@@ -3218,6 +3218,12 @@ private struct TouchBarModeView: View {
                         .onChange(of: studio.liveHingeEnabled) { enabled in
                             if enabled { simulatorOutput = false }
                         }
+                        .onDisappear {
+                            if simulatorOutput && !studio.liveHingeEnabled {
+                                studio.returnTiltToNeutral()
+                            }
+                            simulatorOutput = false
+                        }
                     }.padding(8)
                 }
                 Text("Safety: Hinge sensor is explicitly opt-in and uses a read-only, undocumented HID report on compatible MacBooks. An unavailable sensor never starts monitoring. The app does not move the display, modify sleep settings, or send any telemetry.")
