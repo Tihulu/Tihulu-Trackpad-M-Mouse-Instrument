@@ -43,3 +43,5 @@ remains a convenience path and does not yet expose every builder parameter.
 
 No effect processing, audio recording, DAW automation API or new native
 sensor integration is introduced by this preset catalog.
+
+The macro preset accepts an explicit eligible learned CC. A normalized live sweep limit can be applied on insertion, including to pitch bend; release remains independently absolute. These limits do not guarantee safe receiver gain or feedback. Visual Patchbay round-trips preserve pedal hold/toggle mode and measured XYZ exclusivity metadata; invalid edits fail validation rather than silently changing route semantics.
