@@ -11,6 +11,7 @@ struct MelodicGeneratorPanel: View {
     @State private var bar = 1
     @State private var errorMessage = ""
     @State private var confirmReplace = false
+    @State private var pendingTransfer: GeneratedBarTransfer?
 
     private let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
 
@@ -70,17 +71,23 @@ struct MelodicGeneratorPanel: View {
         }
         .confirmationDialog("Replace the 16-step draft with this preview bar?", isPresented: $confirmReplace) {
             Button("Replace Draft Pitches", role: .destructive) {
-                guard let preview else { return }
-                notes = pitches(preview, bar: bar)
+                defer { pendingTransfer = nil }
+                guard let replacement = pendingTransfer?.applying(to: notes) else {
+                    errorMessage = "Draft changed since review; nothing was overwritten. Review and copy again."
+                    return
+                }
+                notes = replacement
+                errorMessage = ""
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { pendingTransfer = nil }
         } message: {
             Text("Only pitches are copied. The existing sequencer tempo, velocity, gate, groove and output remain unchanged. Export the full preview to preserve its generated timing and dynamics.")
         }
     }
 
     private func previewControls(_ sequence: NoteSequence) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let barPitches = GeneratedBarTransfer.pitches(sequence: sequence, bar: bar) ?? Array<Int?>(repeating: nil, count: 16)
+        return VStack(alignment: .leading, spacing: 8) {
             Text("Frozen preview · \(sequence.length / 16) bars · \(sequence.steps.count) notes · \(sequence.bpm, specifier: "%.1f") BPM")
                 .font(.callout.monospacedDigit())
             Text("Settings changes affect the next generation, not this preview.")
@@ -88,7 +95,7 @@ struct MelodicGeneratorPanel: View {
             Stepper("Preview bar: \(bar)", value: $bar, in: 1...max(1, sequence.length / 16))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
                 ForEach(0..<16, id: \.self) { index in
-                    let pitch = pitches(sequence, bar: bar)[index]
+                    let pitch = barPitches[index]
                     Text(pitch.flatMap { try? MusicTheory.noteName(midi: $0) } ?? "—")
                         .font(.caption.monospaced())
                         .frame(maxWidth: .infinity, minHeight: 28)
@@ -100,7 +107,14 @@ struct MelodicGeneratorPanel: View {
                 MIDIClipExportButton(filename: "TIHULU Generated Melody", title: "Export Full Preview MIDI (12-TET)") {
                     try MIDIClip.melody(sequence)
                 }
-                Button("Copy Bar Pitches to Draft…") { confirmReplace = true }
+                Button("Copy Bar Pitches to Draft…") {
+                    guard let transfer = GeneratedBarTransfer(sequence: sequence, bar: bar, draft: notes) else {
+                        errorMessage = "Invalid bar or draft; nothing was changed."
+                        return
+                    }
+                    pendingTransfer = transfer
+                    confirmReplace = true
+                }
                 Button("Discard Preview") { preview = nil; bar = 1 }
             }
         }
@@ -119,13 +133,5 @@ struct MelodicGeneratorPanel: View {
         }
     }
 
-    private func pitches(_ sequence: NoteSequence, bar: Int) -> [Int?] {
-        var result = Array<Int?>(repeating: nil, count: 16)
-        let offset = (bar - 1) * 16
-        for step in sequence.steps where (offset..<(offset + 16)).contains(step.index) {
-            result[step.index - offset] = step.midi
-        }
-        return result
-    }
 }
 #endif

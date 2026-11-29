@@ -12,6 +12,8 @@ struct VoiceMarketPanel: View {
     let manualImportBusy: Bool
     let onInstalled: () -> Void
     @State private var catalog: VoiceMarketCatalog?
+    @State private var catalogToken = UUID()
+    @State private var loadingCatalog = false
     @State private var selection = ""
     @State private var status = ""
     @State private var approval: VoiceMarketManifest?
@@ -28,7 +30,8 @@ struct VoiceMarketPanel: View {
                 Text("Load a reviewed catalog JSON. This build has no bundled verified catalog. Catalog hashes and license summaries are supplied by its author; check the original model card before trusting them.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Load Reviewed Catalog…") { chooseCatalog() }
-                    .disabled(busy || manualImportBusy)
+                    .disabled(busy || manualImportBusy || loadingCatalog)
+                if loadingCatalog { ProgressView("Reading catalog…").controlSize(.small) }
                 if let catalog {
                     Text("\(catalog.entries.count) model(s) in catalog").font(.caption)
                     if !catalog.entries.isEmpty {
@@ -36,7 +39,7 @@ struct VoiceMarketPanel: View {
                             ForEach(catalog.entries, id: \.model.url) { entry in
                                 Text(entry.model.url.lastPathComponent).tag(entry.model.url.absoluteString)
                             }
-                        }.disabled(busy || manualImportBusy)
+                        }.disabled(busy || manualImportBusy || loadingCatalog)
                     }
                 }
                 if let entry = selected {
@@ -47,7 +50,7 @@ struct VoiceMarketPanel: View {
                     Button("Review and Download…") {
                         approval = entry
                         confirming = true
-                    }.disabled(busy || manualImportBusy)
+                    }.disabled(busy || manualImportBusy || loadingCatalog)
                 }
                 if busy {
                     HStack {
@@ -68,7 +71,11 @@ struct VoiceMarketPanel: View {
         } message: {
             Text("This contacts Hugging Face and its permitted asset hosts, downloads the pinned model, configuration and card, verifies them, and installs locally. It does not install or run Piper. Only continue if you trust the catalog and have reviewed the individual model terms.")
         }
-        .onDisappear { installTask?.cancel() }
+        .onDisappear {
+            installTask?.cancel()
+            catalogToken = UUID()
+            loadingCatalog = false
+        }
     }
 
     private func chooseCatalog() {
@@ -78,26 +85,28 @@ struct VoiceMarketPanel: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            var data = Data()
-            let limit = 1024 * 1024
-            while let chunk = try handle.read(upToCount: min(64 * 1024, limit + 1 - data.count)), !chunk.isEmpty {
-                data.append(chunk)
-                guard data.count <= limit else { throw VoiceMarketCatalog.Failure.oversized }
+        let token = UUID()
+        catalogToken = token
+        loadingCatalog = true
+        Task { @MainActor in
+            defer { if catalogToken == token { loadingCatalog = false } }
+            do {
+                let parsed = try await Task.detached(priority: .utility) {
+                    try VoiceMarketCatalogFile.load(url)
+                }.value
+                guard catalogToken == token else { return }
+                catalog = parsed
+                selection = parsed.entries.first?.model.url.absoluteString ?? ""
+                status = "Catalog structure accepted. Model provenance and license still require your review."
+            } catch {
+                guard catalogToken == token else { return }
+                status = "Catalog rejected; previous catalog unchanged: \(error)"
             }
-            let parsed = try VoiceMarketCatalog.decode(data)
-            catalog = parsed
-            selection = parsed.entries.first?.model.url.absoluteString ?? ""
-            status = "Catalog structure accepted. Model provenance and license still require your review."
-        } catch {
-            status = "Catalog rejected; previous catalog unchanged: \(error)"
         }
     }
 
     private func startInstall(_ entry: VoiceMarketManifest) {
-        guard !busy, !manualImportBusy, installTask == nil else { return }
+        guard !busy, !manualImportBusy, !loadingCatalog, installTask == nil else { return }
         busy = true
         status = ""
         installTask = Task { @MainActor in
