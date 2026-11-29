@@ -45,3 +45,29 @@ import Testing
     graph.removeProcessor(graph.processors[0].id)
     #expect(throws: PatchGraphError.missingConnection) { try graph.compile(name: "Disconnected") }
 }
+
+@Test func patchGraphPreservesPedalSwitchModeAndRejectsInvalidEdits() throws {
+    let route = SensorMapping(id: "switch", source: .gamepad1, signal: .padA,
+                              destination: .init(.controlChange, number: 80), pedalMode: .toggle)
+    let patch = InstrumentPatch(name: "Toggle", routes: [route])
+    #expect(patch.isValid)
+    var graph = PatchGraph(patch: patch)
+    #expect(try graph.compile(name: patch.name) == patch)
+    graph.outputs[0].destination = .init(.controlChange, number: 7)
+    #expect(throws: PatchGraphError.invalidNode) { try graph.compile(name: patch.name) }
+}
+
+@Test func patchGraphPreservesMeasuredXYZExclusivity() throws {
+    var route = SensorMapping(id: "depth", source: .phone, signal: .pedalExpression,
+                              destination: .init(.controlChange, number: 11))
+    route.measuredXYZHelper = true
+    let patch = InstrumentPatch(name: "XYZ", routes: [route])
+    #expect(patch.isValid)
+    var graph = PatchGraph(patch: patch)
+    #expect(try graph.compile(name: patch.name) == patch)
+    graph.inputs.append(.init(id: "other-input", source: .trackpad, signal: .x))
+    graph.processors.append(.init(id: "other-processor", inputID: "other-input"))
+    graph.outputs.append(.init(id: "other-output", processorID: "other-processor",
+                               destination: route.destination))
+    #expect(throws: PatchGraphError.invalidPatch) { try graph.compile(name: patch.name) }
+}
