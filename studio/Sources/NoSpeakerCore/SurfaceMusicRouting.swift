@@ -258,6 +258,8 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
     /// Absolute offsets from the open string, in integer cents. Custom
     /// intervals override EDO, not the continuous fretless span.
     public var customFretCents: [Int]?
+    /// Backward-compatible opt-in; only the local haptic route may use it.
+    public var localStringBend: Bool? = nil
     public init(tuning:StringTuning = .standard, frets:Int = 12, customOpenNotes:[Int]? = nil,
                 fretDivision:StringFretDivision? = nil, customFretCents:[Int]? = nil) {
         self.tuning = tuning; self.frets = frets; self.customOpenNotes = customOpenNotes
