@@ -4803,6 +4803,10 @@ final class StudioController: ObservableObject {
             lastError = "Fretless Multi Touch MIDI needs MPE. Select MPE for independent fingers, or turn Multi Touch off for Standard MIDI."
             return
         }
+        guard configuration.permitsExpressiveStringMIDI(isMPE: midiMode == .mpe) else {
+            lastError = "Expressive string MIDI requires MIDI-only output, fretted 12-TET guitar, valid bend settings and MPE. Turn off MPE String Bend to use other routes."
+            return
+        }
         guard configuration.permitsStringMIDI(isMPE:midiMode == .mpe) else {
             lastError = "Fretless and microtonal String MIDI require MPE. Fretted strings cannot share Standard MIDI with a fretless melodic surface. Check the string layout and select MPE or separate routes."
             return
