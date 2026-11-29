@@ -41,3 +41,11 @@ Reviewed both independent R59 candidates (#410 and #411). Continue from #411 to 
 - First-time user: quick-start workspace descriptions distinguish local output, DAW routing, and two-device setup; workspace replacement is blocked by retained Custom Pad/group recovery.
 
 Verify the real app at minimum window size, with VoiceOver and on a physical Mac. Check that navigation never starts output; stop one session without affecting unrelated sessions; recover from failed MIDI release; repeat simulator arm/stop and competing-output scenarios. Code review and CI do not prove those physical workflows.
+
+## R61 ready-workspace audit
+
+- UI/UX: the prepared-workspace guidance is visible on the destination Touch/Helper page, dismissible, and distinguishes defaults from edits. MIDI / Logic includes ordered connection instructions, a bridge status and navigation to Touch, with a scroll container for smaller windows.
+- Musician: the two expression-helper templates now explicitly enable CC11 on the helper and turn off Touch pressure expression so the two defaults do not compete. Sustain is not enabled for these expression-only templates. Both use channel 1 by default, with complementary surfaces. This does not guarantee that user-edited routes or receiver mappings are conflict-free.
+- First-time user: confirmation explicitly discloses that applying a ready workspace resets the independent Touch custom scale to the built-in preset; the chord bank and patterns remain unchanged. Loading a saved workspace dismisses any previous quick-start guidance. No session auto-starts.
+
+Acceptance: choose each of the five presets, inspect active surface, output and helper assignments, then test actual notes and CC11 in Logic. Verify the two-device presets have no unsolicited pedal output. Resize MIDI / Logic, navigate to Touch and back, dismiss the guidance and verify actual receiver status separately. Workspace archives still exclude the independent Touch custom scale; do not treat them as complete project backups.
