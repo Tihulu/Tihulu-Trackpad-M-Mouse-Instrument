@@ -73,6 +73,27 @@ Cleanup action and result:
 Follow-up:
 ```
 
+Current candidate coverage is tracked independently. A model/descriptor
+check or application screenshot can be attached as setup evidence.
+
+| Hardware or receiver | Cases | Current physical result |
+| --- | --- | --- |
+| Trackpad contact, pressure, release and haptics | TP, HAP | NOT RUN |
+| Trackpad click attribution and live Play on Click | CL | Attribution NOT RUN; live mode BLOCKED |
+| Magic Mouse | MM, CL | NOT RUN |
+| Capture and Escape/Panic | GC | NOT RUN |
+| Logic Pro and CoreMIDI/MPE | LP, LAT | NOT RUN |
+| GarageBand | GB | NOT RUN |
+| Physical Touch Bar | BAR | Model support confirmed; performance NOT RUN |
+| Lid sensor | LID | NOT RUN |
+| USB MIDI keyboard and external controllers | USB | NOT RUN |
+| Xbox and other gamepads | PAD | NOT RUN |
+| Camera and measured depth (LiDAR) | CAM, DEP | NOT RUN for either capability |
+| Gyro/accelerometer | MOT | NOT RUN |
+| iPhone, iPad and Android | MOB | NOT RUN for each platform |
+| Simultaneous inputs and Party Jam | JAM | NOT RUN |
+| Basic and Pro first sound | UI-B, UI-P | Screen recovery inspected; first sound NOT RUN in either mode |
+
 For repeatability, reuse Studio Diagnostics' **Copy Report** for Global Capture.
 Use `tihulu-mac-instrument-native preflight` and `pointer descriptors` as setup
 evidence. Collect two pointer inventories with the test mouse absent and

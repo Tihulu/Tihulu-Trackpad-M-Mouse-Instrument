@@ -243,12 +243,14 @@
       "id": "native-diagnostics",
       "api": [
         "NativeEngineDiagnostics",
+        "NativePointerDescriptors",
         "NativeMIDIMonitor",
         "BoundedMIDIObservation",
         "BoundedMIDISimulation"
       ],
       "source": [
         "studio/Sources/NoSpeakerMac/NativeEngineDiagnostics.swift",
+        "studio/Sources/NoSpeakerMac/NativePointerDescriptors.swift",
         "studio/Sources/TihuluNativeCLI/NativeCLI.swift",
         "studio/Sources/NoSpeakerMac/NativeMIDIMonitor.swift",
         "studio/Sources/NoSpeakerCore/BoundedMIDIObservation.swift",
@@ -262,6 +264,7 @@
       "cli": [
         "capabilities",
         "preflight",
+        "pointer descriptors",
         "midi endpoints [--names]",
         "gamepad devices [--names]",
         "gamepad sample --confirm",
@@ -271,7 +274,7 @@
         "midi simulate JSON",
         "midi audit JSON"
       ],
-      "status": "read-only inventory, explicitly confirmed normalized controller snapshots and bounded aggregate MIDI receive observation; no live output or automatic hardware activation; foreground SIGINT/SIGTERM cancellation and portable no-hardware session probe; portable bounded nominal MIDI planning (no output); deterministic offline note-lifecycle simulation; deterministic bounded audit of ambiguous send failures and owned cleanup retry"
+      "status": "read-only inventory and anonymous HID pointer descriptors; explicitly confirmed normalized controller snapshots and bounded aggregate MIDI receive observation; no live output or automatic hardware activation; foreground SIGINT/SIGTERM cancellation and portable no-hardware session probe; portable bounded nominal MIDI planning (no output); deterministic offline note-lifecycle simulation; deterministic bounded audit of ambiguous send failures and owned cleanup retry"
     },
     {
       "id": "native-nominal-playback",
