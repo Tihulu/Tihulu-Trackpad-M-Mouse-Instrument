@@ -3133,6 +3133,13 @@ private struct TouchBarModeView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Map screen opening to wah (CC4), filter, expression, vibrato or pitch bend. Live hardware detection is experimental, manual-only and may be unsupported on Touch Bar MacBooks; use the simulator if no compatible sensor is available.")
                             .font(.callout).foregroundStyle(.secondary)
+                        Button("Guitar Wah · MIDI CC4 preset") {
+                            studio.setTouchBarProfile(studio.touchBarProfile.guitarWahPreset())
+                        }.disabled(studio.liveHingeEnabled || studio.touchBarOutputArmed || studio.groupGamepadsRunning)
+                        Text("For an audio track in Logic Pro, insert Pedalboard/Wah and learn its pedal-position parameter from NoSpeaker Touch MIDI Out. CC4 alone does not create an audio effect. Configure the MIDI channel first; this preset never arms the sensor.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Link("Logic Pro · Controller Assignments", destination: URL(string: "https://support.apple.com/en-mt/guide/logicpro/ctls71c31855/mac")!)
+                            .font(.caption)
                         Toggle("Enable Live Hinge Angle Sensor (Experimental)", isOn: Binding(
                             get: { studio.liveHingeEnabled },
                             set: { studio.enableLiveHinge($0) }
@@ -3171,6 +3178,18 @@ private struct TouchBarModeView: View {
                                         get: { studio.touchBarProfile.tiltMaxDegrees },
                                         set: { value in setProfile { $0.tiltMaxDegrees = value } }
                                     ), in: 10...175, step: 5)
+                        }
+                        Toggle("Reverse pedal direction", isOn: Binding(
+                            get: { studio.touchBarProfile.tiltInverted == true },
+                            set: { value in setProfile { $0.tiltInverted = value } }
+                        )).disabled(studio.liveHingeEnabled)
+                        if studio.touchBarProfile.tiltTarget == .wah,
+                           let position = studio.touchBarProfile.normalizedTilt(studio.simulatedHingeAngle) {
+                            Text("Wah position preview · Ch \(studio.touchBarProfile.channel + 1) · CC4 = \(Int((position * 127).rounded())) / 127")
+                                .font(.caption.monospacedDigit())
+                            ProgressView(value: position)
+                            Text("Preview of intended value, not confirmation of MIDI receipt. Hardware is experimental, polled at approximately 10 Hz.")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Button("Stop Tilt & Return to Neutral") {
                             studio.returnTiltToNeutral()

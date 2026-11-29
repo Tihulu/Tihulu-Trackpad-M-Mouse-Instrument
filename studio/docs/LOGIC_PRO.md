@@ -32,3 +32,40 @@ The **MIDI / Logic Pro** page can load `.mid` / `.midi` files. NoSpeakerCore inc
 ## Timing note
 
 The trackpad motor is not a conventional synthesizer. Studio converts MIDI events into short haptic actuations rather than holding an electrical audio waveform for the entire MIDI note duration.
+
+## Guitar / audio-track effects using the MacBook lid
+
+This is a controller path, not an audio processor. Connect the guitar to a
+suitable audio interface's instrument input and enable input monitoring on a
+Logic audio track. Insert Amps and Pedals > Pedalboard, add a wah stompbox,
+and select its pedal-position parameter (or assign that parameter to a
+Pedalboard macro).
+
+1. In TIHULU open **Touch Bar & Tilt**, choose a MIDI channel not already
+   controlling another effect, then select **Guitar Wah · MIDI CC4 preset**.
+   This selects MIDI-only output and an initial 70–120 degree calibration;
+   it never starts the sensor.
+2. Enable the MIDI bridge, use the manual lid-angle slider first and observe
+   intended CC4 values. In Logic select the wah parameter or macro value,
+   open Control Surfaces > Learn Assignment (Command-L), move the simulator,
+   and finish Learn. Confirm the assignment input is **NoSpeaker Touch MIDI Out**
+   and the intended channel/target. Avoid a duplicate assignment elsewhere.
+3. Stop Tilt, probe the lid sensor read-only, and enable live input only if
+   the probe succeeds. Calibrate a comfortable range without forcing the
+   hinge or approaching the sleep/closed position. Reverse direction if needed.
+4. Verify the pedal moves on the intended guitar track, that other tracks are
+   unaffected, and that the dry audio input remains audible as expected.
+   Stop Tilt & Return to Neutral, then verify neutral CC4 = 0 and no further
+   live values. Panic Stop and sensor-loss cleanup require separate testing.
+
+The same controller assignment method works with bass, vocals and other
+audio-track plug-in parameters exposed for automation. The shared virtual
+source is not an isolated per-track route; MIDI Learn is required. Hinge
+hardware uses an undocumented read-only HID interface, currently polled at
+approximately 10 Hz. Physical response, latency and receiver behavior have
+not been accepted; use the simulator or other compatible controller when
+the lid sensor is unavailable. Do not interpret the intended CC preview as
+a DAW acknowledgement.
+
+Apple references: [Pedalboard](https://support.apple.com/en-mt/guide/logicpro/lgcef14a2681/mac),
+[Controller Assignments](https://support.apple.com/en-mt/guide/logicpro/ctls71c31855/mac).

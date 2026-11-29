@@ -32,10 +32,14 @@ import Testing
     var filter = try #require(PhysicalKeyboardScaleLock(intervals: intervals, root: 60, overrideToken: policy.togglingExactException(61)))
     var sent = [SensorCommand]()
     let send: (SensorCommand) -> Bool = { sent.append($0); return true }
-    #expect(filter.note(73, velocity: 90, send: send) == .muted)
-    #expect(filter.note(61, velocity: 90, send: send) == .delivered)
-    #expect(filter.note(61, velocity: 90, send: send) == .ignored)
-    #expect(filter.stop(send: send))
+    let muted = filter.note(73, velocity: 90, send: send)
+    #expect(muted == .muted)
+    let delivered = filter.note(61, velocity: 90, send: send)
+    #expect(delivered == .delivered)
+    let duplicate = filter.note(61, velocity: 90, send: send)
+    #expect(duplicate == .ignored)
+    let stopped = filter.stop(send: send)
+    #expect(stopped)
     #expect(sent.count == 2)
     #expect(sent.last == SensorCommand(.init(.note, channel: 0, number: 61), value: 0))
 }

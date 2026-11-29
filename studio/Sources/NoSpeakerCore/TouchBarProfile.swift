@@ -72,6 +72,8 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     public var tiltTarget: TiltMIDITarget
     public var tiltMinDegrees: Double
     public var tiltMaxDegrees: Double
+    /// Optional for older saved profiles. Reversal changes input direction, not output neutral.
+    public var tiltInverted: Bool?
     /// Optional so existing profiles decode unchanged.
     public var synthBank: TouchBarSynthBank?
     public var effectiveSynthBank: TouchBarSynthBank {synthBank ?? .init()}
@@ -96,6 +98,17 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         self.tiltTarget = tiltTarget
         self.tiltMinDegrees = tiltMinDegrees
         self.tiltMaxDegrees = tiltMaxDegrees
+    }
+
+    /// Explicit configuration only; does not arm hardware or send MIDI.
+    public func guitarWahPreset() -> TouchBarProfile {
+        var copy = self
+        copy.musicalOutput = .midi
+        copy.tiltTarget = .wah
+        copy.tiltMinDegrees = 70
+        copy.tiltMaxDegrees = 120
+        copy.tiltInverted = false
+        return copy.normalized()
     }
 
     public func normalized() -> TouchBarProfile {
@@ -141,16 +154,18 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         case .pitchBend: zone = .pitchBend; value = 0.5
         }
         let config = normalized()
-        let angle = config.tiltMinDegrees + value * (config.tiltMaxDegrees - config.tiltMinDegrees)
+        let input = config.tiltInverted == true ? 1 - value : value
+        let angle = config.tiltMinDegrees + input * (config.tiltMaxDegrees - config.tiltMinDegrees)
         return (zone, value, angle)
     }
 
     public func normalizedTilt(_ degrees: Double) -> Double? {
         let config = normalized()
         guard degrees.isFinite, config.tiltTarget != .disabled else { return nil }
-        return min(1, max(0,
+        let position = min(1, max(0,
             (degrees - config.tiltMinDegrees) /
             (config.tiltMaxDegrees - config.tiltMinDegrees)
         ))
+        return config.tiltInverted == true ? 1 - position : position
     }
 }
