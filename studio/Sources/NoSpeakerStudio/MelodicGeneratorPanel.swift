@@ -12,6 +12,7 @@ struct MelodicGeneratorPanel: View {
     @State private var bar = 1
     @State private var errorMessage = ""
     @State private var confirmReplace = false
+    @State private var loopPreview = false
     @State private var pendingTransfer: GeneratedBarTransfer?
 
     private let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
@@ -93,11 +94,13 @@ struct MelodicGeneratorPanel: View {
                 .font(.callout.monospacedDigit())
             Text("Settings changes affect the next generation, not this preview.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Full preview MIDI is a one-shot 12-TET take on TIHULU Sequencer. It preserves generated tempo, velocity and gate; no draft edits or groove are applied. Use the existing Sequencer MIDI Stop control to stop it. The manual grid has no position marker for this take.")
+            Text("Full preview MIDI is a 12-TET take on TIHULU Sequencer. Loop is off by default; changes affect the next start only. It preserves generated tempo, velocity and gate; no draft edits or groove are applied. Use the existing Sequencer MIDI Stop control to stop it. The manual grid has no position marker for this take.")
                 .font(.caption).foregroundStyle(.secondary)
+            Toggle("Loop Full Preview", isOn: $loopPreview)
+                .disabled(studio.sequenceRunning)
             Button("Play Full Preview MIDI (12-TET)") {
                 guard let midiOnly = MusicalOutput.allCases.first(where: { $0.sendsMIDI && !$0.sendsHaptics }) else { return }
-                studio.startLiveSequence(output: midiOnly, loop: false) {
+                studio.startLiveSequence(output: midiOnly, loop: loopPreview) {
                     try GeneratedPreviewPlayback.clip(sequence)
                 }
             }.disabled(!studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending))
