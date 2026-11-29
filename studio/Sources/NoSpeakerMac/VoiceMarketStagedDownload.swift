@@ -120,7 +120,7 @@ public enum VoiceMarketStagedDownload {
                 try handle.write(contentsOf: chunk)
                 chunk.removeAll(keepingCapacity: true)
                 // Bounded update rate: at most once per MiB plus asset completion.
-                if budget.received.isMultiple(of: 1024 * 1024) {
+                if budget.received < budget.asset.byteCount, budget.received.isMultiple(of: 1024 * 1024) {
                     await written?(budget.received)
                 }
             }
@@ -137,9 +137,7 @@ public enum VoiceMarketStagedDownload {
         try Task.checkCancellation()
         verified = true
         // A final count is published only after successful digest and disk checks.
-        if !budget.received.isMultiple(of: 1024 * 1024) {
-            await written?(budget.received)
-        }
+        await written?(budget.received)
     }
 
     private final class RedirectFence: NSObject, URLSessionTaskDelegate, @unchecked Sendable {

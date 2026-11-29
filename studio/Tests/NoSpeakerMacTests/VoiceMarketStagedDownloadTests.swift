@@ -71,4 +71,30 @@ private actor WrittenCounts {
     let rejectedCounts = await rejected.snapshot()
     #expect(rejectedCounts.isEmpty)
 }
+@Test func marketStagingExactMiBBoundaryDoesNotReportUnverifiedCompletion() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let n = 1024 * 1024
+    let wrongHash = String(repeating: "0", count: 64)
+    let manifest = try #require(VoiceMarketManifest(language: "tr_TR", voice: "test", quality: "medium",
+        revision: String(repeating: "a", count: 40), modelBytes: n, modelSHA256: wrongHash,
+        configBytes: 3, configSHA256: wrongHash, cardBytes: 3, cardSHA256: wrongHash, licenseSummary: "Fixture only"))
+    var budget = VoiceMarketTransferBudget(asset: manifest.model)
+    try budget.admit(status: 200, length: Int64(n), encoding: nil, finalURL: manifest.model.url)
+    let admitted = budget
+    let counts = WrittenCounts()
+    let bytes = AsyncStream<UInt8> { continuation in
+        for _ in 0..<n { continuation.yield(0) }
+        continuation.finish()
+    }
+    let file = dir.appendingPathComponent("bad")
+    await #expect(throws: VoiceMarketTransferBudget.Failure.digestMismatch) {
+        try await VoiceMarketStagedDownload.writeVerified(bytes, to: file, budget: admitted,
+            written: { await counts.add($0) })
+    }
+    let observed = await counts.snapshot()
+    #expect(observed.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+}
 #endif
