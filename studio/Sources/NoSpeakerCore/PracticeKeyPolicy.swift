@@ -5,6 +5,13 @@ public enum PracticeKeyMode: String, CaseIterable, Sendable {
     case locked = "Scale lock"
 }
 
+/// Presentation and permission are derived from the same effective policy.
+public enum PracticeKeyDisposition: String, Equatable, Sendable {
+    case member, manualUnlock, freeOutside, locked, unavailable
+    public var playable: Bool { self == .member || self == .manualUnlock || self == .freeOutside }
+    public var canChangePermission: Bool { self == .manualUnlock || self == .locked }
+}
+
 public struct PracticeKeyPolicy: Equatable, Sendable {
     private let intervals: [Int]
     private let root: Int
@@ -41,7 +48,29 @@ public struct PracticeKeyPolicy: Equatable, Sendable {
         (0...127).contains(note) && intervals.contains((note - root + 144) % 12)
     }
     public func permits(_ note: Int) -> Bool {
-        (0...127).contains(note) && (mode != .locked || contains(note) || isException(note))
+        disposition(note).playable
+    }
+    public func disposition(_ note: Int) -> PracticeKeyDisposition {
+        guard (0...127).contains(note) else { return .unavailable }
+        if contains(note) { return .member }
+        if mode != .locked { return .freeOutside }
+        return isException(note) ? .manualUnlock : .locked
+    }
+    /// Explicit edit intent, not a toggle inferred from the selected key's color.
+    /// All-octave changes remove exact overrides for that pitch class.
+    public func settingException(_ note: Int, allowed: Bool, allOctaves: Bool) -> String {
+        guard mode == .locked, disposition(note).canChangePermission else {
+            return token(mask: overrideMask, overrides: exact)
+        }
+        if allOctaves {
+            let bit = 1 << (note % 12)
+            return token(mask: allowed ? overrideMask | bit : overrideMask & ~bit,
+                         overrides: exact.filter { $0.key % 12 != note % 12 })
+        }
+        var next = exact
+        if allowed == isClassException(note) { next.removeValue(forKey: note) }
+        else { next[note] = allowed }
+        return token(mask: overrideMask, overrides: next)
     }
     /// Exact MIDI-key exceptions take precedence over pitch-class exceptions without changing membership.
     public func isException(_ note: Int) -> Bool {

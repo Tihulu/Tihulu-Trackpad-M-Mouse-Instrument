@@ -43,3 +43,34 @@ import Testing
     #expect(sent.count == 2)
     #expect(sent.last == SensorCommand(.init(.note, channel: 0, number: 61), value: 0))
 }
+
+@Test func explicitPermissionStatesAndScopesMatchActualAdmission() throws {
+    let intervals = [0,2,4,5,7,9,11]
+    func policy(_ token: String = "", _ mode: PracticeKeyMode = .locked) throws -> PracticeKeyPolicy {
+        try #require(.init(intervals: intervals, root: 60, mode: mode, overrideToken: token))
+    }
+    let base = try policy()
+    #expect(base.disposition(60) == .member)
+    #expect(base.disposition(61) == .locked)
+    #expect(base.disposition(128) == .unavailable)
+    let single = try policy(base.settingException(61, allowed:true, allOctaves:false))
+    #expect(single.disposition(61) == .manualUnlock && single.disposition(73) == .locked)
+    let all = try policy(single.settingException(61, allowed:true, allOctaves:true))
+    #expect(all.disposition(61) == .manualUnlock && all.disposition(73) == .manualUnlock)
+    let blocked = try policy(all.settingException(61, allowed:false, allOctaves:false))
+    #expect(blocked.disposition(61) == .locked && blocked.disposition(73) == .manualUnlock)
+    let reopen = try policy(blocked.settingException(61, allowed:true, allOctaves:true))
+    #expect(reopen == all)
+    let closed = try policy(single.settingException(61, allowed:false, allOctaves:true))
+    #expect(closed == base)
+    let free = try policy(all.settingException(61, allowed:true, allOctaves:true), .free)
+    #expect(free.disposition(61) == .freeOutside)
+    #expect(!free.disposition(61).canChangePermission)
+    let unchanged = try policy(free.settingException(61, allowed:false, allOctaves:true))
+    #expect(unchanged == all)
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals:intervals,root:60,overrideToken:blocked.settingException(61,allowed:false,allOctaves:false)))
+    for note in -1...128 {
+        #expect(blocked.disposition(note).playable == blocked.permits(note))
+        #expect(blocked.permits(note) == filter.permits(note))
+    }
+}
