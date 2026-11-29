@@ -2,6 +2,9 @@
 
 A release must not claim hardware validation until this checklist is executed on a real compatible Mac.
 
+Use the [guided hardware session](GUIDED_HARDWARE_SESSION.md) for an efficient
+multi-device pass and a consistent evidence worksheet.
+
 ## Environment
 
 Record:

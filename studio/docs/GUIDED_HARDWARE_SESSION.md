@@ -1,0 +1,93 @@
+# Guided hardware acceptance for Tihulu Instrument
+
+Use a named development candidate and an isolated DAW project. Budget about
+25 minutes for the Mac, capture and basic DAW pass. Schedule additional devices
+in the same session if present. Record an unavailable test as NOT RUN. Use
+BLOCKED when a feature or prerequisite is absent, and FAIL only for an observed
+mismatch. A visual rehearsal or synthetic callback provides its own evidence.
+
+## Prepare once
+
+1. Record the build SHA, Mac model identifier and macOS version. Add the DAW
+   version and any participating device models. Keep serial numbers, IPs and
+   private MIDI data out of shared notes.
+2. In an isolated DAW project, set up a standard software instrument, an MPE
+   receiver with the selected member bend range, and a GM drum kit if needed.
+   Open a local MIDI monitor and begin at a modest audio and haptic level.
+3. Keep mouse capture off at first. Locate Studio **Panic Stop** and confirm
+   the recorded capture shortcut is known before enabling capture. On any
+   stuck note, unexpected capture or output fault, stop the test and record
+   whether scoped Stop or Panic recovered it.
+4. Keep the evidence worksheet below. Record actual note/CC pairs and audible
+   or tactile results separately. Warm-up and render timings belong in the
+   matching test only. Any latency claim needs an explicit measurement method.
+
+The development host reports `Mac14,7`, the [13-inch M2 MacBook Pro](https://support.apple.com/en-us/108052).
+Apple lists a [Touch Bar](https://support.apple.com/en-us/111869) for this model.
+This establishes that the physical model is suitable. BAR still needs a human
+button or ribbon action and observed output.
+
+## Pass 1 · Mac and DAW
+
+| ID | Physical action | Expected result and evidence |
+| --- | --- | --- |
+| UI-B | In Basic, choose Trackpad, a pitched surface and a standard MIDI route. Start and play one note. Create and recover an invalid split as in Mac acceptance Gate K. | First note heard; Start and recovery visible; note-on/off observed. Record setup steps and any unexplained silence. |
+| UI-P | Repeat in Pro. Switch Basic/Pro while active, then stop explicitly. | Same draft, route and playing session across the switch; visible Stop; cleanup received. |
+| TP | Play a single note, two overlapping fingers, and repeated short notes. Try Play on Touch then Contact Size at two thresholds with comparable motions. | Independent releases, counted pairs, controllable threshold. Record contact size and physical pressure observations separately. |
+| CL | Try a physical trackpad click, tap-to-click, and another pointer click while a finger rests on the trackpad. For a source diagnostic, compare per-device edge counts. | Record attributable edges separately. Live Play on Click is BLOCKED on R78. Once enabled in an approved candidate, one note per qualified click, with exact release on button-up/lift, loss and ambiguity. |
+| MM | Connect Magic Mouse, start its touch surface, exercise both orientations and lift, then disconnect while active. | Intended orientation and route; no stuck output; no replay on reconnect. Test Mouse click provenance separately. |
+| GC | Arm Global Capture, focus another app, toggle capture and test pointer motion. Press Escape while captured. Repeat the failure/recovery checks in Mac acceptance Gates I/J where available. | Cursor freezes only while captured and Escape releases it. Record diagnostics before/after and distinguish independent MIDI from capture recovery. |
+| LP | In Logic Pro, hold overlapping notes, use sustain, retrigger, then use MPE to bend one of two voices. If available, switch the Continuity audio input during the run. | Observe note-on/off, pedal and bend on expected channels; no stuck notes, channel drift, or unintended changes on the untouched voice. Record any OSStatus separately from audio symptoms. |
+| GB | In GarageBand, discover the exported source with a standard software instrument. Play a short held and repeated-note pattern, then test only advertised controls. | Record what the target consumes. Mark unsupported MPE or routing separately from MIDI delivery. |
+| LAT | Record a reference input edge and received MIDI event on a common clock, or record the physical input and audible onset together at a known frame rate. Keep each method in a separate row. | Report sample count, p50/p95, resolution and units, and missing/duplicate pairs. If no synchronized reference is available, record counts only. |
+| HAP | With other haptic sessions stopped, audition trackpad notes, then Speaker mode with approved capture. Stop each separately. | Tactile and conventional speaker results recorded separately; output stops promptly and ordinary app audio is unaffected. |
+| BAR | Use the physical Touch Bar in Studio. Trigger piano, hold a ribbon, toggle sustain, adjust a mapped CC, change profile, and switch focus. Try screen and native overlap, then Release Touch Bar Notes & Controls and Panic separately. | Native callbacks plus real finger action. Verify no stale note/control after release; independent Trackpad or Helper ownership survives scoped release; sustain label follows actual state. Test profile reorder and saved recall. |
+| LID | Use read-only Probe first. If supported, choose a MIDI mapping and calibrate a comfortable open range. Move slowly, test inversion and stop. | Reading and CC move monotonically through the selected range and neutral is settled. Avoid near-closed positions. Record unsupported, denied, simulator and real sensor states separately. |
+| USB | Connect a USB MIDI keyboard or external pad device. Test two notes, repeat, pedal, selected route, then disconnect while held. | Distinguish monitoring an event from producing live routed output. No retained ownership on disconnect. |
+
+## Pass 2 · Optional sensor and ensemble equipment
+
+| ID | Physical action | Expected result and evidence |
+| --- | --- | --- |
+| PAD | Pair an Xbox or supported controller. Test stick XY, assigned notes and pedal, then disconnect it while another source holds a note. | Expected axis, scoped cleanup, other source keeps playing. Record reported controller profile. |
+| CAM | Authorize camera intentionally. Test a supported hand/source control, turn away or leave frame, then reacquire. | Status reflects tracking loss; safe release; reacquisition requires fresh consent/gesture where applicable. |
+| DEP | Test XYZ and D-Beam gestures on the available platform. Record device and selected camera. If the platform exposes LiDAR, test its capability separately and compare near/far gestures. | Estimated and measured depth are labeled accurately; invalid/occluded samples release or neutralize the mapped output. |
+| MOT | On a supported phone or tablet, calibrate and move gyro/accelerometer from neutral, then stop and rotate the device. | Correct direction, no uncontrolled jumps, reported neutral on stop. Record the actual sensor path. |
+| MOB | Connect iPhone, iPad and Android separately over their supported host transport. Exercise reconnect and held-note mode changes. | Record browser vs native, OS, transport, capabilities and exact cleanup by device. Capture screen permission only if that feature needs it. |
+| JAM | Connect at least two physical clients with distinct instrument/helper roles. Mix with a Mac input, change roles and disconnect one client during a held note. | Only departed ownership clears; other participants continue. Record participants and tested preset separately from simulator runs. |
+
+## Evidence worksheet
+
+Copy each test ID once per device and output path. Keep the working sheet local
+until reviewed. Provide one record per evidence layer where needed.
+
+```text
+Candidate SHA:
+Host / macOS / DAW version:
+Case / device / route:
+Evidence layer (UI / wire / audio / haptic / observed hardware):
+Result (PASS / FAIL / NOT RUN / BLOCKED):
+Observed values or event counts:
+Timing method, samples, resolution, p50/p95 (if measured):
+Cleanup action and result:
+Follow-up:
+```
+
+For repeatability, reuse Studio Diagnostics' **Copy Report** for Global Capture.
+Use native diagnostic CLI inventory only as setup evidence. The app inspection
+bundle can verify layout before this pass, without claiming any physical gate.
+
+From a clean SwiftPM checkout on macOS, build the debug Studio product and
+prepare a temporary UI inspection bundle with an isolated preference domain:
+
+```sh
+cd studio
+swift build --product NoSpeakerStudio
+debug_bin=$(swift build --show-bin-path)
+sh scripts/make-ui-inspection-bundle.sh "$debug_bin/NoSpeakerStudio"
+```
+
+Open the printed bundle for navigation, layout and accessibility checks. It
+launches the real SwiftUI UI with startup engine and native bar setup disabled.
+Use the normal candidate for physical acceptance. The script rejects binaries
+without the debug inspection marker and verifies the copied bundle signature.

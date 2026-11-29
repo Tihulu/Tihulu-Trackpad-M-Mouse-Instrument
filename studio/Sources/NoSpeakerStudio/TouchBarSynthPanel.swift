@@ -19,19 +19,10 @@ struct TouchBarSynthPanel:View {
     @State private var editing:UUID?
     @State private var feedback=""
     var body:some View {
-        GroupBox("Synth controls · MIDI CC") {
+        GroupBox("Synth mapping · MIDI CC") {
             VStack(alignment:.leading,spacing:8) {
                 let bank=studio.touchBarProfile.effectiveSynthBank
                 Text("Custom parameters can inherit the profile MIDI channel or use an explicit channel. Start the MIDI bridge explicitly and assign the receiving synth or DAW parameter via MIDI Learn. The label is not a plugin parameter binding. Higher-priority existing owners may override a CC.").font(.caption).foregroundStyle(.secondary)
-                Text(studio.touchBarSynthAvailable ? "MIDI bridge running · custom controls available":"MIDI output unavailable · configure and start the standard MIDI bridge").font(.caption)
-                if !bank.controls.isEmpty {
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:132))],spacing:8) {
-                        ForEach(bank.controls){control in
-                            TouchBarSynthPerformanceControl(control:control)
-                                .id(control.id)
-                        }
-                    }
-                }
                 DisclosureGroup("Customize synth parameters",isExpanded:$expanded) {
                     VStack(alignment:.leading,spacing:8) {
                         Text("Up to eight controls. Native Touch Bar items follow the built-in zones by default; macOS customization can reorder them. Reserved selectors, pedals and existing Touch Bar CCs are excluded.").font(.caption).foregroundStyle(.secondary)
@@ -96,6 +87,31 @@ struct TouchBarSynthPanel:View {
         var profile=studio.touchBarProfile;profile.synthBank=bank
         studio.setTouchBarProfile(profile)
         feedback=studio.touchBarProfile.effectiveSynthBank==bank ? "Controls saved.":"Not applied; check session or cleanup status."
+    }
+}
+
+struct TouchBarSynthPerformancePanel: View {
+    @EnvironmentObject private var studio: StudioController
+
+    var body: some View {
+        let controls = studio.touchBarProfile.effectiveSynthBank.controls
+        if !controls.isEmpty {
+            GroupBox("Custom synth controls") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(studio.touchBarSynthAvailable
+                         ? "MIDI bridge running · values show local control position"
+                         : "Start the standard MIDI bridge to use these controls")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132))], spacing: 8) {
+                        ForEach(controls) { control in
+                            TouchBarSynthPerformanceControl(control: control)
+                                .id(control.id)
+                        }
+                    }
+                }.padding(6)
+            }
+        }
     }
 }
 

@@ -3177,6 +3177,8 @@ private struct TouchBarOutputSettings: View {
 
 private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var setupExpanded: Bool?
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
 
@@ -3191,25 +3193,42 @@ private struct TouchBarModeView: View {
         studio.setTouchBarProfile(profile)
     }
 
+    private var showsSetup: Binding<Bool> {
+        Binding(get: { setupExpanded ?? interfaceDensity.expandsAdvancedByDefault }, set: { setupExpanded = $0 })
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeader(
                     title: "Touch Bar & Tilt",
-                    subtitle: "Customize a native Touch Bar performance surface or use the same MIDI controls on screen while Trackpad and Magic Mouse sessions continue."
+                    subtitle: "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
                 )
+                TouchBarOutputSettings()
+                performanceStrip
+                TouchBarSynthPerformancePanel()
+                DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
+                    setupDetails.padding(.top, 8)
+                }
+                tiltControls
+            }.padding(28)
+        }
+        .onChange(of: interfaceDensity) { _ in setupExpanded = nil }
+    }
 
+    private var setupDetails: some View {
+        VStack(alignment: .leading, spacing: 14) {
                 GroupBox("Native Touch Bar · Connection") {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Show / Reconnect Native Touch Bar") { studio.reconnectNativeTouchBar() }
                             .buttonStyle(.borderedProminent)
+                            .disabled(studio.uiInspection)
                         Text("AppKit item requests: \(studio.nativeTouchBarItemRequests) · Native control callbacks: \(studio.nativeTouchBarInputCount)")
                             .font(.caption.monospacedDigit())
                         Text("Bring this Studio window to the front. In macOS Keyboard settings choose App Controls where supported. Reconnect releases existing Touch Bar notes and controls; it does not arm output. Callback counts are not proof of physical hardware.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }
-                TouchBarOutputSettings()
                 GroupBox("Shared MIDI target") {
                     VStack(alignment: .leading, spacing: 6) {
                         if let target = studio.activeTouchControlChannel {
@@ -3314,7 +3333,11 @@ private struct TouchBarModeView: View {
                 }
 
                 TouchBarSynthPanel()
-                if !studio.touchBarProfile.zones.isEmpty {
+        }
+    }
+
+    @ViewBuilder private var performanceStrip: some View {
+        if !studio.touchBarProfile.zones.isEmpty {
                 GroupBox("Live performance strip · On-screen Touch Bar") {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(studio.touchBarProfile.zones) { zone in
@@ -3374,8 +3397,11 @@ private struct TouchBarModeView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }
+        }
+    }
 
-                }
+    private var tiltControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
                 GroupBox("Screen hinge as an instrument · Calibration simulator") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Map screen opening to wah (CC4), filter, expression, vibrato or pitch bend. Live hardware detection is experimental, manual-only and may be unsupported on Touch Bar MacBooks; use the simulator if no compatible sensor is available.")
@@ -3390,8 +3416,9 @@ private struct TouchBarModeView: View {
                         Toggle("Enable Live Hinge Angle Sensor (Experimental)", isOn: Binding(
                             get: { studio.liveHingeEnabled },
                             set: { studio.enableLiveHinge($0) }
-                        ))
+                        )).disabled(studio.uiInspection)
                         Button("Probe Lid Sensor (Read Only)") { studio.probeLidSensor() }
+                            .disabled(studio.uiInspection)
                         Text(studio.hingeProbeStatus).font(.caption.monospacedDigit()).textSelection(.enabled)
                         Text(studio.hingeSensorStatus)
                             .font(.caption.monospaced())
@@ -3467,7 +3494,6 @@ private struct TouchBarModeView: View {
                 }
                 Text("Safety: Hinge sensor is explicitly opt-in and uses a read-only, undocumented HID report on compatible MacBooks. An unavailable sensor never starts monitoring. The app does not move the display, modify sleep settings, or send any telemetry.")
                     .font(.caption).foregroundStyle(.secondary)
-            }.padding(28)
         }
     }
 }

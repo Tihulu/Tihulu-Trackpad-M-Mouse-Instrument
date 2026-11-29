@@ -135,3 +135,18 @@ does not accept the broader concurrent Touch Bar and calibrated lid criterion.
   actual click source behavior before exposing Start on this mode. Existing
   [Mac acceptance](../studio/docs/MAC_HARDWARE_ACCEPTANCE.md) covers safe
   capture and Panic. Add a repeatable click/MPE hardware recipe with the adapter.
+
+### Touch Bar and hardware phase (R78/R79)
+
+- R78 changes native/onscreen gesture release, shared-MIDI scope and visual
+  sustain state. Its four checks are scoped regression, native compile,
+  isolated real-app launch, and exact GitHub product CI. Physical BAR and H3
+  concurrent hardware acceptance remain separate.
+- R79 acceptance has four equal checks: complete the Mac and optional-device
+  evidence workflow, build and validate the inspection-bundle tool, observe
+  Basic/Pro layout in the resulting app, and verify the exact candidate in CI.
+- The [guided hardware session](../studio/docs/GUIDED_HARDWARE_SESSION.md) tracks
+  per-device cases and prepares a short DAW pass. Mac model `Mac14,7` has a
+  physical Touch Bar by Apple specification. Contacts and tactile reactions
+  still need the user at the laptop. Trackpad, Magic Mouse, Touch Bar, lid,
+  MIDI, camera, measured depth, gamepad and mobile gates remain NOT RUN.
