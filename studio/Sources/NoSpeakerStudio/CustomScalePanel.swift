@@ -43,6 +43,7 @@ struct CustomScalePanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                ScaleWorkspacePanel()
                 JazzScalePracticePanel()
                 PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale)
                 WorldTuningLibraryPanel()
@@ -94,7 +95,8 @@ struct CustomScalePanel: View {
                         var bank = studio.chordBank
                         bank.customScale = draft
                         studio.updateChordBank(bank)
-                        editing = false
+                        if studio.chordBank == bank { editing = false }
+                        else { centsError = "Scale not applied. Stop active output or resolve cleanup first." }
                     }.buttonStyle(.borderedProminent)
                         .disabled(!draft.isValid || studio.chordArmed)
                 }

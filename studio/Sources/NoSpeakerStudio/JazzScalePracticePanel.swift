@@ -23,11 +23,11 @@ struct JazzScalePracticePanel: View {
                 Text("Degrees (semitones): " + preset.intervals.map(String.init).joined(separator: " · "))
                     .font(.caption.monospacedDigit())
                 Toggle("Scale Lock · mute outside notes in preview", isOn: $locked)
-                if let map = PhysicalKeyboardScaleMap.standardLock(intervals: preset.intervals,
-                            root: tonic, allowOutsideScale: !locked) {
+                if let policy = PracticeKeyPolicy(intervals: preset.intervals,
+                            root: tonic, mode: locked ? .locked : .highlight) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(60..<72, id: \.self) { note in
-                            let mapped = map.key(note)?.isMapped == true
+                            let mapped = policy.contains(note)
                             VStack(spacing: 2) {
                                 Text(labels[note % 12]).font(.headline)
                                 Text(mapped ? "In scale" : (locked ? "Muted" : "Free")).font(.caption2)

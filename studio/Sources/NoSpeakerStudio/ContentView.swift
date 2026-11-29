@@ -2943,11 +2943,12 @@ private struct TouchBarOutputSettings: View {
 
 private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
-    @State private var pianoScaleMode: PracticeKeyMode = .free
+    @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
+    @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
 
     private var pianoPractice: PracticeKeyPolicy? {
         PracticeKeyPolicy(intervals: studio.chordBank.customScale?.intervals ?? studio.chordBank.scale.intervals,
-                          root: studio.chordBank.root, mode: pianoScaleMode)
+                          root: studio.chordBank.root, mode: pianoScaleMode, overrideToken: pianoOverrides)
     }
 
     private func setProfile(_ update: (inout TouchBarProfile) -> Void) {
@@ -3090,7 +3091,7 @@ private struct TouchBarModeView: View {
                                         ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                                     }.pickerStyle(.segmented)
                                     if pianoScaleMode != .free {
-                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
+                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     HStack(spacing: 4) {
