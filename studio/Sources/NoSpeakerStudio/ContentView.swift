@@ -2943,6 +2943,12 @@ private struct TouchBarOutputSettings: View {
 
 private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
+    @State private var pianoScaleMode: PracticeKeyMode = .free
+
+    private var pianoPractice: PracticeKeyPolicy? {
+        PracticeKeyPolicy(intervals: studio.chordBank.customScale?.intervals ?? studio.chordBank.scale.intervals,
+                          root: studio.chordBank.root, mode: pianoScaleMode)
+    }
 
     private func setProfile(_ update: (inout TouchBarProfile) -> Void) {
         var profile = studio.touchBarProfile
@@ -3079,10 +3085,21 @@ private struct TouchBarModeView: View {
                         ForEach(studio.touchBarProfile.zones) { zone in
                             switch zone {
                             case .keys:
-                                HStack(spacing: 4) {
-                                    Text("Piano · hold").frame(width: 115, alignment: .leading)
-                                    ForEach(studio.touchBarProfile.pianoKeys) { key in
-                                        TouchBarNotePad(note:key.note,label:key.label)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Picker("Screen piano scale", selection: $pianoScaleMode) {
+                                        ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                    }.pickerStyle(.segmented)
+                                    if pianoScaleMode != .free {
+                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    HStack(spacing: 4) {
+                                        Text("Piano · hold").frame(width: 115, alignment: .leading)
+                                        ForEach(studio.touchBarProfile.pianoKeys) { key in
+                                            TouchBarNotePad(note: key.note, label: key.label,
+                                                permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
+                                                scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note))
+                                        }
                                     }
                                 }
                             case .chords:
@@ -3314,31 +3331,40 @@ private struct TouchBarNotePad: View {
     @EnvironmentObject private var studio: StudioController
     let note: Int
     let label: String
+    let permitted: Bool
+    let scaleMember: Bool?
     @State private var isDown = false
+    @State private var contactActive = false
     @State private var gesture: UInt64?
 
     var body: some View {
         Text(label)
             .font(.caption.bold())
             .frame(maxWidth: .infinity, minHeight: 34)
-            .background(isDown ? Color.accentColor.opacity(0.65) : Color.secondary.opacity(0.22))
+            .background(isDown ? Color.accentColor.opacity(0.65) : scaleMember == true ? Color.accentColor.opacity(0.24) : Color.secondary.opacity(permitted ? 0.22 : 0.08))
+            .opacity(permitted ? 1 : 0.45)
+            .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : "playable") : "outside scale, muted")")
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    if !isDown {
+                    if !contactActive {
+                        contactActive = true
+                        guard permitted else { return }
                         isDown = true
                         gesture = studio.touchBarGestureEpoch.revision
                         studio.touchBarKey(note, pressed: true)
                     }
                 }
                 .onEnded { _ in
-                    if isDown {
-                        release()
-                    }
+                    contactActive = false
+                    if isDown { release() }
                 }
             )
-            .onDisappear { release() }
+            .onChange(of: permitted) { allowed in
+                if !allowed { release() }
+            }
+            .onDisappear { contactActive = false; release() }
     }
 
     private func release() {
