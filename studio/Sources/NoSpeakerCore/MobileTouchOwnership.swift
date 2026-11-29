@@ -10,8 +10,8 @@ public struct MobileTouchOwnership:Sendable {
     public private(set) var retired=false
     public private(set) var output=MobileAirOutput()
     public var keys:[Int]{mapper.keys}
-    public init?(authorized:Int){
-        guard let mapper=MobileTouchKeys(authorized:authorized) else{return nil}
+    public init?(authorized:Int,chromaticPreview:Bool=false){
+        guard let mapper=MobileTouchKeys(authorized:authorized,chromaticPreview:chromaticPreview) else{return nil}
         self.mapper=mapper
     }
     @discardableResult public mutating func retire()->MobileAirOutput {
