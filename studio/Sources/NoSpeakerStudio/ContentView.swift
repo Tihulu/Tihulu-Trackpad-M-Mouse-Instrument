@@ -171,7 +171,7 @@ struct ContentView: View {
     private var workspaceEditable: Bool {
         !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
         !studio.speakerBusy && !studio.chordArmed && !studio.touchBarOutputArmed && !studio.isPlaying && !studio.liveHingeEnabled &&
-        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning && !studio.workspaceRecoveryBlocked
+        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning && !studio.workspaceRecoveryBlocked && !studio.sequenceCleanupPending
     }
 
     private var navigationGroups: [(String, [StudioMode])] {
@@ -376,7 +376,6 @@ struct ContentView: View {
         case .speaker: studio.systemAudioRunning
         case .touchBar: studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
         case .mapping: studio.patchRunning || studio.groupGamepadsRunning || studio.workspaceRecoveryBlocked
-        case .notes, .drums: studio.sequenceRunning
         default: false
         }
     }
@@ -581,6 +580,15 @@ private struct PerformanceOverview: View {
                         Divider()
                         session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
                                 active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
+                        if studio.sequenceRunning || studio.sequenceCleanupPending {
+                            Divider()
+                            session("Sequencer MIDI", detail: studio.sequenceStatus, symbol: "music.note.list",
+                                    active: studio.sequenceRunning, page: .notes, stop: { studio.stopLiveSequence() })
+                            if studio.sequenceCleanupPending {
+                                Button("Retry sequencer MIDI cleanup") { studio.stopLiveSequence() }
+                                    .help("Retry release of the sequencer's owned MIDI values")
+                            }
+                        }
                         if studio.workspaceRecoveryBlocked {
                             Text("Custom Pad or group MIDI requires attention. Open Instrument Builder and finish stopping or recovery before replacing the workspace.")
                                 .font(.caption).foregroundStyle(.orange)
@@ -609,7 +617,7 @@ private struct PerformanceOverview: View {
                             }
                         }.disabled(!workspaceEditable)
                         if !workspaceEditable {
-                            Text("Stop live sessions and playback, disable MIDI, Tilt and Global Capture, and resolve any Custom Pad / group MIDI recovery before replacing a workspace.")
+                            Text("Stop live sessions and playback, disable MIDI, Tilt and Global Capture, and resolve any Custom Pad, group or sequencer MIDI recovery before replacing a workspace.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if !workspaceMessage.isEmpty {
