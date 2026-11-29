@@ -4804,7 +4804,7 @@ final class StudioController: ObservableObject {
             return
         }
         guard configuration.permitsExpressiveStringMIDI(isMPE: midiMode == .mpe) else {
-            lastError = "Expressive string MIDI requires MIDI-only output, fretted 12-TET guitar, valid bend settings and MPE. Turn off MPE String Bend to use other routes."
+            lastError = "Expressive string MIDI requires MPE and valid string tuning and bend settings. Select MPE or turn off MPE String Bend."
             return
         }
         guard configuration.permitsStringMIDI(isMPE:midiMode == .mpe) else {
