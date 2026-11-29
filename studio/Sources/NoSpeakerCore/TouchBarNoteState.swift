@@ -34,6 +34,14 @@ public struct TouchBarNoteState: Sendable {
         return diff(before, channel: channel, velocity: velocity)
     }
 
+    /// Native piano segments are taps. Rearticulate a rapid second tap while
+    /// leaving a pitch held by the ribbon, screen, or local sustain intact.
+    public mutating func nativeTap(_ note: Int, channel: Int, velocity: Int) -> [SensorCommand] {
+        let release = key(note, owner: .nativePiano, pressed: false, channel: channel, velocity: velocity)
+        let attack = key(note, owner: .nativePiano, pressed: true, channel: channel, velocity: velocity)
+        return release + attack
+    }
+
     public mutating func setSustain(_ active: Bool, channel: Int, velocity: Int) -> [SensorCommand] {
         guard (0...15).contains(channel), (1...127).contains(velocity) else { return [] }
         let before = Set(notes)

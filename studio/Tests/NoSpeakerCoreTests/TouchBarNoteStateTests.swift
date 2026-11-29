@@ -63,3 +63,32 @@ import Testing
     #expect(controls.values(for: .touchBar) == [tilt: .init(64, neutral: 0)])
     #expect(bar.reset(channel: 2).isEmpty)
 }
+
+@Test func touchBarNativePianoRapidTapRearticulatesUnsharedPitch() {
+    var state = TouchBarNoteState()
+    let note = SensorDestination(.note, channel: 3, number: 60)
+    let on = SensorCommand(note, value: 100)
+    let off = SensorCommand(note, value: 0)
+    let tap = state.nativeTap(60, channel: 3, velocity: 100)
+    let repeatTap = state.nativeTap(60, channel: 3, velocity: 100)
+    let release = state.key(60, owner: .nativePiano, pressed: false, channel: 3, velocity: 100)
+    #expect(tap == [on])
+    #expect(repeatTap == [off, on])
+    #expect(release == [off])
+}
+
+@Test func touchBarNativePianoRapidTapPreservesSharedAndSustainedPitches() {
+    var state = TouchBarNoteState()
+    _ = state.key(60, owner: .screenPiano, pressed: true, channel: 3, velocity: 100)
+    let joined = state.nativeTap(60, channel: 3, velocity: 100)
+    let repeatedShared = state.nativeTap(60, channel: 3, velocity: 100)
+    #expect(joined.isEmpty && repeatedShared.isEmpty)
+    _ = state.key(60, owner: .screenPiano, pressed: false, channel: 3, velocity: 100)
+    _ = state.setSustain(true, channel: 3, velocity: 100)
+    let repeatedSustained = state.nativeTap(60, channel: 3, velocity: 100)
+    let release = state.key(60, owner: .nativePiano, pressed: false, channel: 3, velocity: 100)
+    #expect(repeatedSustained.isEmpty && release.isEmpty)
+    #expect(state.notes == [60])
+    let pedalUp = state.setSustain(false, channel: 3, velocity: 100)
+    #expect(pedalUp == [.init(.init(.note, channel: 3, number: 60), value: 0)])
+}

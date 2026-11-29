@@ -3027,22 +3027,26 @@ final class StudioController: ObservableObject {
 
     func touchBarKey(_ note: Int, pressed: Bool, owner: TouchBarNoteOwner = .screenPiano) {
         guard !groupGamepadsRunning else { return }
+        let channel = touchBarProfile.channel
+        let velocity = touchBarProfile.noteVelocity
+        func commands(_ state: inout TouchBarNoteState, playing note: Int) -> [SensorCommand] {
+            if owner == .nativePiano && pressed {
+                return state.nativeTap(note, channel: channel, velocity: velocity)
+            }
+            return state.key(note, owner: owner, pressed: pressed, channel: channel, velocity: velocity)
+        }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed else { return }
-            let commands = touchBarLocalState.key(note, owner: owner, pressed: pressed,
-                channel: touchBarProfile.channel, velocity: touchBarProfile.noteVelocity)
-            if deliverTouchBarCommands(commands) {
-                updateTouchBarHaptics(attack:commands.contains { $0.destination.kind == .note && $0.value > 0 })
+            let updates = commands(&touchBarLocalState, playing: note)
+            if deliverTouchBarCommands(updates) {
+                updateTouchBarHaptics(attack:updates.contains { $0.destination.kind == .note && $0.value > 0 })
             }
             return
         }
         cancelStartupGreeting()
         if !midiRunning && pressed { startMIDI() }
         guard midiRunning else { return }
-        let safeNote = max(0, min(127, note))
-        let commands = midiTouchBarNotes.key(safeNote,owner:owner,pressed:pressed,
-            channel:touchBarProfile.channel,velocity:touchBarProfile.noteVelocity)
-        for command in commands {
+        for command in commands(&midiTouchBarNotes, playing: max(0, min(127, note))) {
             midi?.sendPerformanceNote(note:command.destination.number,velocity:command.value,
                                       isOn:command.value>0,channel:command.destination.channel)
         }

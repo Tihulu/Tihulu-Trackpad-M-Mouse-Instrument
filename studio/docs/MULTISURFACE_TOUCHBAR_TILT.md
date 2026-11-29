@@ -80,3 +80,13 @@ A separate debug-only bundle can use `TIHULUInspectUI` to skip startup engine
 and native Touch Bar activation. Use a separate bundle identifier and restrict
 inspection to navigation and configuration. The normal bundle boot sequence
 is unchanged. Screen inspection cannot verify physical Touch Bar delivery.
+
+## R81 rapid native taps
+
+Repeating a native piano tap before the earlier tap's release can now
+rearticulate an unshared pitch. Expected wire sequence for a free same-pitch
+repeat is Note On, Note Off, Note On, Note Off. A concurrent bar owner or
+local sustain retains its pitch. The existing shared endpoint ledger also
+protects an independently held note from another source. A later tap replaces
+the earlier release timer; confirm this with rapid physical taps before
+closing the hardware gate.

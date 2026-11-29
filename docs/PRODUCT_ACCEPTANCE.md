@@ -150,3 +150,31 @@ does not accept the broader concurrent Touch Bar and calibrated lid criterion.
   physical Touch Bar by Apple specification. Contacts and tactile reactions
   still need the user at the laptop. Trackpad, Magic Mouse, Touch Bar, lid,
   MIDI, camera, measured depth, gamepad and mobile gates remain NOT RUN.
+
+### R78–R81 verification and next live gate
+
+| Package | Evidence recorded before the R81 candidate | Open check |
+| --- | --- | --- |
+| R78 `f307445` | Local full verification passed with 152 XCTest and 1,514 Swift Testing methods. Scoped release regression passed. The native Studio window opened in an isolated debug bundle with startup hardware disabled. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252274687). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252274774) was still running at this checkpoint. |
+| R79 `ef1e9d0` | Native build passed. Real window review showed the keyboard and scoped release in view before setup. Pro expanded setup and Basic collapsed it. The selected Trackpad output survived switching mode without arming. The signed bundle tool accepted the debug build and rejected a binary without its marker. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252720933). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252721176) was still running. Broader B3 and first-sound B4 remain open. |
+| R80 `c2817e3` | Native CLI built, black-box boundary tests passed, and the local snapshot found three anonymous matching service records with unavailable usage/element evidence. This is not click attribution. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013366). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013337) was still running. Need a deliberately observed physical edge and a proven registration match. |
+| R81 rapid native taps | Four equal checks: apply bounded rearticulation through the existing owners, run shared/sustained and unshared repeat regressions, compile the exact Studio candidate, and pass exact product CI. | Physical same-key rearticulation and release remain BAR checks. |
+
+The R80 lexical benchmark measured engine 3/4, app 3/3, docs 3/3 at k=8.
+The historical Turkish export query remains missed. App MRR declined from
+0.667 at R77 to 0.611 at R80 despite equal hit rate. Semantic/hybrid remain
+NOT_RUN. Preserve the comparison and review ranking before stable acceptance.
+
+Touch Bar UI reviews: the designer found the playable strip buried below setup
+in Basic mode, the musician found a shared-route cleanup gap and masked rapid
+same-pitch taps, and the first-time flow now puts output selection before play.
+Hardware validation, resizing across the wider app, and first-sound studies
+remain open. For stable readiness, K3 and K4 are still 0/2 accepted. Historical
+source coverage carries forward with no newly recovered private project files.
+
+Use the guided BAR, CL and LP cases next. Confirm native repeated taps and
+deactivation cleanup before adding drum or transport zones. The click adapter
+still needs proven per-device edges and explicit physical authorization for
+the observation session. Keep model verification and physical acceptance
+separate. Standalone Basic/Pro, trackpad/mouse, lid, instrument groups and other
+performance work can continue independently on the draft branch.
