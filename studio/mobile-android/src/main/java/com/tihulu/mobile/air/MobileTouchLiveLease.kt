@@ -4,9 +4,9 @@ package com.tihulu.mobile.air
  * Every event or pulse must come from the current foreground, focused,
  * visible native view owner. The transport independently expires/closes.
  * A missed owner pulse is terminal even when neutral. No live wiring yet. */
-internal class MobileTouchLiveLease(authorized:Int,armedAt:Long) {
+internal class MobileTouchLiveLease(authorized:Int,armedAt:Long,chromaticPreview:Boolean=false) {
     data class Snapshot(val output:AirOutput,val ownerAt:Long)
-    private val ownership=MobileTouchOwnership(authorized)
+    private val ownership=MobileTouchOwnership(authorized,chromaticPreview)
     private var last=armedAt
     init {require(armedAt>=0)}
     val retired get()=ownership.retired

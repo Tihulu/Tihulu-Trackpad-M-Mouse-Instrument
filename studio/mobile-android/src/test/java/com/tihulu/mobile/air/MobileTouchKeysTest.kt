@@ -29,4 +29,17 @@ class MobileTouchKeysTest {
         assertTrue(runCatching{MobileTouchKeys(0)}.isFailure)
         assertTrue(runCatching{MobileTouchKeys(1 shl 25)}.isFailure)
     }
+    @Test fun localChromaticPreviewUsesBlackFirstGeometryAndKeepsLegacyMapping(){
+        val mapper=MobileTouchKeys(MobileTouchKeys.CHROMATIC_PREVIEW_MASK,true)
+        for(key in MobileTouchKeys.chromaticLayout){
+            assertEquals(1 shl key.note,mapper.output(listOf(MobileTouchKeys.Contact(0,key.x+key.width/2,if(key.black)0.2 else 0.9)))?.keys)
+        }
+        assertNull(mapper.output(listOf(c(0,0.1))))
+        assertNull(mapper.output(listOf(MobileTouchKeys.Contact(0,0.1,Double.NaN))))
+        assertTrue(runCatching{MobileTouchKeys(5,true)}.isFailure)
+        assertEquals(4,MobileTouchKeys(5).output(listOf(c(0,0.9)))?.keys)
+        val black=MobileTouchKeys.chromaticLayout.first{it.black}
+        val white=MobileTouchKeys.chromaticLayout.first{!it.black}
+        assertEquals(3,mapper.output(listOf(MobileTouchKeys.Contact(0,black.x+black.width/2,0.2),MobileTouchKeys.Contact(1,white.x+white.width/2,0.9)))?.keys)
+    }
 }
