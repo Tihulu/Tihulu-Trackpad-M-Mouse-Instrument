@@ -12,6 +12,16 @@ public struct LocalStringBend: Equatable, Sendable {
         row = min(stringCount - 1, Int((1-y) * Double(stringCount)))
         originY = y
     }
+    /// Retain the held row through small boundary motion; crossing a
+    /// margin reanchors at neutral, never inheriting the previous bend.
+    public func advancing(y: Double, glide: Bool) -> Self? {
+        guard let candidate = Self(y: y, stringCount: stringCount) else { return nil }
+        guard glide, candidate.row != row else { return self }
+        let margin = 0.21 / Double(stringCount)
+        let lower = 1 - Double(row + 1) / Double(stringCount) - margin
+        let upper = 1 - Double(row) / Double(stringCount) + margin
+        return y < lower || y > upper ? candidate : self
+    }
     public var mappingY: Double { 1 - (Double(row) + 0.5) / Double(stringCount) }
     /// Signed, relative, bounded ±2 semitones. Full travel is one string
     /// spacing, with 6% of that spacing reserved for involuntary movement.

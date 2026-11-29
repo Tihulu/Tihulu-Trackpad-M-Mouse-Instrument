@@ -140,6 +140,13 @@ public struct TouchInstrumentConfiguration: Sendable, Equatable {
         self.magicMouseOrientation = magicMouseOrientation
     }
 
+    public func permitsLocalStringBend(for surface: TouchSurfaceKind) -> Bool {
+        let layout = strings(for: surface)
+        return surfaceSelection.accepts(surface) && instrument(for: surface).isStringSurface &&
+            output(for: surface) == .trackpadHaptic && layout.isValid &&
+            layout.localStringBend == true
+    }
+
     public func strings(for surface: TouchSurfaceKind) -> StringSurfaceLayout {
         surface == .magicMouse ? (mouseStringLayout ?? stringLayout) : stringLayout
     }
@@ -714,8 +721,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
 
         let instrument = config.instrument(for: frame.surface)
         let stringLayout = config.strings(for: frame.surface)
-        let usesLocalBend = isActive && instrument.isStringSurface && stringLayout.isValid &&
-            stringLayout.localStringBend == true && config.output(for: frame.surface) == .trackpadHaptic
+        let usesLocalBend = isActive && config.localHapticSound && !hapticFailureGate.retired &&
+            config.permitsLocalStringBend(for: frame.surface)
         let priorStringGestures = localStringGestures[frame.surface] ?? [:]
         var nextStringGestures: [Int: LocalStringBend] = [:]
         var states: [TouchPerformanceState] = mappedNotes.isEmpty ? [] : frame.contacts.compactMap { contact -> TouchPerformanceState? in
@@ -733,7 +740,11 @@ public final class TouchInstrumentService: @unchecked Sendable {
 
             var gesture: LocalStringBend? = nil
             if usesLocalBend && triggered {
-                gesture = priorStringGestures[contact.id] ?? LocalStringBend(y: y, stringCount: stringLayout.rows)
+                if let previous = priorStringGestures[contact.id] {
+                    gesture = previous.advancing(y: y, glide: stringLayout.localStringGlide == true)
+                } else {
+                    gesture = LocalStringBend(y: y, stringCount: stringLayout.rows)
+                }
                 if let gesture { nextStringGestures[contact.id] = gesture }
             }
             let mappingY = gesture?.mappingY ?? y
@@ -1005,6 +1016,7 @@ public final class TouchInstrumentService: @unchecked Sendable {
                     pendingMelodicAttacks.removeAll()
                     drumStrikes.discardPending()
                     sustainedHapticStates.removeAll()
+                    localStringGestures.removeAll()
                     sustainActive=false
                 }
                 lock.unlock()
