@@ -10,7 +10,7 @@ import NoSpeakerMac
 private struct StudioInterfaceDensityKey: EnvironmentKey {
     static let defaultValue: StudioInterfaceDensity = .basic
 }
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var studioInterfaceDensity: StudioInterfaceDensity {
         get { self[StudioInterfaceDensityKey.self] }
         set { self[StudioInterfaceDensityKey.self] = newValue }
@@ -1054,7 +1054,7 @@ private struct TouchInstrumentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(
                     title: "Touch Instrument",
-                    subtitle: "Play physical chord pads, GM drums or melodic notes with the trackpad and Magic Mouse. Route each surface to trackpad haptics, a DAW MIDI instrument, or both."
+                    subtitle: "Choose note zones, strings, drum pads or chord pads for each surface. Route to trackpad haptics, DAW MIDI, or both."
                 )
 
                 HStack(spacing: 14) {
@@ -1805,15 +1805,23 @@ private struct TouchSurfaceMap: View {
                                 .position(x: segmentWidth * CGFloat(index),
                                           y: proxy.size.height / 2)
                         }
-                        VStack(spacing: 4) {
-                            Text((try? MusicTheory.noteName(midi: note)) ?? "\(note)")
-                                .font(.caption.monospaced().weight(.semibold))
-                            Text("MIDI \(note)")
-                                .font(.system(size: 8, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                        let pressed = states.contains { $0.isDown && $0.quantizedMIDI == note }
+                        ZStack(alignment: .top) {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(pressed ? Color.accentColor.opacity(0.48) : Color.secondary.opacity(0.09))
+                            VStack(spacing: 3) {
+                                Text((try? MusicTheory.noteName(midi: note)) ?? "\(note)")
+                                    .font(.caption.monospaced().weight(.semibold))
+                                    .lineLimit(1).minimumScaleFactor(0.55)
+                                if segmentWidth >= 48 {
+                                    Text("MIDI \(note)")
+                                        .font(.system(size: 8, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }.padding(.top, 10)
                         }
-                        .frame(width: max(26, segmentWidth - 4))
-                        .position(x: x, y: 28)
+                        .frame(width: max(1, segmentWidth - 3), height: max(1, proxy.size.height - 48))
+                        .position(x: x, y: max(1, proxy.size.height - 48) / 2 + 5)
                     }
                 }
 
@@ -1844,7 +1852,7 @@ private struct TouchSurfaceMap: View {
                         Image(systemName: surfaceSelection == .magicMouse
                               ? "computermouse" : "hand.point.up.left")
                             .font(.system(size: 34))
-                        Text("Preview active · touch \(surfaceSelection.rawValue) to see positions")
+                        Text(active ? "Touch \(surfaceSelection.rawValue) to play" : "Surface guide · start instrument to play")
                             .font(.callout)
                     }
                     .foregroundStyle(.secondary)
