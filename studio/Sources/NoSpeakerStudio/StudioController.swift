@@ -3278,6 +3278,18 @@ final class StudioController: ObservableObject {
             return
         }
         guard !liveHingeEnabled else { return }
+        guard touchBarProfile.tiltTarget != .disabled else {
+            hingeSensorStatus = "Select a MIDI mapping before enabling the lid sensor."
+            return
+        }
+        guard touchBarProfile.tiltTarget != .wah || touchBarProfile.effectiveOutput.sendsMIDI else {
+            hingeSensorStatus = "Wah requires MIDI output and a mapped DAW effect."
+            return
+        }
+        guard !touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed else {
+            hingeSensorStatus = "Arm the selected Trackpad/Both output before enabling Tilt."
+            return
+        }
         let sensor = MacBookHingeAngleSource()
         hingeSensor = sensor
         sensor.onAngle = { [weak self, weak sensor] degrees,_ in

@@ -138,3 +138,35 @@ extension TouchBarProfileTests {
         XCTAssertEqual(profile.normalized().zones,[.keys])
     }
 }
+
+extension TouchBarProfileTests {
+    func testGuitarWahPresetPreservesChannelAndLayout() throws {
+        var original = TouchBarProfile(zones: [.keys, .sustain], channel: 5)
+        original.tiltInverted = true
+        let preset = original.guitarWahPreset()
+        XCTAssertEqual(preset.channel, 5)
+        XCTAssertEqual(preset.zones, original.zones)
+        XCTAssertEqual(preset.tiltTarget, .wah)
+        XCTAssertEqual(preset.effectiveOutput, .midi)
+        XCTAssertEqual(preset.normalizedTilt(70), 0)
+        XCTAssertEqual(preset.normalizedTilt(95), 0.5)
+        XCTAssertEqual(preset.normalizedTilt(120), 1)
+        XCTAssertEqual(original.tiltTarget, .disabled)
+    }
+
+    func testReversedTiltPreservesOutputNeutralAndDecodesOldProfiles() throws {
+        var profile = TouchBarProfile(tiltTarget: .wah, tiltMinDegrees: 70, tiltMaxDegrees: 120)
+        let old = try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile))
+        XCTAssertNil(old.tiltInverted)
+        profile.tiltInverted = true
+        XCTAssertEqual(profile.normalizedTilt(70), 1)
+        XCTAssertEqual(profile.normalizedTilt(120), 0)
+        XCTAssertEqual(profile.normalizedTilt(20), 1)
+        XCTAssertEqual(profile.normalizedTilt(175), 0)
+        let neutral = try XCTUnwrap(profile.neutralTilt)
+        XCTAssertEqual(neutral.angle, 120)
+        XCTAssertEqual(neutral.value, 0)
+        XCTAssertEqual(profile.normalizedTilt(neutral.angle), 0)
+        XCTAssertEqual(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)), profile)
+    }
+}
