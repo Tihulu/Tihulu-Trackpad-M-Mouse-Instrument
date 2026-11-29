@@ -1315,7 +1315,9 @@ private struct TouchInstrumentView: View {
                             StringLayoutEditor(layout:Binding(
                                 get:{ effectiveStringLayout },
                                 set:{ stringLayout = $0 }
-                            ), localBendAvailable: trackpadOutput == .trackpadHaptic)
+                            ), localBendAvailable: trackpadOutput == .trackpadHaptic,
+                            mpeBendAvailable: trackpadOutput == .midiInstrument && trackpadInstrument == .guitar,
+                            mpeSelected: midiMode == .mpe)
                         }.disabled(studio.touchRunning)
                     }
                     if surfaceSelection.accepts(.magicMouse) && magicMouseInstrument.isStringSurface {
@@ -1328,7 +1330,9 @@ private struct TouchInstrumentView: View {
                                 StringLayoutEditor(layout:Binding(
                                     get:{ mouseStringLayout ?? effectiveStringLayout },
                                     set:{ mouseStringLayout = $0 }
-                                ), localBendAvailable: magicMouseOutput == .trackpadHaptic).disabled(mouseStringLayout == nil)
+                                ), localBendAvailable: magicMouseOutput == .trackpadHaptic,
+                                mpeBendAvailable: magicMouseOutput == .midiInstrument && magicMouseInstrument == .guitar,
+                                mpeSelected: midiMode == .mpe).disabled(mouseStringLayout == nil)
                                 if mouseStringLayout == nil {
                                     Text("Using the shared/Trackpad string layout. Enable independent tuning to edit the mouse separately.")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -1563,6 +1567,8 @@ private struct TouchInstrumentView: View {
 private struct StringLayoutEditor: View {
     @Binding var layout: StringSurfaceLayout
     let localBendAvailable: Bool
+    let mpeBendAvailable: Bool
+    let mpeSelected: Bool
     @State private var fretText = ""
     @State private var fretError = ""
     var body: some View {
@@ -1651,22 +1657,30 @@ private struct StringLayoutEditor: View {
                                 get: { layout.localStringBend == true },
                                 set: { enabled in var next = layout; next.localStringBend = enabled ? true : nil; layout = next }
                             )).disabled(!localBendAvailable)
-                            if layout.localStringBend == true {
+                            Toggle("Independent string bend (MPE MIDI)", isOn: Binding(
+                                get: { layout.mpeStringBend == true },
+                                set: { enabled in var next = layout; next.mpeStringBend = enabled ? true : nil; layout = next }
+                            )).disabled(layout.mpeStringBend != true && (!mpeBendAvailable || layout.isMicrotonal))
+                            if layout.mpeStringBend == true && (!mpeBendAvailable || layout.isMicrotonal || !mpeSelected) {
+                                Label("MPE bend needs MIDI-only, 12-TET fretted guitar and MPE mode. Turn off this setting to use another MIDI route.", systemImage: "exclamationmark.triangle")
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
+                            if layout.localStringBend == true || layout.mpeStringBend == true {
                                 Picker("String movement", selection: Binding(
                                     get: { layout.localStringGlide == true },
                                     set: { enabled in var next = layout; next.localStringGlide = enabled ? true : nil; layout = next }
                                 )) {
                                     Text("Lock").tag(false)
                                     Text("Glide + Bend").tag(true)
-                                }.pickerStyle(.segmented).disabled(!localBendAvailable)
+                                }.pickerStyle(.segmented).disabled(!localBendAvailable && !mpeBendAvailable)
                             }
-                            if layout.localStringBend == true && localBendAvailable {
+                            if (layout.localStringBend == true && localBendAvailable) || (layout.mpeStringBend == true && mpeBendAvailable) {
                                 LocalStringResponseControls(response: Binding(
                                     get: { layout.effectiveLocalStringResponse },
                                     set: { value in var next = layout; next.localStringResponse = value; layout = next }
                                 ))
                             }
-                            Text(localBendAvailable ? "Experimental: X slides; Y bends the held string. Lock keeps the string until release; Glide crosses strings after the configured boundary margin." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
+                            Text("Experimental: X selects frets or slides; Y bends the held string. Lock retains it until release; Glide crosses strings after the configured margin. Local bend uses haptic-only output; MPE bend uses MIDI-only output.")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text("Without local bend, X selects pitch and Y selects string. Fretted mode steps between notes; fretless mode slides continuously and requires MPE for MIDI. The haptic motor has a narrower frequency range than MIDI.")
                                 .font(.caption).foregroundStyle(.secondary)
