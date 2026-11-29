@@ -22,5 +22,20 @@ import Testing
     var actual: [UInt32] = []
     LegacyMIDIEventReader.forEachMIDI1(in:UnsafePointer(list)) { actual.append($0) }
     #expect(actual == events.flatMap { $0.1 })
+    #expect(LegacyMIDIEventReader.boundedMIDI1(in:UnsafePointer(list)) == actual)
+}
+@Test func boundedNativeKeyboardReaderRejectsOversizeWithoutReturningPrefix() throws {
+    let storage = UnsafeMutableRawPointer.allocate(byteCount:16384,alignment:MemoryLayout<MIDIEventList>.alignment)
+    defer { storage.deallocate() }
+    let list = storage.bindMemory(to:MIDIEventList.self,capacity:1)
+    var packet = MIDIEventListInit(list, ._1_0)
+    for i in 0..<65 {
+        let words: [UInt32] = [0x20903c64]
+        packet = words.withUnsafeBufferPointer { buffer in
+            MIDIEventListAdd(list,16384,packet,MIDITimeStamp(i+1),buffer.count,buffer.baseAddress!)
+        }
+    }
+    #expect(list.pointee.numPackets == 65)
+    #expect(LegacyMIDIEventReader.boundedMIDI1(in:UnsafePointer(list)) == nil)
 }
 #endif
