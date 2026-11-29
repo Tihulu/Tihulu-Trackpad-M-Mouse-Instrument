@@ -488,7 +488,7 @@ public final class MIDIHapticService: @unchecked Sendable {
             let isGuitar = instrument.isStringSurface
             let layout = configuration.strings(for:state.surface)
             let expressiveRequested = configuration.requestsMPEStringBend(for: state.surface)
-            var expressivePitch: ExpressiveStringMPEPitch?
+            var expressivePitch: ExpressiveStringMPEPitch? = nil
             if expressiveRequested {
                 if midiMode == .mpe, configuration.permitsMPEStringBend(for: state.surface),
                    let row = state.localStringRow,
