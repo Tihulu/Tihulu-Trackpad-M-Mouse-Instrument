@@ -171,7 +171,7 @@ struct ContentView: View {
     private var workspaceEditable: Bool {
         !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
         !studio.speakerBusy && !studio.chordArmed && !studio.touchBarOutputArmed && !studio.isPlaying && !studio.liveHingeEnabled &&
-        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed
+        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning
     }
 
     private var navigationGroups: [(String, [StudioMode])] {
@@ -595,7 +595,7 @@ private struct PerformanceOverview: View {
                     launch("Voice", "Render speech on the trackpad", "text.bubble", .voice)
                     launch("Instrument Builder", "Create and test custom sensor-to-MIDI mappings", "point.3.connected.trianglepath.dotted", .mapping)
                 }
-                Text("Instrument Builder supports saved mappings, simulated and experimental native surface input with optional dedicated MIDI output. Camera and Remote are planned.")
+                Text("Instrument Builder supports saved mappings and simulation, with experimental native surface, camera, gamepad and paired Remote inputs. Check device availability and explicitly arm a test before sending MIDI.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(24)
         }

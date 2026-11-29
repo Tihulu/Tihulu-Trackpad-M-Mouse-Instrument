@@ -141,3 +141,17 @@ import Testing
         try ExpressivePreset.macro.appending(to: .init(), source: .trackpad, signal: .x, channel: 0, outputRange: -1...0.5)
     }
 }
+
+@Test func expressivePresetPickerListsOnlySupportedSourcesAndSignals() {
+    for preset in ExpressivePreset.allCases {
+        #expect(!preset.compatibleSources.isEmpty)
+        for source in ExpressivePreset.sources {
+            let expected = ExpressivePreset.signals(for:source).filter { preset.supports(source:source,signal:$0) }
+            #expect(preset.compatibleSignals(for:source) == expected)
+            #expect(preset.compatibleSources.contains(source) == !expected.isEmpty)
+        }
+    }
+    #expect(ExpressivePreset.tiltEffects.compatibleSources == [.phone,.tablet])
+    #expect(!ExpressivePreset.xyFilter.compatibleSources.contains(.lid))
+    #expect(Set(ExpressivePreset.Category.allCases).count == 4)
+}

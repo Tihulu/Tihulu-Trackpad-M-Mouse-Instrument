@@ -23,3 +23,11 @@ Implement a shared versioned preset/project model and explicit Edit vs Play stat
 
 ## Cross-device extension quality gate
 The [Expressive Controls plan](EXPRESSIVE_CONTROLS_PLAN.md#musician-first-anti-slop-gate-binding-for-all-subsequent-increments) defines the shared catalog, performance/edit separation, physically playable presets and end-to-end acceptance. Creative scope is preserved. No duplicate engine, per-effect sidebar proliferation, unsupported sensor claims or inert controls. Apply the same gate to AI, mobile, camera, Lab and Builder: feature usefulness and complete workflows over feature count. Experimental features are explicit, optional and isolated until validated.
+
+## R59 recurring review gate
+
+Every substantial increment should review three perspectives: UI/UX designer (consistent terminology, keyboard/accessibility, progressive disclosure, minimum window); musician (timing, playable mappings, explicit ownership, release and no surprise output); first-time user (choose a goal, connect, understand preview versus live, test safely, recover). Record concrete findings, action and evidence; an automated build is not a usability or hardware test.
+
+R59 findings: simulator consent previously lived in the view and could restart a stopped bridge; now controller-owned and requires an already active output. No neutral is sent by an untouched simulator; another Touch Bar control taking over the same zone retires it. Shared bridge/custom synth/DAW target conflicts remain a physical acceptance concern. Universal FX preset picker is grouped by musical intent and lists compatible sources/signals only; switching to an incompatible preset selects a compatible source in the visible picker, never starts output. Custom macro title and instructions follow the selected learned CC. Performance overview no longer calls Camera/Remote merely planned, and group performance blocks workspace replacement.
+
+Physical acceptance: start MIDI, arm simulator, move slider, Stop MIDI or Panic, move slider again (no output or rearm). Arm without moving, disarm (no neutral); move then exit page (neutral only if still owned). Switch to hardware lid or change profile (old simulator retired). Verify source picker for tilt and XY, DAW Learn and workspace switch refusal during group play. Inspect all three perspectives with actual UI and devices.
