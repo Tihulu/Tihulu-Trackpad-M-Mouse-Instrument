@@ -260,6 +260,8 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
     public var customFretCents: [Int]?
     /// Backward-compatible opt-in; only the local haptic route may use it.
     public var localStringBend: Bool? = nil
+    /// Explicit MIDI-only fretted MPE bend; never inferred from local bend.
+    public var mpeStringBend: Bool? = nil
     /// Only meaningful when localStringBend is explicitly enabled.
     public var localStringGlide: Bool? = nil
     public var localStringResponse: LocalStringResponse? = nil
