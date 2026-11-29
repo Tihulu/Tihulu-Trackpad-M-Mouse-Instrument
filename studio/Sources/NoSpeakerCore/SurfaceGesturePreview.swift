@@ -16,7 +16,9 @@ public struct SurfaceGesturePreview: Equatable, Sendable {
         public var id: String { rawValue }
     }
     public struct Values: Equatable, Sendable {
-        public var pitchSemitones = 0.0
+        public var slideSemitones = 0.0
+        public var bendSemitones = 0.0
+        public var pitchSemitones: Double { slideSemitones + bendSemitones }
         public var vibratoDepth = 0.0
         public var expression = 0.0
         public var modulation = 0.0
@@ -34,9 +36,8 @@ public struct SurfaceGesturePreview: Equatable, Sendable {
         bendRange.isFinite && (0.5...24).contains(bendRange) &&
         slideRange.isFinite && (1...48).contains(slideRange) &&
         (!xyEnabled || xAxis == .off || yAxis == .off ||
-         (xAxis != yAxis && !(Self.isPitch(xAxis) && Self.isPitch(yAxis))))
+         xAxis != yAxis)
     }
-    private static func isPitch(_ axis: Axis) -> Bool { axis == .slide || axis == .bend }
     /// Signed displacement from the touch-down point; no initial jump.
     /// Nil denotes an invalid draft or sample, never a retained prior value.
     public func values(dx: Double, dy: Double) -> Values? {
@@ -48,8 +49,8 @@ public struct SurfaceGesturePreview: Equatable, Sendable {
             case .off: break
             case .slide:
                 let pitch = delta * slideRange
-                result.pitchSemitones = pitchMode == .fretted ? pitch.rounded() : pitch
-            case .bend: result.pitchSemitones = delta * bendRange
+                result.slideSemitones = pitchMode == .fretted ? pitch.rounded() : pitch
+            case .bend: result.bendSemitones = delta * bendRange
             case .vibrato: result.vibratoDepth = abs(delta)
             case .expression: result.expression = abs(delta)
             case .modulation: result.modulation = abs(delta)
