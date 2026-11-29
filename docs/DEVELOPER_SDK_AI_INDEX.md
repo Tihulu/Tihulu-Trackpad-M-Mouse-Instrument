@@ -190,6 +190,10 @@ CI tests index fixtures and a real commit-pinned lexical index, plus the offline
 
 ## Independent native diagnostics CLI
 
+`tihulu-mac-instrument-native pointer descriptors` reports bounded, anonymous
+mouse and touchpad HID button declarations. No device is opened or monitored.
+See the [click evidence boundary](../studio/docs/PHYSICAL_NOTE_CLICK_R76.md).
+
 The new `tihulu-mac-instrument-native` executable is a separate SwiftPM product, not an app launcher or a dependency of the pure offline engine. It exposes an initial read-only native API in NoSpeakerMac. Build it explicitly:
 
 ```sh

@@ -26,7 +26,27 @@ assert help_doc["schema"] == 1
 assert help_doc["product"] == "tihulu-mac-instrument-native"
 assert help_doc["platformSupported"] == mac
 assert help_doc["liveOutput"] is False and help_doc["permissionRequests"] is False
-assert set(help_doc["commands"]) == {"capabilities", "preflight", "midi endpoints [--names]", "gamepad devices [--names]", "gamepad sample --confirm", "midi monitor NAME SECONDS --confirm", "session probe SECONDS --confirm", "midi plan JSON", "midi simulate JSON", "midi audit JSON"}
+assert set(help_doc["commands"]) == {"capabilities", "preflight", "pointer descriptors", "midi endpoints [--names]", "gamepad devices [--names]", "gamepad sample --confirm", "midi monitor NAME SECONDS --confirm", "session probe SECONDS --confirm", "midi plan JSON", "midi simulate JSON", "midi audit JSON"}
+for flag in ("--names", "--observe", "--request-permissions"):
+    invoke("pointer", "descriptors", flag, success=False)
+if mac:
+    pointer = invoke("pointer", "descriptors")
+    assert pointer["command"] == "pointer descriptors" and pointer["liveOutput"] is False
+    result = pointer["result"]
+    assert set(result) == {"status", "matchedDeviceCount", "descriptors", "observation"}
+    assert result["observation"] == "descriptorOnly"
+    assert result["status"] in ("unavailable", "deviceLimitExceeded", "enumerated")
+    count = result["matchedDeviceCount"]
+    assert type(count) is int and count >= 0
+    rows = result["descriptors"]
+    assert len(rows) == (count if result["status"] == "enumerated" else 0)
+    assert len(rows) <= 32
+    for row in rows:
+        assert set(row) == {"usage", "primaryButton"}
+        assert row["usage"] in ("mouse", "touchpad", "mouseAndTouchpad", "unconfirmed")
+        assert row["primaryButton"] in ("declared", "notDeclared", "unavailable", "elementLimitExceeded")
+else:
+    invoke("pointer", "descriptors", success=False)
 for command in [("start",), ("midi", "send"), ("preflight", "--request-permissions"),
                 ("midi", "endpoints", "--names", "--send"), ("--unknown",),
                 ("midi", "monitor", "test", "1"), ("midi", "monitor", "test", "0", "--confirm"),

@@ -74,7 +74,10 @@ Follow-up:
 ```
 
 For repeatability, reuse Studio Diagnostics' **Copy Report** for Global Capture.
-Use native diagnostic CLI inventory only as setup evidence. The app inspection
+Use `tihulu-mac-instrument-native preflight` and `pointer descriptors` as setup
+evidence. Collect two pointer inventories with the test mouse absent and
+connected. Report only the anonymous descriptor change. A later instrumented
+session still needs actual physical click edges. The app inspection
 bundle can verify layout before this pass, without claiming any physical gate.
 
 From a clean SwiftPM checkout on macOS, build the debug Studio product and

@@ -53,6 +53,15 @@ retire its observation on disconnect, and keep button edges distinguishable
 from tap-to-click. If evidence is unavailable, show the reason and keep Touch
 and Contact Size available. Live routing remains gated on these observations.
 
+R80 adds an earlier read-only step: `tihulu-mac-instrument-native pointer descriptors`.
+It lists anonymous HID mouse/touchpad usage rows and whether each descriptor
+declares input button 1. It does not open devices, observe live events, request
+permissions, or attempt to join HID services with Studio touch registrations.
+A declared button can be virtual or inaccessible. An absent or unavailable
+descriptor is not proof that a physical surface cannot click. Use the output
+as a comparative snapshot before and after connecting a named test device,
+then verify actual provenance and release separately.
+
 ## Progress accounting
 
 R76 tracks six items: baseline verification, offline policy, trigger UI,

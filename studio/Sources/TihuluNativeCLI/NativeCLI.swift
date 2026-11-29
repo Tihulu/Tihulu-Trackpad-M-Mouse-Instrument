@@ -21,7 +21,7 @@ struct TihuluNativeCLI {
         let platformSupported:Bool
         let liveOutput = false
         let permissionRequests = false
-        let commands = ["capabilities","preflight","midi endpoints [--names]","gamepad devices [--names]","gamepad sample --confirm","midi monitor NAME SECONDS --confirm","session probe SECONDS --confirm","midi plan JSON","midi simulate JSON","midi audit JSON"]
+        let commands = ["capabilities","preflight","pointer descriptors","midi endpoints [--names]","gamepad devices [--names]","gamepad sample --confirm","midi monitor NAME SECONDS --confirm","session probe SECONDS --confirm","midi plan JSON","midi simulate JSON","midi audit JSON"]
     }
     struct Envelope<Payload:Encodable>: Encodable {
         let schema = 1
@@ -203,6 +203,14 @@ struct TihuluNativeCLI {
             if args == ["gamepad","sample","--confirm"] {
                 #if os(macOS)
                 try emit(Envelope(command:"gamepad sample",result:NativeEngineDiagnostics.sampleGamepads()))
+                return
+                #else
+                throw CLIError("Native inspection requires macOS.")
+                #endif
+            }
+            if args == ["pointer", "descriptors"] {
+                #if os(macOS)
+                try emit(Envelope(command: "pointer descriptors", result: NativePointerDescriptors.snapshot()))
                 return
                 #else
                 throw CLIError("Native inspection requires macOS.")
