@@ -15,3 +15,22 @@ import Testing
     #expect(PianoOctaveLayout(start: 61) == nil)
     #expect(PianoOctaveLayout(start: 132) == nil)
 }
+
+@Test func pianoRangePreservesEveryConfiguredNoteAndHitPrecedence() throws {
+    for low in 0...126 {
+        for count in 2...min(25,128-low) {
+            let layout=try #require(PianoRangeLayout(low:low,count:count))
+            #expect(layout.keys.map(\.note).sorted() == Array(low..<(low+count)))
+            #expect(layout.keys.allSatisfy { $0.x >= 0 && $0.x+$0.width <= 1.000001 })
+            for key in layout.keys {
+                let y=key.isBlack ? 0.2 : 0.9
+                #expect(layout.note(x:key.x+key.width/2,y:y) == key.note)
+            }
+        }
+    }
+    let layout=try #require(PianoRangeLayout(low:60,count:13))
+    #expect(layout.note(x:.nan,y:0.5) == nil)
+    #expect(layout.note(x:0.5,y:1.01) == nil)
+    #expect(PianoRangeLayout(low:127,count:2) == nil)
+    #expect(PianoRangeLayout(low:60,count:26) == nil)
+}
