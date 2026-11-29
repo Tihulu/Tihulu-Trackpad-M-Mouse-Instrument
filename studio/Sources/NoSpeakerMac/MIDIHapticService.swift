@@ -494,19 +494,30 @@ public final class MIDIHapticService: @unchecked Sendable {
                 if let old = outgoingTouches.removeValue(forKey:key) { releaseOutgoingTouch(key,outgoing:old) }
                 continue
             }
+            let expressiveRequested = configuration.requestsMPEStringBend(for: state.surface)
+            let expressivePitch: FrettedStringMPEPitch? = expressiveRequested &&
+                midiMode == .mpe && configuration.permitsMPEStringBend(for: state.surface) &&
+                state.localStringRow.map { (0..<layout.rows).contains($0) } == true &&
+                state.localStringBendRange == layout.effectiveLocalStringResponse.range
+                ? FrettedStringMPEPitch(anchor: state.quantizedMIDI, semitones: state.localStringBendSemitones,
+                                       range: state.localStringBendRange) : nil
+            if expressiveRequested && expressivePitch == nil {
+                if let old = outgoingTouches.removeValue(forKey: key) { releaseOutgoingTouch(key, outgoing: old) }
+                continue
+            }
             let tunedMelody = instrument == .melodic ? configuration.melodicMPEPitch(midi:state.quantizedMIDI,isMPE:midiMode == .mpe) : nil
             if instrument == .melodic && !configuration.fretless && midiMode == .mpe && configuration.customScale?.isMicrotonal == true && tunedMelody == nil {
                 if let old = outgoingTouches.removeValue(forKey:key) { releaseOutgoingTouch(key,outgoing:old) }
                 continue
             }
-            let isFretlessMelody = stringCell != nil || tunedMelody != nil || (instrument == .melodic && configuration.fretless)
+            let isFretlessMelody = expressivePitch != nil || stringCell != nil || tunedMelody != nil || (instrument == .melodic && configuration.fretless)
             let isMPE = midiMode == .mpe && !drums
             let standardChannel = drums ? GMDrumPads.midiChannel : melodicChannel(state.surface)
-            let anchor = stringCell?.anchor ?? tunedMelody?.anchor ?? max(0,min(127,configuration.baseMIDINote +
+            let anchor = expressivePitch?.anchor ?? stringCell?.anchor ?? tunedMelody?.anchor ?? max(0,min(127,configuration.baseMIDINote +
                 Int((configuration.pitchSpanSemitones / 2.0).rounded())))
             let targetNote = isFretlessMelody ? anchor : max(0,min(127,state.quantizedMIDI))
             if let existing = outgoingTouches[key],
-               (((stringCell != nil || tunedMelody != nil) && existing.note != anchor) || LegacyTouchTransition.requiresNewVoice(oldNote:existing.note,oldFretless:existing.fretless,
+               (((expressivePitch != nil || stringCell != nil || tunedMelody != nil) && existing.note != anchor) || LegacyTouchTransition.requiresNewVoice(oldNote:existing.note,oldFretless:existing.fretless,
                    oldMPE:existing.mpe,oldChannel:existing.channel,newNote:targetNote,newFretless:isFretlessMelody,
                    newMPE:isMPE,standardChannel:standardChannel,
                    sustained:outgoingSustainChannels().contains(existing.channel))) {
@@ -568,11 +579,11 @@ public final class MIDIHapticService: @unchecked Sendable {
                 }
             }
             if isFretlessMelody {
-                let bendRange = stringCell?.bendRange ?? tunedMelody?.bendRange ?? max(1, min(24, Int(ceil(configuration.pitchSpanSemitones / 2.0))))
+                let bendRange = expressivePitch?.bendRange ?? stringCell?.bendRange ?? tunedMelody?.bendRange ?? max(1, min(24, Int(ceil(configuration.pitchSpanSemitones / 2.0))))
 
                 let delta = max(-Double(bendRange),
                     min(Double(bendRange), state.continuousMIDI - Double(anchor)))
-                let bend = stringCell?.bend ?? tunedMelody?.bend ?? Int((8192.0 + (delta / Double(bendRange)) * 8191.0).rounded())
+                let bend = expressivePitch?.bend ?? stringCell?.bend ?? tunedMelody?.bend ?? Int((8192.0 + (delta / Double(bendRange)) * 8191.0).rounded())
                 let target = SensorDestination(.pitchBend,channel:channel)
                 let value = LegacyContinuousOwners.Value(max(0,min(16383,bend)),neutral:8192,bendRange:bendRange)
                 frameControls[target] = value

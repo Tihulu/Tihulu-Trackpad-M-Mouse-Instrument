@@ -147,6 +147,23 @@ public struct TouchInstrumentConfiguration: Sendable, Equatable {
             layout.localStringBend == true && layout.effectiveLocalStringResponse.isValid
     }
 
+    public func requestsMPEStringBend(for surface: TouchSurfaceKind) -> Bool {
+        surfaceSelection.accepts(surface) && instrument(for: surface).isStringSurface &&
+            output(for: surface).sendsMIDI && strings(for: surface).mpeStringBend == true
+    }
+
+    public func permitsMPEStringBend(for surface: TouchSurfaceKind) -> Bool {
+        let layout = strings(for: surface)
+        return requestsMPEStringBend(for: surface) && instrument(for: surface) == .guitar &&
+            output(for: surface) == .midiInstrument && layout.isValid &&
+            !layout.isMicrotonal && layout.effectiveLocalStringResponse.isValid
+    }
+
+    public func permitsExpressiveStringMIDI(isMPE: Bool) -> Bool {
+        selectedSurfaces.allSatisfy { !requestsMPEStringBend(for: $0) ||
+            (isMPE && permitsMPEStringBend(for: $0)) }
+    }
+
     public func strings(for surface: TouchSurfaceKind) -> StringSurfaceLayout {
         surface == .magicMouse ? (mouseStringLayout ?? stringLayout) : stringLayout
     }
@@ -250,6 +267,7 @@ public struct TouchInstrumentConfiguration: Sendable, Equatable {
     }
 
     public func permitsStringMIDI(isMPE:Bool) -> Bool {
+        guard permitsExpressiveStringMIDI(isMPE: isMPE) else { return false }
         let stringSurfaces = selectedSurfaces.filter { instrument(for:$0).isStringSurface && output(for:$0).sendsMIDI }
         guard !stringSurfaces.isEmpty else { return true }
         if stringSurfaces.contains(where: { instrument(for:$0) == .fretlessStrings || strings(for:$0).isMicrotonal }) && !isMPE { return false }
@@ -724,6 +742,7 @@ public final class TouchInstrumentService: @unchecked Sendable {
         let stringLayout = config.strings(for: frame.surface)
         let usesLocalBend = isActive && config.localHapticSound && !hapticFailureGate.retired &&
             config.permitsLocalStringBend(for: frame.surface)
+        let usesMPEBend = isActive && config.permitsMPEStringBend(for: frame.surface)
         let priorStringGestures = localStringGestures[frame.surface] ?? [:]
         var nextStringGestures: [Int: LocalStringBend] = [:]
         var states: [TouchPerformanceState] = mappedNotes.isEmpty ? [] : frame.contacts.compactMap { contact -> TouchPerformanceState? in
@@ -740,7 +759,7 @@ public final class TouchInstrumentService: @unchecked Sendable {
             )
 
             var gesture: LocalStringBend? = nil
-            if usesLocalBend && triggered {
+            if (usesLocalBend || usesMPEBend) && triggered {
                 if let previous = priorStringGestures[contact.id] {
                     gesture = previous.advancing(y: y, glide: stringLayout.localStringGlide == true,
                                                  response: stringLayout.effectiveLocalStringResponse)
