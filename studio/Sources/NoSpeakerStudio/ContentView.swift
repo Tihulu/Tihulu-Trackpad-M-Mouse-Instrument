@@ -659,6 +659,7 @@ private struct VoiceModeView: View {
     @State private var piperModels = 0
     @State private var loadingVoices = false
     @State private var importingVoice = false
+    @State private var marketInstalling = false
     @State private var voiceSetupStatus = ""
     @State private var reloadToken = UUID()
 
@@ -727,7 +728,7 @@ private struct VoiceModeView: View {
                             }
                             HStack(spacing:12) {
                                 Button("Import Voice Model…") { importVoice() }
-                                    .disabled(importingVoice || loadingVoices)
+                                    .disabled(importingVoice || loadingVoices || marketInstalling)
                                 Button("Open Local Voice Folder") {
                                     let url = VoiceHapticService.piperVoiceLibraryDirectory()
                                     do {
@@ -752,6 +753,7 @@ private struct VoiceModeView: View {
                             }
                         }.padding(8)
                     }
+                VoiceMarketPanel(busy: $marketInstalling, manualImportBusy: importingVoice, onInstalled: { reloadVoices() })
                 Button("Refresh Installed Voices") { reloadVoices() }
                     .disabled(loadingVoices || importingVoice)
                     .buttonStyle(.bordered)
@@ -812,9 +814,7 @@ private struct VoiceModeView: View {
         voiceSetupStatus = ""
         Task { @MainActor in
             do {
-                try await Task.detached(priority:.utility) {
-                    try VoiceHapticService.importPiperModel(model, allowLegacyTurkishName: allowLegacyTurkishName)
-                }.value
+                try await VoiceMarketInstaller.shared.importManual(model, allowLegacyTurkishName: allowLegacyTurkishName)
                 voiceSetupStatus = "Model imported. Install Piper if needed, then choose the voice and test it."
             } catch { voiceSetupStatus = error.localizedDescription }
             importingVoice = false
@@ -1846,6 +1846,7 @@ private struct NoteSequencerView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Note Sequencer", subtitle: "Build or generate a 16-step melody and play it directly through the haptic motor.")
             NoteComposerPanel(notes: $notes)
+            MelodicGeneratorPanel(notes: $notes, bpm: studio.bpm)
             GroovePanel(settings: $groove)
             SequencerOutputPanel(output: $output)
             SequencerTakeStatus(kind: .notes)

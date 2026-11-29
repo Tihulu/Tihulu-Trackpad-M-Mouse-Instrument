@@ -3,8 +3,8 @@ import Foundation
 import CryptoKit
 import NoSpeakerCore
 
-/// Serialized Market publication. Manual imports use a separate path and
-/// are not coordinated by this actor; no destination is overwritten.
+/// Serialized Market publication and Studio manual imports. Direct callers
+/// of the legacy service outside this actor remain responsible for coordination.
 public actor VoiceMarketInstaller {
     public static let shared = VoiceMarketInstaller()
 
@@ -17,6 +17,13 @@ public actor VoiceMarketInstaller {
             try await self.publish(manifest: manifest, files: files,
                                    root: VoiceHapticService.piperVoiceLibraryDirectory())
         }
+    }
+
+    /// Studio manual imports share the same publication actor. No network or
+    /// model execution occurs here.
+    public func importManual(_ model: URL, allowLegacyTurkishName: Bool) throws {
+        try Task.checkCancellation()
+        try VoiceHapticService.importPiperModel(model, allowLegacyTurkishName: allowLegacyTurkishName)
     }
 
     /// Synchronous on the actor: no reentrancy between publication steps.
