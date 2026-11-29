@@ -413,6 +413,7 @@ final class StudioController: ObservableObject {
         groupTimingAccumulator = .init()
         groupTiming = .init()
         groupTimingLastPublished = ProcessInfo.processInfo.systemUptime
+        stopTiltSimulator(sendNeutral: false)
         groupGamepadsRunning = true
         groupFaultIDs = []
         groupStoppedIDs = []
@@ -1669,8 +1670,8 @@ final class StudioController: ObservableObject {
                     return
                 }
             }
-            if sources.contains(.lid) && liveHingeEnabled {
-                patchStatus = "Stop the independent Tilt sensor before starting Builder lid input."
+            if sources.contains(.lid) && (liveHingeEnabled || tiltSimulator.armed) {
+                patchStatus = "Stop independent Tilt hardware or simulator output before starting Builder lid input."
                 return
             }
             if needsSurface {
@@ -3357,11 +3358,12 @@ final class StudioController: ObservableObject {
               touchBarProfile.tiltTarget != .disabled,
               touchBarProfile.tiltTarget != .wah || touchBarProfile.effectiveOutput.sendsMIDI else { return false }
         if touchBarProfile.effectiveOutput.sendsHaptics { return touchBarOutputArmed }
-        return midiRunning && midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset != true
+        return midiRunning && midi != nil && midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset != true
     }
 
     func setTiltSimulatorEnabled(_ enabled: Bool) {
         if !enabled { stopTiltSimulator(); return }
+        if tiltSimulator.armed { return }
         guard tiltSimulator.arm(outputReady: tiltSimulatorOutputReady) else {
             hingeSensorStatus = "Simulator preview only · start MIDI or arm the selected output first; stop competing performance."
             return
@@ -3370,12 +3372,13 @@ final class StudioController: ObservableObject {
     }
 
     private func stopTiltSimulator(sendNeutral: Bool = true) {
+        let wasArmed = tiltSimulator.armed
         let needsNeutral = tiltSimulator.retire()
         if needsNeutral, sendNeutral, tiltSimulatorOutputReady,
            let neutral = touchBarProfile.neutralTilt {
             touchBarValue(neutral.zone,normalized:neutral.value,releaseOnly:true,tiltProducer:true)
         }
-        if !liveHingeEnabled { hingeSensorStatus = "Simulator preview only" }
+        if wasArmed && !liveHingeEnabled { hingeSensorStatus = "Simulator preview only" }
     }
 
     func returnTiltToNeutral() {
