@@ -155,11 +155,25 @@ struct ContentView: View {
     @State private var pendingWorkspace: QuickWorkspace?
     @State private var preparedWorkspace: QuickWorkspace?
 
-    private var workspaceEditable: Bool {
-        !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
-        !studio.speakerBusy && !studio.chordArmed && !studio.touchBarOutputArmed && !studio.isPlaying && !studio.liveHingeEnabled &&
-        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed && !studio.groupGamepadsRunning && !studio.workspaceRecoveryBlocked && !studio.sequenceCleanupPending
+    private var workspaceBlockers: [String] {
+        var blockers: [String] = []
+        if studio.touchRunning { blockers.append("Touch Instrument") }
+        if studio.midiHelperRunning { blockers.append("MIDI Helper") }
+        if studio.midiRunning { blockers.append("MIDI Bridge") }
+        if studio.sequenceRunning { blockers.append("Sequencer MIDI") }
+        if studio.patchRunning { blockers.append("Instrument Builder") }
+        if studio.speakerBusy { blockers.append("Trackpad Speaker") }
+        if studio.chordArmed { blockers.append("Chord Pads") }
+        if studio.touchBarOutputArmed || studio.touchBarSustainOn { blockers.append("Touch Bar output / sustain") }
+        if studio.isPlaying { blockers.append("Playback") }
+        if studio.liveHingeEnabled || studio.tiltSimulator.armed { blockers.append("Tilt") }
+        if studio.captureArmed || studio.pointerCaptured { blockers.append("Global Capture") }
+        if studio.groupGamepadsRunning { blockers.append("Instrument Groups") }
+        if studio.workspaceRecoveryBlocked { blockers.append("Custom Pad / group MIDI recovery") }
+        if studio.sequenceCleanupPending { blockers.append("Sequencer MIDI recovery") }
+        return blockers
     }
+    private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
 
     private var navigationGroups: [(String, [StudioMode])] {
         [
@@ -209,7 +223,7 @@ struct ContentView: View {
                     switch mode ?? .performance {
                     case .performance: PerformanceOverview(
                         open: { mode = $0 }, workspaceName: workspaceName,
-                        workspaceMessage: workspaceMessage, workspaceEditable: workspaceEditable,
+                        workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
                     case .mapping: InstrumentBuilderView()
@@ -539,7 +553,8 @@ private struct PerformanceOverview: View {
     let open: (StudioMode) -> Void
     let workspaceName: String
     let workspaceMessage: String
-    let workspaceEditable: Bool
+    let workspaceBlockers: [String]
+    private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
     let choose: (QuickWorkspace) -> Void
     let save: () -> Void
     let load: () -> Void
@@ -631,8 +646,13 @@ private struct PerformanceOverview: View {
                             }
                         }.disabled(!workspaceEditable)
                         if !workspaceEditable {
-                            Text("Stop live sessions and playback, disable MIDI, Tilt and Global Capture, and resolve any Custom Pad, group or sequencer MIDI recovery before replacing a workspace.")
+                            Label("Workspace changes unavailable", systemImage: "lock")
+                                .font(.caption.weight(.semibold))
+                            Text("Stop or resolve: " + workspaceBlockers.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("Use Live sessions above or open the corresponding page. Your current drafts are unchanged.")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         if !workspaceMessage.isEmpty {
                             Text(workspaceMessage).font(.caption).foregroundStyle(.secondary)
