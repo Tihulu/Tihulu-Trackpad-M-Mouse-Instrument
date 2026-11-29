@@ -59,3 +59,7 @@ Three-perspective check: UI/UX shows the actual workspace blockers instead of a 
 ## R63 review
 
 UI/UX: default USB keyboard guide to standard scale lock, explicit offline wording, key inspection reports actual permission rather than an underlying mapped pitch. Musician: bounded stale/overflow callback admission and strict UMP batches before native subscription; no dropped note-off may silently continue a session. First-time user: ordinary 12-TET is first; retune/EDO stay explicitly offline. Verify actual physical keyboard, pedal, DAW input and source-loss cleanup before any live arm control is shipped.
+
+## R64 three-perspective review
+
+UI/UX: piano and note chips share a color, icon and text state; static guide keys no longer appear as disabled buttons, and selection is distinct from permission edits. Musician: the selected physical key always shows its effective exact-over-class permission; explicit single-key and all-octave actions remove ambiguity and protect unrelated octaves. First-time user: locked keys remain selectable, local USB preview edits do not touch the screen piano, and read-only workspace permissions are labeled. Test C major with C-sharp manually opened, D-sharp locked, octave switching, an exact closure within an all-octave unlock, free mode and returning to lock; inspect VoiceOver and dark/light rendering on a real Mac. No physical acceptance claimed.

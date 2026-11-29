@@ -12,7 +12,8 @@ struct ScaleWorkspacePanel: View {
     @State private var favoritesOnly = false
     @State private var searchText = ""
     @State private var includeExceptions = false
-    @State private var exactKeys = false
+    @State private var allOctaves = false
+    @State private var selected: Int?
     @State private var octave = 4
     @State private var status = ""
     @State private var pendingDelete: SavedPracticeScale?
@@ -39,22 +40,13 @@ struct ScaleWorkspacePanel: View {
                     ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
                 if let policy {
-                    Picker("Unlock scope", selection: $exactKeys) {
-                        Text("All octaves").tag(false)
-                        Text("Single MIDI key").tag(true)
-                    }.pickerStyle(.segmented)
-                    if exactKeys {
-                        Stepper("Octave C\(octave) · MIDI \((octave + 1) * 12)", value: $octave, in: -1...9)
-                    }
-                    let start = exactKeys ? (octave + 1) * 12 : 60
-                    pianoMap(start: start, policy: policy)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
-                        ForEach(start..<min(start + 12, 128), id: \.self) { note in
-                            noteTile(note, policy: policy)
-                        }
-                    }
+                    Stepper("Octave C\(octave) · MIDI \((octave + 1) * 12)",value:$octave,in:-1...9)
+                        .onChange(of:octave) { _ in selected = nil }
+                    PianoPermissionEditor(start:(octave+1)*12,policy:policy,selected:$selected,
+                                          allOctaves:$allOctaves,editable:mode == .locked) { overrides = $0 }
                     Button("Clear manual unlocks") { overrides = "" }
-                    Text("Click outside notes in Scale Lock. Single MIDI key overrides one key, including closing a key opened in All octaves. All octaves replaces individual overrides of that pitch class. Exceptions do not retune or edit the scale. The on-screen Touch Bar piano uses these settings; hardware MIDI, physical Touch Bar and other instruments are unchanged.")
+                        .disabled(mode != .locked || overrides.isEmpty)
+                    Text("Exceptions do not retune or edit the scale. The on-screen Touch Bar piano uses these settings; hardware MIDI, physical Touch Bar and other instruments are unchanged.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
@@ -123,37 +115,6 @@ struct ScaleWorkspacePanel: View {
             }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
         }
-    }
-
-    private func pianoMap(start: Int, policy: PracticeKeyPolicy) -> some View {
-        BasicPianoOctaveView(start: start, state: { note in
-            if policy.contains(note) { return .member }
-            if mode != .locked { return .free }
-            let allowed = exactKeys ? policy.isException(note) : policy.isClassException(note)
-            return allowed ? .unlocked : .muted
-        }, canEdit: { note in mode == .locked && !policy.contains(note) },
-        action: { note in
-            overrides = exactKeys ? policy.togglingExactException(note) : policy.togglingException(note)
-        })
-    }
-
-    private func noteTile(_ note: Int, policy: PracticeKeyPolicy) -> some View {
-        let member = policy.contains(note)
-        let exception = (exactKeys ? policy.isException(note) : policy.isClassException(note)) && mode == .locked
-        let playable = mode != .locked || member || exception
-        return Button {
-            overrides = exactKeys ? policy.togglingExactException(note) : policy.togglingException(note)
-        } label: {
-            VStack(spacing: 3) {
-                Text(labels[note % 12] + (exactKeys ? String(note / 12 - 1) : "")).font(.headline)
-                Text(member ? "In scale" : (exception ? "Unlocked" : (playable ? "Outside · free" : "Muted"))).font(.caption2)
-                Image(systemName: playable ? "lock.open" : "lock").font(.caption2)
-                if exactKeys && policy.hasExactOverride(note) { Text("Key override").font(.caption2) }
-            }.frame(maxWidth: .infinity).padding(5)
-                .background(member ? Color.accentColor.opacity(0.22) : (exception ? Color.orange.opacity(0.2) : Color.secondary.opacity(0.1)),
-                            in: RoundedRectangle(cornerRadius: 5))
-        }.buttonStyle(.plain).disabled(member || mode != .locked)
-            .accessibilityLabel("\(labels[note % 12]), \(member ? "in scale" : "outside scale"), \(playable ? "playable" : "muted")")
     }
 
     private func save(_ entries: [SavedPracticeScale], favorite: Bool) {
