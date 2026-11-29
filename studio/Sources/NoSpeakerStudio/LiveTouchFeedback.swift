@@ -26,7 +26,10 @@ struct LiveStringBendOverlay: View {
                 state.x.isFinite && state.localStringBendSemitones.isFinite
         }
         let rowHeight = size.height / CGFloat(rows)
-        let counts = Dictionary(grouping: held, by: { $0.localStringRow }).mapValues { $0.count }
+        var counts: [Int: Int] = [:]
+        for state in held {
+            if let row = state.localStringRow { counts[row, default: 0] += 1 }
+        }
         for state in held {
             guard let row = state.localStringRow else { continue }
             let y: CGFloat = (CGFloat(row) + 0.5) * rowHeight
@@ -57,7 +60,7 @@ struct LiveTouchContactMarker: View {
             let amount = String(format: "%+.2f", state.localStringBendSemitones)
             return "String \(row + 1), bend \(amount) semitones"
         }
-        return "Contact \(index + 1)"
+        return state.isDown ? "Contact \(index + 1), active" : "Contact \(index + 1), not triggered"
     }
 
     private var tint: Color {
