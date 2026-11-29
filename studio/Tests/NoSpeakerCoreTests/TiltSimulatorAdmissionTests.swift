@@ -43,11 +43,13 @@ import Testing
     var gate = TiltSimulatorAdmission()
     #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
                                      releaseOnly: true) == .forward)
-    #expect(gate.arm(ready: true))
+    let armed = gate.arm(ready: true)
+    #expect(armed)
     #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
                                      releaseOnly: true) == .forward)
     #expect(gate.armed && !gate.hasAttemptedOutput)
-    #expect(gate.sample(ready: true))
+    let attempted = gate.sample(ready: true)
+    #expect(attempted)
     #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
                                      releaseOnly: true) == .suppressRelease)
     #expect(gate.manualControlAction(zone: .pitchBend, simulatedZone: .pitchBend,
@@ -56,7 +58,8 @@ import Testing
                                      releaseOnly: true) == .forward)
     #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
                                      releaseOnly: false) == .takeOver)
-    #expect(gate.stop())
+    let cleanup = gate.stop()
+    #expect(cleanup)
     #expect(!gate.hasAttemptedOutput)
 }
 
@@ -66,13 +69,15 @@ import Testing
     var gate = TiltSimulatorAdmission()
     var owners = LegacyContinuousOwners()
 
-    #expect(gate.arm(ready: true))
+    let armed = gate.arm(ready: true)
+    #expect(armed)
     _ = owners.set(.touchBar, target: bend, value: .init(12_000, neutral: 8192))
     let idleRelease = owners.releaseTouchBar(preservingTilt: gate.hasAttemptedOutput ? bend : nil)
     #expect(idleRelease == [expectedNeutral])
     #expect(gate.armed)
 
-    #expect(gate.sample(ready: true))
+    let attempted = gate.sample(ready: true)
+    #expect(attempted)
     _ = owners.set(.touchBar, target: bend, value: .init(11_000, neutral: 8192))
     let activeRelease = owners.releaseTouchBar(preservingTilt: gate.hasAttemptedOutput ? bend : nil)
     #expect(activeRelease.isEmpty)
