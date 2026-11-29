@@ -27,3 +27,22 @@ import Testing
     #expect(MobileTouchKeys(authorized:0)==nil)
     #expect(MobileTouchKeys(authorized:1<<25)==nil)
 }
+
+@Test func localChromaticTouchPreviewUsesBlackFirstGeometryAndPreservesLegacyZones() throws {
+    let layout=try #require(MobileTouchKeys.chromaticPreviewLayout)
+    let mapper=try #require(MobileTouchKeys(authorized:MobileTouchKeys.chromaticPreviewMask,chromaticPreview:true))
+    for key in layout.keys {
+        let x=key.x+key.width/2
+        let y=key.isBlack ? 0.2 : 0.9
+        #expect(mapper.output([.init(id:0,x:x,y:y)])?.keys == 1<<key.note)
+    }
+    #expect(mapper.output([.init(id:0,x:0.1)]) == nil)
+    #expect(mapper.output([.init(id:0,x:0.1,y:.nan)]) == nil)
+    #expect(MobileTouchKeys(authorized:5,chromaticPreview:true) == nil)
+    let legacy=try #require(MobileTouchKeys(authorized:5))
+    #expect(legacy.output([.init(id:0,x:0.9)])?.keys == 4)
+    let black=try #require(layout.keys.first(where:{$0.isBlack}))
+    let white=try #require(layout.keys.first(where:{!$0.isBlack}))
+    let contacts=[MobileTouchKeys.Contact(id:0,x:black.x+black.width/2,y:0.2),.init(id:1,x:white.x+white.width/2,y:0.9)]
+    #expect(mapper.output(contacts)?.keys == 3)
+}

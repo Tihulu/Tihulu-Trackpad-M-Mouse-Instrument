@@ -16,8 +16,8 @@ public struct MobileTouchLiveLease:Sendable {
     private var last:Int64
     public var retired:Bool{ownership.retired}
     public var output:MobileAirOutput{ownership.output}
-    public init?(authorized:Int,armedAt:Int64){
-        guard armedAt>=0,let owner=MobileTouchOwnership(authorized:authorized) else{return nil}
+    public init?(authorized:Int,armedAt:Int64,chromaticPreview:Bool=false){
+        guard armedAt>=0,let owner=MobileTouchOwnership(authorized:authorized,chromaticPreview:chromaticPreview) else{return nil}
         ownership=owner;last=armedAt
     }
     public mutating func retire(){ownership.retire()}
