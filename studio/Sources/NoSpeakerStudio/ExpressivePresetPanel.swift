@@ -4,7 +4,10 @@ import NoSpeakerCore
 
 struct ExpressivePresetPanel: View {
     @Binding var patch: InstrumentPatch
-    @State private var preset: ExpressivePreset = .wah
+    @State private var preset: ExpressivePreset = .expression
+    @State private var curveExponent = 1.0
+    @State private var smoothingMS = 0.0
+    @State private var customizeSmoothing = false
     @State private var source: SensorSource = .trackpad
     @State private var signal: SensorSignal = .x
     @State private var channel = 1
@@ -15,15 +18,15 @@ struct ExpressivePresetPanel: View {
     @State private var expanded = false
 
     private var signals: [SensorSignal] { ExpressivePreset.signals(for: source) }
-    private var physical: Bool { [.trackpad,.magicMouse,.touchBar,.lid,.camera].contains(source) }
+    private var physical: Bool { [.trackpad,.magicMouse,.touchBar,.lid,.camera].contains(source) || GamepadFrame.sources.contains(source) }
     private var selectedSignal: SensorSignal { preset == .xyFilter ? .x : preset == .tiltEffects ? .tiltRoll : signal }
 
     var body: some View {
-        DisclosureGroup("Add expressive control", isExpanded: $expanded) {
+        DisclosureGroup("Universal MIDI / FX controller presets", isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Picker("Control", selection: $preset) {
-                        ForEach(ExpressivePreset.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(ExpressivePreset.allCases) { Text($0.title).tag($0) }
                     }
                     Stepper("Channel \(channel)", value: $channel, in: 1...16)
                 }
@@ -50,7 +53,21 @@ struct ExpressivePresetPanel: View {
                     Text("Use a small comfortable sweep, never force the display. The sensor must be available; the slider is configuration, not measured movement.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Picker("Response curve", selection: $curveExponent) {
+                    Text("Linear").tag(1.0)
+                    Text("Soft start").tag(2.0)
+                    Text("Fast start").tag(0.5)
+                }.pickerStyle(.segmented)
+                Toggle("Override preset smoothing", isOn: $customizeSmoothing)
+                if customizeSmoothing {
+                    HStack {
+                        Text("Smoothing \(Int(smoothingMS)) ms")
+                        Slider(value: $smoothingMS, in: 0...250, step: 5)
+                    }
+                }
                 Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
+                Text("These are editable MIDI routes, not audio effects. Use the route editor for custom CC, range, release and eligible relative control. Map learned CCs in the receiver; verify the destination before arming.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text(physical ? "Native input is experimental; release returns to the configured position. Select Native inputs to test the surface, lid, ribbon or camera." :
                     "Real paired phone/tablet input is available through the Remote panel in Native inputs. Motion sensors require browser permission and explicit arming; simulation is also available.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -60,7 +77,9 @@ struct ExpressivePresetPanel: View {
                             patch = try preset.appending(to: patch, source: source,
                                                          signal: selectedSignal,
                                                          channel: channel - 1, inverted: inverted,
-                                                         lidRange: source == .lid && lidUpper-lidLower >= 10 ? lidLower...lidUpper : nil)
+                                                         lidRange: source == .lid && lidUpper-lidLower >= 10 ? lidLower...lidUpper : nil,
+                                                         curveExponent: curveExponent,
+                                                         smoothingMS: customizeSmoothing ? Int(smoothingMS) : nil)
                             message = "Added to draft. Edit calibration below, then save or start a test."
                         } catch { message = error.localizedDescription }
                     }.disabled(!preset.supports(source: source, signal: selectedSignal) || !patch.isValid || (source == .lid && lidUpper-lidLower < 10))
@@ -81,6 +100,7 @@ struct ExpressivePresetPanel: View {
         case .phone: "Phone (Remote)"
         case .tablet: "Tablet (Remote)"
         case .camera: "Camera / hand (experimental)"
+        case .gamepad1,.gamepad2,.gamepad3,.gamepad4: "Gamepad " + source.rawValue.suffix(1)
         default: source.rawValue
         }
     }
