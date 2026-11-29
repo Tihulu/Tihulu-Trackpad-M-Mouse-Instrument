@@ -29,3 +29,26 @@ func generatedFullPreviewPreservesExportTempoLengthVelocityAndGate(bars: Int) th
         try GeneratedPreviewPlayback.clip(duplicate)
     }
 }
+
+@Test func generatedPreviewCanCompleteRepeatedCyclesWithoutResidualNotes() throws {
+    var config = MelodicPatternGenerator.Configuration()
+    config.bars = 4
+    config.gate = 1
+    config.density = 100
+    let clip = try GeneratedPreviewPlayback.clip(MelodicPatternGenerator.generate(config))
+    let schedule = try MIDIClipSchedule(clip)
+    var ledger = MIDIClipNoteLedger()
+    for _ in 0..<3 {
+        for event in schedule.events {
+            let delivered = ledger.deliver(event.command, send: { _ in true })
+            #expect(delivered)
+        }
+        #expect(ledger.outstanding.isEmpty)
+    }
+    let first = try #require(schedule.events.first(where: { $0.isNoteOn }))
+    let start = ledger.deliver(first.command, send: { _ in true })
+    #expect(start)
+    let cleaned = ledger.releaseAll(send: { _ in true })
+    #expect(cleaned)
+    #expect(ledger.outstanding.isEmpty)
+}
