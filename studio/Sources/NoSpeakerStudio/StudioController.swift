@@ -3048,7 +3048,7 @@ final class StudioController: ObservableObject {
         // neutralize it later when the simulator view disappears.
         if !tiltProducer, let target = touchBarProfile.neutralTilt?.zone,
            zone == target || (target == .pitchBend && zone == .fretless) {
-            _ = tiltSimulator.retire()
+            stopTiltSimulator(sendNeutral: false)
         }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed, value.isFinite else { return }
@@ -3233,7 +3233,7 @@ final class StudioController: ObservableObject {
             touchBarSlideSustain.reset()
             nativePianoTokens.removeAll()
         }
-        if touchBarProfile.effectiveOutput.sendsHaptics { _ = tiltSimulator.retire() }
+        if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         let channel = touchBarProfile.channel
         _ = touchBarLocalState.reset(channel: channel)
         touchBarHaptics?.update(frame: nil, masterLevel: 0,discardPendingAttacks:true)
@@ -3265,7 +3265,7 @@ final class StudioController: ObservableObject {
     }
 
     func disarmTouchBarOutput() {
-        if touchBarProfile.effectiveOutput.sendsHaptics { _ = tiltSimulator.retire() }
+        if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
         touchBarHaptics?.stop()
