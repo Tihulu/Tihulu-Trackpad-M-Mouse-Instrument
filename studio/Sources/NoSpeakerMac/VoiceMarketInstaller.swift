@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import CryptoKit
+import Darwin
 import NoSpeakerCore
 
 /// Serialized Market publication and Studio manual imports. Direct callers
@@ -18,10 +19,45 @@ public actor VoiceMarketInstaller {
 
     public func install(manifest: VoiceMarketManifest, approved: Bool,
                         progress: (@Sendable (VoiceMarketDownloadProgress) async -> Void)?) async throws -> String {
-        try await VoiceMarketStagedDownload.withVerifiedFiles(manifest: manifest, approved: approved, progress: progress) { files in
+        guard approved else { throw VoiceMarketStagedDownload.Failure.approvalRequired }
+        try Task.checkCancellation()
+        let root = VoiceHapticService.piperVoiceLibraryDirectory()
+        try preflight(manifest: manifest, root: root)
+        return try await VoiceMarketStagedDownload.withVerifiedFiles(manifest: manifest, approved: approved, progress: progress) { files in
             try await self.publish(manifest: manifest, files: files,
-                                   root: VoiceHapticService.piperVoiceLibraryDirectory())
+                                   root: root)
         }
+    }
+
+    /// Non-mutating admission before network activity. Existing or ambiguous
+    /// files (including dangling links and orphan sidecars) are never repaired
+    /// or removed automatically. Publication repeats this check after download.
+    func preflight(manifest: VoiceMarketManifest, root: URL) throws {
+        guard root.isFileURL,
+              let entry = PiperVoiceLocation(locale: manifest.language, filename: manifest.model.url.lastPathComponent) else {
+            throw Failure.unsafeDirectory
+        }
+        guard let rootMode = try diskMode(root) else { return }
+        guard rootMode == S_IFDIR else { throw Failure.unsafeDirectory }
+        let directory = entry.directory(in: root)
+        guard let localeMode = try diskMode(directory) else { return }
+        guard localeMode == S_IFDIR else { throw Failure.unsafeDirectory }
+        let target = entry.model(in: root)
+        for suffix in ["", ".json", ".MODEL_CARD", ".market.json"] {
+            let path = URL(fileURLWithPath: target.path + suffix)
+            if try diskMode(path) != nil { throw Failure.destinationExists }
+        }
+    }
+
+    private func diskMode(_ url: URL) throws -> mode_t? {
+        var info = stat()
+        let result = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return Int32(-1) }
+            return lstat(path, &info)
+        }
+        if result == 0 { return info.st_mode & S_IFMT }
+        if errno == ENOENT { return nil }
+        throw Failure.unsafeDirectory
     }
 
     /// Studio manual imports share the same publication actor. No network or
@@ -48,6 +84,7 @@ public actor VoiceMarketInstaller {
             try fm.createDirectory(at: directory, withIntermediateDirectories: false)
         }
         guard PiperVoiceLocation.isDirectoryWithoutSymlink(directory) else { throw Failure.unsafeDirectory }
+        try preflight(manifest: manifest, root: root)
         let stage = directory.appendingPathComponent(".market-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: stage) }
