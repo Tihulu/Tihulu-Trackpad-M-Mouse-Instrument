@@ -31,3 +31,7 @@ Stop retains failed scoped note and sustain cleanup for retry.
 
 No USB subscription, CoreMIDI port, actual DAW feedback or microtonal
 hardware routing is added by the transport-neutral ingress seam.
+
+## Simple piano UI
+
+Screen scale permissions, jazz practice and offline physical mapping share a flat one-octave piano component: seven full-height natural keys and five shorter accidentals overlaying their correct boundaries. Green is membership, amber is a manual unlock, neutral keys remain free or carry a lock marker, and unavailable MIDI keys are crossed out. The physical preview can explicitly adopt the chord-bank tonic. The final partial octave displays unavailable keys without permitting interaction. This component is an offline permission/inspection view, not a playing surface; native mobile logical touch zones and existing live Touch Bar pads retain their original hit testing until a coordinated geometry and input-ownership change is accepted.

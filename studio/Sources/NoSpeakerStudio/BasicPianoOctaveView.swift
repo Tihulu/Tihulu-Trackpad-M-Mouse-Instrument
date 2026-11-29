@@ -5,7 +5,7 @@ import NoSpeakerCore
 /// Flat, accessible piano guide shared by the three scale editors.
 /// Buttons inspect or edit permissions only; never send notes.
 struct BasicPianoOctaveView: View {
-    enum State {
+    enum State: Equatable {
         case member, unlocked, free, muted, unavailable
         var description: String {
             switch self {

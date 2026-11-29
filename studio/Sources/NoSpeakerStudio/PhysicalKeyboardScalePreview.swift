@@ -6,6 +6,7 @@ import NoSpeakerCore
 /// live note feedback. The same mapping model supplies labels and details.
 struct PhysicalKeyboardScalePreview: View {
     let scale:CustomScale
+    let workspaceRoot: Int
     private enum Layout:String,CaseIterable,Identifiable {
         case lock="Standard scale · 12-TET", scale="Selected scale · retune", white="White keys only", edo="EDO · all keys"
         var id:String{rawValue}
@@ -45,14 +46,20 @@ struct PhysicalKeyboardScalePreview: View {
                 Picker("Key mapping",selection:$layout){
                     ForEach(Layout.allCases){Text($0.rawValue).tag($0)}
                 }
-                Stepper(layout == .lock ? "Scale tonic \(label(root))" : "Output root MIDI \(root)",value:$root,in:36...84)
+                Stepper(layout == .lock ? "Scale tonic \(label(root))" : "Output root MIDI \(root)",value:$root,in:0...127)
                 if layout != .edo {
                     Toggle("Scale Lock · mute unassigned keys",isOn:$scaleLock)
                     Text(scaleLock ? "Only assigned keys and applicable explicit unlocks are playable." : "Unassigned keys retain their original 12-TET MIDI pitch (A4 = 440 Hz); assigned tuning is unchanged.").font(.caption).foregroundStyle(.secondary)
                 }
                 if layout == .lock {
+                    Button("Use chord-bank tonic") { root = workspaceRoot; selected = nil }
+                        .disabled(!(0...127).contains(workspaceRoot) || root == workspaceRoot)
                     Toggle("Preview matching workspace unlocks", isOn: $useWorkspaceUnlocks)
                         .disabled(!scaleLock)
+                    if useWorkspaceUnlocks && root % 12 != workspaceRoot % 12 {
+                        Text("Workspace tonic differs. Use chord-bank tonic to preview its scoped exceptions.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text("In-scale keys keep their original MIDI pitch. Standard 12-TET only; custom cent offsets do not apply. Workspace exceptions apply only when scale intervals and tonic pitch class match. No hardware routing.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
