@@ -2,8 +2,9 @@
 import SwiftUI
 import NoSpeakerCore
 
-/// Offline preview only; does not own or start a transport.
+/// Offline generation; explicit MIDI preview uses the existing sequencer owner.
 struct MelodicGeneratorPanel: View {
+    @EnvironmentObject private var studio: StudioController
     @Binding var notes: [Int?]
     let bpm: Double
     @State private var settings = MelodicPatternGenerator.Configuration()
@@ -92,6 +93,14 @@ struct MelodicGeneratorPanel: View {
                 .font(.callout.monospacedDigit())
             Text("Settings changes affect the next generation, not this preview.")
                 .font(.caption).foregroundStyle(.secondary)
+            Text("Full preview MIDI is a one-shot 12-TET take on TIHULU Sequencer. It preserves generated tempo, velocity and gate; no draft edits or groove are applied. Use the existing Sequencer MIDI Stop control to stop it. The manual grid has no position marker for this take.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Play Full Preview MIDI (12-TET)") {
+                guard let midiOnly = MusicalOutput.allCases.first(where: { $0.sendsMIDI && !$0.sendsHaptics }) else { return }
+                studio.startLiveSequence(output: midiOnly, loop: false) {
+                    try GeneratedPreviewPlayback.clip(sequence)
+                }
+            }.disabled(!studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending))
             Stepper("Preview bar: \(bar)", value: $bar, in: 1...max(1, sequence.length / 16))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
                 ForEach(0..<16, id: \.self) { index in
@@ -105,7 +114,7 @@ struct MelodicGeneratorPanel: View {
             }
             HStack {
                 MIDIClipExportButton(filename: "TIHULU Generated Melody", title: "Export Full Preview MIDI (12-TET)") {
-                    try MIDIClip.melody(sequence)
+                    try GeneratedPreviewPlayback.clip(sequence)
                 }
                 Button("Copy Bar Pitches to Draft…") {
                     guard let transfer = GeneratedBarTransfer(sequence: sequence, bar: bar, draft: notes) else {
