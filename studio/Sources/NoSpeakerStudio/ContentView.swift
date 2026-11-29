@@ -1651,7 +1651,16 @@ private struct StringLayoutEditor: View {
                                 get: { layout.localStringBend == true },
                                 set: { enabled in var next = layout; next.localStringBend = enabled ? true : nil; layout = next }
                             )).disabled(!localBendAvailable)
-                            Text(localBendAvailable ? "Experimental: X slides, Y bends the acquired string up to ±2 semitones until release." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
+                            if layout.localStringBend == true {
+                                Picker("String movement", selection: Binding(
+                                    get: { layout.localStringGlide == true },
+                                    set: { enabled in var next = layout; next.localStringGlide = enabled ? true : nil; layout = next }
+                                )) {
+                                    Text("Lock").tag(false)
+                                    Text("Glide + Bend").tag(true)
+                                }.pickerStyle(.segmented).disabled(!localBendAvailable)
+                            }
+                            Text(localBendAvailable ? "Experimental: X slides; Y bends up to ±2 semitones. Lock keeps the string until release; Glide crosses strings after a small boundary margin." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text("Without local bend, X selects pitch and Y selects string. Fretted mode steps between notes; fretless mode slides continuously and requires MPE for MIDI. The haptic motor has a narrower frequency range than MIDI.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -1660,6 +1669,7 @@ private struct StringLayoutEditor: View {
 }
 
 private struct TouchSurfaceMap: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let notes: [Int]
     let drumLayout: DrumPadLayout
     private var drumPads: [DrumPad] { drumLayout.pads }
@@ -1841,6 +1851,31 @@ private struct TouchSurfaceMap: View {
                     }
                 }
 
+                if instrument.isStringSurface && stringLayout.isValid {
+                    Canvas { context, size in
+                        let held = states.filter { $0.isDown && $0.localStringRow != nil }
+                        let rowHeight = size.height / CGFloat(stringLayout.rows)
+                        for state in held {
+                            guard let row = state.localStringRow, (0..<stringLayout.rows).contains(row),
+                                  state.x.isFinite, state.localStringBendSemitones.isFinite else { continue }
+                            let y = (CGFloat(row) + 0.5) * rowHeight
+                            let x = min(size.width, max(0, CGFloat(state.x) * size.width))
+                            let bend = min(2, max(-2, state.localStringBendSemitones))
+                            let tipY = reduceMotion ? y : y - CGFloat(bend / 2) * rowHeight * 0.65
+                            // Multiple fingers on one row retain separate markers;
+                            // only a uniquely held string gets a full-length curve.
+                            if held.filter({ $0.localStringRow == row }).count == 1 {
+                                var curve = Path()
+                                curve.move(to: CGPoint(x: 0, y: y))
+                                curve.addQuadCurve(to: CGPoint(x: x, y: tipY), control: CGPoint(x: x / 2, y: y))
+                                curve.addQuadCurve(to: CGPoint(x: size.width, y: y), control: CGPoint(x: (x + size.width) / 2, y: y))
+                                context.stroke(curve, with: .color(.accentColor), lineWidth: 2.5)
+                            }
+                            context.fill(Path(ellipseIn: CGRect(x: x-4, y: tipY-4, width: 8, height: 8)), with: .color(.accentColor))
+                        }
+                    }.allowsHitTesting(false).accessibilityHidden(true)
+                }
+
                 ForEach(Array(states.enumerated()), id: \.element.id) { index, state in
                     let x = min(proxy.size.width - 12,
                                 max(12, CGFloat(state.x) * proxy.size.width))
@@ -1861,6 +1896,7 @@ private struct TouchSurfaceMap: View {
                     // overlapping animations while playing quickly.
                     .position(x: x, y: y)
                     .transaction { $0.animation = nil }
+                    .accessibilityLabel(state.localStringRow.map { "String " + String($0 + 1) + ", bend " + String(format: "%+.2f", state.localStringBendSemitones) + " semitones" } ?? "Contact " + String(index + 1))
                 }
 
                 if states.isEmpty && instrument == .melodic {
