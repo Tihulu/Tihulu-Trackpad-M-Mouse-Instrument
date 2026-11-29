@@ -33,7 +33,7 @@ struct MelodicGeneratorPanel: View {
                         ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) }
                     }
                     Picker("Scale (12-TET)", selection: $settings.scale) {
-                        ForEach(MelodicPatternGenerator.Scale.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(MelodicPatternGenerator.Scale.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     Stepper("Bars: \(settings.bars)", value: $settings.bars, in: 1...16)
                 }
