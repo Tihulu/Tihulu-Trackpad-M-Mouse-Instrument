@@ -3401,6 +3401,7 @@ private struct TouchBarNotePad: View {
     @State private var isDown = false
     @State private var contactActive = false
     @State private var gesture: UInt64?
+    @GestureState private var tracking = false
 
     var body: some View {
         let state: BasicPianoOctaveView.State = scaleMember == true ? .member : manuallyUnlocked ? .unlocked : permitted ? .free : .muted
@@ -3416,6 +3417,7 @@ private struct TouchBarNotePad: View {
             .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : manuallyUnlocked ? "outside scale, manually unlocked" : "playable") : "outside scale, muted")")
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($tracking) { _, active, _ in active = true }
                 .onChanged { _ in
                     if !contactActive {
                         contactActive = true
@@ -3430,6 +3432,14 @@ private struct TouchBarNotePad: View {
                     if isDown { release() }
                 }
             )
+            .onChange(of: tracking) { active in
+                if !active { contactActive = false; release() }
+            }
+            .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
+                // A retired epoch may not visually stay pressed or retrigger
+                // until the current pointer contact has ended.
+                release()
+            }
             .onChange(of: permitted) { allowed in
                 if !allowed { release() }
             }
