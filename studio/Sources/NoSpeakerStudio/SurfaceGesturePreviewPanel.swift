@@ -1,4 +1,5 @@
 #if os(macOS)
+import Foundation
 import SwiftUI
 import NoSpeakerCore
 
@@ -7,6 +8,7 @@ struct SurfaceGesturePreviewPanel: View {
     @State private var draft = SurfaceGesturePreview()
     @State private var expanded = false
     @State private var displacement = CGSize.zero
+    @State private var origin = CGPoint(x: 0.5, y: 0.5)
     @GestureState private var dragging = false
     private var values: SurfaceGesturePreview.Values? {
         draft.values(dx: Double(displacement.width), dy: Double(displacement.height))
@@ -53,6 +55,8 @@ struct SurfaceGesturePreviewPanel: View {
                         .gesture(DragGesture(minimumDistance: 0)
                             .updating($dragging) { _, state, _ in state = true }
                             .onChanged { event in
+                                origin = CGPoint(x: max(0, min(1, event.startLocation.x / width)),
+                                                 y: max(0, min(1, event.startLocation.y / height)))
                                 displacement = CGSize(
                                     width: max(-1, min(1, event.translation.width / width)),
                                     height: max(-1, min(1, -event.translation.height / height))
@@ -85,7 +89,8 @@ struct SurfaceGesturePreviewPanel: View {
         if draft.layout == .strings {
             for i in 0..<6 {
                 let y = h * CGFloat(i + 1) / 7
-                let deflection = movement ? CGFloat(values?.bendSemitones ?? 0) / CGFloat(max(1, draft.bendRange)) * h / 12 : 0
+                let selected = min(5, max(0, Int((origin.y * 7 - 1).rounded())))
+                let deflection = movement && i == selected ? CGFloat(values?.bendSemitones ?? 0) / CGFloat(max(1, draft.bendRange)) * h / 12 : 0
                 var string = Path()
                 string.move(to: CGPoint(x: 6, y: y))
                 string.addQuadCurve(to: CGPoint(x: w - 6, y: y), control: CGPoint(x: w / 2, y: y - deflection * 2))
@@ -120,8 +125,8 @@ struct SurfaceGesturePreviewPanel: View {
             }
         }
         if movement {
-            let x = w * (0.5 + displacement.width * 0.45)
-            let y = h * (0.5 - displacement.height * 0.45)
+            let x = w * max(0, min(1, origin.x + displacement.width))
+            let y = h * max(0, min(1, origin.y - displacement.height))
             let marker = Path(ellipseIn: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
             context.fill(marker, with: .color(.orange))
         }
