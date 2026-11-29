@@ -23,7 +23,8 @@ struct LiveStringBendOverlay: View {
         let held: [LiveStringBendFeedback] = states.compactMap { state in
             guard state.isDown, let row = state.localStringRow else { return nil }
             return LiveStringBendFeedback(row: row, rows: rows, x: state.x,
-                                          bend: state.localStringBendSemitones, reduceMotion: reduceMotion)
+                                          bend: state.localStringBendSemitones, reduceMotion: reduceMotion,
+                                       range: state.localStringBendRange)
         }
         var counts: [Int: Int] = [:]
         for sample in held { counts[sample.row, default: 0] += 1 }
