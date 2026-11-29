@@ -13,7 +13,12 @@ public actor VoiceMarketInstaller {
     }
 
     public func install(manifest: VoiceMarketManifest, approved: Bool) async throws -> String {
-        try await VoiceMarketStagedDownload.withVerifiedFiles(manifest: manifest, approved: approved) { files in
+        try await install(manifest: manifest, approved: approved, progress: nil)
+    }
+
+    public func install(manifest: VoiceMarketManifest, approved: Bool,
+                        progress: (@Sendable (VoiceMarketDownloadProgress) async -> Void)?) async throws -> String {
+        try await VoiceMarketStagedDownload.withVerifiedFiles(manifest: manifest, approved: approved, progress: progress) { files in
             try await self.publish(manifest: manifest, files: files,
                                    root: VoiceHapticService.piperVoiceLibraryDirectory())
         }
