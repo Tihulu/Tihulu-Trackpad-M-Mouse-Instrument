@@ -14,21 +14,20 @@ public struct LocalStringBend: Equatable, Sendable {
     }
     /// Retain the held row through small boundary motion; crossing a
     /// margin reanchors at neutral, never inheriting the previous bend.
-    public func advancing(y: Double, glide: Bool) -> Self? {
-        guard let candidate = Self(y: y, stringCount: stringCount) else { return nil }
+    public func advancing(y: Double, glide: Bool, response: LocalStringResponse = .standard) -> Self? {
+        guard response.isValid, let candidate = Self(y: y, stringCount: stringCount) else { return nil }
         guard glide, candidate.row != row else { return self }
-        let margin = 0.21 / Double(stringCount)
+        let margin = response.glideMargin / Double(stringCount)
         let lower = 1 - Double(row + 1) / Double(stringCount) - margin
         let upper = 1 - Double(row) / Double(stringCount) + margin
         return y < lower || y > upper ? candidate : self
     }
     public var mappingY: Double { 1 - (Double(row) + 0.5) / Double(stringCount) }
-    /// Signed, relative, bounded ±2 semitones. Full travel is one string
-    /// spacing, with 6% of that spacing reserved for involuntary movement.
-    public func semitones(y: Double) -> Double? {
+    /// Signed, relative bend bounded by the validated response; defaults
+    /// retain the original ±2 semitones over one string spacing.
+    public func semitones(y: Double, response: LocalStringResponse = .standard) -> Double? {
         guard y.isFinite, (0...1).contains(y) else { return nil }
         let distance = (y - originY) * Double(stringCount)
-        let magnitude = min(1, max(0, (abs(distance) - 0.06) / 0.94))
-        return (distance < 0 ? -magnitude : magnitude) * 2
+        return response.semitones(distanceInRows: distance)
     }
 }

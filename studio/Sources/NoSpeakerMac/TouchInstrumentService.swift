@@ -144,7 +144,7 @@ public struct TouchInstrumentConfiguration: Sendable, Equatable {
         let layout = strings(for: surface)
         return surfaceSelection.accepts(surface) && instrument(for: surface).isStringSurface &&
             output(for: surface) == .trackpadHaptic && layout.isValid &&
-            layout.localStringBend == true
+            layout.localStringBend == true && layout.effectiveLocalStringResponse.isValid
     }
 
     public func strings(for surface: TouchSurfaceKind) -> StringSurfaceLayout {
@@ -302,6 +302,7 @@ public struct TouchPerformanceState: Sendable, Equatable, Identifiable {
     public var chordSlot: Int? = nil
     public var localStringRow: Int? = nil
     public var localStringBendSemitones: Double = 0
+    public var localStringBendRange: Double = 2
     public var continuousMIDI: Double
     public var velocity: Int
     public var expression: Int
@@ -741,7 +742,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
             var gesture: LocalStringBend? = nil
             if usesLocalBend && triggered {
                 if let previous = priorStringGestures[contact.id] {
-                    gesture = previous.advancing(y: y, glide: stringLayout.localStringGlide == true)
+                    gesture = previous.advancing(y: y, glide: stringLayout.localStringGlide == true,
+                                                 response: stringLayout.effectiveLocalStringResponse)
                 } else {
                     gesture = LocalStringBend(y: y, stringCount: stringLayout.rows)
                 }
@@ -798,7 +800,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
             )
             state.chordSlot = chordSlot
             state.localStringRow = gesture?.row
-            state.localStringBendSemitones = gesture?.semitones(y: y) ?? 0
+            state.localStringBendSemitones = gesture?.semitones(y: y, response: stringLayout.effectiveLocalStringResponse) ?? 0
+            if gesture != nil { state.localStringBendRange = stringLayout.effectiveLocalStringResponse.range }
             return state
         }
 

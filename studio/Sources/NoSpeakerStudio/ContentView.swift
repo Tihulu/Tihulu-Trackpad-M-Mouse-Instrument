@@ -1660,7 +1660,13 @@ private struct StringLayoutEditor: View {
                                     Text("Glide + Bend").tag(true)
                                 }.pickerStyle(.segmented).disabled(!localBendAvailable)
                             }
-                            Text(localBendAvailable ? "Experimental: X slides; Y bends up to ±2 semitones. Lock keeps the string until release; Glide crosses strings after a small boundary margin." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
+                            if layout.localStringBend == true && localBendAvailable {
+                                LocalStringResponseControls(response: Binding(
+                                    get: { layout.effectiveLocalStringResponse },
+                                    set: { value in var next = layout; next.localStringResponse = value; layout = next }
+                                ))
+                            }
+                            Text(localBendAvailable ? "Experimental: X slides; Y bends the held string. Lock keeps the string until release; Glide crosses strings after the configured boundary margin." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text("Without local bend, X selects pitch and Y selects string. Fretted mode steps between notes; fretless mode slides continuously and requires MPE for MIDI. The haptic motor has a narrower frequency range than MIDI.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -1692,7 +1698,8 @@ private struct TouchSurfaceMap: View {
         states.filter { state in
             state.isDown && state.localStringRow == row &&
                 LiveStringBendFeedback(row: row, rows: stringLayout.rows, x: state.x,
-                                       bend: state.localStringBendSemitones, reduceMotion: reduceMotion) != nil
+                                       bend: state.localStringBendSemitones, reduceMotion: reduceMotion,
+                                       range: state.localStringBendRange) != nil
         }.count == 1
     }
 
