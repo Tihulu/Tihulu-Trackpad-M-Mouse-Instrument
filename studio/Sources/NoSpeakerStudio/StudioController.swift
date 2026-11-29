@@ -58,6 +58,9 @@ final class StudioController: ObservableObject {
     private var customPadTask: Task<Void, Never>?
     private var customPadHost: NativeCustomSurfaceMIDIHost { .shared }
     private var customPadBlocksOtherStarts: Bool { customPadInbox != nil || customPadGroupInput != nil || customPadRunID != nil || !customPadHost.statuses.isEmpty || customPadHost.groupPhase != .idle }
+    var workspaceRecoveryBlocked: Bool {
+        customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0
+    }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
     @Published private(set) var patchMessages: [String] = []
