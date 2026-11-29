@@ -30,10 +30,26 @@ public struct SurfaceGesturePreview: Equatable, Sendable {
     public var xyEnabled = true
     public var animationEnabled = true
     public var bendRange = 2.0
+    /// Normalized travel required for full bend; 1 retains the original response.
+    public var bendTravel = 1.0
+    public var bendDeadZone = 0.0
     public var slideRange = 12.0
     public init() {}
+    /// Explicit layout preset; switching a custom layout need not overwrite edited axes.
+    public static func recommended(for layout: Layout) -> Self {
+        var result = Self()
+        result.layout = layout
+        if layout == .strings {
+            result.yAxis = .bend
+            result.bendTravel = 0.16
+            result.bendDeadZone = 0.01
+        }
+        return result
+    }
     public var isValid: Bool {
         bendRange.isFinite && (0.5...24).contains(bendRange) &&
+        bendTravel.isFinite && (0.05...1).contains(bendTravel) &&
+        bendDeadZone.isFinite && (0...0.04).contains(bendDeadZone) && bendDeadZone < bendTravel &&
         slideRange.isFinite && (1...48).contains(slideRange) &&
         (!xyEnabled || xAxis == .off || yAxis == .off ||
          xAxis != yAxis)
@@ -50,7 +66,9 @@ public struct SurfaceGesturePreview: Equatable, Sendable {
             case .slide:
                 let pitch = delta * slideRange
                 result.slideSemitones = pitchMode == .fretted ? pitch.rounded() : pitch
-            case .bend: result.bendSemitones = delta * bendRange
+            case .bend:
+                let amount = min(1, max(0, (abs(delta) - bendDeadZone) / (bendTravel - bendDeadZone)))
+                result.bendSemitones = (delta < 0 ? -amount : amount) * bendRange
             case .vibrato: result.vibratoDepth = abs(delta)
             case .expression: result.expression = abs(delta)
             case .modulation: result.modulation = abs(delta)
