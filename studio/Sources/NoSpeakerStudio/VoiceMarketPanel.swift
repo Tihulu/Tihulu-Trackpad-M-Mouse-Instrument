@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import Combine
 import AppKit
 import UniformTypeIdentifiers
 import NoSpeakerCore
@@ -19,6 +20,7 @@ struct VoiceMarketPanel: View {
     @State private var approval: VoiceMarketManifest?
     @State private var confirming = false
     @State private var installTask: Task<Void, Never>?
+    @StateObject private var transfer = MarketTransferPresentation()
 
     private var selected: VoiceMarketManifest? {
         catalog?.entries.first { $0.model.url.absoluteString == selection }
@@ -54,7 +56,16 @@ struct VoiceMarketPanel: View {
                 }
                 if busy {
                     HStack {
-                        ProgressView("Downloading, verifying or installing…").controlSize(.small)
+                        if let update = transfer.value, update.phase != .installing {
+                            VStack(alignment: .leading) {
+                                ProgressView(value: Double(update.receivedBytes), total: Double(update.totalBytes))
+                                Text("Downloading / verifying \(update.phase.rawValue) · \(update.receivedBytes * 100 / update.totalBytes)% of bytes")
+                                    .font(.caption)
+                            }
+                        } else {
+                            ProgressView(transfer.value?.phase == .installing ? "Installing verified files…" : "Connecting…")
+                                .controlSize(.small)
+                        }
                         Button("Cancel") { installTask?.cancel() }
                             .disabled(installTask == nil)
                     }
@@ -109,10 +120,14 @@ struct VoiceMarketPanel: View {
         guard !busy, !manualImportBusy, !loadingCatalog, installTask == nil else { return }
         busy = true
         status = ""
+        let token = transfer.begin()
+        let presentation = transfer
         installTask = Task { @MainActor in
-            defer { busy = false; installTask = nil }
+            defer { presentation.end(token); busy = false; installTask = nil }
             do {
-                let id = try await VoiceMarketInstaller.shared.install(manifest: entry, approved: true)
+                let id = try await VoiceMarketInstaller.shared.install(manifest: entry, approved: true, progress: { update in
+                    await presentation.accept(update, token: token)
+                })
                 status = "Installed \(id). Refreshing local voices; select a voice explicitly to test it."
                 onInstalled()
             } catch is CancellationError {
@@ -121,6 +136,30 @@ struct VoiceMarketPanel: View {
                 status = "Installation did not complete: \(error.localizedDescription)"
             }
         }
+    }
+}
+
+@MainActor
+private final class MarketTransferPresentation: ObservableObject {
+    @Published private(set) var value: VoiceMarketDownloadProgress?
+    private var token: UUID?
+
+    func begin() -> UUID {
+        let next = UUID()
+        token = next
+        value = nil
+        return next
+    }
+
+    func accept(_ update: VoiceMarketDownloadProgress, token: UUID) {
+        guard self.token == token else { return }
+        value = update
+    }
+
+    func end(_ token: UUID) {
+        guard self.token == token else { return }
+        self.token = nil
+        value = nil
     }
 }
 #endif
