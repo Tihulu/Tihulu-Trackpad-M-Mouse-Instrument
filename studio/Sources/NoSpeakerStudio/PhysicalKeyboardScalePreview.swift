@@ -37,8 +37,6 @@ struct PhysicalKeyboardScalePreview: View {
             return .init(tuning:t,inputRoot:60,layout:.allKeys)
         }
     }
-    private let white=[0,2,4,5,7,9,11,12]
-    private let black=[(1,1),(3,2),(6,4),(8,5),(10,6)]
     private let names=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
     var body:some View {
         DisclosureGroup("USB MIDI keyboard · scale map preview",isExpanded:$expanded) {
@@ -67,25 +65,15 @@ struct PhysicalKeyboardScalePreview: View {
                 }
                 if let plan {
                     let lock = previewLock
-                    GeometryReader { geo in
-                        let cell=geo.size.width/8
-                        ZStack(alignment:.topLeading){
-                            ForEach(white,id:\.self){offset in
-                                if let index=white.firstIndex(of:offset){
-                                    keyButton(inputStart+offset,plan:plan,lock:lock,black:false)
-                                        .frame(width:max(1,cell-2),height:geo.size.height)
-                                        .offset(x:CGFloat(index)*cell+1)
-                                }
-                            }
-                            ForEach(black.indices,id:\.self){i in
-                                let (offset,boundary)=black[i]
-                                keyButton(inputStart+offset,plan:plan,lock:lock,black:true)
-                                    .frame(width:cell*0.64,height:geo.size.height*0.61)
-                                    .offset(x:CGFloat(boundary)*cell-cell*0.32)
-                            }
+                    BasicPianoOctaveView(start: inputStart, selected: selected, state: { note in
+                        switch lock?.output(note) ?? plan.output(note) {
+                        case .tuned: return .member
+                        case .originalMIDI: return scaleLock && layout == .lock ? .unlocked : .free
+                        case .muted: return .muted
+                        case .unavailable: return .unavailable
                         }
-                    }.frame(height:112)
-                    Text("Check: assigned scale pitch · circle: original MIDI pitch outside mapping · dash: muted · cross: unavailable. Click a key to inspect.")
+                    }, canEdit: { _ in true }, action: { selected = $0 })
+                    Text("Green: assigned pitch · amber: manual unlock · neutral: free or muted (lock icon) · cross: unavailable. Click a key to inspect.")
                         .font(.caption).foregroundStyle(.secondary)
                     if let selected,let key=plan.key(selected) {
                         if let pitch=key.pitch {
@@ -111,33 +99,5 @@ struct PhysicalKeyboardScalePreview: View {
         }
     }
     private func label(_ note:Int)->String {names[note%12]+String(note/12-1)}
-    private func keyButton(_ note:Int,plan:PhysicalKeyboardScaleMap,lock:PhysicalKeyboardScaleLock?,black:Bool)->some View {
-        let mapped=plan.key(note)?.isMapped==true
-        let state=lock?.output(note) ?? plan.output(note)
-        let marker:String
-        let description:String
-        switch state {
-        case .tuned: marker="✓";description="assigned scale pitch"
-        case .originalMIDI: marker="○";description="outside mapping, original MIDI pitch"
-        case .muted: marker="–";description="muted"
-        case .unavailable: marker="×";description="unavailable pitch"
-        }
-        return Button {selected=note} label:{
-            ZStack(alignment:.bottom){
-                RoundedRectangle(cornerRadius:4)
-                    .fill(mapped ? Color.blue.opacity(black ? 0.75:0.4) : black ? Color(white:0.17):Color(white:0.78))
-                RoundedRectangle(cornerRadius:4)
-                    .strokeBorder(selected==note ? Color.accentColor:Color.secondary.opacity(0.5),lineWidth:selected==note ? 2:1)
-                VStack(spacing:2){
-                    Text(marker).font(.caption2)
-                    Text(names[note%12]).font(.caption2.bold())
-                }
-                    .foregroundStyle(black ? Color.white:Color.black)
-                    .padding(.bottom,5)
-            }
-        }.buttonStyle(.plain).disabled(note > 127)
-            .accessibilityLabel("\(label(note)), \(description)")
-            .accessibilityHint("Inspect mapped pitch; no MIDI output")
-    }
 }
 #endif
