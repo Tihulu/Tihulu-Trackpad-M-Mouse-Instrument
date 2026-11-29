@@ -13,7 +13,7 @@ struct PhysicalKeyboardScalePreview: View {
     }
     @State private var expanded=false
     @State private var scaleLock=true
-    @State private var layout:Layout = .scale
+    @State private var layout:Layout = .lock
     @State private var root=60
     @State private var edo=24
     @State private var selected:Int?
@@ -42,7 +42,7 @@ struct PhysicalKeyboardScalePreview: View {
     var body:some View {
         DisclosureGroup("USB MIDI keyboard · scale map preview",isExpanded:$expanded) {
             VStack(alignment:.leading,spacing:8) {
-                Text("Offline mapping only · no MIDI input or output").font(.caption).foregroundStyle(.secondary)
+                Text("Offline keyboard guide · no connected MIDI input or output").font(.caption).foregroundStyle(.secondary)
                 Picker("Key mapping",selection:$layout){
                     ForEach(Layout.allCases){Text($0.rawValue).tag($0)}
                 }
@@ -80,21 +80,24 @@ struct PhysicalKeyboardScalePreview: View {
                         case .unavailable: return .unavailable
                         }
                     }, canEdit: { _ in true }, action: { selected = $0 })
-                    Text("Green: assigned pitch · amber: manual unlock · neutral: free or muted (lock icon) · cross: unavailable. Click a key to inspect.")
+                    Text("Green: in scale / assigned pitch · amber: manual unlock · neutral: free · lock icon: muted · cross: unavailable. Click a key to inspect.")
                         .font(.caption).foregroundStyle(.secondary)
-                    if let selected,let key=plan.key(selected) {
-                        if let pitch=key.pitch {
-                            Text("Input \(label(selected)) · degree \(pitch.degree+1) · \(pitch.centsFromRoot,format:.number.precision(.fractionLength(2)))¢ · \(pitch.frequency,format:.number.precision(.fractionLength(2))) Hz")
-                                .font(.caption.monospacedDigit())
-                        } else {
-                            switch lock?.output(selected) ?? plan.output(selected) {
-                            case .originalMIDI(let note):
-                                Text("Input \(label(selected)) · outside mapping · original MIDI \(note), A4 = 440 Hz").font(.caption)
-                            case .unavailable:
-                                Text("Input \(label(selected)) · assigned pitch outside supported range").font(.caption)
-                            default:
-                                Text("Input \(label(selected)) · outside mapping / muted").font(.caption)
+                    if let selected {
+                        switch lock?.output(selected) ?? plan.output(selected) {
+                        case .tuned(let pitch):
+                            if layout == .lock {
+                                Text("Input \(label(selected)) · in scale · original MIDI \(selected), 12-TET")
+                                    .font(.caption.monospacedDigit())
+                            } else {
+                                Text("Input \(label(selected)) · degree \(pitch.degree+1) · \(pitch.centsFromRoot,format:.number.precision(.fractionLength(2)))¢ · \(pitch.frequency,format:.number.precision(.fractionLength(2))) Hz")
+                                    .font(.caption.monospacedDigit())
                             }
+                        case .originalMIDI(let note):
+                            Text("Input \(label(selected)) · outside mapping · original MIDI \(note), A4 = 440 Hz").font(.caption)
+                        case .unavailable:
+                            Text("Input \(label(selected)) · unavailable pitch").font(.caption)
+                        case .muted:
+                            Text("Input \(label(selected)) · muted · no output").font(.caption)
                         }
                     }
                     if layout == .edo {
