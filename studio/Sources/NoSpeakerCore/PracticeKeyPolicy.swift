@@ -43,7 +43,7 @@ public struct PracticeKeyPolicy: Equatable, Sendable {
     public func permits(_ note: Int) -> Bool {
         (0...127).contains(note) && (mode != .locked || contains(note) || isException(note))
     }
-    /// Outside-note exceptions apply to every octave of a pitch class, without changing membership.
+    /// Exact MIDI-key exceptions take precedence over pitch-class exceptions without changing membership.
     public func isException(_ note: Int) -> Bool {
         guard (0...127).contains(note), !contains(note) else { return false }
         return exact[note] ?? isClassException(note)

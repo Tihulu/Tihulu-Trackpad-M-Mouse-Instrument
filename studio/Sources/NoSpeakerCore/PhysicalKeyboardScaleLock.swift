@@ -15,6 +15,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public private(set) var retired=false
     private var held=Set<Int>()
     private var pedal=false
+    public var isIdle: Bool { held.isEmpty && !pedal }
     public var pendingCleanup:Bool {retired && (!held.isEmpty || pedal)}
     public init?(intervals:[Int],root:Int,channel:Int=0,allowOutsideScale:Bool=false,overrideToken:String=""){
         guard (0...15).contains(channel),
