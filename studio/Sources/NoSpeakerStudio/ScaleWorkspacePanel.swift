@@ -12,6 +12,8 @@ struct ScaleWorkspacePanel: View {
     @State private var favoritesOnly = false
     @State private var searchText = ""
     @State private var includeExceptions = false
+    @State private var exactKeys = false
+    @State private var octave = 4
     @State private var status = ""
     @State private var pendingDelete: SavedPracticeScale?
     private let labels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
@@ -37,13 +39,22 @@ struct ScaleWorkspacePanel: View {
                     ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
                 if let policy {
+                    Picker("Unlock scope", selection: $exactKeys) {
+                        Text("All octaves").tag(false)
+                        Text("Single MIDI key").tag(true)
+                    }.pickerStyle(.segmented)
+                    if exactKeys {
+                        Stepper("Octave C\(octave) · MIDI \((octave + 1) * 12)", value: $octave, in: -1...9)
+                    }
+                    let start = exactKeys ? (octave + 1) * 12 : 60
+                    pianoMap(start: start, policy: policy)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
-                        ForEach(60..<72, id: \.self) { note in
+                        ForEach(start..<min(start + 12, 128), id: \.self) { note in
                             noteTile(note, policy: policy)
                         }
                     }
                     Button("Clear manual unlocks") { overrides = "" }
-                    Text("Click an outside note in Scale Lock to open it in every octave. Exceptions do not retune or edit the scale. The on-screen Touch Bar piano uses these settings; hardware MIDI, physical Touch Bar and other instruments are unchanged.")
+                    Text("Click outside notes in Scale Lock. Single MIDI key overrides one key, including closing a key opened in All octaves. All octaves replaces individual overrides of that pitch class. Exceptions do not retune or edit the scale. The on-screen Touch Bar piano uses these settings; hardware MIDI, physical Touch Bar and other instruments are unchanged.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
@@ -54,7 +65,7 @@ struct ScaleWorkspacePanel: View {
                         Button("Save") { save(entries, favorite: false) }
                         Button("Save ★") { save(entries, favorite: true) }
                     }.disabled(entries.count >= PracticeScaleLibrary.limit)
-                    Toggle("Include manually unlocked notes in new scale (12-TET for added degrees)", isOn: $includeExceptions)
+                    Toggle("Include all-octave unlocks in new scale (12-TET for added degrees)", isOn: $includeExceptions)
                     Toggle("Favorites only", isOn: $favoritesOnly)
                     TextField("Search saved scales", text: $searchText)
                     let visible = entries.filter { (!favoritesOnly || $0.favorite) &&
@@ -114,17 +125,59 @@ struct ScaleWorkspacePanel: View {
         }
     }
 
+    private func pianoMap(start: Int, policy: PracticeKeyPolicy) -> some View {
+        let white = [0,2,4,5,7,9,11]
+        let black = [(1,1),(3,2),(6,4),(8,5),(10,6)]
+        return GeometryReader { geo in
+            let width = geo.size.width / 7
+            ZStack(alignment: .topLeading) {
+                ForEach(white.indices, id: \.self) { i in
+                    pianoKey(start + white[i], policy: policy, black: false)
+                        .frame(width: max(1, width - 2), height: 96)
+                        .offset(x: CGFloat(i) * width + 1)
+                }
+                ForEach(black.indices, id: \.self) { i in
+                    pianoKey(start + black[i].0, policy: policy, black: true)
+                        .frame(width: width * 0.62, height: 59)
+                        .offset(x: CGFloat(black[i].1) * width - width * 0.31)
+                }
+            }
+        }.frame(height: 96)
+    }
+
+    private func pianoKey(_ note: Int, policy: PracticeKeyPolicy, black: Bool) -> some View {
+        let member = policy.contains(note)
+        let exception = (exactKeys ? policy.isException(note) : policy.isClassException(note)) && mode == .locked
+        let playable = (0...127).contains(note) && (mode != .locked || member || exception)
+        return Button {
+            overrides = exactKeys ? policy.togglingExactException(note) : policy.togglingException(note)
+        } label: {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(member ? Color.green.opacity(black ? 0.8 : 0.4) :
+                            exception ? Color.orange.opacity(0.8) : black ? Color(white: 0.16) : Color(white: 0.86))
+                RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary, lineWidth: 1)
+                VStack(spacing: 2) {
+                    Image(systemName: playable ? (member ? "checkmark" : "lock.open") : "lock")
+                    Text(labels[note % 12]).font(.caption2)
+                }.font(.caption2).foregroundStyle(black ? Color.white : Color.black).padding(.bottom, 4)
+            }.opacity(playable ? 1 : 0.55)
+        }.buttonStyle(.plain).disabled(note > 127 || member || mode != .locked)
+            .accessibilityLabel("MIDI \(note), \(member ? "in scale" : "outside scale"), \(playable ? "playable" : "muted")")
+    }
+
     private func noteTile(_ note: Int, policy: PracticeKeyPolicy) -> some View {
         let member = policy.contains(note)
-        let exception = policy.isException(note) && mode == .locked
-        let playable = policy.permits(note)
+        let exception = (exactKeys ? policy.isException(note) : policy.isClassException(note)) && mode == .locked
+        let playable = mode != .locked || member || exception
         return Button {
-            overrides = policy.togglingException(note)
+            overrides = exactKeys ? policy.togglingExactException(note) : policy.togglingException(note)
         } label: {
             VStack(spacing: 3) {
-                Text(labels[note % 12]).font(.headline)
+                Text(labels[note % 12] + (exactKeys ? String(note / 12 - 1) : "")).font(.headline)
                 Text(member ? "In scale" : (exception ? "Unlocked" : (playable ? "Outside · free" : "Muted"))).font(.caption2)
                 Image(systemName: playable ? "lock.open" : "lock").font(.caption2)
+                if exactKeys && policy.hasExactOverride(note) { Text("Key override").font(.caption2) }
             }.frame(maxWidth: .infinity).padding(5)
                 .background(member ? Color.accentColor.opacity(0.22) : (exception ? Color.orange.opacity(0.2) : Color.secondary.opacity(0.1)),
                             in: RoundedRectangle(cornerRadius: 5))
@@ -137,7 +190,7 @@ struct ScaleWorkspacePanel: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { scale.name = trimmed }
         if includeExceptions, let policy {
-            let extra = (60..<72).filter { policy.isException($0) }.map { ($0 - studio.chordBank.root + 144) % 12 }
+            let extra = (60..<72).filter { policy.isClassException($0) }.map { ($0 - studio.chordBank.root + 144) % 12 }
             scale.intervals = Array(Set(scale.intervals + extra)).sorted()
         }
         guard scale.isValid else { status = "Invalid scale name or degrees."; return }
