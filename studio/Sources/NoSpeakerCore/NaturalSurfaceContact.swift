@@ -19,6 +19,8 @@ public struct NaturalSurfaceContact: Equatable, Sendable {
             self.x = x; self.y = y
         }
     }
+    /// A small boundary margin avoids chatter and preserves local bending in Glide.
+    public static let glideMargin = 0.035
     public private(set) var aimed: Int?
     public private(set) var held: Int?
     public private(set) var origin: Point?
@@ -52,8 +54,14 @@ public struct NaturalSurfaceContact: Equatable, Sendable {
         let target = Self.hit(point, layout: layout)
         aimed = target; location = point
         guard activated else { held = nil; origin = nil; return }
-        if held == nil || (layout == .strings && travel == .glide && held != target) {
+        if held == nil {
             held = target; origin = point
+        } else if layout == .strings, travel == .glide, let row = held, row != target {
+            let lower = Double(row) / 6 - Self.glideMargin
+            let upper = Double(row + 1) / 6 + Self.glideMargin
+            if point.y < lower || point.y > upper {
+                held = target; origin = point
+            }
         }
     }
     public var dx: Double { (location?.x ?? 0) - (origin?.x ?? location?.x ?? 0) }
