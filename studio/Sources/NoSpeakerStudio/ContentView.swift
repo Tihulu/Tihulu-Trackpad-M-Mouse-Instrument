@@ -2945,7 +2945,6 @@ private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
-    @State private var simulatorOutput = false
 
     private var pianoPractice: PracticeKeyPolicy? {
         PracticeKeyPolicy(intervals: studio.chordBank.customScale?.intervals ?? studio.chordBank.scale.intervals,
@@ -3171,18 +3170,17 @@ private struct TouchBarModeView: View {
                                 Text(target.rawValue).tag(target)
                             }
                         }.frame(width: 240)
-                        Toggle("Send simulator movement to MIDI / selected output", isOn: $simulatorOutput)
-                            .disabled(studio.liveHingeEnabled)
-                            .onChange(of: simulatorOutput) { enabled in
-                                if !enabled && !studio.liveHingeEnabled { studio.returnTiltToNeutral() }
-                            }
-                        Text("Simulator is preview-only until output is explicitly enabled. Enabling does not send a value until you move the slider.")
+                        Toggle("Send simulator movement to MIDI / selected output", isOn: Binding(
+                            get: { studio.tiltSimulator.armed },
+                            set: { studio.setTiltSimulatorEnabled($0) }
+                        )).disabled(studio.liveHingeEnabled)
+                        Text("Preview only by default. Start MIDI or arm the selected output first, then enable this switch. Moving the slider never starts a stopped bridge. Stop, panic or profile changes require explicit rearming.")
                             .font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Text("Lid angle")
                             Slider(value: Binding(
                                 get: { studio.simulatedHingeAngle },
-                                set: { studio.applySimulatedHingeAngle($0, sendOutput: simulatorOutput) }
+                                set: { studio.applySimulatedHingeAngle($0) }
                             ), in: 5...175)
                             .disabled(studio.liveHingeEnabled)
                             Text("\(Int(studio.simulatedHingeAngle))°")
@@ -3228,14 +3226,8 @@ private struct TouchBarModeView: View {
                             studio.returnTiltToNeutral()
                         }
                         .disabled(studio.touchBarProfile.tiltTarget == .disabled)
-                        .onChange(of: studio.liveHingeEnabled) { enabled in
-                            if enabled { simulatorOutput = false }
-                        }
                         .onDisappear {
-                            if simulatorOutput && !studio.liveHingeEnabled {
-                                studio.returnTiltToNeutral()
-                            }
-                            simulatorOutput = false
+                            if studio.tiltSimulator.armed { studio.setTiltSimulatorEnabled(false) }
                         }
                     }.padding(8)
                 }
