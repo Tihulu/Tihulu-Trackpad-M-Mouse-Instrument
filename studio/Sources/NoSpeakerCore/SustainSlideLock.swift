@@ -10,15 +10,21 @@ public struct SustainSlideLock: Equatable, Sendable {
     public func phase(_ owner:Owner)->Phase {phases[owner] ?? .idle}
     public var active:Bool {phases.values.contains{ $0 == .held || $0 == .locked }}
     /// Returns only aggregate transitions, not redundant pedal edges.
-    @discardableResult public mutating func apply(_ event:Event,owner:Owner)->Bool? {
+    @discardableResult public mutating func apply(_ event: Event, owner: Owner) -> Bool? {
+        apply(event, owner: owner, mode: .slideLock)
+    }
+
+    @discardableResult public mutating func apply(_ event: Event, owner: Owner,
+                                                 mode: TouchBarSustainMode) -> Bool? {
+        guard mode != .toggle else { return nil }
         let before=active
         switch (phase(owner),event) {
         case (.idle,.begin):phases[owner] = .held
         case (.locked,.begin):phases[owner] = .unlocking
-        case (.held,.end(let lock)):phases[owner] = lock ? .locked : .idle
+        case (.held,.end(let lock)):phases[owner] = mode == .slideLock && lock ? .locked : .idle
         case (.unlocking,.end):phases[owner] = .idle
-        case (.idle,.toggleLock):phases[owner] = .locked
-        case (.locked,.toggleLock):phases.removeValue(forKey:owner)
+        case (.idle,.toggleLock) where mode == .slideLock:phases[owner] = .locked
+        case (.locked,.toggleLock) where mode == .slideLock:phases.removeValue(forKey:owner)
         case (_,.cancel):phases.removeValue(forKey:owner)
         default:break
         }

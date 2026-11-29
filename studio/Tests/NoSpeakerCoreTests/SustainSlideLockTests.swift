@@ -55,3 +55,37 @@ import Testing
     #expect(lock.apply(.toggleLock, owner: .screen) == true)
     #expect(lock.apply(.toggleLock, owner: .screen) == false)
 }
+
+@Test func touchBarHoldSustainReleasesOnTheLastScreenOrNativeOwner() {
+    let owners: [SustainSlideLock.Owner] = [.screen, .native]
+    let channel = 4
+    let pedal = SensorDestination(.sustain, channel: channel)
+    for first in owners {
+        for released in owners {
+            let second: SustainSlideLock.Owner = first == .screen ? .native : .screen
+            let remaining: SustainSlideLock.Owner = released == .screen ? .native : .screen
+            var sustain = SustainSlideLock()
+            var midi = LegacySustainOwners()
+
+            #expect(sustain.apply(.begin, owner: first, mode: .hold) == true)
+            #expect(midi.replace(.touchBar, channels: [channel]) == [.init(pedal, value: 127)])
+            #expect(sustain.apply(.begin, owner: second, mode: .hold) == nil)
+            #expect(sustain.apply(.end(lock: true), owner: released, mode: .hold) == nil)
+            #expect(sustain.phase(released) == .idle && sustain.phase(remaining) == .held)
+            #expect(sustain.apply(.cancel, owner: remaining, mode: .hold) == false)
+            #expect(midi.replace(.touchBar, channels: []) == [.init(pedal, value: 0)])
+            #expect(sustain.apply(.end(lock: false), owner: remaining, mode: .hold) == nil)
+        }
+    }
+}
+
+@Test func touchBarHoldRejectsLockAndToggleRejectsGestureOnset() {
+    var sustain = SustainSlideLock()
+    #expect(sustain.apply(.toggleLock, owner: .screen, mode: .hold) == nil)
+    #expect(sustain.apply(.begin, owner: .native, mode: .toggle) == nil)
+    #expect(sustain.apply(.begin, owner: .screen, mode: .hold) == true)
+    #expect(sustain.apply(.toggleLock, owner: .screen, mode: .hold) == nil)
+    #expect(sustain.phase(.screen) == .held)
+    #expect(sustain.reset() == false)
+    #expect(!sustain.active)
+}

@@ -173,15 +173,12 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                         guard NSApplication.shared.isActive else { return }
                         controller.recordNativeTouchBarInput()
                         guard gesture == nil else { return }
-                        gesture = controller.touchBarGestureEpoch.revision
-                        if profile.sustainMode == .slideLock,let gesture {
-                            controller.touchBarSlideEvent(.begin,owner:.native,revision:gesture)
-                        } else {controller.touchBarSustainPressed(true)}
+                        let revision = controller.touchBarGestureEpoch.revision
+                        gesture = revision
+                        controller.touchBarSustainGesture(.begin, owner: .native, revision: revision)
                     } else if let captured = gesture {
                         gesture = nil
-                        if profile.sustainMode == .slideLock {
-                            controller.touchBarSlideEvent(.end(lock:false),owner:.native,revision:captured)
-                        } else if controller.touchBarGestureEpoch.accepts(captured) { controller.touchBarSustainPressed(false) }
+                        controller.touchBarSustainGesture(.end(lock: false), owner: .native, revision: captured)
                     }
                 }
                 item.view = button
@@ -353,7 +350,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     @objc private func sustainToggled(_ sender: NSButton) {
         guard NSApplication.shared.isActive, profileControls.contains(sender) else { return }
         controller?.recordNativeTouchBarInput()
-        controller?.touchBarSustainPressed(true)
+        controller?.toggleTouchBarSustain()
         refreshSustainControl(active: controller?.touchBarSustainOn == true)
     }
 

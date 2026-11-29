@@ -3385,7 +3385,7 @@ private struct TouchBarModeView: View {
                                         TouchBarHoldSustainPad()
                                     } else {
                                         Button(studio.touchBarSustainOn ? "Sustain ON" : "Sustain OFF") {
-                                            studio.touchBarSustainPressed(true)
+                                            studio.toggleTouchBarSustain()
                                         }
                                     }
                                 }
@@ -3503,12 +3503,12 @@ private struct TouchBarSlideSustainPad:View {
     @State private var revision:UInt64?
     @State private var lockTarget=false
     @GestureState private var tracking=false
-    private var locked:Bool {studio.touchBarSlideSustain.phase(.screen) == .locked}
+    private var locked:Bool {studio.touchBarSustainOwners.phase(.screen) == .locked}
     var body:some View {
         HStack {
             slidePad
             Button(locked ? "Release sustain" : "Lock sustain") {
-                studio.touchBarSlideEvent(.toggleLock, owner: .screen,
+                studio.touchBarSustainGesture(.toggleLock, owner: .screen,
                                           revision: studio.touchBarGestureEpoch.revision)
             }
             .disabled(revision != nil)
@@ -3537,7 +3537,7 @@ private struct TouchBarSlideSustainPad:View {
                 .onChanged{value in
                     if revision == nil {
                         revision=studio.touchBarGestureEpoch.revision
-                        if let revision {studio.touchBarSlideEvent(.begin,owner:.screen,revision:revision)}
+                        if let revision {studio.touchBarSustainGesture(.begin,owner:.screen,revision:revision)}
                     }
                     lockTarget=value.startLocation.x < geo.size.width-36 &&
                         value.translation.width >= 24 && value.location.x >= geo.size.width-36 &&
@@ -3548,7 +3548,7 @@ private struct TouchBarSlideSustainPad:View {
                         let latch=value.startLocation.x < geo.size.width-36 && value.translation.width>=24 &&
                             value.location.x>=geo.size.width-36 && value.location.x<=geo.size.width &&
                             (0...34).contains(value.location.y)
-                        studio.touchBarSlideEvent(.end(lock:latch),owner:.screen,revision:revision)
+                        studio.touchBarSustainGesture(.end(lock:latch),owner:.screen,revision:revision)
                     }
                     revision=nil;lockTarget=false
                 })
@@ -3557,19 +3557,19 @@ private struct TouchBarSlideSustainPad:View {
         .accessibilityValue(locked ? "Locked":studio.touchBarSustainOn ? "Active":"Released")
         .accessibilityHint("Hold to sustain; slide right into the lock and lift to latch. Press again to unlock.")
         .accessibilityAction(named:Text("Release sustain")){
-            studio.touchBarSlideEvent(.cancel,owner:.screen,revision:studio.touchBarGestureEpoch.revision)
+            studio.touchBarSustainGesture(.cancel,owner:.screen,revision:studio.touchBarGestureEpoch.revision)
             revision=nil;lockTarget=false
         }
         .onChange(of:tracking){active in
             if !active,let revision {
-                studio.touchBarSlideEvent(.cancel,owner:.screen,revision:revision)
+                studio.touchBarSustainGesture(.cancel,owner:.screen,revision:revision)
                 self.revision=nil;lockTarget=false
             }
         }
     }
 
     private func cancel() {
-        studio.touchBarSlideEvent(.cancel, owner: .screen, revision: studio.touchBarGestureEpoch.revision)
+        studio.touchBarSustainGesture(.cancel, owner: .screen, revision: studio.touchBarGestureEpoch.revision)
         revision = nil
         lockTarget = false
     }
@@ -3578,21 +3578,32 @@ private struct TouchBarSlideSustainPad:View {
 private struct TouchBarHoldSustainPad: View {
     @EnvironmentObject private var studio: StudioController
     @State private var gesture: UInt64?
+    private var held: Bool { studio.touchBarSustainOwners.phase(.screen) == .held }
+
     var body: some View {
-        Button(studio.touchBarSustainOn ? "HOLDING" : "Press & hold") {}
+        Text(held ? "Holding" : "Press & hold")
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(held ? Color.accentColor.opacity(0.30) : Color.secondary.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .accessibilityLabel("Sustain hold")
+            .accessibilityValue(held ? "Held" : "Released")
+            .accessibilityHint("Choose Hold / Slide to Lock for a keyboard-operable sustain control.")
             .onLongPressGesture(minimumDuration: 0, pressing: { pressed in
                 if pressed {
                     guard gesture == nil else { return }
-                    gesture = studio.touchBarGestureEpoch.revision
-                    studio.touchBarSustainPressed(true)
+                    let revision = studio.touchBarGestureEpoch.revision
+                    gesture = revision
+                    studio.touchBarSustainGesture(.begin, owner: .screen, revision: revision)
                 } else if let captured = gesture {
                     gesture = nil
-                    if studio.touchBarGestureEpoch.accepts(captured) { studio.touchBarSustainPressed(false) }
+                    studio.touchBarSustainGesture(.end(lock: false), owner: .screen, revision: captured)
                 }
             }, perform: {})
             .onDisappear {
-                if let captured = gesture, studio.touchBarGestureEpoch.accepts(captured) {
-                    studio.touchBarSustainPressed(false)
+                if let captured = gesture {
+                    studio.touchBarSustainGesture(.cancel, owner: .screen, revision: captured)
                 }
                 gesture = nil
             }

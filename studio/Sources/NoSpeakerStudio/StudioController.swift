@@ -1264,7 +1264,7 @@ final class StudioController: ObservableObject {
         didSet { touchBarBridge?.refreshSustainControl(active: touchBarSustainOn) }
     }
     @Published private(set) var touchBarSynthIntent:[UUID:Double]=[:]
-    @Published private(set) var touchBarSlideSustain = SustainSlideLock()
+    @Published private(set) var touchBarSustainOwners = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
     @Published private(set) var tiltSimulator = TiltSimulatorAdmission()
     private var tiltSimulatorOutputAvailable: Bool {
@@ -3021,7 +3021,7 @@ final class StudioController: ObservableObject {
         touchBarGestureEpoch.invalidate()
         touchBarSynthIntent.removeAll()
         touchBarBridge?.refreshSynthControls()
-        touchBarSlideSustain.reset()
+        touchBarSustainOwners.reset()
         touchBarPianoTapTokens.removeAll()
         releaseOptionalTouchBarNotes()
         for command in midiTouchBarNotes.reset(channel:touchBarProfile.channel) {
@@ -3133,9 +3133,10 @@ final class StudioController: ObservableObject {
         }
     }
 
-    func touchBarSlideEvent(_ event:SustainSlideLock.Event,owner:SustainSlideLock.Owner,revision:UInt64) {
-        guard touchBarProfile.sustainMode == .slideLock,
-              touchBarGestureEpoch.accepts(revision) else{return}
+    func touchBarSustainGesture(_ event: SustainSlideLock.Event,
+                               owner: SustainSlideLock.Owner, revision: UInt64) {
+        let mode = touchBarProfile.sustainMode
+        guard mode != .toggle, touchBarGestureEpoch.accepts(revision) else { return }
         switch event {
         case .begin, .toggleLock:
             guard !groupGamepadsRunning,
@@ -3143,36 +3144,36 @@ final class StudioController: ObservableObject {
         case .end, .cancel:
             break
         }
-        if let next=touchBarSlideSustain.apply(event,owner:owner) {
-            touchBarSustainPressed(next)
+        if let next = touchBarSustainOwners.apply(event, owner: owner, mode: mode) {
+            setTouchBarSustain(next)
             if touchBarSustainOn != next {
-                touchBarSlideSustain.reset()
+                touchBarSustainOwners.reset()
             }
         }
     }
 
-    func touchBarSustainPressed(_ isPressed: Bool) {
+    func toggleTouchBarSustain() {
+        guard touchBarProfile.sustainMode == .toggle else { return }
+        setTouchBarSustain(!touchBarSustainOn)
+    }
+
+    private func setTouchBarSustain(_ active: Bool) {
         guard !groupGamepadsRunning else { return }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed else { return }
-            let next = touchBarProfile.sustainMode == .toggle
-                ? (isPressed ? !touchBarLocalState.sustain : touchBarLocalState.sustain) : isPressed
-            let commands = touchBarLocalState.setSustain(next, channel: touchBarProfile.channel,
+            let commands = touchBarLocalState.setSustain(active, channel: touchBarProfile.channel,
                                                           velocity: touchBarProfile.noteVelocity)
             touchBarSustainOn = touchBarLocalState.sustain
             if deliverTouchBarCommands(commands) { updateTouchBarHaptics() }
             return
         }
-        guard LegacyRecoveryPolicy.permitsSustainEvent(running:midiRunning,pressed:isPressed) else { return }
+        guard LegacyRecoveryPolicy.permitsSustainEvent(running: midiRunning, pressed: active) else { return }
         cancelStartupGreeting()
         if !midiRunning { startMIDI() }
         guard midiRunning else { return }
-        let next = touchBarProfile.sustainMode == .toggle
-            ? (isPressed ? !touchBarSustainOn : touchBarSustainOn)
-            : isPressed
-        guard next != touchBarSustainOn else { return }
-        touchBarSustainOn = next
-        midi?.setTouchBarSustain(next,channel:touchBarProfile.channel)
+        guard active != touchBarSustainOn else { return }
+        touchBarSustainOn = active
+        midi?.setTouchBarSustain(active, channel: touchBarProfile.channel)
     }
 
     func touchBarNativeTap(_ note: Int) {
@@ -3288,7 +3289,7 @@ final class StudioController: ObservableObject {
         if touchBarGestureEpoch.invalidateOptionalOutput(
             sendsHaptics: touchBarProfile.effectiveOutput.sendsHaptics, armed: touchBarOutputArmed
         ) {
-            touchBarSlideSustain.reset()
+            touchBarSustainOwners.reset()
             touchBarPianoTapTokens.removeAll()
         }
         if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }

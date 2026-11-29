@@ -255,3 +255,20 @@ The on-screen performance sliders expose their assigned control names to
 assistive technology. Scoped release restores their resting display values
 while a retired pointer edit remains fenced until release. Receiver and
 physical BAR checks remain in the guided hardware session.
+
+R85 `ca3b2cac3bb28c1bd59fbac340987e6d7b158018` passed [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46262825983)
+and [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46262825944).
+Local verification ran 152 XCTest and 1,518 Swift Testing tests. The isolated
+app showed the lock action and named sliders in Basic and Pro. Scoped release
+returned the Vibrato display from 63% to 0%. The downloaded Preview DMG
+passed signature, checksum and exact checkout verification.
+
+### R86 simultaneous Hold sustain
+
+Native and on-screen Hold now track separate owners through the same pedal
+state machine as Slide to Lock. The routed pedal releases when the last
+owner lifts or cancels. Hold ignores latch requests, and Toggle keeps its
+separate explicit action. The screen Hold pad reports its own gesture state
+and points keyboard users to the lock action in Slide to Lock. Focus, profile
+and scoped stop still retire the applicable owners. Test the physical receiver
+through BAR before closing the broader acceptance criteria.
