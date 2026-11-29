@@ -11,6 +11,8 @@ struct SurfaceGesturePreviewPanel: View {
     @State private var trigger: NaturalSurfaceContact.Trigger = .click
     @State private var travel: NaturalSurfaceContact.StringTravel = .lock
     @GestureState private var dragging = false
+    @State private var clickInProgress = false
+    @State private var clickBlocked = false
     private var values: SurfaceGesturePreview.Values? {
         draft.values(dx: contact.dx, dy: contact.dy)
     }
@@ -66,18 +68,20 @@ struct SurfaceGesturePreviewPanel: View {
                         .onContinuousHover { phase in
                             switch phase {
                             case .active(let location):
-                                if trigger == .touch || !dragging {
+                                if trigger == .touch || !clickInProgress {
                                     update(location, width: width, height: height, active: trigger == .touch)
                                 }
                             case .ended:
+                                if clickInProgress { clickBlocked = true }
                                 contact = .init()
                             }
                         }
                         .gesture(DragGesture(minimumDistance: 0)
                             .updating($dragging) { _, state, _ in state = true }
                             .onChanged { event in
-                                if trigger == .click {
-                                    if contact.held == nil {
+                                if trigger == .click && !clickBlocked {
+                                    if !clickInProgress {
+                                        clickInProgress = true
                                         update(event.startLocation, width: width, height: height, active: true)
                                     }
                                     update(event.location, width: width, height: height, active: true)
@@ -87,6 +91,8 @@ struct SurfaceGesturePreviewPanel: View {
                                 if trigger == .click {
                                     update(event.location, width: width, height: height, active: false)
                                 }
+                                clickInProgress = false
+                                clickBlocked = false
                             })
                         .accessibilityLabel("Offline expressive gesture surface")
                         .accessibilityHint("Pointer rehearsal only; use the settings to select gesture assignments.")
@@ -104,19 +110,29 @@ struct SurfaceGesturePreviewPanel: View {
             }
         }
         .onChange(of: dragging) { active in
-            if !active && trigger == .click {
-                contact.update(contact.location, activated: false, layout: draft.layout, travel: travel)
+            if !active {
+                clickInProgress = false
+                clickBlocked = false
+                if trigger == .click {
+                    contact.update(contact.location, activated: false, layout: draft.layout, travel: travel)
+                }
             }
         }
-        .onChange(of: draft) { _ in contact = .init() }
-        .onChange(of: trigger) { _ in contact = .init() }
-        .onChange(of: travel) { _ in contact = .init() }
-        .onChange(of: expanded) { _ in contact = .init() }
-        .onDisappear { contact = .init() }
+        .onChange(of: draft) { _ in resetContact() }
+        .onChange(of: trigger) { _ in resetContact() }
+        .onChange(of: travel) { _ in resetContact() }
+        .onChange(of: expanded) { _ in resetContact() }
+        .onDisappear { resetContact() }
+    }
+
+    private func resetContact() {
+        if clickInProgress || dragging { clickBlocked = true }
+        contact = .init()
     }
 
     private func update(_ location: CGPoint, width: CGFloat, height: CGFloat, active: Bool) {
         let point = NaturalSurfaceContact.Point(x: Double(location.x / width), y: Double(location.y / height))
+        if point == nil && clickInProgress { clickBlocked = true }
         contact.update(point, activated: active && draft.isValid, layout: draft.layout, travel: travel)
     }
 
@@ -130,7 +146,9 @@ struct SurfaceGesturePreviewPanel: View {
                 let deflection = movement && i == selected ? CGFloat(values?.bendSemitones ?? 0) / CGFloat(max(1, draft.bendRange)) * h / 12 : 0
                 var string = Path()
                 string.move(to: CGPoint(x: 6, y: y))
-                string.addQuadCurve(to: CGPoint(x: w - 6, y: y), control: CGPoint(x: w / 2, y: y - deflection * 2))
+                let fingerX = min(max(6, w * CGFloat(contact.location?.x ?? 0.5)), max(6, w - 6))
+                string.addQuadCurve(to: CGPoint(x: fingerX, y: y - deflection), control: CGPoint(x: (6 + fingerX) / 2, y: y))
+                string.addQuadCurve(to: CGPoint(x: w - 6, y: y), control: CGPoint(x: (fingerX + w - 6) / 2, y: y))
                 context.stroke(string, with: .color(selected == i ? .green : contact.aimed == i ? .orange : .secondary), lineWidth: selected == i ? 3 : 1 + CGFloat(i) / 3)
             }
             if draft.pitchMode == .fretted {
