@@ -1689,7 +1689,11 @@ private struct TouchSurfaceMap: View {
     }
 
     private func drawsLiveCurve(row: Int) -> Bool {
-        states.filter { $0.isDown && $0.localStringRow == row }.count == 1
+        states.filter { state in
+            state.isDown && state.localStringRow == row &&
+                LiveStringBendFeedback(row: row, rows: stringLayout.rows, x: state.x,
+                                       bend: state.localStringBendSemitones, reduceMotion: reduceMotion) != nil
+        }.count == 1
     }
 
     var body: some View {
