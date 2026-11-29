@@ -39,6 +39,29 @@ import Testing
     #expect(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)).effectiveOutput == .both)
 }
 
+@Test func touchBarLocalScopedReleaseKeepsOnlyTheSelectedTiltParameter() {
+    let channel = 2
+    let bend = SensorDestination(.pitchBend, channel: channel)
+    let expression = SensorDestination(.controlChange, channel: channel, number: 11)
+    for target in [bend, expression, .init(.pitchBend, channel: 3)] {
+        var state = TouchBarNoteState()
+        _ = state.key(60, owner: .nativeRibbon, pressed: true, channel: channel, velocity: 100)
+        _ = state.setSustain(true, channel: channel, velocity: 100)
+        _ = state.key(60, owner: .nativeRibbon, pressed: false, channel: channel, velocity: 100)
+        state.setBend(0.75)
+        state.setExpression(0.5)
+
+        let released = state.reset(channel: channel, preservingTilt: target)
+        #expect(released == [.init(.init(.note, channel: channel, number: 60), value: 0)])
+        #expect(state.notes.isEmpty && !state.sustain)
+        #expect(state.bend == (target == bend ? 6 : 0))
+        #expect(state.expression == (target == expression ? 0.5 : 1))
+
+        _ = state.reset(channel: channel)
+        #expect(state.bend == 0 && state.expression == 1)
+    }
+}
+
 @Test func touchBarReleaseClearsBarHandsAndKeepsIndependentNoteAndTilt() throws {
     var bar = TouchBarNoteState()
     var notes = LegacyNoteOwners<String>()

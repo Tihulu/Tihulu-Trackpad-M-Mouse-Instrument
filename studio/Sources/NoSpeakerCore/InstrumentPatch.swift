@@ -289,7 +289,11 @@ public struct PatchOutputLedger: Sendable {
     }
 
     public mutating func releaseAll(send: (SensorCommand) -> Bool) -> Bool {
-        let targets = outstanding.sorted {
+        releaseAll(except: nil, send: send)
+    }
+
+    mutating func releaseAll(except preserved: SensorDestination?, send: (SensorCommand) -> Bool) -> Bool {
+        let targets = outstanding.filter { $0 != preserved }.sorted {
             let a = $0.kind == .note ? 0 : ($0.kind == .sustain ? 1 : 2)
             let b = $1.kind == .note ? 0 : ($1.kind == .sustain ? 1 : 2)
             if a != b { return a < b }
@@ -298,8 +302,14 @@ public struct PatchOutputLedger: Sendable {
             return $0.number < $1.number
         }
         for target in targets {
-            if send(.init(target, value: releaseValue(target))) { outstanding.remove(target) }
+            release(target, send: send)
         }
-        return outstanding.isEmpty
+        return outstanding.allSatisfy { $0 == preserved }
+    }
+
+    mutating func release(_ target: SensorDestination, send: (SensorCommand) -> Bool) {
+        if outstanding.contains(target), send(.init(target, value: releaseValue(target))) {
+            outstanding.remove(target)
+        }
     }
 }

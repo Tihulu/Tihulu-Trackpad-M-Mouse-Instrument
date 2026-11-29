@@ -21,8 +21,24 @@ public struct TouchBarOutputLedger: Sendable {
     }
 
     public mutating func releaseAll(send: (SensorCommand) -> Bool) -> Bool {
-        _ = output.releaseAll(send:send)
+        releaseTouchBar(preservingTilt: nil, send: send)
+    }
+
+    /// Keep the active Tilt value on a scoped stop. If cleanup fails and
+    /// the endpoint is retiring, the tilt also needs to return to neutral.
+    public mutating func releaseTouchBar(preservingTilt target: SensorDestination?,
+                                          send: (SensorCommand) -> Bool) -> Bool {
+        let preserved: SensorDestination? = target.flatMap { target in
+            switch target.kind {
+            case .pitchBend: return target
+            case .controlChange where [1, 4, 11, 74].contains(target.number): return target
+            default: return nil
+            }
+        }
+        let cleared = output.releaseAll(except: preserved, send: send)
         _ = selectors.releaseAll(send:send)
-        return isEmpty
+        let released = cleared && selectors.isEmpty
+        if !released, let preserved { output.release(preserved, send: send) }
+        return released
     }
 }

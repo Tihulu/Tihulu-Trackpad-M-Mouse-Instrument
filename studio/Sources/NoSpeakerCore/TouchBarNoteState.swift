@@ -69,10 +69,14 @@ public struct TouchBarNoteState: Sendable {
                                  semitoneOffset: bend, expression: expression)
     }
 
-    public mutating func reset(channel: Int) -> [SensorCommand] {
+    public mutating func reset(channel: Int, preservingTilt target: SensorDestination? = nil) -> [SensorCommand] {
         let before = notes
+        let previousBend = bend
+        let previousExpression = expression
         self = Self()
         guard (0...15).contains(channel) else { return [] }
+        if target == .init(.pitchBend, channel: channel) { bend = previousBend }
+        if target == .init(.controlChange, channel: channel, number: 11) { expression = previousExpression }
         return before.map { .init(.init(.note, channel: channel, number: $0), value: 0) }
     }
 

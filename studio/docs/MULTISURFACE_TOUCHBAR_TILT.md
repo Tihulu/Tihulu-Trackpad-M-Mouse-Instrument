@@ -71,10 +71,12 @@ Custom synth controls may now use an explicit MIDI channel or inherit the profil
 
 **Release Touch Bar Notes & Controls** uses scoped cleanup on both the shared
 MIDI and optional output paths. App deactivation also releases these gestures.
-The route and unrelated note owners are retained. Active Tilt keeps its current
-mapped value on the shared legacy MIDI path. The gesture fence retires older
-held callbacks and pending tap timers. The native toggle label follows sustain
-changes initiated from the screen or by cleanup.
+The route and unrelated note owners are retained. On the shared MIDI path,
+an active Tilt controller keeps its mapped value. On Trackpad and Both, an
+armed lid simulator stays ready and keeps its controller value after the
+first sample. Use **Stop Tilt & Return to Neutral** to end that output. The
+gesture fence retires older held callbacks and pending tap timers. The native
+toggle label follows sustain changes initiated from the screen or by cleanup.
 
 A separate debug-only bundle can use `TIHULUInspectUI` to skip startup engine
 and native Touch Bar activation. Use a separate bundle identifier and restrict

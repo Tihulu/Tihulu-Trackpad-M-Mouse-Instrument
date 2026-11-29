@@ -288,3 +288,23 @@ control leaves that value in place. Fresh Touch Bar input still takes over
 the shared destination. Scoped release on the legacy MIDI route preserves
 the simulator target after an output attempt. Physical receiver and live lid
 checks remain part of hardware acceptance.
+
+R87 `5926cb995994eaf2a4063143f842b9943abe514a` passed [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46266615841)
+and [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46266570753).
+The full local suite passed with 152 XCTest and 1,522 Swift Testing tests.
+The isolated app kept the simulator output idle while applying a preset and
+releasing Touch Bar controls. The Preview DMG passed checkout verification.
+
+### R88 scoped release on Trackpad and Both
+
+Releasing Touch Bar notes and controls now leaves the lid simulator armed
+on Trackpad and Both. Once the simulator has supplied a value, the scoped
+release retains that value and clears manual notes, sustain and the other
+controllers. With Both, the dedicated endpoint preserves only the selected
+controller on its original channel. If cleanup fails, the simulator stops,
+its target is neutralized where possible, and unconfirmed releases stay
+pending for recovery. Disarm and Panic still clear the full output.
+
+Automated regressions cover the exact MIDI target, failed cleanup and local
+bend/expression. Physical BAR, concurrent receiver and live lid checks remain
+open. Overall scope remains 17/44 accepted.

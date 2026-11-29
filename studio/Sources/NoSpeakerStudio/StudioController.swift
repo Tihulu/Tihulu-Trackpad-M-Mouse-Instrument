@@ -2961,7 +2961,7 @@ final class StudioController: ObservableObject {
     /// Only the Touch Bar domain is retired; other instrument owners remain.
     func releaseTouchBarPerformance() {
         let tilt = (liveHingeEnabled || tiltSimulator.hasAttemptedOutput) ? touchBarProfile.tiltMIDIDestination : nil
-        releaseTouchBarNotes()
+        releaseTouchBarNotes(keepTiltSimulator: true)
         midi?.releaseTouchBarControls(preservingTilt: tilt)
         touchBarSustainOn = false
         midi?.releaseTouchBarSustain()
@@ -3017,13 +3017,13 @@ final class StudioController: ObservableObject {
         touchBarBridge?.install(profile: next, builderToken: builderBarToken)
     }
 
-    func releaseTouchBarNotes() {
+    func releaseTouchBarNotes(keepTiltSimulator: Bool = false) {
         touchBarGestureEpoch.invalidate()
         touchBarSynthIntent.removeAll()
         touchBarBridge?.refreshSynthControls()
         touchBarSustainOwners.reset()
         touchBarPianoTapTokens.removeAll()
-        releaseOptionalTouchBarNotes()
+        releaseOptionalTouchBarNotes(keepTiltSimulator: keepTiltSimulator)
         for command in midiTouchBarNotes.reset(channel:touchBarProfile.channel) {
             midi?.sendPerformanceNote(note:command.destination.number,velocity:0,isOn:false,channel:command.destination.channel)
         }
@@ -3287,7 +3287,7 @@ final class StudioController: ObservableObject {
         return true
     }
 
-    func releaseOptionalTouchBarNotes() {
+    func releaseOptionalTouchBarNotes(keepTiltSimulator: Bool = false) {
         // Do not invalidate legacy MIDI tap timers when merely releasing the
         // optional output. Otherwise an app-focus change could strand a note.
         guard touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed ||
@@ -3298,14 +3298,19 @@ final class StudioController: ObservableObject {
             touchBarSustainOwners.reset()
             touchBarPianoTapTokens.removeAll()
         }
-        if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
+        let tilt = keepTiltSimulator && touchBarOutputArmed && tiltSimulator.hasAttemptedOutput
+            ? touchBarProfile.tiltMIDIDestination : nil
+        if touchBarProfile.effectiveOutput.sendsHaptics && !keepTiltSimulator {
+            stopTiltSimulator(sendNeutral: false)
+        }
         let channel = touchBarProfile.channel
-        _ = touchBarLocalState.reset(channel: channel)
+        _ = touchBarLocalState.reset(channel: channel, preservingTilt: tilt)
         touchBarHaptics?.update(frame: nil, masterLevel: 0,discardPendingAttacks:true)
         if touchBarOutputArmed { touchBarSustainOn = false }
-        let released = touchBarOutputLedger.releaseAll(send:{ touchBarDedicatedMIDI.send($0) })
+        let released = touchBarOutputLedger.releaseTouchBar(preservingTilt: tilt) { touchBarDedicatedMIDI.send($0) }
         if !released {
             stopTiltSimulator(sendNeutral: false)
+            _ = touchBarLocalState.reset(channel: channel)
             retireHingeForOptionalOutputStop()
             touchBarOutputToken = nil
             touchBarHaptics?.stop()

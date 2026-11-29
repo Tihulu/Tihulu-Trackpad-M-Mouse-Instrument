@@ -3169,7 +3169,7 @@ private struct TouchBarOutputSettings: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Release Touch Bar Notes & Controls") { studio.releaseTouchBarPerformance() }
-                    .help("Release this Touch Bar's notes, sustain and control values while keeping the selected destination.")
+                    .help("Release Touch Bar notes, sustain and manual controls. Use Stop Tilt & Return to Neutral to stop the lid simulator.")
             }.padding(8)
         }
     }

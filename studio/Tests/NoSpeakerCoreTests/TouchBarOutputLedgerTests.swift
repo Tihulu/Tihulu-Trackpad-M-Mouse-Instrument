@@ -58,3 +58,49 @@ import Testing
         #expect(ledger.isEmpty)
     }
 }
+
+@Test func dedicatedTouchBarScopedReleasePreservesOnlyTheExactTiltDestination() {
+    var ledger = TouchBarOutputLedger()
+    let tilt = SensorDestination(.pitchBend, channel: 2)
+    let otherBend = SensorDestination(.pitchBend, channel: 3)
+    let note = SensorDestination(.note, channel: 2, number: 60)
+    for command in [SensorCommand(tilt, value: 12_000), .init(otherBend, value: 10_000), .init(note, value: 90)] {
+        let delivered = ledger.deliver(command, send: { _ in true })
+        #expect(delivered)
+    }
+
+    var sent: [SensorCommand] = []
+    let released = ledger.releaseTouchBar(preservingTilt: tilt) { sent.append($0); return true }
+    #expect(released && !ledger.isEmpty)
+    #expect(sent == [.init(note, value: 0), .init(otherBend, value: 8192)])
+
+    sent.removeAll()
+    let stopped = ledger.releaseAll { sent.append($0); return true }
+    #expect(stopped && ledger.isEmpty)
+    #expect(sent == [.init(tilt, value: 8192)])
+}
+
+@Test func dedicatedTouchBarScopedFailureRetiresTiltAndRetainsCleanupDebt() {
+    let tilt = SensorDestination(.controlChange, channel: 4, number: 11)
+    let note = SensorDestination(.note, channel: 4, number: 60)
+    for tiltNeutralDelivered in [true, false] {
+        var ledger = TouchBarOutputLedger()
+        _ = ledger.deliver(.init(note, value: 90), send: { _ in true })
+        _ = ledger.deliver(.init(tilt, value: 45), send: { _ in true })
+
+        let noteOff = SensorCommand(note, value: 0)
+        let tiltNeutral = SensorCommand(tilt, value: 127)
+        var sent: [SensorCommand] = []
+        let released = ledger.releaseTouchBar(preservingTilt: tilt) { command in
+            sent.append(command)
+            return command == tiltNeutral && tiltNeutralDelivered
+        }
+        #expect(!released)
+        #expect(sent == [noteOff, tiltNeutral])
+
+        sent.removeAll()
+        let stopped = ledger.releaseAll { sent.append($0); return true }
+        #expect(stopped && ledger.isEmpty)
+        #expect(sent == (tiltNeutralDelivered ? [noteOff] : [noteOff, tiltNeutral]))
+    }
+}
