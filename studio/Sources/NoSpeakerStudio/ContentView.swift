@@ -1117,6 +1117,8 @@ private struct TouchInstrumentView: View {
                         .font(.callout).foregroundStyle(.orange)
                 }
 
+                SurfaceGesturePreviewPanel()
+
                 GroupBox("Independent Surface Instruments & Outputs") {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
