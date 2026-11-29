@@ -134,24 +134,6 @@ private struct WorkspaceSettings: Codable {
     }
 }
 
-private enum QuickWorkspace: String, CaseIterable, Identifiable {
-    case solo = "Solo Haptic"
-    case logic = "Logic Instrument"
-    case hybrid = "Trackpad + Mouse Helper"
-    case reverse = "Mouse + Trackpad Helper"
-    case drums = "GM Drum Kit"
-
-    var id: String { rawValue }
-    var detail: String {
-        switch self {
-        case .solo: "Trackpad melody, local haptic output."
-        case .logic: "Trackpad melody routed to your DAW."
-        case .hybrid: "Trackpad plays notes; Magic Mouse controls expression."
-        case .reverse: "Magic Mouse plays notes; Trackpad controls expression."
-        case .drums: "Trackpad GM percussion, 16 pads, local haptics."
-        }
-    }
-}
 
 struct ContentView: View {
     @EnvironmentObject private var studio: StudioController
@@ -167,6 +149,7 @@ struct ContentView: View {
     @State private var workspaceName = "Untitled Workspace"
     @State private var workspaceMessage = ""
     @State private var pendingWorkspace: QuickWorkspace?
+    @State private var preparedWorkspace: QuickWorkspace?
 
     private var workspaceEditable: Bool {
         !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
@@ -210,6 +193,10 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 transport
                 Divider()
+                if let preparedWorkspace, mode == .touch || mode == .midiHelper {
+                    quickStartNotice(preparedWorkspace)
+                    Divider()
+                }
                 if showChordStrip && mode != .chords && !(mode == .touchBar && studio.touchBarProfile.zones.contains(.chords)) {
                     ChordPadPanel(compact: true).padding(8)
                     Divider()
@@ -255,7 +242,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { pendingWorkspace = nil }
         } message: { _ in
-            Text("This changes the instrument and helper drafts, not your sequencer patterns. It will not start a session.")
+            Text("This replaces the instrument and helper drafts and resets the Touch custom scale to the built-in preset. Your chord-bank scale and sequencer patterns remain unchanged. Nothing starts automatically.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             studio.attachNativeTouchBarToWindow()
@@ -286,30 +273,48 @@ struct ContentView: View {
         guard workspaceEditable else { return }
         var instrument = TouchDraft()
         var helper = HelperDraft()
-        switch template {
-        case .solo: break
-        case .logic:
+        if template.usesDAW {
+            instrument.surfaceSelection = template.instrumentUsesMouse ? .magicMouse : .trackpad
             instrument.trackpadOutput = .midiInstrument
-        case .hybrid:
-            instrument.trackpadOutput = .midiInstrument
-            helper.surfaceSelection = .magicMouse
-        case .reverse:
-            instrument.surfaceSelection = .magicMouse
             instrument.magicMouseOutput = .midiInstrument
-            helper.surfaceSelection = .trackpad
-        case .drums:
+        }
+        instrument.pressureToExpression = template.touchPressureExpression
+        if template.usesExpressionHelper {
+            helper.surfaceSelection = template.helperUsesMouse ? .magicMouse : .trackpad
+            helper.expressionEnabled = true
+            helper.sustainEnabled = false
+            helper.trackpadSustainEnabled = false
+            helper.magicMouseSustainEnabled = false
+        }
+        if template.usesDrums {
             instrument.trackpadInstrument = .drums
             instrument.drumLayout = .grid16
         }
+        studio.clearTouchCustomScale()
         touchDraft = instrument
         helperDraft = helper
+        preparedWorkspace = template
         workspaceName = template.rawValue
-        switch template {
-        case .solo, .drums: workspaceMessage = "Prepared for local Trackpad output. Press Start in Touch Instrument when ready."
-        case .logic: workspaceMessage = "Prepared for MIDI. Select a receiving instrument in your DAW, then start Touch Instrument."
-        case .hybrid, .reverse: workspaceMessage = "Prepared two device roles. Start Touch Instrument, then open MIDI Helper and explicitly start the second device."
-        }
+        workspaceMessage = template.nextStep
         mode = .touch
+    }
+
+    private func quickStartNotice(_ template: QuickWorkspace) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(template.rawValue + " · Quick start").font(.headline)
+                Text(template.nextStep).font(.caption).foregroundStyle(.secondary)
+                Text("These are the prepared defaults; changes you make in the editor take precedence.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if template.usesExpressionHelper && mode == .touch {
+                Button("Open Helper") { mode = .midiHelper }
+            }
+            Button { preparedWorkspace = nil } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain).accessibilityLabel("Dismiss quick start")
+        }.padding(10)
     }
 
     private func saveWorkspace() {
@@ -360,6 +365,7 @@ struct ContentView: View {
             drumDraft = settings.drums
             studio.bpm = settings.bpm
             studio.setMagicMouseOrientation(settings.orientation)
+            preparedWorkspace = nil
             workspaceName = archive.name
             workspaceMessage = "Workspace loaded. Start each instrument explicitly when ready."
         } catch {
