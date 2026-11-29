@@ -3099,7 +3099,8 @@ private struct TouchBarModeView: View {
                                         ForEach(studio.touchBarProfile.pianoKeys) { key in
                                             TouchBarNotePad(note: key.note, label: key.label,
                                                 permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
-                                                scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note))
+                                                scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note),
+                                                manuallyUnlocked: pianoScaleMode == .locked && pianoPractice?.isException(key.note) == true)
                                         }
                                     }
                                 }
@@ -3334,6 +3335,7 @@ private struct TouchBarNotePad: View {
     let label: String
     let permitted: Bool
     let scaleMember: Bool?
+    let manuallyUnlocked: Bool
     @State private var isDown = false
     @State private var contactActive = false
     @State private var gesture: UInt64?
@@ -3342,9 +3344,9 @@ private struct TouchBarNotePad: View {
         Text(label)
             .font(.caption.bold())
             .frame(maxWidth: .infinity, minHeight: 34)
-            .background(isDown ? Color.accentColor.opacity(0.65) : scaleMember == true ? Color.accentColor.opacity(0.24) : Color.secondary.opacity(permitted ? 0.22 : 0.08))
+            .background(isDown ? Color.accentColor.opacity(0.65) : scaleMember == true ? Color.accentColor.opacity(0.24) : manuallyUnlocked ? Color.orange.opacity(0.35) : Color.secondary.opacity(permitted ? 0.22 : 0.08))
             .opacity(permitted ? 1 : 0.45)
-            .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : "playable") : "outside scale, muted")")
+            .accessibilityLabel("\(label), \(permitted ? (scaleMember == true ? "in scale" : manuallyUnlocked ? "outside scale, manually unlocked" : "playable") : "outside scale, muted")")
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)

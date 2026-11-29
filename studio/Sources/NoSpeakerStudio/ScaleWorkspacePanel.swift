@@ -10,6 +10,7 @@ struct ScaleWorkspacePanel: View {
     @AppStorage("practiceScaleLibrary.v1") private var libraryData = Data()
     @State private var name = ""
     @State private var favoritesOnly = false
+    @State private var searchText = ""
     @State private var includeExceptions = false
     @State private var status = ""
     @State private var pendingDelete: SavedPracticeScale?
@@ -55,8 +56,15 @@ struct ScaleWorkspacePanel: View {
                     }.disabled(entries.count >= PracticeScaleLibrary.limit)
                     Toggle("Include manually unlocked notes in new scale (12-TET for added degrees)", isOn: $includeExceptions)
                     Toggle("Favorites only", isOn: $favoritesOnly)
-                    let visible = entries.filter { !favoritesOnly || $0.favorite }
-                    if visible.isEmpty { Text(favoritesOnly ? "No favorites yet." : "Apply a built-in, jazz or custom scale, then save it here.").font(.caption) }
+                    TextField("Search saved scales", text: $searchText)
+                    let visible = entries.filter { (!favoritesOnly || $0.favorite) &&
+                        (searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                         $0.scale.name.localizedCaseInsensitiveContains(searchText.trimmingCharacters(in: .whitespacesAndNewlines))) }
+                        .sorted { lhs, rhs in
+                            if lhs.favorite != rhs.favorite { return lhs.favorite && !rhs.favorite }
+                            return lhs.scale.name.localizedStandardCompare(rhs.scale.name) == .orderedAscending
+                        }
+                    if visible.isEmpty { Text(!searchText.isEmpty ? "No matching scales." : favoritesOnly ? "No favorites yet." : "Apply a built-in, jazz or custom scale, then save it here.").font(.caption) }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(visible) { entry in
