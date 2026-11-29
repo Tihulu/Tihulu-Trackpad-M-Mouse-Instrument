@@ -27,6 +27,15 @@
     ]
   },
   {
+    "id": "physical-note-click-en",
+    "scope": "engine",
+    "language": "en",
+    "query": "PhysicalClickNoteGate single contact association primary button edge ordering retirement stale touch evidence",
+    "expected_paths": [
+      "studio/Sources/NoSpeakerCore/PhysicalClickNoteGate.swift"
+    ]
+  },
+  {
     "id": "pad-en",
     "scope": "app",
     "language": "en",

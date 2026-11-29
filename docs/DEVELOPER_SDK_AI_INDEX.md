@@ -10,6 +10,7 @@ Status: experimental developer surface, not a stable API or release. Based on #1
 | Multi-group configuration | `PerformanceGroupProfile.swift`, `PerformanceGroupRouter.swift` | Pure Swift, immutable group IDs, shared signal consent, group-scoped stop |
 | Delivery and endpoint plan | `PerformanceGroupDelivery.swift`, `PerformanceGroupEndpointPlan.swift` | Injected sink, cleanup debt, logical ID planning; no registered port here |
 | MIDI Helper and sustain | `HelperRoutingSnapshot.swift`, `LegacyContinuousOwners.swift`, `LegacySustainOwners.swift` | Scoped CC/bend and sustain policy; no arbitrary reserved CC |
+| Physical click note policy | `PhysicalClickNoteGate.swift` | Offline single-contact association, edge ordering and retirement; live adapter and device acceptance open |
 | Tuning and MPE | `AirTunedOutput.swift` and the chord/tuning implementations in NoSpeakerCore | Existing tuning types; independent group MPE is still open |
 | Haptics | `HapticFrameMixer.swift`, `HapticSustainVoices.swift` | Pure rendering policy; physical motor access is separate |
 | Native devices | `studio/Sources/NoSpeakerMac/TouchInstrumentService.swift`, `MIDIHapticService.swift` | macOS only; permissions, actual CoreMIDI and private device APIs are hardware-dependent |

@@ -36,7 +36,7 @@
 
 ## Required before a public release claim
 
-- [ ] Compile the macOS-specific target on a real macOS/Xcode environment or fork CI.
+- [x] Compile the macOS-specific target on a macOS/Xcode runner. The [R75 candidate CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46239334474) passed at `5462614d2e9a46bf1cd948252c08865a815f6466`. Revalidate each successor release candidate.
 - [ ] Execute the complete Force Touch hardware acceptance checklist.
 - [ ] Record Mac model, macOS version and commit SHA for the evidence run.
 - [ ] Verify Logic Pro routing on a real Mac.

@@ -1263,18 +1263,25 @@ private struct TouchInstrumentView: View {
                 GroupBox("Trigger") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("Trigger", selection: $triggerMode) {
-                            ForEach(TouchTriggerMode.allCases) { Text($0 == .touch ? "Play on Touch" : "Contact Pressure").tag($0) }
+                            Text("Play on Touch").tag(TouchTriggerMode.touch)
+                            Text("Contact Size").tag(TouchTriggerMode.press)
                         }
                         .pickerStyle(.segmented)
 
                         if triggerMode == .press {
-                            Text("Uses contact-size threshold, not a physical button click. True click gating is currently preview-only.")
+                            Text("Notes start when the contact-size reading reaches the threshold. Lower it to play with smaller contacts.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            HStack {
-                                Text("Contact threshold")
-                                Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05)
-                                Text("\(Int(pressThreshold * 100))%").monospacedDigit()
+                            Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05) {
+                                Text("Contact size threshold")
+                            } minimumValueLabel: {
+                                Text("10%")
+                            } maximumValueLabel: {
+                                Text("100%")
                             }
+                            .accessibilityValue(pressThreshold.formatted(.percent.precision(.fractionLength(0))))
+                            Text("Threshold: \(pressThreshold.formatted(.percent.precision(.fractionLength(0)))) of the sensor scale")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                         } else {
                             Text("A light touch can trigger notes without a physical click. Recommended for Magic Mouse.")
                                 .font(.caption)
