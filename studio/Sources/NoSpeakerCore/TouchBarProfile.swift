@@ -40,6 +40,59 @@ public enum TiltMIDITarget: String, CaseIterable, Codable, Identifiable, Sendabl
     public var id: String { rawValue }
 }
 
+/// Monotonic, invertible response curves for calibrated lid input.
+public enum TiltResponseCurve: String, CaseIterable, Codable, Identifiable, Sendable {
+    case linear = "Linear"
+    case softStart = "Soft start"
+    case fastStart = "Fast start"
+    public var id: String { rawValue }
+    public func output(_ input: Double) -> Double {
+        let x = min(1, max(0, input))
+        switch self {
+        case .linear: return x
+        case .softStart: return x * x
+        case .fastStart: return sqrt(x)
+        }
+    }
+    public func input(for output: Double) -> Double {
+        let y = min(1, max(0, output))
+        switch self {
+        case .linear: return y
+        case .softStart: return sqrt(y)
+        case .fastStart: return y * y
+        }
+    }
+}
+
+/// Opt-in live input smoothing. No synthetic samples, timers or MIDI output.
+public enum TiltSmoothing: Int, Codable, CaseIterable, Identifiable, Sendable {
+    case off = 0, light = 40, medium = 100, strong = 200
+    public var id: Int { rawValue }
+    public var label: String { self == .off ? "Off" : "\(rawValue) ms" }
+}
+
+public struct TiltSampleFilter: Sendable {
+    private var previous: Double?
+    private var timestamp: Double?
+    public init() {}
+    public mutating func reset() { previous = nil; timestamp = nil }
+    public mutating func sample(_ value: Double, at time: Double, smoothing: TiltSmoothing) -> Double? {
+        guard value.isFinite, (0...1).contains(value), time.isFinite, time >= 0 else { return nil }
+        if let timestamp, time <= timestamp { return nil }
+        var next = value
+        if let previous, let timestamp, smoothing != .off, value != 0, value != 1 {
+            let elapsed = time - timestamp
+            // Never interpolate across a long discontinuity.
+            if elapsed <= 0.5 {
+                let alpha = 1 - exp(-elapsed / (Double(smoothing.rawValue) / 1000))
+                next = previous + alpha * (value - previous)
+            }
+        }
+        previous = next; timestamp = time
+        return next
+    }
+}
+
 /// Layout-only shortcuts. They never change MIDI destination, output,
 /// sustain behavior, velocity or tilt calibration.
 public enum TouchBarLayoutPreset:String,CaseIterable,Identifiable,Sendable {
@@ -74,6 +127,10 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     public var tiltMaxDegrees: Double
     /// Optional for older saved profiles. Reversal changes input direction, not output neutral.
     public var tiltInverted: Bool?
+    public var tiltCurve: TiltResponseCurve?
+    public var tiltSmoothing: TiltSmoothing?
+    public var effectiveTiltCurve: TiltResponseCurve { tiltCurve ?? .linear }
+    public var effectiveTiltSmoothing: TiltSmoothing { tiltSmoothing ?? .off }
     /// Optional so existing profiles decode unchanged.
     public var synthBank: TouchBarSynthBank?
     public var effectiveSynthBank: TouchBarSynthBank {synthBank ?? .init()}
@@ -108,6 +165,8 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         copy.tiltMinDegrees = 70
         copy.tiltMaxDegrees = 120
         copy.tiltInverted = false
+        copy.tiltCurve = .linear
+        copy.tiltSmoothing = .off
         return copy.normalized()
     }
 
@@ -154,7 +213,8 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         case .pitchBend: zone = .pitchBend; value = 0.5
         }
         let config = normalized()
-        let input = config.tiltInverted == true ? 1 - value : value
+        let curvedInput = config.effectiveTiltCurve.input(for: value)
+        let input = config.tiltInverted == true ? 1 - curvedInput : curvedInput
         let angle = config.tiltMinDegrees + input * (config.tiltMaxDegrees - config.tiltMinDegrees)
         return (zone, value, angle)
     }
@@ -166,6 +226,7 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
             (degrees - config.tiltMinDegrees) /
             (config.tiltMaxDegrees - config.tiltMinDegrees)
         ))
-        return config.tiltInverted == true ? 1 - position : position
+        let directed = config.tiltInverted == true ? 1 - position : position
+        return config.effectiveTiltCurve.output(directed)
     }
 }
