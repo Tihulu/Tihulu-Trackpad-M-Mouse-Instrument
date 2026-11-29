@@ -699,10 +699,17 @@ private struct PerformanceOverview: View {
                     launch("Note Sequencer", "Build a melodic pattern", "music.note.list", .notes)
                     launch("Drum Sequencer", "Build a rhythmic pattern", "circle.grid.cross", .drums)
                     launch("Voice", "Render speech on the trackpad", "text.bubble", .voice)
-                    launch("Instrument Builder", "Create and test custom sensor-to-MIDI mappings", "point.3.connected.trianglepath.dotted", .mapping)
+                    if interfaceDensity == .pro {
+                        launch("Instrument Builder", "Create and test custom sensor-to-MIDI mappings", "point.3.connected.trianglepath.dotted", .mapping)
+                    }
                 }
-                Text("Instrument Builder supports saved mappings and simulation, with experimental native surface, camera, gamepad and paired Remote inputs. Check device availability and explicitly arm a test before sending MIDI.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if interfaceDensity == .basic {
+                    Text("More instruments and sensor mapping are available under Advanced tools in the sidebar. Switch to Pro for expanded controls.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Instrument Builder supports saved mappings and simulation, with experimental native surface, camera, gamepad and paired Remote inputs. Check device availability and explicitly arm a test before sending MIDI.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }.padding(24)
         }
     }
@@ -2141,6 +2148,11 @@ private struct DrumSequencerView: View {
 
 private struct MIDIHelperView: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var routingDetails: Bool?
+    private var routingExpanded: Binding<Bool> {
+        Binding(get:{routingDetails ?? interfaceDensity.expandsAdvancedByDefault},set:{routingDetails = $0})
+    }
 
     @Binding var surfaceSelection: TouchSurfaceSelection
     @Binding var sendToDAW: Bool
@@ -2282,6 +2294,18 @@ private struct MIDIHelperView: View {
                                 }.disabled(studio.midiHelperRunning)
                                 Text("CC4 requires DAW MIDI Learn. For shared fretted pitch bend disable conflicting controls; frets, fretless pitch and MPE ownership are not replaced by this preset.")
                                     .font(.caption).foregroundStyle(.secondary)
+                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if configureReceiverBendRange == true && pitchBendEnabled {
+                                    Text("RPN is enabled and changes the receiving MIDI channel's bend sensitivity.")
+                                        .font(.caption).foregroundStyle(.orange)
+                                }
+                                if assignments.hasEffects && (vibratoEnabled && [7,11].contains(vibratoCC) || expressionEnabled && [7,11].contains(expressionCC)) {
+                                    Text("Gain control affects all notes on the selected DAW channel. Use sustain-only to preserve keyboard dynamics.")
+                                        .font(.caption).foregroundStyle(.orange)
+                                }
+                                DisclosureGroup("Advanced MIDI routing",isExpanded:routingExpanded) {
+                                    VStack(alignment:.leading,spacing:8) {
                                 Toggle("Configure DAW bend range (RPN · advanced)",isOn:Binding(get:{configureReceiverBendRange ?? false},set:{configureReceiverBendRange = $0}))
                                     .disabled(!pitchBendEnabled)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
@@ -2297,10 +2321,6 @@ private struct MIDIHelperView: View {
                                     Text("Pitch bend uses the receiving DAW's existing range. No RPN is sent by the Helper.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
-                                if assignments.hasEffects && (vibratoEnabled && [7,11].contains(vibratoCC) || expressionEnabled && [7,11].contains(expressionCC)) {
-                                    Text("Gain control affects all notes on the selected DAW channel. Use sustain-only to preserve keyboard dynamics.")
-                                        .font(.caption).foregroundStyle(.orange)
-                                }
                                 Picker("Y / Vertical CC", selection: $vibratoCC) {
                                     if !HelperCCPolicy.permits(vibratoCC) {
                                         Text("CC \(vibratoCC) · Reserved").tag(vibratoCC)
@@ -2312,6 +2332,8 @@ private struct MIDIHelperView: View {
                                         Text("CC \(expressionCC) · Reserved").tag(expressionCC)
                                     }
                                     ForEach(HelperCCPolicy.choices,id:\.self) { cc in Text("CC \(cc)").tag(cc) }
+                                }
+                                    }.padding(.top,4)
                                 }
                                 if !HelperCCPolicy.permits(vibrato:vibratoEnabled,expression:expressionEnabled,
                                                            vibratoCC:vibratoCC,expressionCC:expressionCC) {
@@ -2412,6 +2434,7 @@ private struct MIDIHelperView: View {
         .task {
             studio.startMIDIHelperPreview(surfaceSelection: surfaceSelection)
         }
+        .onChange(of:interfaceDensity) { _ in routingDetails = nil }
         .onDisappear {
             studio.stopMIDIHelperPreview()
         }
