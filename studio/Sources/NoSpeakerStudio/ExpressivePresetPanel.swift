@@ -8,6 +8,10 @@ struct ExpressivePresetPanel: View {
     @State private var curveExponent = 1.0
     @State private var smoothingMS = 0.0
     @State private var customizeSmoothing = false
+    @State private var customizeRange = false
+    @State private var rangeMin = 0
+    @State private var rangeMax = 127
+    @State private var learnCC = 19
     @State private var source: SensorSource = .trackpad
     @State private var signal: SensorSignal = .x
     @State private var channel = 1
@@ -65,6 +69,18 @@ struct ExpressivePresetPanel: View {
                         Slider(value: $smoothingMS, in: 0...250, step: 5)
                     }
                 }
+                if preset == .macro {
+                    Picker("Learned CC", selection: $learnCC) {
+                        ForEach(ExpressivePreset.learnCCChoices, id: \.self) { Text("CC \($0)").tag($0) }
+                    }
+                }
+                Toggle("Limit live sweep", isOn: $customizeRange)
+                if customizeRange {
+                    Stepper("Minimum \(rangeMin) / 127", value: $rangeMin, in: 0...rangeMax)
+                    Stepper("Maximum \(rangeMax) / 127", value: $rangeMax, in: rangeMin...127)
+                    Text("Normalized range, also scales pitch bend. Release remains absolute and may be outside the live range. Limit receiver gain and feedback separately.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
                 Text("These are editable MIDI routes, not audio effects. Use the route editor for custom CC, range, release and eligible relative control. Map learned CCs in the receiver; verify the destination before arming.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -79,7 +95,9 @@ struct ExpressivePresetPanel: View {
                                                          channel: channel - 1, inverted: inverted,
                                                          lidRange: source == .lid && lidUpper-lidLower >= 10 ? lidLower...lidUpper : nil,
                                                          curveExponent: curveExponent,
-                                                         smoothingMS: customizeSmoothing ? Int(smoothingMS) : nil)
+                                                         smoothingMS: customizeSmoothing ? Int(smoothingMS) : nil,
+                                                         customCC: preset == .macro ? learnCC : nil,
+                                                         outputRange: customizeRange ? (Double(rangeMin)/127)...(Double(rangeMax)/127) : nil)
                             message = "Added to draft. Edit calibration below, then save or start a test."
                         } catch { message = error.localizedDescription }
                     }.disabled(!preset.supports(source: source, signal: selectedSignal) || !patch.isValid || (source == .lid && lidUpper-lidLower < 10))

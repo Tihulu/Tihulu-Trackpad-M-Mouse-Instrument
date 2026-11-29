@@ -114,3 +114,30 @@ import Testing
     #expect(ExpressivePreset.tiltEffects.rawValue == "Tilt Bend + Wah + Expression")
     #expect(ExpressivePreset.tiltEffects.title == "Tilt Bend + Filter + Expression")
 }
+
+@Test func customMacroCCAndLiveRangeUseValidatedRouter() throws {
+    let patch = try ExpressivePreset.macro.appending(to: .init(), source: .trackpad,
+        signal: .x, channel: 2, customCC: 23, outputRange: 0.2...0.6)
+    let target = SensorDestination(.controlChange, channel: 2, number: 23)
+    #expect(patch.routes.first?.destination == target)
+    var runtime = PhysicalPatchRuntime()
+    try runtime.configure(patch)
+    let low = runtime.receive(source: .trackpad, x: 0, y: 0, size: 0.5, hostTime: 1, now: 1)
+    #expect(low == [.init(target, value: 25)])
+    let high = runtime.receive(source: .trackpad, x: 1, y: 0, size: 0.5, hostTime: 1.1, now: 1.1)
+    #expect(high == [.init(target, value: 76)])
+    let stop = runtime.stop()
+    #expect(stop == [.init(target, value: 0)])
+    #expect(try InstrumentPatch.read(patch.archive()) == patch)
+    for cc in [0,6,32,38,64,65,69,96,98,100,101,120,127] {
+        #expect(throws: ExpressivePresetError.invalidPatch) {
+            try ExpressivePreset.macro.appending(to: .init(), source: .trackpad, signal: .x, channel: 0, customCC: cc)
+        }
+    }
+    #expect(throws: ExpressivePresetError.invalidPatch) {
+        try ExpressivePreset.wah.appending(to: .init(), source: .trackpad, signal: .x, channel: 0, customCC: 23)
+    }
+    #expect(throws: ExpressivePresetError.invalidPatch) {
+        try ExpressivePreset.macro.appending(to: .init(), source: .trackpad, signal: .x, channel: 0, outputRange: -1...0.5)
+    }
+}

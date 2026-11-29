@@ -40,6 +40,8 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
     case compression = "Compressor Amount (Learn CC21)"
     case granular = "Granular / Sample Position (Learn CC22)"
     public var id: String { rawValue }
+    /// Only continuous expressive CCs; no bank/RPN/data entry or switch lanes.
+    public static let learnCCChoices = (0...119).filter { ContinuousResponse.permitsRelative(.init(.controlChange, number: $0)) }
     // Retain the legacy identifier; the actual preset uses cutoff (CC74), not CC4.
     public var title: String { self == .tiltEffects ? "Tilt Bend + Filter + Expression" : rawValue }
 
@@ -102,10 +104,16 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
     public func appending(to patch: InstrumentPatch, source: SensorSource, signal: SensorSignal,
                           channel: Int, inverted: Bool = false,
                           lidRange: ClosedRange<Double>? = nil,
-                          curveExponent: Double = 1, smoothingMS: Int? = nil) throws -> InstrumentPatch {
+                          curveExponent: Double = 1, smoothingMS: Int? = nil,
+                          customCC: Int? = nil, outputRange: ClosedRange<Double>? = nil) throws -> InstrumentPatch {
         guard curveExponent.isFinite, (0.25...4).contains(curveExponent),
               smoothingMS.map({ (0...250).contains($0) }) ?? true else { throw ExpressivePresetError.invalidPatch }
         guard (0...15).contains(channel) else { throw ExpressivePresetError.invalidChannel }
+        guard customCC.map({ self == .macro && Self.learnCCChoices.contains($0) }) ?? true,
+              outputRange.map({ $0.lowerBound.isFinite && $0.upperBound.isFinite &&
+                  (0...1).contains($0.lowerBound) && (0...1).contains($0.upperBound) }) ?? true else {
+            throw ExpressivePresetError.invalidPatch
+        }
         guard supports(source: source, signal: signal) else { throw ExpressivePresetError.unsupportedInput }
         guard patch.isValid else { throw ExpressivePresetError.invalidPatch }
         var calibration:SensorCalibration
@@ -139,7 +147,7 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
         case .drive: targets = [(signal,.init(.controlChange, channel: channel, number: 16))]
         case .delayMix: targets = [(signal,.init(.controlChange, channel: channel, number: 17))]
         case .feedback: targets = [(signal,.init(.controlChange, channel: channel, number: 18))]
-        case .macro: targets = [(signal,.init(.controlChange, channel: channel, number: 19))]
+        case .macro: targets = [(signal,.init(.controlChange, channel: channel, number: customCC ?? 19))]
         case .crossfade: targets = [(signal,.init(.controlChange, channel: channel, number: 20))]
         case .compression: targets = [(signal,.init(.controlChange, channel: channel, number: 21))]
         case .granular: targets = [(signal,.init(.controlChange, channel: channel, number: 22))]
@@ -154,6 +162,12 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
             if let smoothingMS {
                 var settings = response ?? ContinuousResponse()
                 settings.smoothingMS = smoothingMS
+                response = settings
+            }
+            if let outputRange {
+                var settings = response ?? ContinuousResponse()
+                settings.minimum = outputRange.lowerBound
+                settings.maximum = outputRange.upperBound
                 response = settings
             }
             return SensorMapping(id: UUID().uuidString, source: source, signal: input, destination: target,
