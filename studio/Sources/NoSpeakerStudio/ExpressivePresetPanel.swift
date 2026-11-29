@@ -21,7 +21,7 @@ struct ExpressivePresetPanel: View {
     @State private var message = ""
     @State private var expanded = false
 
-    private var signals: [SensorSignal] { ExpressivePreset.signals(for: source) }
+    private var signals: [SensorSignal] { preset.compatibleSignals(for: source) }
     private var physical: Bool { [.trackpad,.magicMouse,.touchBar,.lid,.camera].contains(source) || GamepadFrame.sources.contains(source) }
     private var selectedSignal: SensorSignal { preset == .xyFilter ? .x : preset == .tiltEffects ? .tiltRoll : signal }
 
@@ -30,13 +30,19 @@ struct ExpressivePresetPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Picker("Control", selection: $preset) {
-                        ForEach(ExpressivePreset.allCases) { Text($0.title).tag($0) }
+                        ForEach(ExpressivePreset.Category.allCases, id: \.self) { category in
+                            Section(category.rawValue) {
+                                ForEach(ExpressivePreset.allCases.filter { $0.category == category }) {
+                                    Text($0.title).tag($0)
+                                }
+                            }
+                        }
                     }
                     Stepper("Channel \(channel)", value: $channel, in: 1...16)
                 }
                 HStack {
                     Picker("Source", selection: $source) {
-                        ForEach(ExpressivePreset.sources, id: \.self) {
+                        ForEach(preset.compatibleSources, id: \.self) {
                             Text(sourceLabel($0)).tag($0)
                         }
                     }
@@ -84,7 +90,7 @@ struct ExpressivePresetPanel: View {
                 Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
                 Text("These are editable MIDI routes, not audio effects. Use the route editor for custom CC, range, release and eligible relative control. Map learned CCs in the receiver; verify the destination before arming.")
                     .font(.caption).foregroundStyle(.secondary)
-                Text(physical ? "Native input is experimental; release returns to the configured position. Select Native inputs to test the surface, lid, ribbon or camera." :
+                Text(physical ? "Native input is experimental; release returns to the configured position. Select Native inputs to test the surface, lid, ribbon, camera or gamepad." :
                     "Real paired phone/tablet input is available through the Remote panel in Native inputs. Motion sensors require browser permission and explicit arming; simulation is also available.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -105,8 +111,17 @@ struct ExpressivePresetPanel: View {
                 }
             }.padding(.vertical, 6)
         }
-        .onChange(of: source) { value in signal = ExpressivePreset.signals(for: value).first ?? .x; message = "" }
-        .onChange(of: preset) { _ in message = "" }
+        .onChange(of: source) { value in
+            signal = preset.compatibleSignals(for: value).first ?? .x
+            message = ""
+        }
+        .onChange(of: preset) { value in
+            if !value.compatibleSources.contains(source), let first = value.compatibleSources.first {
+                source = first
+            }
+            signal = value.compatibleSignals(for: source).first ?? .x
+            message = ""
+        }
     }
 
     private func sourceLabel(_ source: SensorSource) -> String {

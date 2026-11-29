@@ -43,7 +43,33 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
     /// Only continuous expressive CCs; no bank/RPN/data entry or switch lanes.
     public static let learnCCChoices = (0...119).filter { ContinuousResponse.permitsRelative(.init(.controlChange, number: $0)) }
     // Retain the legacy identifier; the actual preset uses cutoff (CC74), not CC4.
-    public var title: String { self == .tiltEffects ? "Tilt Bend + Filter + Expression" : rawValue }
+    public var title: String {
+        switch self {
+        case .tiltEffects: "Tilt Bend + Filter + Expression"
+        case .macro: "Custom MIDI / FX Macro"
+        default: rawValue
+        }
+    }
+    public enum Category: String, CaseIterable, Sendable {
+        case performance = "Performance & dynamics"
+        case tone = "Tone & synthesis"
+        case effects = "Effects & mixing"
+        case multi = "Multi-axis & custom"
+    }
+    public var category: Category {
+        switch self {
+        case .expression,.volume,.breath,.vibrato,.whammy,.portamentoTime: .performance
+        case .wah,.filter,.resonance,.attack,.decay,.releaseTime: .tone
+        case .pan,.reverb,.chorus,.drive,.delayMix,.feedback,.crossfade,.compression,.granular: .effects
+        case .xyFilter,.tiltEffects,.macro: .multi
+        }
+    }
+    public var compatibleSources: [SensorSource] {
+        Self.sources.filter { source in Self.signals(for:source).contains { supports(source:source,signal:$0) } }
+    }
+    public func compatibleSignals(for source: SensorSource) -> [SensorSignal] {
+        Self.signals(for:source).filter { supports(source:source,signal:$0) }
+    }
 
     public var instructions: String {
         switch self {
@@ -67,7 +93,7 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
         case .drive: "Assign CC16 to drive, amplifier gain or saturation; not a standardized drive CC."
         case .delayMix: "Assign CC17 to delay wet/dry; does not set delay time automatically."
         case .feedback: "Assign CC18 to feedback. Set a safe maximum on the receiving effect."
-        case .macro: "Assign CC19 to a plugin parameter, Smart Control or linked macro."
+        case .macro: "Assign the selected learned CC to a plugin parameter, Smart Control or linked macro."
         case .crossfade: "Assign CC20 to a DJ or DAW crossfader; center on release."
         case .compression: "Assign CC21 to a compressor threshold or amount; map the useful range in the receiver."
         case .granular: "Assign CC22 to grain position, sample scrub or another continuous parameter."
