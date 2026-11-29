@@ -48,3 +48,21 @@ private func keyWord(_ status: UInt32, _ first: UInt32, _ second: UInt32,
     #expect(cleanup == [.init(.init(.note,number:60),value:0),.init(.init(.sustain),value:0)])
     #expect(PhysicalKeyboardIngress(binding:binding,filter:ingress.filter,confirmedReleased:true) == nil)
 }
+
+@Test func keyboardPreviewAndAdmissionAgreeForEveryKey() throws {
+    let intervals = [0,2,4,7,9]
+    let base = try #require(PracticeKeyPolicy(intervals:intervals,root:60,mode:.locked))
+    let unlocked = try #require(PracticeKeyPolicy(intervals:intervals,root:60,mode:.locked,overrideToken:base.togglingException(61)))
+    let token = unlocked.togglingExactException(73)
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals:intervals,root:60,overrideToken:token))
+    #expect(filter.output(61) == .originalMIDI(61))
+    #expect(filter.output(73) == .muted)
+    #expect(filter.output(-1) == .unavailable)
+    #expect(filter.output(128) == .unavailable)
+    for note in 0...127 {
+        switch filter.output(note) {
+        case .tuned, .originalMIDI: #expect(filter.permits(note))
+        case .muted, .unavailable: #expect(!filter.permits(note))
+        }
+    }
+}

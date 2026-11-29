@@ -23,10 +23,19 @@ public struct PhysicalKeyboardScaleLock: Sendable {
               let practice=PracticeKeyPolicy(intervals:intervals,root:root,mode:allowOutsideScale ? .free : .locked,overrideToken:overrideToken) else{return nil}
         self.map=map;self.channel=channel;self.practice=practice
     }
+    /// Same disposition for offline preview and the live injected sink.
+    public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
+        let base = map.output(note)
+        if case .unavailable = base { return .unavailable }
+        guard practice.permits(note) else { return .muted }
+        if case .muted = base { return .originalMIDI(note) }
+        return base
+    }
     public func permits(_ note: Int) -> Bool {
-        guard practice.permits(note) else { return false }
-        if case .unavailable = map.output(note) { return false }
-        return true
+        switch output(note) {
+        case .tuned, .originalMIDI: return true
+        case .muted, .unavailable: return false
+        }
     }
     public mutating func note(_ note:Int,velocity:Int,send:(SensorCommand)->Bool)->Result {
         guard !retired else{return .retired}
