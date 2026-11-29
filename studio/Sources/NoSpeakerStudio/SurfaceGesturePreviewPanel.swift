@@ -28,6 +28,11 @@ struct SurfaceGesturePreviewPanel: View {
             draft.layout = layout
         })
     }
+    private var gestureConfiguration: SurfaceGesturePreview {
+        var configuration = draft
+        configuration.animationEnabled = true
+        return configuration
+    }
     private var values: SurfaceGesturePreview.Values? {
         draft.values(dx: contact.dx, dy: contact.dy)
     }
@@ -158,7 +163,7 @@ struct SurfaceGesturePreviewPanel: View {
                 }
             }
         }
-        .onChange(of: draft) { _ in resetContact() }
+        .onChange(of: gestureConfiguration) { _ in resetContact() }
         .onChange(of: trigger) { _ in resetContact() }
         .onChange(of: travel) { _ in resetContact() }
         .onChange(of: expanded) { _ in resetContact() }
