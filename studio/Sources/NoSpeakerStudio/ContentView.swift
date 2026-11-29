@@ -171,7 +171,7 @@ struct ContentView: View {
     private var workspaceEditable: Bool {
         !studio.touchRunning && !studio.midiHelperRunning && !studio.midiRunning && !studio.sequenceRunning && !studio.patchRunning &&
         !studio.speakerBusy && !studio.chordArmed && !studio.touchBarOutputArmed && !studio.isPlaying && !studio.liveHingeEnabled &&
-        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn
+        !studio.captureArmed && !studio.pointerCaptured && !studio.touchBarSustainOn && !studio.tiltSimulator.armed
     }
 
     private var navigationGroups: [(String, [StudioMode])] {
@@ -2945,7 +2945,6 @@ private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
-    @State private var simulatorOutput = false
 
     private var pianoPractice: PracticeKeyPolicy? {
         PracticeKeyPolicy(intervals: studio.chordBank.customScale?.intervals ?? studio.chordBank.scale.intervals,
@@ -3171,18 +3170,19 @@ private struct TouchBarModeView: View {
                                 Text(target.rawValue).tag(target)
                             }
                         }.frame(width: 240)
-                        Toggle("Send simulator movement to MIDI / selected output", isOn: $simulatorOutput)
-                            .disabled(studio.liveHingeEnabled)
-                            .onChange(of: simulatorOutput) { enabled in
-                                if !enabled && !studio.liveHingeEnabled { studio.returnTiltToNeutral() }
-                            }
-                        Text("Simulator is preview-only until output is explicitly enabled. Enabling does not send a value until you move the slider.")
+                        Toggle("Send simulator movement to MIDI / selected output", isOn: Binding(
+                            get: { studio.tiltSimulator.armed },
+                            set: { studio.setTiltSimulatorOutput($0) }
+                        )).disabled(!studio.tiltSimulator.armed && !studio.tiltSimulatorReady)
+                        Text(studio.tiltSimulator.armed
+                             ? "Simulator output armed. Move the slider to send a value; Stop or leave this page to disarm."
+                             : "Preview only. Start the MIDI bridge or arm the selected output, then enable this switch. No automatic restart.")
                             .font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Text("Lid angle")
                             Slider(value: Binding(
                                 get: { studio.simulatedHingeAngle },
-                                set: { studio.applySimulatedHingeAngle($0, sendOutput: simulatorOutput) }
+                                set: { studio.applySimulatedHingeAngle($0) }
                             ), in: 5...175)
                             .disabled(studio.liveHingeEnabled)
                             Text("\(Int(studio.simulatedHingeAngle))°")
@@ -3228,15 +3228,7 @@ private struct TouchBarModeView: View {
                             studio.returnTiltToNeutral()
                         }
                         .disabled(studio.touchBarProfile.tiltTarget == .disabled)
-                        .onChange(of: studio.liveHingeEnabled) { enabled in
-                            if enabled { simulatorOutput = false }
-                        }
-                        .onDisappear {
-                            if simulatorOutput && !studio.liveHingeEnabled {
-                                studio.returnTiltToNeutral()
-                            }
-                            simulatorOutput = false
-                        }
+                        .onDisappear { studio.stopTiltSimulator() }
                     }.padding(8)
                 }
                 Text("Safety: Hinge sensor is explicitly opt-in and uses a read-only, undocumented HID report on compatible MacBooks. An unavailable sensor never starts monitoring. The app does not move the display, modify sleep settings, or send any telemetry.")

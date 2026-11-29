@@ -1255,6 +1255,14 @@ final class StudioController: ObservableObject {
     @Published private(set) var touchBarSynthIntent:[UUID:Double]=[:]
     @Published private(set) var touchBarSlideSustain = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
+    @Published private(set) var tiltSimulator = TiltSimulatorAdmission()
+    var tiltSimulatorReady: Bool {
+        guard !liveHingeEnabled, hingeSensor == nil, patchHinge == nil, !groupGamepadsRunning,
+              touchBarProfile.tiltTarget != .disabled,
+              touchBarProfile.tiltTarget != .wah || touchBarProfile.effectiveOutput.sendsMIDI else { return false }
+        if touchBarProfile.effectiveOutput.sendsHaptics { return touchBarOutputArmed }
+        return midiRunning && midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset == false
+    }
     @Published private(set) var liveTiltIntendedPosition: Double?
     @Published var liveHingeEnabled = false
     @Published var hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
@@ -2948,6 +2956,7 @@ final class StudioController: ObservableObject {
         let next = proposed.normalized()
         guard next != touchBarProfile else { return }
         // Stop the old producer before replacing its target or channel.
+        stopTiltSimulator()
         if liveHingeEnabled { enableLiveHinge(false) }
         disarmTouchBarOutput()
         guard touchBarOutputLedger.isEmpty else {
@@ -3038,9 +3047,15 @@ final class StudioController: ObservableObject {
         return true
     }
 
-    func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false) {
+    func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false, simulator: Bool = false) {
         guard !groupGamepadsRunning else { return }
         guard value.isFinite, [.pitchBend, .fretless, .vibrato, .expression, .filter, .wah].contains(zone) else { return }
+        if !simulator, tiltSimulator.armed, let target = touchBarProfile.neutralTilt?.zone,
+           zone == target || (target == .pitchBend && zone == .fretless) {
+            // Another Touch Bar control takes over this shared target.
+            // Do not send a simulator neutral over its incoming value.
+            _ = tiltSimulator.stop()
+        }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed, value.isFinite else { return }
             let safe = min(1, max(0, value))
@@ -3230,6 +3245,7 @@ final class StudioController: ObservableObject {
         if touchBarOutputArmed { touchBarSustainOn = false }
         let released = touchBarOutputLedger.releaseAll(send:{ touchBarDedicatedMIDI.send($0) })
         if !released {
+            _ = tiltSimulator.stop()
             retireHingeForOptionalOutputStop()
             touchBarOutputToken = nil
             touchBarHaptics?.stop()
@@ -3255,6 +3271,7 @@ final class StudioController: ObservableObject {
     }
 
     func disarmTouchBarOutput() {
+        if touchBarProfile.effectiveOutput.sendsHaptics { _ = tiltSimulator.stop() }
         retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
         touchBarHaptics?.stop()
@@ -3298,6 +3315,7 @@ final class StudioController: ObservableObject {
             return
         }
         guard !liveHingeEnabled else { return }
+        stopTiltSimulator()
         guard touchBarProfile.tiltTarget != .disabled else {
             hingeSensorStatus = "Select a MIDI mapping before enabling the lid sensor."
             return
@@ -3339,24 +3357,35 @@ final class StudioController: ObservableObject {
         }
     }
 
-    func returnTiltToNeutral() {
-        guard patchHinge == nil, let neutral = touchBarProfile.neutralTilt else { return }
-        // Retire the live producer first so its next poll cannot overwrite
-        // the neutral. Neutralization itself must not start a stopped bridge.
-        let wasLive = liveHingeEnabled || hingeSensor != nil
-        enableLiveHinge(false)
-        if !wasLive {
-            simulatedHingeAngle = neutral.angle
-            touchBarValue(neutral.zone, normalized: neutral.value, releaseOnly: true)
-        }
+    func setTiltSimulatorOutput(_ enabled: Bool) {
+        if enabled {
+            guard allowLivePerformance(), tiltSimulator.arm(ready: tiltSimulatorReady) else {
+                lastError = "Start the MIDI bridge or arm the selected output before enabling simulator output."
+                return
+            }
+        } else { stopTiltSimulator() }
     }
 
-    func applySimulatedHingeAngle(_ degrees: Double, sendOutput: Bool = true) {
+    func stopTiltSimulator() {
+        let cleanup = tiltSimulator.stop()
+        guard cleanup, tiltSimulatorReady, let neutral = touchBarProfile.neutralTilt else { return }
+        touchBarValue(neutral.zone, normalized: neutral.value, releaseOnly: true, simulator: true)
+    }
+
+    func returnTiltToNeutral() {
+        guard patchHinge == nil, let neutral = touchBarProfile.neutralTilt else { return }
+        stopTiltSimulator()
+        enableLiveHinge(false)
+        simulatedHingeAngle = neutral.angle
+    }
+
+    func applySimulatedHingeAngle(_ degrees: Double) {
         guard degrees.isFinite, !liveHingeEnabled, hingeSensor == nil else { return }
         simulatedHingeAngle = min(175, max(5, degrees))
-        guard sendOutput, patchHinge == nil,
-              let value = touchBarProfile.normalizedTilt(degrees) else { return }
-        routeTiltPosition(value)
+        guard let neutral = touchBarProfile.neutralTilt,
+              let value = touchBarProfile.normalizedTilt(degrees),
+              tiltSimulator.sample(ready: tiltSimulatorReady) else { return }
+        touchBarValue(neutral.zone, normalized: value, simulator: true)
     }
 
     private func receiveLiveHingeAngle(_ degrees: Double, receipt: Double) {
@@ -3440,6 +3469,8 @@ final class StudioController: ObservableObject {
     }
 
     func panicStop() {
+        // Revoke simulator consent; the global output ledgers settle values.
+        _ = tiltSimulator.stop()
         // Free the pointer before potentially slow audio/MIDI cleanup.
         retireCaptureMonitor()
         _ = closeRelativeHelperHost()
@@ -4941,7 +4972,10 @@ final class StudioController: ObservableObject {
         }
         // Retire the legacy Tilt producer before stopping its MIDI bridge.
         // Otherwise the next hardware poll can auto-start the stopped source.
-        if !touchBarProfile.effectiveOutput.sendsHaptics { enableLiveHinge(false) }
+        if !touchBarProfile.effectiveOutput.sendsHaptics {
+            _ = tiltSimulator.stop()
+            enableLiveHinge(false)
+        }
         // The whole legacy source is stopping: settle actual attempted
         // MIDI output before individual UI owners can perform a handoff.
         midiSessionEpoch.end()
