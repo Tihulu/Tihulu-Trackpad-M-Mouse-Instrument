@@ -55,3 +55,23 @@ import Testing
     #expect(ExpressiveStringMPEPitch(layout: layout, row: 0, x: .nan, fretless: false, semitones: 0, response: response) == nil)
     #expect(ExpressiveStringMPEPitch(layout: layout, row: 0, x: 0.5, fretless: false, semitones: 3, response: response) == nil)
 }
+
+@Test func expressiveStringMPEMatchesLocalTunedPitchAcrossStringDivisions() throws {
+    let response = LocalStringResponse(range: 7)
+    for division in [StringFretDivision.edo12, .edo24, .edo53] {
+        let layout = StringSurfaceLayout(fretDivision: division)
+        for row in 0..<layout.rows {
+            let y = 1 - (Double(row) + 0.5) / Double(layout.rows)
+            for x in [0.0, 0.31, 0.99, 1.0] {
+                let base: Double
+                if layout.isMicrotonal {
+                    base = try #require(layout.microtonalCell(x: x, y: y)).pitch
+                } else {
+                    base = Double(try #require(layout.cell(x: x, y: y)).note)
+                }
+                let projected = try #require(ExpressiveStringMPEPitch(layout: layout, row: row, x: x, fretless: false, semitones: -0.75, response: response))
+                #expect(abs(projected.pitch - (base - 0.75)) < 1e-10)
+            }
+        }
+    }
+}
