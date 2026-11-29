@@ -8,6 +8,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public enum Result: Equatable, Sendable {
         case delivered, muted, ignored, invalid, retired, failed
     }
+    /// Base tuning map, without manual exceptions. Use permits(_:) for admission.
     public let map:PhysicalKeyboardScaleMap
     public let channel:Int
     private let practice: PracticeKeyPolicy
@@ -21,12 +22,17 @@ public struct PhysicalKeyboardScaleLock: Sendable {
               let practice=PracticeKeyPolicy(intervals:intervals,root:root,mode:allowOutsideScale ? .free : .locked,overrideToken:overrideToken) else{return nil}
         self.map=map;self.channel=channel;self.practice=practice
     }
+    public func permits(_ note: Int) -> Bool {
+        guard practice.permits(note) else { return false }
+        if case .unavailable = map.output(note) { return false }
+        return true
+    }
     public mutating func note(_ note:Int,velocity:Int,send:(SensorCommand)->Bool)->Result {
         guard !retired else{return .retired}
         guard (0...127).contains(note),(0...127).contains(velocity) else{return .invalid}
         // This adapter is explicitly 12-TET, frozen at arm time. Exceptions
         // never change the note number or bypass the owned output ledger.
-        guard practice.permits(note) else { return .muted }
+        guard permits(note) else { return .muted }
         let target=SensorDestination(.note,channel:channel,number:note)
         if velocity==0 {
             guard held.contains(note) else{return .ignored}
