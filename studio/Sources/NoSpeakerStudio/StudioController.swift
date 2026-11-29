@@ -2960,7 +2960,7 @@ final class StudioController: ObservableObject {
 
     /// Only the Touch Bar domain is retired; other instrument owners remain.
     func releaseTouchBarPerformance() {
-        let tilt = (liveHingeEnabled || tiltSimulator.armed) ? touchBarProfile.tiltMIDIDestination : nil
+        let tilt = (liveHingeEnabled || tiltSimulator.hasAttemptedOutput) ? touchBarProfile.tiltMIDIDestination : nil
         releaseTouchBarNotes()
         midi?.releaseTouchBarControls(preservingTilt: tilt)
         touchBarSustainOn = false
@@ -3083,11 +3083,17 @@ final class StudioController: ObservableObject {
     func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false, simulator: Bool = false) {
         guard !groupGamepadsRunning else { return }
         guard value.isFinite, [.pitchBend, .fretless, .vibrato, .expression, .filter, .wah].contains(zone) else { return }
-        if !simulator, tiltSimulator.armed, let target = touchBarProfile.neutralTilt?.zone,
-           zone == target || (target == .pitchBend && zone == .fretless) {
-            // Another Touch Bar control takes over this shared target.
-            // Do not send a simulator neutral over its incoming value.
-            stopTiltSimulator(sendNeutral: false)
+        if !simulator, tiltSimulator.armed {
+            switch tiltSimulator.manualControlAction(zone: zone, simulatedZone: touchBarProfile.neutralTilt?.zone,
+                                                      releaseOnly: releaseOnly) {
+            case .forward:
+                break
+            case .suppressRelease:
+                return
+            case .takeOver:
+                // The incoming gesture supplies the next value on this target.
+                stopTiltSimulator(sendNeutral: false)
+            }
         }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed, value.isFinite else { return }

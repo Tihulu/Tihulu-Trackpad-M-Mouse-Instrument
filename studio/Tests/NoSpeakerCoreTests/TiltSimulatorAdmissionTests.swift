@@ -38,3 +38,43 @@ import Testing
     let late = gate.sample(ready: true)
     #expect(!late)
 }
+
+@Test func tiltSimulatorDistinguishesRibbonReleaseFromNewInput() {
+    var gate = TiltSimulatorAdmission()
+    #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
+                                     releaseOnly: true) == .forward)
+    #expect(gate.arm(ready: true))
+    #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
+                                     releaseOnly: true) == .forward)
+    #expect(gate.armed && !gate.hasAttemptedOutput)
+    #expect(gate.sample(ready: true))
+    #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
+                                     releaseOnly: true) == .suppressRelease)
+    #expect(gate.manualControlAction(zone: .pitchBend, simulatedZone: .pitchBend,
+                                     releaseOnly: true) == .suppressRelease)
+    #expect(gate.manualControlAction(zone: .expression, simulatedZone: .pitchBend,
+                                     releaseOnly: true) == .forward)
+    #expect(gate.manualControlAction(zone: .fretless, simulatedZone: .pitchBend,
+                                     releaseOnly: false) == .takeOver)
+    #expect(gate.stop())
+    #expect(!gate.hasAttemptedOutput)
+}
+
+@Test func tiltSimulatorProtectsSharedBendOnlyAfterAnOutputAttempt() {
+    let bend = SensorDestination(.pitchBend, channel: 2)
+    let expectedNeutral = LegacyContinuousOwners.Update(bend, value: 8192)
+    var gate = TiltSimulatorAdmission()
+    var owners = LegacyContinuousOwners()
+
+    #expect(gate.arm(ready: true))
+    _ = owners.set(.touchBar, target: bend, value: .init(12_000, neutral: 8192))
+    let idleRelease = owners.releaseTouchBar(preservingTilt: gate.hasAttemptedOutput ? bend : nil)
+    #expect(idleRelease == [expectedNeutral])
+    #expect(gate.armed)
+
+    #expect(gate.sample(ready: true))
+    _ = owners.set(.touchBar, target: bend, value: .init(11_000, neutral: 8192))
+    let activeRelease = owners.releaseTouchBar(preservingTilt: gate.hasAttemptedOutput ? bend : nil)
+    #expect(activeRelease.isEmpty)
+    #expect(owners.values(for: .touchBar)[bend]?.value == 11_000)
+}

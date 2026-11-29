@@ -272,3 +272,19 @@ separate explicit action. The screen Hold pad reports its own gesture state
 and points keyboard users to the lock action in Slide to Lock. Focus, profile
 and scoped stop still retire the applicable owners. Test the physical receiver
 through BAR before closing the broader acceptance criteria.
+
+R86 `f836cd1a05830cbe90dea69ff4aa48f19217c811` passed [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46265228986)
+and [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46265228924).
+Local verification passed with 152 XCTest and 1,520 Swift Testing tests.
+The isolated app retained Hold across Basic and Pro and showed the separate
+Toggle action. The downloaded Preview DMG passed exact checkout validation.
+
+### R87 ribbon and simulated lid handoff
+
+A ribbon release on the shared pitch-bend target now lets an armed, idle
+lid simulator wait for its first input while the ribbon returns to neutral.
+After the simulator has attempted a value, a late release from the other
+control leaves that value in place. Fresh Touch Bar input still takes over
+the shared destination. Scoped release on the legacy MIDI route preserves
+the simulator target after an output attempt. Physical receiver and live lid
+checks remain part of hardware acceptance.
