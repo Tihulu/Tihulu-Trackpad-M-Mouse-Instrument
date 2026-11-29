@@ -32,3 +32,26 @@ import Testing
     let reset=s.reset()
     #expect(reset == false && !s.active)
 }
+
+@Test func explicitSustainLockTogglesOnlyItsOwnerAndIgnoresAnInProgressSlide() {
+    var lock = SustainSlideLock()
+    #expect(lock.apply(.toggleLock, owner: .screen) == true)
+    #expect(lock.phase(.screen) == .locked)
+    #expect(lock.apply(.begin, owner: .native) == nil)
+    #expect(lock.apply(.toggleLock, owner: .screen) == nil)
+    #expect(lock.active && lock.phase(.screen) == .idle)
+    #expect(lock.apply(.end(lock: false), owner: .native) == false)
+
+    #expect(lock.apply(.begin, owner: .screen) == true)
+    #expect(lock.apply(.toggleLock, owner: .screen) == nil)
+    #expect(lock.phase(.screen) == .held)
+    #expect(lock.apply(.end(lock: true), owner: .screen) == nil)
+    #expect(lock.apply(.begin, owner: .screen) == false)
+    #expect(lock.apply(.toggleLock, owner: .screen) == nil)
+    #expect(lock.phase(.screen) == .unlocking)
+    #expect(lock.apply(.cancel, owner: .screen) == nil)
+    #expect(lock.phase(.screen) == .idle && !lock.active)
+
+    #expect(lock.apply(.toggleLock, owner: .screen) == true)
+    #expect(lock.apply(.toggleLock, owner: .screen) == false)
+}

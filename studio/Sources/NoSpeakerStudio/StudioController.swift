@@ -3136,9 +3136,12 @@ final class StudioController: ObservableObject {
     func touchBarSlideEvent(_ event:SustainSlideLock.Event,owner:SustainSlideLock.Owner,revision:UInt64) {
         guard touchBarProfile.sustainMode == .slideLock,
               touchBarGestureEpoch.accepts(revision) else{return}
-        if case .begin=event {
+        switch event {
+        case .begin, .toggleLock:
             guard !groupGamepadsRunning,
                   !touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed else{return}
+        case .end, .cancel:
+            break
         }
         if let next=touchBarSlideSustain.apply(event,owner:owner) {
             touchBarSustainPressed(next)

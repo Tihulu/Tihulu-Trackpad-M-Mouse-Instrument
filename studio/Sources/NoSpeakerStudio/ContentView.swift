@@ -3505,6 +3505,21 @@ private struct TouchBarSlideSustainPad:View {
     @GestureState private var tracking=false
     private var locked:Bool {studio.touchBarSlideSustain.phase(.screen) == .locked}
     var body:some View {
+        HStack {
+            slidePad
+            Button(locked ? "Release sustain" : "Lock sustain") {
+                studio.touchBarSlideEvent(.toggleLock, owner: .screen,
+                                          revision: studio.touchBarGestureEpoch.revision)
+            }
+            .disabled(revision != nil)
+        }
+        .onDisappear(perform: cancel)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+            cancel()
+        }
+    }
+
+    private var slidePad: some View {
         GeometryReader { geo in
             HStack(spacing:0) {
                 Text("Sustain")
@@ -3551,14 +3566,12 @@ private struct TouchBarSlideSustainPad:View {
                 self.revision=nil;lockTarget=false
             }
         }
-        .onDisappear {
-            studio.touchBarSlideEvent(.cancel,owner:.screen,revision:studio.touchBarGestureEpoch.revision)
-            revision=nil;lockTarget=false
-        }
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willResignActiveNotification)){_ in
-            studio.touchBarSlideEvent(.cancel,owner:.screen,revision:studio.touchBarGestureEpoch.revision)
-            revision=nil;lockTarget=false
-        }
+    }
+
+    private func cancel() {
+        studio.touchBarSlideEvent(.cancel, owner: .screen, revision: studio.touchBarGestureEpoch.revision)
+        revision = nil
+        lockTarget = false
     }
 }
 
@@ -3626,7 +3639,12 @@ private struct TouchBarSliderPad: View {
                     }
                 }
             })
+            .accessibilityLabel(zone.rawValue)
             Text("\(Int(value * 100))%").monospacedDigit().frame(width: 60)
+        }
+        .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
+            // Keep a held edit's revision so its remaining events stay fenced.
+            value = zone.initialPosition
         }
         .onDisappear {
             if let captured = gesture, studio.touchBarGestureEpoch.accepts(captured) {

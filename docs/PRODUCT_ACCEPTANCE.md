@@ -232,3 +232,26 @@ The tap has independent ownership, so its release preserves the same pitch
 when a native, pointer or ribbon owner is still holding it. Scale locking,
 leaving the view, profile changes and scoped release retire pending taps.
 Broader VoiceOver, minimum-window and first-sound acceptance remain B3/B4.
+
+R84 `eb27d08ccd6a44e2042db74cd7edfe0b5ff46eb4` passed the complete local
+suite (152 XCTest and 1,517 Swift Testing tests). The isolated macOS preview
+exposed separate keys in Basic and Pro and disabled C-sharp under a C-major
+scale lock. The [first product run](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46260598912)
+reported a 576 ms MIDI gate against the 350 ms upper bound. An independent
+[product run](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46261437716)
+passed the same native fixture schedule on the unchanged commit and produced
+a locally verified Preview DMG. [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46260598740)
+passed. The lexical matrix remained engine 3/4, app 3/3 and docs 3/3 at k=8.
+Semantic and hybrid remain NOT RUN.
+
+### R85 on-screen sustain and controller feedback
+
+Slide-to-lock sustain adds a focusable Lock sustain button. The button and
+pointer pad share the screen's pedal owner. A keyboard unlock leaves a held
+native pedal active. A button activation during a pointer slide leaves the
+gesture in control. Existing page, focus and profile cleanup still apply.
+
+The on-screen performance sliders expose their assigned control names to
+assistive technology. Scoped release restores their resting display values
+while a retired pointer edit remains fenced until release. Receiver and
+physical BAR checks remain in the guided hardware session.

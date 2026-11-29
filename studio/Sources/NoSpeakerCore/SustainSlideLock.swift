@@ -4,7 +4,7 @@
 public struct SustainSlideLock: Equatable, Sendable {
     public enum Owner:Hashable,Sendable {case screen,native}
     public enum Phase:Equatable,Sendable {case idle,held,locked,unlocking}
-    public enum Event:Sendable {case begin,end(lock:Bool),cancel}
+    public enum Event:Sendable {case begin,end(lock:Bool),toggleLock,cancel}
     private var phases:[Owner:Phase]=[:]
     public init(){}
     public func phase(_ owner:Owner)->Phase {phases[owner] ?? .idle}
@@ -17,6 +17,8 @@ public struct SustainSlideLock: Equatable, Sendable {
         case (.locked,.begin):phases[owner] = .unlocking
         case (.held,.end(let lock)):phases[owner] = lock ? .locked : .idle
         case (.unlocking,.end):phases[owner] = .idle
+        case (.idle,.toggleLock):phases[owner] = .locked
+        case (.locked,.toggleLock):phases.removeValue(forKey:owner)
         case (_,.cancel):phases.removeValue(forKey:owner)
         default:break
         }
