@@ -293,6 +293,8 @@ public struct TouchPerformanceState: Sendable, Equatable, Identifiable {
     public var pressure: Double
     public var quantizedMIDI: Int
     public var chordSlot: Int? = nil
+    public var localStringRow: Int? = nil
+    public var localStringBendSemitones: Double = 0
     public var continuousMIDI: Double
     public var velocity: Int
     public var expression: Int
@@ -405,6 +407,7 @@ public final class TouchInstrumentService: @unchecked Sendable {
     // structural layout change or an explicit performance stop.
     private var gridDrumNotes: [TouchSurfaceKind: [Int: Int]] = [:]
     private var chordSlots: [TouchSurfaceKind: [Int: Int]] = [:]
+    private var localStringGestures: [TouchSurfaceKind: [Int: LocalStringBend]] = [:]
     private var pendingMelodicAttacks = HapticAttackBuffer<[TouchPerformanceState]>()
     // Accessed only on the serial render queue.
     private var mixedHapticPlan = TouchHapticRenderPlan()
@@ -584,6 +587,7 @@ public final class TouchInstrumentService: @unchecked Sendable {
 
     private func invalidateSamplesLocked() {
         sampleRevision &+= 1
+        localStringGestures.removeAll()
         pendingMelodicAttacks.removeAll()
         drumStrikes.discardPending()
         latestStatesBySurface.removeAll()
@@ -709,6 +713,11 @@ public final class TouchInstrumentService: @unchecked Sendable {
         guard config.surfaceSelection.accepts(frame.surface) else { lock.unlock(); return }
 
         let instrument = config.instrument(for: frame.surface)
+        let stringLayout = config.strings(for: frame.surface)
+        let usesLocalBend = isActive && instrument.isStringSurface && stringLayout.isValid &&
+            stringLayout.localStringBend == true && config.output(for: frame.surface) == .trackpadHaptic
+        let priorStringGestures = localStringGestures[frame.surface] ?? [:]
+        var nextStringGestures: [Int: LocalStringBend] = [:]
         var states: [TouchPerformanceState] = mappedNotes.isEmpty ? [] : frame.contacts.compactMap { contact -> TouchPerformanceState? in
             guard contact.surface == frame.surface,
                   let sample = TouchSampleDomain.normalize(x:Double(contact.x),y:Double(contact.y),pressure:Double(contact.size)) else { return nil }
@@ -722,17 +731,23 @@ public final class TouchInstrumentService: @unchecked Sendable {
                 config.triggerMode == .touch || pressure >= config.pressThreshold
             )
 
+            var gesture: LocalStringBend? = nil
+            if usesLocalBend && triggered {
+                gesture = priorStringGestures[contact.id] ?? LocalStringBend(y: y, stringCount: stringLayout.rows)
+                if let gesture { nextStringGestures[contact.id] = gesture }
+            }
+            let mappingY = gesture?.mappingY ?? y
             let quantized: Int
             var stringPitch: Double? = nil
             var chordSlot: Int? = nil
             if instrument == .fretlessStrings {
-                guard let cell = config.strings(for:frame.surface).continuousCell(x:x,y:y) else { return nil }
+                guard let cell = config.strings(for:frame.surface).continuousCell(x:x,y:mappingY) else { return nil }
                 stringPitch = cell.pitch
                 quantized = Int(cell.pitch.rounded())
             } else if instrument == .guitar {
-                guard let cell = config.strings(for:frame.surface).cell(x:x,y:y) else { return nil }
+                guard let cell = config.strings(for:frame.surface).cell(x:x,y:mappingY) else { return nil }
                 quantized = cell.note
-                if let tuned = config.strings(for:frame.surface).microtonalCell(x:x,y:y) { stringPitch = tuned.pitch }
+                if let tuned = config.strings(for:frame.surface).microtonalCell(x:x,y:mappingY) { stringPitch = tuned.pitch }
             } else if instrument == .chords {
                 guard let slot = PhysicalChordGrid.slot(x:x,y:y),
                       let pad = config.physicalChordBank?.pad(at:slot), let first = pad.notes.first else { return nil }
@@ -771,11 +786,14 @@ public final class TouchInstrumentService: @unchecked Sendable {
                 vibrato: y
             )
             state.chordSlot = chordSlot
+            state.localStringRow = gesture?.row
+            state.localStringBendSemitones = gesture?.semitones(y: y) ?? 0
             return state
         }
 
         guard monitoring, monitoringToken == token, sampleRevision == revision,
               frameID > (lastFrameBySurface[frame.surface] ?? 0) else { lock.unlock(); return }
+        localStringGestures[frame.surface] = nextStringGestures
         lastFrameBySurface[frame.surface] = frameID
         publicationSequence &+= 1
         let stamp = TouchSnapshotStamp(revision:revision,sequence:publicationSequence)
@@ -954,7 +972,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
             }
             // Y selects the string; it must not simultaneously add vibrato.
             let vibrato = config.instrument(for:state.surface).isStringSurface ? 0 : 0.5 * state.vibrato * sin(now * 6 * 2 * Double.pi)
-            voices.append(.init(frequencies:[baseFrequency * pow(2,vibrato/12)],gain:gain))
+            let bend = config.output(for: state.surface) == .trackpadHaptic ? state.localStringBendSemitones : 0
+            voices.append(.init(frequencies:[baseFrequency * pow(2,(vibrato + bend)/12)],gain:gain))
         }
 
         let melody = TouchHapticVoicing.frame(voices)

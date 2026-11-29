@@ -1315,7 +1315,7 @@ private struct TouchInstrumentView: View {
                             StringLayoutEditor(layout:Binding(
                                 get:{ effectiveStringLayout },
                                 set:{ stringLayout = $0 }
-                            ))
+                            ), localBendAvailable: trackpadOutput == .trackpadHaptic)
                         }.disabled(studio.touchRunning)
                     }
                     if surfaceSelection.accepts(.magicMouse) && magicMouseInstrument.isStringSurface {
@@ -1328,7 +1328,7 @@ private struct TouchInstrumentView: View {
                                 StringLayoutEditor(layout:Binding(
                                     get:{ mouseStringLayout ?? effectiveStringLayout },
                                     set:{ mouseStringLayout = $0 }
-                                )).disabled(mouseStringLayout == nil)
+                                ), localBendAvailable: magicMouseOutput == .trackpadHaptic).disabled(mouseStringLayout == nil)
                                 if mouseStringLayout == nil {
                                     Text("Using the shared/Trackpad string layout. Enable independent tuning to edit the mouse separately.")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -1562,6 +1562,7 @@ private struct TouchInstrumentView: View {
 
 private struct StringLayoutEditor: View {
     @Binding var layout: StringSurfaceLayout
+    let localBendAvailable: Bool
     @State private var fretText = ""
     @State private var fretError = ""
     var body: some View {
@@ -1646,7 +1647,13 @@ private struct StringLayoutEditor: View {
                                         ),in:0...(127-layout.frets))
                                 }
                             }
-                            Text("X selects pitch, Y selects string. Fretted mode steps between notes; fretless mode slides continuously over the same semitone span and requires MPE for MIDI. Strum gestures are a follow-up. The haptic motor has a narrower frequency range than MIDI.")
+                            Toggle("Hold nearest string and bend (local haptics)", isOn: Binding(
+                                get: { layout.localStringBend == true },
+                                set: { enabled in var next = layout; next.localStringBend = enabled ? true : nil; layout = next }
+                            )).disabled(!localBendAvailable)
+                            Text(localBendAvailable ? "Experimental: X slides, Y bends the acquired string up to ±2 semitones until release." : "Local bend is inactive for MIDI/Both output. Use the dedicated haptic route to try it.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text("Without local bend, X selects pitch and Y selects string. Fretted mode steps between notes; fretless mode slides continuously and requires MPE for MIDI. The haptic motor has a narrower frequency range than MIDI.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.padding(6)
     }
@@ -1665,6 +1672,11 @@ private struct TouchSurfaceMap: View {
     let states: [TouchPerformanceState]
     let active: Bool
     let surfaceSelection: TouchSurfaceSelection
+
+    private func mappedStringY(_ state: TouchPerformanceState) -> Double {
+        guard let row = state.localStringRow, stringLayout.rows > 0, (0..<stringLayout.rows).contains(row) else { return state.y }
+        return 1 - (Double(row) + 0.5) / Double(stringLayout.rows)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -1693,7 +1705,7 @@ private struct TouchSurfaceMap: View {
                         }
                     }.stroke(Color.secondary.opacity(0.32),lineWidth:0.6)
                     ForEach(states.filter(\.isDown)) { state in
-                        if let cell = stringLayout.cell(x:state.x,y:state.y) {
+                        if let cell = stringLayout.cell(x:state.x,y:mappedStringY(state)) {
                             Rectangle().fill(Color.accentColor.opacity(0.45))
                                 .frame(width:max(1,w),height:h)
                                 .position(x:(CGFloat(cell.fret)+0.5)*w,y:(CGFloat(cell.string)+0.5)*h)
@@ -1704,7 +1716,7 @@ private struct TouchSurfaceMap: View {
                     ForEach(0..<stringLayout.rows,id:\.self) { row in
                         let openNote = stringLayout.openNotes[row]
                         ZStack(alignment:.leading) {
-                            Rectangle().fill(states.contains { $0.isDown && stringLayout.continuousCell(x:$0.x,y:$0.y)?.string == row }
+                            Rectangle().fill(states.contains { $0.isDown && stringLayout.continuousCell(x:$0.x,y:mappedStringY($0))?.string == row }
                                 ? Color.accentColor.opacity(0.20) : Color.secondary.opacity(0.04))
                             Rectangle().fill(Color.secondary.opacity(0.6)).frame(height:1)
                             Text((try? MusicTheory.noteName(midi:openNote)) ?? String(openNote))
@@ -1719,8 +1731,8 @@ private struct TouchSurfaceMap: View {
                         let openNote = stringLayout.openNotes[row]
                         ForEach(0..<stringLayout.columns,id:\.self) { fret in
                             let hit = states.contains {
-                                $0.isDown && stringLayout.cell(x:$0.x,y:$0.y)?.string == row &&
-                                (instrument == .fretlessStrings || stringLayout.cell(x:$0.x,y:$0.y)?.fret == fret)
+                                $0.isDown && stringLayout.cell(x:$0.x,y:mappedStringY($0))?.string == row &&
+                                (instrument == .fretlessStrings || stringLayout.cell(x:$0.x,y:mappedStringY($0))?.fret == fret)
                             }
                             ZStack {
                                 Rectangle().fill(hit ? Color.accentColor.opacity(0.55) : Color.secondary.opacity(fret == 0 ? 0.18 : 0.04))
