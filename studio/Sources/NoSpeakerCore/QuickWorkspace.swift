@@ -25,7 +25,7 @@ public enum QuickWorkspace: String, CaseIterable, Identifiable, Sendable {
     public var nextStep: String {
         switch self {
         case .solo, .drums: "Press Start in Touch Instrument when ready. Local haptics require a compatible Force Touch trackpad."
-        case .logic: "Enable MIDI output, select NoSpeaker Touch MIDI Out in your DAW, then start Touch Instrument."
+        case .logic: "Enable the MIDI Bridge on the MIDI / Logic page, select NoSpeaker Touch MIDI Out in your DAW, then start Touch Instrument."
         case .hybrid, .reverse: "Start Touch Instrument, then open MIDI Helper and explicitly start the second device. Both use MIDI channel 1 and the Helper owns CC11 expression."
         }
     }

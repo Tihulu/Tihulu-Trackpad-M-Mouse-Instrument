@@ -216,7 +216,7 @@ struct ContentView: View {
                     case .touchBar: TouchBarModeView()
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
                     case .drums: DrumSequencerView(active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
-                    case .midi: MIDIModeView()
+                    case .midi: MIDIModeView(openTouch: { mode = .touch })
                     case .audio: AudioFileModeView()
                     case .speaker: SpeakerModeView()
                     case .diagnostics: DiagnosticsView()
@@ -2812,15 +2812,33 @@ private struct HelperSurfaceMap: View {
 
 private struct MIDIModeView: View {
     @EnvironmentObject private var studio: StudioController
+    let openTouch: () -> Void
     @State private var importing = false
     private let midiType = UTType(filenameExtension: "mid") ?? .data
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(
                 title: "MIDI / Logic Pro",
                 subtitle: "Bidirectional MIDI for haptic playback and DAW instrument control."
             )
+
+            GroupBox("Quick connection · play into a DAW") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. Enable the MIDI Bridge to expose the virtual ports.")
+                    Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
+                    Text("3. Open Touch Instrument, choose MIDI Instrument as the active surface output, then press Start.")
+                    HStack {
+                        Label(studio.midiRunning ? "Bridge active" : "Bridge off",
+                              systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                        Spacer()
+                        Button("Open Touch Instrument", action: openTouch)
+                    }
+                    Text("The bridge indicator is local status, not confirmation that the DAW receives notes. Avoid feeding the output back into its own input.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(6)
+            }
 
             GroupBox("Live MIDI In → Haptics") {
                 VStack(alignment: .leading, spacing: 10) {
@@ -2874,6 +2892,7 @@ private struct MIDIModeView: View {
             Spacer()
         }
         .padding(28)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [midiType]) { result in
             if case .success(let url) = result {
                 studio.playMIDIFile(url)
