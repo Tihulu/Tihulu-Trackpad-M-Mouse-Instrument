@@ -24,7 +24,24 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
     case pan = "Pan (CC10)"
     case xyFilter = "XY Filter & Resonance"
     case tiltEffects = "Tilt Bend + Wah + Expression"
+    case breath = "Breath (CC2)"
+    case resonance = "Resonance (CC71)"
+    case attack = "Attack (CC73)"
+    case decay = "Decay (CC75)"
+    case releaseTime = "Release Time (CC72)"
+    case portamentoTime = "Portamento Time (CC5)"
+    case reverb = "Reverb Send (CC91)"
+    case chorus = "Chorus Depth (CC93)"
+    case drive = "Drive / Gain (Learn CC16)"
+    case delayMix = "Delay Mix (Learn CC17)"
+    case feedback = "Feedback (Learn CC18)"
+    case macro = "FX / Instrument Macro (Learn CC19)"
+    case crossfade = "Crossfade (Learn CC20)"
+    case compression = "Compressor Amount (Learn CC21)"
+    case granular = "Granular / Sample Position (Learn CC22)"
     public var id: String { rawValue }
+    // Retain the legacy identifier; the actual preset uses cutoff (CC74), not CC4.
+    public var title: String { self == .tiltEffects ? "Tilt Bend + Filter + Expression" : rawValue }
 
     public var instructions: String {
         switch self {
@@ -36,11 +53,26 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
         case .vibrato: "CC1 modulation can control vibrato if assigned in the receiving instrument."
         case .pan: "CC10 is conventional MIDI pan. This preset returns to center (64) on release."
         case .xyFilter: "X sends CC74 cutoff, Y sends CC71 resonance. Assign both in the DAW. Both axes require a compatible input."
-        case .tiltEffects: "Calibrate the paired phone/tablet neutral orientation; roll controls bend, pitch controls wah, relative yaw controls expression. No absolute heading or measured force."
+        case .tiltEffects: "Calibrate the paired phone/tablet neutral orientation; roll controls bend, pitch controls filter (CC74), relative yaw controls expression. No absolute heading or measured force."
+        case .breath: "Wind and brass dynamics; receiver must support breath control."
+        case .resonance: "Filter resonance or receiver-assigned control."
+        case .attack: "Synth envelope attack; receiver support varies."
+        case .decay: "Synth envelope decay; receiver support varies."
+        case .releaseTime: "Synth envelope release time; not note-off."
+        case .portamentoTime: "Glide time; enabling portamento is a separate receiver setting."
+        case .reverb: "Conventional effects depth; map to the desired reverb or send."
+        case .chorus: "Conventional chorus effects depth; receiver mapping may differ."
+        case .drive: "Assign CC16 to drive, amplifier gain or saturation; not a standardized drive CC."
+        case .delayMix: "Assign CC17 to delay wet/dry; does not set delay time automatically."
+        case .feedback: "Assign CC18 to feedback. Set a safe maximum on the receiving effect."
+        case .macro: "Assign CC19 to a plugin parameter, Smart Control or linked macro."
+        case .crossfade: "Assign CC20 to a DJ or DAW crossfader; center on release."
+        case .compression: "Assign CC21 to a compressor threshold or amount; map the useful range in the receiver."
+        case .granular: "Assign CC22 to grain position, sample scrub or another continuous parameter."
         }
     }
 
-    public static let sources: [SensorSource] = [.trackpad,.magicMouse,.touchBar,.lid,.phone,.tablet,.camera]
+    public static let sources: [SensorSource] = [.trackpad,.magicMouse,.touchBar,.lid,.phone,.tablet,.camera] + GamepadFrame.orderedSources
     public static func signals(for source: SensorSource) -> [SensorSignal] {
         switch source {
         case .trackpad, .magicMouse: [.x,.y,.contactSize]
@@ -48,6 +80,7 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
         case .lid: [.angle]
         case .phone, .tablet: [.x,.y,.tiltYaw,.tiltPitch,.tiltRoll,.accelerationMagnitude,.rotationMagnitude]
         case .camera: [.x,.y,.gesture]
+        case .gamepad1,.gamepad2,.gamepad3,.gamepad4: GamepadFrame.sticks + GamepadFrame.triggers
         default: []
         }
     }
@@ -68,15 +101,19 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
 
     public func appending(to patch: InstrumentPatch, source: SensorSource, signal: SensorSignal,
                           channel: Int, inverted: Bool = false,
-                          lidRange: ClosedRange<Double>? = nil) throws -> InstrumentPatch {
+                          lidRange: ClosedRange<Double>? = nil,
+                          curveExponent: Double = 1, smoothingMS: Int? = nil) throws -> InstrumentPatch {
+        guard curveExponent.isFinite, (0.25...4).contains(curveExponent),
+              smoothingMS.map({ (0...250).contains($0) }) ?? true else { throw ExpressivePresetError.invalidPatch }
         guard (0...15).contains(channel) else { throw ExpressivePresetError.invalidChannel }
         guard supports(source: source, signal: signal) else { throw ExpressivePresetError.unsupportedInput }
         guard patch.isValid else { throw ExpressivePresetError.invalidPatch }
-        let calibration:SensorCalibration
+        var calibration:SensorCalibration
         if let lidRange {
             guard source == .lid,let value = Self.lidCalibration(lower:lidRange.lowerBound,upper:lidRange.upperBound,inverted:inverted) else { throw ExpressivePresetError.unsupportedInput }
             calibration = value
         } else { calibration = .init(inverted:inverted) }
+        calibration.exponent = curveExponent
         let targets: [(SensorSignal, SensorDestination)]
         switch self {
         case .wah: targets = [(signal,.init(.controlChange, channel: channel, number: 4))]
@@ -91,15 +128,36 @@ public enum ExpressivePreset: String, CaseIterable, Identifiable, Sendable {
         case .tiltEffects: targets = [(.tiltRoll,.init(.pitchBend,channel:channel)),
                                       (.tiltPitch,.init(.controlChange,channel:channel,number:74)),
                                       (.tiltYaw,.init(.controlChange,channel:channel,number:11))]
+        case .breath: targets = [(signal,.init(.controlChange, channel: channel, number: 2))]
+        case .resonance: targets = [(signal,.init(.controlChange, channel: channel, number: 71))]
+        case .attack: targets = [(signal,.init(.controlChange, channel: channel, number: 73))]
+        case .decay: targets = [(signal,.init(.controlChange, channel: channel, number: 75))]
+        case .releaseTime: targets = [(signal,.init(.controlChange, channel: channel, number: 72))]
+        case .portamentoTime: targets = [(signal,.init(.controlChange, channel: channel, number: 5))]
+        case .reverb: targets = [(signal,.init(.controlChange, channel: channel, number: 91))]
+        case .chorus: targets = [(signal,.init(.controlChange, channel: channel, number: 93))]
+        case .drive: targets = [(signal,.init(.controlChange, channel: channel, number: 16))]
+        case .delayMix: targets = [(signal,.init(.controlChange, channel: channel, number: 17))]
+        case .feedback: targets = [(signal,.init(.controlChange, channel: channel, number: 18))]
+        case .macro: targets = [(signal,.init(.controlChange, channel: channel, number: 19))]
+        case .crossfade: targets = [(signal,.init(.controlChange, channel: channel, number: 20))]
+        case .compression: targets = [(signal,.init(.controlChange, channel: channel, number: 21))]
+        case .granular: targets = [(signal,.init(.controlChange, channel: channel, number: 22))]
         }
         let occupied = Set(patch.routes.map(\.destination))
         guard targets.allSatisfy({ !occupied.contains($0.1) }) else { throw ExpressivePresetError.targetConflict }
         var result = patch
         result.routes += targets.map { input, target in
-            SensorMapping(id: UUID().uuidString, source: source, signal: input, destination: target,
-                          calibration: calibration,
-                          response: self == .pan ? ContinuousResponse(release: 64.0 / 127.0) :
-                              (self == .tiltEffects ? ContinuousResponse(smoothingMS:25) : nil))
+            var response: ContinuousResponse? = self == .pan || self == .crossfade
+                ? ContinuousResponse(release: 64.0 / 127.0)
+                : (self == .tiltEffects ? ContinuousResponse(smoothingMS:25) : nil)
+            if let smoothingMS {
+                var settings = response ?? ContinuousResponse()
+                settings.smoothingMS = smoothingMS
+                response = settings
+            }
+            return SensorMapping(id: UUID().uuidString, source: source, signal: input, destination: target,
+                                 calibration: calibration, response: response)
         }
         guard result.isValid else { throw ExpressivePresetError.invalidPatch }
         return result

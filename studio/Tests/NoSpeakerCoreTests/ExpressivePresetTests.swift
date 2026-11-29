@@ -84,3 +84,33 @@ import Testing
     #expect(ExpressivePreset.lidCalibration(lower:100,upper:105) == nil)
     #expect(ExpressivePreset.lidCalibration(lower:.nan,upper:120) == nil)
 }
+
+@Test func universalExpressivePresetsUseExistingValidatedRoutes() throws {
+    for preset in ExpressivePreset.allCases where preset != .tiltEffects && preset != .xyFilter {
+        for source in ExpressivePreset.sources {
+            for signal in ExpressivePreset.signals(for: source) {
+                let patch = try preset.appending(to: .init(), source: source, signal: signal,
+                                                 channel: 3, curveExponent: 2, smoothingMS: 40)
+                #expect(patch.isValid)
+                #expect(PhysicalPatchRuntime.supports(patch, allowRemote: true))
+                #expect(patch.routes.count == 1)
+                #expect(patch.routes.first?.calibration.exponent == 2)
+                #expect(patch.routes.first?.response?.smoothingMS == 40)
+                #expect(patch.routes.first?.destination.channel == 3)
+            }
+        }
+    }
+}
+
+@Test func learnedEffectPresetKeepsRouteOwnershipAndLegacyTiltID() throws {
+    let patch = try ExpressivePreset.feedback.appending(to: .init(), source: .lid, signal: .angle, channel: 2)
+    #expect(patch.routes.first?.destination.number == 18)
+    #expect(throws: ExpressivePresetError.targetConflict) {
+        try ExpressivePreset.feedback.appending(to: patch, source: .trackpad, signal: .x, channel: 2)
+    }
+    #expect(throws: ExpressivePresetError.invalidPatch) {
+        try ExpressivePreset.drive.appending(to: .init(), source: .trackpad, signal: .x, channel: 0, curveExponent: .nan)
+    }
+    #expect(ExpressivePreset.tiltEffects.rawValue == "Tilt Bend + Wah + Expression")
+    #expect(ExpressivePreset.tiltEffects.title == "Tilt Bend + Filter + Expression")
+}
