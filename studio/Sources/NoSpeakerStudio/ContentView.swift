@@ -98,8 +98,10 @@ private struct WorkspaceSettings: Codable {
     var drums: DrumDraft
     var bpm: Double
     var orientation: SurfaceOrientation
+    var touchTuning: WorkspaceTouchTuning? = nil
 
     var isValid: Bool {
+        (touchTuning?.isValid ?? true) &&
         (24...96).contains(touch.root) &&
         (0.5...2.0).contains(touch.zoneWidth) &&
         (1...96).contains(touch.pitchSpan) &&
@@ -115,6 +117,8 @@ private struct WorkspaceSettings: Codable {
         [2, 5, 12, 24].contains(helper.pitchBendRange) &&
         (0...127).contains(helper.vibratoCC) &&
         (0...127).contains(helper.expressionCC) &&
+        (!helper.sendToDAW || HelperCCPolicy.permits(vibrato:helper.vibratoEnabled,expression:helper.expressionEnabled,
+            vibratoCC:helper.vibratoCC,expressionCC:helper.expressionCC)) &&
         (0.1...1).contains(helper.trackpadSustainThreshold) &&
         (0...1).contains(helper.magicMouseTapThreshold ?? 0) &&
         notes.notes.count == 16 &&
@@ -321,7 +325,8 @@ struct ContentView: View {
         guard workspaceEditable else { return }
         let settings = WorkspaceSettings(touch: touchDraft, helper: helperDraft,
             notes: noteDraft, drums: drumDraft, bpm: TapTempo.safeBPM(studio.bpm),
-            orientation: studio.magicMouseOrientation)
+            orientation: studio.magicMouseOrientation,
+            touchTuning: .init(customScale: studio.touchCustomScale))
         guard settings.isValid else {
             workspaceMessage = "Invalid settings. Check the instrument and pattern values."
             return
@@ -333,7 +338,7 @@ struct ContentView: View {
             panel.nameFieldStringValue = "TIHULU Workspace.json"
             guard panel.runModal() == .OK, let url = panel.url, workspaceEditable else { return }
             try data.write(to: url, options: .atomic)
-            workspaceMessage = "Workspace saved. Voice text, permissions and running sessions were not exported."
+            workspaceMessage = "Workspace saved with Touch tuning. Voice text, permissions, chord bank, Builder routes and running sessions were not exported."
         } catch {
             workspaceMessage = "Unable to save workspace: " + error.localizedDescription
         }
@@ -347,18 +352,21 @@ struct ContentView: View {
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url, workspaceEditable else { return }
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            let data = try handle.read(upToCount: WorkspaceArchive.maximumBytes + 1) ?? Data()
+            let data = try WorkspaceArchive.readFile(at: url)
             let archive = try WorkspaceArchive.decode(WorkspaceSettings.self, from: data)
             guard archive.payload.isValid else { throw WorkspaceArchiveError.invalidPayload }
             let prompt = NSAlert()
             prompt.messageText = "Replace the current workspace?"
-            prompt.informativeText = "This replaces instrument, helper and sequencer drafts. It does not start playback or enable capture."
+            let tuning = WorkspaceTouchTuning.resolved(archive.payload.touchTuning)
+            let tuningMessage = archive.payload.touchTuning == nil
+                ? "Older file: Touch custom tuning was not stored; built-in tuning will be used."
+                : tuning.customScale.map { "Touch tuning: " + $0.name } ?? "Touch tuning: built-in scale."
+            prompt.informativeText = "This replaces instrument, helper and sequencer drafts. " + tuningMessage + " No playback or capture starts."
             prompt.addButton(withTitle: "Load")
             prompt.addButton(withTitle: "Cancel")
             guard prompt.runModal() == .alertFirstButtonReturn, workspaceEditable else { return }
             let settings = archive.payload
+            guard studio.restoreWorkspaceTouchTuning(tuning) else { throw WorkspaceArchiveError.invalidPayload }
             touchDraft = settings.touch
             helperDraft = settings.helper
             noteDraft = settings.notes
@@ -367,7 +375,7 @@ struct ContentView: View {
             studio.setMagicMouseOrientation(settings.orientation)
             preparedWorkspace = nil
             workspaceName = archive.name
-            workspaceMessage = "Workspace loaded. Start each instrument explicitly when ready."
+            workspaceMessage = "Workspace loaded. " + tuningMessage + " Start each instrument explicitly when ready."
         } catch {
             workspaceMessage = "Unable to load workspace: " + error.localizedDescription
         }

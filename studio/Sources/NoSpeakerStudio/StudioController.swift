@@ -4701,6 +4701,14 @@ final class StudioController: ObservableObject {
         touchCustomScale = nil
     }
 
+    /// Apply only validated declarative tuning; no MIDI or hardware start.
+    @discardableResult
+    func restoreWorkspaceTouchTuning(_ tuning: WorkspaceTouchTuning) -> Bool {
+        guard !touchRunning, tuning.isValid else { return false }
+        touchCustomScale = tuning.customScale
+        return true
+    }
+
     func startTouchPreview(configuration: TouchInstrumentConfiguration) {
         guard requireEngine() else { return }
         // Reopening the view never overwrites an already running performance
