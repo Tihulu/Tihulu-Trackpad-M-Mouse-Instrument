@@ -58,3 +58,28 @@ private struct Fixture: Codable, Equatable {
     let remote=try #require(URL(string:"https://example.invalid/layout.json"))
     #expect(throws:CocoaError.self) { try WorkspaceArchive.readFile(at:remote) }
 }
+
+private struct TuningFixture: Codable, Equatable {
+    var notes: [Int]
+    var touchTuning: WorkspaceTouchTuning? = nil
+}
+
+@Test func workspaceTouchTuningRoundTripAndLegacyDefault() throws {
+    var scale = CustomScale()
+    scale.name = "Test intonation"
+    scale.centOffsets = [2: -19, 4: 12]
+    let custom = WorkspaceTouchTuning(customScale: scale)
+    #expect(custom.isValid)
+    let data = try WorkspaceArchive.encode(name: "Tuned", payload: TuningFixture(notes:[60],touchTuning:custom))
+    let decoded = try WorkspaceArchive.decode(TuningFixture.self, from:data)
+    #expect(decoded.payload.touchTuning == custom)
+    let builtin = WorkspaceTouchTuning(customScale:nil)
+    let plain = try WorkspaceArchive.encode(name:"Built-in",payload:TuningFixture(notes:[60],touchTuning:builtin))
+    #expect(try WorkspaceArchive.decode(TuningFixture.self,from:plain).payload.touchTuning == builtin)
+    let legacy = try WorkspaceArchive.encode(name:"Legacy",payload:Fixture(notes:[60],bpm:120))
+    let old = try WorkspaceArchive.decode(TuningFixture.self,from:legacy)
+    #expect(old.payload.touchTuning == nil)
+    #expect(WorkspaceTouchTuning.resolved(old.payload.touchTuning) == builtin)
+    scale.centOffsets = [2: 50]
+    #expect(!WorkspaceTouchTuning(customScale:scale).isValid)
+}

@@ -59,7 +59,8 @@ final class StudioController: ObservableObject {
     private var customPadHost: NativeCustomSurfaceMIDIHost { .shared }
     private var customPadBlocksOtherStarts: Bool { customPadInbox != nil || customPadGroupInput != nil || customPadRunID != nil || !customPadHost.statuses.isEmpty || customPadHost.groupPhase != .idle }
     var workspaceRecoveryBlocked: Bool {
-        customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0
+        customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0 ||
+        (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty)
     }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
@@ -3254,7 +3255,7 @@ final class StudioController: ObservableObject {
         if touchBarOutputArmed { touchBarSustainOn = false }
         let released = touchBarOutputLedger.releaseAll(send:{ touchBarDedicatedMIDI.send($0) })
         if !released {
-            _ = tiltSimulator.stop()
+            stopTiltSimulator(sendNeutral: false)
             retireHingeForOptionalOutputStop()
             touchBarOutputToken = nil
             touchBarHaptics?.stop()
@@ -3280,7 +3281,7 @@ final class StudioController: ObservableObject {
     }
 
     func disarmTouchBarOutput() {
-        if touchBarProfile.effectiveOutput.sendsHaptics { _ = tiltSimulator.stop() }
+        if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
         touchBarHaptics?.stop()
@@ -3489,7 +3490,7 @@ final class StudioController: ObservableObject {
 
     func panicStop() {
         // Revoke simulator consent; the global output ledgers settle values.
-        _ = tiltSimulator.stop()
+        stopTiltSimulator(sendNeutral: false)
         // Free the pointer before potentially slow audio/MIDI cleanup.
         retireCaptureMonitor()
         _ = closeRelativeHelperHost()
@@ -4701,6 +4702,14 @@ final class StudioController: ObservableObject {
         touchCustomScale = nil
     }
 
+    /// Apply only validated declarative tuning; no MIDI or hardware start.
+    @discardableResult
+    func restoreWorkspaceTouchTuning(_ tuning: WorkspaceTouchTuning) -> Bool {
+        guard !touchRunning, tuning.isValid else { return false }
+        touchCustomScale = tuning.customScale
+        return true
+    }
+
     func startTouchPreview(configuration: TouchInstrumentConfiguration) {
         guard requireEngine() else { return }
         // Reopening the view never overwrites an already running performance
@@ -4992,7 +5001,7 @@ final class StudioController: ObservableObject {
         // Retire the legacy Tilt producer before stopping its MIDI bridge.
         // Otherwise the next hardware poll can auto-start the stopped source.
         if !touchBarProfile.effectiveOutput.sendsHaptics {
-            _ = tiltSimulator.stop()
+            stopTiltSimulator(sendNeutral: false)
             enableLiveHinge(false)
         }
         // The whole legacy source is stopping: settle actual attempted

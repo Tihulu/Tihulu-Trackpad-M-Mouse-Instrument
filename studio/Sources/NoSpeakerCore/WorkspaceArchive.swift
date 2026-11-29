@@ -68,3 +68,15 @@ public enum WorkspaceArchive {
         !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 }
+
+/// Explicit built-in/custom tuning selection in a workspace payload.
+/// Older payloads omit this wrapper; callers resolve that to built-in
+/// rather than inheriting an unrelated scale from the current session.
+public struct WorkspaceTouchTuning: Codable, Equatable, Sendable {
+    public let customScale: CustomScale?
+    public init(customScale: CustomScale?) { self.customScale = customScale }
+    public var isValid: Bool { customScale?.isValid ?? true }
+    public static func resolved(_ stored: Self?) -> Self {
+        stored ?? .init(customScale: nil)
+    }
+}
