@@ -79,4 +79,30 @@ private func installFixture(in root: URL) throws -> (VoiceMarketManifest, VoiceM
         try await installer.install(manifest: manifest, approved: false)
     }
 }
+@Test func marketPreflightDetectsOrphanAndDanglingLinkWithoutMutation() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: root) }
+    let (manifest, _) = try installFixture(in: root)
+    let library = root.appendingPathComponent("library")
+    let installer = VoiceMarketInstaller()
+    try await installer.preflight(manifest: manifest, root: library)
+    #expect(!fm.fileExists(atPath: library.path))
+    let entry = try #require(PiperVoiceLocation(locale: manifest.language, filename: manifest.model.url.lastPathComponent))
+    try fm.createDirectory(at: entry.directory(in: library), withIntermediateDirectories: true)
+    let model = entry.model(in: library)
+    let config = URL(fileURLWithPath: model.path + ".json")
+    try Data("orphan".utf8).write(to: config)
+    await #expect(throws: VoiceMarketInstaller.Failure.destinationExists) {
+        try await installer.preflight(manifest: manifest, root: library)
+    }
+    #expect(try Data(contentsOf: config) == Data("orphan".utf8))
+    try fm.removeItem(at: config)
+    try fm.createSymbolicLink(at: model, withDestinationURL: root.appendingPathComponent("missing"))
+    await #expect(throws: VoiceMarketInstaller.Failure.destinationExists) {
+        try await installer.preflight(manifest: manifest, root: library)
+    }
+    #expect(try fm.destinationOfSymbolicLink(atPath: model.path) == root.appendingPathComponent("missing").path)
+}
 #endif
