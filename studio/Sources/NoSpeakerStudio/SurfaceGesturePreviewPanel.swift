@@ -24,6 +24,7 @@ struct SurfaceGesturePreviewPanel: View {
                 draft.xAxis = next.xAxis; draft.yAxis = next.yAxis
                 draft.bendTravel = next.bendTravel; draft.bendDeadZone = next.bendDeadZone
             }
+            resetContact()
             draft.layout = layout
         })
     }
@@ -176,8 +177,10 @@ struct SurfaceGesturePreviewPanel: View {
     }
 
     private func targetName(_ index: Int) -> String {
-        if draft.layout == .strings { return ["E", "B", "G", "D", "A", "E"][index] + " · string " + String(index + 1) }
-        if draft.layout == .piano { return ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][index] }
+        let strings = ["E", "B", "G", "D", "A", "E"]
+        let keys = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+        if draft.layout == .strings, strings.indices.contains(index) { return strings[index] + " · string " + String(index + 1) }
+        if draft.layout == .piano, keys.indices.contains(index) { return keys[index] }
         return "Target " + String(index + 1)
     }
 
