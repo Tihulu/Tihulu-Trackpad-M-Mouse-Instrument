@@ -721,7 +721,8 @@ public final class TouchInstrumentService: @unchecked Sendable {
 
         let instrument = config.instrument(for: frame.surface)
         let stringLayout = config.strings(for: frame.surface)
-        let usesLocalBend = isActive && config.permitsLocalStringBend(for: frame.surface)
+        let usesLocalBend = isActive && config.localHapticSound && !hapticFailureGate.retired &&
+            config.permitsLocalStringBend(for: frame.surface)
         let priorStringGestures = localStringGestures[frame.surface] ?? [:]
         var nextStringGestures: [Int: LocalStringBend] = [:]
         var states: [TouchPerformanceState] = mappedNotes.isEmpty ? [] : frame.contacts.compactMap { contact -> TouchPerformanceState? in
