@@ -126,44 +126,15 @@ struct ScaleWorkspacePanel: View {
     }
 
     private func pianoMap(start: Int, policy: PracticeKeyPolicy) -> some View {
-        let white = [0,2,4,5,7,9,11]
-        let black = [(1,1),(3,2),(6,4),(8,5),(10,6)]
-        return GeometryReader { geo in
-            let width = geo.size.width / 7
-            ZStack(alignment: .topLeading) {
-                ForEach(white.indices, id: \.self) { i in
-                    pianoKey(start + white[i], policy: policy, black: false)
-                        .frame(width: max(1, width - 2), height: 96)
-                        .offset(x: CGFloat(i) * width + 1)
-                }
-                ForEach(black.indices, id: \.self) { i in
-                    pianoKey(start + black[i].0, policy: policy, black: true)
-                        .frame(width: width * 0.62, height: 59)
-                        .offset(x: CGFloat(black[i].1) * width - width * 0.31)
-                }
-            }
-        }.frame(height: 96)
-    }
-
-    private func pianoKey(_ note: Int, policy: PracticeKeyPolicy, black: Bool) -> some View {
-        let member = policy.contains(note)
-        let exception = (exactKeys ? policy.isException(note) : policy.isClassException(note)) && mode == .locked
-        let playable = (0...127).contains(note) && (mode != .locked || member || exception)
-        return Button {
+        BasicPianoOctaveView(start: start, state: { note in
+            if policy.contains(note) { return .member }
+            if mode != .locked { return .free }
+            let allowed = exactKeys ? policy.isException(note) : policy.isClassException(note)
+            return allowed ? .unlocked : .muted
+        }, canEdit: { note in mode == .locked && !policy.contains(note) },
+        action: { note in
             overrides = exactKeys ? policy.togglingExactException(note) : policy.togglingException(note)
-        } label: {
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(member ? Color.green.opacity(black ? 0.8 : 0.4) :
-                            exception ? Color.orange.opacity(0.8) : black ? Color(white: 0.16) : Color(white: 0.86))
-                RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary, lineWidth: 1)
-                VStack(spacing: 2) {
-                    Image(systemName: playable ? (member ? "checkmark" : "lock.open") : "lock")
-                    Text(labels[note % 12]).font(.caption2)
-                }.font(.caption2).foregroundStyle(black ? Color.white : Color.black).padding(.bottom, 4)
-            }.opacity(playable ? 1 : 0.55)
-        }.buttonStyle(.plain).disabled(note > 127 || member || mode != .locked)
-            .accessibilityLabel("MIDI \(note), \(member ? "in scale" : "outside scale"), \(playable ? "playable" : "muted")")
+        })
     }
 
     private func noteTile(_ note: Int, policy: PracticeKeyPolicy) -> some View {

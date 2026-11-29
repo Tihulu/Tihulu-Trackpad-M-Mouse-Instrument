@@ -3092,7 +3092,7 @@ private struct TouchBarModeView: View {
                                         ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                                     }.pickerStyle(.segmented)
                                     if pianoScaleMode != .free {
-                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
+                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class and individual-key exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     HStack(spacing: 4) {

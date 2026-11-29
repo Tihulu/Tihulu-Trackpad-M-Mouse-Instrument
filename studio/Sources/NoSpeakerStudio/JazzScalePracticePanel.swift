@@ -27,19 +27,11 @@ struct JazzScalePracticePanel: View {
                 Toggle("Scale Lock · mute outside notes in preview", isOn: $locked)
                 if let policy = PracticeKeyPolicy(intervals: preset.intervals,
                             root: tonic, mode: locked ? .locked : .highlight) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
-                        ForEach(60..<72, id: \.self) { note in
-                            let mapped = policy.contains(note)
-                            VStack(spacing: 2) {
-                                Text(labels[note % 12]).font(.headline)
-                                Text(mapped ? "In scale" : (locked ? "Muted" : "Free")).font(.caption2)
-                            }.frame(maxWidth: .infinity).padding(4)
-                                .background(mapped ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.09),
-                                            in: RoundedRectangle(cornerRadius: 5))
-                        }
-                    }
+                    BasicPianoOctaveView(start: 60, state: { note in
+                        policy.contains(note) ? .member : (locked ? .muted : .free)
+                    })
                 }
-                Text("This grid is an offline guide. The existing USB keyboard map preview below can inspect actual note mapping; live USB filtering is not enabled here. Bebop passing tones are scale members, not rules for strong-beat chord tones.")
+                Text("This piano is an offline guide. The existing USB keyboard map preview below can inspect actual note mapping; live USB filtering is not enabled here. Bebop passing tones are scale members, not rules for strong-beat chord tones.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
                     toggleFavorite()
