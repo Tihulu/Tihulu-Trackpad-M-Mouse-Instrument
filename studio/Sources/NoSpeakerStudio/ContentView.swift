@@ -1260,31 +1260,33 @@ private struct TouchInstrumentView: View {
                     )
                 }
 
-                DisclosureGroup("Advanced controls: trigger, velocity, MIDI routing and sustain", isExpanded: advancedExpanded) {
+                GroupBox("Trigger") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Trigger", selection: $triggerMode) {
+                            ForEach(TouchTriggerMode.allCases) { Text($0 == .touch ? "Play on Touch" : "Contact Pressure").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+
+                        if triggerMode == .press {
+                            Text("Uses contact-size threshold, not a physical button click. True click gating is currently preview-only.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Text("Contact threshold")
+                                Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05)
+                                Text("\(Int(pressThreshold * 100))%").monospacedDigit()
+                            }
+                        } else {
+                            Text("A light touch can trigger notes without a physical click. Recommended for Magic Mouse.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(6)
+                }
+
+                DisclosureGroup("Advanced controls: velocity, MIDI routing and sustain", isExpanded: advancedExpanded) {
                 VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 14) {
-                    GroupBox("Trigger") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Picker("Trigger", selection: $triggerMode) {
-                                ForEach(TouchTriggerMode.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-
-                            if triggerMode == .press {
-                                HStack {
-                                    Text("Contact threshold")
-                                    Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05)
-                                    Text("\(Int(pressThreshold * 100))%").monospacedDigit()
-                                }
-                            } else {
-                                Text("A light touch can trigger notes without a physical click. Recommended for Magic Mouse.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(6)
-                    }
-
                     GroupBox("Velocity & Expression") {
                         VStack(alignment: .leading, spacing: 10) {
                             Toggle("Velocity from Contact Size", isOn: $velocityFromPressure)

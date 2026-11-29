@@ -7,18 +7,21 @@ import NoSpeakerCore
 struct SurfaceGesturePreviewPanel: View {
     @State private var draft = SurfaceGesturePreview()
     @State private var expanded = false
-    @State private var displacement = CGSize.zero
-    @State private var origin = CGPoint(x: 0.5, y: 0.5)
+    @State private var contact = NaturalSurfaceContact()
+    @State private var trigger: NaturalSurfaceContact.Trigger = .click
+    @State private var travel: NaturalSurfaceContact.StringTravel = .lock
     @GestureState private var dragging = false
+    @State private var clickInProgress = false
+    @State private var clickBlocked = false
     private var values: SurfaceGesturePreview.Values? {
-        draft.values(dx: Double(displacement.width), dy: Double(displacement.height))
+        draft.values(dx: contact.dx, dy: contact.dy)
     }
 
     var body: some View {
         GroupBox("Expressive surface lab · offline preview") {
             DisclosureGroup("Try slide, bend and XY on any layout", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Drag the visual surface with your pointer. This rehearsal does not capture hardware or send MIDI/audio. The live instrument configuration above/below is unchanged.")
+                    Text("Touch mode uses pointer hover as a contact simulation; Click mode uses pointer-down/drag. No physical touch capture, MIDI or audio. Live settings are unchanged.")
                         .font(.caption).foregroundStyle(.secondary)
                     Picker("Appearance", selection: $draft.layout) {
                         ForEach(SurfaceGesturePreview.Layout.allCases) { Text($0.rawValue).tag($0) }
@@ -26,6 +29,16 @@ struct SurfaceGesturePreviewPanel: View {
                     Picker("Slide pitch", selection: $draft.pitchMode) {
                         ForEach(SurfaceGesturePreview.PitchMode.allCases) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
+                    Picker("Play", selection: $trigger) {
+                        ForEach(NaturalSurfaceContact.Trigger.allCases) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+                    if draft.layout == .strings {
+                        Picker("String movement", selection: $travel) {
+                            ForEach(NaturalSurfaceContact.StringTravel.allCases) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        Text(travel == .lock ? "Nearest string stays held until release; vertical motion can bend it." : "Cross to the nearest new string and start its gesture at neutral.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Toggle("XY gestures", isOn: $draft.xyEnabled)
                     HStack {
                         Picker("Horizontal", selection: $draft.xAxis) {
@@ -52,20 +65,39 @@ struct SurfaceGesturePreviewPanel: View {
                         .background(Color.primary.opacity(0.06))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                if trigger == .touch || !clickInProgress {
+                                    update(location, width: width, height: height, active: trigger == .touch)
+                                }
+                            case .ended:
+                                if clickInProgress { clickBlocked = true }
+                                contact = .init()
+                            }
+                        }
                         .gesture(DragGesture(minimumDistance: 0)
                             .updating($dragging) { _, state, _ in state = true }
                             .onChanged { event in
-                                origin = CGPoint(x: max(0, min(1, event.startLocation.x / width)),
-                                                 y: max(0, min(1, event.startLocation.y / height)))
-                                displacement = CGSize(
-                                    width: max(-1, min(1, event.translation.width / width)),
-                                    height: max(-1, min(1, -event.translation.height / height))
-                                )
+                                if trigger == .click && !clickBlocked {
+                                    if !clickInProgress {
+                                        clickInProgress = true
+                                        update(event.startLocation, width: width, height: height, active: true)
+                                    }
+                                    update(event.location, width: width, height: height, active: true)
+                                }
                             }
-                            .onEnded { _ in displacement = .zero })
+                            .onEnded { event in
+                                if trigger == .click {
+                                    update(event.location, width: width, height: height, active: false)
+                                }
+                                clickInProgress = false
+                                clickBlocked = false
+                            })
                         .accessibilityLabel("Offline expressive gesture surface")
                         .accessibilityHint("Pointer rehearsal only; use the settings to select gesture assignments.")
                     }.frame(height: 140)
+                    Text(contact.held.map { "Held target " + String($0 + 1) } ?? contact.aimed.map { "Aiming at target " + String($0 + 1) + " · silent" } ?? "No contact").font(.caption.bold())
                     if let values {
                         Text(String(format: "Slide %+.2f st · Bend %+.2f st · Vibrato depth %.0f%% · Expression %.0f%% · Modulation %.0f%%",
                                     values.slideSemitones, values.bendSemitones,
@@ -77,24 +109,47 @@ struct SurfaceGesturePreviewPanel: View {
                 }.padding(.top, 8)
             }
         }
-        .onChange(of: dragging) { active in if !active { displacement = .zero } }
-        .onChange(of: draft) { _ in displacement = .zero }
-        .onChange(of: expanded) { _ in displacement = .zero }
-        .onDisappear { displacement = .zero }
+        .onChange(of: dragging) { active in
+            if !active {
+                clickInProgress = false
+                clickBlocked = false
+                if trigger == .click {
+                    contact.update(contact.location, activated: false, layout: draft.layout, travel: travel)
+                }
+            }
+        }
+        .onChange(of: draft) { _ in resetContact() }
+        .onChange(of: trigger) { _ in resetContact() }
+        .onChange(of: travel) { _ in resetContact() }
+        .onChange(of: expanded) { _ in resetContact() }
+        .onDisappear { resetContact() }
+    }
+
+    private func resetContact() {
+        if clickInProgress || dragging { clickBlocked = true }
+        contact = .init()
+    }
+
+    private func update(_ location: CGPoint, width: CGFloat, height: CGFloat, active: Bool) {
+        let point = NaturalSurfaceContact.Point(x: Double(location.x / width), y: Double(location.y / height))
+        if point == nil && clickInProgress { clickBlocked = true }
+        contact.update(point, activated: active && draft.isValid, layout: draft.layout, travel: travel)
     }
 
     private func draw(context: GraphicsContext, size: CGSize) {
         let w = size.width, h = size.height
-        let movement = draft.animationEnabled && dragging && values != nil
+        let movement = draft.animationEnabled && contact.held != nil && values != nil
         if draft.layout == .strings {
             for i in 0..<6 {
-                let y = h * CGFloat(i + 1) / 7
-                let selected = min(5, max(0, Int((origin.y * 7 - 1).rounded())))
+                let y = h * CGFloat(NaturalSurfaceContact.stringCenter(i) ?? 0)
+                let selected = contact.held
                 let deflection = movement && i == selected ? CGFloat(values?.bendSemitones ?? 0) / CGFloat(max(1, draft.bendRange)) * h / 12 : 0
                 var string = Path()
                 string.move(to: CGPoint(x: 6, y: y))
-                string.addQuadCurve(to: CGPoint(x: w - 6, y: y), control: CGPoint(x: w / 2, y: y - deflection * 2))
-                context.stroke(string, with: .color(.accentColor), lineWidth: 1 + CGFloat(i) / 3)
+                let fingerX = min(max(6, w * CGFloat(contact.location?.x ?? 0.5)), max(6, w - 6))
+                string.addQuadCurve(to: CGPoint(x: fingerX, y: y - deflection), control: CGPoint(x: (6 + fingerX) / 2, y: y))
+                string.addQuadCurve(to: CGPoint(x: w - 6, y: y), control: CGPoint(x: (fingerX + w - 6) / 2, y: y))
+                context.stroke(string, with: .color(selected == i ? .green : contact.aimed == i ? .orange : .secondary), lineWidth: selected == i ? 3 : 1 + CGFloat(i) / 3)
             }
             if draft.pitchMode == .fretted {
                 for i in 1..<12 {
@@ -108,11 +163,11 @@ struct SurfaceGesturePreviewPanel: View {
         } else if draft.layout == .piano {
             for i in 0..<7 {
                 let rect = CGRect(x: CGFloat(i) * w / 7 + 1, y: 2, width: max(1, w / 7 - 2), height: h - 4)
-                context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(.white.opacity(0.85)))
+                context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(contact.held == [0,2,4,5,7,9,11][i] ? .green : contact.aimed == [0,2,4,5,7,9,11][i] ? .orange : .white.opacity(0.85)))
             }
             for i in [0, 1, 3, 4, 5] {
                 let rect = CGRect(x: (CGFloat(i) + 0.72) * w / 7, y: 2, width: w / 12, height: h * 0.61)
-                context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(.black))
+                context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(contact.held == [1,3,0,6,8,10][i] ? .green : contact.aimed == [1,3,0,6,8,10][i] ? .orange : .black))
             }
         } else {
             let columns = draft.layout == .strips ? 7 : 4
@@ -121,12 +176,12 @@ struct SurfaceGesturePreviewPanel: View {
                 let cellW = w / CGFloat(columns), cellH = h / CGFloat(rows)
                 let rect = CGRect(x: CGFloat(i % columns) * cellW + 2, y: CGFloat(i / columns) * cellH + 2,
                                   width: max(1, cellW - 4), height: max(1, cellH - 4))
-                context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(.accentColor.opacity(0.25)))
+                context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(contact.held == i ? .green : contact.aimed == i ? .orange : .accentColor.opacity(0.25)))
             }
         }
-        if movement {
-            let x = w * max(0, min(1, origin.x + displacement.width))
-            let y = h * max(0, min(1, origin.y - displacement.height))
+        if let location = contact.location, draft.animationEnabled {
+            let x = w * CGFloat(location.x)
+            let y = h * CGFloat(location.y)
             let marker = Path(ellipseIn: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
             context.fill(marker, with: .color(.orange))
         }
