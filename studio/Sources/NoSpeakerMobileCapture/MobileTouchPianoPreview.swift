@@ -35,7 +35,7 @@ import NoSpeakerCore
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         let detail=UILabel()
-        detail.text=liveMode ? "Assigned keys · paired Mac MIDI · up to ten contacts" : "Local logical-key preview · up to ten contacts · no sound or MIDI"
+        detail.text=liveMode ? "Assigned keys · paired Mac MIDI · up to ten contacts" : "Local piano preview · up to ten contacts · no sound or MIDI"
         detail.numberOfLines=0
         status.numberOfLines=1
         status.adjustsFontSizeToFitWidth=true
@@ -83,6 +83,7 @@ import NoSpeakerCore
 @MainActor final class MobileTouchPianoView:UIView {
     private let authorized:Int
     private let keyList:[Int]
+    private let previewLayout:PianoRangeLayout?
     private let live:((MobileTouchLiveLease.Snapshot)->Bool)?
     private var owner:MobileTouchLiveLease?
     private var armedUptime:TimeInterval=0
@@ -92,12 +93,13 @@ import NoSpeakerCore
     var changed:((MobileAirOutput,Bool)->Void)?
     init(authorized:Int,live:((MobileTouchLiveLease.Snapshot)->Bool)?){
         self.authorized=authorized
+        self.previewLayout=live == nil && authorized == MobileTouchKeys.chromaticPreviewMask ? MobileTouchKeys.chromaticPreviewLayout : nil
         self.keyList=MobileTouchKeys(authorized:authorized)?.keys ?? []
         self.live=live
         super.init(frame:.zero)
         isMultipleTouchEnabled=true
         isAccessibilityElement=true
-        accessibilityLabel="\(keyList.count) assigned logical piano zones; use multiple fingers."
+        accessibilityLabel=previewLayout == nil ? "\(keyList.count) assigned logical piano zones; use multiple fingers." : "Local chromatic piano preview, thirteen keys; use multiple fingers."
         backgroundColor = .secondarySystemBackground
         contentMode = .redraw
     }
@@ -119,7 +121,7 @@ import NoSpeakerCore
     func arm()->String?{
         guard owner==nil else{return "Already armed."}
         guard ownerActive else{return "Show the whole piano in the active window, then Arm."}
-        guard let lease=MobileTouchLiveLease(authorized:authorized,armedAt:MobileLANSocket.nowNS) else{return "Invalid key assignment. Reconnect or reopen."}
+        guard let lease=MobileTouchLiveLease(authorized:authorized,armedAt:MobileLANSocket.nowNS,chromaticPreview:previewLayout != nil) else{return "Invalid key assignment. Reconnect or reopen."}
         contacts.removeAll()
         armedUptime=ProcessInfo.processInfo.systemUptime
         owner=lease
@@ -162,7 +164,7 @@ import NoSpeakerCore
         for (id,touch) in contacts.values {
             let point=touch.location(in:self)
             guard point.y>=0,point.y<=bounds.height else{retire();return}
-            snapshot.append(.init(id:id,x:Double(point.x/bounds.width)))
+            snapshot.append(.init(id:id,x:Double(point.x/bounds.width),y:Double(point.y/bounds.height)))
         }
         guard let sample=current.event(change,contacts:snapshot,now:MobileLANSocket.nowNS,ownerActive:ownerActive) else{retire();return}
         owner=current
@@ -196,8 +198,23 @@ import NoSpeakerCore
     override func draw(_ rect:CGRect){
         super.draw(rect)
         guard !keyList.isEmpty else{return}
-        let cell=bounds.width/CGFloat(keyList.count)
         let mask=owner?.output.keys ?? 0
+        if let layout=previewLayout {
+            let names=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","B♭","B"]
+            for key in layout.keys {
+                let frame=CGRect(x:CGFloat(key.x)*bounds.width,y:0,width:CGFloat(key.width)*bounds.width,height:CGFloat(key.height)*bounds.height)
+                let active=mask & (1<<key.note) != 0
+                let color:UIColor=active ? .systemBlue : key.isBlack ? UIColor(white:0.17,alpha:1) : UIColor(white:owner == nil ? 0.76 : 0.96,alpha:1)
+                let shape=UIBezierPath(rect:frame)
+                color.setFill();shape.fill();UIColor(white:0.25,alpha:1).setStroke();shape.lineWidth=1;shape.stroke()
+                let label=names[key.note%12] as NSString
+                let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:min(14,frame.width*0.48)),.foregroundColor:key.isBlack ? UIColor.white : UIColor.black]
+                let size=label.size(withAttributes:attrs)
+                label.draw(at:CGPoint(x:frame.midX-size.width/2,y:frame.maxY-size.height-6),withAttributes:attrs)
+            }
+            return
+        }
+        let cell=bounds.width/CGFloat(keyList.count)
         for (index,key) in keyList.enumerated() {
             let frame=CGRect(x:CGFloat(index)*cell+1,y:1,width:max(0,cell-2),height:max(0,bounds.height-2))
             let color:UIColor = mask & (1<<key) != 0 ? .systemBlue : owner==nil ? .systemGray3 : .systemGray6

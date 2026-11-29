@@ -2,9 +2,9 @@ package com.tihulu.mobile.air
 
 /** Single explicitly armed touch owner; invalid or cancelled snapshots
  * retire this owner. A fresh UI generation requires explicit rearm. */
-internal class MobileTouchOwnership(authorized:Int) {
+internal class MobileTouchOwnership(authorized:Int,chromaticPreview:Boolean=false) {
     enum class Change { BEGAN, MOVED, ENDED, CANCELLED }
-    private val mapper=MobileTouchKeys(authorized)
+    private val mapper=MobileTouchKeys(authorized,chromaticPreview)
     val keys get()=mapper.keys
     private var active:Set<Int> = emptySet()
     val activeIDs:Set<Int> get()=active.toSet()

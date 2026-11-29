@@ -27,7 +27,7 @@ class TouchPianoPreviewActivity:ComponentActivity() {
         }
         fun label(value:String)=TextView(this).also {it.text=value;column.addView(it)}
         label("TIHULU · Touch piano").textSize=24f
-        label("Local logical-key preview · up to ten contacts · no sound or MIDI")
+        label("Local piano preview · up to ten contacts · no sound or MIDI")
         val status=label("Stopped. Press Arm to begin.")
         val arm=Button(this).apply{text="Arm piano"}
         val release=Button(this).apply{text="Release all / stop"}
@@ -55,6 +55,7 @@ internal class TouchPianoView(context:Context,
     private val authorized:Int=(1 shl 13)-1,
     private val live:((MobileTouchLiveLease.Snapshot)->Boolean)?=null,
     private val changed:(AirOutput,Boolean)->Unit):View(context) {
+    private val chromaticPreview=live==null&&authorized==MobileTouchKeys.CHROMATIC_PREVIEW_MASK
     private val keyList=MobileTouchKeys(authorized).keys
     private var owner:MobileTouchLiveLease?=null
     private var armedUptime=0L
@@ -75,7 +76,7 @@ internal class TouchPianoView(context:Context,
     }
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     init {
-        contentDescription="${keyList.size} assigned logical piano zones; use multiple fingers."
+        contentDescription=if(chromaticPreview)"Local chromatic piano preview, thirteen keys; use multiple fingers." else "${keyList.size} assigned logical piano zones; use multiple fingers."
         isFocusable=true
         importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES
     }
@@ -83,7 +84,7 @@ internal class TouchPianoView(context:Context,
         if(owner!=null)return "Already armed."
         if(!ownerActive())return "Show the whole piano in the active window, then Arm."
         armedUptime=SystemClock.uptimeMillis()
-        owner=MobileTouchLiveLease(authorized,SystemClock.elapsedRealtimeNanos())
+        owner=MobileTouchLiveLease(authorized,SystemClock.elapsedRealtimeNanos(),chromaticPreview)
         changed(AirOutput(),true);invalidate()
         postDelayed(pulse,50)
         return null
@@ -99,6 +100,23 @@ internal class TouchPianoView(context:Context,
         val mask=owner?.output?.keys?:0
         val cell=width.toFloat()/keyList.size
         val density=resources.displayMetrics.density
+        if(chromaticPreview){
+            val names=listOf("C","C♯","D","D♯","E","F","F♯","G","G♯","A","B♭","B")
+            for(key in MobileTouchKeys.chromaticLayout){
+                val left=(key.x*width).toFloat();val right=((key.x+key.width)*width).toFloat()
+                val bottom=(key.height*height).toFloat()
+                paint.color=if(mask and (1 shl key.note)!=0)Color.rgb(72,145,204)
+                    else if(key.black)Color.rgb(44,44,44) else if(owner==null)Color.rgb(194,194,194) else Color.rgb(245,245,245)
+                paint.style=Paint.Style.FILL
+                canvas.drawRect(left,0f,right,bottom,paint)
+                paint.color=Color.DKGRAY;paint.style=Paint.Style.STROKE;paint.strokeWidth=1f
+                canvas.drawRect(left,0f,right,bottom,paint);paint.style=Paint.Style.FILL
+                paint.color=if(key.black)Color.WHITE else Color.BLACK;paint.textAlign=Paint.Align.CENTER
+                paint.textSize=minOf(14*density,(right-left)*.48f)
+                canvas.drawText(names[key.note%12],(left+right)/2,bottom-8*density,paint)
+            }
+            return
+        }
         for((i,key) in keyList.withIndex()){
             val left=i*cell;val right=(i+1)*cell
             paint.color=if(mask and (1 shl key)!=0)Color.rgb(72,145,204)
@@ -132,7 +150,7 @@ internal class TouchPianoView(context:Context,
         for(i in 0 until event.pointerCount){
             if(event.getToolType(i)!=MotionEvent.TOOL_TYPE_FINGER||
                 event.getY(i) !in 0f..height.toFloat()){retire();return true}
-            contacts.add(MobileTouchKeys.Contact(event.getPointerId(i),event.getX(i).toDouble()/width))
+            contacts.add(MobileTouchKeys.Contact(event.getPointerId(i),event.getX(i).toDouble()/width,event.getY(i).toDouble()/height))
         }
         val changedID=if(change==MobileTouchOwnership.Change.MOVED)null else event.getPointerId(event.actionIndex)
         val sample=current.pointerEvent(change,contacts,changedID,SystemClock.elapsedRealtimeNanos(),ownerActive())
