@@ -90,3 +90,17 @@ local sustain retains its pitch. The existing shared endpoint ledger also
 protects an independently held note from another source. A later tap replaces
 the earlier release timer; confirm this with rapid physical taps before
 closing the hardware gate.
+
+## Remaining Touch Bar acceptance
+
+| Capability | Current route and next acceptance |
+| --- | --- |
+| Layouts and saved presets | Ordered zones, layout presets, named snapshots and stable custom-control identities exist. Test native customization, profile recall and removal of a held zone on the Mac. |
+| Native keys and chords | Native segments tap a consecutive pitch range from the selected base note. Chord Pads reuse the armed chord bank. Per-button pitches and custom drum/cymbal bindings are still open. |
+| Sustain, bend, modulation and expression | Implemented on existing routes. Native Slide to Lock performs momentary hold pending a physical drag implementation. Check neutral, hold, repeated taps and dropout with a MIDI monitor. |
+| Knobs, sliders, switches and CC | Validated per-profile bank with range, channel, response, reset and MIDI Learn. Physical width, focus behavior and receiver mappings remain open. |
+| Instrument, preset and transport actions | Profiles can be applied from Studio. Direct instrument/preset selection, sequencer transport and arpeggiator actions on the physical bar remain open. |
+| Scale and tonic | Screen piano can highlight or lock to the chord-bank tuning; base note sets the bar's starting pitch. Native scale/tonic switching and native per-key permission parity are still open. |
+| Basic and Pro | Same profile and output in both interfaces. Basic opens the playable strip first and hides detailed setup until expanded. Validate across window sizes and with real first sound. |
+| Instrument Groups and concurrent sources | Builder ribbon and selected group adapters exist. Complete the mixed-source checked routing matrix across trackpad, mouse, USB MIDI, mobile and gamepad before acceptance. |
+| Feedback and stop | Scoped release, MIDI cleanup ledgers, native sustain label and global Panic exist. Check visible state and actual receiver cleanup on physical hardware. |

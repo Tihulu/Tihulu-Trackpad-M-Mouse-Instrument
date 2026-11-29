@@ -157,9 +157,24 @@ does not accept the broader concurrent Touch Bar and calibrated lid criterion.
 | --- | --- | --- |
 | R78 `f307445` | Local full verification passed with 152 XCTest and 1,514 Swift Testing methods. Scoped release regression passed. The native Studio window opened in an isolated debug bundle with startup hardware disabled. [Exact RAG](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252274687) and [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252274774) passed. | Hardware BAR and grouped H3 remain open. |
 | R79 `ef1e9d0` | Native build passed. Real window review showed the keyboard and scoped release in view before setup. Pro expanded setup and Basic collapsed it. The selected Trackpad output survived switching mode without arming. The signed bundle tool accepted the debug build and rejected a binary without its marker. Real-window R77 rerun recovered the disabled Start using **Use Shared MIDI Channel** while Advanced stayed closed. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252720933). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46252721176) was still running at the evidence check. Broader B3 and first-sound B4 remain open. |
-| R80 `c2817e3` | Native CLI built, black-box boundary tests passed, and the local snapshot found three anonymous matching service records with unavailable usage/element evidence. This is not click attribution. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013366). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013337) was still running. Need a deliberately observed physical edge and a proven registration match. |
+| R80 `c2817e3` | Native CLI built, black-box boundary tests passed, and the local snapshot found three anonymous matching service records with unavailable usage/element evidence. This is not click attribution. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013366). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253013337) failed the same catalog assertion on core and macOS. R82 repairs it. A physical edge and registration match are still needed. |
 | R81 `d9a1f5d` rapid native taps | Both focused rapid-repeat tests passed, as did local compilation and all 152 XCTest and 1,516 Swift Testing methods. The full verification script then caught a missing `pointer descriptors` claim in the SDK capability manifest. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253269184). | Keep the failure and validate its R82 correction. [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253269185) was still running at the evidence check. Physical same-key rearticulation remains BAR. |
-| R82 catalog correction | Align the published native command and source map with executable help. Keep the existing manifest-to-binary assertion and rerun exact verification. | Candidate and CI evidence recorded at handoff. |
+| R82 `1336800d9038789e55a460829c93799a37e8a69a` | Aligned the capability catalog with executable help. Full exact local verification passed with 152 XCTest, 1,516 Swift Testing methods, Studio build, CLI contract, external consumer, 15 repository index tests and source validation. [Exact RAG passed](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583780). | [Exact product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46253583457) was running at handoff. |
+
+| Follow-up metric | Before | At handoff | Change (pp) | Remaining |
+| --- | ---: | ---: | ---: | ---: |
+| R78/R79 Touch Bar release and UI phase | 0/8 | 87.5% (7/8) | +87.5 | 12.5% |
+| R81 tap work package | 0/4 | 75% (3/4) | +75 | 25% |
+| R82 catalog work package | 0/3 | 66.7% (2/3, linked catalog and local verification) | +66.7 | 33.3% |
+| UI accessibility and first sound (B3/B4) | 0/2 | 0/2 | +0 | 100% |
+| Stable acceptance (K3/K4) | 0/2 | 0/2 | +0 | 100% |
+
+R82 is the tested runtime baseline. The later notes checkpoint adds only
+evidence and scope documentation. Product branches and the prior failed CI
+run are retained for comparison. Source recovery did not expose additional
+project instructions, original screenshots or uploaded files. Project-wide
+source totals are still unknown. The R77 continuation addendum was preserved
+unchanged in the private local inventory.
 
 The R80 lexical benchmark measured engine 3/4, app 3/3, docs 3/3 at k=8.
 The historical Turkish export query remains missed. App MRR declined from
