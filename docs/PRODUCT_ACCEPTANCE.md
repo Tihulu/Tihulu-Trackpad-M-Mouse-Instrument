@@ -48,7 +48,7 @@ weight. The P1–P6 labels express execution priority, with P1 highest.
 | ID / module and source | Priority and dependencies | Acceptance criteria and implementation evidence | Remaining work |
 | --- | --- | --- | --- |
 | A · Surfaces and expression. Brief A and R66–R75, Nov 29 | P3. C, D, E, F | **A1 ✓** Offline piano, string, drum and chord target selection with aim/held separation and release ([surface parity](../studio/docs/INSTRUMENT_SURFACE_PARITY_R66.md), NaturalSurfaceContact regressions). **A2 ✓** Native-compiled fretted/fretless string projection with per-contact bend, glide and tuned MPE/Both (R75 exact CI and pitch regressions). **A3 ○** Useful expressive piano/chord/arpeggiator, combined slide/bend/vibrato and configurable string selection across supported surfaces. **A4 ○** Physical musical acceptance for trackpad, mouse, camera, gamepad, phone and tablet routes. | Prove string transitions and combined controls on devices. Audit per-surface play/visual/animation parity and expressive piano. |
-| B · Basic / Pro. Brief B and #417, Nov 29 | P4. A, C, E, K | **B1 ✓** Shared settings/density policy keeps active and recovery sessions visible (`interfaceDensityNeverHidesActiveOrRecoverySessions`). **B2 ○** Incompatible saved MIDI split has an explicit visible recovery in Basic and Pro and tuning guidance follows selected MIDI mode. R77 corrective code and focused tests pending automated checkpoint. **B3 ○** Shared groups/layouts/presets survive view change and every core page passes resize/accessibility review. **B4 ○** Observed clean start to first sound in both Basic and Pro. | Verify R77 in CI. Run real-app first-note, VoiceOver, resize and active-session mode-switch acceptance. |
+| B · Basic / Pro. Brief B and #417, Nov 29 | P4. A, C, E, K | **B1 ✓** Shared settings/density policy keeps active and recovery sessions visible (`interfaceDensityNeverHidesActiveOrRecoverySessions`). **B2 ✓** Incompatible saved MIDI split has a visible recovery and tuning guidance follows selected MIDI mode. R77 exact CI and focused regression passed. **B3 ○** Shared groups/layouts/presets survive view change and every core page passes resize/accessibility review. **B4 ○** Observed clean start to first sound in both Basic and Pro. | Run real-app first-note, VoiceOver, resize and active-session mode-switch acceptance. |
 | C · Touch, capture and clicks. Brief C, R68/R75 and regression ledger, Nov 25–29 | P1/P2. D, E, native registration | **C1 ✓** Automated touch-size trigger, scoped sustain and stale/capture safety behavior (`activeTouchControlsKeepExplicitTriggerAndVelocityChanges`, `nativeTouchUnknownDevicesCannotReleaseOrTriggerTrackpad` and capture policy tests). **C2 ✓** Offline physical-edge note assignment and loss/ambiguity retirement, plus accurate threshold labels (R76 four named regressions and macOS build). **C3 ○** Native Play on Click through supported source evidence or explicitly approved association, ordered delivery, sustained holds and independent click pedals. **C4 ○** Physical trackpad/mouse and Logic rapid playing, multitouch, capture recovery/Escape and separate haptic/speaker proof. | Validate native source evidence before wiring the gate. Retest stalls, missed notes, pressure support and sustained retrigger with actual hardware. |
 | D · Helpers and ownership. Brief D and #172, Nov 26–29 | P1/P2. C, E, H | **D1 ✓** Independent sustain/effects and scoped release with no CC7/CC11 gain spike (`helperGainReleaseNeverSendsMaximumAndDoesNotKeepOwnership`, `sharedTouchPedalOffKeepsIndependentHelperOwner`). **D2 ✓** Bounded local Relative clutch policy with explicit virtual/receiver evidence (`NativeHelperRelative*` tests, [acceptance boundary](../studio/docs/RELATIVE_SEQUENCER_NATIVE_ACCEPTANCE.md)). **D3 ○** Reconcile absolute/relative XY and XYZ, actual DAW feedback, latch/slide semantics and adapters across applicable sources. **D4 ○** Physical sustain-only wire/audio isolation and end-to-end relative handoff acceptance. | Check CC64-only with held keyboard notes and measured DAW levels, then trace camera/gyro relative paths. |
 | E · Groups and DAWs. Brief E and #172, Nov 26–29 | P1/P2/P4. D, F, I | **E1 ✓** Independent group identity and scoped leases/cleanup in automated tests (`groupEndpointPlanIdentitySurvivesArchiveRenameAndReorder`, `groupPhysicalChordExpiryStopsSecondNoteAndRetainsIndependentEndpoint`). **E2 ○** Complete 4–6 instrument concurrency matrix with actual port/channel/MPE budget, safe stop/panic and cross-device ownership. **E3 ○** Real Logic notes, tails, expression, MPE and Continuity audio-route regression. **E4 ○** GarageBand and other DAW compatibility and validated routing recovery. | Validate admitted port budgets and real receivers, including collisions, disconnected clients and failed cleanup. |
@@ -69,18 +69,21 @@ remaining contribution is `100 × unchecked criteria / 44`. Each module's own
 completion is `100 × checked criteria / 4`. Calculate totals from counts
 before rounding. The physical, DAW and observed first-sound subset comprises
 A4, B4, C4, D4, E3, E4, F4, G4, H4, I4, J4 and K4. It is 0/12 accepted.
+R77 closes B2 after product CI including packaging. Scope v1 now has 17/44
+accepted, with 27/44 remaining. R78 is a partial H3 implementation slice and
+does not accept the broader concurrent Touch Bar and calibrated lid criterion.
 
 | Metric | Previous verified checkpoint | Current recorded | Change (pp) | Remaining |
 | --- | ---: | ---: | ---: | ---: |
-| Overall scope v1 | 34.1% (15/44, R75) | 36.4% (16/44, R76) | +2.3 | 63.6% |
+| Overall scope v1 | 36.4% (16/44, R76) | 38.6% (17/44, R77) | +2.3 | 61.4% |
 | R76 click package | 0/6 before work | 66.7% (4/6) | +66.7 | 33.3% |
-| R77 routing correction | 0/3 before work | 66.7% (2/3, local) | +66.7 | 33.3% |
+| R77 routing correction | 66.7% (2/3, local) | 100% (3/3) | +33.3 | 0% |
 | Physical/DAW/first sound | 0/12 | 0/12 | +0 | 100% |
 
 | Module | Weight | Complete | Remaining | Contribution to overall remaining |
 | --- | ---: | ---: | ---: | ---: |
 | A — Surfaces | 4 | 50% | 50% | 2/44 |
-| B — Basic/Pro | 4 | 25% | 75% | 3/44 |
+| B — Basic/Pro | 4 | 50% | 50% | 2/44 |
 | C — Touch and capture | 4 | 50% | 50% | 2/44 |
 | D — Helpers | 4 | 50% | 50% | 2/44 |
 | E — Groups/DAWs | 4 | 25% | 75% | 3/44 |
@@ -90,7 +93,7 @@ A4, B4, C4, D4, E3, E4, F4, G4, H4, I4, J4 and K4. It is 0/12 accepted.
 | I — Mobile/gamepad/Jam | 4 | 25% | 75% | 3/44 |
 | J — Audio/voice | 4 | 25% | 75% | 3/44 |
 | K — Presets/docs/distribution | 4 | 25% | 75% | 3/44 |
-| Overall | 44 | 36.4% | 63.6% | 28/44 |
+| Overall | 44 | 38.6% | 61.4% | 27/44 |
 
 ## Handoff and next action
 
@@ -113,9 +116,9 @@ A4, B4, C4, D4, E3, E4, F4, G4, H4, I4, J4 and K4. It is 0/12 accepted.
   native compile, SDK, CLI and lexical provenance. The new channel conversion
   regression covers duplicate and out-of-range inputs. Product CI
   [46249436428](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46249436428)
-  was dispatched for that commit. Exact RAG
+  passed including packaging for that commit. Exact RAG
   [46249436383](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46249436383)
-  passed. Credit B2 after exact product CI passes. Gate K in the Mac checklist
+  passed. B2 is accepted at the automated layer. Gate K in the Mac checklist
   covers the first-time and musician flows still awaiting real-app evidence.
 - Local host: MacBook Pro with Apple M2, macOS 26.3.1 (a), Xcode 26.6, Swift 6.3.3;
   `git`, `gh`, `node`, `python3`, and `xcrun` available. The original SSD

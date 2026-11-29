@@ -229,4 +229,18 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         let directed = config.tiltInverted == true ? 1 - position : position
         return config.effectiveTiltCurve.output(directed)
     }
+
+    /// The legacy Tilt path shares the Touch Bar's continuous owner. When
+    /// retiring bar gestures, retain the target of an active Tilt session.
+    public var tiltMIDIDestination: SensorDestination? {
+        guard let zone = neutralTilt?.zone else { return nil }
+        switch zone {
+        case .pitchBend: return .init(.pitchBend, channel: channel)
+        case .vibrato: return .init(.controlChange, channel: channel, number: 1)
+        case .wah: return .init(.controlChange, channel: channel, number: 4)
+        case .expression: return .init(.controlChange, channel: channel, number: 11)
+        case .filter: return .init(.controlChange, channel: channel, number: 74)
+        default: return nil
+        }
+    }
 }

@@ -66,3 +66,17 @@ Touch Bar layout shortcuts (Piano, Helper, Chords, Fretless, Hybrid) replace onl
 Each Touch Bar profile now stores up to eight validated named custom MIDI CC controls, including knob, slider and switch styles, independent range and explicit reset value. Conventional suggestions are filtered by existing HelperCCPolicy; custom assignments must pass the same policy. CC1/4/11/74 and pedal, bank, data-entry, selector and channel-mode commands are excluded to avoid existing built-in owner collisions and unsafe generic writes. Control list order is independent of fixed zones; native AppKit identifiers use stable UUIDs. Named profiles retain this bank. Standard legacy MIDI must already be explicitly running; no automatic start, haptic or MPE activation. Values use the existing Touch Bar continuous owner arbitration; higher-priority owners may take precedence. Stop and replacement use existing scoped cleanup with the configured neutral value. The bank represents MIDI CC intent, not confirmed receiver value or plugin automation. DAW MIDI Learn and receiver-side mapping are required for nonstandard synth parameters. On-screen knob uses relative drag and accessible increment/decrement; native circular slider requires hardware acceptance. Native actual geometry, mixed custom/built-in widths, feedback synchronization, per-control channels, 14-bit and NRPN support and automatic plugin parameter discovery remain separate tasks. No claims of physical acceptance.
 
 Custom synth controls may now use an explicit MIDI channel or inherit the profile channel, reverse direction and select linear or fine-end response curves. CC numbers remain unique across a bank even with separate channels to avoid ambiguous inherited mappings. Native and on-screen controls share local accepted intent (not receiver feedback); the standard source must admit writes. A synth-only layout is allowed with at least one custom control; a completely empty profile still normalizes to Piano Keys. No live haptic/MPE or NRPN changes.
+
+## R78 release and inspection
+
+**Release Touch Bar Notes & Controls** uses scoped cleanup on both the shared
+MIDI and optional output paths. App deactivation also releases these gestures.
+The route and unrelated note owners are retained. Active Tilt keeps its current
+mapped value on the shared legacy MIDI path. The gesture fence retires older
+held callbacks and pending tap timers. The native toggle label follows sustain
+changes initiated from the screen or by cleanup.
+
+A separate debug-only bundle can use `TIHULUInspectUI` to skip startup engine
+and native Touch Bar activation. Use a separate bundle identifier and restrict
+inspection to navigation and configuration. The normal bundle boot sequence
+is unchanged. Screen inspection cannot verify physical Touch Bar delivery.

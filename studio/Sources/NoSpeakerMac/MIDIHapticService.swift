@@ -1032,6 +1032,10 @@ public final class MIDIHapticService: @unchecked Sendable {
         sendContinuousUpdates(continuousOwners.release(.touchBar))
     }
 
+    public func releaseTouchBarControls(preservingTilt destination: SensorDestination?) {
+        sendContinuousUpdates(continuousOwners.releaseTouchBar(preservingTilt: destination))
+    }
+
     public func sendControlChange(controller: Int, value: Int, channel: Int) {
         let cc = max(0, min(127, controller))
         let safeValue = max(0, min(127, value))

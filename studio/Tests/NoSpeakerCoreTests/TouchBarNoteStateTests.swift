@@ -38,3 +38,28 @@ import Testing
     profile.musicalOutput = .both
     #expect(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)).effectiveOutput == .both)
 }
+
+@Test func touchBarReleaseClearsBarHandsAndKeepsIndependentNoteAndTilt() throws {
+    var bar = TouchBarNoteState()
+    var notes = LegacyNoteOwners<String>()
+    let profile = TouchBarProfile(channel: 2, tiltTarget: .wah)
+    let tilt = try #require(profile.tiltMIDIDestination)
+    let bend = SensorDestination(.pitchBend, channel: 2)
+    var controls = LegacyContinuousOwners()
+    _ = controls.set(.touchBar, target: tilt, value: .init(64, neutral: 0))
+    _ = controls.set(.touchBar, target: bend, value: .init(9000, neutral: 8192))
+
+    _ = notes.press("trackpad", channel: 2, note: 60, velocity: 80)
+    for (note, hand) in [(60, TouchBarNoteOwner.nativeRibbon), (64, .screenPiano)] {
+        for command in bar.key(note, owner: hand, pressed: true, channel: 2, velocity: 100) {
+            _ = notes.press("bar-\(note)", channel: command.destination.channel,
+                            note: command.destination.number, velocity: command.value)
+        }
+    }
+    let offs = bar.reset(channel: 2).flatMap { notes.release("bar-\($0.destination.number)") }
+    #expect(offs == [.init(.init(.note, channel: 2, number: 64), value: 0)])
+    let cleared = controls.releaseTouchBar(preservingTilt: tilt)
+    #expect(cleared == [.init(bend, value: 8192)])
+    #expect(controls.values(for: .touchBar) == [tilt: .init(64, neutral: 0)])
+    #expect(bar.reset(channel: 2).isEmpty)
+}

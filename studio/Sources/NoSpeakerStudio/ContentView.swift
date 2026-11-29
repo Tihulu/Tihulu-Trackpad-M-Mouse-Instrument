@@ -301,7 +301,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             studio.releaseChordPads()
-            studio.releaseOptionalTouchBarNotes()
+            studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             studio.stopInstrumentPatch()
@@ -3159,16 +3159,17 @@ private struct TouchBarOutputSettings: View {
                             if studio.touchBarOutputArmed { studio.disarmTouchBarOutput() }
                             else { studio.armTouchBarOutput() }
                         }.buttonStyle(.borderedProminent)
-                        Button("Release All") { studio.releaseOptionalTouchBarNotes() }
                         Text(studio.touchBarOutputStatus).font(.caption)
                     }
                     SharedNoteOutputSetting()
                     Text("Trackpad supports notes, fretless bend, expression and sustain. Vibrato/filter are MIDI controls in Both. Both uses the TIHULU Touch Bar source. Other legacy haptic engines require disarming first.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Existing MIDI bridge behavior; no new haptic session is started.")
+                    Text("Piano and ribbon use the shared MIDI bridge.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Button("Release Touch Bar Notes & Controls") { studio.releaseTouchBarPerformance() }
+                    .help("Release this Touch Bar's notes, sustain and control values while keeping the selected destination.")
             }.padding(8)
         }
     }

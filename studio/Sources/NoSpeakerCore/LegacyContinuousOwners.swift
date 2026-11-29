@@ -221,6 +221,10 @@ public struct LegacyContinuousOwners: Sendable {
         }
         return replace(owner,values:channel.map { ch in values(for:owner).filter { $0.key.channel != ch } } ?? [:])
     }
+    public mutating func releaseTouchBar(preservingTilt target: SensorDestination?) -> [Update] {
+        guard let target, let value = values(for: .touchBar)[target] else { return release(.touchBar) }
+        return replace(.touchBar, values: [target: value])
+    }
     public mutating func releaseAll() -> [Update] {
         let targets = sorted(Set(owners.values.flatMap(\.keys)))
         let result: [Update] = targets.compactMap { target in

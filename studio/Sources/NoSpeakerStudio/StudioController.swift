@@ -1256,7 +1256,9 @@ final class StudioController: ObservableObject {
     @Published var captureShortcut = StudioController.readSavedCaptureShortcut()
     @Published var captureStatus = "Cursor free · capture is OFF by default"
     @Published var touchBarProfile = StudioController.readTouchBarProfile()
-    @Published var touchBarSustainOn = false
+    @Published var touchBarSustainOn = false {
+        didSet { touchBarBridge?.refreshSustainControl(active: touchBarSustainOn) }
+    }
     @Published private(set) var touchBarSynthIntent:[UUID:Double]=[:]
     @Published private(set) var touchBarSlideSustain = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
@@ -2907,8 +2909,19 @@ final class StudioController: ObservableObject {
         return profile.normalized()
     }
 
+    /// A separately bundled debug build can be opened for screen inspection
+    /// without startup activation or sharing the installed app's preferences.
+    let uiInspection: Bool = {
+        #if DEBUG
+        Bundle.main.object(forInfoDictionaryKey: "TIHULUInspectUI") as? Bool == true
+        #else
+        false
+        #endif
+    }()
+
     init() {
-        prepareEngine()
+        if uiInspection { engineStatus = "UI inspection · startup hardware disabled" }
+        else { prepareEngine() }
     }
 
     /// Snapshot of the active standard melodic MIDI route. A copy is explicit;
@@ -2927,6 +2940,7 @@ final class StudioController: ObservableObject {
     }
 
     func installTouchBar() {
+        guard !uiInspection else { return }
         if touchBarBridge == nil {
             let bridge = StudioTouchBarBridge()
             bridge.controller = self
@@ -2941,9 +2955,10 @@ final class StudioController: ObservableObject {
     func recordNativeTouchBarInput() { nativeTouchBarInputCount &+= 1 }
 
     /// Only the Touch Bar domain is retired; other instrument owners remain.
-    func retireTouchBarGesturesForReplacement() {
+    func releaseTouchBarPerformance() {
+        let tilt = (liveHingeEnabled || tiltSimulator.armed) ? touchBarProfile.tiltMIDIDestination : nil
         releaseTouchBarNotes()
-        midi?.releaseTouchBarControls()
+        midi?.releaseTouchBarControls(preservingTilt: tilt)
         touchBarSustainOn = false
         midi?.releaseTouchBarSustain()
     }
@@ -2951,8 +2966,9 @@ final class StudioController: ObservableObject {
     /// Explicit reconnect releases the old bar owners before replacing controls.
     /// No note or MIDI output is armed by this action.
     func reconnectNativeTouchBar() {
+        guard !uiInspection else { return }
         if groupNativeBar { stopGroupGamepads() }
-        retireTouchBarGesturesForReplacement()
+        releaseTouchBarPerformance()
         if patchNativeBar { receiveBuilderScalar(.touchBar, value: nil) }
         nativeTouchBarItemRequests = 0
         nativeTouchBarInputCount = 0
@@ -3294,6 +3310,7 @@ final class StudioController: ObservableObject {
 
     /// An explicit read-only probe never routes a sample to MIDI or haptics.
     func probeLidSensor() {
+        guard !uiInspection else { return }
         guard !liveHingeEnabled, patchHinge == nil, !groupGamepadsRunning else {
             hingeProbeStatus = "Stop live lid input before probing."
             return
@@ -3429,7 +3446,7 @@ final class StudioController: ObservableObject {
     }
 
     private func prepareEngine() {
-        guard !engineReady, !speakerBusy else { return }
+        guard !uiInspection, !engineReady, !speakerBusy else { return }
         _ = closeRelativeHelperHost()
         guard customPadHost.statuses.isEmpty else {
             engineStatus = "Stopped · Custom Pad MIDI recovery pending"
@@ -3592,6 +3609,7 @@ final class StudioController: ObservableObject {
     /// Once per process, not on every SwiftUI appearance or reconnect.
     /// No non-Turkish fallback and no permission requests for the greeting.
     func playStartupGreetingOnce() {
+        guard !uiInspection else { return }
         guard !customPadBlocksOtherStarts else { return }
         guard !startupGreetingAttempted else { return }
         startupGreetingAttempted = true
@@ -5595,6 +5613,7 @@ final class StudioController: ObservableObject {
     }
 
     private func startPerformanceEventMonitor() {
+        guard !uiInspection else { return }
         // A user-armed shortcut remains available in Voice, MIDI,
         // Sequencers, Audio File, Speaker and Diagnostics, even before
         // a Touch/Helper performance starts. OFF remains the default.
@@ -5926,6 +5945,7 @@ final class StudioController: ObservableObject {
     }
 
     private func allowOtherPerformance() -> Bool {
+        guard !uiInspection else { return false }
         guard !customPadBlocksOtherStarts else {
             lastError = "Stop Custom Pad and resolve its MIDI recovery before starting another performance."
             return false

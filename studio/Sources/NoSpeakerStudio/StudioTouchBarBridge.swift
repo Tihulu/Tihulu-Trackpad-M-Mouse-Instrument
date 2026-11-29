@@ -15,6 +15,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     private weak var installedBar: NSTouchBar?
     private weak var attachedWindow: NSWindow?
     private weak var chordControl: NSSegmentedControl?
+    private weak var sustainToggle: NSButton?
     private let prefix = "com.tihulu.instrument.touchbar."
 
     private var builderToken: UUID?
@@ -31,13 +32,14 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         // Adding/removing the Builder ribbon replaces AppKit controls. Retire
         // held gestures before fencing their old release callbacks.
         if !force, installedBar != nil, normalized == self.profile, builderToken != self.builderToken {
-            controller?.retireTouchBarGesturesForReplacement()
+            controller?.releaseTouchBarPerformance()
         }
         self.builderToken = builderToken
         profileEpoch.invalidate()
         profileControls.removeAllObjects()
         self.profile = normalized
         chordControl = nil
+        sustainToggle = nil
         // Detach only our own old bar before installing a replacement.
         if let oldBar = installedBar, let oldWindow = attachedWindow, oldWindow.touchBar === oldBar {
             oldWindow.touchBar = nil
@@ -168,6 +170,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 button.onPress = { [weak self] pressed in
                     guard let self, self.profileEpoch.accepts(profileStamp), let controller = self.controller else { return }
                     if pressed {
+                        guard NSApplication.shared.isActive else { return }
                         controller.recordNativeTouchBarInput()
                         guard gesture == nil else { return }
                         gesture = controller.touchBarGestureEpoch.revision
@@ -184,6 +187,8 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 item.view = button
             } else {
                 let button = NSButton(title: "Sustain Toggle", target: self, action: #selector(sustainToggled(_:)))
+                sustainToggle = button
+                refreshSustainControl(active: controller?.touchBarSustainOn == true)
                 profileControls.add(button)
                 item.view = button
             }
@@ -202,6 +207,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 guard let self, let slider, self.profileEpoch.accepts(profileStamp), let controller = self.controller else { return }
                 let note = self.profile.baseNote
                 if pressed {
+                    guard NSApplication.shared.isActive else { return }
                     guard slider.gesture == nil else { return }
                     slider.gesture = controller.touchBarGestureEpoch.revision
                     controller.touchBarKey(note, pressed: true, owner: .nativeRibbon)
@@ -277,7 +283,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func chordPadPressed(_ sender: NSSegmentedControl) {
-        guard profileControls.contains(sender) else { return }
+        guard NSApplication.shared.isActive, profileControls.contains(sender) else { return }
         let slot = sender.selectedSegment
         guard (0..<ChordBank.padCount).contains(slot) else { return }
         controller?.recordNativeTouchBarInput()
@@ -298,7 +304,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         }
     }
     @objc private func synthSliderChanged(_ sender:NSSlider){
-        guard profileControls.contains(sender),let controller,
+        guard NSApplication.shared.isActive, profileControls.contains(sender),let controller,
               let slider=sender as? PerformanceTouchSlider,
               let id=sender.identifier.flatMap({UUID(uuidString:$0.rawValue)}) else{return}
         if controller.touchBarSynthValue(id:id,normalized:sender.doubleValue,revision:slider.gesture) {
@@ -309,7 +315,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func synthToggleChanged(_ sender:NSButton){
-        guard profileControls.contains(sender),let controller,
+        guard NSApplication.shared.isActive, profileControls.contains(sender),let controller,
               let id=sender.identifier.flatMap({UUID(uuidString:$0.rawValue)}) else{return}
         if controller.touchBarSynthValue(id:id,normalized:sender.state == .on ? 1:0) {
             controller.recordNativeTouchBarInput()
@@ -317,7 +323,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func sliderChanged(_ sender: NSSlider) {
-        guard profileControls.contains(sender) else { return }
+        guard NSApplication.shared.isActive, profileControls.contains(sender) else { return }
         guard let controller else { return }
         if let slider = sender as? PerformanceTouchSlider,
            !controller.touchBarGestureEpoch.permitsSample(captured: slider.gesture) { return }
@@ -337,7 +343,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
 
     @objc private func pianoKeyPressed(_ sender: NSSegmentedControl) {
         let keys=profile.pianoKeys
-        guard profileControls.contains(sender), keys.indices.contains(sender.selectedSegment) else { return }
+        guard NSApplication.shared.isActive, profileControls.contains(sender), keys.indices.contains(sender.selectedSegment) else { return }
         let note = keys[sender.selectedSegment].note
         // Controller owns the bounded tap and invalidates delayed releases on stop.
         controller?.recordNativeTouchBarInput()
@@ -345,10 +351,15 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func sustainToggled(_ sender: NSButton) {
-        guard profileControls.contains(sender) else { return }
+        guard NSApplication.shared.isActive, profileControls.contains(sender) else { return }
         controller?.recordNativeTouchBarInput()
         controller?.touchBarSustainPressed(true)
-        sender.title = controller?.touchBarSustainOn == true ? "Sustain ON" : "Sustain Toggle"
+        refreshSustainControl(active: controller?.touchBarSustainOn == true)
+    }
+
+    func refreshSustainControl(active: Bool) {
+        sustainToggle?.title = active ? "Sustain On" : "Sustain Toggle"
+        sustainToggle?.setAccessibilityValue(active ? "On" : "Off")
     }
 }
 
@@ -381,8 +392,8 @@ private final class HoldSustainButton: NSButton {
     var onPress: ((Bool) -> Void)?
     override func mouseDown(with event: NSEvent) {
         onPress?(true)
+        defer { onPress?(false) }
         super.mouseDown(with: event)
-        onPress?(false)
     }
 }
 #endif
