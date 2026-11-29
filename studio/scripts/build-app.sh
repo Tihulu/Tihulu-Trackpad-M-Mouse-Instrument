@@ -39,7 +39,7 @@ RESOURCES="$CONTENTS/Resources"
 rm -rf "$APP"
 mkdir -p "$MACOS" "$RESOURCES"
 cp "$BIN" "$MACOS/NoSpeakerStudio"
-cp LICENSE NOTICE ATTRIBUTION.md "$RESOURCES/"
+cp LICENSE LICENSE-MIT LICENSING.md NOTICE ATTRIBUTION.md "$RESOURCES/"
 ICON_SOURCE="Resources/TihuluTrackpadMouseIcon.svg"
 [ -s "$ICON_SOURCE" ] || {
     echo "ERROR: the approved TIHULU SVG logo is missing; refusing an unbranded app bundle." >&2
@@ -104,7 +104,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
-    <key>NSHumanReadableCopyright</key><string>TIHULU downstream work; based on nospeaker by Cody Collier (MIT).</string>
+    <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>
 </dict>
 </plist>
 PLIST

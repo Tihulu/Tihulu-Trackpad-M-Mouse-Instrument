@@ -11,7 +11,7 @@ The original project demonstrated audible voice, tones, rhythm, and touch-contro
 
 ## What we keep from upstream
 
-The project intentionally preserves upstream attribution and the original MIT license. The upstream command-line behavior is treated as a compatibility target and should remain available as Studio evolves.
+The project intentionally preserves upstream attribution and the [original MIT license](LICENSE-MIT). TIHULU downstream additions are covered by [AGPL-3.0-only](LICENSE) as described in [LICENSING.md](LICENSING.md). The upstream command-line behavior is treated as a compatibility target and should remain available as Studio evolves.
 
 ## What NoSpeaker Studio adds
 

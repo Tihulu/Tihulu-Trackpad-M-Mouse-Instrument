@@ -129,4 +129,6 @@ On macOS with Homebrew, `brew install librsvg` enables icon rendering from the s
 
 ## Upstream credit
 
-Original `nospeaker` v1.0, Cody Collier · [MIT license](LICENSE), upstream [os6/nospeaker](https://github.com/os6/nospeaker). See [studio/ATTRIBUTION.md](studio/ATTRIBUTION.md), [studio/NOTICE](studio/NOTICE) and [studio/LICENSE](studio/LICENSE).
+Original `nospeaker` v1.0, Cody Collier · [MIT license](LICENSE-MIT), upstream [os6/nospeaker](https://github.com/os6/nospeaker). See [studio/ATTRIBUTION.md](studio/ATTRIBUTION.md), [studio/NOTICE](studio/NOTICE) and [studio/LICENSE-MIT](studio/LICENSE-MIT).
+
+TIHULU downstream work is **[AGPL-3.0-only](LICENSE)**. Original upstream material remains MIT-licensed. See [licensing scope and source obligations](LICENSING.md). Earlier MIT grants remain valid.
