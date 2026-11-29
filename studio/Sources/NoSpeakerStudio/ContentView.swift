@@ -1678,7 +1678,7 @@ private struct StringLayoutEditor: View {
                                 LocalStringResponseControls(response: Binding(
                                     get: { layout.effectiveLocalStringResponse },
                                     set: { value in var next = layout; next.localStringResponse = value; layout = next }
-                                ))
+                                ), midiResponse: layout.mpeStringBend == true && mpeBendAvailable)
                             }
                             Text("Experimental: X selects frets or slides; Y bends the held string. Lock retains it until release; Glide crosses strings after the configured margin. Local bend uses haptic-only output; MPE bend uses MIDI-only output.")
                                 .font(.caption).foregroundStyle(.secondary)
