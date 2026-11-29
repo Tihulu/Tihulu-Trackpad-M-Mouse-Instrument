@@ -56,7 +56,7 @@ RESOURCES="$CONTENTS/Resources"
 rm -rf "$APP"
 mkdir -p "$MACOS" "$RESOURCES"
 cp "$BIN" "$MACOS/NoSpeakerStudio"
-cp LICENSE NOTICE ATTRIBUTION.md "$RESOURCES/"
+cp LICENSE LICENSE-MIT LICENSING.md NOTICE ATTRIBUTION.md "$RESOURCES/"
 ICON_SOURCE="Resources/TihuluTrackpadMouseIcon.svg"
 [ -s "$ICON_SOURCE" ] || {
     echo "ERROR: the approved TIHULU SVG logo is missing; refusing an unbranded app bundle." >&2
@@ -116,7 +116,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <key>NSCameraUsageDescription</key><string>Use the camera only when you start an Air Instrument mapping. Hand motion is processed locally without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
-    <key>NSHumanReadableCopyright</key><string>TIHULU downstream work; based on nospeaker by Cody Collier (MIT).</string>
+    <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>
 </dict>
 </plist>
 PLIST

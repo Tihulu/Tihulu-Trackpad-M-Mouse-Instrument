@@ -49,6 +49,9 @@ jobs:
           test -x "$APP/Contents/MacOS/NoSpeakerStudio"
           test -s "$APP/Contents/Resources/TihuluInstrument.icns"
           test -s "$APP/Contents/Resources/TihuluTrackpadMouseIcon.svg"
+          cmp LICENSE "$APP/Contents/Resources/LICENSE"
+          cmp LICENSE-MIT "$APP/Contents/Resources/LICENSE-MIT"
+          test -s "$APP/Contents/Resources/LICENSING.md"
           plutil -lint "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Contents/Info.plist"
           codesign --verify --deep --verbose=2 "$APP"
@@ -62,8 +65,11 @@ jobs:
           ditto "$APP" "studio/dist/dmg-staging/$(basename "$APP")"
           ln -s /Applications "studio/dist/dmg-staging/Applications"
           hdiutil create -volname "TIHULU Trackpad Instrument" -srcfolder studio/dist/dmg-staging -ov -format UDZO "studio/dist/$DMG"
+          SOURCE="Tihulu-Instrument-source-$GITHUB_SHA.tar.gz"
+          git archive --format=tar.gz --prefix=tihulu-instrument/ --output="studio/dist/$SOURCE" "$GITHUB_SHA"
+          test -s "studio/dist/$SOURCE"
           cd studio/dist
-          shasum -a 256 "$DMG" > SHA256SUMS
+          shasum -a 256 "$DMG" "$SOURCE" > SHA256SUMS
           test -s "$DMG"
 
       - name: Upload unsigned DMG as workflow artifact
@@ -73,6 +79,7 @@ jobs:
           path: |
             studio/dist/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg
             studio/dist/SHA256SUMS
+            studio/dist/Tihulu-Instrument-source-*.tar.gz
 
       - name: Publish GitHub Release v0.2.3
         env:
@@ -86,6 +93,7 @@ jobs:
           gh release create v0.2.3 \
             studio/dist/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg \
             studio/dist/SHA256SUMS \
+            "studio/dist/Tihulu-Instrument-source-$GITHUB_SHA.tar.gz" \
             --target "$GITHUB_SHA" \
             --title "Tihulu Trackpad & M. Mouse Instrument v0.2.3" \
             --notes-file RELEASE_NOTES.md \
