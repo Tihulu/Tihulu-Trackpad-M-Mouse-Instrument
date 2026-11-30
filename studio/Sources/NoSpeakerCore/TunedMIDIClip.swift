@@ -1,8 +1,8 @@
 import Foundation
 
-/// Offline, single-instrument MPE export. Each member is permanently
-/// assigned one bend for the whole clip, so later notes cannot retune an
-/// earlier release tail. Overlapping notes still get distinct members.
+/// Offline microtonal MPE export for one instrument. Each MPE member keeps
+/// a fixed pitch bend for the whole MIDI clip, so later notes cannot retune
+/// an earlier release tail. Overlapping notes still get distinct members.
 public struct TunedMIDIClip: Sendable {
     public struct Member: Equatable, Sendable {
         public let channel:Int

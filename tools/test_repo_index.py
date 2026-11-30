@@ -341,6 +341,15 @@ class SemanticContractTests(unittest.TestCase):
                          ["docs/overview.md","docs/MAC_HARDWARE_ACCEPTANCE.md"])
         self.assertEqual(len(diverse_results(ranked,3,2)),3)
 
+    def test_lexical_microtonal_term_matches_turkish_and_german(self):
+        target = {"path": "engine/TunedMIDIClip.swift", "text": "Microtonal MPE pitch bend export"}
+        general = {"path": "engine/GeneralMIDI.swift", "text": "MPE pitch bend"}
+        rows = [general, target]
+        for query in ("Mikrotonal MPE", "mikrotonal MPE", "microtonal MPE"):
+            ranked = sorted(lexical_ranking(rows, query), key=lambda item: -item[0])
+            self.assertEqual(ranked[0][1], target)
+        self.assertEqual(tokens("mikrotonal Müzik"), ["microtonal", "müzik"])
+
     def test_rank_fusion_uses_ranks_and_deduplicates(self):
         a = {"path":"a.swift","blob":"a"*40,"start":1,"end":1}
         b = {"path":"b.swift","blob":"b"*40,"start":1,"end":1}
