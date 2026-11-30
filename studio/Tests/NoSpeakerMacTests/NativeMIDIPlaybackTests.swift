@@ -281,8 +281,8 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
     let siblingNote = SensorDestination(.note, channel: 0, number: 36)
     let siblingNext = SensorDestination(.note, channel: 0, number: 43)
     defer {
-        _ = sibling.send(.init(destination: siblingNote, value: 0))
-        _ = sibling.send(.init(destination: siblingNext, value: 0))
+        _ = sibling.send(.init(siblingNote, value: 0))
+        _ = sibling.send(.init(siblingNext, value: 0))
     }
 
     var client = MIDIClientRef()
@@ -307,7 +307,7 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
         try #require(trace.snapshot().map { $0.word & 0xF0FFFFFF } == expected)
     }
 
-    try #require(sibling.send(.init(destination: siblingNote, value: 90)))
+    try #require(sibling.send(.init(siblingNote, value: 90)))
     try await expectWords(siblingTrace, [0x2090245A])
     let running = Task { @MainActor in try await player.run() }
     defer { running.cancel() }
@@ -316,16 +316,16 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
     let report = try await running.value
     try #require(report.state == "stopped" && report.cancelled && report.cleanupConfirmed && report.outstandingNotes == 0)
     try await expectWords(bassTrace, [0x20902464, 0x20802400])
-    try #require(MIDIPortDisconnectSource(bassPort, bassSource, nil) == noErr)
+    try #require(MIDIPortDisconnectSource(bassPort, bassSource) == noErr)
     try player.close()
 
-    try #require(sibling.send(.init(destination: siblingNext, value: 92)))
+    try #require(sibling.send(.init(siblingNext, value: 92)))
     try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C])
-    try #require(sibling.send(.init(destination: siblingNote, value: 0)))
+    try #require(sibling.send(.init(siblingNote, value: 0)))
     try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C, 0x20802400])
-    try #require(sibling.send(.init(destination: siblingNext, value: 0)))
+    try #require(sibling.send(.init(siblingNext, value: 0)))
     try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C, 0x20802400, 0x20802B00])
-    try #require(MIDIPortDisconnectSource(siblingPort, siblingSource, nil) == noErr)
+    try #require(MIDIPortDisconnectSource(siblingPort, siblingSource) == noErr)
 }
 
 // Exercise a real identity mutation on a source created solely by this test.
