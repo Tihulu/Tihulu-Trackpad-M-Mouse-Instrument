@@ -2977,16 +2977,22 @@ private struct MIDIModeView: View {
             GroupBox("Quick connection · play into a DAW") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Enable the MIDI Bridge to expose the virtual ports.")
-                    Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
-                    Text("3. Open Touch Instrument, choose MIDI Instrument as the active surface output, then press Start.")
                     HStack {
+                        Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
+                            studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
+                        }
+                        .buttonStyle(.borderedProminent)
                         Label(studio.midiRunning ? "Bridge active" : "Bridge off",
                               systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
-                        Spacer()
-                        Button("Open Touch Instrument", action: openTouch)
                     }
-                    Text("The bridge indicator is local status, not confirmation that the DAW receives notes. Avoid feeding the output back into its own input.")
+                    Text(studio.lastMIDIMessage)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
+                    Text("Check the DAW's MIDI activity when you play. Keep the track's MIDI output away from NoSpeaker Haptic MIDI In to avoid feedback.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Text("3. In Touch Instrument, choose MIDI Instrument as the active surface output, then press Start Touch Instrument.")
+                    Button("Open Touch Instrument", action: openTouch)
                 }.padding(6)
             }
 
@@ -3017,17 +3023,6 @@ private struct MIDIModeView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(6)
-            }
-
-            HStack {
-                Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
-                    studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
-                }
-                .buttonStyle(.borderedProminent)
-
-                Text(studio.lastMIDIMessage)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(.secondary)
             }
 
             GroupBox("MIDI File") {

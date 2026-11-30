@@ -402,3 +402,14 @@ recording and revoke that armed state.
 This addresses the duplication and recorder lifetime in UX-006. Global
 capture permission, real pointer suppression, Escape in another app and
 recovery under hardware input remain separate C4 checks.
+
+### R93 first-run DAW connection
+
+The MIDI / Logic page puts the bridge action and its local status at step
+one of Quick connection. Step two names the virtual MIDI output and tells
+the player where to look for incoming activity. Step three links to Touch
+Instrument and names its Start button. The same path is available in Basic
+and Pro. Opening the page keeps the existing draft and bridge state.
+
+Local bridge status is only setup evidence. B4 still requires the first
+note and its release at a DAW receiver and a separate local haptic run.
