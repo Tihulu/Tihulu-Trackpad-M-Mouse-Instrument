@@ -71,10 +71,11 @@ Custom synth controls may now use an explicit MIDI channel or inherit the profil
 
 **Release Touch Bar Notes & Controls** uses scoped cleanup on both the shared
 MIDI and optional output paths. App deactivation also releases these gestures.
-The route and unrelated note owners are retained. On the shared MIDI path,
-an active Tilt controller keeps its mapped value. On Trackpad and Both, an
-armed lid simulator stays ready and keeps its controller value after the
-first sample. Use **Stop Tilt & Return to Neutral** to end that output. The
+The route and unrelated note owners are retained. On MIDI, Trackpad and
+Both, live and simulated Tilt keep the shared controller value after a
+sample. Before the first sample, a manual gesture on the same controller
+still releases to neutral. An armed simulator stays ready for its first
+sample. Use **Stop Tilt & Return to Neutral** to end that output. The
 gesture fence retires older held callbacks and pending tap timers. The native
 toggle label follows sustain changes initiated from the screen or by cleanup.
 

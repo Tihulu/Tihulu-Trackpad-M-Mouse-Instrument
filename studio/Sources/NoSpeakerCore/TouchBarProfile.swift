@@ -230,8 +230,7 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         return config.effectiveTiltCurve.output(directed)
     }
 
-    /// The legacy Tilt path shares the Touch Bar's continuous owner. When
-    /// retiring bar gestures, retain the target of an active Tilt session.
+    /// Mapped controller shared by Touch Bar controls and Tilt input.
     public var tiltMIDIDestination: SensorDestination? {
         guard let zone = neutralTilt?.zone else { return nil }
         switch zone {
@@ -242,5 +241,12 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         case .filter: return .init(.controlChange, channel: channel, number: 74)
         default: return nil
         }
+    }
+
+    /// Before the first Tilt sample, a matching controller can still belong
+    /// to a manual gesture and must be released with the rest of the bar.
+    public func tiltDestinationForScopedRelease(liveSampled: Bool, simulatorSampled: Bool) -> SensorDestination? {
+        guard liveSampled || simulatorSampled else { return nil }
+        return tiltMIDIDestination
     }
 }

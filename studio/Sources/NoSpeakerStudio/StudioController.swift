@@ -2958,11 +2958,17 @@ final class StudioController: ObservableObject {
     func recordNativeTouchBarItemRequest() { nativeTouchBarItemRequests &+= 1 }
     func recordNativeTouchBarInput() { nativeTouchBarInputCount &+= 1 }
 
+    private var sampledTiltDestination: SensorDestination? {
+        touchBarProfile.tiltDestinationForScopedRelease(
+            liveSampled: liveTiltIntendedPosition != nil,
+            simulatorSampled: tiltSimulator.hasAttemptedOutput
+        )
+    }
+
     /// Only the Touch Bar domain is retired; other instrument owners remain.
     func releaseTouchBarPerformance() {
-        let tilt = (liveHingeEnabled || tiltSimulator.hasAttemptedOutput) ? touchBarProfile.tiltMIDIDestination : nil
-        releaseTouchBarNotes(keepTiltSimulator: true)
-        midi?.releaseTouchBarControls(preservingTilt: tilt)
+        releaseTouchBarNotes(keepTilt: true)
+        midi?.releaseTouchBarControls(preservingTilt: sampledTiltDestination)
         touchBarSustainOn = false
         midi?.releaseTouchBarSustain()
     }
@@ -3017,13 +3023,13 @@ final class StudioController: ObservableObject {
         touchBarBridge?.install(profile: next, builderToken: builderBarToken)
     }
 
-    func releaseTouchBarNotes(keepTiltSimulator: Bool = false) {
+    func releaseTouchBarNotes(keepTilt: Bool = false) {
         touchBarGestureEpoch.invalidate()
         touchBarSynthIntent.removeAll()
         touchBarBridge?.refreshSynthControls()
         touchBarSustainOwners.reset()
         touchBarPianoTapTokens.removeAll()
-        releaseOptionalTouchBarNotes(keepTiltSimulator: keepTiltSimulator)
+        releaseOptionalTouchBarNotes(keepTilt: keepTilt)
         for command in midiTouchBarNotes.reset(channel:touchBarProfile.channel) {
             midi?.sendPerformanceNote(note:command.destination.number,velocity:0,isOn:false,channel:command.destination.channel)
         }
@@ -3287,7 +3293,7 @@ final class StudioController: ObservableObject {
         return true
     }
 
-    func releaseOptionalTouchBarNotes(keepTiltSimulator: Bool = false) {
+    func releaseOptionalTouchBarNotes(keepTilt: Bool = false) {
         // Do not invalidate legacy MIDI tap timers when merely releasing the
         // optional output. Otherwise an app-focus change could strand a note.
         guard touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed ||
@@ -3298,9 +3304,8 @@ final class StudioController: ObservableObject {
             touchBarSustainOwners.reset()
             touchBarPianoTapTokens.removeAll()
         }
-        let tilt = keepTiltSimulator && touchBarOutputArmed && tiltSimulator.hasAttemptedOutput
-            ? touchBarProfile.tiltMIDIDestination : nil
-        if touchBarProfile.effectiveOutput.sendsHaptics && !keepTiltSimulator {
+        let tilt = keepTilt && touchBarOutputArmed ? sampledTiltDestination : nil
+        if touchBarProfile.effectiveOutput.sendsHaptics && !keepTilt {
             stopTiltSimulator(sendNeutral: false)
         }
         let channel = touchBarProfile.channel

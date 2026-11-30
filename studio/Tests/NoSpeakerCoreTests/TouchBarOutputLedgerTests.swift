@@ -104,3 +104,35 @@ import Testing
         #expect(sent == (tiltNeutralDelivered ? [noteOff] : [noteOff, tiltNeutral]))
     }
 }
+
+@Test(arguments: [
+    (liveSampled: true, simulatorSampled: false, preservesTilt: true),
+    (liveSampled: false, simulatorSampled: true, preservesTilt: true),
+    (liveSampled: false, simulatorSampled: false, preservesTilt: false),
+]) func scopedTouchBarReleaseRequiresTiltSample(_ fixture: (liveSampled: Bool, simulatorSampled: Bool, preservesTilt: Bool)) {
+    let profile = TouchBarProfile(channel: 4, tiltTarget: .expression)
+    let expression = SensorDestination(.controlChange, channel: 4, number: 11)
+    let note = SensorDestination(.note, channel: 4, number: 60)
+    let preserved = profile.tiltDestinationForScopedRelease(
+        liveSampled: fixture.liveSampled, simulatorSampled: fixture.simulatorSampled
+    )
+    #expect(preserved == (fixture.preservesTilt ? expression : nil))
+    #expect(TouchBarProfile().tiltDestinationForScopedRelease(liveSampled: true, simulatorSampled: false) == nil)
+
+    var ledger = TouchBarOutputLedger()
+    _ = ledger.deliver(.init(expression, value: 42), send: { _ in true })
+    _ = ledger.deliver(.init(note, value: 90), send: { _ in true })
+
+    var sent: [SensorCommand] = []
+    let released = ledger.releaseTouchBar(preservingTilt: preserved) { sent.append($0); return true }
+    let neutral = SensorCommand(expression, value: 127)
+    let noteOff = SensorCommand(note, value: 0)
+    #expect(released)
+    #expect(sent == (fixture.preservesTilt ? [noteOff] : [noteOff, neutral]))
+    #expect(ledger.isEmpty == !fixture.preservesTilt)
+
+    sent.removeAll()
+    let stopped = ledger.releaseAll { sent.append($0); return true }
+    #expect(stopped && ledger.isEmpty)
+    #expect(sent == (fixture.preservesTilt ? [neutral] : []))
+}

@@ -15,7 +15,7 @@ record of reported performance defects. This page tracks acceptance evidence.
 | [Coordination #172](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172), 2026-11-26 to 2026-11-29 | PR description, early ownership/timing findings, selected later checkpoints including the Basic/Pro decision and R66–R75. The record contains 725 comments | Review older sections by module. Historical native timing failures and later passing runs both remain evidence |
 | [R75 draft #427](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/427), 2026-11-29 | Exact head, MPE/Both/string changes and physical acceptance boundary | Instrument and receiver evidence |
 | Current checkout, 2026-11-29 | Root guidance, README, capability/SDK maps, roadmap, regression ledger, R66/R68/R74/R75 notes, relevant native source and exact-R76 verification | Complete module-by-module source, design, and integration audit |
-| ChatGPT project handoff and selected earlier chats, 2026-11-27 to 2026-11-29 | Authenticated native reader returned actual user messages and replies. R75 report read in full. Earlier turns reviewed by topic and reconciled against code, CI and coordination. Exact source IDs, dates and coverage are in the local, ignored `.instrument-context/SOURCES.md` | Project home returned metadata only. Project-level instructions, original screenshots, project uploads and other accepted design references remain inaccessible. The total of relevant sources is unknown |
+| ChatGPT project history and chat-linked files, 2026-11-23 to 2026-11-29 | Exhausted the active and archived history indexes and reviewed returned text from all 65 project-linked chats. The last chat opened in the browser after the native reader timed out. Preserved the recovered attachments privately, including all five design screenshots from the public handoff. The current project Instructions field and Sources tab were empty. Reconciled the recovered references with the R88 source and the [pinned public handoff](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/9d126e2158292e8a1a8e92e7b2987a4656c281e6/docs/CHATGPT_TRACKPAD_CONTEXT_HANDOVER_20261129.md) | Some older turns and in-chat widget source files remain unavailable. Four reply records remained unresolved at the Nov 30 retry. The private source inventory records coverage per item |
 | Supplied continuation prompt and pasted brief, 2026-11-29 | Fully reviewed. Unchanged byte copies stored under the local ignored `.instrument-context/originals/` | Neither file contains a raw project conversation export |
 
 The full R75 reply identifies 73.76% / 26.24% as a carried-forward engineering
@@ -33,9 +33,12 @@ primary button stream remains an unscoped observation.
 | Source date and requirement | Decision and evidence boundary |
 | --- | --- |
 | Nov 29, review and progress | The UI/UX designer, musician and first-time user reviews supersede the earlier scientist/developer persona suggestion. The same messages require continued autonomous work and progress deltas. |
-| Nov 29, B and F | Basic/Pro differ in workflow and density. Locked and manually allowed piano keys must look different and be selectable. Jazz practice needs optional scale locking. Validate against #417, #416 and the jazz regressions before closing native parity. The original piano screenshot is still unavailable. |
-| Nov 28, G, J and K | The Voice Market is optional, with installed system languages available and macOS say/AVSpeech retained for Turkish as a starting path. The requested Imperial March Ready Song is specifically played by trackpad sensor, with lawful local content required before playback can be accepted. Audit used sources and add readable credits in About. The original voice error screenshot is still unavailable. |
+| Nov 29, B and F | Basic/Pro differ in workflow and density. Locked and manually allowed piano keys must look different and be selectable. Jazz practice needs optional scale locking. Validate against #417, #416, the recovered Scale Practice reference and the jazz regressions before closing native parity. |
+| Nov 28, G, J and K | The Voice Market is optional, with installed system languages available and macOS say/AVSpeech retained for Turkish as a starting path. The requested Imperial March Ready Song is specifically played by trackpad sensor, with lawful local content required before playback can be accepted. Audit used sources and add readable credits in About. The recovered Voice references show missing optional Piper. |
 | Nov 27, K and coordination | Retrieval and vector matrix work should progress alongside product work. Repository rules require explicit local embedding provenance for semantic/hybrid measurements. The older temporary staffing/posting protocol is historical; the current instruction is one session and authorized draft checkpoints. |
+| Nov 23–29, B, F and K | The recovered physical keyboard design shows standard piano geometry, scale lock and a per-key permission editor. The later user correction requires distinct locked and manually allowed states and selectable exceptions. R88 has separate visual and accessibility states. Native USB-to-DAW behavior remains F3/F4. The recovered approved-era icon asset matches the tracked icon byte-for-byte. K3 covers ongoing identity and asset provenance review. |
+| Nov 25–27, D, H and I | The user requested phone/tablet selection of XY, piano, drums, pedal, bend and gyro on the device, assignable Xbox joystick X/Y, and inverted-device hand control as an instrument or Helper. H2/H4 and I2/I3 cover measured-depth capability, mode transitions and mixed-device acceptance. |
+| Nov 27, G | Bass grooves and solo riffs must follow the selected key and genre, with a randomize action and generation controls such as complexity. The R88 generator panel exposes these controls. Musical, live transport and broader composer acceptance remain under G3/G4. |
 
 ## Scope and evidence
 
@@ -169,12 +172,11 @@ does not accept the broader concurrent Touch Bar and calibrated lid criterion.
 | UI accessibility and first sound (B3/B4) | 0/2 | 0/2 | +0 | 100% |
 | Stable acceptance (K3/K4) | 0/2 | 0/2 | +0 | 100% |
 
-R82 is the tested runtime baseline. The later notes checkpoint adds only
-evidence and scope documentation. Product branches and the prior failed CI
-run are retained for comparison. Source recovery did not expose additional
-project instructions, original screenshots or uploaded files. Project-wide
-source totals are still unknown. The R77 continuation addendum was preserved
-unchanged in the private local inventory.
+R82 was the tested runtime baseline at this handoff. The later notes
+checkpoint adds evidence and scope documentation. Product branches and the
+prior failed CI run are retained for comparison. The R77 continuation
+addendum was preserved unchanged in the private local inventory. See the
+post-R88 reconciliation for attachments recovered after this checkpoint.
 
 The R80 lexical benchmark measured engine 3/4, app 3/3, docs 3/3 at k=8.
 The historical Turkish export query remains missed. App MRR declined from
@@ -308,3 +310,54 @@ pending for recovery. Disarm and Panic still clear the full output.
 Automated regressions cover the exact MIDI target, failed cleanup and local
 bend/expression. Physical BAR, concurrent receiver and live lid checks remain
 open. Overall scope remains 17/44 accepted.
+
+R88 `8a7a4b244a9f14f77fa1bde9d8b50ae60f7aaec1` passed [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46279899995)
+and [RAG CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46279914309).
+Local verification passed with 152 XCTest and 1,525 Swift Testing tests.
+The isolated UI retained the unarmed Both route across Basic and Pro, and
+manual scoped release reset Vibrato. The native focus transition was
+unconfirmed. The downloaded Preview DMG passed exact checkout verification.
+
+### Project source reconciliation after R88
+
+Five recovered design screenshots cover the Touch start state, Basic/Pro
+workspace, standard piano geometry, guitar string selection and the original
+failed bend display. The related answers explain nearest-string acquisition,
+Lock/Glide, and signed displacement from the initial touch position. The
+designs inform A3 and C3. Physical input and receiver checks stay open.
+The separately recovered Voice captures show absent optional Piper with a
+selectable Turkish system voice. R88 presents Piper as optional. Native
+synthesis and Voice Market acceptance remain J2/J4. The historical 60, 30
+and 4 haptic failures in one capture refer to separate negative-control
+runs with a separate corrected-source result.
+
+The recovered Nov 26 engineering brief records twelve workstream weights
+and a reproducible 63.17% historical development estimate. The later R75
+73.76% estimate lacks its own weighting inputs in the recovered record.
+The source review updates the interpretation of existing criteria.
+Verified acceptance v1 remains 17/44 (38.6%, +0 percentage points).
+
+The recovered R23–R28 conversation reinforces the existing Relative Control
+and Sequencer gates for scoped MIDI cleanup, loss of authorization, and
+receiver recovery. Its historical acceptance checklist contains 24 physical
+cases, all recorded as unexecuted. GitHub records the R23 queue-handoff
+failure and a later async semaphore build failure on two successor drafts.
+Use the [native acceptance procedure](../studio/docs/RELATIVE_SEQUENCER_NATIVE_ACCEPTANCE.md)
+against the current candidate. [R23 macOS job](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/45960974232/job/140378442634) ·
+[R27 test-isolation macOS job](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/45963590667/job/140386883627) ·
+[R28 macOS job](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/45963782495/job/140387509506)
+
+### R89 scoped live Tilt release
+
+The Touch Bar release action and app deactivation use the same mapped target
+policy for live and simulated Tilt. For Trackpad and Both, the local and
+dedicated MIDI cleanup preserve the sampled controller while releasing Touch
+Bar notes and the other controls. On shared MIDI, a mapping that has yet to
+receive its first Tilt sample releases like a manual control. Disarm, Panic
+and output failure retain their full cleanup behavior.
+
+The offline regression exercises live, simulated and unsampled controller
+states and confirms the retained controller returns to neutral on full stop.
+Physical Touch Bar repetition, app focus changes with a concurrent source,
+live lid movement and Logic receiver behavior remain open. Overall
+acceptance remains 17/44 (38.6%, +0 percentage points).
