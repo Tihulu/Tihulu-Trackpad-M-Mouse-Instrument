@@ -129,3 +129,46 @@ Initial confirmed inventory from existing source: os6/nospeaker by Cody Collier 
 - [ ] Verify original repository URLs, exact versions, license texts and model/asset rights from primary sources; resolve unknown or incompatible rights before release.
 - [ ] Update ATTRIBUTION.md, NOTICE, LICENSE/third-party notices and distributable notices as needed; include a readable native About > Credits & Acknowledgements page, categorized by upstream, libraries, tools, models/data, references and community contributors, with author names and source/license links. Add thanks without claiming endorsement. Ensure credits remain available offline.
 - [ ] Compare About and shipped notice inventory against resolved artifacts and verify all links/required license texts before stable approval.
+
+## 19. Vocal instruments · Chimera and OpenUtau
+
+Use two complementary paths. Keep existing speech, sequencer, haptic and
+Voice Market behavior available independently. Vocal audio plays through the
+chosen audio output, and the trackpad is the performance sensor. Existing
+bounded haptics can optionally mark contact or timing.
+
+| Stage | Implementation and acceptance |
+| --- | --- |
+| V1 · Vocal melody handoff | Export the frozen generated preview as standard MIDI for one nonoverlapping vocal part. Retain note timing, tempo, velocity, rests and repeats. Report a clear error for mixed channels or overlaps. Import MIDI in OpenUtau, select the user-installed Teto bank and matching phonemizer, enter lyrics and render there. Compare imported start times and durations and verify a rendered WAV locally. MIDI supplies notes, while the singer and lyrics are selected separately. |
+| V2 · Live Chimera lead | Reuse the existing trackpad sensor and MIDI ownership path. In Logic, route the selected Tihulu virtual endpoint and channel to one user-installed Chimera AU. Validate Sing syllable advance and Play-mode vowel control independently. Start with contact onset/release and X-to-pitch. Add opt-in motion-to-brightness through CC74 in a verified lower-zone MPE setup, and measured contact-size-to-velocity at onset. Enable pressure and pitch bend only where the sender and receiver contract matches. |
+| V3 · Chimera choir | Start with two independent DAW tracks and Chimera instances. Confirm separate endpoints or track input filters, one sequencer/cursor per singer, and scoped release between singers. Offer separately authored lead/harmony parts and an optional interval or diatonic voicing preset later. Then measure 4 voices and derive an admission limit from the host's CPU, audio underruns and note cleanup. Plan port/zone capacity before adding more MPE parts. |
+| V4 · Teto stem performance | Render each OpenUtau singer lane offline to WAV. Check startup delay and aligned stems from a common origin. First route explicit touch onset/stop to pre-rendered phrase cues through a bounded audio scheduler. Add note-sized cues only if articulation, transitions, cache use and release are acceptable. Keep resampling and phonemization outside real-time and device callbacks. |
+| V5 · Combined performance | Layer a live Chimera lead or choir with an OpenUtau/Teto stem, alternate call and response, or split the surface into independently armed roles. Use one tempo owner, separate gain/route/ownership per layer and explicit global Panic. Verify the same overlapping pitch on different routes, changes during playback, release on disconnect and an unaffected sibling on scoped Stop. |
+
+### Dependency and routing boundaries
+
+- [Chimera source](https://github.com/jamesondh/chimera-vocal-synth/tree/1061b9872ef02d9d1be41ee0794a6487559ceb20) and its [plugin reference](https://github.com/jamesondh/chimera-vocal-synth/blob/1061b9872ef02d9d1be41ee0794a6487559ceb20/docs/plugin.md) document the MIT physical-modeling engine and AU. One instance treats the same pitch on two MIDI channels as one key. Use separate instances and distinct receiver routes for independent choir parts. Start with Standard MIDI and an explicit MPE choice on the receiver. The documented lower zone uses fixed ±48-semitone member bends. RPN range negotiation and the upper zone are unsupported. CC74 requires the documented MPE configuration. Verify actual Logic routing and host automation before exposing named parameter mappings.
+- [OpenUtau](https://github.com/openutau/OpenUtau/tree/6e44e042a2a00c6f356753ccc7cf278c601f15d1) is MIT licensed. The [official Teto voicebank](https://kasaneteto.jp/utau/) is a separate user-installed download governed by [TWINDRILL’s terms](https://kasaneteto.jp/guideline/) and its included terms. Keep that voicebank and character assets external. Log the singer release and matching phonemizer in acceptance evidence. Start with Japanese and verify additional banks and language support separately.
+- [Yamaha VOCALOID authorization](https://www.vocaloid.com/en/learn/ln6110/) and [Crypton’s Hatsune Miku V4X product](https://sonicwire.com/product/virtualsinger/special/mikuv4x?lang=en) describe commercial licensed products. Keep them outside the open-source integration. A future generic MIDI or audio handoff can be evaluated separately for a user-owned setup. Never package character art, voicebanks or demo material based on the engine license alone.
+- Keep any embedded Rust or headless OpenUtau adapter a later decision. Require dependency and asset review, offline determinism, bounded CPU and memory, cancellation, no blocked device callback, and a Mac packaging review. V1 uses the established Standard MIDI exporter and installs no external dependency.
+
+### Local acceptance after cloud verification
+
+1. On the exact Preview commit, export a regular melody, then try a slide-enabled
+   clip with actual overlap. Confirm the valid MIDI imports with the expected
+   note pattern and the overlapping clip surfaces the specific export error.
+   In OpenUtau, assign the officially obtained Teto bank, enter a short original
+   lyric, choose a matching phonemizer and hear the render.
+2. In Logic on a Mac with the Chimera AU, select a Tihulu source and one isolated
+   instrument track. Verify onset, audible pitch, lyric advancement, release and
+   stop from the trackpad. Then test optional MPE and the independent second
+   singer, including the same pitch sounding across tracks. Measure latency
+   and output headroom on that hardware.
+3. In Basic and Pro, use keyboard and VoiceOver to find the handoff, hear the
+   route and validation feedback and complete export. Keep UI/UX, musician and
+   first-time-user review evidence separate.
+
+The vocal workstream uses V1–V5 as milestones with scope and evidence recorded
+independently of the 44 existing product acceptance criteria. V1 remains
+partial until the real OpenUtau import/render and local UI pass. V2–V5 are
+planned. Record product, retrieval and hardware evidence separately.
