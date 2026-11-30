@@ -173,7 +173,7 @@ private func previewControls(_ preview: Preview) -> some View {
                     pendingTransfer = transfer
                     confirmReplace = true
                 }
-                Button("Discard Preview") { preview = nil; bar = 1 }
+                Button("Discard Preview") { self.preview = nil; bar = 1 }
             }
         }
     }
