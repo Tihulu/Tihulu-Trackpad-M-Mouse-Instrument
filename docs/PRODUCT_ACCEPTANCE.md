@@ -413,3 +413,16 @@ and Pro. Opening the page keeps the existing draft and bridge state.
 
 Local bridge status is only setup evidence. B4 still requires the first
 note and its release at a DAW receiver and a separate local haptic run.
+
+### R94 compact Touch Instrument
+
+In the minimum-width Mac window, the full Start label and MIDI Multi Touch
+label are visible. Instrument and output pickers identify their surface in
+the accessibility tree. In the isolated UI, changing a valid two-surface
+split to Trackpad alone disabled Start in Pro and Basic. Use Shared MIDI
+Channel restored Start and kept the Trackpad MIDI Instrument route.
+The MIDI / Logic page labels its inbound activity under Live MIDI In.
+
+B3 still requires keyboard-only and VoiceOver coverage across the core
+pages, including larger text and active session states. The split recovery
+is setup evidence for B4.

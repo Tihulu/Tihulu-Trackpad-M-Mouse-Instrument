@@ -1087,18 +1087,6 @@ private struct TouchInstrumentView: View {
                     .frame(width: 310)
                     .disabled(studio.touchRunning)
 
-                    Picker("Melodic Touch", selection: $fretless) {
-                        Text("Fretted").tag(false)
-                        Text("Fretless").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 230)
-                    .disabled(studio.touchRunning || !hasMelodic)
-
-                    Toggle("MIDI Multi Touch", isOn: $multiTouch)
-                        .toggleStyle(.switch)
-                        .disabled(studio.touchRunning)
-
                     Spacer()
 
                     Button(studio.touchRunning ? "Stop Touch Instrument" : (needsFretlessMPE ? "Start with MPE" : "Start Touch Instrument")) {
@@ -1131,11 +1119,27 @@ private struct TouchInstrumentView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .fixedSize()
                     .disabled(!studio.touchRunning && hasInvalidDAWSplit)
                 }
 
                 if !studio.touchRunning && hasInvalidDAWSplit {
                     midiSplitRecovery
+                }
+
+                HStack(spacing: 14) {
+                    Picker("Melodic Touch", selection: $fretless) {
+                        Text("Fretted").tag(false)
+                        Text("Fretless").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 230)
+                    .disabled(studio.touchRunning || !hasMelodic)
+
+                    Toggle("MIDI Multi Touch", isOn: $multiTouch)
+                        .toggleStyle(.switch)
+                        .fixedSize()
+                        .disabled(studio.touchRunning)
                 }
 
                 if needsFretlessMPE && !studio.touchRunning {
@@ -1154,10 +1158,12 @@ private struct TouchInstrumentView: View {
                                 ForEach(SurfaceInstrumentMode.allCases) { Text($0.rawValue).tag($0) }
                             }
                             .frame(width: 190)
+                            .accessibilityLabel("Force Touch Trackpad instrument")
                             Picker("Output", selection: $trackpadOutput) {
                                 ForEach(SurfaceOutputRoute.allCases) { Text($0.rawValue).tag($0) }
                             }
                             .frame(width: 200)
+                            .accessibilityLabel("Force Touch Trackpad output")
                             Text(trackpadInstrument == .drums ? (trackpadOutput.sendsMIDI ? "GM · MIDI Ch 10" : "Local multi-finger drums") : (trackpadInstrument == .chords ? "Chord Bank · 8 pads" : trackpadInstrument.rawValue))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -1173,10 +1179,12 @@ private struct TouchInstrumentView: View {
                                 ForEach(SurfaceInstrumentMode.allCases) { Text($0.rawValue).tag($0) }
                             }
                             .frame(width: 190)
+                            .accessibilityLabel("Magic Mouse instrument")
                             Picker("Output", selection: $magicMouseOutput) {
                                 ForEach(SurfaceOutputRoute.allCases) { Text($0.rawValue).tag($0) }
                             }
                             .frame(width: 200)
+                            .accessibilityLabel("Magic Mouse output")
                             Text(magicMouseInstrument == .drums ? (magicMouseOutput.sendsMIDI ? "GM · MIDI Ch 10" : "Local multi-finger drums") : (magicMouseInstrument == .chords ? "Chord Bank · 8 pads" : magicMouseInstrument.rawValue))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -2985,9 +2993,6 @@ private struct MIDIModeView: View {
                         Label(studio.midiRunning ? "Bridge active" : "Bridge off",
                               systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
                     }
-                    Text(studio.lastMIDIMessage)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
                     Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
                     Text("Check the DAW's MIDI activity when you play. Keep the track's MIDI output away from NoSpeaker Haptic MIDI In to avoid feedback.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -3005,6 +3010,8 @@ private struct MIDIModeView: View {
                     Text("Held keys are refreshed continuously until their matching note-off arrives, matching Touch Instrument behavior. Sustain pedal (CC64) latches released notes until pedal-up. Pitch bend follows the keyboard/DAW bend range when RPN 0,0 is sent. Mod wheel (CC1) adds vibrato; CC7 volume, CC11 expression and channel pressure are also applied.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                    Text("Last MIDI input · \(studio.lastMIDIMessage)")
+                        .font(.caption.monospaced())
                 }
                 .padding(6)
             }
