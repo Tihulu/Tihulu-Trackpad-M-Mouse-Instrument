@@ -195,3 +195,27 @@ Open the printed bundle for navigation, layout and accessibility checks. It
 launches the real SwiftUI UI with startup engine and native bar setup disabled.
 Use the normal candidate for physical acceptance. The script rejects binaries
 without the debug inspection marker and verifies the copied bundle signature.
+
+## Play Setup · first sound and responsiveness
+
+Run the same walkthrough in Basic and Pro on the exact Preview. Record build,
+macOS version, input model, output, and receiver settings. Keep separate
+columns for screen behavior, MIDI trace, heard audio, and observed touch or
+haptic feedback. Give each unexercised result a reason.
+
+| Walkthrough | Expected observation |
+| --- | --- |
+| One-phone Air Drums | Open Play Setup from Performance, prepare the motion snare, follow the jump to Web Remote, pair one phone, enable its motion input and explicitly select a MIDI drum receiver. Confirm channel 10 note 38, release and sound. Test monitor-only separately with MIDI off. |
+| Xbox assignments | Prepare the Xbox melody, verify the jump to binding and the unbound status, then pair and bind one neutral controller. Check A/B/X/Y, left X bend, right Y filter, and RT sustain at the receiving instrument. Disconnect while held and verify scoped release. |
+| Trackpad MIDI pad grid | Select Force Touch Trackpad, Drums and MIDI Instrument. Start explicitly. Strike separate pads, repeat a pad, hold two contacts, and stop with a held note. Observe the selected pad and channel 10 MIDI independently of audible output. Repeat with Trackpad Haptic for the DAW-free path. |
+| USB MIDI keyboard | Open the keyboard scale guide directly from Performance and verify tonic, in-scale key and muted key in the offline preview. The integrated guide cannot subscribe to a physical MIDI keyboard. A real routed scale acceptance run needs a live input adapter and isolated receiver. Keep this test blocked until available. |
+| First-time and accessible use | Reach each route in both densities. Use keyboard navigation and VoiceOver to check the jump destination, pairing/binding names, disabled or silent states, and Panic and scoped Stop. Verify that navigation alone does not arm or emit sound. |
+
+Before each pass reset **Diagnostics → Touch performance**. Record one
+idle-navigation pass, one live pass with local output and one Logic MIDI
+pass using the same repeated gestures. Save the copied queue and processing
+mean/max, delays at or above 10 ms, stale/reordered count and backlog recovery
+count. For a freeze, record the action, time, whether only the UI stopped or
+the output stopped, and sample the app with Time Profiler when available.
+Include the Logic buffer and sample rate when capturing MIDI or audible
+timing. UI callback timing measures neither MIDI arrival nor audio latency.

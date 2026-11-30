@@ -7,6 +7,8 @@ import NoSpeakerMac
 
 struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
+    var initialQuickStart: MusicianQuickStart? = nil
+    @State private var setupJump: Int = 0
     @State private var draft = InstrumentPatch()
     @State private var sendMIDI = false
     @State private var sendHaptics = false
@@ -116,7 +118,7 @@ struct InstrumentBuilderView: View {
                             Button("Add mappings") {
                                 var next = draft
                                 next.routes += gamepadPresetRole.routes(source:gamepadPresetSource,channel:gamepadPresetChannel)
-                                if next.isValid { draft = next; physical = true; message = "Choose the controller in Test instrument, release all controls, then Start." }
+                                if next.isValid { draft = next; physical = true; message = "Choose the controller in Play Setup, release all controls, then Start." }
                                 else { message = "Cannot add preset: duplicate mappings or route capacity." }
                             }
                         }
@@ -311,8 +313,17 @@ struct InstrumentBuilderView: View {
                         }
                     }.padding(8).disabled(studio.patchRunning)
                 }
-                GroupBox("Test instrument") {
+                GroupBox("Play Setup") {
                     VStack(alignment: .leading, spacing: 8) {
+                        Text("Connect a device, choose an output, then play a first note.")
+                            .font(.callout)
+                        let noteCount = draft.routes.filter { $0.destination.kind == .note }.count
+                        Text("\(draft.name) · \(noteCount) note routes · \(draft.routes.count - noteCount) control routes")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if physical && draft.routes.contains(where: { [.phone, .tablet].contains($0.source) }) {
+                            Text("Pair the phone or tablet below. Monitor-only mode stays silent. Enable MIDI for a receiving instrument.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Picker("Input", selection: $physical) {
                             Text("Simulation").tag(false)
                             Text("Native inputs (experimental)").tag(true)
@@ -349,10 +360,17 @@ struct InstrumentBuilderView: View {
                                     }
                                     Text("Up to four distinct controllers. Each mapped slot reserves one of the existing 16 router sessions; remote capacity is reduced accordingly.")
                                         .font(.caption).foregroundStyle(.secondary)
+                                    if GamepadFrame.orderedSources.contains(where: { source in
+                                        draft.routes.contains(where: { $0.source == source }) &&
+                                            !studio.gamepadChoices.contains(where: { $0.id == studio.gamepadChoice(for: source) })
+                                    }) {
+                                        Text("Playback needs a connected controller for each mapped slot.")
+                                            .font(.caption).foregroundStyle(.orange)
+                                    }
                                     Text("Pair in macOS Bluetooth settings first. Release all buttons, triggers and sticks to arm. Disconnect releases only that slot; restart to bind a replacement. Native change callbacks plus watchdog; very short physical taps still need hardware verification.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }.padding(6).disabled(studio.patchRunning)
-                            }
+                            }.id("builder-gamepad-binding")
                         }
                         gamepadOutputPanel
                         dawRoutingPanel
@@ -392,11 +410,18 @@ struct InstrumentBuilderView: View {
                                 Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
                             } else {
                                 RemoteLoopbackPanel(patch: draft, sendMIDI: sendMIDI, syntheticSource:syntheticSource)
+                                    .id("builder-remote-pairing")
                             }
                         }
                         if physical && !(syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft,synthetic:$0) } ?? PhysicalPatchRuntime.supports(draft)) {
                             Text("Normal native mode supports local surfaces, lid, ribbon and camera. For valid phone/tablet touch, piano, drum pads, pedalboard and motion routes, use the Remote panel above. Other unsupported signals remain simulation-only.")
                                 .font(.caption).foregroundStyle(.orange)
+                        }
+                        if !draft.isValid || draft.routes.isEmpty {
+                            Text("Add a valid note or control route before starting.").font(.caption).foregroundStyle(.orange)
+                        }
+                        if studio.groupGamepadsRunning {
+                            Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
                         }
                         HStack {
                             Button("Start test") {
@@ -522,6 +547,16 @@ struct InstrumentBuilderView: View {
                 Text(message).font(.caption).foregroundStyle(.secondary)
             }.padding(24)
         }
+        .onChange(of: setupJump) { _ in
+            let sources = Set(draft.routes.map(\.source))
+            if sources.contains(.phone) || sources.contains(.tablet) {
+                proxy.scrollTo("builder-remote-pairing", anchor: .top)
+            } else if !sources.isDisjoint(with: GamepadFrame.sources) {
+                proxy.scrollTo("builder-gamepad-binding", anchor: .top)
+            } else {
+                proxy.scrollTo("builder-test", anchor: .top)
+            }
+        }
         }
         .sheet(isPresented: $showPatchbay) { VisualPatchbayView(patch: $draft) }
         .sheet(isPresented: $showLayout) { PerformanceLayoutEditor(patch: $draft) }
@@ -543,6 +578,7 @@ struct InstrumentBuilderView: View {
         }
         .onAppear {
             draft = studio.resumeBuilderDraft()
+            if let initialQuickStart { quickStart = initialQuickStart }
             if studio.patchRunning {
                 physical = studio.patchPhysical; sendMIDI = studio.patchMIDIEnabled
                 sendHaptics = studio.patchHapticEnabled; syntheticSource = studio.patchHybridSource
@@ -682,7 +718,7 @@ struct InstrumentBuilderView: View {
                         routeSource = remoteSource
                         routeSearch = ""
                         physical = true
-                        message = "Note zones added. Pair in Play setup; choose Note strips on the mobile page."
+                        message = "Note zones added. Pair in Play Setup; choose Note strips on the mobile page."
                     } catch {
                         message = "Cannot add note zones: check existing mappings and route capacity."
                     }
@@ -714,11 +750,11 @@ struct InstrumentBuilderView: View {
                         }
                         replaceDraft(with: patch, prepareNative: true)
                     }.buttonStyle(.borderedProminent)
-                    Text("Prepares an editable draft with native input selected and MIDI/Trackpad outputs off. Pair devices, enable MIDI and start explicitly in Play setup. Advanced routes remain editable below.")
+                    Text("Prepares an editable draft with native input selected and MIDI/Trackpad outputs off. Pair devices, enable MIDI and start explicitly in Play Setup. Advanced routes remain editable below.")
                         .font(.caption).foregroundStyle(.secondary)
                     if !message.isEmpty { Text(message).font(.caption) }
                 }
-                Button("Go to play setup", action: openSetup)
+                Button("Open Play Setup", action: openSetup)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
         }
     }
@@ -859,7 +895,8 @@ struct InstrumentBuilderView: View {
         sendHaptics = false
         splitGamepadOutputs = false
         tunedAir = false
-        message = "Ready for setup. MIDI and Trackpad outputs are off. Pair devices and start explicitly."
+        message = "Ready for Play Setup. MIDI and Trackpad outputs are off. Pair devices and start explicitly."
+        setupJump &+= 1
     }
 
     private func applyReplacement(_ replacement: InstrumentPatch) {
