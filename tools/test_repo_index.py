@@ -242,6 +242,9 @@ class RepositoryIndexTests(unittest.TestCase):
         self.git("commit", "-qm", "matrix fixture")
         revision = self.git("rev-parse", "HEAD").stdout.strip()
         fixture = self.root / "cases.json"
+        cases.append({"id": "engine-miss", "scope": "engine", "language": "en",
+                      "query": "unmatchedbenchmarkword",
+                      "expected_paths": ["studio/Sources/NoSpeakerCore/Engine.swift"]})
         fixture.write_text(json.dumps(cases))
         out = self.root / "matrix"
         args = SimpleNamespace(repo=self.repo, ref=revision, out_dir=out,
@@ -252,6 +255,11 @@ class RepositoryIndexTests(unittest.TestCase):
             self.assertEqual(len(report["cells"]), 9)
             self.assertEqual(sum(c["status"] == "MEASURED" for c in report["cells"]), 3)
             self.assertEqual(sum(c["status"] == "NOT_RUN" for c in report["cells"]), 6)
+            engine = next(c for c in report["cells"] if c["scope"] == "engine" and c["mode"] == "lexical")
+            self.assertEqual(engine["case_ranks"], {"engine": 1, "engine-miss": None})
+            self.assertEqual(engine["file_hit_rate"], 0.5)
+            self.assertEqual(engine["missing_paths"], 0)
+            self.assertTrue(all("case_ranks" not in c for c in report["cells"] if c["status"] == "NOT_RUN"))
             self.assertEqual(json.loads((out / "matrix.json").read_text()), report)
             self.assertEqual(len(list(out.glob("*-report.json"))), 3)
             with self.assertRaises(FileExistsError):

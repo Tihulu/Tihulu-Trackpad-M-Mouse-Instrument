@@ -108,7 +108,7 @@ The independent Linux RAG workflow runs the portable unit tests and builds/bench
 
 ## 8. Parallel development matrix
 
-At each coherent product checkpoint, run the independent lexical matrix in CI. On your trusted local workstation, optionally run all nine cells with an explicitly selected model. The runner pins one revision, creates a fresh private output directory, builds each lexical/vector corpus once per scope, and reuses the vector index for semantic and hybrid benchmarks. It emits a completed matrix.json plus individual reports and local indices. Without a model, six semantic/hybrid cells are explicitly NOT_RUN. MEASURED is not a quality pass; missing expected source coverage is COVERAGE_FAIL and returns nonzero. A failed partial directory has no completed summary. Never reuse an existing output path.
+At each coherent product checkpoint, run the independent lexical matrix in CI. On your trusted local workstation, optionally run all nine cells with an explicitly selected model. The runner pins one revision, creates a fresh private output directory, builds each lexical/vector corpus once per scope, and reuses the vector index for semantic and hybrid benchmarks. It emits a completed matrix.json plus individual reports and local indices. Without a model, six semantic/hybrid cells are explicitly NOT_RUN. MEASURED is not a quality pass; missing expected source coverage is COVERAGE_FAIL and returns nonzero. Each measured cell reports `case_ranks` by benchmark ID, with `null` for a miss within the configured cutoff. The summary omits query text, returned paths and indexed content. A failed partial directory has no completed summary. Never reuse an existing output path.
 
 ```sh
 work=$(mktemp -d)
