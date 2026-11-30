@@ -389,3 +389,16 @@ three rows changed from unconfirmed to one mouse and two combined mouse
 and touchpad descriptors. Button element lists remained unavailable for all
 three. The scan produces no click edges and establishes no link to a Studio
 touch registration. C3 and physical click provenance remain open.
+
+### R92 shared Capture settings
+
+Touch and MIDI Helper use the same toolbar recorder as every other mode.
+Capture status and keyboard controls stay in one place when navigating or
+switching between Basic and Pro. A recording keeps the panel visible while
+the current shortcut is temporarily disarmed. Cancel keeps the saved
+shortcut and restores its prior armed state. Escape and Panic cancel the
+recording and revoke that armed state.
+
+This addresses the duplication and recorder lifetime in UX-006. Global
+capture permission, real pointer suppression, Escape in another app and
+recovery under hardware input remain separate C4 checks.

@@ -160,8 +160,10 @@ struct ContentView: View {
     @State private var tapTempo = TapTempo()
     @AppStorage("TIHULU.interfaceDensity.v1") private var interfaceDensity: StudioInterfaceDensity = .basic
     @State private var captureControlsOverride: Bool?
+    @State private var captureShortcutRecording = false
     private var captureControlsVisible: Bool {
-        interfaceDensity.showsCaptureControls(override:captureControlsOverride,armed:studio.captureArmed,captured:studio.pointerCaptured)
+        interfaceDensity.showsCaptureControls(override: captureControlsOverride, armed: studio.captureArmed,
+                                              captured: studio.pointerCaptured, recording: captureShortcutRecording)
     }
     @State private var showChordStrip = false
     @State private var workspaceName = "Untitled Workspace"
@@ -500,31 +502,38 @@ struct ContentView: View {
               Button { captureControlsOverride = !captureControlsVisible } label: {
                   Label("Capture Settings", systemImage: captureControlsVisible ? "chevron.up" : "chevron.down")
                       .labelStyle(.iconOnly)
-              }.disabled(studio.captureArmed || studio.pointerCaptured)
-                  .help("Show or hide capture and mouse orientation controls; armed capture remains visible")
+              }.disabled(studio.captureArmed || studio.pointerCaptured || captureShortcutRecording)
+                  .help("Show or hide shared capture and mouse orientation controls")
           }
           if captureControlsVisible {
-          HStack(spacing: 12) {
-              Toggle("Global Capture", isOn: Binding(
-                  get: { studio.captureArmed },
-                  set: { studio.configurePerformanceCapture(armed: $0, shortcut: studio.captureShortcut) }
-              )).toggleStyle(.switch)
-              PerformanceShortcutRecorder()
-              Button(studio.pointerCaptured ? "Release" : "Capture Now") { studio.togglePointerCaptureNow() }
-                  .disabled(!studio.captureArmed && !studio.pointerCaptured)
-              Picker("Mouse Axis", selection: Binding(
-                  get: { studio.magicMouseOrientation },
-                  set: { studio.setMagicMouseOrientation($0) }
-              )) {
-                  ForEach(SurfaceOrientation.allCases) { orientation in
-                      Text(orientation.rawValue).tag(orientation)
+              VStack(alignment: .leading, spacing: 5) {
+                  HStack(spacing: 12) {
+                      Toggle("Global Capture", isOn: Binding(
+                          get: { studio.captureArmed },
+                          set: { studio.configurePerformanceCapture(armed: $0, shortcut: studio.captureShortcut) }
+                      ))
+                      .toggleStyle(.switch)
+                      .disabled(captureShortcutRecording)
+                      .help("Use the shortcut to capture or release the desktop pointer in any Studio mode")
+                      PerformanceShortcutRecorder(recording: $captureShortcutRecording)
+                      Button(studio.pointerCaptured ? "Release" : "Capture Now") { studio.togglePointerCaptureNow() }
+                          .disabled(!studio.captureArmed && !studio.pointerCaptured)
+                      Picker("Mouse Axis", selection: Binding(
+                          get: { studio.magicMouseOrientation },
+                          set: { studio.setMagicMouseOrientation($0) }
+                      )) {
+                          ForEach(SurfaceOrientation.allCases) { orientation in
+                              Text(orientation.rawValue).tag(orientation)
+                          }
+                      }
+                      .frame(width: 170)
+                      .help("Rotate Magic Mouse gesture axes for all instrument and helper modes")
+                      Spacer(minLength: 4)
+                      Text("Esc = Kill Switch").foregroundStyle(.red).font(.caption.bold())
                   }
+                  Text(studio.captureStatus)
+                      .font(.caption.monospaced()).foregroundStyle(.secondary)
               }
-              .frame(width: 170)
-              .help("Rotate Magic Mouse gesture axes for all instrument and helper modes")
-              Spacer()
-              Text("Esc = Kill Switch").foregroundStyle(.red).font(.caption.bold())
-          }
           }
           if studio.touchRunning || studio.midiHelperRunning || studio.systemAudioRunning {
               HStack(spacing: 10) {
@@ -1471,8 +1480,6 @@ private struct TouchInstrumentView: View {
                     }
                     .padding(6)
                 }
-
-                CaptureSettingsPanel()
                 }
                 }
 
@@ -2500,8 +2507,6 @@ private struct MIDIHelperView: View {
                     .frame(width: 410)
                 }
 
-                CaptureSettingsPanel()
-
                 Text("Preview never sends MIDI. Start the Helper before playing. Esc is the emergency stop while Studio has keyboard access; a global Esc requires macOS Accessibility permission.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -2793,9 +2798,10 @@ private struct SustainSettingsPanel: View {
 
 private struct PerformanceShortcutRecorder: View {
     @EnvironmentObject private var studio: StudioController
-    @State private var recording = false
+    @Binding var recording: Bool
     @State private var previouslyArmed = false
     @State private var eventMonitor: Any?
+    @State private var panicRevisionAtStart: UInt64?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -2808,17 +2814,23 @@ private struct PerformanceShortcutRecorder: View {
             if recording { Button("Cancel") { stopRecording() } }
         }
         .onDisappear { stopRecording() }
+        .onChange(of: studio.capturePanicRevision) { _ in stopRecording(restoreCapture: false) }
     }
 
     private func beginRecording() {
         previouslyArmed = studio.captureArmed
-        studio.configurePerformanceCapture(armed: false, shortcut: studio.captureShortcut)
+        panicRevisionAtStart = studio.capturePanicRevision
         recording = true
+        studio.configurePerformanceCapture(armed: false, shortcut: studio.captureShortcut)
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard panicRevisionAtStart == studio.capturePanicRevision else {
+                stopRecording(restoreCapture: false)
+                return event
+            }
             if event.isARepeat { return nil }
             if event.keyCode == 53 {
-                // Esc remains reserved for the emergency kill switch.
-                stopRecording()
+                stopRecording(restoreCapture: false)
+                studio.panicStop()
                 return nil
             }
             let flags = event.modifierFlags
@@ -2855,41 +2867,13 @@ private struct PerformanceShortcutRecorder: View {
             self.eventMonitor = nil
         }
         recording = false
-        // Cancel/Esc or leaving the panel must not silently forget an
-        // already-enabled shortcut. Recording a replacement retains its state.
-        if restoreCapture && previouslyArmed {
+        // Ordinary cancellation retains an armed shortcut. A Panic Stop
+        // revokes that intent even if it arrives before the view updates.
+        if restoreCapture && previouslyArmed && panicRevisionAtStart == studio.capturePanicRevision {
             studio.configurePerformanceCapture(armed: true, shortcut: studio.captureShortcut)
         }
         previouslyArmed = false
-    }
-}
-
-private struct CaptureSettingsPanel: View {
-    @EnvironmentObject private var studio: StudioController
-
-    var body: some View {
-        GroupBox("Performance Cursor Capture · Available in Every Mode") {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 12) {
-                    Toggle("Enable Global Capture", isOn: Binding(
-                        get: { studio.captureArmed },
-                        set: { studio.configurePerformanceCapture(
-                            armed: $0, shortcut: studio.captureShortcut
-                        ) }
-                    ))
-                    PerformanceShortcutRecorder()
-                    Button(studio.pointerCaptured ? "Release" : "Capture Now") { studio.togglePointerCaptureNow() }
-                        .disabled(!studio.captureArmed && !studio.pointerCaptured)
-                    Spacer()
-                    Label(studio.pointerCaptured ? "Captured" : "Pointer Free",
-                          systemImage: studio.pointerCaptured ? "lock.fill" : "lock.open")
-                }
-                Text(studio.captureStatus)
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
-                Text("Record any key or key combination, then enable global capture. The shortcut toggles desktop pointer suppression in Voice, Touch, MIDI, Sequencers, Audio File, Speaker and other Studio modes. Mouse capture affects all macOS pointer devices, not only Magic Mouse. Esc triggers Panic Stop. Enable Accessibility (and if requested, Input Monitoring) in macOS System Settings. OFF by default.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(6)
-        }
+        panicRevisionAtStart = nil
     }
 }
 

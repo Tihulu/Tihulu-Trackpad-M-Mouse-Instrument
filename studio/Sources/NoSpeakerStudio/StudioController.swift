@@ -1259,6 +1259,7 @@ final class StudioController: ObservableObject {
     @Published var captureArmed = false
     @Published var captureShortcut = StudioController.readSavedCaptureShortcut()
     @Published var captureStatus = "Cursor free · capture is OFF by default"
+    @Published private(set) var capturePanicRevision: UInt64 = 0
     @Published var touchBarProfile = StudioController.readTouchBarProfile()
     @Published var touchBarSustainOn = false {
         didSet { touchBarBridge?.refreshSustainControl(active: touchBarSustainOn) }
@@ -3554,6 +3555,7 @@ final class StudioController: ObservableObject {
     }
 
     func panicStop() {
+        capturePanicRevision &+= 1
         // Revoke simulator consent; the global output ledgers settle values.
         stopTiltSimulator(sendNeutral: false)
         // Free the pointer before potentially slow audio/MIDI cleanup.

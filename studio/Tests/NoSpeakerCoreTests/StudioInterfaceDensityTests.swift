@@ -17,3 +17,16 @@ import Testing
     #expect(StudioInterfaceDensity.basic.showsCaptureControls(override:true,armed:false,captured:false))
     #expect(!StudioInterfaceDensity.pro.showsCaptureControls(override:false,armed:false,captured:false))
 }
+
+@Test func captureSettingsStayMountedWhileRecordingDisarmsCapture() {
+    for density in StudioInterfaceDensity.allCases {
+        for override in [nil, false, true] as [Bool?] {
+            #expect(density.showsCaptureControls(
+                override: override, armed: false, captured: false, recording: true
+            ))
+        }
+    }
+    #expect(!StudioInterfaceDensity.basic.showsCaptureControls(
+        override: nil, armed: false, captured: false, recording: false
+    ))
+}
