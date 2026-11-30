@@ -146,6 +146,7 @@ jobs:
             nativePlaybackStopBeforeRunEmitsNothing \
             nativePlaybackReceiverVerifiesNoteGateAndCancellation \
             nativePlaybackPreservesBassRepeatVelocityAndOverlap \
+            nativePlaybackStopPreservesIndependentReceiverStream \
             nativePlaybackRejectsChangedAndRestoredSourceIdentity \
             nativePlaybackDetectsIdentityLossDuringInitialRest \
             nativePlaybackStopBeforeRunCannotMaskLostIdentity \

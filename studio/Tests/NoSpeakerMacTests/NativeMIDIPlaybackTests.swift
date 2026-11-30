@@ -259,6 +259,75 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
     try player.close()
 }
 
+// Use separate virtual sources and receiver ports to verify scoped cleanup.
+// The sibling source must remain playable after the isolated player closes.
+@Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
+                  ProcessInfo.processInfo.environment["CI"] == "true"))
+@MainActor func nativePlaybackStopPreservesIndependentReceiverStream() async throws {
+    let clip = MIDIClip(bpm: 120, length: 7680, notes: [
+        .init(start: 0, duration: 5760, channel: 0, pitch: 36, velocity: 100),
+        .init(start: 6720, duration: 480, channel: 0, pitch: 43, velocity: 92)
+    ])
+    let player = try NativeMIDIPlayback(clip: clip)
+    try player.open()
+    defer { _ = try? player.close() }
+    let bassSource = try NativeMIDIMonitor.resolve(name: player.sourceName)
+
+    let siblingName = "TIHULU sibling fixture " + UUID().uuidString
+    let sibling = ChordMIDIOutput(name: siblingName)
+    try sibling.open()
+    let siblingSource = try NativeMIDIMonitor.resolve(name: siblingName)
+    try #require(siblingSource != bassSource)
+    let siblingNote = SensorDestination(.note, channel: 0, number: 36)
+    let siblingNext = SensorDestination(.note, channel: 0, number: 43)
+    defer {
+        _ = sibling.send(.init(siblingNote, value: 0))
+        _ = sibling.send(.init(siblingNext, value: 0))
+    }
+
+    var client = MIDIClientRef()
+    try #require(makePlaybackFixtureClient(&client) == noErr && client != 0)
+    defer { _ = MIDIClientDispose(client) }
+    let bassTrace = PlaybackFixtureTrace()
+    let siblingTrace = PlaybackFixtureTrace()
+    var bassPort = MIDIPortRef()
+    var siblingPort = MIDIPortRef()
+    try #require(makePlaybackFixturePort(client, &bassPort, trace: bassTrace) == noErr && bassPort != 0)
+    defer { _ = MIDIPortDispose(bassPort) }
+    try #require(makePlaybackFixturePort(client, &siblingPort, trace: siblingTrace) == noErr && siblingPort != 0)
+    defer { _ = MIDIPortDispose(siblingPort) }
+    try #require(MIDIPortConnectSource(bassPort, bassSource, nil) == noErr)
+    try #require(MIDIPortConnectSource(siblingPort, siblingSource, nil) == noErr)
+
+    func expectWords(_ trace: PlaybackFixtureTrace, _ expected: [UInt32]) async throws {
+        let deadline = ContinuousClock().now.advanced(by: .seconds(1))
+        while trace.snapshot().count < expected.count && ContinuousClock().now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(trace.snapshot().map { $0.word & 0xF0FFFFFF } == expected)
+    }
+
+    try #require(sibling.send(.init(siblingNote, value: 90)))
+    try await expectWords(siblingTrace, [0x2090245A])
+    let running = Task { @MainActor in try await player.run() }
+    defer { running.cancel() }
+    try await expectWords(bassTrace, [0x20902464])
+    player.requestStop()
+    let report = try await running.value
+    try #require(report.state == "stopped" && report.cancelled && report.cleanupConfirmed && report.outstandingNotes == 0)
+    try await expectWords(bassTrace, [0x20902464, 0x20802400])
+    try #require(MIDIPortDisconnectSource(bassPort, bassSource) == noErr)
+    try player.close()
+
+    try #require(sibling.send(.init(siblingNext, value: 92)))
+    try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C])
+    try #require(sibling.send(.init(siblingNote, value: 0)))
+    try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C, 0x20802400])
+    try #require(sibling.send(.init(siblingNext, value: 0)))
+    try await expectWords(siblingTrace, [0x2090245A, 0x20902B5C, 0x20802400, 0x20802B00])
+    try #require(MIDIPortDisconnectSource(siblingPort, siblingSource) == noErr)
+}
+
 // Exercise a real identity mutation on a source created solely by this test.
 // A restored name cannot reactivate the retired production session.
 @Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
