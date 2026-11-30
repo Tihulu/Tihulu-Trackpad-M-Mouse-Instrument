@@ -81,10 +81,12 @@ func generatedFullPreviewPreservesExportTempoLengthVelocityAndGate(bars: Int) th
 
     var ledger = MIDIClipNoteLedger()
     for event in schedule.events.prefix(target + 1) {
-        #expect(ledger.deliver(event.command, send: { _ in true }))
+        let delivered = ledger.deliver(event.command, send: { _ in true })
+        #expect(delivered)
     }
     #expect(ledger.outstanding.count == 2)
-    #expect(ledger.releaseAll(send: { _ in true }))
+    let cleaned = ledger.releaseAll(send: { _ in true })
+    #expect(cleaned)
     #expect(ledger.outstanding.isEmpty)
 }
 
