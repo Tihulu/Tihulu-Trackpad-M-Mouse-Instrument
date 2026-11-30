@@ -67,6 +67,12 @@ button or ribbon action and observed output.
 
 ### DW-303 receiver rehearsal
 
+**R100 evidence.** The maintainer reported passing MIDI delivery and
+scoped Stop on the Logic receiver and confirmed hearing the accent
+difference and the upward slide near the end of the test phrase.
+See the [R100 record](../../docs/PRODUCT_ACCEPTANCE.md#r100-logic--dw-303-receiver-rehearsal--2026-11-30)
+for the exact scope and remaining cases.
+
 The disposable CoreMIDI fixture for scoped Stop holds the same pitch and
 channel on two isolated virtual sources. It checks that stopping and closing
 bass playback clears its owned note while the sibling receiver gets its next

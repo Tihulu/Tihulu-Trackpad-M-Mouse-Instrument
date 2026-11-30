@@ -450,3 +450,21 @@ for the first DW-303 bass rehearsal, including a repeated pitch at
 velocities 99 and 100 and a different-pitch overlap with ordered release.
 The Logic Audio Unit run, audible accents and slides, and physical
 session isolation need separate evidence.
+
+### R100 Logic / DW-303 receiver rehearsal · 2026-11-30
+
+On R100 `cffcddb5c0576876babde29f790e352134486853`, the reported live
+Logic receiver rehearsal passed MIDI delivery and scoped Stop. The
+maintainer explicitly heard the accent difference and an upward slide
+toward the end of the rehearsal phrase. This records the maintainer's
+listening observation for that phrase and receiver configuration. The
+handoff provides the pass results and listening observation, with no
+raw trace, audio recording or timing measurements attached.
+
+This adds specific receiver evidence for E3 and G4. Broader Logic MPE,
+Continuity and routing recovery, other arrangements, tempo and loop
+changes, and physical performance timing have their own acceptance
+cases. Whole-product acceptance remains 17/44 (38.6%), with 27 open.
+The designated physical, DAW and first-sound subset remains 0/12 accepted.
+
+[Verified R100 draft and CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/430)

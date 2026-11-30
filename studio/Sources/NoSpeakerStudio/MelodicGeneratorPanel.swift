@@ -5,10 +5,20 @@ import NoSpeakerCore
 /// Offline generation; explicit MIDI preview uses the existing sequencer owner.
 struct MelodicGeneratorPanel: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @Binding var notes: [Int?]
     let bpm: Double
     @State private var settings = MelodicPatternGenerator.Configuration()
-    @State private var preview: NoteSequence?
+    private struct Preview {
+        let sequence: NoteSequence
+        let clip: MIDIClip
+        let acidBass: Bool
+        let slideCount: Int
+    }
+
+    @State private var preview: Preview?
+    @State private var acidBass = false
+    @State private var acidSlide = false
     @State private var bar = 1
     @State private var errorMessage = ""
     @State private var confirmReplace = false
@@ -20,10 +30,27 @@ struct MelodicGeneratorPanel: View {
     var body: some View {
         DisclosureGroup("Bass & Solo Generator · Offline") {
             VStack(alignment: .leading, spacing: 12) {
+                Toggle("Acid Bass Preset", isOn: $acidBass)
+                    .onChange(of: acidBass) { enabled in
+                        guard enabled else { return }
+                        settings.role = .bass
+                        settings.genre = .houseTechno
+                        acidSlide = false
+                    }
+                if acidBass {
+                    Text("Accents the first played note in each bar. Route TIHULU Sequencer to your bass instrument on Standard MIDI channel 1.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if interfaceDensity == .pro {
+                        Toggle("Slide on the Last Adjacent Rising Pair per Bar", isOn: $acidSlide)
+                        Text("Slide briefly overlaps two different notes. Repeated notes retrigger and rests still separate notes.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 HStack {
                     Picker("Role", selection: $settings.role) {
                         ForEach(MelodicPatternGenerator.Role.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                     }.pickerStyle(.segmented)
+                     .disabled(acidBass)
                     Picker("Genre", selection: $settings.genre) {
                         ForEach(MelodicPatternGenerator.Genre.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
@@ -87,11 +114,16 @@ struct MelodicGeneratorPanel: View {
         }
     }
 
-    private func previewControls(_ sequence: NoteSequence) -> some View {
+    private func previewControls(_ preview: Preview) -> some View {
+        let sequence = preview.sequence
         let barPitches = GeneratedBarTransfer.pitches(sequence: sequence, bar: bar) ?? Array<Int?>(repeating: nil, count: 16)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Frozen preview · \(sequence.length / 16) bars · \(sequence.steps.count) notes · \(sequence.bpm, specifier: "%.1f") BPM")
                 .font(.callout.monospacedDigit())
+            if preview.acidBass {
+                Text("Acid Bass · \(preview.slideCount) slide overlaps · Standard MIDI channel 1")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text("Settings changes affect the next generation, not this preview.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Full preview MIDI is a 12-TET take on TIHULU Sequencer. Loop is off by default; changes affect the next start only. It preserves generated tempo, velocity and gate; no draft edits or groove are applied. Use the existing Sequencer MIDI Stop control to stop it. The manual grid has no position marker for this take.")
@@ -101,7 +133,7 @@ struct MelodicGeneratorPanel: View {
             Button("Play Full Preview MIDI (12-TET)") {
                 guard let midiOnly = MusicalOutput.allCases.first(where: { $0.sendsMIDI && !$0.sendsHaptics }) else { return }
                 studio.startLiveSequence(output: midiOnly, loop: loopPreview) {
-                    try GeneratedPreviewPlayback.clip(sequence)
+                    preview.clip
                 }
             }.disabled(!studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending))
             Stepper("Preview bar: \(bar)", value: $bar, in: 1...max(1, sequence.length / 16))
@@ -117,7 +149,7 @@ struct MelodicGeneratorPanel: View {
             }
             HStack {
                 MIDIClipExportButton(filename: "TIHULU Generated Melody", title: "Export Full Preview MIDI (12-TET)") {
-                    try GeneratedPreviewPlayback.clip(sequence)
+                    preview.clip
                 }
                 Button("Copy Bar Pitches to Draft…") {
                     guard let transfer = GeneratedBarTransfer(sequence: sequence, bar: bar, draft: notes) else {
@@ -127,7 +159,7 @@ struct MelodicGeneratorPanel: View {
                     pendingTransfer = transfer
                     confirmReplace = true
                 }
-                Button("Discard Preview") { preview = nil; bar = 1 }
+                Button("Discard Preview") { self.preview = nil; bar = 1 }
             }
         }
     }
@@ -137,7 +169,13 @@ struct MelodicGeneratorPanel: View {
         config.bpm = bpm
         do {
             let result = try MelodicPatternGenerator.generate(config)
-            preview = result
+            let rendered = try acidBass
+                ? GeneratedPreviewPlayback.acidBassClip(result, slide: acidSlide)
+                : GeneratedPreviewPlayback.clip(result)
+            let slideCount = zip(rendered.notes, rendered.notes.dropFirst()).filter { pair in
+                pair.0.start + pair.0.duration > pair.1.start
+            }.count
+            preview = Preview(sequence: result, clip: rendered, acidBass: acidBass, slideCount: slideCount)
             bar = 1
             errorMessage = ""
         } catch {
