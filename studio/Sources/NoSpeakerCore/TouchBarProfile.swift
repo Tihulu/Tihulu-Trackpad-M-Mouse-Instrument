@@ -14,7 +14,7 @@ public enum TouchBarZone: String, CaseIterable, Codable, Identifiable, Sendable 
 
     public var id: String { rawValue }
 
-    /// Bend and fretless ribbons are momentary; other CCs are latched.
+    /// Lift position for profiles that have no override.
     public var releasePosition: Double? {
         switch self { case .pitchBend,.fretless: 0.5; default: nil }
     }
@@ -23,6 +23,12 @@ public enum TouchBarZone: String, CaseIterable, Codable, Identifiable, Sendable 
     }
 
     var controllerZone: TouchBarZone { self == .fretless ? .pitchBend : self }
+}
+
+public enum TouchBarLiftBehavior: String, CaseIterable, Codable, Identifiable, Sendable {
+    case returnToNeutral = "Return on Lift"
+    case keepLastValue = "Keep Last Value"
+    public var id: String { rawValue }
 }
 
 public enum TouchBarSustainMode: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -144,6 +150,8 @@ public enum TouchBarLayoutPreset:String,CaseIterable,Identifiable,Sendable {
     }
 }
 public struct TouchBarProfile: Codable, Equatable, Sendable {
+    public static let liftConfigurableZones: [TouchBarZone] = [.pitchBend, .vibrato, .expression, .filter, .wah]
+
     public var zones: [TouchBarZone]
     public var sustainMode: TouchBarSustainMode
     /// Zero-based CoreMIDI channel: 0 means DAW Channel 1.
@@ -167,6 +175,8 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     public var effectiveSynthBank: TouchBarSynthBank {synthBank ?? .init()}
     public var musicalOutput: MusicalOutput?
     public var effectiveOutput: MusicalOutput { musicalOutput ?? .midi }
+    /// Older profiles have no overrides and retain their original lift behavior.
+    private var liftOverrides: [String: TouchBarLiftBehavior]?
 
     public init(
         zones: [TouchBarZone] = [.keys, .pitchBend, .vibrato, .sustain],
@@ -186,6 +196,27 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         self.tiltTarget = tiltTarget
         self.tiltMinDegrees = tiltMinDegrees
         self.tiltMaxDegrees = tiltMaxDegrees
+    }
+
+    public func liftBehavior(for zone: TouchBarZone) -> TouchBarLiftBehavior {
+        let fallback: TouchBarLiftBehavior = zone.releasePosition == nil ? .keepLastValue : .returnToNeutral
+        guard Self.liftConfigurableZones.contains(zone) else { return fallback }
+        return liftOverrides?[zone.rawValue] ?? fallback
+    }
+
+    public mutating func setLiftBehavior(_ behavior: TouchBarLiftBehavior, for zone: TouchBarZone) {
+        guard Self.liftConfigurableZones.contains(zone) else { return }
+        if behavior == (zone.releasePosition == nil ? .keepLastValue : .returnToNeutral) {
+            liftOverrides?.removeValue(forKey: zone.rawValue)
+            if liftOverrides?.isEmpty == true { liftOverrides = nil }
+        } else {
+            if liftOverrides == nil { liftOverrides = [:] }
+            liftOverrides?[zone.rawValue] = behavior
+        }
+    }
+
+    public func releasePosition(for zone: TouchBarZone) -> Double? {
+        liftBehavior(for: zone) == .returnToNeutral ? zone.initialPosition : nil
     }
 
     /// Explicit configuration only; does not arm hardware or send MIDI.
@@ -212,6 +243,10 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         if visibleKeyCount != nil {copy.visibleKeyCount=effectiveKeyCount}
         copy.tiltMinDegrees = tiltMinDegrees.isFinite ? min(170,max(5,tiltMinDegrees)) : 90
         copy.tiltMaxDegrees = min(175,max(copy.tiltMinDegrees+5,tiltMaxDegrees.isFinite ? tiltMaxDegrees : 120))
+        copy.liftOverrides = nil
+        for zone in Self.liftConfigurableZones {
+            copy.setLiftBehavior(liftBehavior(for: zone), for: zone)
+        }
         return copy
     }
 

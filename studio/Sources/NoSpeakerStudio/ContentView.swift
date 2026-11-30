@@ -3366,6 +3366,23 @@ private struct TouchBarModeView: View {
                     }.padding(8)
                 }
 
+                GroupBox("Controller behavior on lift") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(TouchBarProfile.liftConfigurableZones) { zone in
+                            Picker(zone.rawValue, selection: Binding(
+                                get: { studio.touchBarProfile.liftBehavior(for: zone) },
+                                set: { behavior in setProfile { $0.setLiftBehavior(behavior, for: zone) } }
+                            )) {
+                                ForEach(TouchBarLiftBehavior.allCases) { behavior in
+                                    Text(behavior.rawValue).tag(behavior)
+                                }
+                            }
+                        }
+                        Text("Applies to the native and on-screen controls. Stop and Panic still reset the controllers.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.padding(8)
+                }
+
                 TouchBarSynthPanel()
         }
     }
@@ -3669,19 +3686,8 @@ private struct TouchBarSliderPad: View {
                     if zone == .fretless {
                         studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: true, owner: .screenRibbon)
                     }
-                } else if let captured = gesture {
-                    gesture = nil
-                    guard studio.touchBarGestureEpoch.accepts(captured) else {
-                        if zone == .pitchBend || zone == .fretless { value = 0.5 }
-                        return
-                    }
-                    if zone == .fretless {
-                        studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: false, owner: .screenRibbon)
-                    }
-                    if zone == .pitchBend || zone == .fretless {
-                        value = 0.5
-                        studio.touchBarValue(zone, normalized: 0.5, releaseOnly: true)
-                    }
+                } else {
+                    finishGesture()
                 }
             })
             .accessibilityLabel(zone.rawValue)
@@ -3691,16 +3697,18 @@ private struct TouchBarSliderPad: View {
             // Keep a held edit's revision so its remaining events stay fenced.
             value = zone.initialPosition
         }
-        .onDisappear {
-            if let captured = gesture, studio.touchBarGestureEpoch.accepts(captured) {
-                if zone == .fretless {
-                    studio.touchBarKey(studio.touchBarProfile.baseNote, pressed:false,owner:.screenRibbon)
-                }
-                if zone == .pitchBend || zone == .fretless {
-                    studio.touchBarValue(zone,normalized:0.5,releaseOnly:true)
-                }
-            }
-            gesture = nil
+        .onDisappear { finishGesture() }
+    }
+
+    private func finishGesture() {
+        guard let captured = gesture else { return }
+        gesture = nil
+        guard studio.touchBarGestureEpoch.accepts(captured) else { return }
+        if zone == .fretless {
+            studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: false, owner: .screenRibbon)
+        }
+        if let neutral = studio.finishTouchBarControlGesture(zone, revision: captured) {
+            value = neutral
         }
     }
 }

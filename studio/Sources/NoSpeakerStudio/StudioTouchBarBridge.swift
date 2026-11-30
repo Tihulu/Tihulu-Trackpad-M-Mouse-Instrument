@@ -197,7 +197,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 value: 0.5, minValue: 0, maxValue: 1,
                 target: self, action: #selector(sliderChanged(_:))
             )
-            slider.tag = 2
+            slider.zone = .fretless
             slider.isContinuous = true
             profileControls.add(slider)
             slider.onPress = { [weak self, weak slider] pressed in
@@ -213,7 +213,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                     slider.doubleValue = 0.5
                     guard controller.touchBarGestureEpoch.accepts(captured) else { return }
                     controller.touchBarKey(note, pressed: false, owner: .nativeRibbon)
-                    controller.touchBarValue(.fretless, normalized: 0.5, releaseOnly: true)
+                    _ = controller.finishTouchBarControlGesture(.fretless, revision: captured)
                 }
             }
             item.view = slider
@@ -234,26 +234,14 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 if !pressed {
                     let captured = slider.gesture
                     slider.gesture = nil
-                    if let neutral = zone.releasePosition {
+                    if let captured, let neutral = controller.finishTouchBarControlGesture(zone, revision: captured) {
                         slider.doubleValue = neutral
-                        if let captured,controller.touchBarGestureEpoch.accepts(captured) {
-                            controller.touchBarValue(zone,normalized:neutral,releaseOnly:true)
-                        }
                     }
                     return
                 }
                 slider.gesture = controller.touchBarGestureEpoch.revision
             }
-            slider.tag = switch zone {
-            case .pitchBend: 1
-            case .fretless: 2
-            case .vibrato: 3
-            case .expression: 4
-            case .filter: 5
-            case .wah: 6
-            default: 0
-            }
-            // Preserve the control label and continuous/latched behavior.
+            slider.zone = zone
             let label = NSTextField(labelWithString: zone.rawValue)
             let controls = NSStackView(views: [label, slider])
             controls.orientation = .horizontal
@@ -285,6 +273,12 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         guard (0..<ChordBank.padCount).contains(slot) else { return }
         controller?.recordNativeTouchBarInput()
         controller?.triggerChordPad(slot)
+    }
+
+    func resetBuiltInControls() {
+        for case let slider as PerformanceTouchSlider in profileControls.allObjects {
+            if let zone = slider.zone { slider.doubleValue = zone.initialPosition }
+        }
     }
 
     func refreshSynthControls(){
@@ -320,20 +314,9 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func sliderChanged(_ sender: NSSlider) {
-        guard NSApplication.shared.isActive, profileControls.contains(sender) else { return }
-        guard let controller else { return }
-        if let slider = sender as? PerformanceTouchSlider,
-           !controller.touchBarGestureEpoch.permitsSample(captured: slider.gesture) { return }
-        let zone: TouchBarZone
-        switch sender.tag {
-        case 1: zone = .pitchBend
-        case 2: zone = .fretless
-        case 3: zone = .vibrato
-        case 4: zone = .expression
-        case 5: zone = .filter
-        case 6: zone = .wah
-        default: return
-        }
+        guard NSApplication.shared.isActive, profileControls.contains(sender),
+              let controller, let slider = sender as? PerformanceTouchSlider, let zone = slider.zone,
+              controller.touchBarGestureEpoch.permitsSample(captured: slider.gesture) else { return }
         controller.recordNativeTouchBarInput()
         controller.touchBarValue(zone, normalized: sender.doubleValue)
     }
@@ -375,6 +358,7 @@ private final class BuilderRibbonSlider: NSSlider {
 
 @MainActor
 private final class PerformanceTouchSlider: NSSlider {
+    var zone: TouchBarZone?
     var gesture: UInt64?
     var onPress: ((Bool) -> Void)?
     override func mouseDown(with event: NSEvent) {
