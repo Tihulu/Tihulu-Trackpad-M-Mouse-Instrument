@@ -44,6 +44,9 @@ struct MelodicGeneratorPanel: View {
                         Toggle("Slide on the Last Adjacent Rising Pair per Bar", isOn: $acidSlide)
                         Text("Slide briefly overlaps two different notes. Repeated notes retrigger and rests still separate notes.")
                             .font(.caption).foregroundStyle(.secondary)
+                    } else if acidSlide {
+                        Text("Slide is enabled for the next preview. Change it in Pro.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 HStack {
@@ -114,9 +117,17 @@ struct MelodicGeneratorPanel: View {
         }
     }
 
-    private func previewControls(_ preview: Preview) -> some View {
+private func previewControls(_ preview: Preview) -> some View {
         let sequence = preview.sequence
         let barPitches = GeneratedBarTransfer.pitches(sequence: sequence, bar: bar) ?? Array<Int?>(repeating: nil, count: 16)
+        let ticksPerStep = MIDIClip.ppq / 4
+        let barStart = (bar - 1) * 16 * ticksPerStep
+        let frozenNotes = preview.clip.notes
+        let barNotes = Dictionary(uniqueKeysWithValues: frozenNotes.indices.compactMap { index -> (Int, Int)? in
+            let relativeTick = frozenNotes[index].start - barStart
+            guard (0..<(16 * ticksPerStep)).contains(relativeTick) else { return nil }
+            return (relativeTick / ticksPerStep, index)
+        })
         return VStack(alignment: .leading, spacing: 8) {
             Text("Frozen preview · \(sequence.length / 16) bars · \(sequence.steps.count) notes · \(sequence.bpm, specifier: "%.1f") BPM")
                 .font(.callout.monospacedDigit())
@@ -140,11 +151,14 @@ struct MelodicGeneratorPanel: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
                 ForEach(0..<16, id: \.self) { index in
                     let pitch = barPitches[index]
-                    Text(pitch.flatMap { try? MusicTheory.noteName(midi: $0) } ?? "—")
-                        .font(.caption.monospaced())
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                        .accessibilityLabel("Step \(index + 1), \(pitch.map { String($0) } ?? "rest")")
+                    let noteIndex = barNotes[index]
+                    let accent = preview.acidBass && (noteIndex.map { frozenNotes[$0].velocity >= 100 } ?? false)
+                    let slide = preview.acidBass && (noteIndex.map { noteIndex in
+                        let note = frozenNotes[noteIndex]
+                        return noteIndex + 1 < frozenNotes.count && note.start + note.duration > frozenNotes[noteIndex + 1].start
+                    } ?? false)
+                    let noteName = pitch.flatMap { try? MusicTheory.noteName(midi: $0) }
+                    previewStep(index + 1, noteName: noteName, accent: accent, slide: slide)
                 }
             }
             HStack {
@@ -162,6 +176,23 @@ struct MelodicGeneratorPanel: View {
                 Button("Discard Preview") { preview = nil; bar = 1 }
             }
         }
+    }
+
+    private func previewStep(_ step: Int, noteName: String?, accent: Bool, slide: Bool) -> some View {
+        var label = "Step \(step), \(noteName ?? "rest")"
+        if accent { label += ", accent" }
+        if slide { label += ", slide to next note" }
+        return VStack(spacing: 2) {
+            Text(noteName ?? "—")
+            if accent { Text("Accent") }
+            if slide { Text("Slide") }
+        }
+        .font(.caption.monospaced())
+        .frame(maxWidth: .infinity, minHeight: 28)
+        .padding(.vertical, 2)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
     }
 
     private func generate() {
