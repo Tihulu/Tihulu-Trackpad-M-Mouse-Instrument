@@ -149,3 +149,33 @@ func generatedMelodyGenreProfilesExportExactWireEvents(genre: MelodicPatternGene
         }
     }
 }
+
+@Test func acidBassSMFUsesExplicitEventsAndKeepsTheLoopBoundary() throws {
+    let sequence = NoteSequence(length: 16, steps: [
+        .init(index: 0, midi: 36, velocity: 0.4, gate: 1),
+        .init(index: 1, midi: 36, velocity: 1, gate: 1),
+        .init(index: 2, midi: 43, velocity: 0.8, gate: 0.05),
+        .init(index: 15, midi: 36, velocity: 0.5, gate: 1)
+    ])
+    let clip = try GeneratedPreviewPlayback.acidBassClip(sequence, slide: true)
+    let receipt = try decodeGeneratedSMF(MIDIClipWriter.encode(clip))
+    #expect(receipt.tempo == 500_000)
+    #expect(receipt.endTick == 3840)
+    #expect(receipt.events == [
+        .init(tick: 0, status: 0x90, pitch: 36, velocity: 100),
+        .init(tick: 240, status: 0x80, pitch: 36, velocity: 0),
+        .init(tick: 240, status: 0x90, pitch: 36, velocity: 99),
+        .init(tick: 480, status: 0x90, pitch: 43, velocity: 99),
+        .init(tick: 491, status: 0x80, pitch: 36, velocity: 0),
+        .init(tick: 492, status: 0x80, pitch: 43, velocity: 0),
+        .init(tick: 3600, status: 0x90, pitch: 36, velocity: 64),
+        .init(tick: 3840, status: 0x80, pitch: 36, velocity: 0)
+    ])
+
+    let schedule = try MIDIClipSchedule(clip)
+    let liveEvents = schedule.events.map { event in
+        GeneratedSMFEvent(tick: event.tick, status: event.isNoteOn ? 0x90 : 0x80,
+                          pitch: UInt8(event.command.destination.number), velocity: UInt8(event.command.value))
+    }
+    #expect(liveEvents == receipt.events)
+}
