@@ -66,6 +66,49 @@ extension TouchBarProfileTests {
         XCTAssertEqual(TouchBarZone.pitchBend.initialPosition,0.5)
         XCTAssertEqual(TouchBarZone.wah.initialPosition,0)
     }
+    func testOlderProfilesRetainTheirLiftDefaults() throws {
+        let legacy = Data("""
+        {"zones":["Pitch Bend","Vibrato"],"sustainMode":"Hold","channel":0,
+         "baseNote":60,"noteVelocity":100,"tiltTarget":"Disabled","tiltMinDegrees":50,"tiltMaxDegrees":135}
+        """.utf8)
+        let profile = try JSONDecoder().decode(TouchBarProfile.self, from: legacy)
+        for zone in TouchBarZone.allCases {
+            XCTAssertEqual(profile.releasePosition(for: zone), zone.releasePosition)
+        }
+    }
+
+    func testPerControlLiftOverridesSurviveProfileRoundTripAndStayIndependent() throws {
+        var profile = TouchBarProfile()
+        profile.setLiftBehavior(.returnToNeutral, for: .expression)
+        XCTAssertEqual(profile.releasePosition(for: .pitchBend), 0.5)
+        XCTAssertNil(profile.releasePosition(for: .vibrato))
+        XCTAssertEqual(profile.releasePosition(for: .expression), 1)
+
+        profile.setLiftBehavior(.keepLastValue, for: .pitchBend)
+        profile.setLiftBehavior(.returnToNeutral, for: .vibrato)
+        profile.setLiftBehavior(.returnToNeutral, for: .filter)
+        profile.setLiftBehavior(.returnToNeutral, for: .wah)
+        profile.setLiftBehavior(.keepLastValue, for: .fretless)
+        profile.setLiftBehavior(.returnToNeutral, for: .sustain)
+
+        let encoded = try JSONEncoder().encode(profile)
+        var restored = try JSONDecoder().decode(TouchBarProfile.self, from: encoded).normalized()
+        XCTAssertEqual(restored, profile)
+        XCTAssertNil(restored.releasePosition(for: .pitchBend))
+        XCTAssertEqual(restored.releasePosition(for: .vibrato), 0)
+        XCTAssertEqual(restored.releasePosition(for: .expression), 1)
+        XCTAssertEqual(restored.releasePosition(for: .filter), 0)
+        XCTAssertEqual(restored.releasePosition(for: .wah), 0)
+        XCTAssertEqual(restored.releasePosition(for: .fretless), 0.5)
+        XCTAssertNil(restored.releasePosition(for: .sustain))
+
+        restored.setLiftBehavior(.returnToNeutral, for: .pitchBend)
+        for zone in [TouchBarZone.vibrato, .expression, .filter, .wah] {
+            restored.setLiftBehavior(.keepLastValue, for: zone)
+        }
+        XCTAssertEqual(restored, TouchBarProfile())
+    }
+
     func testNonFiniteTiltSettingsNormalizeToFiniteRange() {
         let profile = TouchBarProfile(tiltTarget:.pitchBend,tiltMinDegrees:.nan,tiltMaxDegrees:.infinity)
         XCTAssertEqual(profile.normalized().tiltMinDegrees,90)

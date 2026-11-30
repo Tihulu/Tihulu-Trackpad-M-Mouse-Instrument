@@ -3035,6 +3035,7 @@ final class StudioController: ObservableObject {
     func releaseTouchBarNotes(keepTilt: Bool = false) {
         touchBarGestureEpoch.invalidate()
         touchBarSynthIntent.removeAll()
+        touchBarBridge?.resetBuiltInControls()
         touchBarBridge?.refreshSynthControls()
         touchBarSustainOwners.reset()
         touchBarPianoTapTokens.removeAll()
@@ -3093,6 +3094,13 @@ final class StudioController: ObservableObject {
             touchBarBridge?.refreshSynthControls()
         }
         return true
+    }
+
+    func finishTouchBarControlGesture(_ zone: TouchBarZone, revision: UInt64) -> Double? {
+        guard touchBarGestureEpoch.accepts(revision),
+              let position = touchBarProfile.releasePosition(for: zone) else { return nil }
+        touchBarValue(zone, normalized: position, releaseOnly: true)
+        return position
     }
 
     func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false) {
