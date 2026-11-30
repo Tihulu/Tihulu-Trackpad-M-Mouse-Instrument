@@ -293,7 +293,9 @@ def tokens(text):
     # Preserve Unicode words; split code identifiers and Markdown filenames.
     text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
     text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
-    return re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+    words = re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+    # Turkish and German use the same technical loanword for microtonal.
+    return ["microtonal" if word == "mikrotonal" else word for word in words]
 
 
 def read_index(path):
