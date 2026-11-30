@@ -968,6 +968,7 @@ private struct VoiceModeView: View {
 
 private struct TouchInstrumentView: View {
     @EnvironmentObject private var studio: StudioController
+    @EnvironmentObject private var touchDisplay: PerformanceDisplayState<[TouchPerformanceState]>
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var showAdvanced: Bool?
     private var advancedExpanded: Binding<Bool> {
@@ -1501,7 +1502,7 @@ private struct TouchInstrumentView: View {
                                 magicMouseEnabled: $sustainMouseEnabled,
                                 magicMouseGesture: $sustainMouseGesture,
                                 magicMouseTapThreshold: $sustainMouseTapThreshold,
-                                mouseContactSize: studio.touchStates.filter { $0.surface == .magicMouse && $0.isTouching }.map(\.pressure).max()
+                                mouseContactSize: touchDisplay.value.filter { $0.surface == .magicMouse && $0.isTouching }.map(\.pressure).max()
                             )
                             .disabled(studio.touchRunning)
                         }
@@ -1511,11 +1512,11 @@ private struct TouchInstrumentView: View {
                 }
                 }
 
-                if !studio.touchStates.isEmpty {
+                if !touchDisplay.value.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Live Contacts").font(.headline)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 8) {
-                            ForEach(Array(studio.touchStates.enumerated()), id: \.element.id) { index, state in
+                            ForEach(Array(touchDisplay.value.enumerated()), id: \.element.id) { index, state in
                                 let drums = configuration.instrument(for: state.surface) == .drums
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
@@ -1604,7 +1605,7 @@ private struct TouchInstrumentView: View {
                 rootMIDI: root,
                 fretless: fretless,
                 pitchSpan: effectivePitchSpan,
-                states: studio.touchStates.filter { $0.surface == surface },
+                states: touchDisplay.value.filter { $0.surface == surface },
                 active: studio.touchRunning,
                 surfaceSelection: surface == .trackpad ? .trackpad : .magicMouse
             )
@@ -1988,10 +1989,11 @@ private struct TouchSurfaceMap: View {
 
 private struct SequencerTakeStatus: View {
     @EnvironmentObject private var studio: StudioController
+    @EnvironmentObject private var sequencerDisplay: PerformanceDisplayState<SequencerTakePresentation>
     let kind: FrozenSequencerPattern.Kind
 
     var body: some View {
-        let presentation = studio.sequencePresentation
+        let presentation = sequencerDisplay.value
         let cleanupPending = studio.sequenceCleanupPending || presentation.phase == .cleanupPending
         VStack(alignment: .leading, spacing: 5) {
             if presentation.needsMIDIStopControl(running: studio.sequenceRunning, cleanupPending: cleanupPending) {
@@ -2065,6 +2067,16 @@ private struct SequencerGridMarker: ViewModifier {
     }
 }
 
+private struct SequencerGridDisplay<Grid: View>: View {
+    @EnvironmentObject private var display: PerformanceDisplayState<SequencerTakePresentation>
+    let kind: FrozenSequencerPattern.Kind
+    @ViewBuilder let grid: (Int?) -> Grid
+
+    var body: some View {
+        grid(display.value.confirmedGridStep(for: kind))
+    }
+}
+
 private struct NoteSequencerView: View {
     @EnvironmentObject private var studio: StudioController
     @Binding var notes: [Int?]
@@ -2091,14 +2103,14 @@ private struct NoteSequencerView: View {
                 Spacer()
                 Button("Play Pattern") { play() }.buttonStyle(.borderedProminent)
                     .disabled(studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
-                        !studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
+                        !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
                 MIDIClipExportButton(filename: "TIHULU Notes",title:studio.chordBank.customScale?.isMicrotonal == true ? "Export MIDI (12-TET)" : "Export MIDI") {
                     try makeClip()
                 }
                 if let scale = studio.chordBank.customScale,scale.isMicrotonal {
                     Button("Play tuned MIDI") {
                         studio.startTunedNoteSequence(output:output ?? .haptic,loop:loop,makeClip:makeClip)
-                    }.disabled(!studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending) ||
+                    }.disabled(!studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending) ||
                         !(output ?? .haptic).sendsMIDI || (output ?? .haptic).sendsHaptics)
                     MIDIClipExportButton(filename:"TIHULU Tuned Notes",title:"Export tuned MPE",makeData:{
                         try TunedMIDIClip(makeClip(),scale:scale,root:studio.chordBank.root).encoded()
@@ -2110,24 +2122,26 @@ private struct NoteSequencerView: View {
                 Text("Play tuned MIDI requires MIDI-only output. Route TIHULU Tuned Sequencer MPE to a dedicated MPE instrument. Normal Play Pattern remains 12-TET; do not merge the two MIDI sources onto the same instrument.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 8) {
-                ForEach(0..<16, id: \.self) { index in
-                    Button {
-                        notes[index] = notes[index] == nil ? selectedMIDI : nil
-                    } label: {
-                        VStack(spacing: 4) {
-                            Text("\(index + 1)").font(.caption).foregroundStyle(.secondary)
-                            Text(notes[index].flatMap { try? MusicTheory.noteName(midi: $0) } ?? "—").font(.headline.monospaced())
-                        }.frame(maxWidth: .infinity, minHeight: 60)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(notes[index] == nil ? .gray.opacity(0.32) : .accentColor)
-                    .modifier(SequencerGridMarker(current: studio.sequencePresentation.confirmedGridStep(for: .notes) == index))
-                    .contextMenu {
-                        Button("Set selected note") { notes[index] = selectedMIDI }
-                        Button("Transpose +12") { if let n = notes[index] { notes[index] = min(127, n + 12) } }
-                        Button("Transpose -12") { if let n = notes[index] { notes[index] = max(0, n - 12) } }
-                        Button("Clear") { notes[index] = nil }
+            SequencerGridDisplay(kind: .notes) { currentStep in
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 8) {
+                    ForEach(0..<16, id: \.self) { index in
+                        Button {
+                            notes[index] = notes[index] == nil ? selectedMIDI : nil
+                        } label: {
+                            VStack(spacing: 4) {
+                                Text("\(index + 1)").font(.caption).foregroundStyle(.secondary)
+                                Text(notes[index].flatMap { try? MusicTheory.noteName(midi: $0) } ?? "—").font(.headline.monospaced())
+                            }.frame(maxWidth: .infinity, minHeight: 60)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(notes[index] == nil ? .gray.opacity(0.32) : .accentColor)
+                        .modifier(SequencerGridMarker(current: currentStep == index))
+                        .contextMenu {
+                            Button("Set selected note") { notes[index] = selectedMIDI }
+                            Button("Transpose +12") { if let n = notes[index] { notes[index] = min(127, n + 12) } }
+                            Button("Transpose -12") { if let n = notes[index] { notes[index] = max(0, n - 12) } }
+                            Button("Clear") { notes[index] = nil }
+                        }
                     }
                 }
             }
@@ -2180,49 +2194,51 @@ private struct DrumSequencerView: View {
                 Spacer()
                 Button("Play Pattern") { play() }.buttonStyle(.borderedProminent)
                     .disabled(studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
-                        !studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
+                        !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
                 MIDIClipExportButton(filename: "TIHULU Drums") {
                     try makeClip()
                 }
                 Button("Clear") { active.removeAll() }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 5) {
-                    Color.clear.frame(width: 86, height: 1)
-                    ForEach(0..<4, id: \.self) { beat in
-                        Text("Beat \(beat + 1)").font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                ForEach(voices, id: \.self) { voice in
+            SequencerGridDisplay(kind: .drums) { currentStep in
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 5) {
-                        Text(label(voice)).font(.callout)
-                            .frame(width: 86, alignment: .leading)
+                        Color.clear.frame(width: 86, height: 1)
                         ForEach(0..<4, id: \.self) { beat in
-                            HStack(spacing: 3) {
-                                ForEach(0..<4, id: \.self) { subdivision in
-                                    let step = beat * 4 + subdivision
-                                    let key = "\(voice.rawValue):\(step)"
-                                    let enabled = active.contains(key)
-                                    Button {
-                                        if enabled { active.remove(key) } else { active.insert(key) }
-                                    } label: {
-                                        Text("\(step + 1)").font(.caption.monospacedDigit())
-                                            .frame(maxWidth: .infinity, minHeight: 29)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.small)
-                                    .tint(enabled ? .accentColor : .gray.opacity(beat.isMultiple(of: 2) ? 0.35 : 0.22))
-                                    .accessibilityLabel("\(label(voice)), step \(step + 1)")
-                                    .accessibilityValue(enabled ? "On" : "Off")
-                                    .modifier(SequencerGridMarker(current: studio.sequencePresentation.confirmedGridStep(for: .drums) == step))
-                                }
-                            }.frame(maxWidth: .infinity)
+                            Text("Beat \(beat + 1)").font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
                         }
                     }
-                }
-            }.padding(.vertical, 4)
+                    ForEach(voices, id: \.self) { voice in
+                        HStack(spacing: 5) {
+                            Text(label(voice)).font(.callout)
+                                .frame(width: 86, alignment: .leading)
+                            ForEach(0..<4, id: \.self) { beat in
+                                HStack(spacing: 3) {
+                                    ForEach(0..<4, id: \.self) { subdivision in
+                                        let step = beat * 4 + subdivision
+                                        let key = "\(voice.rawValue):\(step)"
+                                        let enabled = active.contains(key)
+                                        Button {
+                                            if enabled { active.remove(key) } else { active.insert(key) }
+                                        } label: {
+                                            Text("\(step + 1)").font(.caption.monospacedDigit())
+                                                .frame(maxWidth: .infinity, minHeight: 29)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.small)
+                                        .tint(enabled ? .accentColor : .gray.opacity(beat.isMultiple(of: 2) ? 0.35 : 0.22))
+                                        .accessibilityLabel("\(label(voice)), step \(step + 1)")
+                                        .accessibilityValue(enabled ? "On" : "Off")
+                                        .modifier(SequencerGridMarker(current: currentStep == step))
+                                    }
+                                }.frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }.padding(.vertical, 4)
+            }
             Spacer()
         }.padding(28)
         }
@@ -2260,6 +2276,7 @@ private struct DrumSequencerView: View {
 
 private struct MIDIHelperView: View {
     @EnvironmentObject private var studio: StudioController
+    @EnvironmentObject private var helperDisplay: PerformanceDisplayState<[HelperSurfaceContact]>
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var routingDetails: Bool?
     private var routingExpanded: Binding<Bool> {
@@ -2349,7 +2366,7 @@ private struct MIDIHelperView: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 14) {
                         HelperSurfaceMap(
-                            states: studio.midiHelperStates,
+                            states: helperDisplay.value,
                             assignments: assignments,
                             surfaceSelection: surfaceSelection,
                             active: studio.midiHelperRunning
@@ -2472,7 +2489,7 @@ private struct MIDIHelperView: View {
                                 magicMouseEnabled: $magicMouseSustainEnabled,
                                 magicMouseGesture: $magicMouseSustainGesture,
                                 magicMouseTapThreshold: $magicMouseTapThreshold,
-                                mouseContactSize: studio.midiHelperStates.filter { $0.surface == .magicMouse }.map(\.pressure).max()
+                                mouseContactSize: helperDisplay.value.filter { $0.surface == .magicMouse }.map(\.pressure).max()
                             )
                         }
 
