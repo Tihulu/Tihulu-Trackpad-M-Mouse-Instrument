@@ -52,3 +52,47 @@ func generatedFullPreviewPreservesExportTempoLengthVelocityAndGate(bars: Int) th
     #expect(cleaned)
     #expect(ledger.outstanding.isEmpty)
 }
+
+@Test func acidBassPreviewBalancesAccentSlideRepeatAndRest() throws {
+    let sequence = NoteSequence(length: 32, steps: [
+        .init(index: 0, midi: 36, velocity: 0.4),
+        .init(index: 1, midi: 36, velocity: 1, gate: 1),
+        .init(index: 2, midi: 43, velocity: 0.8),
+        .init(index: 4, midi: 45, velocity: 0.5),
+        .init(index: 15, midi: 46, velocity: 0.5),
+        .init(index: 16, midi: 48, velocity: 1)
+    ])
+    let plain = try GeneratedPreviewPlayback.clip(sequence)
+    let acid = try GeneratedPreviewPlayback.acidBassClip(sequence)
+    let sliding = try GeneratedPreviewPlayback.acidBassClip(sequence, slide: true)
+    #expect(plain.notes.map(\.duration) == acid.notes.map(\.duration))
+    #expect(acid.notes.map(\.velocity) == [100, 99, 99, 64, 64, 127])
+    #expect(sliding.notes.map(\.start) == plain.notes.map(\.start))
+    #expect(sliding.notes.map(\.pitch) == plain.notes.map(\.pitch))
+    #expect(sliding.notes[1].duration == 270)
+    for index in [0, 2, 3, 4, 5] {
+        #expect(sliding.notes[index] == acid.notes[index])
+    }
+    let schedule = try MIDIClipSchedule(sliding)
+    let target = try #require(schedule.events.firstIndex { $0.isNoteOn && $0.command.destination.number == 43 })
+    let oldRelease = try #require(schedule.events.dropFirst(target + 1).first { !$0.isNoteOn })
+    #expect(oldRelease.command.destination.number == 36)
+    #expect(oldRelease.tick == 510)
+
+    var ledger = MIDIClipNoteLedger()
+    for event in schedule.events.prefix(target + 1) {
+        #expect(ledger.deliver(event.command, send: { _ in true }))
+    }
+    #expect(ledger.outstanding.count == 2)
+    #expect(ledger.releaseAll(send: { _ in true }))
+    #expect(ledger.outstanding.isEmpty)
+}
+
+@Test func acidBassOverlapEndsBeforeShortTargetGate() throws {
+    let sequence = NoteSequence(steps: [
+        .init(index: 0, midi: 36),
+        .init(index: 1, midi: 43, gate: 0.05)
+    ])
+    let clip = try GeneratedPreviewPlayback.acidBassClip(sequence, slide: true)
+    #expect(clip.notes.map(\.duration) == [251, 12])
+}
