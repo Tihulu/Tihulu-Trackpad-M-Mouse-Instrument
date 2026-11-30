@@ -139,6 +139,13 @@ struct MelodicGeneratorPanel: View {
                 Text("Acid Bass · \(preview.slideCount) slide overlaps · Standard MIDI channel 1")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            DisclosureGroup("Vocal Editor Handoff") {
+                Text("Export one note at a time for OpenUtau. Assign the singer, lyrics and phonemizer in the editor.")
+                    .font(.caption).foregroundStyle(.secondary)
+                MIDIClipExportButton(filename: "TIHULU Vocal Melody", title: "Export Vocal Melody MIDI…", makeData: {
+                    try VocalMelodyExport.encode(preview.clip)
+                })
+            }
             Text("Settings changes affect the next generation, not this preview.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Full preview MIDI is a 12-TET take on TIHULU Sequencer. Loop is off by default; changes affect the next start only. It preserves generated tempo, velocity and gate; no draft edits or groove are applied. Use the existing Sequencer MIDI Stop control to stop it. The manual grid has no position marker for this take.")
