@@ -8,7 +8,17 @@ struct MelodicGeneratorPanel: View {
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @Binding var notes: [Int?]
     let bpm: Double
-    @State private var settings = MelodicPatternGenerator.Configuration()
+    @State private var regularSettings = MelodicPatternGenerator.Configuration()
+    @State private var acidSettings: MelodicPatternGenerator.Configuration = {
+        var preset = MelodicPatternGenerator.Configuration()
+        preset.genre = .houseTechno
+        return preset
+    }()
+
+    private var settings: Binding<MelodicPatternGenerator.Configuration> {
+        acidBass ? $acidSettings : $regularSettings
+    }
+
     private struct Preview {
         let sequence: NoteSequence
         let clip: MIDIClip
@@ -31,14 +41,8 @@ struct MelodicGeneratorPanel: View {
         DisclosureGroup("Bass & Solo Generator · Offline") {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Acid Bass Preset", isOn: $acidBass)
-                    .onChange(of: acidBass) { enabled in
-                        guard enabled else { return }
-                        settings.role = .bass
-                        settings.genre = .houseTechno
-                        acidSlide = false
-                    }
                 if acidBass {
-                    Text("Accents the first played note in each bar. Route TIHULU Sequencer to your bass instrument on Standard MIDI channel 1.")
+                    Text("Uses its own generator settings and accents the first played note in each bar. Route TIHULU Sequencer to your bass instrument on Standard MIDI channel 1.")
                         .font(.caption).foregroundStyle(.secondary)
                     if interfaceDensity == .pro {
                         Toggle("Slide on the Last Adjacent Rising Pair per Bar", isOn: $acidSlide)
@@ -50,42 +54,42 @@ struct MelodicGeneratorPanel: View {
                     }
                 }
                 HStack {
-                    Picker("Role", selection: $settings.role) {
+                    Picker("Role", selection: settings.role) {
                         ForEach(MelodicPatternGenerator.Role.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                     }.pickerStyle(.segmented)
-                     .disabled(acidBass)
-                    Picker("Genre", selection: $settings.genre) {
+                    .disabled(acidBass)
+                    Picker("Genre", selection: settings.genre) {
                         ForEach(MelodicPatternGenerator.Genre.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 }
                 HStack {
-                    Picker("Key", selection: $settings.root) {
+                    Picker("Key", selection: settings.root) {
                         ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) }
                     }
-                    Picker("Scale (12-TET)", selection: $settings.scale) {
+                    Picker("Scale (12-TET)", selection: settings.scale) {
                         ForEach(MelodicPatternGenerator.Scale.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    Stepper("Bars: \(settings.bars)", value: $settings.bars, in: 1...16)
+                    Stepper("Bars: \(settings.bars.wrappedValue)", value: settings.bars, in: 1...16)
                 }
                 HStack {
-                    Stepper("Low MIDI: \(settings.low)", value: $settings.low, in: 0...127)
-                    Stepper("High MIDI: \(settings.high)", value: $settings.high, in: 0...127)
+                    Stepper("Low MIDI: \(settings.low.wrappedValue)", value: settings.low, in: 0...127)
+                    Stepper("High MIDI: \(settings.high.wrappedValue)", value: settings.high, in: 0...127)
                 }
                 HStack {
-                    Stepper("Complexity: \(settings.complexity)%", value: $settings.complexity, in: 0...100, step: 5)
-                    Stepper("Density: \(settings.density)%", value: $settings.density, in: 0...100, step: 5)
+                    Stepper("Complexity: \(settings.complexity.wrappedValue)%", value: settings.complexity, in: 0...100, step: 5)
+                    Stepper("Density: \(settings.density.wrappedValue)%", value: settings.density, in: 0...100, step: 5)
                 }
                 HStack {
-                    Stepper("Syncopation: \(settings.syncopation)%", value: $settings.syncopation, in: 0...100, step: 5)
-                    Stepper("Variation: \(settings.variation)%", value: $settings.variation, in: 0...100, step: 5)
+                    Stepper("Syncopation: \(settings.syncopation.wrappedValue)%", value: settings.syncopation, in: 0...100, step: 5)
+                    Stepper("Variation: \(settings.variation.wrappedValue)%", value: settings.variation, in: 0...100, step: 5)
                 }
                 HStack {
-                    Slider(value: $settings.gate, in: 0.05...1) { Text("Gate") }
-                    Slider(value: $settings.velocity, in: 0.01...1) { Text("Velocity") }
+                    Slider(value: settings.gate, in: 0.05...1) { Text("Gate") }
+                    Slider(value: settings.velocity, in: 0.01...1) { Text("Velocity") }
                 }
                 HStack {
-                    Text("Seed: \(settings.seed)").font(.caption.monospaced())
-                    Button("Randomize Seed") { settings.seed = UInt64.random(in: UInt64.min...UInt64.max) }
+                    Text("Seed: \(settings.seed.wrappedValue)").font(.caption.monospaced())
+                    Button("Randomize Seed") { settings.seed.wrappedValue = UInt64.random(in: UInt64.min...UInt64.max) }
                     Button("Generate Preview") { generate() }.buttonStyle(.borderedProminent)
                     Spacer()
                 }
@@ -97,9 +101,9 @@ struct MelodicGeneratorPanel: View {
                 }
             }.padding(.top, 8)
         }
-        .onChange(of: settings.role) { role in
-            settings.low = role == .bass ? 36 : 60
-            settings.high = role == .bass ? 60 : 96
+        .onChange(of: regularSettings.role) { role in
+            regularSettings.low = role == .bass ? 36 : 60
+            regularSettings.high = role == .bass ? 60 : 96
         }
         .confirmationDialog("Replace the 16-step draft with this preview bar?", isPresented: $confirmReplace) {
             Button("Replace Draft Pitches", role: .destructive) {
@@ -117,7 +121,7 @@ struct MelodicGeneratorPanel: View {
         }
     }
 
-private func previewControls(_ preview: Preview) -> some View {
+    private func previewControls(_ preview: Preview) -> some View {
         let sequence = preview.sequence
         let barPitches = GeneratedBarTransfer.pitches(sequence: sequence, bar: bar) ?? Array<Int?>(repeating: nil, count: 16)
         let ticksPerStep = MIDIClip.ppq / 4
@@ -196,7 +200,7 @@ private func previewControls(_ preview: Preview) -> some View {
     }
 
     private func generate() {
-        var config = settings
+        var config = settings.wrappedValue
         config.bpm = bpm
         do {
             let result = try MelodicPatternGenerator.generate(config)

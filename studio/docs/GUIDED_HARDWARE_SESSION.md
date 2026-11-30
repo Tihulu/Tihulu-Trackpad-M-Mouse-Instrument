@@ -99,6 +99,32 @@ plays. Record Logic, plug-in and Preview versions, MIDI routing and audio
 results separately. The disposable native receiver test covers the
 packet order. Actual synthesizer behavior needs its own run.
 
+### Generated Acid Bass · local acceptance
+
+Use the exact Preview and record its commit plus the Mac, Logic and plug-in
+versions. Use the dedicated Standard MIDI channel 1 track described above.
+These checks use a newly generated take on **TIHULU Sequencer**. The R100
+rehearsal evidence remains attached to its original phrase.
+
+1. In Note Sequencer, open Bass & Solo Generator. In the regular generator
+   choose Solo, select a non-default genre, and adjust the register and key.
+   Enable Acid Bass and check that it opens with its own bass settings.
+   In Pro, enable slide and change one generation setting. Turn the preset
+   off and back on. Verify both sets of settings were retained independently.
+2. Generate in Basic and check that the draft and output stay idle. In Pro,
+   generate with slide disabled and then enabled. For the enabled take, select
+   a seed and density with at least one Slide marker. Record the controls and
+   seed. Switch Basic/Pro and edit a generation setting without regenerating.
+   The frozen grid, accent and slide labels must remain stable. With VoiceOver
+   and keyboard navigation, confirm the step number, note or rest, accent and
+   outgoing slide announcements against the visible grid.
+3. Play that frozen take into the dedicated Logic track. Capture note number,
+   velocity, order and releases. Hear the accented attack and rising slide.
+   Repeat with Loop enabled to check the last release and next onset, and
+   stop during a held or overlapping pair while a sibling track plays.
+   Verify releases on the owned route and continued sibling audio. Record
+   the MIDI trace and listening observations separately.
+
 ## Pass 2 · Optional sensor and ensemble equipment
 
 | ID | Physical action | Expected result and evidence |
