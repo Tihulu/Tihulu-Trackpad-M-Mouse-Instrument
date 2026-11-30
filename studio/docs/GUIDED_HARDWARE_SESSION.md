@@ -67,6 +67,12 @@ button or ribbon action and observed output.
 
 ### DW-303 receiver rehearsal
 
+The disposable CoreMIDI fixture for scoped Stop holds the same pitch and
+channel on two isolated virtual sources. It checks that stopping and closing
+bass playback clears its owned note while the sibling receiver gets its next
+Note On and its own two Note Offs. Use the receiver trial below for the
+actual Logic route and audible track isolation.
+
 Use an isolated Logic software instrument track with the DW-303 Audio Unit,
 Standard MIDI channel 1 and the DW-303 internal pattern stopped. Confirm
 the starting accent setting and inspect MIDI independently of the audio.
