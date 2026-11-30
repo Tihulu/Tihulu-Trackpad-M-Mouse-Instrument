@@ -151,6 +151,7 @@ private struct WorkspaceSettings: Codable {
 
 struct ContentView: View {
     @EnvironmentObject private var studio: StudioController
+    @ScaledMetric(relativeTo: .body) private var sessionStopWidth: CGFloat = 180
     @State private var mode: StudioMode? = .performance
     @State private var voiceDraft = VoiceDraft()
     @State private var touchDraft = TouchDraft()
@@ -463,11 +464,9 @@ struct ContentView: View {
                 }
             }.help("Tap repeatedly to set the pattern tempo")
             Spacer(minLength: 4)
-            if studio.patchRunning {
-                Button("Stop Builder") { studio.stopInstrumentPatch() }
-                    .help("Release only the Instrument Builder session")
-            }
-            Button("Stop Playback") { studio.stopPlayback() }.keyboardShortcut(".", modifiers: .command)
+            Button("Stop Playback") { studio.stopPlayback() }
+                .fixedSize()
+                .keyboardShortcut(".", modifiers: .command)
                 .help("Stop file, voice or sequencer playback; independent live sessions remain active")
             Button {
                 studio.panicStop()
@@ -483,6 +482,7 @@ struct ContentView: View {
                 }
             }
             .buttonStyle(.borderedProminent).tint(.red)
+            .fixedSize()
             .keyboardShortcut(.escape, modifiers: [])
             Slider(value: $studio.masterLevel, in: 0...1) { Text("Master") }.frame(width: 110)
                 .help("Haptic level; restart playback or a capture session if its level is not updated live")
@@ -535,24 +535,26 @@ struct ContentView: View {
                       .font(.caption.monospaced()).foregroundStyle(.secondary)
               }
           }
-          if studio.touchRunning || studio.midiHelperRunning || studio.systemAudioRunning {
-              HStack(spacing: 10) {
-                  Label("Sessions persist across mode changes", systemImage: "waveform.path")
-                      .font(.caption)
+          if studio.patchRunning || studio.touchRunning || studio.midiHelperRunning || studio.systemAudioRunning {
+              LazyVGrid(columns: [GridItem(.adaptive(minimum: sessionStopWidth), spacing: 10, alignment: .leading)],
+                        alignment: .leading, spacing: 6) {
+                  if studio.patchRunning {
+                      Button("Stop Builder") { studio.stopInstrumentPatch() }
+                          .help("Release only the Instrument Builder session")
+                  }
                   if studio.touchRunning {
                       Button("Stop Touch Instrument") { studio.stopTouch() }
-                          .buttonStyle(.bordered)
                   }
                   if studio.midiHelperRunning {
                       Button("Stop MIDI Helper") { studio.stopMIDIHelper() }
-                          .buttonStyle(.bordered)
                   }
                   if studio.systemAudioRunning {
                       Button("Stop System Audio") { studio.stopSystemAudio() }
-                          .buttonStyle(.bordered)
                   }
-                  Spacer()
               }
+              .buttonStyle(.bordered)
+              .accessibilityElement(children: .contain)
+              .accessibilityLabel("Active session stops")
           }
         }
         .padding(12)

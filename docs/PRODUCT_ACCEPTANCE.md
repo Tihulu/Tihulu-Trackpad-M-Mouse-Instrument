@@ -437,3 +437,16 @@ the bridge control available.
 
 The live cases in UX-019 still need receiver evidence for each sibling
 after scoped Stop and after disabling the unused bridge.
+
+### R97 compact Stop controls and bass MIDI rehearsal
+
+Builder, Touch Instrument, MIDI Helper and System Audio use the shared
+active-session Stop row. Its columns adapt to available width and text
+size. Stop Playback and Panic keep their own full labels and keyboard
+shortcuts in the transport.
+
+The disposable CoreMIDI receiver fixture checks the eight events needed
+for the first DW-303 bass rehearsal, including a repeated pitch at
+velocities 99 and 100 and a different-pitch overlap with ordered release.
+The Logic Audio Unit run, audible accents and slides, and physical
+session isolation need separate evidence.

@@ -221,6 +221,44 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
         try player.close()
     }
 }
+// Rehearse the standard MIDI input for a monophonic bass receiver.
+// Accent and slide are interpreted by the external instrument.
+@Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
+                  ProcessInfo.processInfo.environment["CI"] == "true"))
+@MainActor func nativePlaybackPreservesBassRepeatVelocityAndOverlap() async throws {
+    let clip = MIDIClip(bpm: 120, length: 1920, notes: [
+        .init(start: 0, duration: 120, channel: 0, pitch: 36, velocity: 99),
+        .init(start: 240, duration: 120, channel: 0, pitch: 36, velocity: 100),
+        .init(start: 480, duration: 600, channel: 0, pitch: 36, velocity: 110),
+        .init(start: 840, duration: 480, channel: 0, pitch: 43, velocity: 92)
+    ])
+    let player = try NativeMIDIPlayback(clip: clip)
+    try player.open()
+    defer { _ = try? player.close() }
+    let source = try NativeMIDIMonitor.resolve(name: player.sourceName)
+    var client = MIDIClientRef()
+    try #require(makePlaybackFixtureClient(&client) == noErr && client != 0)
+    defer { _ = MIDIClientDispose(client) }
+    let trace = PlaybackFixtureTrace()
+    var port = MIDIPortRef()
+    try #require(makePlaybackFixturePort(client, &port, trace: trace) == noErr && port != 0)
+    defer { _ = MIDIPortDispose(port) }
+    try #require(MIDIPortConnectSource(port, source, nil) == noErr)
+
+    let report = try await player.run()
+    #expect(report.state == "finished" && report.cleanupConfirmed && report.outstandingNotes == 0,
+            "state=\(report.state), reason=\(report.faultReason ?? "none"), max lateness ns=\(report.maximumObservedLatenessNS)")
+    let deadline = ContinuousClock().now.advanced(by: .milliseconds(250))
+    while trace.snapshot().count < 8 && ContinuousClock().now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    let words = trace.snapshot().map { $0.word & 0xF0FFFFFF }
+    #expect(words == [0x20902463, 0x20802400, 0x20902464, 0x20802400,
+                      0x2090246E, 0x20902B5C, 0x20802400, 0x20802B00])
+    try #require(MIDIPortDisconnectSource(port, source) == noErr)
+    try player.close()
+}
+
 // Exercise a real identity mutation on a source created solely by this test.
 // A restored name cannot reactivate the retired production session.
 @Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&

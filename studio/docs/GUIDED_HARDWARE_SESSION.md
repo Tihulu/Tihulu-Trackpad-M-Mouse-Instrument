@@ -65,6 +65,28 @@ button or ribbon action and observed output.
 | LID | Use read-only Probe first. If supported, choose a MIDI mapping and calibrate a comfortable open range. Move slowly, test inversion and stop. | Reading and CC move monotonically through the selected range and neutral is settled. Avoid near-closed positions. Record unsupported, denied, simulator and real sensor states separately. |
 | USB | Connect a USB MIDI keyboard or external pad device. Test two notes, repeat, pedal, selected route, then disconnect while held. | Distinguish monitoring an event from producing live routed output. No retained ownership on disconnect. |
 
+### DW-303 receiver rehearsal
+
+Use an isolated Logic software instrument track with the DW-303 Audio Unit,
+Standard MIDI channel 1 and the DW-303 internal pattern stopped. Confirm
+the starting accent setting and inspect MIDI independently of the audio.
+The original test phrase uses 120 BPM and 960 ticks per beat.
+
+| Start tick | Duration in ticks | MIDI note | Velocity |
+| ---: | ---: | ---: | ---: |
+| 0 | 120 | 36 | 99 |
+| 240 | 120 | 36 | 100 |
+| 480 | 600 | 36 | 110 |
+| 840 | 480 | 43 | 92 |
+
+Confirm eight ordered MIDI events, with note 43 starting before note 36
+releases on the last pair. Audition both initial attacks, the accent
+boundary and the transition in the overlap. Then repeat the test with
+scoped Stop, Panic, loop wrap and route loss while an unrelated track
+plays. Record Logic, plug-in and Preview versions, MIDI routing and audio
+results separately. The disposable native receiver test covers the
+packet order. Actual synthesizer behavior needs its own run.
+
 ## Pass 2 · Optional sensor and ensemble equipment
 
 | ID | Physical action | Expected result and evidence |
