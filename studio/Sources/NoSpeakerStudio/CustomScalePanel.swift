@@ -4,6 +4,7 @@ import NoSpeakerCore
 
 struct CustomScalePanel: View {
     @EnvironmentObject private var studio: StudioController
+    var openKeyboardGuide: Bool = false
     @State private var draft = CustomScale()
     @State private var editing = false
     @State private var centsText = ""
@@ -45,7 +46,7 @@ struct CustomScalePanel: View {
                 }
                 ScaleWorkspacePanel()
                 JazzScalePracticePanel()
-                PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root)
+                PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
                 WorldTuningLibraryPanel()
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. Copy the scale from Touch Instrument to use fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)

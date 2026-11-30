@@ -20,6 +20,7 @@ struct SharedNoteOutputSetting: View {
 struct ChordPadPanel: View {
     @EnvironmentObject private var studio: StudioController
     let compact: Bool
+    var openKeyboardGuide: Bool = false
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var advanced: Bool?
     @State private var editSlot: Int?
@@ -44,7 +45,12 @@ struct ChordPadPanel: View {
         if compact {
             content
         } else {
-            ScrollView { content.padding(24) }
+            ScrollViewReader { proxy in
+                ScrollView { content.padding(24) }
+                    .onAppear {
+                        if openKeyboardGuide { proxy.scrollTo("keyboard-scale-guide", anchor: .top) }
+                    }
+            }
         }
     }
 
@@ -134,7 +140,11 @@ struct ChordPadPanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8).disabled(studio.chordArmed)
                 }
-                if advancedBinding.wrappedValue || studio.chordBank.customScale != nil {
+                if openKeyboardGuide {
+                    CustomScalePanel(openKeyboardGuide: true)
+                        .disabled(studio.chordArmed)
+                        .id("keyboard-scale-guide")
+                } else if advancedBinding.wrappedValue || studio.chordBank.customScale != nil {
                     CustomScalePanel().disabled(studio.chordArmed)
                 }
             } else {

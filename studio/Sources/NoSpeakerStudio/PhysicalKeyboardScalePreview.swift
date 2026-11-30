@@ -7,6 +7,7 @@ import NoSpeakerCore
 struct PhysicalKeyboardScalePreview: View {
     let scale:CustomScale
     let workspaceRoot: Int
+    var openOnEntry: Bool = false
     private enum Layout:String,CaseIterable,Identifiable {
         case lock="Standard scale · 12-TET", scale="Selected scale · retune", white="White keys only", edo="EDO · all keys"
         var id:String{rawValue}
@@ -123,6 +124,9 @@ struct PhysicalKeyboardScalePreview: View {
                     }
                 } else {Text("Invalid scale mapping").foregroundStyle(.orange)}
             }.padding(.vertical,4)
+        }
+        .onAppear {
+            if openOnEntry { expanded = true; root = workspaceRoot }
         }
     }
     private func label(_ note:Int)->String {names[note%12]+String(note/12-1)}

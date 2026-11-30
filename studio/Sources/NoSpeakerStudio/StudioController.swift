@@ -4701,6 +4701,7 @@ final class StudioController: ObservableObject {
     }
 
     private func handleTouchInputBacklog() {
+        touchDispatchMetrics.recordBacklog()
         // A missing release is a fault, not permission to replay stale notes.
         let wasPlaying = touchRunning || midiHelperRunning
         if customPadInbox != nil || customPadGroupInput != nil { stopCustomPad(reason: "Native input backlog") }
@@ -5448,6 +5449,7 @@ final class StudioController: ObservableObject {
         } else { hapticReport = "Touch diagnostics unavailable." }
         func ms(_ seconds: Double) -> String { String(format:"%.2f ms",seconds*1000) }
         return """
+        Backlog recoveries: \(m.backlogRecoveries)
         Accepted snapshots: \(m.count)
         Rejected stale/reordered snapshots: \(m.rejected)
         Main queue mean / max: \(ms(m.queueMean)) / \(ms(m.queueMax))

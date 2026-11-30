@@ -2,11 +2,12 @@ import Foundation
 
 /// Ready-to-edit host patches, not connection or output permissions.
 public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
-    case phoneDrums, phoneExpression, tabletExpression, controllerLead, controllerHelper, controllerDuo, mobileDuo, fullParty
+    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerHelper, controllerDuo, mobileDuo, fullParty
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .phoneDrums: "Phone drums"
+        case .phoneDrums: "Phone drum pads"
+        case .phoneAirDrums: "One-phone Air Drums"
         case .phoneExpression: "Phone note surface"
         case .tabletExpression: "Tablet note surface"
         case .controllerLead: "Gamepad melody"
@@ -19,6 +20,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
     public var instructions: String {
         switch self {
         case .phoneDrums: "One phone: drum pads on MIDI channel 10."
+        case .phoneAirDrums: "One phone: motion-triggered snare on MIDI channel 10. Pair the phone and enable motion input."
         case .phoneExpression: "One phone: C major note zones, sustain, MIDI channel 1. Choose Note strips on the paired page."
         case .tabletExpression: "One tablet: C major note zones, sustain, MIDI channel 2. Choose Note strips on the paired page."
         case .controllerLead: "One paired controller: A/B/X/Y melody, left X pitch bend, right Y filter and RT sustain, channel 4."
@@ -33,6 +35,8 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .phoneDrums:
             routes = RemoteDrumPads.routes(source: .phone)
+        case .phoneAirDrums:
+            routes = [AirDrumPreset.snare.route(id: "quick-start-phone-air-snare")]
         case .phoneExpression, .tabletExpression:
             let source: SensorSource = self == .phoneExpression ? .phone : .tablet
             let channel = self == .phoneExpression ? 0 : 1

@@ -171,6 +171,8 @@ struct ContentView: View {
     @State private var workspaceMessage = ""
     @State private var pendingWorkspace: QuickWorkspace?
     @State private var preparedWorkspace: QuickWorkspace?
+    @State private var builderPreset: MusicianQuickStart?
+    @State private var openKeyboardGuide = false
 
     private var workspaceBlockers: [String] {
         var blockers: [String] = []
@@ -257,12 +259,15 @@ struct ContentView: View {
                 Group {
                     switch mode ?? .performance {
                     case .performance: PerformanceOverview(
-                        open: { mode = $0 }, workspaceName: workspaceName,
+                        open: { mode = $0 },
+                        openBuilder: { preset in builderPreset = preset; mode = .mapping },
+                        openKeyboardGuide: { openKeyboardGuide = true; mode = .chords },
+                        workspaceName: workspaceName,
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
-                    case .mapping: InstrumentBuilderView()
-                    case .chords: ChordPadPanel(compact: false)
+                    case .mapping: InstrumentBuilderView(initialQuickStart: builderPreset)
+                    case .chords: ChordPadPanel(compact: false, openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
                     case .touch: TouchInstrumentView(root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
                     case .midiHelper: MIDIHelperView(surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange)
@@ -281,6 +286,10 @@ struct ContentView: View {
         }
         .environment(\.studioInterfaceDensity, interfaceDensity)
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
+        .onChange(of: mode) { destination in
+            if destination != .mapping { builderPreset = nil }
+            if destination != .chords { openKeyboardGuide = false }
+        }
         .alert("Tihulu Instrument", isPresented: Binding(
             get: { studio.lastError != nil },
             set: { if !$0 { studio.lastError = nil } }
@@ -598,6 +607,8 @@ private struct PerformanceOverview: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let open: (StudioMode) -> Void
+    let openBuilder: (MusicianQuickStart) -> Void
+    let openKeyboardGuide: () -> Void
     let workspaceName: String
     let workspaceMessage: String
     let workspaceBlockers: [String]
@@ -610,15 +621,20 @@ private struct PerformanceOverview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 PageHeader(title: "Performance", subtitle: "Choose an instrument, keep other sessions running, and stop each source independently.")
-                GroupBox("Start here") {
+                GroupBox("Play Setup") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Choose a goal, configure an instrument, then explicitly start it. Opening a page does not send MIDI or play audio.")
+                        Text("Connect a device, choose an output, then start playing.")
                             .font(.callout)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
-                            launch("Play on this Mac", "Trackpad melody or drums; select local output.", "hand.tap", .touch)
-                            launch("Play into Logic / DAW", "Choose MIDI output, then connect the receiving instrument.", "cable.connector", .midi)
+                            launch("Play without a DAW", "Select Force Touch Trackpad and Trackpad Haptic, then start and touch a pad.", "hand.tap", .touch)
+                            launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
+                            Button("Pair a phone for Air Drums") { openBuilder(.phoneAirDrums) }
+                            Button("Bind an Xbox controller") { openBuilder(.controllerLead) }
+                            Button("USB MIDI keyboard scale guide", action: openKeyboardGuide)
                             launch("Learn scales & chords", "Pick a scale, inspect keys and play chord pads.", "pianokeys", .chords)
                         }
+                        Text("The keyboard scale guide is an offline preview. Live USB scale routing is unavailable here.")
+                            .font(.caption).foregroundStyle(.secondary)
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(6)
@@ -1149,9 +1165,7 @@ private struct TouchInstrumentView: View {
                         .font(.callout).foregroundStyle(.orange)
                 }
 
-                SurfaceGesturePreviewPanel()
-
-                GroupBox("Independent Surface Instruments & Outputs") {
+                GroupBox("Play Setup") {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
                             Label("Force Touch Trackpad", systemImage: "hand.point.up.left")
@@ -1198,6 +1212,8 @@ private struct TouchInstrumentView: View {
                             Text("Local drums use independent finger strikes. Use Touch trigger for light taps; lift each finger to retrigger. Multiple strikes share the six-tone Force Touch actuator. MIDI Multi Touch controls outgoing MIDI only.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        Text("Choose Drums for a pad grid. For local feedback choose Trackpad Haptic. For a DAW kit choose MIDI Instrument, route NoSpeaker Touch MIDI Out to channel 10, then start and strike a pad.")
+                            .font(.caption).foregroundStyle(.secondary)
                         Text("Magic Mouse → Trackpad Haptic drives your Mac's Force Touch motor. Magic Mouse does not contain a NoSpeaker haptic motor. Select Magic Mouse or Both above to enable its live touch notes.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1205,6 +1221,8 @@ private struct TouchInstrumentView: View {
                     .padding(6)
                 }
                 .disabled(studio.touchRunning)
+
+                SurfaceGesturePreviewPanel()
 
                 HStack(spacing: 16) {
                     if hasMelodic {
@@ -2985,7 +3003,7 @@ private struct MIDIModeView: View {
                 subtitle: "Bidirectional MIDI for haptic playback and DAW instrument control."
             )
 
-            GroupBox("Quick connection · play into a DAW") {
+            GroupBox("Play Setup") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Enable the MIDI Bridge to expose the virtual ports.")
                     HStack {
@@ -3006,7 +3024,11 @@ private struct MIDIModeView: View {
                     Text("Check the DAW's MIDI activity when you play. Keep the track's MIDI output away from NoSpeaker Haptic MIDI In to avoid feedback.")
                         .font(.caption).foregroundStyle(.secondary)
                     Text("3. In Touch Instrument, choose MIDI Instrument as the active surface output, then press Start Touch Instrument.")
-                    Button("Open Touch Instrument", action: openTouch)
+                    Button("Choose Touch Instrument output", action: openTouch)
+                    Link("Logic add-on setup · Chimera vocals",
+                         destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/84e454ce565ca42ef1e4bf433885d8eef0a7c726/studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md#19-vocal-instruments--chimera-and-openutau")!)
+                    Link("Logic add-on setup · Acid Bass / DW-303",
+                         destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/a8b120231e8d233ed3f444d4a48c0dd1737693d9/studio/docs/GUIDED_HARDWARE_SESSION.md#dw-303-receiver-rehearsal")!)
                 }.padding(6)
             }
 
@@ -3801,7 +3823,7 @@ private struct DiagnosticsView: View {
                 }
                 GroupBox("Touch performance · native timing") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Reset, play quickly in Touch Instrument, then return and refresh. Live playback may continue while viewing this page. Compare preview, MIDI-only and haptic output separately.")
+                        Text("Reset before each pass, then refresh and copy the result after idle navigation, local playing or Logic MIDI. Live playback may continue on this page.")
                             .font(.callout)
                         HStack {
                             Button("Reset timing") {
