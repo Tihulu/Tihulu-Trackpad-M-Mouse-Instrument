@@ -43,6 +43,81 @@ private func tunedGroup(_ source:SensorSource,id:UUID = UUID(),channel:Int = 3) 
     #expect(plan.translate(.init(groupID:UUID(),command:.init(note,value:100))) == nil)
 }
 
+@Test(arguments: [4, 6])
+func mixedGroupCapacityKeepsPortAndReleaseOwnership(groupCount: Int) throws {
+    let inputs: [(source: SensorSource, signal: SensorSignal)] = [
+        (.gamepad1, .padA), (.gamepad2, .padA), (.gamepad3, .padA),
+        (.gamepad4, .padA), (.phone, .pianoKey0), (.tablet, .pianoKey0)
+    ]
+    let activeInputs = inputs.prefix(groupCount)
+    let groups = activeInputs.enumerated().map { index, input in
+        let id = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(index + 1)))
+        if input.signal == .padA { return tunedGroup(input.source, id: id) }
+        return PerformanceInstrumentGroup(id: id, name: input.source.rawValue, patch: .init(routes: [
+            .init(id: "note", source: input.source, signal: input.signal,
+                  destination: .init(.note, channel: 3, number: 62))
+        ]))
+    }
+    let profile = PerformanceGroupProfile(groups: groups)
+    let tuning = [groups[0].id: groupTuning(-20), groups[1].id: groupTuning(20)]
+    let configuration = try PerformanceGroupTuningConfiguration(profile: profile, tuning: tuning)
+    let endpointPlan = try PerformanceGroupEndpointPlan(profile: profile)
+    #expect(endpointPlan.entries.count == groupCount)
+    #expect(Set(endpointPlan.entries.map(\.portName)).count == groupCount)
+    #expect(!endpointPlan.permitsRegistration(occupied: [endpointPlan.entries[0].uniqueID]))
+
+    let renamed = PerformanceGroupProfile(groups: groups.reversed().map { group in
+        var copy = group
+        copy.name += " renamed"
+        return copy
+    })
+    #expect(try PerformanceGroupEndpointPlan(profile: renamed) == endpointPlan)
+    let projection = try PerformanceGroupDAWProjection(profile: renamed, configuration: configuration)
+    for (index, group) in groups.enumerated() {
+        let projected = try #require(projection.groups.first { $0.id == group.id })
+        #expect(projected.masterChannel == (index < 2 ? 1 : nil))
+        #expect(projected.members.map(\.channel) == (index < 2 ? [2, 3] : []))
+    }
+
+    var session = try PerformanceGroupTunedDelivery(profile: renamed, tuning: tuning)
+    let prepared = session.prepare { _ in true }
+    #expect(prepared)
+    var wire: [PerformanceGroupCommand] = []
+    let sink: (PerformanceGroupCommand) -> Bool = { wire.append($0); return true }
+    for input in activeInputs {
+        let lease = try session.connect(input.source, now: 0)
+        _ = session.frame(lease: lease, sequence: 1, now: 0.01,
+                          values: [input.signal: 1], send: sink)
+    }
+    let onsets = wire.filter { $0.command.destination.kind == .note }
+    let expectedOnsets = groups.enumerated().map { index, group in
+        PerformanceGroupCommand(groupID: group.id,
+            command: .init(.init(.note, channel: index < 2 ? 1 : 3, number: 62), value: 100))
+    }
+    #expect(onsets == expectedOnsets)
+
+    wire.removeAll()
+    let scoped = session.stopGroup(groups[0].id) { wire.append($0); return false }
+    let expectedReleases = expectedOnsets.map {
+        PerformanceGroupCommand(groupID: $0.groupID, command: .init($0.command.destination, value: 0))
+    }
+    #expect(wire == [expectedReleases[0]])
+    #expect(scoped.pendingCleanup == [groups[0].id])
+    wire.removeAll()
+    let retried = session.retryCleanup(groups[0].id, send: sink)
+    #expect(retried)
+    #expect(wire == [expectedReleases[0]])
+    #expect(session.pendingCleanup.isEmpty)
+
+    wire.removeAll()
+    _ = session.panic(send: sink)
+    #expect(wire.count == groupCount - 1)
+    for release in expectedReleases.dropFirst() {
+        #expect(wire.contains(release))
+    }
+    #expect(session.pendingCleanup.isEmpty)
+}
+
 @Test func groupTuningRejectsOffScaleCapacityMixedChannelAndUnsafeEffects() throws {
     var group = tunedGroup(.gamepad1)
     let spec = groupTuning(-20)

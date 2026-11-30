@@ -54,3 +54,28 @@ Added two activation regression functions for missing confirmation, stale mappin
 The tuning editor now shares a single PerformanceGroupTuningDraft with the parent Start controls. Ordinary group selection, import, export, removing tuning and either Start mode cannot silently discard unapplied text. Apply validates a replacement transactionally; invalid input leaves both the prior configuration and the user's text intact. Explicit discard restores the applied text; reset requires confirmation. Standard Start remains a deliberate separate mode, not an MPE fallback. Two core regression functions cover draft selection, invalid apply, discard and stale mappings.
 
 The candidate PR CI now compiles the experimental TIHULU_GROUP_MPE_LIVE path in a separate temporary scratch directory on macOS. This supersedes the earlier statement that CI never defines the flag: only this compile-only step on the group-gamepad draft branch defines it. The ordinary build, installer, packaging, release and runtime defaults remain unchanged. No experimental binary is executed or uploaded by this step. Native and physical acceptance remain separate; compilation is not authorization to activate MPE.
+
+## R95 four- and six-instrument capacity
+
+The offline capacity fixture uses the production endpoint planner, DAW
+projection and tuned delivery. Each nonempty group has its own planned
+port. Channel numbers in this worksheet use the DAW's 1–16 convention.
+
+| Fixture | Source slots | Planned ports | MPE port allocation | Standard port allocation |
+| --- | --- | ---: | --- | --- |
+| Four instruments | Four gamepads | 4 | 2 ports, master 1 and members 2–3 on each | Channel 4 on each of 2 ports |
+| Six instruments | Four gamepads, phone and tablet | 6 | 2 ports, master 1 and members 2–3 on each | Channel 4 on each of 4 ports |
+
+The saved configuration allows up to eight groups and 64 total routes.
+The router allows up to 16 source leases. The adapter model has four
+gamepad slots and four group mobile slots. A tuned group uses one lower
+zone on a dedicated port with up to 15 distinct mapped pitches, one per
+member channel. The port identity distinguishes groups that reuse the same
+channel and pitch. An occupied system ID blocks registration.
+
+The fixture sends the same logical note to each group after renaming and
+reordering the groups. Scoped Stop fails one release, retry sends it to
+the original group and member, and Panic releases the remaining groups.
+These are injected-sink cases. E2 still needs native endpoint registration,
+physical source admission and loss, DAW receiver isolation and simultaneous
+timing evidence.
