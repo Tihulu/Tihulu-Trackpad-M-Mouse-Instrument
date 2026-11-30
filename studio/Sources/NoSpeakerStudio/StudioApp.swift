@@ -3,6 +3,15 @@ import NoSpeakerCore
 #if os(macOS)
 import SwiftUI
 
+@MainActor
+final class PerformanceDisplayState<Value>: ObservableObject {
+    @Published var value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
+
 @main
 struct NoSpeakerStudioApp: App {
     @StateObject private var studio = StudioController()
@@ -11,6 +20,9 @@ struct NoSpeakerStudioApp: App {
         Window("Tihulu Instrument", id: "studio") {
             ContentView()
                 .environmentObject(studio)
+                .environmentObject(studio.touchDisplay)
+                .environmentObject(studio.helperDisplay)
+                .environmentObject(studio.sequencerDisplay)
                 .frame(minWidth: 1_080, minHeight: 700)
         }
         .windowStyle(.titleBar)

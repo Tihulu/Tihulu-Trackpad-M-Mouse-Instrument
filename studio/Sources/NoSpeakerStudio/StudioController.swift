@@ -1134,7 +1134,11 @@ final class StudioController: ObservableObject {
     @Published private(set) var sequenceRunning = false
     @Published private(set) var sequenceStatus = "Sequencer MIDI idle"
     @Published private(set) var sequenceCleanupPending = false
-    @Published private(set) var sequencePresentation = SequencerTakePresentation()
+    // Display snapshots have their own publishers. Input frames and transport
+    // positions should update the views that draw them.
+    let touchDisplay = PerformanceDisplayState([TouchPerformanceState]())
+    let helperDisplay = PerformanceDisplayState([HelperSurfaceContact]())
+    let sequencerDisplay = PerformanceDisplayState(SequencerTakePresentation())
     private let sequenceMIDI = ChordMIDIOutput(name: "TIHULU Sequencer")
     private let tunedSequenceMIDI = ChordMIDIOutput(name:"TIHULU Tuned Sequencer MPE")
     private var sequenceUsesTuning = false
@@ -1152,8 +1156,8 @@ final class StudioController: ObservableObject {
     // All public MIDI start paths must honor the same explicit recovery gate
     // as the sequencer panels. Do not retry cleanup as a side effect of Play.
     private func admitSequenceMIDIStart() -> Bool {
-        let cleanup = sequenceCleanupPending || sequencePresentation.phase == .cleanupPending
-        guard sequencePresentation.permitsMIDIStart(running: sequenceRunning, cleanupPending: cleanup) else {
+        let cleanup = sequenceCleanupPending || sequencerDisplay.value.phase == .cleanupPending
+        guard sequencerDisplay.value.permitsMIDIStart(running: sequenceRunning, cleanupPending: cleanup) else {
             if cleanup {
                 sequenceStatus = "MIDI cleanup pending. Retry MIDI Stop before starting another take."
             }
@@ -1246,10 +1250,7 @@ final class StudioController: ObservableObject {
     private var chordOutstanding: Set<SensorDestination> = []
     @Published var touchRunning = false
     @Published var touchPreviewRunning = false
-    @Published var touchContact = TrackpadContact()
     @Published var magicMouseOrientation = SurfaceOrientation(rawValue: UserDefaults.standard.string(forKey: "TIHULU.magicMouseOrientation") ?? "") ?? .horizontal
-    @Published var touchStates: [TouchPerformanceState] = []
-    @Published var midiHelperStates: [HelperSurfaceContact] = []
     @Published var midiHelperRunning = false
     @Published var midiHelperSustainActive = false
     @Published var midiHelperTrackpadSustainActive = false
@@ -3614,9 +3615,8 @@ final class StudioController: ObservableObject {
         midiHelperSustainActive = false
         midiHelperTrackpadSustainActive = false
         midiHelperMagicMouseSustainActive = false
-        touchContact = TrackpadContact()
-        touchStates = []
-        midiHelperStates = []
+        touchDisplay.value = []
+        helperDisplay.value = []
         liveTouchStates = []
         liveHelperStates = []
         touchPreviewCadence.reset()
@@ -3762,7 +3762,7 @@ final class StudioController: ObservableObject {
 
     private func showSequenceProgress(_ result: SequencerScheduleProgress.Result) {
         if case .position(let receipt) = result {
-            sequencePresentation.confirmPosition(token: receipt.token, receipt: receipt.sequence,
+            sequencerDisplay.value.confirmPosition(token: receipt.token, receipt: receipt.sequence,
                                                  cycle: receipt.cycle, tick: receipt.tick)
         }
     }
@@ -3798,11 +3798,11 @@ final class StudioController: ObservableObject {
                 sequenceStatus = "MIDI release failed. Reset the receiving DAW and retry Stop."
                 return
             }
-            guard sequencePresentation.phase == .idle else { return }
+            guard sequencerDisplay.value.phase == .idle else { return }
             let token: UUID
             var progress: SequencerScheduleProgress?
             if let take = presentationTake {
-                guard let reserved = sequencePresentation.reserve(take) else { return }
+                guard let reserved = sequencerDisplay.value.reserve(take) else { return }
                 token = reserved
                 progress = try SequencerScheduleProgress(token: token, take: take)
             } else {
@@ -3818,7 +3818,7 @@ final class StudioController: ObservableObject {
                     return
                 }
             }
-            if presentationTake != nil, !sequencePresentation.confirmStarted(token: token) {
+            if presentationTake != nil, !sequencerDisplay.value.confirmStarted(token: token) {
                 stopLiveSequence()
                 return
             }
@@ -3922,7 +3922,7 @@ final class StudioController: ObservableObject {
                 }
             }
         } catch {
-            if sequencePresentation.phase == .starting {
+            if sequencerDisplay.value.phase == .starting {
                 failActiveSequence(error.localizedDescription)
             } else {
                 sequenceStatus = error.localizedDescription
@@ -3931,8 +3931,8 @@ final class StudioController: ObservableObject {
     }
 
     func stopLiveSequence() {
-        let presentationToken = sequencePresentation.token
-        if let presentationToken { sequencePresentation.requestStop(token: presentationToken) }
+        let presentationToken = sequencerDisplay.value.token
+        if let presentationToken { sequencerDisplay.value.requestStop(token: presentationToken) }
         sequenceToken = nil
         sequenceTask?.cancel()
         sequenceTask = nil
@@ -3945,10 +3945,10 @@ final class StudioController: ObservableObject {
         sequenceRunning = false
         let released = releaseSequenceOutput()
         if let presentationToken {
-            if sequencePresentation.phase == .cleanupPending {
-                sequencePresentation.confirmCleanup(token: presentationToken, succeeded: released)
+            if sequencerDisplay.value.phase == .cleanupPending {
+                sequencerDisplay.value.confirmCleanup(token: presentationToken, succeeded: released)
             } else {
-                sequencePresentation.stopped(token: presentationToken, cleanupConfirmed: released)
+                sequencerDisplay.value.stopped(token: presentationToken, cleanupConfirmed: released)
             }
         }
         sequenceStatus = released ? "Sequencer MIDI idle" : "MIDI release failed. Reset the receiving DAW and retry Stop."
@@ -4608,9 +4608,8 @@ final class StudioController: ObservableObject {
         touchPreviewRunning = false
         liveTouchStates = []
         liveHelperStates = []
-        touchStates = []
-        midiHelperStates = []
-        touchContact = TrackpadContact()
+        touchDisplay.value = []
+        helperDisplay.value = []
         captureStatus = "Cursor free · native surface inventory lost"
         lastError = "Native touch device disconnected or inventory unavailable. Surface performances stopped; reconnect devices and restart explicitly."
     }
@@ -4711,9 +4710,8 @@ final class StudioController: ObservableObject {
         if midiHelperRunning { stopMIDIHelper() }
         liveTouchStates = []
         liveHelperStates = []
-        touchStates = []
-        midiHelperStates = []
-        touchContact = TrackpadContact()
+        touchDisplay.value = []
+        helperDisplay.value = []
         if wasPlaying {
             lastError = "Touch input backlog. Touch Instrument and Helper stopped; restart explicitly."
         }
@@ -4832,16 +4830,14 @@ final class StudioController: ObservableObject {
         // Navigation drops only the UI preview request, never a live session.
         instrumentPreviewRequested = false
         touchPreviewCadence.reset()
-        if !touchStates.isEmpty { touchStates = [] }
-        if touchContact.isDown { touchContact = TrackpadContact() }
+        if !touchDisplay.value.isEmpty { touchDisplay.value = [] }
         guard !touchRunning else { return }
         liveTouchStates = []
         midi?.releaseTouchSustain()
         touchSustainState.reset()
         touchInstrumentSustainActive = false
         midi?.endAllTouchOutput()
-        touchStates = []
-        touchContact = TrackpadContact()
+        touchDisplay.value = []
         refreshSharedSurfaceMonitoring()
         if !midiHelperRunning { engineStatus = engineReady ? "Force Touch trackpad ready" : engineStatus }
         stopCaptureMonitorIfIdle()
@@ -4964,8 +4960,7 @@ final class StudioController: ObservableObject {
         liveTouchStates = []
         touchPreviewCadence.reset()
         if !instrumentPreviewRequested {
-            touchStates = []
-            touchContact = TrackpadContact()
+            touchDisplay.value = []
         }
         refreshSharedSurfaceMonitoring()
         engineStatus = touchPreviewRunning
@@ -4999,15 +4994,10 @@ final class StudioController: ObservableObject {
                 )
             }
         }
-        guard instrumentPreviewRequested, states != touchStates,
+        guard instrumentPreviewRequested, states != touchDisplay.value,
               touchPreviewCadence.permits(now:ProcessInfo.processInfo.systemUptime,cleared:states.isEmpty,
-                  contactEdge:previewContactEdge(touchStates,states)) else { return }
-        touchStates = states
-        if let first = states.first(where: { $0.surface == .trackpad && $0.isTouching }) {
-            touchContact = TrackpadContact(id:first.contactID,isDown:true,x:Float(first.x),y:Float(first.y),size:Float(first.pressure))
-        } else if touchContact.isDown {
-            touchContact = TrackpadContact()
-        }
+                  contactEdge:previewContactEdge(touchDisplay.value,states)) else { return }
+        touchDisplay.value = states
     }
 
     func startMIDI() {
@@ -5333,7 +5323,7 @@ final class StudioController: ObservableObject {
         }
         midi?.setInputHapticsEnabled(true)
         midiHelperRunning = false
-        if !helperPreviewRequested { midiHelperStates = [] }
+        if !helperPreviewRequested { helperDisplay.value = [] }
         refreshSharedSurfaceMonitoring()
         stopCaptureMonitorIfIdle()
         engineStatus = touchPreviewRunning ? "Surface monitoring active" : "MIDI bridge active"
@@ -5342,10 +5332,10 @@ final class StudioController: ObservableObject {
     func stopMIDIHelperPreview() {
         helperPreviewRequested = false
         helperPreviewCadence.reset()
-        if !midiHelperStates.isEmpty { midiHelperStates = [] }
+        if !helperDisplay.value.isEmpty { helperDisplay.value = [] }
         guard !midiHelperRunning else { return }
         liveHelperStates = []
-        midiHelperStates = []
+        helperDisplay.value = []
         refreshSharedSurfaceMonitoring()
         stopCaptureMonitorIfIdle()
     }
@@ -5381,10 +5371,10 @@ final class StudioController: ObservableObject {
     private func handleMIDIHelperStates(_ states: [HelperSurfaceContact],pedalAdmitted:Bool,effectsAdmitted:Bool,admitOnset:(()->Bool)? = nil) {
         if pedalAdmitted || !midiHelperRunning { liveHelperStates = states }
         defer {
-            if helperPreviewRequested, states != midiHelperStates,
+            if helperPreviewRequested, states != helperDisplay.value,
                helperPreviewCadence.permits(now:ProcessInfo.processInfo.systemUptime,cleared:states.isEmpty,
-                   contactEdge:midiHelperStates.map(\.id) != states.map(\.id)) {
-                midiHelperStates = states
+                   contactEdge:helperDisplay.value.map(\.id) != states.map(\.id)) {
+                helperDisplay.value = states
             }
         }
         guard midiHelperRunning,effectsAdmitted else { return }

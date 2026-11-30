@@ -157,7 +157,7 @@ struct MelodicGeneratorPanel: View {
                 studio.startLiveSequence(output: midiOnly, loop: loopPreview) {
                     preview.clip
                 }
-            }.disabled(!studio.sequencePresentation.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending))
+            }.disabled(!studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending))
             Stepper("Preview bar: \(bar)", value: $bar, in: 1...max(1, sequence.length / 16))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
                 ForEach(0..<16, id: \.self) { index in
