@@ -426,3 +426,14 @@ The MIDI / Logic page labels its inbound activity under Live MIDI In.
 B3 still requires keyboard-only and VoiceOver coverage across the core
 pages, including larger text and active session states. The split recovery
 is setup evidence for B4.
+
+### R96 MIDI bridge stop dependencies
+
+The MIDI / Logic page names the running sessions that prevent the bridge
+from being disabled and points to their scoped Stop buttons. The button
+and controller guard use the same dependency check. A MIDI-routed Touch
+session or MIDI Helper holds the bridge open. Haptic-only Touch leaves
+the bridge control available.
+
+The live cases in UX-019 still need receiver evidence for each sibling
+after scoped Stop and after disabling the unused bridge.

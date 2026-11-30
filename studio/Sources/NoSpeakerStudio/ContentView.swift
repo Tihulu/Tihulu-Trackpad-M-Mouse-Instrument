@@ -2975,6 +2975,7 @@ private struct MIDIModeView: View {
     private let midiType = UTType(filenameExtension: "mid") ?? .data
 
     var body: some View {
+        let bridgeDependencies = studio.midiRunning ? studio.midiBridgeStopDependencies : []
         ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(
@@ -2990,8 +2991,14 @@ private struct MIDIModeView: View {
                             studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
                         }
                         .buttonStyle(.borderedProminent)
+                        .disabled(!bridgeDependencies.isEmpty)
                         Label(studio.midiRunning ? "Bridge active" : "Bridge off",
                               systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                    }
+                    if !bridgeDependencies.isEmpty {
+                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before disabling the bridge.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
                     Text("Check the DAW's MIDI activity when you play. Keep the track's MIDI output away from NoSpeaker Haptic MIDI In to avoid feedback.")

@@ -5063,11 +5063,17 @@ final class StudioController: ObservableObject {
         } catch { midiSessionEpoch.end(); fail(error) }
     }
 
+    var midiBridgeStopDependencies: [String] {
+        var sessions: [String] = []
+        if touchRunning && touchMIDIOutEnabled { sessions.append("Touch Instrument") }
+        if midiHelperRunning { sessions.append("MIDI Helper") }
+        return sessions
+    }
+
     func stopMIDI() {
-        // Do not disconnect the virtual MIDI endpoint while an independently
-        // enabled Touch Instrument or MIDI Helper still needs Logic.
-        if (touchRunning && touchMIDIOutEnabled) || midiHelperRunning {
-            engineStatus = "MIDI remains active for running instruments"
+        let dependencies = midiBridgeStopDependencies
+        if !dependencies.isEmpty {
+            engineStatus = "MIDI bridge in use by \(dependencies.formatted(.list(type: .and)))"
             return
         }
         // Retire the legacy Tilt producer before stopping its MIDI bridge.
