@@ -72,6 +72,8 @@ def run(args):
                           "encoded_embeddings": info["encoded_embeddings"],
                           "cases": report["cases"], "file_hit_rate": report["file_hit_rate"],
                           "file_mrr": report["file_mrr"], "missing_paths": report["missing_paths"],
+                          "case_ranks": {item["id"]: item["first_file_rank"]
+                                         for item in report["results"]},
                           "median_query_ms": report["median_query_ms"],
                           "model_sha256": report["model_sha256"], "report": name})
     if identity and repo_index.fingerprint(args.model_dir)[1] != identity:
