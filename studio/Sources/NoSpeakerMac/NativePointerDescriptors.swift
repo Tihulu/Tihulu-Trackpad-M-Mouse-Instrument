@@ -5,6 +5,8 @@ import IOKit.hid
 /// Reports advertised HID elements without opening devices, subscribing to
 /// input, requesting permission or reading names and persistent identifiers.
 public enum NativePointerDescriptors {
+    typealias UsagePair = (page: UInt32, usage: UInt32)
+
     public struct Snapshot: Encodable, Sendable {
         public struct Device: Encodable, Sendable {
             public let usage: String
@@ -20,6 +22,7 @@ public enum NativePointerDescriptors {
     private static let mouse = (page: UInt32(kHIDPage_GenericDesktop), usage: UInt32(kHIDUsage_GD_Mouse))
     private static let touchpad = (page: UInt32(kHIDPage_Digitizer), usage: UInt32(kHIDUsage_Dig_TouchPad))
     private static let deviceLimit = 32
+    private static let usagePairLimit = 32
     private static let elementLimit = 256
 
     public static func snapshot() -> Snapshot {
@@ -35,17 +38,52 @@ public enum NativePointerDescriptors {
             return .init(status: "deviceLimitExceeded", matchedDeviceCount: devices.count, descriptors: [])
         }
         let rows = devices.map { device in
-            let hasMouse = IOHIDDeviceConformsTo(device, mouse.page, mouse.usage)
-            let hasTouchpad = IOHIDDeviceConformsTo(device, touchpad.page, touchpad.usage)
-            let usage: String = switch (hasMouse, hasTouchpad) {
-            case (true, true): "mouseAndTouchpad"
-            case (true, false): "mouse"
-            case (false, true): "touchpad"
-            case (false, false): "unconfirmed"
-            }
+            let usage = describeUsage(
+                mouseConformance: IOHIDDeviceConformsTo(device, mouse.page, mouse.usage),
+                touchpadConformance: IOHIDDeviceConformsTo(device, touchpad.page, touchpad.usage),
+                advertised: advertisedUsages(on: device)
+            )
             return Snapshot.Device(usage: usage, primaryButton: primaryButton(on: device))
         }.sorted { ($0.usage, $0.primaryButton) < ($1.usage, $1.primaryButton) }
         return .init(status: "enumerated", matchedDeviceCount: devices.count, descriptors: rows)
+    }
+
+    static func describeUsage(mouseConformance: Bool, touchpadConformance: Bool,
+                              advertised: [UsagePair]) -> String {
+        let hasMouse = mouseConformance || advertised.contains { $0 == mouse }
+        let hasTouchpad = touchpadConformance || advertised.contains { $0 == touchpad }
+        return switch (hasMouse, hasTouchpad) {
+        case (true, true): "mouseAndTouchpad"
+        case (true, false): "mouse"
+        case (false, true): "touchpad"
+        case (false, false): "unconfirmed"
+        }
+    }
+
+    static func usagePair(page: Any?, usage: Any?) -> UsagePair? {
+        guard let page = page as? NSNumber, CFGetTypeID(page) == CFNumberGetTypeID(),
+              let usage = usage as? NSNumber, CFGetTypeID(usage) == CFNumberGetTypeID(),
+              let pageValue = UInt32(exactly: page.doubleValue),
+              let usageValue = UInt32(exactly: usage.doubleValue) else { return nil }
+        return (pageValue, usageValue)
+    }
+
+    private static func advertisedUsages(on device: IOHIDDevice) -> [UsagePair] {
+        var advertised: [UsagePair] = []
+        if let pairs = IOHIDDeviceGetProperty(device, kIOHIDDeviceUsagePairsKey as CFString) as? NSArray,
+           pairs.count <= usagePairLimit {
+            advertised = pairs.compactMap { entry in
+                guard let pair = entry as? NSDictionary else { return nil }
+                return usagePair(page: pair[kIOHIDDeviceUsagePageKey], usage: pair[kIOHIDDeviceUsageKey])
+            }
+        }
+        if let primary = usagePair(
+            page: IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsagePageKey as CFString),
+            usage: IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsageKey as CFString)
+        ) {
+            advertised.append(primary)
+        }
+        return advertised
     }
 
     private static func primaryButton(on device: IOHIDDevice) -> String {

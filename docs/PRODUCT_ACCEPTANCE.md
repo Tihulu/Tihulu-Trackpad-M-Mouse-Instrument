@@ -380,3 +380,12 @@ The development Mac reports `Mac14,7`. Its read-only HID inventory returned
 no matching lid-angle interface. The upstream compatibility source lists the
 13-inch MacBook Pro variant as unsupported. Keep the simulator for this Mac
 and collect live lid evidence on a compatible device. [Pinned upstream reference](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L138-L145)
+
+### R91 pointer descriptor classification
+
+The read-only pointer scan classifies advertised usage pairs when the
+conformance queries cannot classify a row. On the development Mac, the same
+three rows changed from unconfirmed to one mouse and two combined mouse
+and touchpad descriptors. Button element lists remained unavailable for all
+three. The scan produces no click edges and establishes no link to a Studio
+touch registration. C3 and physical click provenance remain open.

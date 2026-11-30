@@ -62,6 +62,12 @@ descriptor is not proof that a physical surface cannot click. Use the output
 as a comparative snapshot before and after connecting a named test device,
 then verify actual provenance and release separately.
 
+R91 reads advertised HID usage pairs and primary usage when conformance
+queries cannot classify a descriptor. Mouse and Touchpad describe HID
+collections. Button evidence still comes from the actual element list.
+An unavailable list reports `unavailable` even when a usage is known. This
+scan cannot associate a button with Studio's touch registration.
+
 ## Progress accounting
 
 R76 tracks six items: baseline verification, offline policy, trigger UI,
