@@ -361,3 +361,22 @@ states and confirms the retained controller returns to neutral on full stop.
 Physical Touch Bar repetition, app focus changes with a concurrent source,
 live lid movement and Logic receiver behavior remain open. Overall
 acceptance remains 17/44 (38.6%, +0 percentage points).
+
+### R90 live Tilt handoff and isolated receiver trace
+
+Releasing a manual control on the same target as the live lid sensor now
+restores the last sampled lid value if a manual value displaced it. Scoped
+Touch Bar release follows the same policy. An unrelated manual controller
+keeps its own release behavior. Another sensor sample supersedes the manual
+value. Tilt stop and failure cleanup retain their normal neutral behavior.
+
+The macOS CI fixture follows actual CoreMIDI receiver messages for a logical
+C4 repeat and a modeled Touch Bar release. A second modeled source shares
+a different held pitch and can start another note after that release. The
+test uses a disposable virtual endpoint. Physical Touch Bar callbacks,
+real app focus and device/DAW behavior remain open under C4 and H3.
+
+The development Mac reports `Mac14,7`. Its read-only HID inventory returned
+no matching lid-angle interface. The upstream compatibility source lists the
+13-inch MacBook Pro variant as unsupported. Keep the simulator for this Mac
+and collect live lid evidence on a compatible device. [Pinned upstream reference](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L138-L145)

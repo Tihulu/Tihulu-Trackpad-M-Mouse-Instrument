@@ -95,6 +95,70 @@ private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPor
     }
 }
 
+// Uses the production note owners and dedicated sender. The focus action and
+// independent input are modeled. Only the disposable receiver observes MIDI.
+@Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
+                  ProcessInfo.processInfo.environment["CI"] == "true"))
+@MainActor func nativeTouchBarReceiverVerifiesRepeatAndScopedRelease() async throws {
+    var client = MIDIClientRef()
+    try #require(makePlaybackFixtureClient(&client) == noErr && client != 0)
+    defer { _ = MIDIClientDispose(client) }
+
+    let name = "TIHULU Touch Bar fixture " + UUID().uuidString
+    let output = ChordMIDIOutput(name: name)
+    try output.open()
+    let source = try NativeMIDIMonitor.resolve(name: name)
+    let trace = PlaybackFixtureTrace()
+    var port = MIDIPortRef()
+    try #require(makePlaybackFixturePort(client, &port, trace: trace) == noErr && port != 0)
+    defer { _ = MIDIPortDispose(port) }
+    try #require(MIDIPortConnectSource(port, source, nil) == noErr)
+    defer { _ = MIDIPortDisconnectSource(port, source) }
+
+    var received = 0
+    func send(_ commands: [SensorCommand]) async throws {
+        // Observe each edge before sending the next, so callback batching
+        // cannot obscure the actual receiver sequence. This is an order test.
+        for command in commands {
+            try #require(output.send(command))
+            received += 1
+            let deadline = ContinuousClock().now.advanced(by: .seconds(1))
+            while trace.snapshot().count < received && ContinuousClock().now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(trace.snapshot().count == received)
+        }
+    }
+
+    let channel = 2
+    var owners = LegacyNoteOwners<String>()
+    var bar = TouchBarNoteState()
+    func sendBar(_ commands: [SensorCommand]) async throws {
+        for command in commands {
+            let note = command.destination.number
+            let owner = "bar-\(note)"
+            let outgoing = command.value == 0
+                ? owners.release(owner)
+                : owners.press(owner, channel: channel, note: note, velocity: command.value)
+            try await send(outgoing)
+        }
+    }
+
+    try await send(owners.press("independent-64", channel: channel, note: 64, velocity: 85))
+    try await sendBar(bar.nativeTap(64, channel: channel, velocity: 100))
+    try await sendBar(bar.nativeTap(60, channel: channel, velocity: 100))
+    try await sendBar(bar.nativeTap(60, channel: channel, velocity: 100))
+    try await sendBar(bar.reset(channel: channel))
+    #expect(owners.active == [SensorDestination(.note, channel: channel, number: 64)])
+    try await send(owners.press("independent-67", channel: channel, note: 67, velocity: 85))
+    try await send(owners.release("independent-64"))
+    try await send(owners.release("independent-67"))
+    #expect(owners.active.isEmpty)
+    let words = trace.snapshot().map { $0.word & 0xF0FFFFFF }
+    #expect(words == [0x20924055, 0x20923C64, 0x20823C00, 0x20923C64,
+                      0x20823C00, 0x20924355, 0x20824000, 0x20824300])
+}
+
 @Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
                   ProcessInfo.processInfo.environment["CI"] == "true"))
 @MainActor func nativePlaybackReceiverVerifiesNoteGateAndCancellation() async throws {

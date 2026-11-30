@@ -21,6 +21,8 @@ public enum TouchBarZone: String, CaseIterable, Codable, Identifiable, Sendable 
     public var initialPosition: Double {
         switch self { case .pitchBend,.fretless: 0.5; case .expression: 1; default: 0 }
     }
+
+    var controllerZone: TouchBarZone { self == .fretless ? .pitchBend : self }
 }
 
 public enum TouchBarSustainMode: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -90,6 +92,35 @@ public struct TiltSampleFilter: Sendable {
         }
         previous = next; timestamp = time
         return next
+    }
+}
+
+/// Manual controls can temporarily move a shared target after a live sample.
+/// Ending that gesture restores the live value once, without a neutral pulse.
+public struct LiveTiltManualHandoff: Sendable {
+    private var needsRestore = false
+
+    public init() {}
+
+    public mutating func manualPosition(_ position: Double, zone: TouchBarZone,
+                                        tiltZone: TouchBarZone?, livePosition: Double?,
+                                        releaseOnly: Bool) -> Double? {
+        guard (0...1).contains(position) else { return nil }
+        guard zone.controllerZone == tiltZone?.controllerZone,
+              let livePosition, (0...1).contains(livePosition) else { return position }
+        if releaseOnly { return restore(livePosition: livePosition) }
+        needsRestore = position != livePosition
+        return position
+    }
+
+    /// A new live sample or a retired sensor supersedes any manual value.
+    public mutating func reset() { needsRestore = false }
+
+    public mutating func restore(livePosition: Double?) -> Double? {
+        guard needsRestore else { return nil }
+        reset()
+        guard let livePosition, (0...1).contains(livePosition) else { return nil }
+        return livePosition
     }
 }
 
@@ -199,19 +230,22 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         }
     }
 
+    public var tiltControlZone: TouchBarZone? {
+        switch tiltTarget {
+        case .disabled: return nil
+        case .filter: return .filter
+        case .wah: return .wah
+        case .vibrato: return .vibrato
+        case .expression: return .expression
+        case .pitchBend: return .pitchBend
+        }
+    }
+
     /// Neutral values follow the same convention as the MIDI release ledger.
     /// The calibrated angle is for the simulator display, not a new live sample.
     public var neutralTilt: (zone: TouchBarZone, value: Double, angle: Double)? {
-        let zone: TouchBarZone
-        let value: Double
-        switch tiltTarget {
-        case .disabled: return nil
-        case .filter: zone = .filter; value = 0
-        case .wah: zone = .wah; value = 0
-        case .vibrato: zone = .vibrato; value = 0
-        case .expression: zone = .expression; value = 1
-        case .pitchBend: zone = .pitchBend; value = 0.5
-        }
+        guard let zone = tiltControlZone else { return nil }
+        let value = zone.initialPosition
         let config = normalized()
         let curvedInput = config.effectiveTiltCurve.input(for: value)
         let input = config.tiltInverted == true ? 1 - curvedInput : curvedInput
@@ -232,7 +266,7 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
 
     /// Mapped controller shared by Touch Bar controls and Tilt input.
     public var tiltMIDIDestination: SensorDestination? {
-        guard let zone = neutralTilt?.zone else { return nil }
+        guard let zone = tiltControlZone else { return nil }
         switch zone {
         case .pitchBend: return .init(.pitchBend, channel: channel)
         case .vibrato: return .init(.controlChange, channel: channel, number: 1)

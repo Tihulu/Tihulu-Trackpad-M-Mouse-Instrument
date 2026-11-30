@@ -140,6 +140,41 @@ extension TouchBarProfileTests {
 }
 
 extension TouchBarProfileTests {
+    func testLiveTiltRestoresSampleAfterManualRibbonRelease() {
+        var handoff = LiveTiltManualHandoff()
+        XCTAssertEqual(handoff.manualPosition(0.5, zone: .fretless, tiltZone: .pitchBend,
+                                               livePosition: nil, releaseOnly: true), 0.5)
+        XCTAssertNil(handoff.manualPosition(0.5, zone: .fretless, tiltZone: .pitchBend,
+                                            livePosition: 0.75, releaseOnly: true))
+        XCTAssertEqual(handoff.manualPosition(0.2, zone: .fretless, tiltZone: .pitchBend,
+                                               livePosition: 0.75, releaseOnly: false), 0.2)
+        XCTAssertEqual(handoff.manualPosition(0, zone: .vibrato, tiltZone: .pitchBend,
+                                               livePosition: 0.75, releaseOnly: true), 0)
+        XCTAssertEqual(handoff.manualPosition(0.5, zone: .pitchBend, tiltZone: .pitchBend,
+                                               livePosition: 0.75, releaseOnly: true), 0.75)
+        XCTAssertNil(handoff.restore(livePosition: 0.75))
+    }
+
+    func testLiveTiltScopedRestoreHonorsNewSamplesAndRetirement() {
+        var handoff = LiveTiltManualHandoff()
+        _ = handoff.manualPosition(0.2, zone: .expression, tiltZone: .expression,
+                                   livePosition: 0.8, releaseOnly: false)
+        XCTAssertEqual(handoff.restore(livePosition: 0.8), 0.8)
+        XCTAssertNil(handoff.restore(livePosition: 0.8))
+
+        _ = handoff.manualPosition(0.2, zone: .expression, tiltZone: .expression,
+                                   livePosition: 0.8, releaseOnly: false)
+        handoff.reset()
+        XCTAssertNil(handoff.restore(livePosition: 0.6))
+
+        _ = handoff.manualPosition(0.2, zone: .expression, tiltZone: .expression,
+                                   livePosition: 0.6, releaseOnly: false)
+        XCTAssertNil(handoff.restore(livePosition: nil))
+        XCTAssertNil(handoff.restore(livePosition: 0.6))
+        XCTAssertNil(handoff.manualPosition(.nan, zone: .expression, tiltZone: .expression,
+                                            livePosition: 0.6, releaseOnly: false))
+    }
+
     func testGuitarWahPresetPreservesChannelAndLayout() throws {
         var original = TouchBarProfile(zones: [.keys, .sustain], channel: 5)
         original.tiltInverted = true

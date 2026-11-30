@@ -141,6 +141,7 @@ jobs:
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \
             nativeObserverRefusesSuccessAfterIdentityLoss \
             nativeObserverSharedClientSurvivesIndependentPortCleanup \
+            nativeTouchBarReceiverVerifiesRepeatAndScopedRelease \
             nativePlaybackUsesIsolatedSourceAndClosesIt \
             nativePlaybackStopBeforeRunEmitsNothing \
             nativePlaybackReceiverVerifiesNoteGateAndCancellation \

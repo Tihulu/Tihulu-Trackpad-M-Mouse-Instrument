@@ -79,6 +79,11 @@ sample. Use **Stop Tilt & Return to Neutral** to end that output. The
 gesture fence retires older held callbacks and pending tap timers. The native
 toggle label follows sustain changes initiated from the screen or by cleanup.
 
+When a manual control temporarily changes the same target as sampled live
+Tilt, releasing the control or the Touch Bar returns that target to the latest
+lid value. The release sends no intermediate neutral pulse. A new lid sample
+supersedes the manual value. Explicit Tilt stop settles the output to neutral.
+
 A separate debug-only bundle can use `TIHULUInspectUI` to skip startup engine
 and native Touch Bar activation. Use a separate bundle identifier and restrict
 inspection to navigation and configuration. The normal bundle boot sequence
@@ -93,6 +98,11 @@ local sustain retains its pitch. The existing shared endpoint ledger also
 protects an independently held note from another source. A later tap replaces
 the earlier release timer; confirm this with rapid physical taps before
 closing the hardware gate.
+
+The isolated CoreMIDI receiver fixture checks the exact same-key on/off
+sequence, then models scoped release while an independent source shares a
+held pitch. It verifies receiver bytes and independent note continuity.
+AppKit focus notification delivery and physical gestures remain hardware cases.
 
 ## Remaining Touch Bar acceptance
 

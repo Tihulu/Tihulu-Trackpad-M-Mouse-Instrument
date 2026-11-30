@@ -1278,7 +1278,10 @@ final class StudioController: ObservableObject {
         !customPadBlocksOtherStarts && !speakerBusy && !sequenceOwnsHaptics &&
         renderedOutputPolicy.permitsLiveStart
     }
-    @Published private(set) var liveTiltIntendedPosition: Double?
+    private var liveTiltManualHandoff = LiveTiltManualHandoff()
+    @Published private(set) var liveTiltIntendedPosition: Double? {
+        didSet { liveTiltManualHandoff.reset() }
+    }
     @Published var liveHingeEnabled = false
     @Published var hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
     @Published private(set) var hingeProbeStatus = "Not probed"
@@ -2971,6 +2974,10 @@ final class StudioController: ObservableObject {
         midi?.releaseTouchBarControls(preservingTilt: sampledTiltDestination)
         touchBarSustainOn = false
         midi?.releaseTouchBarSustain()
+        if let zone = touchBarProfile.tiltControlZone,
+           let position = liveTiltManualHandoff.restore(livePosition: liveTiltIntendedPosition) {
+            sendTouchBarValue(zone, position: position, releaseOnly: true)
+        }
     }
 
     /// Explicit reconnect releases the old bar owners before replacing controls.
@@ -3086,11 +3093,12 @@ final class StudioController: ObservableObject {
         return true
     }
 
-    func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false, simulator: Bool = false) {
+    func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false) {
         guard !groupGamepadsRunning else { return }
         guard value.isFinite, [.pitchBend, .fretless, .vibrato, .expression, .filter, .wah].contains(zone) else { return }
-        if !simulator, tiltSimulator.armed {
-            switch tiltSimulator.manualControlAction(zone: zone, simulatedZone: touchBarProfile.neutralTilt?.zone,
+        let tiltZone = touchBarProfile.tiltControlZone
+        if tiltSimulator.armed {
+            switch tiltSimulator.manualControlAction(zone: zone, simulatedZone: tiltZone,
                                                       releaseOnly: releaseOnly) {
             case .forward:
                 break
@@ -3101,22 +3109,30 @@ final class StudioController: ObservableObject {
                 stopTiltSimulator(sendNeutral: false)
             }
         }
+        guard let position = liveTiltManualHandoff.manualPosition(
+            min(1, max(0, value)), zone: zone, tiltZone: tiltZone,
+            livePosition: liveTiltIntendedPosition, releaseOnly: releaseOnly
+        ) else { return }
+        sendTouchBarValue(zone, position: position, releaseOnly: releaseOnly)
+    }
+
+    private func sendTouchBarValue(_ zone: TouchBarZone, position: Double, releaseOnly: Bool) {
+        guard !groupGamepadsRunning else { return }
         if touchBarProfile.effectiveOutput.sendsHaptics {
-            guard touchBarOutputArmed, value.isFinite else { return }
-            let safe = min(1, max(0, value))
+            guard touchBarOutputArmed else { return }
             let channel = touchBarProfile.channel
             var commands: [SensorCommand] = []
             switch zone {
             case .pitchBend, .fretless:
-                touchBarLocalState.setBend(safe)
-                commands = [.init(.init(.pitchBend, channel: channel), value: Int((safe * 16383).rounded()))]
+                touchBarLocalState.setBend(position)
+                commands = [.init(.init(.pitchBend, channel: channel), value: Int((position * 16383).rounded()))]
             case .expression:
-                touchBarLocalState.setExpression(safe)
-                commands = [.init(.init(.controlChange, channel: channel, number: 11), value: Int((safe * 127).rounded()))]
+                touchBarLocalState.setExpression(position)
+                commands = [.init(.init(.controlChange, channel: channel, number: 11), value: Int((position * 127).rounded()))]
             case .vibrato, .filter, .wah:
                 if zone == .wah && !touchBarProfile.effectiveOutput.sendsMIDI { return }
                 let cc = zone == .vibrato ? 1 : (zone == .wah ? 4 : 74)
-                commands = [.init(.init(.controlChange, channel: channel, number: cc), value: Int((safe * 127).rounded()))]
+                commands = [.init(.init(.controlChange, channel: channel, number: cc), value: Int((position * 127).rounded()))]
             case .keys, .chords, .sustain: break
             }
             if deliverTouchBarCommands(commands) { updateTouchBarHaptics() }
@@ -3126,20 +3142,19 @@ final class StudioController: ObservableObject {
         cancelStartupGreeting()
         if !midiRunning { startMIDI() }
         guard midiRunning else { return }
-        let safe = max(0, min(1, value))
         let channel = touchBarProfile.channel
         switch zone {
         case .pitchBend, .fretless:
             midi?.sendTouchBarControl(.init(.pitchBend,channel:channel),
-                value:Int((8192+(safe-0.5)*2*8191).rounded()),bendRange:helperPitchBendRange)
+                value:Int((8192+(position-0.5)*2*8191).rounded()),bendRange:helperPitchBendRange)
         case .vibrato:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:1),value:Int((safe*127).rounded()))
+            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:1),value:Int((position*127).rounded()))
         case .expression:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:11),value:Int((safe*127).rounded()))
+            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:11),value:Int((position*127).rounded()))
         case .filter:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:74),value:Int((safe*127).rounded()))
+            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:74),value:Int((position*127).rounded()))
         case .wah:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:4),value:Int((safe*127).rounded()))
+            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:4),value:Int((position*127).rounded()))
         case .keys, .chords, .sustain:
             break
         }
@@ -3380,7 +3395,7 @@ final class StudioController: ObservableObject {
             liveTiltIntendedPosition = nil
             if wasLive,let neutral = touchBarProfile.neutralTilt {
                 simulatedHingeAngle = neutral.angle
-                touchBarValue(neutral.zone,normalized:neutral.value,releaseOnly:true)
+                sendTouchBarValue(neutral.zone, position: neutral.value, releaseOnly: true)
             }
             hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
             return
@@ -3443,7 +3458,7 @@ final class StudioController: ObservableObject {
         let wasArmed = tiltSimulator.armed
         let cleanup = tiltSimulator.stop()
         if cleanup, sendNeutral, tiltSimulatorOutputAvailable, let neutral = touchBarProfile.neutralTilt {
-            touchBarValue(neutral.zone, normalized: neutral.value, releaseOnly: true, simulator: true)
+            sendTouchBarValue(neutral.zone, position: neutral.value, releaseOnly: true)
         }
         if wasArmed && !liveHingeEnabled { hingeSensorStatus = "Simulator preview only" }
     }
@@ -3466,27 +3481,16 @@ final class StudioController: ObservableObject {
             return
         }
         guard tiltSimulator.sample(ready: true) else { return }
-        touchBarValue(neutral.zone, normalized: value, simulator: true)
+        sendTouchBarValue(neutral.zone, position: value, releaseOnly: false)
     }
 
     private func receiveLiveHingeAngle(_ degrees: Double, receipt: Double) {
-        guard degrees.isFinite, patchHinge == nil,
+        guard degrees.isFinite, patchHinge == nil, let zone = touchBarProfile.tiltControlZone,
               let raw = touchBarProfile.normalizedTilt(degrees),
               let position = tiltSampleFilter.sample(raw, at: receipt, smoothing: touchBarProfile.effectiveTiltSmoothing) else { return }
         simulatedHingeAngle = min(175, max(5, degrees))
         liveTiltIntendedPosition = position
-        routeTiltPosition(position)
-    }
-
-    private func routeTiltPosition(_ value: Double) {
-        switch touchBarProfile.tiltTarget {
-        case .disabled: break
-        case .filter: touchBarValue(.filter, normalized: value)
-        case .wah: touchBarValue(.wah, normalized: value)
-        case .expression: touchBarValue(.expression, normalized: value)
-        case .vibrato: touchBarValue(.vibrato, normalized: value)
-        case .pitchBend: touchBarValue(.pitchBend, normalized: value)
-        }
+        sendTouchBarValue(zone, position: position, releaseOnly: false)
     }
 
     private func prepareEngine() {

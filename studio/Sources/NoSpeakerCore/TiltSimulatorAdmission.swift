@@ -24,8 +24,7 @@ public struct TiltSimulatorAdmission: Equatable, Sendable {
     /// gesture can finish while the simulator is armed and awaiting input.
     public func manualControlAction(zone: TouchBarZone, simulatedZone: TouchBarZone?,
                                     releaseOnly: Bool) -> ManualControlAction {
-        guard armed, let simulatedZone,
-              zone == simulatedZone || (zone == .fretless && simulatedZone == .pitchBend) else {
+        guard armed, zone.controllerZone == simulatedZone?.controllerZone else {
             return .forward
         }
         if releaseOnly { return hasAttemptedOutput ? .suppressRelease : .forward }
