@@ -48,3 +48,26 @@ import Testing
         #expect(p.kind == .documentedSample && p.tuning()==nil)
     }
 }
+
+@Test func worldTuningAuditionEncodesHicazPitchAndRejectsFiniteOrInvalidSteps() throws {
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    for (step, expectedHz) in [(0, 261.625565), (1, 279.305338), (7, 523.251131)] {
+        let wav = try #require(hicaz.auditionWAV(step: step))
+        #expect(String(decoding: wav.prefix(4), as: UTF8.self) == "RIFF")
+        try #require(wav.count == 44 + 12_000 * 2)
+        let samples = stride(from: 44, to: wav.count, by: 2).map { offset in
+            Int16(bitPattern: UInt16(wav[offset]) | (UInt16(wav[offset + 1]) << 8))
+        }
+        #expect(samples.first == 0 && samples.last == 0)
+        let crossings = (1..<samples.count).filter { samples[$0 - 1] <= 0 && samples[$0] > 0 }
+        let first = try #require(crossings.first)
+        let last = try #require(crossings.last)
+        try #require(last > first)
+        let measuredHz = 24_000 * Double(crossings.count - 1) / Double(last - first)
+        #expect(abs(measuredHz - expectedHz) < 0.15)
+    }
+    #expect(hicaz.auditionWAV(step: -1) == nil)
+    #expect(hicaz.auditionWAV(step: 8) == nil)
+    let finite = try #require(WorldTuningLibrary.preset(id: "tr.saba"))
+    #expect(finite.auditionWAV(step: 0) == nil)
+}
