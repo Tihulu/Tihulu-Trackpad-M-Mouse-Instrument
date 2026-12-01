@@ -4642,14 +4642,14 @@ final class StudioController: ObservableObject {
               surfaceInbox === inbox, touchPreviewRunning else { return }
         let batch = inbox.take()
         if batch.overflow {
-            handleTouchInputBacklog()
+            handleTouchInputBacklog(reason: "Touch queue overflowed.")
             return
         }
         for sample in batch.samples {
             guard surfaceMonitorToken == token, surfaceInbox === inbox, touchPreviewRunning else { return }
             guard inbox.permits(batch) else {
                 touchDispatchMetrics.reject()
-                if inbox.acknowledgeOverflow(after:batch) { handleTouchInputBacklog() }
+                if inbox.acknowledgeOverflow(after:batch) { handleTouchInputBacklog(reason: "Touch queue overflowed.") }
                 return
             }
             let startedAt = ProcessInfo.processInfo.systemUptime
@@ -4670,7 +4670,7 @@ final class StudioController: ObservableObject {
             if !TouchPublicationAdmission.permits(queuedAt:sample.queuedAt,now:startedAt) {
                 touchDispatchMetrics.reject()
                 if touchRunning || midiHelperRunning {
-                    handleTouchInputBacklog()
+                    handleTouchInputBacklog(reason: "A touch sample expired before dispatch.")
                     // A partial drain still owns the next scheduling turn.
                     if batch.more {
                         Task { @MainActor [weak self, weak inbox] in
@@ -4694,13 +4694,13 @@ final class StudioController: ObservableObject {
             // outstanding producer callback or scheduling the old continuation.
             guard inbox.permits(batch) else {
                 touchDispatchMetrics.reject()
-                if inbox.acknowledgeOverflow(after:batch) { handleTouchInputBacklog() }
+                if inbox.acknowledgeOverflow(after:batch) { handleTouchInputBacklog(reason: "Touch queue overflowed.") }
                 return
             }
             guard dispatched else {
                 touchDispatchMetrics.reject()
                 if touchRunning || midiHelperRunning {
-                    handleTouchInputBacklog()
+                    handleTouchInputBacklog(reason: "Touch dispatch lost admission during processing.")
                     if batch.more {
                         Task { @MainActor [weak self, weak inbox] in
                             guard let self, let inbox else { return }
@@ -4722,7 +4722,7 @@ final class StudioController: ObservableObject {
         }
     }
 
-    private func handleTouchInputBacklog() {
+    private func handleTouchInputBacklog(reason: String) {
         touchDispatchMetrics.recordBacklog()
         // A missing release is a fault, not permission to replay stale notes.
         let wasPlaying = touchRunning || midiHelperRunning
@@ -4736,7 +4736,7 @@ final class StudioController: ObservableObject {
         touchDisplay.value = []
         helperDisplay.value = []
         if wasPlaying {
-            lastError = "Touch input backlog. Touch Instrument and Helper stopped; restart explicitly."
+            lastError = "Touch input backlog. Touch Instrument and Helper stopped; restart explicitly. \(reason)"
         }
     }
 
