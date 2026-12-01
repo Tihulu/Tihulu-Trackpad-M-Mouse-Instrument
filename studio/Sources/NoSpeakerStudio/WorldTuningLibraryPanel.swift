@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import NoSpeakerCore
 
@@ -9,6 +10,17 @@ struct WorldTuningLibraryPanel: View {
     @State private var region:WorldTuningPreset.Region = .turkish
     @State private var query=""
     @State private var selection:String?
+    @State private var degree = 0
+    @State private var sound: NSSound?
+    @State private var playbackError = ""
+
+    private func stopAudition() {
+        sound?.stop()
+        sound = nil
+        playbackError = ""
+        degree = 0
+    }
+
     private var results:[WorldTuningPreset] {
         WorldTuningLibrary.presets.filter{
             $0.region==region && (query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.localizedStandardContains(query))
@@ -17,7 +29,7 @@ struct WorldTuningLibraryPanel: View {
     var body:some View {
         DisclosureGroup("World tuning library · reference",isExpanded:$expanded) {
             VStack(alignment:.leading,spacing:8) {
-                Text("Browse and inspect only · no active tuning or MIDI changes").font(.caption).foregroundStyle(.secondary)
+                Text("Browse reference pitches. Your live keyboard keeps its current tuning.").font(.caption).foregroundStyle(.secondary)
                 Picker("Tradition / system",selection:$region) {
                     ForEach(WorldTuningPreset.Region.allCases,id:\.self){Text($0.rawValue).tag($0)}
                 }
@@ -33,11 +45,36 @@ struct WorldTuningLibraryPanel: View {
                     Text(preset.name).font(.headline)
                     Text(preset.kind.rawValue + (preset.octavePeriodic ? " · octave-periodic model":" · finite reference, cannot repeat")).font(.caption)
                     Text(preset.cents.map{String(format:"%.2f¢",$0)}.joined(separator:" · ")).font(.caption.monospacedDigit()).textSelection(.enabled)
+                    if preset.octavePeriodic {
+                        Picker("Audition pitch", selection: $degree) {
+                            ForEach(preset.cents.indices, id: \.self) { index in
+                                Text("Degree \(index + 1)").tag(index)
+                            }
+                            Text("Octave").tag(preset.cents.count)
+                        }
+                        Button("Play degree on Mac audio output") {
+                            sound?.stop()
+                            guard let wav = preset.auditionWAV(step: degree),
+                                  let next = NSSound(data: wav), next.play() else {
+                                playbackError = "Could not play the reference. Check the Mac audio output."
+                                return
+                            }
+                            sound = next
+                            playbackError = ""
+                        }
+                        Text("Tonic MIDI 60 · A4 = 440 Hz").font(.caption)
+                        if !playbackError.isEmpty { Text(playbackError) }
+                    } else {
+                        Text("Degree audition is available for octave-periodic scales.").font(.caption)
+                    }
                     Text(preset.note).font(.caption).foregroundStyle(.secondary)
                     Text(preset.source).font(.caption2).textSelection(.enabled)
                 }
             }.padding(.vertical,4)
         }
+        .onChange(of: selection) { _ in stopAudition() }
+        .onChange(of: expanded) { open in if !open { stopAudition() } }
+        .onDisappear { stopAudition() }
         .onChange(of:region){_ in selection=nil;query=""}
         .onChange(of:query){_ in selection=nil}
     }
