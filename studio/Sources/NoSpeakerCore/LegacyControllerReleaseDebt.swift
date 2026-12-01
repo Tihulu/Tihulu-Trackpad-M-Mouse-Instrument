@@ -67,6 +67,19 @@ public struct LegacyControllerReleaseDebt: Sendable {
 /// Keep cleanup submissions possible after input and normal output stop.
 /// Replacement must not discard unresolved receiver-state obligations.
 public enum LegacyRecoveryPolicy {
+    public enum StoppedBridgeAction: Equatable, Sendable {
+        case retryStop, reconnect, manualReset
+    }
+
+    /// Live note obligations are normal. Offer recovery only after the bridge stops.
+    public static func stoppedBridgeAction(running: Bool, engineReady: Bool,
+                                           cleanupPending: Bool, manualReset: Bool) -> StoppedBridgeAction? {
+        guard !running else { return nil }
+        if manualReset { return .manualReset }
+        guard cleanupPending else { return nil }
+        return engineReady ? .retryStop : .reconnect
+    }
+
     /// A CoreMIDI creation status is not sufficient without a usable handle.
     /// Preserve native errors; a success status with a null handle is invalid.
     public static func endpointCreationFailure(status: Int32, handle: UInt32) -> Int32? {
