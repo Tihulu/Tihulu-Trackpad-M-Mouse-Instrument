@@ -69,6 +69,12 @@ public struct SequencerTakePresentation: Sendable {
         return true
     }
 
+    /// Tuned note playback has no nominal take. A failed cleanup keeps
+    /// the frozen take available until the transport confirms release.
+    public var editorPage: StudioMode {
+        take?.kind == .drums ? .drums : .notes
+    }
+
     /// A grid may display only its own active take's confirmed position.
     /// Draft cells may have changed; this is transport location, not note activity.
     public func confirmedGridStep(for kind: FrozenSequencerPattern.Kind) -> Int? {
