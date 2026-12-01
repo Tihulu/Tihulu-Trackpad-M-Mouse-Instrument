@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'install-preview.sh'
       - 'build.sh'
       - 'play.sh'
       - 'install-studio.sh'
@@ -20,6 +21,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'install-preview.sh'
       - 'build.sh'
       - 'play.sh'
       - 'install-studio.sh'
@@ -100,6 +102,7 @@ jobs:
         run: |
           python3 ../tools/check_entrypoint_modes.py
           sh -n ../install-studio.sh
+          sh -n ../install-preview.sh
           sh -n scripts/build-app.sh
           sh -n scripts/verify-preview-dmg.sh
       - name: Unit tests
@@ -394,3 +397,18 @@ jobs:
             studio/mobile-android/paired/build/outputs/apk/debug/APK-*.txt
             studio/mobile-android/paired/build/outputs/apk/debug/APK-SHA256SUMS
           if-no-files-found: error
+
+
+  required-ci-gate:
+    name: Required CI gate
+    if: always()
+    needs: [core-tests, macos-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require product verification
+        env:
+          CORE_RESULT: ${{ needs.core-tests.result }}
+          MAC_RESULT: ${{ needs.macos-build.result }}
+        run: |
+          test "$CORE_RESULT" = success
+          test "$MAC_RESULT" = success
