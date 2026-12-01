@@ -17,6 +17,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public let channel:Int
     private let practice: PracticeKeyPolicy?
     private var keyPermissions: [Int: Bool] = [:]
+    private var centOverrides: [Int: Double] = [:]
     private var world: WorldKeyboardMPE?
     public var usesWorldMPE: Bool { world != nil }
     public private(set) var retired=false
@@ -47,6 +48,12 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     }
     public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
                  keyPermissions: [Int: Bool] = [:]) {
+        self.init(world: preset, root: root, channel: channel, mode: mode,
+                  keyPermissions: keyPermissions, centOverrides: [:])
+    }
+
+    public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
+                 keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double]) {
         guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
@@ -55,7 +62,12 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             return
         }
         guard Self.validPermissions(keyPermissions), let map = preset.keyboardMap(root: root) else { return nil }
+        for (note, cents) in centOverrides {
+            guard let tuning = Self.worldKeyBase(map, note: note, allowOutside: true),
+                  tuning.editableRange.contains(cents) else { return nil }
+        }
         self.init(worldMap: map, channel: channel)
+        self.centOverrides = centOverrides
         self.keyPermissions = keyPermissions
     }
 
@@ -86,6 +98,34 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         }
     }
 
+    public struct WorldKeyTuning: Sendable {
+        public let anchor: Int
+        public let presetCents: Double
+        public fileprivate(set) var cents: Double
+        public var editableRange: ClosedRange<Double> {
+            Double(max(-200, -anchor * 100))...Double(min(200, (127 - anchor) * 100))
+        }
+    }
+
+    private static func worldKeyBase(_ map: PhysicalKeyboardScaleMap, note: Int, allowOutside: Bool) -> WorldKeyTuning? {
+        switch map.memberOutput(note) {
+        case .tuned(let pitch):
+            return WorldKeyTuning(anchor: pitch.anchor, presetCents: pitch.cents, cents: pitch.cents)
+        case .muted where !allowOutside: return nil
+        case .muted, .original:
+            return WorldKeyTuning(anchor: note, presetCents: 0, cents: 0)
+        case .unavailable: return nil
+        }
+    }
+
+    /// The piano and wire share the same frozen note, anchor and offset.
+    public func worldKeyTuning(_ note: Int) -> WorldKeyTuning? {
+        guard usesWorldMPE, keyPermissions[note] != false else { return nil }
+        guard var tuning = Self.worldKeyBase(map, note: note, allowOutside: keyPermissions[note] == true) else { return nil }
+        tuning.cents = centOverrides[note] ?? tuning.presetCents
+        return tuning
+    }
+
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)
@@ -110,12 +150,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         guard !retired else{return .retired}
         guard (0...127).contains(note),(0...127).contains(velocity) else{return .invalid}
         // A release uses its held member's original anchor, including under sustain.
-        let destination: PhysicalKeyboardScaleMap.MemberOutput
-        if velocity > 0 && usesWorldMPE {
-            destination = map.memberOutput(note, resolved: output(note), bendRangeSemitones: 2)
-        } else {
-            destination = .muted
-        }
+        let destination = velocity > 0 ? worldKeyTuning(note) : nil
         if let result = world?.note(note, velocity: velocity, destination: destination, send: send) {
             if result == .failed { retired = true }
             return result

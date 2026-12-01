@@ -111,6 +111,15 @@ public struct PhysicalKeyboardScaleMap: Equatable, Sendable {
         public let anchor: Int
         public let bend: Int
         public let bendRangeSemitones: Int
+        /// Deviation from the sounding anchor, before quantizing the wire value.
+        public let cents: Double
+    }
+
+    static func pitchBend(cents: Double, rangeSemitones: Int) -> Int? {
+        guard (1...96).contains(rangeSemitones) else { return nil }
+        let fraction = cents / (100 * Double(rangeSemitones))
+        guard (-1...1).contains(fraction) else { return nil }
+        return 8192 + Int((fraction * (fraction >= 0 ? 8191 : 8192)).rounded())
     }
     /// Offline encoding for a receiver explicitly configured to the same
     /// bend range and A4=440. A4 calibration is included in the bend.
@@ -125,11 +134,10 @@ public struct PhysicalKeyboardScaleMap: Equatable, Sendable {
         let nominal = 69 + 12 * log2(pitch.frequency / 440)
         guard nominal.isFinite else { return nil }
         let anchor = min(127,max(0,Int(nominal.rounded())))
-        let fraction = (nominal - Double(anchor)) / Double(bendRangeSemitones)
-        guard (-1...1).contains(fraction) else { return nil }
-        let delta = Int((fraction * (fraction >= 0 ? 8191 : 8192)).rounded())
-        return MemberPitch(inputNote:note,step:pitch.step,anchor:anchor,bend:8192+delta,
-                           bendRangeSemitones:bendRangeSemitones)
+        let cents = (nominal - Double(anchor)) * 100
+        guard let bend = Self.pitchBend(cents: cents, rangeSemitones: bendRangeSemitones) else { return nil }
+        return MemberPitch(inputNote: note, step: pitch.step, anchor: anchor, bend: bend,
+                           bendRangeSemitones: bendRangeSemitones, cents: cents)
     }
 
     /// Complete offline MPE member disposition. The original-note case

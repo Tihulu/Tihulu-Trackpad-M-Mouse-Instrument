@@ -64,3 +64,11 @@ nearest keys use those physical keys. Dense tunings use successive keys
 starting at the tonic. Finite reference fragments remain available to browse.
 Free, Highlight, Classical and Jazz use **Tihulu Keyboard Scale Out** on the
 chosen channel. Route a single keyboard output to each intended DAW track.
+
+### Per-key cents and polyphonic World playback
+
+In **World → Scale lock**, each playable piano key shows its signed offset from its sounding MIDI note. Dense tunings also name the sounding note when it differs from the physical key. A dash marks a silent key. While stopped, select a playable key, enter an offset and choose **Apply cents**. To tune an outside key, unlock it first. **Restore preset cents** restores the original interval for this key. The editable range is ±200 cents, bounded by MIDI notes 0 and 127. Offsets belong to one physical MIDI note, preset and tonic. The running piano shows the offsets frozen at Start.
+
+Each held or pedal-sustained note retains its own MPE member. Following Note Off, the allocator prefers an unused member, then a free member already at the required bend, then the oldest free member. A synth with a long release can still be sounding when all 15 members have been used. Sustain uses CC64 values 64–127 for down and 0–63 for up. Stop releases the session’s notes and recentres its outstanding bends.
+
+For Logic Sampler, select **Tihulu World Keyboard MPE Out** on all channels. In Sampler’s extended parameters, set **MIDI Mono Mode** to **On (common base channel 1)** and **Mono Mode Bend Range** to **2**. A receiver applying one global bend can move an already held note when a different note starts. [Apple’s MPE guide](https://support.apple.com/guide/logicpro/use-mpe-with-software-instruments-lgcp8f599497/mac)

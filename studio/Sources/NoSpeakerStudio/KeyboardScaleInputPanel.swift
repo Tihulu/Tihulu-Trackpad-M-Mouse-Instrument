@@ -49,6 +49,8 @@ private struct KeyboardScaleSessionControls: View {
     @State private var selectedKey: Int?
     @AppStorage private var savedKeyPermissions: Data
     @AppStorage private var recoveredKeyPermissions: Data
+    @AppStorage private var savedCents: Data
+    @AppStorage private var recoveredCents: Data
     @AppStorage("screenPracticeMode.v1") private var playingMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
 
@@ -60,6 +62,9 @@ private struct KeyboardScaleSessionControls: View {
         let key = "keyboardExactKeyPermissions.v1." + keyScope
         _savedKeyPermissions = AppStorage(wrappedValue: Data(), key)
         _recoveredKeyPermissions = AppStorage(wrappedValue: Data(), key + ".recovery")
+        let centsKey = "keyboardWorldCents.v1." + keyScope
+        _savedCents = AppStorage(wrappedValue: Data(), centsKey)
+        _recoveredCents = AppStorage(wrappedValue: Data(), centsKey + ".recovery")
         self.scale = scale
         self.tonic = tonic
         self.scaleName = scaleName
@@ -93,11 +98,28 @@ private struct KeyboardScaleSessionControls: View {
         }
     }
 
+    private var centOverrides: [Int: Double]? {
+        if savedCents.isEmpty { return [:] }
+        return try? JSONDecoder().decode([Int: Double].self, from: savedCents)
+    }
+
+    private func setCents(_ cents: Double?, for note: Int) {
+        guard host.sessionID == nil, worldLock, var edits = centOverrides,
+              let tuning = preparedFilter?.worldKeyTuning(note) else { return }
+        if let cents, !tuning.editableRange.contains(cents) { return }
+        edits[note] = cents
+        if let data = try? JSONEncoder().encode(edits) {
+            savedCents = data
+            released = false
+        }
+    }
+
     private var preparedFilter: PhysicalKeyboardScaleLock? {
         guard let edits = playingMode == .locked ? keyPermissions : [:] else { return nil }
         if family.family == .world {
-            guard let preset = family.world else { return nil }
-            return PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1, mode: playingMode, keyPermissions: edits)
+            guard let preset = family.world, let cents = worldLock ? centOverrides : [:] else { return nil }
+            return PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1, mode: playingMode,
+                                            keyPermissions: edits, centOverrides: cents)
         }
         return PhysicalKeyboardScaleLock(scale: selectedScale, root: root, channel: channel - 1, mode: playingMode,
                                         overrideToken: family.family == .chordBank && useWorkspaceUnlocks ? workspaceUnlocks : "",
@@ -147,6 +169,7 @@ private struct KeyboardScaleSessionControls: View {
             }
             .onChange(of: playingMode) { _ in released = false; selectedKey = nil }
             .onChange(of: useWorkspaceUnlocks) { _ in released = false }
+            .onChange(of: savedCents) { _ in released = false }
             .onChange(of: savedKeyPermissions) { _ in released = false }
             .onChange(of: workspaceUnlocks) { _ in if useWorkspaceUnlocks { released = false } }
             .onChange(of: worldLock) { _ in mpeReady = false }
@@ -238,6 +261,13 @@ private struct KeyboardScaleSessionControls: View {
                         savedKeyPermissions = Data()
                         released = false
                     }
+                } else if worldLock && !savedCents.isEmpty && family.world?.octavePeriodic == true && filter == nil {
+                    Text("The saved cent offsets for this tuning and tonic could not be applied.")
+                    Button("Restore preset cents for this tuning") {
+                        recoveredCents = savedCents
+                        savedCents = Data()
+                        released = false
+                    }
                 } else if filter == nil {
                     Text(worldLock ? "This reference has no repeating keyboard mapping. Choose a repeating World tuning for Scale lock, or choose Free." : "This scale needs a tuned receiver. Choose Free to play the original pitches.")
                 } else if worldLock {
@@ -284,7 +314,7 @@ private struct KeyboardScaleSessionControls: View {
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput() }
             Toggle("My instrument receives Tihulu World Keyboard MPE Out in lower-zone MPE with ±2-semitone member bends.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Use all member channels, with up to 15 sounding notes including sustain.").font(.caption)
+            Text("Use a per-note MPE instrument on all member channels. In Logic Sampler, turn on MIDI Mono Mode with base channel 1 and set Mono Mode Bend Range to 2. Sustain holds up to 15 voices until pedal release.").font(.caption)
         }
     }
 
@@ -302,11 +332,20 @@ private struct KeyboardScaleSessionControls: View {
         } else if filter.mode == .highlight && filter.guideMap == nil {
             Text("This reference has no repeating keyboard map. All keys play their original pitches.").font(.caption)
         }
+        let tuningLabel: ((Int) -> String)? = filter.usesWorldMPE ? { note in
+            guard let tuning = filter.worldKeyTuning(note) else { return "—" }
+            let cents = WorldKeyCentsEditor.format(tuning.cents) + "¢"
+            if tuning.anchor == note { return cents }
+            let anchor = (try? MusicTheory.noteName(midi: tuning.anchor)) ?? String(tuning.anchor)
+            return "\(anchor) \(cents)"
+        } : nil
         if editable {
-            Text("Select a piano key to change whether it plays in this octave.").font(.caption)
+            Text(filter.usesWorldMPE
+                 ? "Select a key to lock it or edit its tuning in cents. A note name beside the cents identifies a different sounding key."
+                 : "Select a piano key to change whether it plays in this octave.").font(.caption)
             BasicPianoOctaveView(start: start, selected: selectedKey, state: { note in
                 .init(filter.guideDisposition(note))
-            }, canEdit: { filter.guideDisposition($0) != .unavailable }, action: { selectedKey = $0 })
+            }, tuningLabel: tuningLabel, canEdit: { filter.guideDisposition($0) != .unavailable }, action: { selectedKey = $0 })
             if let note = selectedKey, (start..<min(start + 12, 128)).contains(note) {
                 let allowed = filter.permits(note)
                 let label = (try? MusicTheory.noteName(midi: note)) ?? "MIDI \(note)"
@@ -318,26 +357,33 @@ private struct KeyboardScaleSessionControls: View {
                     Button("Remove custom setting") { setPermission(nil, for: note) }
                         .disabled(keyPermissions?[note] == nil)
                 }
-                if filter.usesWorldMPE, filter.map.output(note) == .muted {
-                    Text("Unlocking this key plays its original pitch on a dedicated MPE member channel.").font(.caption)
+                if let tuning = filter.worldKeyTuning(note) {
+                    WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil,
+                                        apply: { setCents($0, for: note) })
+                        .id("\(keyScope)|\(note)")
+                } else if filter.usesWorldMPE && !allowed {
+                    Text("Unlock this key to edit its pitch.").font(.caption)
                 }
             }
         } else {
             BasicPianoOctaveView(start: start, state: { note in
                 .init(filter.guideDisposition(note))
-            })
+            }, tuningLabel: tuningLabel)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Scale keys in this octave")
-            .accessibilityValue(pianoSummary(filter, start: start))
+            .accessibilityValue(pianoSummary(filter, start: start, tuningLabel: tuningLabel))
         }
     }
 
-    private func pianoSummary(_ filter: PhysicalKeyboardScaleLock, start: Int) -> String {
+    private func pianoSummary(_ filter: PhysicalKeyboardScaleLock, start: Int, tuningLabel: ((Int) -> String)?) -> String {
         if filter.mode == .free || filter.guideMap == nil { return "All keys play their original pitches." }
         let notes = start..<min(start + 12, 128)
         func names(_ disposition: PracticeKeyDisposition) -> String {
             notes.filter { filter.guideDisposition($0) == disposition }
-                .compactMap { try? MusicTheory.noteName(midi: $0) }.joined(separator: ", ")
+                .compactMap { note -> String? in
+                    guard let name = try? MusicTheory.noteName(midi: note) else { return nil }
+                    return name + (tuningLabel.map { " " + $0(note) } ?? "")
+                }.joined(separator: ", ")
         }
         let members = names(.member)
         let unlocks = names(.manualUnlock)
@@ -346,6 +392,47 @@ private struct KeyboardScaleSessionControls: View {
         }
         let unlockedKeys = unlocks.isEmpty ? "" : "Manually unlocked: \(unlocks)."
         return [members, unlockedKeys].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+}
+private struct WorldKeyCentsEditor: View {
+    let tuning: PhysicalKeyboardScaleLock.WorldKeyTuning
+    let custom: Bool
+    let apply: (Double?) -> Void
+    @State private var draft: String
+
+    init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool, apply: @escaping (Double?) -> Void) {
+        self.tuning = tuning
+        self.custom = custom
+        self.apply = apply
+        _draft = State(initialValue: Self.format(tuning.cents))
+    }
+
+    static func format(_ cents: Double) -> String {
+        String(format: "%+.2f", abs(cents) < 0.005 ? 0 : cents)
+    }
+
+    private var value: Double? {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(text), tuning.editableRange.contains(value) else { return nil }
+        return value
+    }
+
+    var body: some View {
+        let anchor = (try? MusicTheory.noteName(midi: tuning.anchor)) ?? "MIDI \(tuning.anchor)"
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField("Cents from \(anchor)", text: $draft)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 210)
+                    .onSubmit { if let value { apply(value) } }
+                Button("Apply cents") { if let value { apply(value) } }.disabled(value == nil)
+                Button("Restore preset cents") { apply(nil); draft = Self.format(tuning.presetCents) }
+                    .disabled(!custom)
+            }
+            Text("Preset \(Self.format(tuning.presetCents))¢ · range \(Int(tuning.editableRange.lowerBound)) to \(Int(tuning.editableRange.upperBound))¢ · this key and octave")
+                .font(.caption).foregroundStyle(.secondary)
+                .accessibilityHint("Enter a signed offset, then choose Apply cents.")
+            if value == nil { Text("Enter a number within the displayed range.").font(.caption) }
+        }.onChange(of: tuning.cents) { draft = Self.format($0) }
     }
 }
 #endif

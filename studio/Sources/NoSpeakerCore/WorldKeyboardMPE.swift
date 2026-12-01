@@ -5,9 +5,18 @@ struct WorldKeyboardMPE: Sendable {
     private struct Voice: Sendable {
         let input: Int
         let anchor: Int
+        let bend: Int
         var released = false
     }
 
+    private struct FreeMember: Sendable {
+        let channel: Int
+        let lastBend: Int?
+    }
+
+    // Unused channels come first, followed by members in Note Off delivery order.
+    // A freed member can still carry the receiver's audible release envelope.
+    private var freeMembers = (1...15).map { FreeMember(channel: $0, lastBend: nil) }
     private var voices: [Int: Voice] = [:]
     private var bent: Set<Int> = []
     private var refused: Set<Int> = []
@@ -16,7 +25,7 @@ struct WorldKeyboardMPE: Sendable {
     var idle: Bool { voices.isEmpty && !pedal && !retired }
     var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty) }
 
-    mutating func note(_ input: Int, velocity: Int, destination: PhysicalKeyboardScaleMap.MemberOutput,
+    mutating func note(_ input: Int, velocity: Int, destination: PhysicalKeyboardScaleLock.WorldKeyTuning?,
                        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
         guard (0...127).contains(input), (0...127).contains(velocity) else { return .invalid }
@@ -29,13 +38,10 @@ struct WorldKeyboardMPE: Sendable {
             return .delivered
         }
         guard held == nil, !refused.contains(input) else { return .ignored }
-        let anchor: Int, bend: Int
-        switch destination {
-        case .tuned(let pitch): (anchor, bend) = (pitch.anchor, pitch.bend)
-        case .original(_, let note, let center, _): (anchor, bend) = (note, center)
-        case .muted, .unavailable: return .muted
-        }
-        guard let member = (1...15).first(where: { voices[$0] == nil }) else {
+        guard let destination,
+              let bend = PhysicalKeyboardScaleMap.pitchBend(cents: destination.cents, rangeSemitones: 2) else { return .muted }
+        let anchor = destination.anchor
+        guard let member = takeMember(for: bend) else {
             refused.insert(input)
             return .muted
         }
@@ -43,7 +49,7 @@ struct WorldKeyboardMPE: Sendable {
         bent.insert(member)
         guard send(.init(.init(.pitchBend, channel: member), value: bend)) else { return failed(send) }
         if bend == 8192 { bent.remove(member) }
-        voices[member] = Voice(input: input, anchor: anchor)
+        voices[member] = Voice(input: input, anchor: anchor, bend: bend)
         guard send(.init(.init(.note, channel: member, number: anchor), value: velocity)) else { return failed(send) }
         return .delivered
     }
@@ -61,10 +67,20 @@ struct WorldKeyboardMPE: Sendable {
         return .delivered
     }
 
+    private mutating func takeMember(for bend: Int) -> Int? {
+        guard let oldest = freeMembers.first else { return nil }
+        if oldest.lastBend == nil { return freeMembers.removeFirst().channel }
+        // Once all members have sounded, preserve a tail's pitch if possible.
+        // Otherwise change the bend on the oldest release.
+        let index = freeMembers.firstIndex { $0.lastBend == bend } ?? 0
+        return freeMembers.remove(at: index).channel
+    }
+
     private mutating func release(_ channel: Int, send: (SensorCommand) -> Bool) -> Bool {
         guard let voice = voices[channel] else { return true }
         guard send(.init(.init(.note, channel: channel, number: voice.anchor), value: 0)) else { return false }
         voices.removeValue(forKey: channel)
+        freeMembers.append(FreeMember(channel: channel, lastBend: voice.bend))
         return true
     }
 

@@ -56,6 +56,7 @@ struct BasicPianoOctaveView: View {
     let start: Int
     var selected: Int? = nil
     let state: (Int) -> State
+    var tuningLabel: ((Int) -> String)? = nil
     var canEdit: (Int) -> Bool = { _ in false }
     var action: (Int) -> Void = { _ in }
     private let labels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
@@ -80,7 +81,7 @@ struct BasicPianoOctaveView: View {
                             .zIndex(key.isBlack ? 1 : 0)
                     }
                 }
-            }.frame(height: 150)
+            }.frame(height: tuningLabel == nil ? 150 : 195)
         }
     }
     private func keyView(_ key: PianoOctaveLayout.Key) -> some View {
@@ -96,9 +97,14 @@ struct BasicPianoOctaveView: View {
                     Text(name).font(.system(size: 12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.5)
                     Text(String(key.note)).font(.caption2.monospacedDigit())
+                    if let tuningLabel {
+                        Text(tuningLabel(key.note)).font(.caption2.monospacedDigit())
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                    }
                     Image(systemName: status.symbol).font(.caption2.weight(.semibold))
                 }.foregroundStyle(key.isBlack ? Color.white : Color.black).padding(.bottom, 8)
             }.contentShape(Rectangle())
+        let detail = (tuningLabel?(key.note)).map { ", " + $0 } ?? ""
         return Group {
             if key.available && canEdit(key.note) {
                 Button { action(key.note) } label: { content }
@@ -107,7 +113,7 @@ struct BasicPianoOctaveView: View {
             } else {
                 content
             }
-        }.accessibilityLabel("\(labels[key.note % 12])\(key.note / 12 - 1), MIDI \(key.note), \(status.description)")
+        }.accessibilityLabel("\(labels[key.note % 12])\(key.note / 12 - 1), MIDI \(key.note), \(status.description)\(detail)")
     }
 }
 struct PianoPermissionLegend: View {
