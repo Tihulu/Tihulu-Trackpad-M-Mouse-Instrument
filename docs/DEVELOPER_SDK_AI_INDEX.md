@@ -285,6 +285,6 @@ Native playback library admission is limited to four open sources per process, i
 
 ### USB keyboard scale lock draft
 
-In Music Theory, choose a standard scale and tonic. Under **Live USB MIDI scale lock** find and select one CoreMIDI input, choose its channel, release keys and pedal, and start. Select **Tihulu Keyboard Scale Out** alone as the receiver track input. The draft freezes scale membership at Start. It forwards admitted notes at their original pitch and CC64 sustain. Stop or leaving the panel retires that keyboard session. The offline guide still covers alternate tuning layouts.
+In Music Theory, choose a standard scale and tonic. Under **Live USB MIDI scale lock** find and select one CoreMIDI input, choose its channel, release keys and pedal, and start. Select **Tihulu Keyboard Scale Out** alone as the receiver track input. The draft freezes scale membership at Start. It forwards admitted notes at their original pitch and CC64 sustain. The keyboard keeps playing across page changes. Stop it in Music Theory or Performance. The offline guide still covers alternate tuning layouts.
 
 NativeKeyboardScaleHost binds one input port per generation and uses LegacyMIDIEventReader, PhysicalKeyboardInbox, PhysicalKeyboardIngress and PhysicalKeyboardScaleLock. The process retains its dedicated virtual source so receivers can keep their routing across stops. The nativeKeyboardScaleReceiverVerifiesScopedCleanup fixture uses disposable virtual inputs. Physical keys, UI navigation, audible output, DAW routing and latency require separate observations.

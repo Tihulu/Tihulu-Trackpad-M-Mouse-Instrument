@@ -589,6 +589,7 @@ struct ContentView: View {
 }
 
 private struct PerformanceOverview: View {
+    @ObservedObject private var keyboard = NativeKeyboardScaleHost.shared
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let open: (StudioMode) -> Void
@@ -630,6 +631,10 @@ private struct PerformanceOverview: View {
                         if interfaceDensity == .basic {
                             Text("Active sessions and recovery only. Idle tools remain available in the sidebar or Pro view.")
                                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                        }
+                        if let token = keyboard.sessionID {
+                            session("USB MIDI keyboard", detail: keyboard.status, symbol: "pianokeys",
+                                    active: true, page: .theory, stop: { keyboard.stop(session: token) })
                         }
                         session("Chord Pads", detail: studio.chordBank.effectiveOutput.rawValue + " · shared chord bank", symbol: "pianokeys",
                                 active: studio.chordArmed, page: .chords, stop: { studio.disarmChordPads() })

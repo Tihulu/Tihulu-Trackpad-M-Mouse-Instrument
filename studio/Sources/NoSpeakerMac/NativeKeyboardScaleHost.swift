@@ -56,7 +56,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
 
     public var sessionID: UUID? { inbox?.binding.generation }
 
-    public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool) {
+    public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool, scaleDescription: String) {
         guard !occupied else { return }
         guard sources().contains(source),
               let binding = PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: source.id,
@@ -82,7 +82,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
                   MIDIPortConnectSource(port, source.endpoint, nil) == noErr
             else { finish("Could not connect the selected input."); return }
         } catch { finish(error.localizedDescription); return }
-        status = "Live · " + source.name + " → " + Self.outputName
+        status = "\(source.name) → \(Self.outputName) · channel \(filter.channel + 1) · \(scaleDescription)"
         worker = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -102,7 +102,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         }
     }
 
-    /// A delayed view disappearance can only retire the generation it armed.
+    /// A Stop action from an earlier presentation cannot retire a replacement session.
     public func stop(session: UUID) {
         guard session == sessionID else { return }
         stop()

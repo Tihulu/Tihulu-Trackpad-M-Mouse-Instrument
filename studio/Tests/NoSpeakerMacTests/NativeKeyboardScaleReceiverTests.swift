@@ -47,7 +47,7 @@ import NoSpeakerCore
     for disconnect in [true, false] {
         let input = try source()
         let selected = try #require(host.sources().first { $0.endpoint == input })
-        host.start(source: selected, filter: filter, confirmedReleased: true)
+        host.start(source: selected, filter: filter, confirmedReleased: true, scaleDescription: "C major")
         try #require(host.occupied)
         let output = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)
         #expect(!host.sources().contains { $0.endpoint == output })
