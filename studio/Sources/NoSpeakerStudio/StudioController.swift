@@ -3778,8 +3778,7 @@ final class StudioController: ObservableObject {
                 guard renderGeneration == token, !liveNoteOwnsHaptics else { return }
                 playRendered(events, token: token)
             } catch {
-                guard renderGeneration == token else { return }
-                fail(error)
+                fail(error, renderRequest: token)
             }
         }
     }
@@ -4018,7 +4017,7 @@ final class StudioController: ObservableObject {
         do {
             let events = try HapticPatternRenderer.notes(.init(bpm: bpm, stepsPerBeat: 4, length: length, steps: steps))
             playRendered(events, token: token, loop: loop, duration: duration)
-        } catch { fail(error) }
+        } catch { fail(error, renderRequest: token) }
     }
 
     func playDrums(_ hits: [DrumStep], length: Int = 16, loop: Bool = false) {
@@ -5911,7 +5910,7 @@ final class StudioController: ObservableObject {
             currentFileName = url.lastPathComponent
             playRendered(MIDIFileParser.hapticEvents(from: midi), token: token,
                          duration: midi.durationSeconds)
-        } catch { fail(error) }
+        } catch { fail(error, renderRequest: token) }
     }
 
     func playAudioFile(_ url: URL, profile: AudioHapticProfile? = nil) {
@@ -5936,8 +5935,7 @@ final class StudioController: ObservableObject {
                 guard renderGeneration == token, !liveNoteOwnsHaptics else { return }
                 playRendered(events, token: token)
             } catch {
-                guard renderGeneration == token else { return }
-                fail(error)
+                fail(error, renderRequest: token)
             }
         }
     }
@@ -6072,10 +6070,14 @@ final class StudioController: ObservableObject {
         return engineReady
     }
 
-    private func fail(_ error: Error) {
+    private func fail(_ error: Error, renderRequest: UInt64? = nil) {
+        switch RenderedOutputPolicy.failureEffect(renderRequest: renderRequest, currentRequest: renderGeneration) {
+        case .ignore: return
+        case .endRender: isPlaying = false
+        case .reportOnly: break
+        }
         lastError = error.localizedDescription
         engineStatus = "Error"
-        isPlaying = false
     }
 }
 #endif

@@ -10,3 +10,9 @@ import Testing
         #expect(policy.needsRenderedStop == (mask&1 != 0))
     }
 }
+
+@Test func independentServiceFailureKeepsRenderedStopAvailable() {
+    #expect(RenderedOutputPolicy.failureEffect(renderRequest: nil, currentRequest: 8) == .reportOnly)
+    #expect(RenderedOutputPolicy.failureEffect(renderRequest: 7, currentRequest: 8) == .ignore)
+    #expect(RenderedOutputPolicy.failureEffect(renderRequest: 8, currentRequest: 8) == .endRender)
+}
