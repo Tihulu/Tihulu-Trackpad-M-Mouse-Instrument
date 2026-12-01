@@ -634,7 +634,12 @@ private struct PerformanceOverview: View {
                         }
                         if let token = keyboard.sessionID {
                             session("USB MIDI keyboard", detail: keyboard.status, symbol: "pianokeys",
-                                    active: true, page: .theory, stop: { keyboard.stop(session: token) })
+                                    active: !keyboard.outputCleanupPending,
+                                    recovery: keyboard.outputCleanupPending ? "Cleanup pending" : nil,
+                                    page: .theory, stop: { keyboard.stop(session: token) })
+                        } else if keyboard.inputUnavailable {
+                            session("USB MIDI keyboard", detail: keyboard.status, symbol: "pianokeys",
+                                    active: false, recovery: "Input unavailable", page: .theory, stop: nil)
                         }
                         session("Chord Pads", detail: studio.chordBank.effectiveOutput.rawValue + " · shared chord bank", symbol: "pianokeys",
                                 active: studio.chordArmed, page: .chords, stop: { studio.disarmChordPads() })
@@ -733,25 +738,30 @@ private struct PerformanceOverview: View {
     }
 
     @ViewBuilder private func session(_ name: String, detail: String, symbol: String, active: Bool,
-                         page: StudioMode, stop: (() -> Void)?) -> some View {
-        if interfaceDensity.showsSession(active:active) {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).frame(width: 25).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer()
-            Label(active ? "Active" : "Idle", systemImage: active ? "circle.fill" : "circle")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(active ? Color.green : Color.secondary)
-            Button("Open") { open(page) }
-            if active, let stop {
-                Button("Stop", action: stop).tint(.red)
-                    .accessibilityLabel("Stop " + name)
-            }
-        }.padding(.vertical, 9)
-        Divider()
+                                      recovery: String? = nil, page: StudioMode, stop: (() -> Void)?) -> some View {
+        if recovery != nil || interfaceDensity.showsSession(active: active) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).frame(width: 25).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.headline)
+                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(recovery == nil ? 2 : nil)
+                }
+                Spacer()
+                if let recovery {
+                    Label(recovery, systemImage: "exclamationmark.triangle")
+                        .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                } else {
+                    Label(active ? "Active" : "Idle", systemImage: active ? "circle.fill" : "circle")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(active ? Color.green : Color.secondary)
+                }
+                Button("Open") { open(page) }
+                if let stop, active || recovery != nil {
+                    Button(recovery == nil ? "Stop" : "Retry Stop", action: stop).tint(.red)
+                        .accessibilityLabel((recovery == nil ? "Stop " : "Retry Stop for ") + name)
+                }
+            }.padding(.vertical, 9)
+            Divider()
         }
     }
 

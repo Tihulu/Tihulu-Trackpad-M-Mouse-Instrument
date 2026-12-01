@@ -18,8 +18,8 @@ struct KeyboardScaleInputPanel: View {
         GroupBox("Live USB MIDI scale lock · opt in") {
             VStack(alignment: .leading) {
                 if let session = host.sessionID {
-                    Button("Stop keyboard") { host.stop(session: session) }
-                } else {
+                    Button(host.outputCleanupPending ? "Retry Stop" : "Stop keyboard") { host.stop(session: session) }
+                } else if !host.inputUnavailable {
                     Button("Find MIDI inputs") {
                         sources = host.sources()
                         scanned = true
@@ -50,7 +50,9 @@ struct KeyboardScaleInputPanel: View {
                     }.disabled(selected == nil || !released || !scale.isValid || scale.isMicrotonal)
                 }
                 Text(host.status)
-                Text("Keep playing while switching pages. Stop the keyboard here or in Performance.").font(.caption)
+                if !host.inputUnavailable && !host.outputCleanupPending {
+                    Text("Keep playing while switching pages. Stop the keyboard here or in Performance.").font(.caption)
+                }
             }
         }
         .onChange(of: selected) { _ in released = false }

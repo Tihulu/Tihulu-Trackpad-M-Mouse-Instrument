@@ -5,8 +5,8 @@ import CoreMIDI
 import Foundation
 import NoSpeakerCore
 
-/// One process-owned keyboard lane. A failed cleanup retains the ingress and
-/// its endpoint for an explicit retry. The output stays stable for DAW routing.
+/// One process-owned keyboard lane. A failed output release retains its ledger
+/// for retry. An input port with uncertain disposal is never used again.
 @MainActor
 public final class NativeKeyboardScaleHost: ObservableObject {
     public struct Source: Identifiable, Hashable, Sendable {
@@ -19,13 +19,27 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public static let outputName = "Tihulu Keyboard Scale Out"
     @Published public private(set) var status = "Stopped"
     @Published public private(set) var occupied = false
-    private let output = ChordMIDIOutput(name: NativeKeyboardScaleHost.outputName)
+    @Published public private(set) var inputUnavailable = false
+    @Published public private(set) var outputCleanupPending = false
+    private let output: ChordMIDIOutput
+    private let disposeInputPort: (MIDIPortRef) -> OSStatus
+    private let releaseOutput: (SensorCommand) -> Bool
     private var port = MIDIPortRef()
     private var inbox: PhysicalKeyboardInbox?
     private var ingress: PhysicalKeyboardIngress?
     private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
-    private init() {}
+    private convenience init() {
+        let output = ChordMIDIOutput(name: Self.outputName)
+        self.init(output: output, disposeInputPort: MIDIPortDispose, releaseOutput: output.send)
+    }
+
+    init(output: ChordMIDIOutput, disposeInputPort: @escaping (MIDIPortRef) -> OSStatus,
+         releaseOutput: @escaping (SensorCommand) -> Bool) {
+        self.output = output
+        self.disposeInputPort = disposeInputPort
+        self.releaseOutput = releaseOutput
+    }
 
     static func identify(_ endpoint: MIDIEndpointRef) -> Source? {
         var uid: MIDIUniqueID = 0
@@ -57,7 +71,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public var sessionID: UUID? { inbox?.binding.generation }
 
     public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool, scaleDescription: String) {
-        guard !occupied else { return }
+        guard !occupied, !inputUnavailable else { return }
         guard sources().contains(source),
               let binding = PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: source.id,
                                                             group: 0, channel: filter.channel),
@@ -70,7 +84,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         let signal = DispatchSource.makeUserDataAddSource(queue: .main)
         wake = signal
         signal.setEventHandler { [weak self] in
-            guard let self, self.inbox === queue else { return }
+            guard let self, self.inbox === queue, self.wake != nil else { return }
             self.consume(queue, source: source)
         }
         signal.activate()
@@ -86,6 +100,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         worker = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, self.inbox === queue else { return }
                 guard Self.identify(source.endpoint) == source else { finish("Selected input disconnected."); return }
             }
         }
@@ -116,13 +131,23 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         inbox?.retire()
         wake?.cancel()
         wake = nil
-        if port != 0, MIDIPortDispose(port) == noErr { port = 0 }
-        let released = ingress?.stop(send: output.send) ?? true
-        guard released, port == 0 else { status = "Cleanup pending · retry Stop"; return }
+        if port != 0 {
+            let retiringPort = port
+            port = 0
+            if disposeInputPort(retiringPort) != noErr { inputUnavailable = true }
+        }
+        let released = ingress?.stop(send: releaseOutput) ?? true
+        outputCleanupPending = !released
+        guard released else {
+            status = "Keyboard input stopped. Retry Stop to release remaining MIDI notes or sustain."
+            return
+        }
         ingress = nil
         inbox = nil
         occupied = false
-        status = message
+        status = inputUnavailable
+            ? "Keyboard input port closure unconfirmed. Quit and reopen Tihulu Instrument after other sessions finish."
+            : message
     }
 }
 #endif
