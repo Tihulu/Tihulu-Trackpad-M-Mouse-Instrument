@@ -11,16 +11,20 @@ struct MusicTheoryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Scales & Tuning").font(.largeTitle.bold())
-                    Text("Play your keyboard in Classical, Jazz or World tuning. Edit chord pads and browse pitch references below.")
-                        .foregroundStyle(.secondary)
                     KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
                                             tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
                         .id("keyboard-scale-guide")
-                    if studio.chordArmed {
-                        Label("Disarm Chord Pads to edit the shared scale.", systemImage: "lock")
+
+                    Divider()
+                    DisclosureGroup("Chord pad scales & key exceptions") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if studio.chordArmed {
+                                Label("Disarm Chord Pads to edit their scale.", systemImage: "lock")
+                            }
+                            ChordScaleSelection().disabled(studio.chordArmed)
+                            CustomScalePanel()
+                        }.padding(.top, 8)
                     }
-                    ChordScaleSelection().disabled(studio.chordArmed)
-                    CustomScalePanel(openKeyboardGuide: openKeyboardGuide)
                 }.padding(24)
             }
             .task {
@@ -84,7 +88,6 @@ struct UseBuiltInChordScaleButton: View {
 
 struct CustomScalePanel: View {
     @EnvironmentObject private var studio: StudioController
-    var openKeyboardGuide: Bool = false
     @State private var draft = CustomScale()
     @State private var editing = false
     @State private var centsText = ""
@@ -119,9 +122,7 @@ struct CustomScalePanel: View {
                     }
                 }
                 ScaleWorkspacePanel().disabled(studio.chordArmed)
-                JazzScalePracticePanel()
-                PhysicalKeyboardScalePreview(scale:studio.chordBank.keyboardScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
-                WorldTuningLibraryPanel()
+                PhysicalKeyboardScalePreview(scale:studio.chordBank.keyboardScale, workspaceRoot:studio.chordBank.root, openOnEntry:false)
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. In Trackpad & Magic Mouse, copy the chord-bank scale to use it for fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)

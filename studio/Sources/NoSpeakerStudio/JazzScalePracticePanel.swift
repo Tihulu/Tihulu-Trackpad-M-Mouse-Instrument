@@ -5,46 +5,33 @@ import NoSpeakerCore
 
 struct JazzScalePracticePanel: View {
     @EnvironmentObject private var studio: StudioController
-    @State private var preset: JazzScalePreset = .dorian
-    @State private var tonic = 60
+    let keyboard: KeyboardFamilySettings
+    private var preset: JazzScalePreset { keyboard.jazz }
+    private var tonic: Int { keyboard.jazzRoot }
     @State private var locked = true
     @State private var status = ""
     @AppStorage("practiceScaleLibrary.v1") private var libraryData = Data()
-    private let labels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
 
-    private var keyboard = KeyboardFamilySettings()
 
     var body: some View {
-        DisclosureGroup("Jazz scales · Practice") {
+        DisclosureGroup("Jazz practice & favorites") {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Jazz scale", selection: $preset) {
-                    ForEach(JazzScalePreset.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Tonic", selection: $tonic) {
-                    ForEach(60..<72, id: \.self) { Text(labels[$0 % 12]).tag($0) }
-                }
                 Text(preset.practiceHint).font(.caption)
                 Text("Degrees (semitones): " + preset.intervals.map(String.init).joined(separator: " · "))
                     .font(.caption.monospacedDigit())
                 Toggle("Scale Lock · mute outside notes in preview", isOn: $locked)
                 if let policy = PracticeKeyPolicy(intervals: preset.intervals,
                             root: tonic, mode: locked ? .locked : .highlight) {
-                    BasicPianoOctaveView(start: 60, state: { note in
+                    BasicPianoOctaveView(start: tonic - tonic % 12, state: { note in
                         policy.contains(note) ? .member : (locked ? .muted : .free)
                     })
                 }
-                Text("This piano is an offline guide. The existing USB keyboard map preview below can inspect actual note mapping; use Live USB MIDI keyboard for a connected keyboard. Bebop passing tones are scale members, not rules for strong-beat chord tones.")
+                Text("This practice keyboard shows the selected scale. Bebop passing tones are included.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
                     toggleFavorite()
                 } label: {
                     Label(isFavorite ? "Remove from favorites" : "Favorite this jazz scale & tonic", systemImage: isFavorite ? "star.fill" : "star")
-                }
-                Button("Use this jazz scale for keyboard") {
-                    keyboard.jazz = preset
-                    keyboard.jazzRoot = tonic
-                    keyboard.family = .jazz
-                    status = "Selected for the next keyboard Start."
                 }
                 Button("Apply Jazz Scale & Tonic to Chord Bank") {
                     var bank = studio.chordBank

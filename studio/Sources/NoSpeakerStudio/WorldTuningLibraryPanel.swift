@@ -3,103 +3,151 @@ import AppKit
 import SwiftUI
 import NoSpeakerCore
 
-/// Read-only reference library, intentionally separate from the active
-/// chord/touch/MPE routing configuration. No automatic apply.
 struct WorldTuningLibraryPanel: View {
-    private var keyboard = KeyboardFamilySettings()
-    @State private var expanded=false
-    @State private var region:WorldTuningPreset.Region = .turkish
-    @State private var query=""
-    @State private var selection:String?
+    var keyboard: KeyboardFamilySettings
+    @State private var searching = false
+    @State private var query = ""
     @State private var degree = 0
+    @State private var degreeExpanded = false
     @State private var sound: NSSound?
+    @State private var playback: Task<Void, Never>?
     @State private var playbackError = ""
-    @State private var selectedForKeyboard = false
+
+    private var region: WorldTuningPreset.Region { keyboard.world?.region ?? .turkish }
+
+    private var results: [WorldTuningPreset] {
+        WorldTuningLibrary.presets.filter {
+            $0.region == region && (query.isEmpty || $0.name.localizedStandardContains(query)
+                || $0.id.localizedStandardContains(query))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Tradition", selection: Binding(get: { region }, set: { chosen in
+                guard chosen != region, let first = WorldTuningLibrary.presets.first(where: { $0.region == chosen }) else { return }
+                keyboard.worldID = first.id
+            })) {
+                ForEach(WorldTuningPreset.Region.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            HStack {
+                Picker("World tuning", selection: keyboard.$worldID) {
+                    if let current = keyboard.world {
+                        if !results.contains(where: { $0.id == current.id }) {
+                            Section("Current tuning") { Text(current.name).tag(current.id) }
+                        }
+                    } else {
+                        Text("Choose a tuning").tag(keyboard.worldID)
+                    }
+                    ForEach(results) { preset in Text(preset.name).tag(preset.id) }
+                }
+                Button {
+                    searching.toggle()
+                    if !searching { query = "" }
+                } label: { Image(systemName: "magnifyingglass") }
+                .accessibilityLabel(searching ? "Close tuning search" : "Search this tradition")
+                .help(searching ? "Close tuning search" : "Search this tradition")
+            }
+            if searching {
+                TextField("Search tunings in this tradition", text: $query)
+                if results.isEmpty { Text("No matching tunings.").font(.caption) }
+            }
+            let tonic = (try? MusicTheory.noteName(midi: keyboard.worldRoot)) ?? String(keyboard.worldRoot)
+            Stepper("World tonic \(tonic) · MIDI \(keyboard.worldRoot)", value: keyboard.$worldRoot, in: 0...127)
+            if let preset = keyboard.world {
+                if preset.octavePeriodic {
+                    auditionControls(preset)
+                } else {
+                    Text("Finite pitch collection. Choose an octave-periodic tuning for scale audition or keyboard scale lock.")
+                        .font(.caption)
+                }
+                DisclosureGroup("Tuning details") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(referenceKind(preset.kind)).font(.caption)
+                        Text(preset.cents.map { String(format: "%.2f¢", $0) }.joined(separator: " · "))
+                            .font(.caption.monospacedDigit()).textSelection(.enabled)
+                        Text(preset.note).font(.caption)
+                        Text(preset.source).font(.caption).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .onChange(of: region) { _ in query = "" }
+        .onChange(of: keyboard.worldID) { _ in stopAudition(); degree = 0 }
+        .onChange(of: keyboard.worldRoot) { _ in stopAudition() }
+        .onChange(of: degree) { _ in stopAudition() }
+        .onDisappear { stopAudition() }
+    }
+
+    private func referenceKind(_ kind: WorldTuningPreset.Kind) -> String {
+        switch kind {
+        case .theoretical: "Theoretical pitch collection"
+        case .approximation: "Approximate pitch model"
+        case .researchPrototype: "Research prototype"
+        case .documentedSample: "Documented sample"
+        case .mathematical: "Mathematical tuning"
+        }
+    }
+
+    @ViewBuilder private func auditionControls(_ preset: WorldTuningPreset) -> some View {
+        let root = keyboard.worldRoot
+        let tuning = preset.tuning(rootMIDI: root)
+        let octave = tuning?.pitch(step: preset.cents.count)
+        HStack {
+            Button("Hear scale") { play { preset.scaleAuditionWAV(rootMIDI: root) } }
+                .disabled(octave == nil)
+                .help("Play from the World tonic to the octave on the Mac audio output.")
+            if preset.scaleAuditionSteps.count < preset.cents.count + 1 {
+                Text("\(preset.scaleAuditionSteps.count) of \(preset.cents.count + 1) pitches").font(.caption)
+            }
+        }
+        if octave == nil {
+            Text("Lower the World tonic to MIDI 115 or below to hear the full octave.").font(.caption)
+        }
+        DisclosureGroup("Single degree", isExpanded: $degreeExpanded) {
+            let pitch = tuning?.pitch(step: degree)
+            let step = degree
+            HStack {
+                Picker("Degree", selection: $degree) {
+                    ForEach(preset.cents.indices, id: \.self) { index in Text("Degree \(index + 1)").tag(index) }
+                    Text("Octave").tag(preset.cents.count)
+                }
+                Button("Play on Mac") { play { preset.auditionWAV(step: step, rootMIDI: root) } }
+                    .disabled(pitch == nil)
+            }
+            if let pitch {
+                Text("\(pitch.frequency, specifier: "%.2f") Hz · A4 = 440 Hz").font(.caption.monospacedDigit())
+            } else {
+                Text("Lower the World tonic to hear this degree within MIDI range.").font(.caption)
+            }
+        }
+        .onChange(of: degreeExpanded) { open in if !open { stopAudition() } }
+        if !playbackError.isEmpty { Text(playbackError).font(.caption) }
+    }
 
     private func stopAudition() {
+        playback?.cancel()
+        playback = nil
         sound?.stop()
         sound = nil
         playbackError = ""
-        degree = 0
-        selectedForKeyboard = false
     }
 
-    private var results:[WorldTuningPreset] {
-        WorldTuningLibrary.presets.filter{
-            $0.region==region && (query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.localizedStandardContains(query))
+    private func play(_ render: @escaping @Sendable () -> Data?) {
+        stopAudition()
+        playback = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            let worker = Task.detached(priority: .userInitiated, operation: render)
+            let wav = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: { worker.cancel() }
+            guard !Task.isCancelled else { return }
+            guard let wav, let next = NSSound(data: wav), next.play() else {
+                playbackError = "Could not play the audition. Check the Mac audio output."
+                return
+            }
+            sound = next
         }
-    }
-    var body:some View {
-        DisclosureGroup("World tuning library · reference",isExpanded:$expanded) {
-            VStack(alignment:.leading,spacing:8) {
-                Text("Browse reference pitches. Your live keyboard keeps its current tuning.").font(.caption).foregroundStyle(.secondary)
-                Picker("Tradition / system",selection:$region) {
-                    ForEach(WorldTuningPreset.Region.allCases,id:\.self){Text($0.rawValue).tag($0)}
-                }
-                TextField("Search in this collection",text:$query)
-                if results.isEmpty {Text("No matching references.").foregroundStyle(.secondary)}
-                else {
-                    Picker("Reference",selection:$selection) {
-                        Text("Choose a reference").tag(String?.none)
-                        ForEach(results){Text($0.name).tag(Optional($0.id))}
-                    }
-                }
-                if let selection,let preset=results.first(where:{$0.id==selection}) {
-                    Text(preset.name).font(.headline)
-                    Text(preset.kind.rawValue + (preset.octavePeriodic ? " · octave-periodic model":" · finite reference, cannot repeat")).font(.caption)
-                    Text(preset.cents.map{String(format:"%.2f¢",$0)}.joined(separator:" · ")).font(.caption.monospacedDigit()).textSelection(.enabled)
-                    if preset.octavePeriodic {
-                        Button("Use this World tuning for keyboard") {
-                            keyboard.worldID = preset.id
-                            keyboard.family = .world
-                            selectedForKeyboard = true
-                        }
-                        if selectedForKeyboard {
-                            Text("Selected for the next keyboard Start. Choose Scale lock to play tuned pitches.").font(.caption)
-                        }
-                        let tonicName = (try? MusicTheory.noteName(midi: keyboard.worldRoot)) ?? "Unknown"
-                        Stepper("World tonic \(tonicName) · MIDI \(keyboard.worldRoot)", value: keyboard.$worldRoot, in: 0...127)
-                        Picker("Audition pitch", selection: $degree) {
-                            ForEach(preset.cents.indices, id: \.self) { index in
-                                Text("Degree \(index + 1)").tag(index)
-                            }
-                            Text("Octave").tag(preset.cents.count)
-                        }
-                        let pitch = preset.tuning(rootMIDI: keyboard.worldRoot)?.pitch(step: degree)
-                        Button("Play degree on Mac audio output") {
-                            sound?.stop()
-                            guard let wav = preset.auditionWAV(step: degree, rootMIDI: keyboard.worldRoot),
-                                  let next = NSSound(data: wav), next.play() else {
-                                playbackError = "Could not play the reference. Check the Mac audio output."
-                                return
-                            }
-                            sound = next
-                            playbackError = ""
-                        }
-                        .disabled(pitch == nil)
-                        if let pitch {
-                            Text("\(pitch.frequency, specifier: "%.2f") Hz · A4 = 440 Hz").font(.caption)
-                        } else {
-                            Text("Choose a lower World tonic to hear this degree within MIDI range.").font(.caption)
-                        }
-                        if !playbackError.isEmpty { Text(playbackError) }
-                    } else {
-                        Text("Degree audition is available for octave-periodic scales.").font(.caption)
-                    }
-                    Text(preset.note).font(.caption).foregroundStyle(.secondary)
-                    Text(preset.source).font(.caption2).textSelection(.enabled)
-                }
-            }.padding(.vertical,4)
-        }
-        .onChange(of: keyboard.worldRoot) { _ in
-            sound?.stop()
-            playbackError = ""
-        }
-        .onChange(of: selection) { _ in stopAudition() }
-        .onChange(of: expanded) { open in if !open { stopAudition() } }
-        .onDisappear { stopAudition() }
-        .onChange(of:region){_ in selection=nil;query=""}
-        .onChange(of:query){_ in selection=nil}
     }
 }
 #endif

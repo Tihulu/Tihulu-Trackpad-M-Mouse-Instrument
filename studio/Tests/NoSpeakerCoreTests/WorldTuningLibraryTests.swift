@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NoSpeakerCore
 
@@ -76,4 +77,57 @@ import Testing
     #expect(hicaz.auditionWAV(step: 8) == nil)
     let finite = try #require(WorldTuningLibrary.preset(id: "tr.saba"))
     #expect(finite.auditionWAV(step: 0) == nil)
+}
+
+@Test func worldScaleAuditionPlaysActualDegreesThroughTheOctave() throws {
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    let dense = try #require(WorldTuningLibrary.preset(id: "edo.128"))
+    let hicazDegrees = [0, 5, 17, 22, 31, 35, 44, 53]
+    let denseDegrees = [0, 1, 19, 37, 55, 74, 92, 110, 128]
+    #expect(hicaz.scaleAuditionSteps == Array(0...7))
+    #expect(dense.scaleAuditionSteps == denseDegrees)
+
+    // Independent interval recipes for Hicaz A in 53 commas and dense 128-EDO.
+    for (preset, root, steps, divisions) in [(hicaz, 60, hicazDegrees, 53), (dense, 69, denseDegrees, 128)] {
+        let wav = try #require(preset.scaleAuditionWAV(rootMIDI: root))
+        let noteFrames = 7_680
+        let gapFrames = 960
+        let frames = steps.count * noteFrames + (steps.count - 1) * gapFrames
+        try #require(wav.count == 44 + 2 * frames)
+        #expect(String(decoding: wav.prefix(4), as: UTF8.self) == "RIFF")
+        #expect(Array(wav[24..<28]) == [0x80, 0xbb, 0, 0])
+        let samples = stride(from: 44, to: wav.count, by: 2).map { offset in
+            Int16(bitPattern: UInt16(wav[offset]) | (UInt16(wav[offset + 1]) << 8))
+        }
+        let rootHz = 440 * pow(2, Double(root - 69) / 12)
+        for (index, step) in steps.enumerated() {
+            let start = index * (noteFrames + gapFrames)
+            let end = start + noteFrames
+            #expect(samples[start] == 0 && samples[end - 1] == 0)
+            if index > 0 { #expect(samples[(start - gapFrames)..<start].allSatisfy { $0 == 0 }) }
+            let crossings = ((start + 1)..<end).filter { samples[$0 - 1] <= 0 && samples[$0] > 0 }
+            let first = try #require(crossings.first)
+            let last = try #require(crossings.last)
+            try #require(last > first)
+            let measured = Double(crossings.count - 1) * 48_000 / Double(last - first)
+            let expected = rootHz * pow(2, Double(step) / Double(divisions))
+            #expect(abs(measured - expected) < 0.25)
+        }
+    }
+}
+
+@Test func worldScaleAuditionBoundsAndCancellation() async throws {
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    #expect(hicaz.scaleAuditionWAV(rootMIDI: 115) != nil)
+    #expect(hicaz.scaleAuditionWAV(rootMIDI: 116) == nil)
+    #expect(hicaz.scaleAuditionWAV(rootMIDI: -1) == nil)
+    for finite in WorldTuningLibrary.presets.filter({ !$0.octavePeriodic }) {
+        #expect(finite.scaleAuditionSteps.isEmpty)
+        #expect(finite.scaleAuditionWAV(rootMIDI: 60) == nil)
+    }
+    let cancelled = await Task.detached {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return hicaz.scaleAuditionWAV(rootMIDI: 60)
+    }.value
+    #expect(cancelled == nil)
 }

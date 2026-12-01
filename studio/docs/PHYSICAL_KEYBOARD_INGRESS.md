@@ -50,12 +50,9 @@ The standard USB offline map and screen scale workspace share the same effective
 
 ### Independent keyboard scale sources in the draft Preview
 
-In Scales & Tuning or Play Setup → Set up a MIDI keyboard, choose Classical,
-Jazz, World or the existing chord bank. The first three keep their own scale
-and tonic. Select Free to play the original MIDI pitches, Highlight to see
-scale membership while playing every key, or Scale lock to play the selected
-collection. Choose the input, release keys and pedal, and press Start keyboard.
-The session keeps its selection until Stop.
+In **Scales & Tuning**, choose **Classical**, **Jazz** or **World** in the visible family selector. **Chord bank** uses the saved chord-pad scale. Each musical family remembers its own selection and tonic. The shared keyboard setup in **Play Setup** uses the same controls. Chord editing and manual exceptions are under **Chord pad scales & key exceptions**.
+
+Choose the keyboard playing mode before starting. **Free** passes the original MIDI pitches, **Highlight scale** shows scale membership while passing all keys, and **Scale lock** plays the selected collection. Use **Find MIDI inputs**, choose the keyboard, confirm the keys and pedal are up, then choose **Start keyboard**. The session keeps its selection until Stop. **MIDI channel & key mapping** holds the channel and optional mapping controls. Jazz practice and favorites are available in the Jazz family.
 
 For a locked World tuning, choose **Show World MIDI port in DAW** to publish the port before playing. Prepare a lower-zone MPE instrument with member
 bend sensitivity ±2 semitones, select **Tihulu World Keyboard MPE Out** on
