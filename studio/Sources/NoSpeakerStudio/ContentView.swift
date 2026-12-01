@@ -673,8 +673,9 @@ private struct PerformanceOverview: View {
                         session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
                                 active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
                         if studio.sequenceRunning || studio.sequenceCleanupPending {
-                            session("Sequencer MIDI", detail: studio.sequenceStatus, symbol: "music.note.list",
-                                    active: studio.sequenceRunning, page: .notes, stop: { studio.stopLiveSequence() })
+                            let page = studio.sequencerDisplay.value.editorPage
+                            session(page.navigationTitle, detail: studio.sequenceStatus, symbol: "music.note.list",
+                                    active: studio.sequenceRunning, page: page, stop: { studio.stopLiveSequence() })
                             if studio.sequenceCleanupPending {
                                 Button("Retry sequencer MIDI cleanup") { studio.stopLiveSequence() }
                                     .help("Retry release of the sequencer's owned MIDI values")
