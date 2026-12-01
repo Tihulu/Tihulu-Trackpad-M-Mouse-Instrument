@@ -322,7 +322,10 @@ private struct KeyboardScaleSessionControls: View {
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput() }
             Toggle("My instrument receives Tihulu World Keyboard MPE Out in lower-zone MPE with ±2-semitone member bends.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Use a per-note MPE instrument on all member channels. In Logic Sampler, turn on MIDI Mono Mode with base channel 1 and set Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain. Keys still pressed keep sounding.").font(.caption)
+            Text("In Logic, set the track’s MIDI Input to Tihulu World Keyboard MPE Out. Set MIDI In Channel and MIDI Out Channel to All to preserve the per-note bends.")
+                .font(.caption)
+            Text("Use an MPE instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain.")
+                .font(.caption)
         }
     }
 
