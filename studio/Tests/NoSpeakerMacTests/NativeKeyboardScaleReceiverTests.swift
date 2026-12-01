@@ -11,8 +11,29 @@ import NoSpeakerCore
     var client = MIDIClientRef()
     try #require(makePlaybackFixtureClient(&client) == noErr)
     defer { _ = MIDIClientDispose(client) }
-    let host = NativeKeyboardScaleHost.shared
-    defer { host.stop() }
+    let outputName = "Keyboard scale fixture " + UUID().uuidString
+    let fixtureOutput = ChordMIDIOutput(name: outputName)
+    var disposalCalls = 0
+    var disposalFaultReported = false
+    var failNextPedalRelease = true
+    let faultHost = NativeKeyboardScaleHost(output: fixtureOutput, disposeInputPort: { port in
+        disposalCalls += 1
+        // Never pass an already disposed handle back to CoreMIDI, even if the host regresses.
+        guard !disposalFaultReported else { return -1 }
+        let result = MIDIPortDispose(port)
+        #expect(result == noErr)
+        if result == noErr {
+            disposalFaultReported = true
+            return -1
+        }
+        return result
+    }, releaseOutput: { command in
+        if failNextPedalRelease, command.destination.kind == .sustain, command.value == 0 {
+            failNextPedalRelease = false
+            return false
+        }
+        return fixtureOutput.send(command)
+    })
     func source() throws -> MIDIEndpointRef {
         var handle = MIDIEndpointRef()
         let name = "Keyboard fixture " + UUID().uuidString
@@ -44,12 +65,17 @@ import NoSpeakerCore
     let independent = try receive(other)
     let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,5,7,9,11], root: 60))
     var retiredSession: UUID?
-    for disconnect in [true, false] {
+    enum Ending { case disconnect, manualStop, ambiguousDisposal }
+    for ending in [Ending.disconnect, .manualStop, .ambiguousDisposal] {
+        let host = ending == .ambiguousDisposal ? faultHost : NativeKeyboardScaleHost.shared
+        let name = ending == .ambiguousDisposal ? outputName : NativeKeyboardScaleHost.outputName
         let input = try source()
         let selected = try #require(host.sources().first { $0.endpoint == input })
         host.start(source: selected, filter: filter, confirmedReleased: true, scaleDescription: "C major")
         try #require(host.occupied)
-        let output = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)
+        let session = try #require(host.sessionID)
+        defer { host.stop(session: session) }
+        let output = try NativeMIDIMonitor.resolve(name: name)
         #expect(!host.sources().contains { $0.endpoint == output })
         let trace = try receive(output)
         let before = independent.snapshot().count
@@ -64,14 +90,36 @@ import NoSpeakerCore
         try await waitFor { trace.snapshot().count >= 3 }
         try inject(input, [0x90, 64, 95])
         try await waitFor { trace.snapshot().count >= 4 }
-        let session = try #require(host.sessionID)
         if let retiredSession {
             host.stop(session: retiredSession)
             try #require(host.sessionID == session)
         }
-        if disconnect { try #require(MIDIEndpointDispose(input) == noErr) }
-        else { host.stop(session: session) }
+        switch ending {
+        case .disconnect:
+            try #require(MIDIEndpointDispose(input) == noErr)
+        case .manualStop:
+            host.stop(session: session)
+        case .ambiguousDisposal:
+            host.stop(session: session)
+            try #require(disposalFaultReported && disposalCalls == 1)
+            try #require(host.inputUnavailable && host.outputCleanupPending && host.occupied)
+            try #require(host.sessionID == session)
+            try await waitFor { trace.snapshot().count >= 5 }
+            #expect(trace.snapshot().map(\.word).last == 0x20804000)
+            let staleSession = try #require(retiredSession)
+            host.stop(session: staleSession)
+            try #require(host.outputCleanupPending && host.sessionID == session)
+            host.stop(session: session)
+        }
         try await waitFor { !host.occupied && trace.snapshot().count >= 6 }
+        #expect(!host.outputCleanupPending)
+        if ending == .ambiguousDisposal {
+            host.stop(session: session)
+            host.stop()
+            host.start(source: selected, filter: filter, confirmedReleased: true, scaleDescription: "C major")
+            #expect(host.inputUnavailable && !host.occupied && host.sessionID == nil)
+            #expect(disposalCalls == 1)
+        }
         retiredSession = session
         try inject(other, [0x80, 67, 0])
         try await waitFor { independent.snapshot().count >= before + 2 }
