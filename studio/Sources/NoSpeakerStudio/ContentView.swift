@@ -366,6 +366,9 @@ struct ContentView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
+            if template.usesDAW {
+                Button(StudioMode.midi.navigationTitle) { mode = .midi }
+            }
             if template.usesExpressionHelper && mode == .touch {
                 Button("Open Helper") { mode = .midiHelper }
             }
