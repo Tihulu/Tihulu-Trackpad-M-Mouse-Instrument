@@ -115,3 +115,31 @@ func keyboardPlayingModeRequiresValidScaleAndNeverRetunesPassingNotes(mode: Prac
     scale.centOffsets = [4: 50]
     #expect(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: mode) == nil)
 }
+
+@Test func frozenPianoGuideKeepsWorldHighlightsSeparateFromOutput() throws {
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    let expected = [60, 61, 64, 65, 67, 68, 70]
+    for mode in PracticeKeyMode.allCases {
+        let filter = try #require(PhysicalKeyboardScaleLock(world: hicaz, root: 60, channel: 0, mode: mode))
+        let members = (60..<72).filter { filter.guideDisposition($0) == .member }
+        #expect(members == (mode == .free ? [] : expected))
+        #expect(filter.guideDisposition(62) == (mode == .locked ? .locked : .freeOutside))
+        #expect(filter.permits(62) == (mode != .locked))
+        #expect(filter.guideDisposition(128) == .unavailable)
+    }
+    let finite = try #require(WorldTuningLibrary.preset(id: "tr.saba"))
+    let highlight = try #require(PhysicalKeyboardScaleLock(world: finite, root: 126, channel: 0, mode: .highlight))
+    #expect(highlight.guideMap == nil)
+    #expect(highlight.guideDisposition(127) == .freeOutside)
+    #expect(PhysicalKeyboardScaleLock(world: finite, root: 126, channel: 0, mode: .locked) == nil)
+}
+
+@Test func frozenPianoGuidePreservesExactChordBankUnlocks() throws {
+    let scale = CustomScale()
+    let policy = try #require(PracticeKeyPolicy(intervals: scale.intervals, root: 60, mode: .locked))
+    let unlock = policy.settingException(61, allowed: true, allOctaves: false)
+    let filter = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked, overrideToken: unlock))
+    #expect(filter.guideDisposition(60) == .member)
+    #expect(filter.guideDisposition(61) == .manualUnlock)
+    #expect(filter.guideDisposition(73) == .locked)
+}

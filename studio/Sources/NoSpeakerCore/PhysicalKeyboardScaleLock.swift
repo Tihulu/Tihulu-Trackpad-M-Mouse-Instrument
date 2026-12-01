@@ -10,6 +10,10 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     }
     /// Base tuning map, without manual exceptions. Use permits(_:) for admission.
     public let map:PhysicalKeyboardScaleMap
+    /// Physical keys shown to the musician. World Highlight can show a tuning
+    /// while every original MIDI pitch passes through the independent output map.
+    public private(set) var guideMap: PhysicalKeyboardScaleMap?
+    public private(set) var mode: PracticeKeyMode
     public let channel:Int
     private let practice: PracticeKeyPolicy?
     private var world: WorldKeyboardMPE?
@@ -24,6 +28,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
               let map=PhysicalKeyboardScaleMap.standardLock(intervals:intervals,root:root,allowOutsideScale:allowOutsideScale),
               let practice=PracticeKeyPolicy(intervals:intervals,root:root,mode:allowOutsideScale ? .free : .locked,overrideToken:overrideToken) else{return nil}
         self.map=map;self.channel=channel;self.practice=practice
+        guideMap = map
+        mode = allowOutsideScale ? .free : .locked
     }
     /// Freeze the musician's selected mode when arming the native keyboard.
     /// Free and Highlight pass the original MIDI pitches, including when
@@ -34,11 +40,14 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         self.init(intervals: scale.intervals, root: root, channel: channel,
                   allowOutsideScale: mode != .locked,
                   overrideToken: mode == .locked ? overrideToken : "")
+        self.mode = mode
     }
     public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode) {
         guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
+            self.mode = mode
+            guideMap = preset.keyboardMap(root: root)
             return
         }
         guard let map = preset.keyboardMap(root: root) else { return nil }
@@ -48,9 +57,25 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     private init(worldMap: PhysicalKeyboardScaleMap, channel: Int) {
         self.channel = channel
         map = worldMap
+        guideMap = worldMap
+        mode = .locked
         practice = nil
         world = WorldKeyboardMPE()
     }
+    /// The guide describes the frozen routing policy, independent of held keys.
+    public func guideDisposition(_ note: Int) -> PracticeKeyDisposition {
+        guard (0...127).contains(note) else { return .unavailable }
+        if mode == .free { return .freeOutside }
+        if guideMap?.key(note)?.isMapped == true { return .member }
+        if mode == .highlight { return .freeOutside }
+        switch output(note) {
+        case .originalMIDI: return .manualUnlock
+        case .muted: return .locked
+        case .unavailable: return .unavailable
+        case .tuned: return .member
+        }
+    }
+
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)

@@ -73,6 +73,8 @@ import NoSpeakerCore
         let selected = try #require(host.sources().first { $0.endpoint == input })
         host.start(source: selected, filter: filter, confirmedReleased: true, scaleDescription: "C major")
         try #require(host.occupied)
+        #expect(host.activeFilter?.guideDisposition(60) == .member)
+        #expect(host.activeFilter?.guideDisposition(61) == .locked)
         let session = try #require(host.sessionID)
         defer { host.stop(session: session) }
         let output = try NativeMIDIMonitor.resolve(name: name)
@@ -103,6 +105,7 @@ import NoSpeakerCore
             host.stop(session: session)
             try #require(disposalFaultReported && disposalCalls == 1)
             try #require(host.inputUnavailable && host.outputCleanupPending && host.occupied)
+            #expect(host.activeFilter?.guideDisposition(61) == .locked)
             try #require(host.sessionID == session)
             try await waitFor { trace.snapshot().count >= 5 }
             #expect(trace.snapshot().map(\.word).last == 0x20804000)
@@ -113,6 +116,7 @@ import NoSpeakerCore
         }
         try await waitFor { !host.occupied && trace.snapshot().count >= 6 }
         #expect(!host.outputCleanupPending)
+        #expect(host.activeFilter == nil)
         if ending == .ambiguousDisposal {
             host.stop(session: session)
             host.stop()
@@ -156,6 +160,7 @@ import NoSpeakerCore
     for mode in [PracticeKeyMode.free, .highlight, .locked] {
         let modeFilter = try #require(PhysicalKeyboardScaleLock(scale: CustomScale(), root: 60, mode: mode))
         host.start(source: selected, filter: modeFilter, confirmedReleased: true, scaleDescription: mode.rawValue)
+        #expect(host.activeFilter?.mode == mode)
         let modeSession = try #require(host.sessionID)
         defer { host.stop(session: modeSession) }
         let modeOutput = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)

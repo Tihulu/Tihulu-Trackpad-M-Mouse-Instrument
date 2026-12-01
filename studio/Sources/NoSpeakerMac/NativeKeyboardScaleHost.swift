@@ -82,6 +82,8 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         } catch { status = error.localizedDescription }
     }
 
+    /// The same mapping driving MIDI, including after navigation and until cleanup succeeds.
+    public var activeFilter: PhysicalKeyboardScaleLock? { ingress?.filter }
     public var sessionID: UUID? { inbox?.binding.generation }
 
     public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool, scaleDescription: String) {

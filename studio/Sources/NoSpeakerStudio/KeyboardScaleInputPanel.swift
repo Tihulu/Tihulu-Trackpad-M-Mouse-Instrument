@@ -7,7 +7,7 @@ struct KeyboardScaleInputPanel: View {
     let scale: CustomScale
     let tonic: Int
     let scaleName: String
-    @ObservedObject private var host = NativeKeyboardScaleHost.shared
+    @ObservedObject private var host: NativeKeyboardScaleHost
     @State private var sources: [NativeKeyboardScaleHost.Source] = []
     @State private var selected: NativeKeyboardScaleHost.Source?
     @State private var scanned = false
@@ -17,7 +17,8 @@ struct KeyboardScaleInputPanel: View {
     @AppStorage("screenPracticeMode.v1") private var playingMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
 
-    init(scale: CustomScale, tonic: Int, scaleName: String) {
+    @MainActor init(scale: CustomScale, tonic: Int, scaleName: String, host: NativeKeyboardScaleHost = .shared) {
+        self.host = host
         self.scale = scale
         self.tonic = tonic
         self.scaleName = scaleName
@@ -82,6 +83,7 @@ struct KeyboardScaleInputPanel: View {
                             Text("You can switch pages while playing. Stop the keyboard to change its scale.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        if let filter = host.activeFilter { scaleKeys(filter) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if host.inputUnavailable {
@@ -170,11 +172,10 @@ struct KeyboardScaleInputPanel: View {
 
                 if host.status != "Stopped" { Text(host.status).font(.caption) }
 
-                if playingMode == .highlight, let filter { scaleKeys(filter) }
+                if let filter { scaleKeys(filter) }
                 DisclosureGroup("MIDI channel & key mapping") {
                     VStack(alignment: .leading, spacing: 8) {
                         Stepper("Keyboard input channel \(channel)", value: $channel, in: 1...16)
-                        if playingMode == .locked, let filter { scaleKeys(filter) }
                         if playingMode == .locked && family.family == .chordBank {
                             Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
                                 .disabled(filter == nil)
@@ -199,21 +200,33 @@ struct KeyboardScaleInputPanel: View {
     }
 
     @ViewBuilder private func scaleKeys(_ filter: PhysicalKeyboardScaleLock) -> some View {
-        let map = family.family == .world ? family.world?.keyboardMap(root: root) : filter.map
-        if let map {
-            let start = root - root % 12
-            if worldLock {
-                Text(map.layout == .allKeys
-                     ? "Adjacent keys play successive tuning degrees from the tonic."
-                     : "Highlighted keys play the selected tuning’s cent offsets.").font(.caption)
-            }
-            BasicPianoOctaveView(start: start, state: { note in
-                map.key(note)?.isMapped == true ? .member : (playingMode == .locked && !filter.permits(note) ? .muted : .free)
-            })
-            .accessibilityLabel("Scale keys in this octave")
-            .accessibilityValue((start..<(start + 12)).filter { map.key($0)?.isMapped == true }
-                .compactMap { try? MusicTheory.noteName(midi: $0) }.joined(separator: ", "))
+        let root = filter.map.inputRoot
+        let start = root - root % 12
+        if filter.usesWorldMPE {
+            Text(filter.map.layout == .allKeys
+                 ? "Adjacent keys play successive tuning degrees from the tonic."
+                 : "Highlighted keys play the selected tuning’s cent offsets.").font(.caption)
+        } else if filter.mode == .highlight && filter.guideMap == nil {
+            Text("This reference has no repeating keyboard map. All keys play their original pitches.").font(.caption)
         }
+        BasicPianoOctaveView(start: start, state: { note in
+            .init(filter.guideDisposition(note))
+        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Scale keys in this octave")
+        .accessibilityValue(pianoSummary(filter, start: start))
+    }
+
+    private func pianoSummary(_ filter: PhysicalKeyboardScaleLock, start: Int) -> String {
+        if filter.mode == .free || filter.guideMap == nil { return "All keys play their original pitches." }
+        let notes = start..<min(start + 12, 128)
+        func names(_ disposition: PracticeKeyDisposition) -> String {
+            notes.filter { filter.guideDisposition($0) == disposition }
+                .compactMap { try? MusicTheory.noteName(midi: $0) }.joined(separator: ", ")
+        }
+        let members = names(.member)
+        let unlocks = names(.manualUnlock)
+        return unlocks.isEmpty ? members : "\(members). Manually unlocked: \(unlocks)."
     }
 }
 #endif
