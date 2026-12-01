@@ -88,10 +88,12 @@ private struct KeyboardScaleSessionControls: View {
         return edits
     }
 
-    private func setPermission(_ allowed: Bool?, for note: Int) {
-        guard host.sessionID == nil, playingMode == .locked, (0...127).contains(note) else { return }
-        guard var edits = keyPermissions else { return }
-        edits[note] = allowed
+    private func setPermission(_ allowed: Bool?, for note: Int, allOctaves: Bool = false) {
+        guard host.sessionID == nil, playingMode == .locked, (0...127).contains(note),
+              var edits = keyPermissions else { return }
+        let keys = allOctaves ? preparedFilter?.octaveKeys(for: note) ?? [] : [note]
+        guard !keys.isEmpty else { return }
+        for key in keys { edits[key] = allowed }
         if let data = try? JSONEncoder().encode(edits) {
             savedKeyPermissions = data
             released = false
@@ -103,11 +105,15 @@ private struct KeyboardScaleSessionControls: View {
         return try? JSONDecoder().decode([Int: Double].self, from: savedCents)
     }
 
-    private func setCents(_ cents: Double?, for note: Int) {
+    private func setCents(_ cents: Double?, for note: Int, allOctaves: Bool = false) {
         guard host.sessionID == nil, worldLock, var edits = centOverrides,
-              let tuning = preparedFilter?.worldKeyTuning(note) else { return }
+              let filter = preparedFilter, let tuning = filter.worldKeyTuning(note) else { return }
         if let cents, !tuning.editableRange.contains(cents) { return }
-        edits[note] = cents
+        if allOctaves, let cents {
+            for key in filter.worldCentOctaveKeys(for: note, cents: cents) { edits[key] = cents }
+        } else {
+            edits[note] = cents
+        }
         if let data = try? JSONEncoder().encode(edits) {
             savedCents = data
             released = false
@@ -342,7 +348,7 @@ private struct KeyboardScaleSessionControls: View {
         if editable {
             Text(filter.usesWorldMPE
                  ? "Select a key to lock it or edit its tuning in cents. A note name beside the cents identifies a different sounding key."
-                 : "Select a piano key to change whether it plays in this octave.").font(.caption)
+                 : "Select a piano key to change whether it plays.").font(.caption)
             BasicPianoOctaveView(start: start, selected: selectedKey, state: { note in
                 .init(filter.guideDisposition(note))
             }, tuningLabel: tuningLabel, canEdit: { filter.guideDisposition($0) != .unavailable }, action: { selectedKey = $0 })
@@ -356,10 +362,16 @@ private struct KeyboardScaleSessionControls: View {
                     Button(allowed ? "Lock \(label)" : "Unlock \(label)") { setPermission(!allowed, for: note) }
                     Button("Remove custom setting") { setPermission(nil, for: note) }
                         .disabled(keyPermissions?[note] == nil)
+                    Menu("All Octaves") {
+                        Button("Lock All Octaves") { setPermission(false, for: note, allOctaves: true) }
+                        Button("Unlock All Octaves") { setPermission(true, for: note, allOctaves: true) }
+                    }
+                    .help("Set this key’s permissions in every matching octave.")
                 }
                 if let tuning = filter.worldKeyTuning(note) {
                     WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil,
-                                        apply: { setCents($0, for: note) })
+                                        apply: { setCents($0, for: note) },
+                                        applyAllOctaves: { setCents($0, for: note, allOctaves: true) })
                         .id("\(keyScope)|\(note)")
                 } else if filter.usesWorldMPE && !allowed {
                     Text("Unlock this key to edit its pitch.").font(.caption)
@@ -398,12 +410,15 @@ private struct WorldKeyCentsEditor: View {
     let tuning: PhysicalKeyboardScaleLock.WorldKeyTuning
     let custom: Bool
     let apply: (Double?) -> Void
+    let applyAllOctaves: (Double) -> Void
     @State private var draft: String
 
-    init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool, apply: @escaping (Double?) -> Void) {
+    init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool,
+         apply: @escaping (Double?) -> Void, applyAllOctaves: @escaping (Double) -> Void) {
         self.tuning = tuning
         self.custom = custom
         self.apply = apply
+        self.applyAllOctaves = applyAllOctaves
         _draft = State(initialValue: Self.format(tuning.cents))
     }
 
@@ -425,12 +440,16 @@ private struct WorldKeyCentsEditor: View {
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 210)
                     .onSubmit { if let value { apply(value) } }
                 Button("Apply cents") { if let value { apply(value) } }.disabled(value == nil)
+                Button("Apply to All Octaves") { if let value { applyAllOctaves(value) } }
+                    .disabled(value == nil)
+                    .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
+            }
+            HStack {
                 Button("Restore preset cents") { apply(nil); draft = Self.format(tuning.presetCents) }
                     .disabled(!custom)
+                Text("Preset \(Self.format(tuning.presetCents))¢ · range \(Int(tuning.editableRange.lowerBound)) to \(Int(tuning.editableRange.upperBound))¢")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Preset \(Self.format(tuning.presetCents))¢ · range \(Int(tuning.editableRange.lowerBound)) to \(Int(tuning.editableRange.upperBound))¢ · this key and octave")
-                .font(.caption).foregroundStyle(.secondary)
-                .accessibilityHint("Enter a signed offset, then choose Apply cents.")
             if value == nil { Text("Enter a number within the displayed range.").font(.caption) }
         }.onChange(of: tuning.cents) { draft = Self.format($0) }
     }
