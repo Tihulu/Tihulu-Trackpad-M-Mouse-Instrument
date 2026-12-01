@@ -49,9 +49,6 @@ struct KeyboardScaleInputPanel: View {
                         selected = nil
                         released = false
                     }
-                    if scanned && sources.isEmpty {
-                        Text("No MIDI inputs found. Connect your keyboard, then choose Find MIDI inputs again.")
-                    }
                     Picker("Keyboard input", selection: $selected) {
                         Text("Choose one input").tag(nil as NativeKeyboardScaleHost.Source?)
                         ForEach(sources) { source in
@@ -60,9 +57,6 @@ struct KeyboardScaleInputPanel: View {
                     }
                     Stepper("Input and output channel \(channel)", value: $channel, in: 1...16)
                     Text("Receive only Tihulu Keyboard Scale Out on your instrument track. Routing the original keyboard there too will bypass the filter.")
-                    if scale.isMicrotonal {
-                        Text("Choose a standard 12-TET scale to enable live filtering.")
-                    }
                     let filter = preparedFilter
                     Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
                         .disabled(filter == nil)
@@ -71,6 +65,18 @@ struct KeyboardScaleInputPanel: View {
                         Text("\(scaleName) · tonic MIDI \(tonic) · \(permissions)")
                     }
                     Toggle("All keys and the sustain pedal are released", isOn: $released)
+                        .disabled(selected == nil || filter == nil)
+                    if !scanned {
+                        Text("Connect your keyboard, then choose Find MIDI inputs.")
+                    } else if sources.isEmpty {
+                        Text("No MIDI inputs found. Check the connection, then choose Find MIDI inputs again.")
+                    } else if selected == nil {
+                        Text("Choose your keyboard in Keyboard input.")
+                    } else if filter == nil {
+                        Text("Choose a standard 12-TET scale to enable live filtering.")
+                    } else if !released {
+                        Text("Release all keys and the sustain pedal, then confirm above to enable Start.")
+                    }
                     Button("Start keyboard scale lock") {
                         guard let selected, let filter else { return }
                         host.start(source: selected, filter: filter, confirmedReleased: released,
@@ -79,12 +85,13 @@ struct KeyboardScaleInputPanel: View {
                     }.disabled(selected == nil || !released || filter == nil)
                 }
                 Text(host.status)
-                if !host.inputUnavailable && !host.outputCleanupPending {
+                if host.sessionID != nil && !host.inputUnavailable && !host.outputCleanupPending {
                     Text("Keep playing while switching pages. Stop the keyboard here or in Performance.").font(.caption)
                 }
             }
         }
         .onChange(of: selected) { _ in released = false }
+        .onChange(of: channel) { _ in released = false }
     }
 }
 #endif
