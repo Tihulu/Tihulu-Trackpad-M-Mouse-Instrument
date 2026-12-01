@@ -4,8 +4,14 @@ extension WorldTuningPreset {
     /// One reference degree (or its closing octave) at MIDI 60, A4 = 440 Hz.
     /// Render a short mono PCM WAV for local playback without opening MIDI.
     public func auditionWAV(step: Int) -> Data? {
-        guard (0...cents.count).contains(step), let pitch = tuning()?.pitch(step: step) else { return nil }
-        let rate = 24_000
+        auditionWAV(step: step, rootMIDI: 60)
+    }
+
+    /// Render at the World keyboard tonic, including the upper MIDI register.
+    public func auditionWAV(step: Int, rootMIDI: Int) -> Data? {
+        guard (0...cents.count).contains(step),
+              let pitch = tuning(rootMIDI: rootMIDI)?.pitch(step: step) else { return nil }
+        let rate = 48_000
         let frames = rate / 2
         let fade = rate / 100
         var wav = Data()
