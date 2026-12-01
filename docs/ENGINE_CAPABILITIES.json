@@ -277,6 +277,19 @@
       "status": "read-only inventory and anonymous HID pointer descriptors; explicitly confirmed normalized controller snapshots and bounded aggregate MIDI receive observation; no live output or automatic hardware activation; foreground SIGINT/SIGTERM cancellation and portable no-hardware session probe; portable bounded nominal MIDI planning (no output); deterministic offline note-lifecycle simulation; deterministic bounded audit of ambiguous send failures and owned cleanup retry"
     },
     {
+      "id": "keyboard-scale-input",
+      "api": ["NativeKeyboardScaleHost", "PhysicalKeyboardIngress", "PhysicalKeyboardInbox", "PhysicalKeyboardScaleLock"],
+      "source": [
+        "studio/Sources/NoSpeakerMac/NativeKeyboardScaleHost.swift",
+        "studio/Sources/NoSpeakerCore/PhysicalKeyboardIngress.swift",
+        "studio/Sources/NoSpeakerCore/PhysicalKeyboardInbox.swift",
+        "studio/Sources/NoSpeakerCore/PhysicalKeyboardScaleLock.swift",
+        "studio/Sources/NoSpeakerStudio/KeyboardScaleInputPanel.swift"
+      ],
+      "cli": [],
+      "status": "draft Studio opt-in for one selected CoreMIDI input and channel, frozen 12-TET scale and dedicated virtual MIDI output; physical and DAW acceptance pending"
+    },
+    {
       "id": "native-nominal-playback",
       "api": [
         "NativeMIDIPlayback",

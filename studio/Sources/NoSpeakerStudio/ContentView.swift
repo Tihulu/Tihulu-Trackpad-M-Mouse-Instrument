@@ -616,7 +616,7 @@ private struct PerformanceOverview: View {
                             Button("Connect a phone") { openDevice(.phone) }
                             Button("Connect a tablet") { openDevice(.tablet) }
                             Button("Bind an Xbox controller") { openDevice(.gamepad) }
-                            Button("USB MIDI keyboard scale guide", action: openKeyboardGuide)
+                            Button("Set up a MIDI keyboard", action: openKeyboardGuide)
                             launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
                         Text("Open Music Theory to inspect keyboard mappings or start the optional live 12-TET USB scale lock.")

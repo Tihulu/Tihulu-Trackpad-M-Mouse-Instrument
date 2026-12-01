@@ -10,6 +10,7 @@ struct KeyboardScaleInputPanel: View {
     @ObservedObject private var host = NativeKeyboardScaleHost.shared
     @State private var sources: [NativeKeyboardScaleHost.Source] = []
     @State private var selected: NativeKeyboardScaleHost.Source?
+    @State private var scanned = false
     @State private var released = false
     @State private var channel = 1
     @State private var armedMap = ""
@@ -19,9 +20,13 @@ struct KeyboardScaleInputPanel: View {
             VStack(alignment: .leading) {
                 Button("Find MIDI inputs") {
                     sources = host.sources()
+                    scanned = true
                     selected = nil
                     released = false
                 }.disabled(host.occupied)
+                if scanned && sources.isEmpty {
+                    Text("No MIDI inputs found. Connect your keyboard, then choose Find MIDI inputs again.")
+                }
                 Picker("Keyboard input", selection: $selected) {
                     Text("Choose one input").tag(nil as NativeKeyboardScaleHost.Source?)
                     ForEach(sources) { source in
@@ -43,7 +48,7 @@ struct KeyboardScaleInputPanel: View {
                         armedMap = "\(scaleName) · tonic MIDI \(tonic) · channel \(channel) · frozen until Stop"
                         host.start(source: selected, filter: filter, confirmedReleased: released)
                         released = false
-                    }.disabled(host.occupied || selected == nil || !released || scale.isMicrotonal)
+                    }.disabled(host.occupied || selected == nil || !released || !scale.isValid || scale.isMicrotonal)
                     Button("Stop keyboard") { host.stop() }.disabled(!host.occupied)
                 }
                 Text(host.status)

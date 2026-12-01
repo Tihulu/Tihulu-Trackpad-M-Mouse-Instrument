@@ -50,7 +50,7 @@ struct PhysicalKeyboardScalePreview: View {
     var body:some View {
         DisclosureGroup("USB MIDI keyboard · scale map preview",isExpanded:$expanded) {
             VStack(alignment:.leading,spacing:8) {
-                Text("Offline keyboard guide · no connected MIDI input or output").font(.caption).foregroundStyle(.secondary)
+                Text("Offline guide · clicking a key previews its mapping").font(.caption).foregroundStyle(.secondary)
                 Picker("Key mapping",selection:$layout){
                     ForEach(Layout.allCases){Text($0.rawValue).tag($0)}
                 }
@@ -72,7 +72,7 @@ struct PhysicalKeyboardScalePreview: View {
                         Text("Workspace tonic differs. Use chord-bank tonic to preview its scoped exceptions.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("In-scale keys keep their original MIDI pitch. Standard 12-TET only; custom cent offsets do not apply. Workspace exceptions apply only when scale intervals and tonic pitch class match. No hardware routing.")
+                    Text("In-scale keys keep their original MIDI pitch. Standard 12-TET only; custom cent offsets do not apply. Workspace exceptions apply only when scale intervals and tonic pitch class match. These preview settings apply only to this guide.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Stepper("Physical input octave C\(inputOctave) · MIDI \(inputStart)", value: $inputOctave, in: -1...9)
