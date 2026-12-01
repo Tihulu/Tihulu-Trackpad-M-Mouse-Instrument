@@ -55,6 +55,30 @@ struct ChordScaleSelection: View {
     }
 }
 
+extension ChordBank {
+    var keyboardScale: CustomScale {
+        if let customScale { return customScale }
+        var result = CustomScale()
+        result.name = scaleName
+        result.intervals = scale.intervals
+        return result
+    }
+}
+
+struct UseBuiltInChordScaleButton: View {
+    @EnvironmentObject private var studio: StudioController
+
+    var body: some View {
+        if studio.chordBank.customScale != nil {
+            Button("Use built-in scale") {
+                var bank = studio.chordBank
+                bank.customScale = nil
+                studio.updateChordBank(bank)
+            }
+        }
+    }
+}
+
 struct CustomScalePanel: View {
     @EnvironmentObject private var studio: StudioController
     var openKeyboardGuide: Bool = false
@@ -77,13 +101,7 @@ struct CustomScalePanel: View {
                         centsError = ""
                         editing = true
                     }
-                    if studio.chordBank.customScale != nil {
-                        Button("Use built-in scale") {
-                            var bank = studio.chordBank
-                            bank.customScale = nil
-                            studio.updateChordBank(bank)
-                        }
-                    }
+                    UseBuiltInChordScaleButton()
                 }.disabled(studio.chordArmed)
                 if let scale = studio.chordBank.customScale {
                     Text(scale.intervals.map { String($0 * 100 + (scale.centOffsets[$0] ?? 0)) + "¢" }.joined(separator: " · "))
@@ -99,10 +117,10 @@ struct CustomScalePanel: View {
                 }
                 ScaleWorkspacePanel().disabled(studio.chordArmed)
                 JazzScalePracticePanel().disabled(studio.chordArmed)
-                KeyboardScaleInputPanel(scale: studio.chordBank.customScale ?? builtInScale,
+                KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
                                         tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
                     .id("keyboard-scale-guide")
-                PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
+                PhysicalKeyboardScalePreview(scale:studio.chordBank.keyboardScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
                 WorldTuningLibraryPanel().disabled(studio.chordArmed)
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. In Trackpad & Magic Mouse, copy the chord-bank scale to use it for fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -159,12 +177,6 @@ struct CustomScalePanel: View {
                 }
             }.padding(22).frame(width: 510)
         }
-    }
-
-    private var builtInScale:CustomScale {
-        var value=CustomScale()
-        value.intervals=studio.chordBank.scale.intervals
-        return value
     }
 
     private func degreeRow(_ degree: Int) -> some View {

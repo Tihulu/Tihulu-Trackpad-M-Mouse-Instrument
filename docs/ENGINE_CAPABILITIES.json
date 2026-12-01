@@ -287,7 +287,7 @@
         "studio/Sources/NoSpeakerStudio/KeyboardScaleInputPanel.swift"
       ],
       "cli": [],
-      "status": "draft Studio opt-in for one selected CoreMIDI input and channel, frozen 12-TET scale and dedicated virtual MIDI output; physical and DAW acceptance pending"
+      "status": "draft Studio opt-in for one selected CoreMIDI input and channel, frozen 12-TET scale with optional matching workspace unlocks, and dedicated virtual MIDI output. Physical and DAW acceptance pending."
     },
     {
       "id": "native-nominal-playback",

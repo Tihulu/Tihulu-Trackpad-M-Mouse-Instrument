@@ -128,5 +128,28 @@ import NoSpeakerCore
             0x20903c5e, 0x20803c00, 0x20b0407f, 0x2090405f, 0x20804000, 0x20b04000
         ])
     }
+
+    // The workspace can unlock just C#4. C#5 is still outside the scale.
+    let intervals = [0,2,4,5,7,9,11]
+    let workspace = try #require(PracticeKeyPolicy(intervals: intervals, root: 60, mode: .locked))
+    let token = workspace.settingException(61, allowed: true, allOctaves: false)
+    let withUnlock = try #require(PhysicalKeyboardScaleLock(intervals: intervals, root: 60, overrideToken: token))
+    let host = NativeKeyboardScaleHost.shared
+    let input = try source()
+    let selected = try #require(host.sources().first { $0.endpoint == input })
+    host.start(source: selected, filter: withUnlock, confirmedReleased: true, scaleDescription: "C major with C#4")
+    let session = try #require(host.sessionID)
+    defer { host.stop(session: session) }
+    let output = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)
+    let trace = try receive(output)
+    try inject(input, [0x90, 73, 100])
+    try inject(input, [0x80, 73, 0])
+    try inject(input, [0x90, 61, 93])
+    try await waitFor { trace.snapshot().count >= 1 }
+    try inject(input, [0x80, 61, 0])
+    try await waitFor { trace.snapshot().count >= 2 }
+    host.stop(session: session)
+    #expect(!host.occupied)
+    #expect(trace.snapshot().map(\.word) == [0x20903d5d, 0x20803d00])
 }
 #endif

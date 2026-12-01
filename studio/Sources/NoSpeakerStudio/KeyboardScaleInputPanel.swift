@@ -13,6 +13,29 @@ struct KeyboardScaleInputPanel: View {
     @State private var scanned = false
     @State private var released = false
     @State private var channel = 1
+    @State private var useWorkspaceUnlocks = false
+    @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
+
+    private var preparedFilter: PhysicalKeyboardScaleLock? {
+        guard scale.isValid, !scale.isMicrotonal else { return nil }
+        return PhysicalKeyboardScaleLock(intervals: scale.intervals, root: tonic, channel: channel - 1,
+                                         overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : "")
+    }
+
+    private func permissionSummary(for filter: PhysicalKeyboardScaleLock) -> String {
+        guard useWorkspaceUnlocks else { return "outside notes muted" }
+        let unlocked = (0...127).filter { note in
+            if case .originalMIDI = filter.output(note) { return true }
+            return false
+        }
+        guard !unlocked.isEmpty else { return "no matching unlocks · outside notes muted" }
+        let first = unlocked.prefix(3).map { note in
+            let name = (try? MusicTheory.noteName(midi: note)) ?? String(note)
+            return "\(name) (MIDI \(note))"
+        }.joined(separator: ", ")
+        let remaining = unlocked.count - min(unlocked.count, 3)
+        return "also allowed · " + first + (remaining > 0 ? " and \(remaining) more" : "")
+    }
 
     var body: some View {
         GroupBox("Live USB MIDI scale lock · opt in") {
@@ -40,14 +63,20 @@ struct KeyboardScaleInputPanel: View {
                     if scale.isMicrotonal {
                         Text("Choose a standard 12-TET scale to enable live filtering.")
                     }
-                    Text("\(scaleName) · tonic MIDI \(tonic) · outside notes muted")
+                    let filter = preparedFilter
+                    Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
+                        .disabled(filter == nil)
+                    let permissions = filter.map(permissionSummary(for:)) ?? ""
+                    if filter != nil {
+                        Text("\(scaleName) · tonic MIDI \(tonic) · \(permissions)")
+                    }
                     Toggle("All keys and the sustain pedal are released", isOn: $released)
                     Button("Start keyboard scale lock") {
-                        guard let selected, let filter = PhysicalKeyboardScaleLock(intervals: scale.intervals, root: tonic, channel: channel - 1) else { return }
+                        guard let selected, let filter else { return }
                         host.start(source: selected, filter: filter, confirmedReleased: released,
-                                   scaleDescription: "\(scaleName) · tonic MIDI \(tonic) · frozen until Stop")
+                                   scaleDescription: "\(scaleName) · tonic MIDI \(tonic) · \(permissions) · frozen until Stop")
                         released = false
-                    }.disabled(selected == nil || !released || !scale.isValid || scale.isMicrotonal)
+                    }.disabled(selected == nil || !released || filter == nil)
                 }
                 Text(host.status)
                 if !host.inputUnavailable && !host.outputCleanupPending {

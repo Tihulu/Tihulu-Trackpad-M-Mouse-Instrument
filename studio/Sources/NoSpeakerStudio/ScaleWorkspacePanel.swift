@@ -46,7 +46,7 @@ struct ScaleWorkspacePanel: View {
                                           allOctaves:$allOctaves,editable:mode == .locked) { overrides = $0 }
                     Button("Clear manual unlocks") { overrides = "" }
                         .disabled(mode != .locked || overrides.isEmpty)
-                    Text("Exceptions do not retune or edit the scale. The on-screen Touch Bar piano uses these settings; hardware MIDI, physical Touch Bar and other instruments are unchanged.")
+                    Text("Manual unlocks play at their original pitch on the screen piano. Live USB MIDI scale lock can use matching unlocks when you opt in before Start.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
