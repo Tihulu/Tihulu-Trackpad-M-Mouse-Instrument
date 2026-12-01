@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRYPOINTS = (
-    "build.sh", "play.sh", "install-studio.sh", "uninstall-studio.sh",
+    "build.sh", "play.sh", "install-studio.sh", "install-preview.sh", "uninstall-studio.sh",
     "studio/scripts/build-app.sh", "studio/scripts/release-sign.sh",
     "studio/scripts/verify-preview-dmg.sh", "studio/scripts/verify.sh",
 )
