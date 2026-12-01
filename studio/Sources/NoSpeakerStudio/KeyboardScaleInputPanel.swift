@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
@@ -48,6 +49,7 @@ private struct KeyboardScaleSessionControls: View {
     @State private var useWorkspaceUnlocks = false
     @State private var pianoOctave: Int?
     @State private var selectedKey: Int?
+    @State private var logicSetStatus = ""
     @AppStorage private var savedKeyPermissions: Data
     @AppStorage private var recoveredKeyPermissions: Data
     @AppStorage private var savedCents: Data
@@ -238,6 +240,16 @@ private struct KeyboardScaleSessionControls: View {
                         Text(sessionDescription(for: filter)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                if worldLock {
+                    DisclosureGroup("Play this World set in Logic") {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("For a saved set, select your physical keyboard input in Logic and insert Scripter before the instrument. This works with Tihulu’s keyboard session stopped.")
+                            Button("Save Logic tuning set…") { saveLogicSet() }
+                            Text("Paste the saved script into Scripter’s editor and choose Run Script. Save the setting in Logic to reuse it on another track. Export again after changing keys or cents.")
+                            if !logicSetStatus.isEmpty { Text(logicSetStatus).textSelection(.enabled) }
+                        }.font(.caption)
+                    }
+                }
                 HStack {
                     Button(scanned ? "Refresh inputs" : "Find MIDI inputs") {
                         sources = host.sources()
@@ -277,7 +289,7 @@ private struct KeyboardScaleSessionControls: View {
                         released = false
                     }
                 } else if filter == nil {
-                    Text(worldLock ? "This reference has no repeating keyboard mapping. Choose a repeating World tuning for Scale lock, or choose Free." : "This scale needs a tuned receiver. Choose Free to play the original pitches.")
+                    Text(worldLock ? "This reference has no repeating World MIDI port mapping. Save a Logic set above to play its documented degrees once from the tonic." : "This scale needs a tuned receiver. Choose Free to play the original pitches.")
                 } else if worldLock {
                     worldReceiver
                 } else if selected != nil {
@@ -315,6 +327,24 @@ private struct KeyboardScaleSessionControls: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
         }
+    }
+
+    private func saveLogicSet() {
+        guard let preset = family.world, let permissions = keyPermissions, let offsets = centOverrides else {
+            logicSetStatus = "Could not read the selected tuning and its saved key edits."
+            return
+        }
+        do {
+            let set = try LogicWorldSet(preset: preset, root: root, channel: channel,
+                                       permissions: permissions, cents: offsets)
+            let script = try set.scripter()
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "\(preset.id)-MIDI-\(root).js"
+            panel.title = "Save Logic tuning set"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try script.write(to: url, atomically: true, encoding: .utf8)
+            logicSetStatus = "Saved \(url.lastPathComponent) for keyboard channel \(channel)."
+        } catch { logicSetStatus = error.localizedDescription }
     }
 
     private var worldReceiver: some View {
