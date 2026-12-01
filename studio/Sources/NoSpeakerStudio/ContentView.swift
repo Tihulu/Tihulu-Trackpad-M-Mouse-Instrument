@@ -2107,6 +2107,7 @@ private struct NoteSequencerView: View {
     @Binding var output: MusicalOutput?
 
     var body: some View {
+        let gridIsEmpty = notes.allSatisfy { $0 == nil }
         ScrollView {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Note Sequencer", subtitle: "Build or generate a 16-step melody and play it directly through the haptic motor.")
@@ -2122,25 +2123,29 @@ private struct NoteSequencerView: View {
                 Toggle("Loop", isOn: $loop).toggleStyle(.switch)
                 Spacer()
                 Button("Play Pattern") { play() }.buttonStyle(.borderedProminent)
-                    .disabled(studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
+                    .disabled(gridIsEmpty || studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
                         !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
                 MIDIClipExportButton(filename: "TIHULU Notes",title:studio.chordBank.customScale?.isMicrotonal == true ? "Export MIDI (12-TET)" : "Export MIDI") {
                     try makeClip()
-                }
+                }.disabled(gridIsEmpty)
                 if let scale = studio.chordBank.customScale,scale.isMicrotonal {
                     Button("Play tuned MIDI") {
                         studio.startTunedNoteSequence(output:output ?? .haptic,loop:loop,makeClip:makeClip)
-                    }.disabled(!studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending) ||
+                    }.disabled(gridIsEmpty || !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending) ||
                         !(output ?? .haptic).sendsMIDI || (output ?? .haptic).sendsHaptics)
                     MIDIClipExportButton(filename:"TIHULU Tuned Notes",title:"Export tuned MPE",makeData:{
                         try TunedMIDIClip(makeClip(),scale:scale,root:studio.chordBank.root).encoded()
-                    })
+                    }).disabled(gridIsEmpty)
                 }
                 Button("Clear") { notes = Array(repeating: nil, count: 16) }
             }
             if studio.chordBank.customScale?.isMicrotonal == true {
                 Text("Play tuned MIDI requires MIDI-only output. Route TIHULU Tuned Sequencer MPE to a dedicated MPE instrument. Normal Play Pattern remains 12-TET; do not merge the two MIDI sources onto the same instrument.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if gridIsEmpty {
+                Text("Choose a note, then select a step below to add it to the pattern.")
+                    .font(.callout)
             }
             SequencerGridDisplay(kind: .notes) { currentStep in
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 8) {
@@ -2210,6 +2215,7 @@ private struct DrumSequencerView: View {
     private let voices: [DrumVoice] = [.kick, .snare, .closedHat, .openHat, .clap, .tom]
 
     var body: some View {
+        let gridIsEmpty = active.isEmpty
         ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: "Drum Sequencer", subtitle: "Sequence or generate haptic kick, snare, hats, clap and tom voices.")
@@ -2221,12 +2227,16 @@ private struct DrumSequencerView: View {
                 Toggle("Loop", isOn: $loop)
                 Spacer()
                 Button("Play Pattern") { play() }.buttonStyle(.borderedProminent)
-                    .disabled(studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
+                    .disabled(gridIsEmpty || studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
                         !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
                 MIDIClipExportButton(filename: "TIHULU Drums") {
                     try makeClip()
-                }
+                }.disabled(gridIsEmpty)
                 Button("Clear") { active.removeAll() }
+            }
+            if gridIsEmpty {
+                Text("Choose a step in a drum row to add the first hit.")
+                    .font(.callout)
             }
             SequencerGridDisplay(kind: .drums) { currentStep in
                 VStack(alignment: .leading, spacing: 8) {
