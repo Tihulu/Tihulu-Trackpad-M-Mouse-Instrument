@@ -53,15 +53,15 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     }
 
     public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
-                 keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double]) {
+                 keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double], includeFiniteSpan: Bool = false) {
         guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
             self.mode = mode
-            guideMap = preset.keyboardMap(root: root)
+            guideMap = preset.keyboardMap(root: root, includeFiniteSpan: includeFiniteSpan)
             return
         }
-        guard Self.validPermissions(keyPermissions), let map = preset.keyboardMap(root: root) else { return nil }
+        guard Self.validPermissions(keyPermissions), let map = preset.keyboardMap(root: root, includeFiniteSpan: includeFiniteSpan) else { return nil }
         for (note, cents) in centOverrides {
             guard let tuning = Self.worldKeyBase(map, note: note, allowOutside: true),
                   tuning.editableRange.contains(cents) else { return nil }
@@ -69,6 +69,17 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         self.init(worldMap: map, channel: channel)
         self.centOverrides = centOverrides
         self.keyPermissions = keyPermissions
+    }
+
+    /// Adopt a validated map for future attacks. Releases continue to use
+    /// the original per-voice anchor and member, including under sustain.
+    mutating func updateWorldMap(_ next: Self) -> Bool {
+        guard !retired, usesWorldMPE, next.usesWorldMPE, next.isIdle,
+              channel == next.channel, !next.retired else { return false }
+        let sounding = world
+        self = next
+        world = sounding
+        return true
     }
 
     private static func validPermissions(_ values: [Int: Bool]) -> Bool {
@@ -128,7 +139,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
 
     /// The same physical pitch class, or the same tuning degree for dense World maps.
     public func octaveKeys(for note: Int) -> [Int] {
-        guard mode == .locked, guideDisposition(note) != .unavailable else { return [] }
+        guard map.tuning.repeatsAtOctave, mode == .locked, guideDisposition(note) != .unavailable else { return [] }
         let period = map.layout == .allKeys ? map.tuning.degrees.count : 12
         return (0...127).filter { candidate in
             (candidate - note).isMultiple(of: period) && guideDisposition(candidate) != .unavailable

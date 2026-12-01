@@ -56,7 +56,7 @@ struct WorldTuningLibraryPanel: View {
                 if preset.octavePeriodic {
                     auditionControls(preset)
                 } else {
-                    Text("Finite pitch collection. Choose an octave-periodic tuning for scale audition or keyboard scale lock.")
+                    Text("Finite pitch collection. Scale lock plays its documented degrees once on consecutive keys from the tonic.")
                         .font(.caption)
                 }
                 DisclosureGroup("Tuning details") {

@@ -29,24 +29,15 @@ public struct LogicWorldSet {
               permissions.keys.allSatisfy((0...127).contains),
               cents.allSatisfy({ (0...127).contains($0.key) && (-200...200).contains($0.value) })
         else { throw ExportError.invalidSettings }
-        let filter = PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1,
-                                               mode: .locked, keyPermissions: permissions, centOverrides: cents)
-        if preset.octavePeriodic && filter == nil { throw ExportError.invalidSettings }
+        guard let filter = PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1,
+                                                     mode: .locked, keyPermissions: permissions, centOverrides: cents,
+                                                     includeFiniteSpan: true) else { throw ExportError.invalidSettings }
         var result = [Key?](repeating: nil, count: 128)
         var groups = [Double]()
         var used = [Int](repeating: 0, count: 128)
         for note in result.indices {
-            let target: Double
-            if let filter {
-                guard let key = filter.worldKeyTuning(note) else { continue }
-                target = Double(key.anchor) + key.cents / 100
-            } else {
-                // Finite references have no repeat period. Lay out the documented
-                // degrees once on consecutive input keys starting at the tonic.
-                guard let key = Self.finiteKey(preset: preset, root: root, note: note,
-                                               permission: permissions[note], cents: cents[note]) else { continue }
-                target = Double(key.anchor) + key.cents / 100
-            }
+            guard let key = filter.worldKeyTuning(note) else { continue }
+            let target = Double(key.anchor) + key.cents / 100
             guard (0...127).contains(target) else { continue }
             // Use the nearest semitone for both the MIDI and audio FX routes.
             // For dense scales and manual edits allocate
@@ -63,21 +54,6 @@ public struct LogicWorldSet {
         offsets = groups
         keys = result
         inputChannel = channel
-    }
-
-    public static func finiteKey(preset: WorldTuningPreset, root: Int, note: Int, permission: Bool?,
-                                 cents: Double?) -> PhysicalKeyboardScaleLock.WorldKeyTuning? {
-        guard !preset.octavePeriodic, (0...127).contains(root), (0...127).contains(note), permission != false else { return nil }
-        let index = note - root
-        let target: Double
-        if preset.cents.indices.contains(index) { target = Double(root) + preset.cents[index] / 100 }
-        else if permission == true { target = Double(note) }
-        else { return nil }
-        guard (0...127).contains(target) else { return nil }
-        let anchor = Int(target.rounded())
-        let residual = (target - Double(anchor)) * 100
-        let key = PhysicalKeyboardScaleLock.WorldKeyTuning(anchor: anchor, presetCents: residual, cents: cents ?? residual)
-        return key.editableRange.contains(key.cents) ? key : nil
     }
 
     public func scripter() throws -> String {

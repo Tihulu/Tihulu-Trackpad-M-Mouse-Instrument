@@ -91,6 +91,7 @@ command -v iconutil >/dev/null 2>&1 || {
 
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
+cp logic/Tihulu-World-Live.js "$RESOURCES/Tihulu-World-Live.js"
 render_app_icon "$ICON_SOURCE" "$RESOURCES/TihuluInstrument.icns"
 [ -s "$RESOURCES/TihuluInstrument.icns" ] || {
     echo "ERROR: the macOS icon was not created; refusing an unbranded build." >&2

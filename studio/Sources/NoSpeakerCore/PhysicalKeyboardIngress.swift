@@ -23,6 +23,12 @@ public struct PhysicalKeyboardIngress: Sendable {
         self.binding = binding; self.filter = filter
     }
 
+    @discardableResult
+    public mutating func updateWorldMap(_ next: PhysicalKeyboardScaleLock, binding expected: Binding) -> Bool {
+        guard expected == binding else { return false }
+        return filter.updateWorldMap(next)
+    }
+
     /// Only already-decoded complete MIDI 1.0 UMP words may reach this seam.
     /// Other source IDs, retired generations, groups, channels and message
     /// kinds never reach the output ledger. Note-off velocity is ignored.

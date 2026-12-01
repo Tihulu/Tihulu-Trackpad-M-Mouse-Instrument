@@ -71,7 +71,9 @@ public struct PhysicalKeyboardScaleMap: Equatable, Sendable {
     private func assignedStep(_ note:Int)->Int? {
         let step: Int?
         switch layout {
-        case .allKeys: step = note - inputRoot
+        case .allKeys:
+            let index = note - inputRoot
+            step = tuning.repeatsAtOctave || tuning.degrees.indices.contains(index) ? index : nil
         case .whiteKeys:
             if let index = Self.whiteIndex(note), let root = Self.whiteIndex(inputRoot) {
                 step = index - root
