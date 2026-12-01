@@ -436,6 +436,7 @@ struct ContentView: View {
 
     private func isSessionActive(_ item: StudioMode) -> Bool {
         switch item {
+        case .notes, .drums: studio.sequencerDisplay.value.activeEditorPage(running: studio.sequenceRunning) == item
         case .chords: studio.chordArmed
         case .touch: studio.touchRunning
         case .midiHelper: studio.midiHelperRunning
@@ -627,9 +628,9 @@ private struct PerformanceOverview: View {
                             Button("Connect a tablet") { openDevice(.tablet) }
                             Button("Bind an Xbox controller") { openDevice(.gamepad) }
                             Button("Set up a MIDI keyboard", action: openKeyboardGuide)
-                            launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
+                            launch(StudioMode.theory.navigationTitle, "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
-                        Text("Open Music Theory to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
+                        Text("Open \(StudioMode.theory.navigationTitle) to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -657,7 +658,8 @@ private struct PerformanceOverview: View {
                         session("MIDI Helper", detail: studio.helperSessionSummary, symbol: "slider.horizontal.3",
                                 active: studio.midiHelperRunning, page: .midiHelper, stop: { studio.stopMIDIHelper() })
                         session("MIDI / Logic", detail: "Virtual MIDI bridge", symbol: "cable.connector",
-                                active: studio.midiRunning, page: .midi, stop: nil)
+                                active: studio.midiRunning, recovery: studio.stoppedBridgeAction?.statusLabel,
+                                page: .midi, stop: studio.canRetryStoppedBridgeCleanup ? { studio.retryStoppedBridgeCleanup() } : nil)
                         session("Trackpad Speaker", detail: "Live system audio", symbol: "speaker.wave.2",
                                 active: studio.systemAudioRunning, page: .speaker, stop: { studio.stopSystemAudio() })
                         session("Touch Bar Output", detail: studio.touchBarOutputStatus, symbol: "pianokeys",
@@ -1180,7 +1182,7 @@ private struct TouchInstrumentView: View {
                 }
 
                 HStack {
-                    Button("Scales & Tuning", action: openTheory)
+                    Button(StudioMode.theory.navigationTitle, action: openTheory)
                     if hasChords { Button("Open shared chord bank", action: openChords) }
                 }
 
@@ -2148,16 +2150,19 @@ private struct NoteSequencerView: View {
             SequencerGridDisplay(kind: .notes) { currentStep in
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 8) {
                     ForEach(0..<16, id: \.self) { index in
+                        let pitchName = notes[index].flatMap { try? MusicTheory.noteName(midi: $0) }
                         Button {
                             notes[index] = notes[index] == nil ? selectedMIDI : nil
                         } label: {
                             VStack(spacing: 4) {
                                 Text("\(index + 1)").font(.caption).foregroundStyle(.secondary)
-                                Text(notes[index].flatMap { try? MusicTheory.noteName(midi: $0) } ?? "—").font(.headline.monospaced())
+                                Text(pitchName ?? "—").font(.headline.monospaced())
                             }.frame(maxWidth: .infinity, minHeight: 60)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(notes[index] == nil ? .gray.opacity(0.32) : .accentColor)
+                        .accessibilityLabel("Note step \(index + 1)")
+                        .accessibilityValue(Text(pitchName ?? "Rest"))
                         .modifier(SequencerGridMarker(current: currentStep == index))
                         .contextMenu {
                             Button("Set selected note") { notes[index] = selectedMIDI }
@@ -2957,7 +2962,8 @@ private struct MIDIModeView: View {
     private let midiType = UTType(filenameExtension: "mid") ?? .data
 
     var body: some View {
-        let bridgeDependencies = studio.midiRunning ? studio.midiBridgeStopDependencies : []
+        let bridgeDependencies = (studio.midiRunning || studio.stoppedBridgeAction == .retryStop)
+            ? studio.midiBridgeStopDependencies : []
         ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(
@@ -2968,17 +2974,30 @@ private struct MIDIModeView: View {
             GroupBox("Play Setup") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Enable the MIDI Bridge to expose the virtual ports.")
-                    HStack {
-                        Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
-                            studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
+                    if let recovery = studio.stoppedBridgeAction {
+                        switch recovery {
+                        case .retryStop:
+                            Label("Bridge stopped · MIDI releases pending", systemImage: "exclamationmark.triangle")
+                            Button("Retry MIDI Bridge Stop") { studio.retryStoppedBridgeCleanup() }
+                                .disabled(!studio.canRetryStoppedBridgeCleanup)
+                        case .reconnect:
+                            Text("MIDI releases are pending. Keep the receiver available and use Reconnect to retry cleanup.")
+                        case .manualReset:
+                            Text("Reset the receiving DAW’s controllers, then quit and reopen Tihulu Instrument.")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!bridgeDependencies.isEmpty)
-                        Label(studio.midiRunning ? "Bridge active" : "Bridge off",
-                              systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                    } else {
+                        HStack {
+                            Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
+                                studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!bridgeDependencies.isEmpty)
+                            Label(studio.midiRunning ? "Bridge active" : "Bridge off",
+                                  systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                        }
                     }
                     if !bridgeDependencies.isEmpty {
-                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before disabling the bridge.")
+                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before stopping the bridge.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

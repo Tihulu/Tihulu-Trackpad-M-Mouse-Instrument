@@ -75,6 +75,12 @@ public struct SequencerTakePresentation: Sendable {
         take?.kind == .drums ? .drums : .notes
     }
 
+    /// Only the running transport marks an editor as active. A stopped take can
+    /// retain its editor for recovery, and a tuned or generated melody has no take.
+    public func activeEditorPage(running: Bool) -> StudioMode? {
+        running ? editorPage : nil
+    }
+
     /// A grid may display only its own active take's confirmed position.
     /// Draft cells may have changed; this is transport location, not note activity.
     public func confirmedGridStep(for kind: FrozenSequencerPattern.Kind) -> Int? {
