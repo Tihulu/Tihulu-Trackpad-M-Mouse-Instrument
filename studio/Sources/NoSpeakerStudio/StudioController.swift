@@ -1265,7 +1265,7 @@ final class StudioController: ObservableObject {
     @Published var touchBarSustainOn = false {
         didSet { touchBarBridge?.refreshSustainControl(active: touchBarSustainOn) }
     }
-    @Published private(set) var touchBarSynthIntent:[UUID:Double]=[:]
+    let touchBarSynthPositions = PerformanceDisplayState([UUID: Double]())
     @Published private(set) var touchBarSustainOwners = SustainSlideLock()
     @Published var simulatedHingeAngle = 90.0
     @Published private(set) var tiltSimulator = TiltSimulatorAdmission()
@@ -1287,8 +1287,7 @@ final class StudioController: ObservableObject {
     @Published var liveHingeEnabled = false
     @Published var hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
     @Published private(set) var hingeProbeStatus = "Not probed"
-    @Published private(set) var nativeTouchBarItemRequests: UInt64 = 0
-    @Published private(set) var nativeTouchBarInputCount: UInt64 = 0
+    let nativeTouchBarActivity = PerformanceDisplayState(NativeTouchBarCounters())
     @Published var activeMIDINotes: [ActiveMIDINote] = []
     @Published var systemAudioRunning = false
     @Published var systemAudioStarting = false
@@ -2960,8 +2959,8 @@ final class StudioController: ObservableObject {
 
     func attachNativeTouchBarToWindow() { touchBarBridge?.attachToKeyWindow() }
 
-    func recordNativeTouchBarItemRequest() { nativeTouchBarItemRequests &+= 1 }
-    func recordNativeTouchBarInput() { nativeTouchBarInputCount &+= 1 }
+    func recordNativeTouchBarItemRequest() { nativeTouchBarActivity.value.itemRequests &+= 1 }
+    func recordNativeTouchBarInput() { nativeTouchBarActivity.value.inputCallbacks &+= 1 }
 
     private var sampledTiltDestination: SensorDestination? {
         touchBarProfile.tiltDestinationForScopedRelease(
@@ -2989,8 +2988,7 @@ final class StudioController: ObservableObject {
         if groupNativeBar { stopGroupGamepads() }
         releaseTouchBarPerformance()
         if patchNativeBar { receiveBuilderScalar(.touchBar, value: nil) }
-        nativeTouchBarItemRequests = 0
-        nativeTouchBarInputCount = 0
+        nativeTouchBarActivity.value = NativeTouchBarCounters()
         if touchBarBridge == nil { installTouchBar() }
         else { touchBarBridge?.install(profile: touchBarProfile, builderToken: builderBarToken, force: true) }
     }
@@ -3034,7 +3032,7 @@ final class StudioController: ObservableObject {
 
     func releaseTouchBarNotes(keepTilt: Bool = false) {
         touchBarGestureEpoch.invalidate()
-        touchBarSynthIntent.removeAll()
+        touchBarSynthPositions.value.removeAll()
         touchBarBridge?.resetBuiltInControls()
         touchBarBridge?.refreshSynthControls()
         touchBarSustainOwners.reset()
@@ -3079,7 +3077,7 @@ final class StudioController: ObservableObject {
         midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset == false
     }
     func touchBarSynthPosition(_ control:TouchBarSynthBank.Control)->Double {
-        touchBarSynthIntent[control.id] ?? control.initialPosition
+        touchBarSynthPositions.value[control.id] ?? control.initialPosition
     }
     @discardableResult
     func touchBarSynthValue(id:UUID,normalized:Double,revision:UInt64?=nil)->Bool {
@@ -3089,9 +3087,9 @@ final class StudioController: ObservableObject {
               let value=control.value(normalized:normalized),
               let target=control.destination(profileChannel:touchBarProfile.channel) else{return false}
         guard midi.sendTouchBarSynthControl(target,value:value,neutral:control.neutral) else{return false}
-        if touchBarSynthIntent[id] != normalized {
-            touchBarSynthIntent[id]=normalized
-            touchBarBridge?.refreshSynthControls()
+        if touchBarSynthPositions.value[id] != normalized {
+            touchBarSynthPositions.value[id] = normalized
+            touchBarBridge?.refreshSynthControls(changedID: id)
         }
         return true
     }

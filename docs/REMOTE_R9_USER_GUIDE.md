@@ -1,14 +1,15 @@
 # TIHULU Remote — experimental preview user guide
 
-This guide describes the candidate through PR #106, not the published v0.2.3 stable application. Features are implemented in the draft chain; the newest native CI and physical gates remain open. Remote does not turn a phone into an independent synthesizer: it sends mapped control input to the Mac, which can route commands to CoreMIDI when MIDI output is explicitly enabled.
+Web Remote lets a phone or tablet browser control an instrument on the Mac. The Mac serves a page over HTTPS and receives input over a secure WebSocket (WSS). MIDI is a separate output choice on the Mac. The instructions below apply to the development Preview. Real-device connection and first-sound evidence must name the tested build and browser.
 
-## Start safely
-1. Follow [isolated preview package verification](REMOTE_R9_PREVIEW_ACCEPTANCE.md). Do not replace stable or run both apps concurrently. Keep Global Capture and MIDI output off at first.
-2. Open Instrument Builder, configure phone or tablet source routes. Choose the desired destination channel/note/CC, pitch bend or sustain where allowed. Use a disposable DAW session later. Confirm the patch is valid before starting the physical runtime.
-3. In Remote TLS controller, load a dedicated trusted Keychain identity. Start loopback and run **Run TLS + source diagnostic**. The diagnostic uses real source capabilities and verifies withheld mapping metadata. If XY is mapped it also checks touch/release ACKs, otherwise an idle heartbeat; neither proves audible output.
-4. Stop the loopback runtime, enable experimental LAN, refresh/select the currently available private IPv4 interface, and confirm the network and matching certificate trust. Start LAN with the selected identity. The phone must already trust the corresponding certificate; never ignore browser certificate warnings, forward ports, or use a public network.
-5. Select phone/tablet source, choose whether to share destinations and optionally custom labels. Create the one-time invitation. Scan the page QR or open the shown HTTPS address and enter the separate invitation. The QR contains no secret. Do not share an invitation or private label in support logs.
-6. Wait until synchronization completes. Unmapped controls stay unavailable. Play is the default ready view; Setup shows mapping destinations and optional custom labels, and mode selection; Connection contains pairing information. Change views only after releasing/disabling controls and receiving outstanding acknowledgments.
+## Connect a phone or tablet before playing
+
+1. Use the [isolated Preview](REMOTE_R9_PREVIEW_ACCEPTANCE.md). On the Mac prepare a valid patch with a phone or tablet touch route, choose native inputs, and keep MIDI output off for the first check. Open **Phone & Tablet Connection** and select the matching mapping.
+2. Load a dedicated trusted Keychain identity for loopback. Choose **Start Mac-only listener**, then **Run TLS + source diagnostic**. The diagnostic checks pairing and source capabilities. It checks touch/release acknowledgments for mapped XY, or an idle heartbeat otherwise. The loopback address works only on the Mac.
+3. After the check passes, choose **Stop diagnostic instrument and set up LAN**. Refresh local addresses and select the Mac's private IPv4 interface on the same network as the phone or tablet. Select an identity trusted for that address and confirm trust on the device. Start the private LAN listener.
+4. On the device, scan the address QR or open the displayed HTTPS address (port 9444). On the Mac, create a one-time invitation for the selected phone/tablet mapping. Enter it on the device within 60 seconds. The QR and copied address contain only the page URL. Mapping details and custom labels are separate, optional disclosures.
+5. Wait for the browser to finish synchronization and for the Mac to report a paired browser. Open **Play**, enable the mapped touch control, and check its activation and release in the Mac monitor. Acknowledgment records host delivery through the protocol. Check receiver MIDI and audible output separately after enabling MIDI on the Mac.
+6. To try Air Drums, prepare an acceleration-strike mapping on the Mac, connect with that mapping, then enable acceleration on the device. Test the phone's motion permission, host events, drum receiver and sound individually.
 
 ## Choose an instrument
 | Surface | Input | What can be mapped |

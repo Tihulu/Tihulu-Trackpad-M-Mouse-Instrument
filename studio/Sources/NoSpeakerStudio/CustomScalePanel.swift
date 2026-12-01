@@ -2,6 +2,60 @@
 import SwiftUI
 import NoSpeakerCore
 
+struct MusicTheoryView: View {
+    @EnvironmentObject private var studio: StudioController
+    let openKeyboardGuide: Bool
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Scales & Tuning").font(.largeTitle.bold())
+                    Text("Choose the chord bank’s tonic and scale, practice permitted keys, or inspect a microtonal tuning.")
+                        .foregroundStyle(.secondary)
+                    if studio.chordArmed {
+                        Label("Disarm Chord Pads to edit the shared scale.", systemImage: "lock")
+                    }
+                    ChordScaleSelection().disabled(studio.chordArmed)
+                    CustomScalePanel(openKeyboardGuide: openKeyboardGuide)
+                        .disabled(studio.chordArmed)
+                }.padding(24)
+            }
+            .task {
+                if openKeyboardGuide {
+                    await Task.yield()
+                    scroll.scrollTo("keyboard-scale-guide", anchor: .top)
+                }
+            }
+        }
+    }
+}
+
+struct ChordScaleSelection: View {
+    @EnvironmentObject private var studio: StudioController
+
+    private func selection<Value>(_ key: WritableKeyPath<ChordBank, Value>) -> Binding<Value> {
+        Binding(get: { studio.chordBank[keyPath: key] }, set: { value in
+            var bank = studio.chordBank
+            bank[keyPath: key] = value
+            studio.updateChordBank(bank)
+        })
+    }
+
+    var body: some View {
+        HStack {
+            Picker("Root", selection: selection(\.root)) {
+                ForEach(36...71, id: \.self) { note in
+                    Text((try? MusicTheory.noteName(midi: note)) ?? String(note)).tag(note)
+                }
+            }
+            Picker("Built-in scale", selection: selection(\.scale)) {
+                ForEach(ChordScale.allCases) { Text($0.rawValue).tag($0) }
+            }.disabled(studio.chordBank.customScale != nil)
+        }
+    }
+}
+
 struct CustomScalePanel: View {
     @EnvironmentObject private var studio: StudioController
     var openKeyboardGuide: Bool = false
@@ -47,6 +101,7 @@ struct CustomScalePanel: View {
                 ScaleWorkspacePanel()
                 JazzScalePracticePanel()
                 PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
+                    .id("keyboard-scale-guide")
                 WorldTuningLibraryPanel()
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. Copy the scale from Touch Instrument to use fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)

@@ -10,6 +10,7 @@ struct RemoteLoopbackPanel: View {
     let patch: InstrumentPatch
     let sendMIDI: Bool
     var syntheticSource: SensorSource? = nil
+    var preferredSource: SensorSource? = nil
     @State private var identities: [RemoteTLSIdentityChoice] = []
     @State private var selected: UUID?
     @State private var source: SensorSource = .phone
@@ -31,17 +32,55 @@ struct RemoteLoopbackPanel: View {
         [.phone,.tablet].filter { kind in patch.routes.contains { $0.source == kind } }
     }
 
+    private var startBlocker: String? {
+        guard !studio.groupGamepadsRunning else { return "Stop group MIDI before starting this listener." }
+        guard sources.contains(source) else { return "Assign a phone or tablet input in the draft first." }
+        let supported = syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(patch, synthetic: $0, allowRemote: true) }
+            ?? PhysicalPatchRuntime.supports(patch, allowRemote: true)
+        guard supported else { return "Edit the draft to use input signals supported by the live listener." }
+        if lan {
+            guard studio.remoteLoopbackVerified else { return "Complete the Mac connection check first." }
+            guard endpoint != nil else { return "Refresh local addresses and choose the Mac address on the device’s private network." }
+            guard confirmedLAN else { return "Confirm the private network and matching certificate trust." }
+        }
+        guard selected != nil else { return "Load Keychain identities and choose a trusted TLS identity for this address." }
+        return nil
+    }
+
+    private var connectionStatus: String {
+        guard studio.patchRunning else {
+            if lan { return "Set up the private network listener" }
+            return studio.remoteLoopbackVerified ? "Mac connection check passed" : "Check the connection on this Mac"
+        }
+        guard let active = studio.patchRemoteEndpoint else { return "This instrument is running without a phone or tablet listener." }
+        if active.isLoopback { return "Mac-only listener" }
+        guard studio.patchRemoteReady && studio.patchRemotePageReady else { return "Starting the private network listener…" }
+        let peers = studio.patchRemotePeers.count
+        if peers == 0 { return "Waiting for a browser to pair" }
+        return peers == 1 ? "1 browser paired" : "\(peers) browsers paired"
+    }
+
     var body: some View {
-        GroupBox("Web Remote · phone / tablet browser") {
+        GroupBox("Phone & Tablet Connection") {
             VStack(alignment: .leading, spacing: 7) {
-                Text("No mobile app required: use a phone or tablet browser on the same private network. Experimental HTTPS/WSS requires a dedicated trusted TLS identity for the selected address. Run the Mac-only diagnostic before enabling LAN. Native companion apps are separate.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(connectionStatus).font(.headline)
+                Text("Web Remote connects a browser on the same private network to this Mac. The Mac serves the page over HTTPS and receives mapped controls over a secure WebSocket (WSS).")
+                    .font(.caption)
+                Picker("Phone or tablet mapping", selection: $source) {
+                    ForEach(sources, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }.disabled(studio.patchRemoteProbeRunning)
                 if !studio.patchRunning {
-                    Toggle("Enable experimental LAN (trusted private network only)", isOn: $lan)
+                    let blocker = startBlocker
+                    Toggle("Connect over a private LAN", isOn: $lan)
                         .disabled(!studio.remoteLoopbackVerified)
-                        .onChange(of: lan) { _ in confirmedLAN = false }
+                        .onChange(of: lan) { _ in
+                            confirmedLAN = false
+                            message = ""
+                        }
                     if !studio.remoteLoopbackVerified {
-                        Text("LAN is locked until the local TLS, pairing and source-aware protocol diagnostic succeeds.").font(.caption)
+                        Text("Start the Mac-only listener, then run its TLS and pairing check. A successful check unlocks the private LAN listener.").font(.caption)
+                    } else if !lan {
+                        Text("Enable the private LAN to pair a phone or tablet. Leave it off to repeat the Mac-only check.").font(.caption)
                     }
                     if lan {
                         HStack {
@@ -65,7 +104,7 @@ struct RemoteLoopbackPanel: View {
                             do {
                                 identities = try RemoteTLSIdentityChoice.available()
                                 selected = nil
-                                message = identities.isEmpty ? "No identities found. See Remote R2c setup notes." : "Select your dedicated local TLS identity."
+                                message = identities.isEmpty ? "No TLS identity was found. Install a dedicated trusted server identity in Keychain, then load identities again." : "Select a dedicated local TLS identity that matches this address."
                             } catch { message = error.localizedDescription }
                         }
                         Picker("TLS identity", selection: $selected) {
@@ -73,7 +112,7 @@ struct RemoteLoopbackPanel: View {
                             ForEach(identities) { choice in Text(choice.name).tag(Optional(choice.id)) }
                         }
                     }
-                    Button(lan ? "Start local web remote" : "Start loopback diagnostic") {
+                    Button(lan ? "Start private LAN listener" : "Start Mac-only listener") {
                         guard let choice = identities.first(where: { $0.id == selected }), let endpoint else { return }
                         if lan && (!studio.remoteLoopbackVerified || !confirmedLAN || !RemoteLANChoice.available().contains(where: { $0.id == selectedLAN && $0.endpoint == endpoint })) {
                             message = "Select and confirm a current private LAN address."; return
@@ -85,21 +124,31 @@ struct RemoteLoopbackPanel: View {
                             studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport, remotePage: page,synthetic:syntheticSource)
                             message = ""
                         } catch { message = error.localizedDescription }
-                    }.disabled(selected == nil || endpoint == nil || (lan && (!confirmedLAN || !studio.remoteLoopbackVerified)) || !(syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(patch,synthetic:$0,allowRemote:true) } ?? PhysicalPatchRuntime.supports(patch,allowRemote:true)))
+                    }.disabled(blocker != nil)
+                    if let blocker {
+                        Text(blocker).font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(sendMIDI ? "MIDI ON: if XY is mapped, diagnostic touch may sound notes. Use a separate DAW instrument." :
                          "MIDI OFF: mapped diagnostic touch commands appear in the monitor without sending to DAW. Non-XY sources use an idle heartbeat.")
                         .font(.caption)
                 } else {
-                    Text(studio.patchRemoteReady ? "Remote listener ready" : "Remote listener not ready").font(.headline)
-                    Picker("Test source", selection: $source) {
-                        ForEach(sources, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.disabled(studio.patchRemoteProbeRunning)
-                    Button("Run TLS + source diagnostic") {
-                        clearInvitation()
-                        studio.runBuilderRemoteProbe(source: source)
+                    if studio.patchRemoteEndpoint?.isLoopback == true {
+                        Button("Run TLS + source diagnostic") {
+                            clearInvitation()
+                            studio.runBuilderRemoteProbe(source: source)
+                        }.disabled(!studio.patchRemoteReady || studio.patchRemoteProbeRunning || !sources.contains(source))
+                        Text(studio.patchRemoteProbeStatus).font(.caption)
+                        if studio.remoteLoopbackVerified {
+                            Button("Stop diagnostic instrument and set up LAN") {
+                                clearInvitation()
+                                studio.stopInstrumentPatch()
+                                lan = true
+                                confirmedLAN = false
+                                message = ""
+                            }.disabled(studio.patchRemoteProbeRunning)
+                        }
+                        Text("The address below opens on this Mac only. Stop the diagnostic instrument before starting the private LAN listener.").font(.caption)
                     }
-                        .disabled(!studio.patchRemoteReady || studio.patchRemoteProbeRunning || !sources.contains(source) || studio.patchRemoteEndpoint?.isLoopback != true)
-                    Text(studio.patchRemoteProbeStatus).font(.caption)
                     Divider()
                     Text(studio.patchRemotePageReady ? "HTTPS controller ready" : "HTTPS controller not ready").font(.caption)
                     if studio.patchRemotePageReady, let endpoint = studio.patchRemoteEndpoint {
@@ -111,11 +160,9 @@ struct RemoteLoopbackPanel: View {
                         Button("Open browser controller on this Mac") {
                             if let url = URL(string: endpoint.pageURL) { NSWorkspace.shared.open(url) }
                         }
-                        if !endpoint.isLoopback, let image = qrImage(endpoint.pageURL) {
-                            Image(nsImage: image).interpolation(.none).resizable()
-                                .frame(width: 160, height: 160)
-                                .accessibilityLabel("QR code for controller page address")
-                            Text("Scan the page QR or type this HTTPS address in Safari, Chrome or another compatible browser on your phone/tablet. Enter the separate invitation; QR and copied address contain no secret.").font(.caption)
+                        if !endpoint.isLoopback {
+                            RemoteAddressCode(address: endpoint.pageURL)
+                            Text("On the phone or tablet, scan the QR code or type the HTTPS address. Create a one-time invitation below and enter it on the page. The address contains no secret.").font(.caption)
                         }
                     }
                     Toggle("Share MIDI destination details with this invitation", isOn: $shareMappingDetails)
@@ -149,7 +196,9 @@ struct RemoteLoopbackPanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Button("Cancel invitation") { clearInvitation() }
                     }
-                    Text("Admitted clients: \(studio.patchRemotePeers.count)").font(.caption)
+                    if studio.patchRemoteEndpoint?.isLoopback == false && !studio.patchRemotePeers.isEmpty {
+                        Text("On the paired browser, open Play and enable a mapped control. Check its events in the Mac monitor before testing motion or sound.").font(.caption)
+                    }
                     ForEach(Array(studio.patchRemotePeers).sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                         HStack {
                             Text("Peer " + String(id.uuidString.prefix(8))).font(.caption.monospacedDigit())
@@ -165,19 +214,13 @@ struct RemoteLoopbackPanel: View {
         .onChange(of: source) { _ in clearInvitation() }
         .onChange(of: shareMappingDetails) { enabled in if !enabled { shareMappingLabels = false } }
         .onAppear {
-            if !sources.contains(source), let first = sources.first { source = first }
+            if let preferredSource, sources.contains(preferredSource) { source = preferredSource }
+            else if !sources.contains(source), let first = sources.first { source = first }
+        }.onChange(of: preferredSource) { requested in
+            if !studio.patchRemoteProbeRunning, let requested, sources.contains(requested) { source = requested }
         }.onChange(of: sources) { available in
             if !available.contains(source), let first = available.first { source = first }
         }
-    }
-
-    private func qrImage(_ url: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(url.utf8)
-        guard let output = filter.outputImage else { return nil }
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
     }
 
     private func clearInvitation() {
@@ -188,6 +231,31 @@ struct RemoteLoopbackPanel: View {
         invitationSharesMapping = false
         invitationSharesLabels = false
         studio.cancelBuilderRemoteInvitation()
+    }
+}
+
+private struct RemoteAddressCode: View {
+    let address: String
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).interpolation(.none).resizable()
+                    .frame(width: 160, height: 160)
+                    .accessibilityLabel("QR code for controller page address")
+            } else {
+                Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+        }
+        .task(id: address) {
+            let filter = CIFilter.qrCodeGenerator()
+            filter.message = Data(address.utf8)
+            guard let output = filter.outputImage else { image = nil; return }
+            let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+            guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { image = nil; return }
+            image = NSImage(cgImage: cg, size: scaled.extent.size)
+        }
     }
 }
 #endif
