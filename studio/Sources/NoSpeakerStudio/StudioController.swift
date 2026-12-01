@@ -5077,6 +5077,24 @@ final class StudioController: ObservableObject {
         } catch { midiSessionEpoch.end(); fail(error) }
     }
 
+    var stoppedBridgeAction: LegacyRecoveryPolicy.StoppedBridgeAction? {
+        LegacyRecoveryPolicy.stoppedBridgeAction(running: midiRunning, engineReady: engineReady,
+            cleanupPending: midi?.hasUnconfirmedOutgoingCleanup == true,
+            manualReset: midi?.requiresManualDAWReset == true)
+    }
+
+    var canRetryStoppedBridgeCleanup: Bool {
+        stoppedBridgeAction?.permitsRetry(hasDependencies: !midiBridgeStopDependencies.isEmpty) == true
+    }
+
+    func retryStoppedBridgeCleanup() {
+        guard canRetryStoppedBridgeCleanup, let midi else { return }
+        midi.stop()
+        engineStatus = midi.hasUnconfirmedOutgoingCleanup
+            ? "MIDI bridge stopped · cleanup still pending"
+            : "MIDI bridge stopped · release messages submitted"
+    }
+
     var midiBridgeStopDependencies: [String] {
         var sessions: [String] = []
         if touchRunning && touchMIDIOutEnabled { sessions.append("Touch Instrument") }
@@ -5126,7 +5144,7 @@ final class StudioController: ObservableObject {
         if midi?.hasUnconfirmedOutgoingCleanup == true {
             lastError = midi?.requiresManualDAWReset == true
                 ? "Reset DAW controllers and quit/relaunch this app."
-                : "MIDI cleanup remains unconfirmed. Retry Stop to release pending notes and controllers."
+                : "MIDI cleanup remains unconfirmed. Open MIDI / Logic and choose Retry MIDI Bridge Stop."
         }
     }
 

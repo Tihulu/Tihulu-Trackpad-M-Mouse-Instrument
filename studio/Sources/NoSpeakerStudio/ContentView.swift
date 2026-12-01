@@ -657,7 +657,8 @@ private struct PerformanceOverview: View {
                         session("MIDI Helper", detail: studio.helperSessionSummary, symbol: "slider.horizontal.3",
                                 active: studio.midiHelperRunning, page: .midiHelper, stop: { studio.stopMIDIHelper() })
                         session("MIDI / Logic", detail: "Virtual MIDI bridge", symbol: "cable.connector",
-                                active: studio.midiRunning, page: .midi, stop: nil)
+                                active: studio.midiRunning, recovery: studio.stoppedBridgeAction?.statusLabel,
+                                page: .midi, stop: studio.canRetryStoppedBridgeCleanup ? { studio.retryStoppedBridgeCleanup() } : nil)
                         session("Trackpad Speaker", detail: "Live system audio", symbol: "speaker.wave.2",
                                 active: studio.systemAudioRunning, page: .speaker, stop: { studio.stopSystemAudio() })
                         session("Touch Bar Output", detail: studio.touchBarOutputStatus, symbol: "pianokeys",
@@ -2957,7 +2958,8 @@ private struct MIDIModeView: View {
     private let midiType = UTType(filenameExtension: "mid") ?? .data
 
     var body: some View {
-        let bridgeDependencies = studio.midiRunning ? studio.midiBridgeStopDependencies : []
+        let bridgeDependencies = (studio.midiRunning || studio.stoppedBridgeAction == .retryStop)
+            ? studio.midiBridgeStopDependencies : []
         ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(
@@ -2968,17 +2970,30 @@ private struct MIDIModeView: View {
             GroupBox("Play Setup") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Enable the MIDI Bridge to expose the virtual ports.")
-                    HStack {
-                        Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
-                            studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
+                    if let recovery = studio.stoppedBridgeAction {
+                        switch recovery {
+                        case .retryStop:
+                            Label("Bridge stopped · MIDI releases pending", systemImage: "exclamationmark.triangle")
+                            Button("Retry MIDI Bridge Stop") { studio.retryStoppedBridgeCleanup() }
+                                .disabled(!studio.canRetryStoppedBridgeCleanup)
+                        case .reconnect:
+                            Text("MIDI releases are pending. Keep the receiver available and use Reconnect to retry cleanup.")
+                        case .manualReset:
+                            Text("Reset the receiving DAW’s controllers, then quit and reopen Tihulu Instrument.")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!bridgeDependencies.isEmpty)
-                        Label(studio.midiRunning ? "Bridge active" : "Bridge off",
-                              systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                    } else {
+                        HStack {
+                            Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
+                                studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!bridgeDependencies.isEmpty)
+                            Label(studio.midiRunning ? "Bridge active" : "Bridge off",
+                                  systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
+                        }
                     }
                     if !bridgeDependencies.isEmpty {
-                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before disabling the bridge.")
+                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before stopping the bridge.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
