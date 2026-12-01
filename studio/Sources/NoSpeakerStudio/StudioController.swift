@@ -1930,7 +1930,7 @@ final class StudioController: ObservableObject {
         if let page = patchRemotePage {
             switch page.status {
             case .failed, .stopped:
-                stopInstrumentPatch(reason:"HTTPS page server failed.")
+                stopInstrumentPatch(reason:"HTTPS page server failed. " + page.failureDescription)
                 return
             case .ready: if !patchRemotePageReady { patchRemotePageReady = true }
             case .starting: break

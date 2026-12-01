@@ -11,6 +11,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private let lock = NSLock()
     public enum Status: Sendable { case starting, ready, failed, stopped }
     private var state: Status = .starting
+    private var failureMessage = ""
+    public var failureDescription: String { lock.lock(); defer { lock.unlock() }; return failureMessage }
+    private func recordFailure(_ error: Error) {
+        lock.lock(); defer { lock.unlock() }
+        failureMessage = error.localizedDescription
+    }
     public var status: Status { lock.lock(); defer { lock.unlock() }; return state }
     private func setStatus(_ value: Status) { lock.lock(); state = value; lock.unlock() }
     private let parameters: NWParameters
@@ -42,7 +48,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                     guard let self, !self.stopped else { return }
                     switch state {
                     case .ready: self.setStatus(.ready)
-                    case .failed: self.shutdown(failed: true)
+                    case .failed(let error): self.recordFailure(error); self.shutdown(failed: true)
                     default: break
                     }
                 }
@@ -51,7 +57,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                     self.accept(connection)
                 }
                 server.start(queue: queue)
-            } catch { shutdown(failed: true) }
+            } catch { recordFailure(error); shutdown(failed: true) }
         }
     }
     private func accept(_ connection: NWConnection) {
