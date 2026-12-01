@@ -5083,8 +5083,12 @@ final class StudioController: ObservableObject {
             manualReset: midi?.requiresManualDAWReset == true)
     }
 
+    var canRetryStoppedBridgeCleanup: Bool {
+        stoppedBridgeAction?.permitsRetry(hasDependencies: !midiBridgeStopDependencies.isEmpty) == true
+    }
+
     func retryStoppedBridgeCleanup() {
-        guard stoppedBridgeAction == .retryStop, midiBridgeStopDependencies.isEmpty, let midi else { return }
+        guard canRetryStoppedBridgeCleanup, let midi else { return }
         midi.stop()
         engineStatus = midi.hasUnconfirmedOutgoingCleanup
             ? "MIDI bridge stopped · cleanup still pending"

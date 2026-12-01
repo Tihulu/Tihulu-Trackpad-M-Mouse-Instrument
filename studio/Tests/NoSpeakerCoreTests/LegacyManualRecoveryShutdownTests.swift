@@ -2,6 +2,18 @@ import Testing
 @testable import NoSpeakerCore
 
 struct LegacyManualRecoveryShutdownTests {
+    @Test func bridgeRecoveryShowsTheReasonAndRestrictsRetryToAnUnusedBridge() {
+        typealias Action = LegacyRecoveryPolicy.StoppedBridgeAction
+        let cases: [(Action, String)] = [
+            (.retryStop, "Cleanup pending"), (.reconnect, "Reconnect required"), (.manualReset, "DAW reset required")
+        ]
+        for (action, label) in cases {
+            #expect(action.statusLabel == label)
+            #expect(!action.permitsRetry(hasDependencies: true))
+            #expect(action.permitsRetry(hasDependencies: false) == (action == .retryStop))
+        }
+    }
+
     @Test func stoppedBridgeOffersOnlyTheApplicableRecovery() {
         for ready in [false, true] {
             for pending in [false, true] {

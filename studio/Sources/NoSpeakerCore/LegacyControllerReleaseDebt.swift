@@ -69,6 +69,18 @@ public struct LegacyControllerReleaseDebt: Sendable {
 public enum LegacyRecoveryPolicy {
     public enum StoppedBridgeAction: Equatable, Sendable {
         case retryStop, reconnect, manualReset
+
+        public var statusLabel: String {
+            switch self {
+            case .retryStop: "Cleanup pending"
+            case .reconnect: "Reconnect required"
+            case .manualReset: "DAW reset required"
+            }
+        }
+
+        public func permitsRetry(hasDependencies: Bool) -> Bool {
+            self == .retryStop && !hasDependencies
+        }
     }
 
     /// Live note obligations are normal. Offer recovery only after the bridge stops.
