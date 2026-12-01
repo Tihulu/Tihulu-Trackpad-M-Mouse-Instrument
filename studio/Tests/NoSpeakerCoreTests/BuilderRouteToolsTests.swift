@@ -92,3 +92,29 @@ import Testing
         }
     }
 }
+
+@Test func groupHelpersJoinOneExistingPortAndKeepOtherTracksIndependent() throws {
+    let chord = SensorMapping(id: "keys", source: .trackpad, signal: .contact,
+                              destination: .init(.note, channel: 4, number: 60))
+    let lead = PerformanceInstrumentGroup(name: "Lead", patch: .init(routes: [chord]))
+    let sibling = PerformanceInstrumentGroup(name: "Sibling", patch: .init(routes: [
+        .init(id: "sibling", source: .gamepad2, signal: .padA, destination: .init(.note, channel: 4, number: 60))
+    ]))
+    var profile = PerformanceGroupProfile(groups: [lead, sibling])
+    for helper in InstrumentGroupHelper.allCases {
+        let next = try #require(helper.adding(to: profile, group: lead.id, channel: 4))
+        #expect(next.groups[0].plannedPortName == lead.plannedPortName)
+        #expect(next.groups[0].patch.routes.last?.destination.channel == 4)
+        #expect(next.groups[0].patch.routes.dropLast() == profile.groups[0].patch.routes[...])
+        #expect(next.groups[1] == sibling)
+        #expect(helper.adding(to: next, group: lead.id, channel: 4) == nil)
+        #expect(helper.adding(to: profile, group: lead.id, channel: 0) == nil)
+        profile = next
+    }
+    #expect(profile.layeredInputs.isEmpty)
+    #expect(PerformanceGroupGamepadSession.supports(profile, allowSurfaces: true, allowScalars: true, allowRemote: true))
+    let shared = BuilderRouteTools.sharedDestinations(in: profile.groups[0].patch)
+    #expect(Set(shared.map(\.target)) == [.init(.controlChange, channel: 4, number: 11),
+                                          .init(.controlChange, channel: 4, number: 74),
+                                          .init(.sustain, channel: 4)])
+}

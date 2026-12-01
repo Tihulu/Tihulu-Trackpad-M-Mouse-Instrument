@@ -155,6 +155,26 @@ struct PerformanceGroupEditorView: View {
         return "\(count) / \(PerformanceGroupProfile.maximumGroups) groups; \(routes) / \(PerformanceGroupProfile.maximumRoutes) mappings"
     }
 
+    private func addHelperMenu(_ group: PerformanceInstrumentGroup) -> some View {
+        Menu("Add a helper to this instrument") {
+            ForEach(Set(group.patch.routes.map(\.destination.channel)).sorted(), id: \.self) { channel in
+                Section("Channel \(channel + 1)") {
+                    ForEach(InstrumentGroupHelper.allCases, id: \.self) { helper in
+                        Button(helper.rawValue) {
+                            guard !editingLocked, !readFailed else { return }
+                            guard let next = helper.adding(to: profile, group: group.id, channel: channel) else {
+                                message = "Could not add this helper. Check the draft’s route capacity, existing assignments and shared release values."
+                                return
+                            }
+                            profile = next
+                            message = "Added \(helper.rawValue) on channel \(channel + 1) of \(group.name). Save the layout before Start."
+                        }.disabled(helper.isAssigned(in: group))
+                    }
+                }
+            }
+        }.disabled(group.patch.routes.isEmpty || editingLocked || readFailed || !didLoad)
+    }
+
     private func groupCard(_ group: PerformanceInstrumentGroup) -> some View {
         GroupBox {
             VStack(alignment:.leading,spacing:5) {
@@ -170,6 +190,7 @@ struct PerformanceGroupEditorView: View {
                 if group.patch.routes.isEmpty {
                     Text("No mappings yet.").font(.caption).foregroundStyle(.secondary)
                 }
+                addHelperMenu(group)
                 groupActions(group)
                 remoteRetargetMenu(group)
                 mobileEditMenu(group)
@@ -1105,6 +1126,7 @@ struct PerformanceGroupEditorView: View {
                                 .map(sourceLabel).joined(separator:", "))
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(group.plannedPortName).font(.caption2).textSelection(.enabled)
+                            addHelperMenu(group)
                         }
                     }
                 }

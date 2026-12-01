@@ -48,3 +48,11 @@ group ports remain separate. A DAW track listening to multiple ports can
 combine them again. Compare one physical source with the combined setup
 at the same tempo and destination, capture the receiver on each port, and
 record the exact dispatch reason if a stop recurs.
+
+Choose **Play Setup → Instrument Groups → Add a helper to this instrument**
+to add one controller to an existing channel and group port. The menu can add
+expression from Trackpad or phone, sustain from Magic Mouse or Xbox player 1,
+filter from tablet or a compatible lid sensor, and modulation from Touch Bar.
+Save the layout before explicitly starting the group. The Mac still needs
+the selected devices, and mobile group playback needs its enabled transport
+and pairing. Choosing the menu item alone publishes no MIDI and opens no device.
