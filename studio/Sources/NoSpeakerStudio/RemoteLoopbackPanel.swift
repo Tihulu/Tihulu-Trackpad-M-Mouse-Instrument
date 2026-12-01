@@ -10,12 +10,12 @@ struct RemoteLoopbackPanel: View {
     let patch: InstrumentPatch
     let sendMIDI: Bool
     var syntheticSource: SensorSource? = nil
-    var preferredSource: SensorSource? = nil
+    @Binding var source: SensorSource
     @State private var identities: [RemoteTLSIdentityChoice] = []
     @State private var selected: UUID?
-    @State private var source: SensorSource = .phone
     @State private var message = ""
     @State private var invitation = ""
+    @State private var invitationSource: SensorSource?
     @State private var shareMappingDetails = false
     @State private var shareMappingLabels = false
     @State private var invitationSharesLabels = false
@@ -120,14 +120,16 @@ struct RemoteLoopbackPanel: View {
                         do {
                             let transport = try choice.makeLoopbackTransport(endpoint: endpoint)
                             let page = try choice.makeLoopbackPageServer(endpoint: endpoint)
-                            studio.updateInstrumentPatch(patch)
-                            studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport, remotePage: page,synthetic:syntheticSource)
+                            studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport,
+                                                        remotePage: page, remoteDraft: patch, synthetic: syntheticSource)
                             message = ""
                         } catch { message = error.localizedDescription }
                     }.disabled(blocker != nil)
                     if let blocker {
                         Text(blocker).font(.caption).foregroundStyle(.secondary)
                     }
+                    Text("The listener uses this draft for the current session. Choose Save changes in the instrument editor to keep it.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Text(sendMIDI ? "MIDI ON: if XY is mapped, diagnostic touch may sound notes. Use a separate DAW instrument." :
                          "MIDI OFF: mapped diagnostic touch commands appear in the monitor without sending to DAW. Non-XY sources use an idle heartbeat.")
                         .font(.caption)
@@ -179,6 +181,7 @@ struct RemoteLoopbackPanel: View {
                         do {
                             invitation = try studio.issueBuilderRemoteInvitation(source: source, mappingDetails: consent, mappingLabels: labels)
                                 .map { String(format: "%02x", $0) }.joined()
+                            invitationSource = source
                             invitationSharesMapping = consent
                             invitationSharesLabels = labels
                             clearTask = Task {
@@ -187,7 +190,7 @@ struct RemoteLoopbackPanel: View {
                             }
                         } catch { message = "Could not create invitation." }
                     }.disabled(!studio.patchRemoteReady || !studio.patchRemotePageReady || studio.patchRemoteProbeRunning || !sources.contains(source))
-                    if !invitation.isEmpty {
+                    if !invitation.isEmpty && invitationSource == source {
                         Text(invitationSharesMapping ? "This invitation shares MIDI destination details." : "This invitation keeps MIDI destination details hidden.")
                             .font(.caption)
                         Text(invitationSharesLabels ? "Custom labels shared." : "Custom labels hidden.").font(.caption)
@@ -214,23 +217,21 @@ struct RemoteLoopbackPanel: View {
         .onChange(of: source) { _ in clearInvitation() }
         .onChange(of: shareMappingDetails) { enabled in if !enabled { shareMappingLabels = false } }
         .onAppear {
-            if let preferredSource, sources.contains(preferredSource) { source = preferredSource }
-            else if !sources.contains(source), let first = sources.first { source = first }
-        }.onChange(of: preferredSource) { requested in
-            if !studio.patchRemoteProbeRunning, let requested, sources.contains(requested) { source = requested }
+            if !sources.contains(source), let first = sources.first { source = first }
         }.onChange(of: sources) { available in
             if !available.contains(source), let first = available.first { source = first }
         }
     }
 
     private func clearInvitation() {
+        if !invitation.isEmpty && !studio.patchRemoteProbeRunning { studio.cancelBuilderRemoteInvitation() }
         clearTask?.cancel(); clearTask = nil
         invitation = ""
+        invitationSource = nil
         shareMappingDetails = false
         shareMappingLabels = false
         invitationSharesMapping = false
         invitationSharesLabels = false
-        studio.cancelBuilderRemoteInvitation()
     }
 }
 

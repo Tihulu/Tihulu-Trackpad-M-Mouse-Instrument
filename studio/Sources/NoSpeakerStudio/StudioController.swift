@@ -38,8 +38,9 @@ final class StudioController: ObservableObject {
         }
     }
     @Published var bpm = 120.0
-    @Published private(set) var instrumentPatch = StudioController.readInstrumentPatch()
+    @Published private(set) var savedInstrumentPatch = StudioController.readInstrumentPatch()
     private var builderDraftSession = BuilderDraftSession()
+    var instrumentPatch: InstrumentPatch { builderDraftSession.activeRemotePatch ?? savedInstrumentPatch }
     private var groupDraftSession=PerformanceGroupDraftSession()
     @Published private(set) var customPadRunID: UUID?
     @Published private(set) var customPadFrozenLayout: CustomSurfacePadLayout?
@@ -1576,19 +1577,19 @@ final class StudioController: ObservableObject {
 
     func updateInstrumentPatch(_ proposed: InstrumentPatch) {
         guard !patchRunning, let data = try? proposed.archive() else { return }
-        instrumentPatch = proposed
+        savedInstrumentPatch = proposed
         builderDraftSession.clear()
         UserDefaults.standard.set(data, forKey: "TIHULU.instrumentPatch.v1")
     }
 
     func resumeBuilderDraft() -> InstrumentPatch {
         guard !patchRunning else { return instrumentPatch }
-        return builderDraftSession.resume(saved:instrumentPatch)
+        return builderDraftSession.resume(saved:savedInstrumentPatch)
     }
 
     func rememberBuilderDraft(_ draft: InstrumentPatch) {
         guard !patchRunning else { return }
-        builderDraftSession.remember(draft,saved:instrumentPatch)
+        builderDraftSession.remember(draft,saved:savedInstrumentPatch)
     }
 
     func discardBuilderDraft() {
@@ -1612,17 +1613,24 @@ final class StudioController: ObservableObject {
         patchCameraChoices = BuilderCameraSource.choices()
     }
 
-    // Internal explicit loopback test entry point. No UI or LAN exposure until
-    // certificate provisioning and trusted browser flow are implemented.
     func startInstrumentPatch(sendMIDI: Bool, physical: Bool = false,
                               remoteTransport: RemoteLoopbackTransport? = nil,
                               remotePage: RemoteLoopbackPageServer? = nil,
+                              remoteDraft: InstrumentPatch? = nil,
                               synthetic:SensorSource? = nil,tunedAir:Bool = false, sendHaptics:Bool = false,
                               gamepadOutputSelection:GamepadOutputSelection? = nil) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
             return
         }
+        if let remoteDraft {
+            guard physical, remoteTransport != nil, remotePage != nil, remoteDraft.isValid else {
+                patchStatus = "Remote setup needs a valid instrument and a matching listener."
+                return
+            }
+        }
+        // Validate and configure this exact request without replacing the saved instrument.
+        let instrumentPatch = remoteDraft ?? savedInstrumentPatch
         var requestedPlan: GamepadOutputPlan?
         if let selection = gamepadOutputSelection {
             guard physical,synthetic == nil,remoteTransport == nil,!tunedAir,
@@ -1726,7 +1734,14 @@ final class StudioController: ObservableObject {
                 }
             } else if sendMIDI { try patchMIDI.open() }
             if physical {
-                try patchPhysicalRuntime.configure(instrumentPatch, allowRemote: remoteTransport != nil,synthetic:synthetic)
+                let configure = {
+                    try self.patchPhysicalRuntime.configure(instrumentPatch, allowRemote: remoteTransport != nil, synthetic: synthetic)
+                }
+                if remoteDraft != nil {
+                    try builderDraftSession.admitRemote(instrumentPatch, saved: savedInstrumentPatch, configure: configure)
+                } else {
+                    try configure()
+                }
                 patchHybridSource = synthetic
                 let excluded:TouchSurfaceKind? = synthetic == .trackpad ? .trackpad : synthetic == .magicMouse ? .magicMouse : nil
                 let mailbox = PatchSurfaceMailbox(excludedSurface:excluded)
@@ -2529,6 +2544,7 @@ final class StudioController: ObservableObject {
             stopEnsembleClock()
             return !ensembleClockStopDebt
         },teardown:finishBuilderStop)
+        builderDraftSession.endRemoteRun()
         patchStatus = result.notice(reason:reason)
     }
 

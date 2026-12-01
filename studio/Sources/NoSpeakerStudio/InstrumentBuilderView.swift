@@ -46,7 +46,7 @@ struct InstrumentBuilderView: View {
     var initialDevice: BuilderSetupDevice? = nil
     @State private var setupDevice: BuilderSetupDevice = .phone
     @State private var setupAnchor = "builder-test"
-    @State private var pairingSource: SensorSource?
+    @State private var pairingSource: SensorSource = .phone
     @State private var pendingSetupAnchor: String?
     @State private var setupJump: Int = 0
     @State private var draft = InstrumentPatch()
@@ -80,7 +80,7 @@ struct InstrumentBuilderView: View {
     @State private var pendingNativePreparation = false
     @State private var quickStart: MusicianQuickStart = .phoneExpression
 
-    private var dirty: Bool { draft != studio.instrumentPatch }
+    private var dirty: Bool { draft != studio.savedInstrumentPatch }
     private var gamepadHapticAvailable: Bool {
         physical && syntheticSource == nil && !tunedAir && GamepadHapticVoices.supports(draft)
     }
@@ -137,7 +137,7 @@ struct InstrumentBuilderView: View {
                         HStack {
                             Button("Blank") { replaceDraft(with: InstrumentPatch()) }
                             Button("Expressive template") { replaceDraft(with: .starter) }
-                            Button("Revert draft") { replaceDraft(with: studio.instrumentPatch) }.disabled(!dirty)
+                            Button("Revert draft") { replaceDraft(with: studio.savedInstrumentPatch) }.disabled(!dirty)
                             Button("Save changes") {
                                 studio.updateInstrumentPatch(draft)
                                 message = dirty ? "Could not save this instrument." : "Saved locally."
@@ -469,7 +469,8 @@ struct InstrumentBuilderView: View {
                             if tunedAir {
                                 Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
                             } else {
-                                RemoteLoopbackPanel(patch: draft, sendMIDI: sendMIDI, syntheticSource:syntheticSource, preferredSource: pairingSource)
+                                RemoteLoopbackPanel(patch: draft, sendMIDI: sendMIDI, syntheticSource:syntheticSource,
+                                                    source: Binding(get: { pairingSource }, set: selectPairingSource))
                                     .id("builder-remote-pairing")
                             }
                         }
@@ -629,7 +630,7 @@ struct InstrumentBuilderView: View {
                 pendingSetupAnchor = nil
             }
         } message: {
-            Text("Unsaved routes, labels and settings in the current draft will be replaced. The saved instrument is unchanged until Save or Start.")
+            Text("Unsaved routes, labels and settings in the current draft will be replaced. Save changes or Start test stores the draft. Starting a phone or tablet listener uses the draft for this session.")
         }
         .onAppear {
             draft = studio.resumeBuilderDraft()
@@ -661,8 +662,12 @@ struct InstrumentBuilderView: View {
         }
         .onDisappear {
             studio.stopEnsembleClock()
-            if !studio.patchPhysical { studio.stopInstrumentPatch() }
-            else { studio.releaseHybridControls() }
+            // The broad Builder stop also tears down group MIDI. Navigating away
+            // from an idle Builder must leave an independently running group alone.
+            if studio.patchRunning {
+                if studio.patchPhysical { studio.releaseHybridControls() }
+                else { studio.stopInstrumentPatch() }
+            }
             studio.rememberBuilderDraft(draft)
         }
     }
@@ -797,7 +802,10 @@ struct InstrumentBuilderView: View {
                     Text("For the browser, check the Mac listener and pair on your private network. Try touch before enabling motion.")
                     Button("Native companion · open Instrument Groups", action: openGroups)
                         .accessibilityHint("Choose and save the mobile assignment to show its private network pairing controls.")
-                    Text("Native iOS and paired Android builds use a saved mobile group and its invitation.").font(.caption).foregroundStyle(.secondary)
+                    Text(StudioController.groupRemoteStartEnabled
+                         ? "Native iOS and paired Android builds use a saved mobile group and its invitation."
+                         : "This build can edit native mobile assignments. Live Group Remote is disabled here. Use browser pairing for a connection check.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let source = setupDevice.mobileSource {
                     mobileAssignmentMap(source: source)
@@ -807,7 +815,7 @@ struct InstrumentBuilderView: View {
                     Text(studio.patchStatus).font(.caption)
                     if mapped && physical && (setupDevice == .gamepad || studio.patchRemoteEndpoint != nil) {
                         Button("Show connection controls") {
-                            pairingSource = setupDevice.mobileSource
+                            if let source = setupDevice.mobileSource { selectPairingSource(source) }
                             setupAnchor = setupDevice.anchor
                             setupJump &+= 1
                         }
@@ -819,7 +827,7 @@ struct InstrumentBuilderView: View {
                                 : "Prepare the “\(setupDevice.starter.title)” draft for a monitor-only connection check.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button(setupDevice == .gamepad ? "Set up controller binding" : "Set up browser pairing") {
-                        pairingSource = setupDevice.mobileSource
+                        if let source = setupDevice.mobileSource { selectPairingSource(source) }
                         if mapped {
                             prepareNativeInput(anchor: setupDevice.anchor)
                         } else if let patch = setupDevice.starter.patch() {
@@ -829,6 +837,14 @@ struct InstrumentBuilderView: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
+    }
+
+    private func selectPairingSource(_ source: SensorSource) {
+        guard source != pairingSource else { return }
+        // A running probe owns its own one-shot handshake and already captured its source.
+        // Revoke a user invitation before a newly selected mapping can be shown.
+        if !studio.patchRemoteProbeRunning { studio.cancelBuilderRemoteInvitation() }
+        pairingSource = source
     }
 
     private func mobileAssignmentMap(source: SensorSource) -> some View {
@@ -1056,8 +1072,8 @@ struct InstrumentBuilderView: View {
         expandedRoutes.removeAll()
         routeSource = nil
         routeSearch = ""
-        if replacement == studio.instrumentPatch { studio.discardBuilderDraft() }
-        message = replacement == studio.instrumentPatch ? "Restored saved instrument." : "Draft replaced. Save changes or Start test to use it."
+        if replacement == studio.savedInstrumentPatch { studio.discardBuilderDraft() }
+        message = replacement == studio.savedInstrumentPatch ? "Restored saved instrument." : "Draft ready. Choose Save changes to keep it."
     }
 
     private func exportPatch() {
