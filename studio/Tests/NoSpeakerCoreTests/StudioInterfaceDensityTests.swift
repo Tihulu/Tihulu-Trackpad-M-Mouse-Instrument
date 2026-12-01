@@ -30,3 +30,14 @@ import Testing
         override: nil, armed: false, captured: false, recording: false
     ))
 }
+
+@Test func navigationIncludesEveryModeOnceAndPreservesSavedModeNames() {
+    let sections = StudioMode.navigationSections
+    let destinations = sections.flatMap { $0.modes }
+    #expect(destinations.count == Set(destinations).count)
+    #expect(Set(destinations) == Set(StudioMode.allCases))
+    #expect(sections.first { $0.title == "Devices & Routing" }?.modes == [.mapping, .midi])
+    #expect(sections.first { $0.title == "Music Theory" }?.modes == [.theory])
+    #expect(StudioMode(rawValue: "Mapping Lab")?.navigationTitle == "Play Setup")
+    #expect(StudioMode(rawValue: "Touch Instrument") == .touch)
+}

@@ -20,7 +20,7 @@ struct SharedNoteOutputSetting: View {
 struct ChordPadPanel: View {
     @EnvironmentObject private var studio: StudioController
     let compact: Bool
-    var openKeyboardGuide: Bool = false
+    var openTheory: (() -> Void)? = nil
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var advanced: Bool?
     @State private var editSlot: Int?
@@ -45,12 +45,7 @@ struct ChordPadPanel: View {
         if compact {
             content
         } else {
-            ScrollViewReader { proxy in
-                ScrollView { content.padding(24) }
-                    .onAppear {
-                        if openKeyboardGuide { proxy.scrollTo("keyboard-scale-guide", anchor: .top) }
-                    }
-            }
+            ScrollView { content.padding(24) }
         }
     }
 
@@ -107,16 +102,7 @@ struct ChordPadPanel: View {
                 }
                 GroupBox("Harmony") {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Picker("Root", selection: binding(\.root)) {
-                                ForEach(36...71, id: \.self) { note in
-                                    Text((try? MusicTheory.noteName(midi: note)) ?? String(note)).tag(note)
-                                }
-                            }
-                            Picker("Built-in scale", selection: binding(\.scale)) {
-                                ForEach(ChordScale.allCases) { Text($0.rawValue).tag($0) }
-                            }.disabled(studio.chordBank.customScale != nil)
-                        }
+                        ChordScaleSelection()
                         HStack {
                             Picker("Voicing", selection: binding(\.stack)) {
                                 ForEach(ChordStack.allCases) { Text($0.rawValue).tag($0) }
@@ -140,12 +126,8 @@ struct ChordPadPanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8).disabled(studio.chordArmed)
                 }
-                if openKeyboardGuide {
-                    CustomScalePanel(openKeyboardGuide: true)
-                        .disabled(studio.chordArmed)
-                        .id("keyboard-scale-guide")
-                } else if advancedBinding.wrappedValue || studio.chordBank.customScale != nil {
-                    CustomScalePanel().disabled(studio.chordArmed)
+                if let openTheory {
+                    Button("Edit scales, key locks & tuning", action: openTheory)
                 }
             } else {
                 Text(compactSummary)

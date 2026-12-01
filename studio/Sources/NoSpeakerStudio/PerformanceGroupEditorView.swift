@@ -55,6 +55,7 @@ struct PerformanceGroupEditorView: View {
     @State private var confirmDynamic = false
     @State private var profile = PerformanceGroupProfile()
     @State private var mobileDraft:PerformanceGroupMobileDraft?
+    @State private var controllerMapGroup: PerformanceInstrumentGroup?
     @State private var saved = PerformanceGroupProfile()
     @State private var storedData: Data?
     @State private var didLoad = false
@@ -173,6 +174,8 @@ struct PerformanceGroupEditorView: View {
                 remoteRetargetMenu(group)
                 mobileEditMenu(group)
                 drumAssignmentMenu(group)
+                Button("Edit controller map…") { controllerMapGroup = group }
+                    .disabled(!didLoad || !profile.isValid || studio.patchRunning)
                 Button("Edit a copy in Builder") { editInBuilder(group.patch) }
                     .disabled(!group.patch.isValid || group.patch.routes.isEmpty ||
                               group.patch.routes.contains(where:{ $0.source.isGroupOnlyRemote }))
@@ -1265,6 +1268,21 @@ struct PerformanceGroupEditorView: View {
         } message: {
             Text("The loaded layout keeps its original group port identities. Your saved profile remains unchanged until Save groups. Device assignments and tuning are not loaded.")
         }
+        .sheet(item: $controllerMapGroup) { group in
+            GroupControllerMapSheet(group: group) { patch in
+                guard didLoad, !readFailed, !editingLocked, !studio.patchRunning,
+                      let index = profile.groups.firstIndex(where: { $0.id == group.id }),
+                      profile.groups[index].patch == group.patch else {
+                    return "The group changed or is in use. Close this editor and reopen the current draft."
+                }
+                var next = profile
+                next.groups[index].patch = patch
+                guard next.isValid else { return "Invalid mappings or group route limit reached." }
+                profile = next
+                message = "Controller map applied to the group draft. Save the group before playing."
+                return nil
+            }
+        }
         .sheet(item:$mobileDraft) { draft in
             PerformanceGroupMobileDraftView(draft:draft,apply:applyMobileDraft)
         }
@@ -1287,6 +1305,46 @@ struct PerformanceGroupEditorView: View {
                  String(pendingTunedStart?.haptics.count ?? 0) +
                  ". Close retained ports before another Start; closing does not reset the DAW receiver.")
         }
+    }
+}
+
+private struct GroupControllerMapSheet: View {
+    let group: PerformanceInstrumentGroup
+    let apply: (InstrumentPatch) -> String?
+    @State private var draft: InstrumentPatch
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(group: PerformanceInstrumentGroup, apply: @escaping (InstrumentPatch) -> String?) {
+        self.group = group
+        self.apply = apply
+        _draft = State(initialValue: group.patch)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Controller map · \(group.name)").font(.title2.bold())
+            ScrollView {
+                GamepadMappingPanel(patch: $draft, physical: .constant(true))
+                    .padding(3)
+            }
+            if let error {
+                Text(error).font(.callout).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Apply to group draft") {
+                    error = apply(draft)
+                    if error == nil { dismiss() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(draft == group.patch || !draft.isValid)
+            }
+        }
+        .padding()
+        .frame(minWidth: 560, idealWidth: 660, minHeight: 420, idealHeight: 610)
     }
 }
 #endif

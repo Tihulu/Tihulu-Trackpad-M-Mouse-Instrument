@@ -20,8 +20,6 @@ struct NoSpeakerStudioApp: App {
         Window("Tihulu Instrument", id: "studio") {
             ContentView()
                 .environmentObject(studio)
-                .environmentObject(studio.touchDisplay)
-                .environmentObject(studio.helperDisplay)
                 .environmentObject(studio.sequencerDisplay)
                 .frame(minWidth: 1_080, minHeight: 700)
         }

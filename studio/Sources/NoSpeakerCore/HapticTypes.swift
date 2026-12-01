@@ -74,6 +74,29 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     case diagnostics = "Diagnostics"
     case about = "About"
 
+    case theory = "Music Theory"
+
+    public var navigationTitle: String {
+        switch self {
+        case .mapping: "Play Setup"
+        case .touch: "Trackpad & Magic Mouse"
+        case .chords: "On-screen Chord Pads"
+        case .theory: "Scales & Tuning"
+        default: rawValue
+        }
+    }
+
+    /// Basic and Pro use the same destinations. Density controls the details within each page.
+    public static let navigationSections: [(title: String, modes: [StudioMode])] = [
+        ("Workspace", [.performance]),
+        ("Devices & Routing", [.mapping, .midi]),
+        ("Play", [.touch, .chords, .midiHelper, .touchBar]),
+        ("Music Theory", [.theory]),
+        ("Compose", [.notes, .drums]),
+        ("Audio & Voice", [.voice, .audio, .speaker]),
+        ("Support", [.diagnostics, .about])
+    ]
+
     public var id: String { rawValue }
 }
 

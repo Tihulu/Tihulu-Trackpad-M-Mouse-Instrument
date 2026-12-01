@@ -281,11 +281,13 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         }
     }
 
-    func refreshSynthControls(){
+    func refreshSynthControls(changedID: UUID? = nil) {
         guard let controller else{return}
         for view in profileControls.allObjects {
-            guard let id=view.identifier.flatMap({UUID(uuidString:$0.rawValue)}),
-                  let control=profile.effectiveSynthBank.controls.first(where:{$0.id==id}) else{continue}
+            guard let id = view.identifier.flatMap({ UUID(uuidString: $0.rawValue) }),
+                  changedID == nil || changedID == id,
+                  let control = profile.effectiveSynthBank.controls.first(where: { $0.id == id })
+            else { continue }
             let position=controller.touchBarSynthPosition(control)
             if let slider=view as? PerformanceTouchSlider {
                 if slider.gesture == nil {slider.doubleValue=position}

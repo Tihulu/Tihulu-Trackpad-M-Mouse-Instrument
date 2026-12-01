@@ -6,7 +6,7 @@ struct GamepadMappingPanel: View {
     @Binding var patch: InstrumentPatch
     @Binding var physical: Bool
     private enum Action: String, CaseIterable, Identifiable {
-        case note = "Note", chord = "Chord", sustain = "Sustain", bend = "Pitch bend", cc = "MIDI CC", pedal = "Effect pedal / switch", clear = "Unmapped"
+        case note = "Note", drum = "GM drum", chord = "Chord", sustain = "Sustain", bend = "Pitch bend", cc = "MIDI CC", pedal = "Effect pedal / switch", clear = "Unmapped"
         var id: String { rawValue }
     }
     @State private var slot: SensorSource = .gamepad1
@@ -18,6 +18,7 @@ struct GamepadMappingPanel: View {
     @State private var pedalCC = 80
     @State private var pedalSustain = false
     @State private var noteText = "C4"
+    @State private var drumNumber = 38
     @State private var chord = "C4,E4,G4"
     @State private var confirmCopy = false
     @State private var copyTarget: SensorSource = .gamepad2
@@ -47,6 +48,7 @@ struct GamepadMappingPanel: View {
         case .note:
             guard let notes = GamepadMappingEditor.parseNotes(noteText), notes.count == 1 else { return nil }
             return [.init(.note,channel:channel,number:notes[0])]
+        case .drum: return [.init(.note, channel: GMDrumPads.midiChannel, number: drumNumber)]
         case .chord: return GamepadMappingEditor.parseNotes(chord)?.map { .init(.note,channel:channel,number:$0) }
         case .sustain: return [.init(.sustain,channel:channel)]
         case .bend: return [.init(.pitchBend,channel:channel)]
@@ -55,20 +57,26 @@ struct GamepadMappingPanel: View {
         case .clear: return []
         }
     }
-    private func summary(_ input: SensorSignal) -> String {
-        let routes = patch.routes.filter { $0.source == slot && $0.signal == input }
-        if routes.isEmpty { return "Unmapped" }
-        return routes.map { r in
-            let d = r.destination
-            let name: String
-            switch d.kind {
-            case .note: name = (try? MusicTheory.noteName(midi:d.number)) ?? String(d.number)
-            case .controlChange: name = "CC \(d.number)"
-            case .pitchBend: name = "Bend"
-            case .sustain: name = "Sustain"
+    private var assignmentSummaries: [SensorSignal: String] {
+        let routes = Dictionary(grouping: patch.routes.filter { $0.source == slot }, by: \.signal)
+        return routes.mapValues { $0.map(describe).joined(separator: ", ") }
+    }
+
+    private func describe(_ r: SensorMapping) -> String {
+        let d = r.destination
+        let name: String
+        switch d.kind {
+        case .note:
+            if d.channel == GMDrumPads.midiChannel, let drum = GMDrumPads.name(for: d.number) {
+                name = drum
+            } else {
+                name = (try? MusicTheory.noteName(midi:d.number)) ?? String(d.number)
             }
-            return "\(name) · Ch \(d.channel+1)" + (r.pedalMode.map { " · " + $0.rawValue } ?? "")
-        }.joined(separator:", ")
+        case .controlChange: name = "CC \(d.number)"
+        case .pitchBend: name = "Bend"
+        case .sustain: name = "Sustain"
+        }
+        return "\(name) · Ch \(d.channel+1)" + (r.pedalMode.map { " · " + $0.rawValue } ?? "")
     }
     private var copyTargets: [SensorSource] { GamepadFrame.orderedSources.filter { $0 != slot } }
     private func repairCopyTarget() {
@@ -105,7 +113,11 @@ struct GamepadMappingPanel: View {
         }
         switch kind {
         case .note:
-            if routes.count == 1 {
+            if routes.count == 1, channel == GMDrumPads.midiChannel,
+               GMDrumPads.name(for: first.destination.number) != nil {
+                action = .drum
+                drumNumber = first.destination.number
+            } else if routes.count == 1 {
                 action = .note
                 noteText = (try? MusicTheory.noteName(midi:first.destination.number)) ?? String(first.destination.number)
             } else {
@@ -209,6 +221,7 @@ struct GamepadMappingPanel: View {
     }
 
     var body: some View {
+        let summaries = assignmentSummaries
         GroupBox("Xbox / Gamepad · custom control map") {
             VStack(alignment:.leading,spacing:10) {
                 Picker("Controller",selection:$slot) {
@@ -216,72 +229,59 @@ struct GamepadMappingPanel: View {
                         Text(GamepadFrame.slotLabel(source)).tag(source)
                     }
                 }.pickerStyle(.segmented)
-                HStack {
-                    Toggle("New MIDI channel for copy",isOn:$remapCopyChannel)
-                    if remapCopyChannel { Stepper("Ch \(copyChannel+1)",value:$copyChannel,in:0...15) }
-                    Picker("Copy to",selection:$copyTarget) {
-                        ForEach(copyTargets,id:\.self) { source in
-                            Text(GamepadFrame.slotLabel(source)).tag(source)
+                GamepadControlMap(selection: signal, assignments: summaries) { input in
+                    signal = input
+                    loadSelection()
+                }
+                DisclosureGroup("Copy map and load presets") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Toggle("New MIDI channel for copy",isOn:$remapCopyChannel)
+                            if remapCopyChannel { Stepper("Ch \(copyChannel+1)",value:$copyChannel,in:0...15) }
+                            Picker("Copy to",selection:$copyTarget) {
+                                ForEach(copyTargets,id:\.self) { source in
+                                    Text(GamepadFrame.slotLabel(source)).tag(source)
+                                }
+                            }
+                            Button("Copy map…") { prepareCopy() }
+                                .disabled(copyTarget == slot || !patch.routes.contains(where:{ $0.source == slot }))
                         }
-                    }
-                    Button("Copy map…") { prepareCopy() }
-                        .disabled(copyTarget == slot || !patch.routes.contains(where:{ $0.source == slot }))
-                }
-                HStack {
-                    Stepper("Pedalboard Ch \(presetChannel+1)",value:$presetChannel,in:0...15)
-                    Button("Load effect pedalboard…") { preparePedalboard() }
-                    Button("Load XY expression…") { prepareXY() }
-                }
-                .confirmationDialog("Replace selected controller with a pedalboard?",isPresented:$confirmPreset,titleVisibility:.visible) {
-                    Button("Replace selected controller",role:.destructive) {
-                        if let base = presetBase, let next = pendingPreset, patch == base {
-                            patch = next
-                            physical = true
-                            message = "Pedalboard loaded. Other device routes preserved."
-                        } else { message = "Draft changed. Review and try again." }
-                        presetBase = nil
-                        pendingPreset = nil
-                    }
-                    Button("Cancel",role:.cancel) { presetBase = nil; pendingPreset = nil }
-                } message: {
-                    Text("Only the selected controller's old map will be replaced. Other devices and the saved patch remain unchanged until you save.")
-                }
-                HStack {
-                    ForEach(GamepadFrame.sticks,id:\.self) { axis in
-                        Button(GamepadMappingEditor.label(axis)) {
-                            signal = axis; loadSelection()
-                        }.buttonStyle(.bordered).tint(signal == axis ? .accentColor : .secondary)
-                    }
-                }
-                .confirmationDialog("Replace selected controller’s four axes?",isPresented:$confirmXY,titleVisibility:.visible) {
-                    Button("Replace axes only",role:.destructive) {
-                        if let base = xyBase, let next = pendingXY, patch == base {
-                            patch = next; physical = true
-                            message = "XY preset loaded. Other controls preserved."
-                        } else { message = "Draft changed. Review and try again." }
-                        xyBase = nil; pendingXY = nil
-                    }
-                    Button("Cancel",role:.cancel) { xyBase = nil; pendingXY = nil }
-                } message: {
-                    Text("Left X bend, left Y vibrato, right X pan, right Y resonance (CC71). Only joystick axes on the selected controller will be replaced.")
-                }
-                Text("A/B/X/Y and RB: Toggle · LB: Hold · LT: Wah CC74 · RT: Sustain · sticks: Bend / Expression. Learn CC80–85 in your DAW; this preset does not select plug-ins automatically.")
-                    .font(.caption).foregroundStyle(.secondary)
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:6)],spacing:6) {
-                    ForEach(GamepadFrame.signals,id:\.self) { input in
-                        Button {
-                            signal = input
-                            loadSelection()
-                        } label: {
-                            VStack(alignment:.leading,spacing:3) {
-                                Text(GamepadMappingEditor.label(input)).font(.headline)
-                                Text(summary(input)).font(.caption).lineLimit(3)
-                            }.frame(maxWidth:.infinity,alignment:.leading).padding(5)
-                        }.buttonStyle(.bordered).tint(signal == input ? .accentColor : .secondary)
+                        HStack {
+                            Stepper("Pedalboard Ch \(presetChannel+1)",value:$presetChannel,in:0...15)
+                            Button("Load effect pedalboard…") { preparePedalboard() }
+                                .confirmationDialog("Replace selected controller with a pedalboard?",isPresented:$confirmPreset,titleVisibility:.visible) {
+                                    Button("Replace selected controller",role:.destructive) {
+                                        if let base = presetBase, let next = pendingPreset, patch == base {
+                                            patch = next
+                                            physical = true
+                                            message = "Pedalboard loaded. Other device routes preserved."
+                                        } else { message = "Draft changed. Review and try again." }
+                                        presetBase = nil
+                                        pendingPreset = nil
+                                    }
+                                    Button("Cancel",role:.cancel) { presetBase = nil; pendingPreset = nil }
+                                } message: {
+                                    Text("Only the selected controller's old map will be replaced. Other devices and the saved patch remain unchanged until you save.")
+                                }
+                            Button("Load XY expression…") { prepareXY() }
+                                .confirmationDialog("Replace selected controller’s four axes?",isPresented:$confirmXY,titleVisibility:.visible) {
+                                    Button("Replace axes only",role:.destructive) {
+                                        if let base = xyBase, let next = pendingXY, patch == base {
+                                            patch = next; physical = true
+                                            message = "XY preset loaded. Other controls preserved."
+                                        } else { message = "Draft changed. Review and try again." }
+                                        xyBase = nil; pendingXY = nil
+                                    }
+                                    Button("Cancel",role:.cancel) { xyBase = nil; pendingXY = nil }
+                                } message: {
+                                    Text("Left X bend, left Y vibrato, right X pan, right Y resonance (CC71). Only joystick axes on the selected controller will be replaced.")
+                                }
+                        }
                     }
                 }
                 Divider()
                 Text("Edit \(GamepadMappingEditor.label(signal))").font(.headline)
+                Text("Current assignment: \(summaries[signal] ?? "Unmapped")").font(.callout)
                 Picker("Assignment",selection:$action) {
                     ForEach(allowed) { Text($0.rawValue).tag($0) }
                 }
@@ -290,7 +290,15 @@ struct GamepadMappingPanel: View {
                         .font(.caption).foregroundStyle(.orange)
                 }
                 if action != .clear {
-                    Stepper("MIDI channel \(channel+1)",value:$channel,in:0...15)
+                    if action == .drum {
+                        Picker("Drum on MIDI channel 10", selection: $drumNumber) {
+                            ForEach(GMDrumPads.standard) { pad in
+                                Text("\(pad.name) · GM \(pad.midiNote)").tag(pad.midiNote)
+                            }
+                        }
+                    } else {
+                        Stepper("MIDI channel \(channel+1)",value:$channel,in:0...15)
+                    }
                     if action == .note {
                         TextField("Note name or MIDI number",text:$noteText)
                         if let note = destinations?.first?.number {
@@ -332,7 +340,7 @@ struct GamepadMappingPanel: View {
                         Text("Assign the CC to a plug-in parameter in your DAW. Names are examples, not universal effect numbers. Switches use binary values and replace this control’s custom calibration/curve; use Advanced Routes for analog effects.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if action == .note || action == .chord {
+                    if action == .note || action == .chord || action == .drum {
                         Stepper("Velocity \(velocity)",value:$velocity,in:1...127)
                     }
                 }
@@ -360,7 +368,13 @@ struct GamepadMappingPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
-        .onAppear { loadSelection() }
+        .onAppear {
+            let mapped = Set(patch.routes.map(\.source))
+            if !mapped.contains(slot), let first = GamepadFrame.orderedSources.first(where: mapped.contains) {
+                slot = first
+            }
+            loadSelection()
+        }
         .onChange(of:slot) { _ in repairCopyTarget(); loadSelection() }
         .onChange(of:patch) { _ in loadSelection() }
         .confirmationDialog("Replace the other controller map?",isPresented:$confirmCopy,titleVisibility:.visible) {

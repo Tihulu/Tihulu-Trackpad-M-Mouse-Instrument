@@ -105,7 +105,7 @@ struct TouchBarSynthPerformancePanel: View {
                         .foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132))], spacing: 8) {
                         ForEach(controls) { control in
-                            TouchBarSynthPerformanceControl(control: control)
+                            TouchBarSynthPerformanceControl(control: control, positions: studio.touchBarSynthPositions)
                                 .id(control.id)
                         }
                     }
@@ -118,7 +118,8 @@ struct TouchBarSynthPerformancePanel: View {
 private struct TouchBarSynthPerformanceControl:View {
     let control:TouchBarSynthBank.Control
     @EnvironmentObject private var studio:StudioController
-    private var value:Double {studio.touchBarSynthPosition(control)}
+    @ObservedObject var positions: PerformanceDisplayState<[UUID: Double]>
+    private var value: Double { positions.value[control.id] ?? control.initialPosition }
     @State private var revision:UInt64?
     @State private var knobStart:Double?
     @GestureState private var knobDragging=false

@@ -27,3 +27,43 @@ import Testing
     session.remember(saved,saved:saved)
     #expect(session.resume(saved:saved) == saved)
 }
+
+@Test func remoteAdmissionFailurePreservesSavedInstrumentAndPreviousDraft() throws {
+    let saved = try InstrumentPatch.read(InstrumentPatch.starter.archive())
+    var pending = saved
+    pending.name = "My unsaved layout"
+    let phone = try #require(MusicianQuickStart.phoneExpression.patch())
+    var drafts = BuilderDraftSession()
+    drafts.remember(pending, saved: saved)
+    var runtime = PhysicalPatchRuntime()
+
+    // This physical runtime refuses phone routes when its remote transport is unavailable.
+    #expect(throws: SensorRouterError.self) {
+        try drafts.admitRemote(phone, saved: saved) {
+            try runtime.configure(phone, allowRemote: false)
+        }
+    }
+    #expect(drafts.activeRemotePatch == nil)
+    #expect(drafts.resume(saved: saved) == pending)
+}
+
+@Test func remoteRunKeepsItsRoutesAcrossNavigationAndRestartsWithoutSaving() throws {
+    let saved = try InstrumentPatch.read(InstrumentPatch.starter.archive())
+    let phone = try #require(MusicianQuickStart.phoneDrums.patch())
+    let tablet = try #require(MusicianQuickStart.tabletExpression.patch())
+    var drafts = BuilderDraftSession()
+    var runtime = PhysicalPatchRuntime()
+    for selected in [phone, tablet] {
+        try drafts.admitRemote(selected, saved: saved) {
+            try runtime.configure(selected, allowRemote: true)
+        }
+        #expect(drafts.activeRemotePatch == selected)
+        #expect(drafts.resume(saved: saved) == selected)
+        _ = runtime.stop()
+        drafts.endRemoteRun()
+        #expect(drafts.activeRemotePatch == nil)
+        #expect(drafts.resume(saved: saved) == selected)
+    }
+    drafts.clear()
+    #expect(drafts.resume(saved: saved) == .starter)
+}

@@ -171,7 +171,7 @@ struct ContentView: View {
     @State private var workspaceMessage = ""
     @State private var pendingWorkspace: QuickWorkspace?
     @State private var preparedWorkspace: QuickWorkspace?
-    @State private var builderPreset: MusicianQuickStart?
+    @State private var setupDevice: BuilderSetupDevice?
     @State private var openKeyboardGuide = false
 
     private var workspaceBlockers: [String] {
@@ -194,32 +194,14 @@ struct ContentView: View {
     }
     private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
 
-    private var navigationGroups: [(String, [StudioMode])] {
-        if interfaceDensity == .basic {
-            return [
-                ("Start & play", [.performance,.touch,.chords,.midiHelper]),
-                ("Compose & connect", [.notes,.drums,.midi]),
-                ("Sound", [.voice,.audio,.speaker]),
-                ("Advanced tools", [.mapping,.touchBar,.diagnostics,.about])
-            ]
-        }
-        return [
-            ("Workspace", [.performance, .mapping]),
-            ("Play", [.chords, .touch, .midiHelper, .touchBar]),
-            ("Compose", [.notes, .drums, .midi]),
-            ("Sound", [.voice, .audio, .speaker]),
-            ("Support", [.diagnostics, .about])
-        ]
-    }
-
     var body: some View {
         NavigationSplitView {
             List(selection: $mode) {
-                ForEach(navigationGroups.indices, id: \.self) { index in
-                    Section(navigationGroups[index].0) {
-                        ForEach(navigationGroups[index].1) { item in
+                ForEach(StudioMode.navigationSections.indices, id: \.self) { index in
+                    Section(StudioMode.navigationSections[index].title) {
+                        ForEach(StudioMode.navigationSections[index].modes) { item in
                             HStack {
-                                Label(item.rawValue, systemImage: icon(for: item))
+                                Label(item.navigationTitle, systemImage: icon(for: item))
                                     .lineLimit(1)
                                 Spacer(minLength: 2)
                                 if isSessionActive(item) {
@@ -260,16 +242,17 @@ struct ContentView: View {
                     switch mode ?? .performance {
                     case .performance: PerformanceOverview(
                         open: { mode = $0 },
-                        openBuilder: { preset in builderPreset = preset; mode = .mapping },
-                        openKeyboardGuide: { openKeyboardGuide = true; mode = .chords },
+                        openDevice: { device in setupDevice = device; mode = .mapping },
+                        openKeyboardGuide: { openKeyboardGuide = true; mode = .theory },
                         workspaceName: workspaceName,
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
-                    case .mapping: InstrumentBuilderView(initialQuickStart: builderPreset)
-                    case .chords: ChordPadPanel(compact: false, openKeyboardGuide: openKeyboardGuide)
+                    case .mapping: InstrumentBuilderView(initialDevice: setupDevice)
+                    case .chords: ChordPadPanel(compact: false, openTheory: { mode = .theory })
+                    case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
-                    case .touch: TouchInstrumentView(root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
+                    case .touch: TouchInstrumentView(openChords: { mode = .chords }, openTheory: { mode = .theory }, root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
                     case .midiHelper: MIDIHelperView(surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange)
                     case .touchBar: TouchBarModeView()
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
@@ -287,8 +270,8 @@ struct ContentView: View {
         .environment(\.studioInterfaceDensity, interfaceDensity)
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .onChange(of: mode) { destination in
-            if destination != .mapping { builderPreset = nil }
-            if destination != .chords { openKeyboardGuide = false }
+            if destination != .mapping { setupDevice = nil }
+            if destination != .theory { openKeyboardGuide = false }
         }
         .alert("Tihulu Instrument", isPresented: Binding(
             get: { studio.lastError != nil },
@@ -586,8 +569,9 @@ struct ContentView: View {
     private func icon(for mode: StudioMode) -> String {
         switch mode {
         case .performance: "music.note.house"
-        case .mapping: "point.3.connected.trianglepath.dotted"
+        case .mapping: "gamecontroller"
         case .chords: "pianokeys"
+        case .theory: "music.quarternote.3"
         case .voice: "text.bubble"
         case .touch: "hand.point.up.left"
         case .midiHelper: "slider.horizontal.3"
@@ -607,7 +591,7 @@ private struct PerformanceOverview: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let open: (StudioMode) -> Void
-    let openBuilder: (MusicianQuickStart) -> Void
+    let openDevice: (BuilderSetupDevice) -> Void
     let openKeyboardGuide: () -> Void
     let workspaceName: String
     let workspaceMessage: String
@@ -628,10 +612,11 @@ private struct PerformanceOverview: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
                             launch("Play without a DAW", "Select Force Touch Trackpad and Trackpad Haptic, then start and touch a pad.", "hand.tap", .touch)
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
-                            Button("Pair a phone for Air Drums") { openBuilder(.phoneAirDrums) }
-                            Button("Bind an Xbox controller") { openBuilder(.controllerLead) }
+                            Button("Connect a phone") { openDevice(.phone) }
+                            Button("Connect a tablet") { openDevice(.tablet) }
+                            Button("Bind an Xbox controller") { openDevice(.gamepad) }
                             Button("USB MIDI keyboard scale guide", action: openKeyboardGuide)
-                            launch("Learn scales & chords", "Pick a scale, inspect keys and play chord pads.", "pianokeys", .chords)
+                            launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
                         Text("The keyboard scale guide is an offline preview. Live USB scale routing is unavailable here.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -719,19 +704,19 @@ private struct PerformanceOverview: View {
                 }
                 Text("Play & compose").font(.headline)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                    launch("Chord Pads", "Scale-based chords and custom voicings", "pianokeys", .chords)
-                    launch("Touch Instrument", "Melody, fretless and GM drums", "hand.point.up.left", .touch)
+                    launch("On-screen Chord Pads", "Play and edit the shared chord bank", "pianokeys", .chords)
+                    launch("Trackpad & Magic Mouse", "Play notes, strings, drum pads or chord pads on a physical surface", "hand.point.up.left", .touch)
                     launch("MIDI Helper", "Bend, vibrato, expression and sustain", "slider.horizontal.3", .midiHelper)
                     launch("Touch Bar & Tilt", "Custom controls and lid mapping", "pianokeys", .touchBar)
                     launch("Note Sequencer", "Build a melodic pattern", "music.note.list", .notes)
                     launch("Drum Sequencer", "Build a rhythmic pattern", "circle.grid.cross", .drums)
                     launch("Voice", "Render speech on the trackpad", "text.bubble", .voice)
                     if interfaceDensity == .pro {
-                        launch("Instrument Builder", "Create and test custom sensor-to-MIDI mappings", "point.3.connected.trianglepath.dotted", .mapping)
+                        launch("Play Setup", "Connect devices and edit their instrument mappings", "point.3.connected.trianglepath.dotted", .mapping)
                     }
                 }
                 if interfaceDensity == .basic {
-                    Text("More instruments and sensor mapping are available under Advanced tools in the sidebar. Switch to Pro for expanded controls.")
+                    Text("Open Play Setup for device connections and assignments. Switch to Pro for expanded controls.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("Instrument Builder supports saved mappings and simulation, with experimental native surface, camera, gamepad and paired Remote inputs. Check device availability and explicitly arm a test before sending MIDI.")
@@ -966,9 +951,18 @@ private struct VoiceModeView: View {
     }
 }
 
+/// Keep passive contact updates local to the maps, rows and meters that draw them.
+private struct PerformanceDisplayReader<Value, Content: View>: View {
+    @ObservedObject var display: PerformanceDisplayState<Value>
+    @ViewBuilder let content: (Value) -> Content
+
+    var body: some View { content(display.value) }
+}
+
 private struct TouchInstrumentView: View {
+    let openChords: () -> Void
+    let openTheory: () -> Void
     @EnvironmentObject private var studio: StudioController
-    @EnvironmentObject private var touchDisplay: PerformanceDisplayState<[TouchPerformanceState]>
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var showAdvanced: Bool?
     private var advancedExpanded: Binding<Bool> {
@@ -1094,7 +1088,7 @@ private struct TouchInstrumentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(
-                    title: "Touch Instrument",
+                    title: "Trackpad & Magic Mouse",
                     subtitle: "Choose note zones, strings, drum pads or chord pads for each surface. Route to trackpad haptics, DAW MIDI, or both."
                 )
 
@@ -1161,12 +1155,17 @@ private struct TouchInstrumentView: View {
                         .disabled(studio.touchRunning)
                 }
 
+                HStack {
+                    Button("Scales & Tuning", action: openTheory)
+                    if hasChords { Button("Open shared chord bank", action: openChords) }
+                }
+
                 if needsFretlessMPE && !studio.touchRunning {
                     Text("Fretless + Multi Touch requires independent MIDI bends. Start with MPE selects MPE; enable MPE on your receiving DAW instrument. For Standard MIDI, turn Multi Touch off.")
                         .font(.callout).foregroundStyle(.orange)
                 }
 
-                GroupBox("Play Setup") {
+                GroupBox("Instruments & outputs") {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
                             Label("Force Touch Trackpad", systemImage: "hand.point.up.left")
@@ -1264,7 +1263,7 @@ private struct TouchInstrumentView: View {
                     Spacer()
 
                     Label(
-                        studio.touchPreviewRunning ? "Preview Active" : "Preview Starting…",
+                        studio.uiInspection ? "Layout preview · hardware off" : (studio.touchPreviewRunning ? "Touch monitor active" : "Touch monitor idle"),
                         systemImage: "eye.fill"
                     )
                     .font(.callout.weight(.semibold))
@@ -1405,8 +1404,10 @@ private struct TouchInstrumentView: View {
                 }
                 if hasChords {
                     GroupBox("Physical Chord Pads") {
-                        Text("Eight held-contact pads from the Chord Pads page. Edit the bank while Touch Instrument is stopped. Physical pads use the Touch output and velocity, not the bank’s timed gate or latch. MIDI requires Standard mode; microtonal MIDI needs explicit approximation.")
-                            .font(.caption).foregroundStyle(.secondary).padding(6)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Your physical surface uses the shared eight-pad chord bank with Touch output and velocity. Lift to release. Use Standard MIDI and explicitly allow approximation for microtonal MIDI.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.padding(6)
                     }
                 }
                 if configuration.hasMIDIOutput || separateMouseMIDIChannel != nil {
@@ -1502,7 +1503,8 @@ private struct TouchInstrumentView: View {
                                 magicMouseEnabled: $sustainMouseEnabled,
                                 magicMouseGesture: $sustainMouseGesture,
                                 magicMouseTapThreshold: $sustainMouseTapThreshold,
-                                mouseContactSize: touchDisplay.value.filter { $0.surface == .magicMouse && $0.isTouching }.map(\.pressure).max()
+                                contactDisplay: studio.touchDisplay,
+                                mouseContactSize: { $0.surface == .magicMouse && $0.isTouching ? $0.pressure : nil }
                             )
                             .disabled(studio.touchRunning)
                         }
@@ -1512,31 +1514,33 @@ private struct TouchInstrumentView: View {
                 }
                 }
 
-                if !touchDisplay.value.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Live Contacts").font(.headline)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 8) {
-                            ForEach(Array(touchDisplay.value.enumerated()), id: \.element.id) { index, state in
-                                let drums = configuration.instrument(for: state.surface) == .drums
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text("#\(index + 1) · \(state.surface.rawValue)")
-                                            .font(.caption.bold())
-                                        Spacer()
-                                        Text(drums
-                                             ? (GMDrumPads.name(for: state.quantizedMIDI) ?? "GM Drum")
-                                             : ((try? MusicTheory.noteName(midi: state.quantizedMIDI)) ?? "MIDI \(state.quantizedMIDI)"))
-                                            .font(.caption.monospaced())
+                PerformanceDisplayReader(display: studio.touchDisplay) { contacts in
+                    if !contacts.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Live Contacts").font(.headline)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 8) {
+                                ForEach(Array(contacts.enumerated()), id: \.element.id) { index, state in
+                                    let drums = configuration.instrument(for: state.surface) == .drums
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Text("#\(index + 1) · \(state.surface.rawValue)")
+                                                .font(.caption.bold())
+                                            Spacer()
+                                            Text(drums
+                                                 ? (GMDrumPads.name(for: state.quantizedMIDI) ?? "GM Drum")
+                                                 : ((try? MusicTheory.noteName(midi: state.quantizedMIDI)) ?? "MIDI \(state.quantizedMIDI)"))
+                                                .font(.caption.monospaced())
+                                        }
+                                        Text("MIDI \(state.quantizedMIDI) · X \(Int(state.x * 100))% · Y \(Int(state.y * 100))%")
+                                            .font(.caption2.monospaced())
+                                        Text("Velocity \(state.velocity) · Contact \(Int(state.pressure * 100))%")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
                                     }
-                                    Text("MIDI \(state.quantizedMIDI) · X \(Int(state.x * 100))% · Y \(Int(state.y * 100))%")
-                                        .font(.caption2.monospaced())
-                                    Text("Velocity \(state.velocity) · Contact \(Int(state.pressure * 100))%")
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
+                                    .padding(9)
+                                    .background(.quaternary.opacity(0.45))
+                                    .clipShape(RoundedRectangle(cornerRadius: 9))
                                 }
-                                .padding(9)
-                                .background(.quaternary.opacity(0.45))
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
                             }
                         }
                     }
@@ -1596,20 +1600,30 @@ private struct TouchInstrumentView: View {
                     .font(.caption.weight(.semibold))
             }
 
-            TouchSurfaceMap(
-                notes: mappedMIDINotes,
-                drumLayout: drumLayout,
-                chordBank: studio.chordBank,
-                stringLayout: configuration.strings(for:surface),
-                instrument: instrument,
-                rootMIDI: root,
-                fretless: fretless,
-                pitchSpan: effectivePitchSpan,
-                states: touchDisplay.value.filter { $0.surface == surface },
-                active: studio.touchRunning,
-                surfaceSelection: surface == .trackpad ? .trackpad : .magicMouse
-            )
-            .frame(height: surfaceSelection == .both ? 240 : 340)
+            DeviceSurfaceFrame(surface: surface, orientation: studio.magicMouseOrientation) {
+                PerformanceDisplayReader(display: studio.touchDisplay) { contacts in
+                    TouchSurfaceMap(
+                        notes: mappedMIDINotes,
+                        drumLayout: drumLayout,
+                        chordBank: studio.chordBank,
+                        stringLayout: configuration.strings(for:surface),
+                        instrument: instrument,
+                        rootMIDI: root,
+                        fretless: fretless,
+                        pitchSpan: effectivePitchSpan,
+                        states: contacts.filter { $0.surface == surface },
+                        active: studio.touchRunning,
+                        surfaceSelection: surface == .trackpad ? .trackpad : .magicMouse
+                    )
+                }
+            }
+            .frame(maxWidth: 700, maxHeight: surface == .magicMouse && studio.magicMouseOrientation == .vertical ? 640 : 400)
+            .frame(maxWidth: .infinity)
+            if instrument == .melodic {
+                Label(fretless ? "X: continuous pitch · Y: vibrato" : "X: note zones · Y: vibrato",
+                      systemImage: "arrow.left.and.right")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if instrument == .drums {
                 Text(drumLayout.isGrid
                      ? "Physical X/Y pads · lift and touch to strike another pad."
@@ -1783,9 +1797,6 @@ private struct TouchSurfaceMap: View {
             let segmentWidth = proxy.size.width / CGFloat(count)
 
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(.quaternary.opacity(active ? 0.58 : 0.42))
-
                 if instrument == .guitar && stringLayout.isValid && stringLayout.isMicrotonal {
                     // Dense microtonal layout: one grid path, not hundreds
                     // of individual labels and repeated contact scans.
@@ -1864,6 +1875,7 @@ private struct TouchSurfaceMap: View {
                             RoundedRectangle(cornerRadius:8).strokeBorder(Color.secondary.opacity(0.24))
                             VStack(spacing:4) {
                                 Text(pad?.name ?? "Unavailable").font(.headline)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
                                 Text(pad?.noteNames ?? "").font(.caption2).lineLimit(2)
                             }.padding(3)
                         }
@@ -1904,7 +1916,7 @@ private struct TouchSurfaceMap: View {
                             Rectangle()
                                 .fill(.secondary.opacity((note - rootMIDI) % 12 == 0 ? 0.42 : 0.22))
                                 .frame(width: (note - rootMIDI) % 12 == 0 ? 2 : 1,
-                                       height: proxy.size.height - 20)
+                                       height: max(1, proxy.size.height - 20))
                                 .position(x: min(proxy.size.width - 1, max(1, x)),
                                           y: proxy.size.height / 2)
                             Text((try? MusicTheory.noteName(midi: note)) ?? "\(note)")
@@ -1920,7 +1932,7 @@ private struct TouchSurfaceMap: View {
                         if index > 0 {
                             Rectangle()
                                 .fill(.secondary.opacity(0.22))
-                                .frame(width: 1, height: proxy.size.height - 20)
+                                .frame(width: 1, height: max(1, proxy.size.height - 20))
                                 .position(x: segmentWidth * CGFloat(index),
                                           y: proxy.size.height / 2)
                         }
@@ -1939,8 +1951,8 @@ private struct TouchSurfaceMap: View {
                                 }
                             }.padding(.top, 10)
                         }
-                        .frame(width: max(1, segmentWidth - 3), height: max(1, proxy.size.height - 48))
-                        .position(x: x, y: max(1, proxy.size.height - 48) / 2 + 5)
+                        .frame(width: max(1, segmentWidth - 3), height: max(1, proxy.size.height - 4))
+                        .position(x: x, y: proxy.size.height / 2)
                     }
                 }
 
@@ -1963,26 +1975,8 @@ private struct TouchSurfaceMap: View {
                     .foregroundStyle(.secondary)
                     .position(x: proxy.size.width / 2, y: proxy.size.height * 0.65)
                 }
-
-                if instrument == .melodic {
-                    HStack {
-                        Label("Lower pitch", systemImage: "arrow.left")
-                        Spacer()
-                        Text(fretless
-                             ? "X = continuous pitch · Y = vibrato"
-                             : "X = note zone · Y = vibrato")
-                        Spacer()
-                        Label("Higher pitch", systemImage: "arrow.right")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-                    .frame(width: proxy.size.width)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height - 18)
-                }
             }
-            .overlay(RoundedRectangle(cornerRadius: 18)
-                .stroke(.secondary.opacity(0.24), lineWidth: 1))
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
     }
 }
@@ -2276,7 +2270,6 @@ private struct DrumSequencerView: View {
 
 private struct MIDIHelperView: View {
     @EnvironmentObject private var studio: StudioController
-    @EnvironmentObject private var helperDisplay: PerformanceDisplayState<[HelperSurfaceContact]>
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var routingDetails: Bool?
     private var routingExpanded: Binding<Bool> {
@@ -2365,13 +2358,22 @@ private struct MIDIHelperView: View {
 
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 14) {
-                        HelperSurfaceMap(
-                            states: helperDisplay.value,
-                            assignments: assignments,
-                            surfaceSelection: surfaceSelection,
-                            active: studio.midiHelperRunning
-                        )
-                        .frame(minHeight: 380)
+                        GroupBox("Device mapping") {
+                            VStack(spacing: 12) {
+                                PerformanceDisplayReader(display: studio.helperDisplay) { contacts in
+                                    ForEach(TouchSurfaceKind.allCases.filter { surfaceSelection.accepts($0) }, id: \.self) { surface in
+                                        HelperDevicePreview(
+                                            surface: surface, orientation: studio.magicMouseOrientation,
+                                            contacts: contacts.filter { $0.surface == surface },
+                                            assignments: assignments,
+                                            sustain: sustainEnabled && (surface == .trackpad ? trackpadSustainEnabled : magicMouseSustainEnabled),
+                                            sharePedal: sharePedalSurface ?? false,
+                                            vibratoCC: vibratoCC, expressionCC: expressionCC
+                                        )
+                                    }
+                                }
+                            }.padding(6)
+                        }
 
                         GroupBox("Incoming Notes / Chord") {
                             if studio.activeMIDINotes.isEmpty {
@@ -2489,7 +2491,8 @@ private struct MIDIHelperView: View {
                                 magicMouseEnabled: $magicMouseSustainEnabled,
                                 magicMouseGesture: $magicMouseSustainGesture,
                                 magicMouseTapThreshold: $magicMouseTapThreshold,
-                                mouseContactSize: helperDisplay.value.filter { $0.surface == .magicMouse }.map(\.pressure).max()
+                                contactDisplay: studio.helperDisplay,
+                                mouseContactSize: { $0.surface == .magicMouse ? $0.pressure : nil }
                             )
                         }
 
@@ -2743,7 +2746,7 @@ private struct RelativeUIFragment: View {
     }
 }
 
-private struct SustainSettingsPanel: View {
+private struct SustainSettingsPanel<Contact>: View {
     let surfaceSelection: TouchSurfaceSelection
     let playing: Bool
     let active: Bool
@@ -2754,7 +2757,8 @@ private struct SustainSettingsPanel: View {
     @Binding var magicMouseEnabled: Bool
     @Binding var magicMouseGesture: MagicMouseSustainGesture
     @Binding var magicMouseTapThreshold: Double?
-    let mouseContactSize: Double?
+    let contactDisplay: PerformanceDisplayState<[Contact]>
+    let mouseContactSize: (Contact) -> Double?
 
     var body: some View {
         GroupBox("Sustain Pedal / MIDI CC64") {
@@ -2812,12 +2816,14 @@ private struct SustainSettingsPanel: View {
                                 .font(.caption.monospacedDigit())
                         }
                         .disabled(playing || !surfaceSelection.accepts(.magicMouse))
-                        if let size = mouseContactSize, size.isFinite, (0...1).contains(size) {
-                            ProgressView(value: size) {
-                                Text("Live contact size: \(Int(size * 100))%").font(.caption)
+                        PerformanceDisplayReader(display: contactDisplay) { contacts in
+                            if let size = contacts.compactMap(mouseContactSize).max(), size.isFinite, (0...1).contains(size) {
+                                ProgressView(value: size) {
+                                    Text("Live contact size: \(Int(size * 100))%").font(.caption)
+                                }
+                            } else {
+                                Text("Live contact size: no contact").font(.caption)
                             }
-                        } else {
-                            Text("Live contact size: no contact").font(.caption)
                         }
                         Text("0% accepts any new contact. Higher thresholds require a larger first contact; lifting is required before another toggle. Contact size is not pressure.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -2919,89 +2925,6 @@ private struct PerformanceShortcutRecorder: View {
         }
         previouslyArmed = false
         panicRevisionAtStart = nil
-    }
-}
-
-private struct HelperSurfaceMap: View {
-    let states: [HelperSurfaceContact]
-    let assignments: MIDIHelperAssignments
-    let surfaceSelection: TouchSurfaceSelection
-    let active: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(.quaternary.opacity(active ? 0.60 : 0.42))
-
-                Path { path in
-                    path.move(to: CGPoint(x: proxy.size.width / 2, y: 22))
-                    path.addLine(to: CGPoint(x: proxy.size.width / 2, y: proxy.size.height - 22))
-                    path.move(to: CGPoint(x: 22, y: proxy.size.height / 2))
-                    path.addLine(to: CGPoint(x: proxy.size.width - 22, y: proxy.size.height / 2))
-                }
-                .stroke(.secondary.opacity(0.28), lineWidth: 1)
-
-                VStack {
-                    Text(assignments.vibrato ? "Vibrato" : (assignments.pitchBend ? "Pitch Bend" : "Expression"))
-                        .font(.headline)
-                    Text(assignments.vibrato ? "up = more vibrato" : "touch to control")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if assignments.expression {
-                        Text("Contact size = Expression")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-
-                HStack {
-                    if assignments.pitchBend {
-                        Label("Bend −", systemImage: "arrow.left")
-                    }
-                    Spacer()
-                    if assignments.pitchBend {
-                        Label("Bend +", systemImage: "arrow.right")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-
-                ForEach(Array(states.enumerated()), id: \.element.id) { index, state in
-                    let x = min(proxy.size.width - 14, max(14, CGFloat(state.x) * proxy.size.width))
-                    let y = min(proxy.size.height - 14, max(14, (1 - CGFloat(state.y)) * proxy.size.height))
-                    let diameter = 28 + CGFloat(state.pressure) * 28
-
-                    ZStack {
-                        Circle()
-                            .fill(state.surface == .trackpad ? Color.accentColor.opacity(0.86) : Color.cyan.opacity(0.86))
-                        Circle().stroke(.white.opacity(0.9), lineWidth: 2)
-                        Text("\(index + 1)").font(.caption.bold()).foregroundStyle(.white)
-                    }
-                    .frame(width: diameter, height: diameter)
-                    .shadow(radius: 5)
-                    .position(x: x, y: y)
-                    .animation(.linear(duration: 0.025), value: x)
-                    .animation(.linear(duration: 0.025), value: y)
-                }
-
-                if states.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: surfaceSelection == .magicMouse ? "computermouse" : "hand.point.up.left")
-                            .font(.system(size: 34))
-                        Text("Preview active · touch the \(surfaceSelection.rawValue.lowercased())")
-                    }
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 18)
-                    .stroke(.secondary.opacity(0.25), lineWidth: 1)
-            )
-        }
     }
 }
 
@@ -3239,6 +3162,7 @@ private struct TouchBarModeView: View {
                     subtitle: "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
                 )
                 TouchBarOutputSettings()
+                TouchBarLayoutPreview(profile: studio.touchBarProfile, builderRibbon: studio.builderBarToken != nil)
                 performanceStrip
                 TouchBarSynthPerformancePanel()
                 DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
@@ -3257,8 +3181,7 @@ private struct TouchBarModeView: View {
                         Button("Show / Reconnect Native Touch Bar") { studio.reconnectNativeTouchBar() }
                             .buttonStyle(.borderedProminent)
                             .disabled(studio.uiInspection)
-                        Text("AppKit item requests: \(studio.nativeTouchBarItemRequests) · Native control callbacks: \(studio.nativeTouchBarInputCount)")
-                            .font(.caption.monospacedDigit())
+                        NativeTouchBarCounterReadout(activity: studio.nativeTouchBarActivity)
                         Text("Bring this Studio window to the front. In macOS Keyboard settings choose App Controls where supported. Reconnect releases existing Touch Bar notes and controls; it does not arm output. Callback counts are not proof of physical hardware.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
