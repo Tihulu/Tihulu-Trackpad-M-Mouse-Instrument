@@ -54,6 +54,8 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         }
     }
 
+    public var sessionID: UUID? { inbox?.binding.generation }
+
     public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool) {
         guard !occupied else { return }
         guard sources().contains(source),
@@ -98,6 +100,12 @@ public final class NativeKeyboardScaleHost: ObservableObject {
                 finish("MIDI delivery failed."); return
             }
         }
+    }
+
+    /// A delayed view disappearance can only retire the generation it armed.
+    public func stop(session: UUID) {
+        guard session == sessionID else { return }
+        stop()
     }
 
     public func stop() { if occupied { finish("Stopped") } }

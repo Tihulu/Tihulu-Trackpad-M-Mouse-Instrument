@@ -13,6 +13,7 @@ struct KeyboardScaleInputPanel: View {
     @State private var scanned = false
     @State private var released = false
     @State private var channel = 1
+    @State private var ownedSession: UUID?
     @State private var armedMap = ""
 
     var body: some View {
@@ -47,6 +48,7 @@ struct KeyboardScaleInputPanel: View {
                         guard let selected, let filter = PhysicalKeyboardScaleLock(intervals: scale.intervals, root: tonic, channel: channel - 1) else { return }
                         armedMap = "\(scaleName) · tonic MIDI \(tonic) · channel \(channel) · frozen until Stop"
                         host.start(source: selected, filter: filter, confirmedReleased: released)
+                        ownedSession = host.sessionID
                         released = false
                     }.disabled(host.occupied || selected == nil || !released || !scale.isValid || scale.isMicrotonal)
                     Button("Stop keyboard") { host.stop() }.disabled(!host.occupied)
@@ -56,7 +58,10 @@ struct KeyboardScaleInputPanel: View {
             }
         }
         .onChange(of: selected) { _ in released = false }
-        .onDisappear { host.stop() }
+        .onDisappear {
+            if let ownedSession { host.stop(session: ownedSession) }
+            ownedSession = nil
+        }
     }
 }
 #endif

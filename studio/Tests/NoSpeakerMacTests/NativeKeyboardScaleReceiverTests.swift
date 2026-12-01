@@ -43,6 +43,7 @@ import NoSpeakerCore
     let other = try source()
     let independent = try receive(other)
     let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,5,7,9,11], root: 60))
+    var retiredSession: UUID?
     for disconnect in [true, false] {
         let input = try source()
         let selected = try #require(host.sources().first { $0.endpoint == input })
@@ -63,9 +64,15 @@ import NoSpeakerCore
         try await waitFor { trace.snapshot().count >= 3 }
         try inject(input, [0x90, 64, 95])
         try await waitFor { trace.snapshot().count >= 4 }
+        let session = try #require(host.sessionID)
+        if let retiredSession {
+            host.stop(session: retiredSession)
+            try #require(host.sessionID == session)
+        }
         if disconnect { try #require(MIDIEndpointDispose(input) == noErr) }
-        else { host.stop() }
+        else { host.stop(session: session) }
         try await waitFor { !host.occupied && trace.snapshot().count >= 6 }
+        retiredSession = session
         try inject(other, [0x80, 67, 0])
         try await waitFor { independent.snapshot().count >= before + 2 }
         #expect(independent.snapshot().dropFirst(before).map(\.word) == [0x20904352, 0x20804300])
