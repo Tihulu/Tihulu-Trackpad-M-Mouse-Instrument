@@ -42,7 +42,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         queue.async { [self] in
             guard !stopped, listener == nil else { return }
             do {
-                let server = try NWListener(using: parameters, on: 9444)
+                let server = try NWListener(using: parameters)
                 listener = server
                 server.stateUpdateHandler = { [weak self] state in
                     guard let self, !self.stopped else { return }

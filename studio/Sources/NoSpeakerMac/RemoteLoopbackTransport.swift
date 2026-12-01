@@ -70,7 +70,7 @@ public final class RemoteLoopbackTransport: @unchecked Sendable {
         queue.async { [self] in
             guard !stopped, listener == nil else { return }
             do {
-                let server = try NWListener(using: params, on: port)
+                let server = try NWListener(using: params)
                 listener = server
                 server.stateUpdateHandler = { [weak self] state in
                     guard let self else { return }
