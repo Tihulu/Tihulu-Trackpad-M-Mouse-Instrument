@@ -45,3 +45,9 @@ Trackpad, Magic Mouse, phone and tablet are input devices, not exclusive instrum
 - Mac visual map mirrors the physical playing area with contact and assigned output feedback; editing mode must not emit performance MIDI, and the monitor is not a duplicate playable keyboard. Support portrait/landscape where applicable and independent size constraints for small devices.
 - Reject accidental overlapping hit regions or require an explicit deterministic priority for deliberately layered controls; unassigned gaps remain inactive. Freeze the layout while armed; edits apply only after scoped release, neutral rearm and cleanup completion. Never redirect an already held contact to a different pad by editing its geometry.
 - Acceptance: two surfaces with different layouts simultaneously, drum and chord grids, per-pad custom notes and helpers, scale lock only on melodic routes, contact ownership across region crossings, boundary/gap tests, profile save/restore, independent release and unplug, no duplicate MIDI, device capability disclosure and physical ergonomics. Existing runtime safety and activation gates unchanged.
+
+In the draft Preview, **Use this World tuning for keyboard** selects a periodic
+reference for the next keyboard Start. The keyboard's World tonic is independent
+of its Jazz and Classical tonics and of the chord bank. Select Scale lock and
+route the dedicated MPE port to hear the tuning. The single-degree audition
+continues to use Mac audio. See [keyboard setup](PHYSICAL_KEYBOARD_INGRESS.md#independent-keyboard-scale-sources-in-the-draft-preview).

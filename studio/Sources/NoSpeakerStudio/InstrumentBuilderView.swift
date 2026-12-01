@@ -103,6 +103,7 @@ struct InstrumentBuilderView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Play Setup").font(.largeTitle.bold())
                 deviceConnectionPanel { proxy.scrollTo("builder-groups", anchor: .top) }
+                sharedOutputPanel
                 keyboardSetupPanel
                 DisclosureGroup("Instrument templates") {
                     quickStartPanel { proxy.scrollTo("builder-test", anchor: .top) }
@@ -791,16 +792,31 @@ struct InstrumentBuilderView: View {
         }
     }
 
+    private var sharedOutputPanel: some View {
+        DisclosureGroup("Shared device routing") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("For one instrument, assign each device a route to the same Builder port and MIDI channel. Use performance groups for separate instruments.")
+                let shared = BuilderRouteTools.sharedDestinations(in: draft)
+                if shared.isEmpty {
+                    Text("No devices share a destination in this draft.").font(.caption)
+                }
+                ForEach(shared) { row in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(BuilderRouteTools.summary(row.routes[0])).bold()
+                        Text(row.routes.map { "\($0.source.rawValue) · \($0.signal.rawValue) (priority \($0.priority))" }.joined(separator: ", "))
+                        Text(row.heldUntilLastRelease ? "Releases after the last device lets go."
+                             : "First active route in this list controls the value. Releasing it restores the next active route.")
+                            .foregroundStyle(.secondary)
+                    }.font(.caption)
+                }
+                Text("Connect or bind the devices you want to use, then inspect Outputs & session before starting.").font(.caption)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var keyboardSetupPanel: some View {
         DisclosureGroup("Set up a MIDI keyboard") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Chord Pads share this root and scale. The keyboard uses them at its next Start.")
-                    .font(.caption).foregroundStyle(.secondary)
-                ChordScaleSelection().disabled(studio.chordArmed)
-                UseBuiltInChordScaleButton().disabled(studio.chordArmed)
-                if studio.chordArmed {
-                    Label("Disarm Chord Pads to edit the shared scale.", systemImage: "lock")
-                }
                 KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
                                         tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
             }.frame(maxWidth: .infinity, alignment: .leading)

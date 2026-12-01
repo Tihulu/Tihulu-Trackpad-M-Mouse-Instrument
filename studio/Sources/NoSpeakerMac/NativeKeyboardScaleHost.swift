@@ -17,11 +17,15 @@ public final class NativeKeyboardScaleHost: ObservableObject {
 
     public static let shared = NativeKeyboardScaleHost()
     public static let outputName = "Tihulu Keyboard Scale Out"
+    public static let worldOutputName = "Tihulu World Keyboard MPE Out"
     @Published public private(set) var status = "Stopped"
     @Published public private(set) var occupied = false
     @Published public private(set) var inputUnavailable = false
     @Published public private(set) var outputCleanupPending = false
-    private let output: ChordMIDIOutput
+    private let standardOutput: ChordMIDIOutput
+    private let worldOutput = ChordMIDIOutput(name: worldOutputName)
+    private var worldSession = false
+    private var output: ChordMIDIOutput { worldSession ? worldOutput : standardOutput }
     private let disposeInputPort: (MIDIPortRef) -> OSStatus
     private let releaseOutput: (SensorCommand) -> Bool
     private var port = MIDIPortRef()
@@ -36,7 +40,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
 
     init(output: ChordMIDIOutput, disposeInputPort: @escaping (MIDIPortRef) -> OSStatus,
          releaseOutput: @escaping (SensorCommand) -> Bool) {
-        self.output = output
+        self.standardOutput = output
         self.disposeInputPort = disposeInputPort
         self.releaseOutput = releaseOutput
     }
@@ -68,6 +72,16 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         }
     }
 
+    /// Publish this isolated source for DAW input selection before the player
+    /// confirms routing. No input subscription, configuration messages or notes.
+    public func prepareWorldOutput() {
+        guard !occupied, !inputUnavailable else { return }
+        do {
+            try worldOutput.open()
+            status = "World MIDI port ready. Select \(Self.worldOutputName) on your receiving track."
+        } catch { status = error.localizedDescription }
+    }
+
     public var sessionID: UUID? { inbox?.binding.generation }
 
     public func start(source: Source, filter: PhysicalKeyboardScaleLock, confirmedReleased: Bool, scaleDescription: String) {
@@ -78,6 +92,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
               let next = PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: confirmedReleased)
         else { status = "Select an available source and release the keys and pedal."; return }
         let queue = PhysicalKeyboardInbox(binding: binding)
+        worldSession = filter.usesWorldMPE
         inbox = queue
         ingress = next
         occupied = true
@@ -96,7 +111,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
                   MIDIPortConnectSource(port, source.endpoint, nil) == noErr
             else { finish("Could not connect the selected input."); return }
         } catch { finish(error.localizedDescription); return }
-        status = "\(source.name) → \(Self.outputName) · channel \(filter.channel + 1) · \(scaleDescription)"
+        status = "\(source.name) · input channel \(filter.channel + 1) → \(worldSession ? Self.worldOutputName : Self.outputName) · \(scaleDescription)"
         worker = Task { @MainActor in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -136,7 +151,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
             port = 0
             if disposeInputPort(retiringPort) != noErr { inputUnavailable = true }
         }
-        let released = ingress?.stop(send: releaseOutput) ?? true
+        let released = ingress?.stop(send: worldSession ? worldOutput.send : releaseOutput) ?? true
         outputCleanupPending = !released
         guard released else {
             status = "Keyboard input stopped. Retry Stop to release remaining MIDI notes or sustain."

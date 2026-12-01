@@ -1120,6 +1120,8 @@ final class StudioController: ObservableObject {
     private var helperPedalPublicationFence = TouchConsumerPublicationFence()
     private var helperEffectsPublicationFence = TouchConsumerPublicationFence()
     private var touchDispatchMetrics = TouchDispatchMetrics()
+    private var lastTouchBacklog: String?
+    @Published var touchRecoveryNotice: String?
     private var touchPreviewCadence = TouchPreviewCadence()
     private var helperPreviewCadence = TouchPreviewCadence()
     // Unthrottled state for musical processing and physical-click attribution.
@@ -1195,6 +1197,14 @@ final class StudioController: ObservableObject {
     private var sequenceToken: UUID?
     private var sequenceOwnsHaptics = false
     @Published var midiRunning = false
+    @Published private(set) var bridgeInputHaptics = false
+    var helperInputHaptics: Bool { midiHelperRunning && helperLocalSound }
+
+    func setBridgeInputHaptics(_ enabled: Bool) {
+        guard midiRunning else { return }
+        bridgeInputHaptics = enabled
+        midi?.setInputHapticsEnabled(enabled || helperInputHaptics)
+    }
     @Published private(set) var chordBank = StudioController.readChordBank()
     @Published private(set) var chordArmed = false {
         didSet { touchBarBridge?.refreshChordControls() }
@@ -1289,7 +1299,9 @@ final class StudioController: ObservableObject {
     @Published var hingeSensorStatus = "Hardware sensor OFF · manual simulator available"
     @Published private(set) var hingeProbeStatus = "Not probed"
     let nativeTouchBarActivity = PerformanceDisplayState(NativeTouchBarCounters())
-    @Published var activeMIDINotes: [ActiveMIDINote] = []
+    func midiDisplaySnapshot(since previous: UInt64?) -> IncomingMIDISnapshot? {
+        midi?.incomingSnapshot(since: previous)
+    }
     @Published var systemAudioRunning = false
     @Published var systemAudioStarting = false
     @Published var systemAudioStopping = false
@@ -1302,7 +1314,6 @@ final class StudioController: ObservableObject {
     var speakerBusy: Bool { systemAudioRunning || systemAudioStarting || systemAudioStopping }
     private var speakerTask: Task<Void, Never>?
     private var speakerGeneration: UInt64 = 0
-    @Published var lastMIDIMessage = "No MIDI received yet"
     @Published var currentFileName = "No file loaded"
     @Published var activeProfile: AudioHapticProfile = .fullMix
 
@@ -1567,7 +1578,6 @@ final class StudioController: ObservableObject {
     private var clickedSurface: TouchSurfaceKind?
     private var clickAttributionNotBefore:Double?
     private var trackpadClickPressure: Double?
-    private var activeMIDINoteMap: [String: ActiveMIDINote] = [:]
 
     private static func readInstrumentPatch() -> InstrumentPatch {
         guard let data = UserDefaults.standard.data(forKey: "TIHULU.instrumentPatch.v1"),
@@ -3644,9 +3654,8 @@ final class StudioController: ObservableObject {
         liveHelperStates = []
         touchPreviewCadence.reset()
         helperPreviewCadence.reset()
-        activeMIDINotes = []
-        activeMIDINoteMap.removeAll()
         midiRunning = false
+        bridgeInputHaptics = false
         systemAudioRunning = false
         pointerCaptured = false
         captureStatus = "Stopped · cursor released"
@@ -4670,7 +4679,7 @@ final class StudioController: ObservableObject {
             if !TouchPublicationAdmission.permits(queuedAt:sample.queuedAt,now:startedAt) {
                 touchDispatchMetrics.reject()
                 if touchRunning || midiHelperRunning {
-                    handleTouchInputBacklog(reason: "A touch sample expired before dispatch.")
+                    handleTouchInputBacklog(reason: String(format: "%@ input waited %.0f ms for dispatch (limit %.0f ms).", sample.sourceSurface.rawValue, (startedAt - sample.queuedAt) * 1000, TouchPublicationAdmission.maximumAge * 1000))
                     // A partial drain still owns the next scheduling turn.
                     if batch.more {
                         Task { @MainActor [weak self, weak inbox] in
@@ -4722,10 +4731,20 @@ final class StudioController: ObservableObject {
         }
     }
 
+    private func discardIdleTouchPreviewBeforeStart() {
+        let idle = !touchRunning && !midiHelperRunning && customPadInbox == nil &&
+            customPadGroupInput == nil && !patchPhysical && groupSurfaceMailbox == nil
+        surfaceInbox?.discardIdlePreview(beforeFirstLiveStart: idle)
+    }
+
     private func handleTouchInputBacklog(reason: String) {
         touchDispatchMetrics.recordBacklog()
         // A missing release is a fault, not permission to replay stale notes.
-        let wasPlaying = touchRunning || midiHelperRunning
+        let stopped = [(touchRunning, "Touch Instrument"), (midiHelperRunning, "MIDI Helper"),
+                       (customPadInbox != nil || customPadGroupInput != nil, "Custom Pads")].compactMap { $0.0 ? $0.1 : nil }
+        if !stopped.isEmpty {
+            lastTouchBacklog = reason + " Stopped: " + stopped.joined(separator: ", ")
+        }
         if customPadInbox != nil || customPadGroupInput != nil { stopCustomPad(reason: "Native input backlog") }
         touch?.invalidatePendingSamples()
         clearClickAttribution()
@@ -4735,8 +4754,8 @@ final class StudioController: ObservableObject {
         liveHelperStates = []
         touchDisplay.value = []
         helperDisplay.value = []
-        if wasPlaying {
-            lastError = "Touch input backlog. Touch Instrument and Helper stopped; restart explicitly. \(reason)"
+        if !stopped.isEmpty {
+            touchRecoveryNotice = "Touch input backlog. \(reason) Restart \(stopped.formatted(.list(type: .and))) when ready."
         }
     }
 
@@ -4943,6 +4962,7 @@ final class StudioController: ObservableObject {
             guard midiRunning else { return }
         }
 
+        discardIdleTouchPreviewBeforeStart()
         touchClickFence.begin(now:ProcessInfo.processInfo.systemUptime)
         touch.setActive(true)
         touchRunning = true
@@ -5023,7 +5043,7 @@ final class StudioController: ObservableObject {
         touchDisplay.value = states
     }
 
-    func startMIDI() {
+    func startMIDI(helperRequestsHaptics: Bool = false) {
         guard !midiRunning, allowLivePerformance() else { return }
         cancelStartupGreeting()
         guard requireEngine(), let midi else { return }
@@ -5047,33 +5067,13 @@ final class StudioController: ObservableObject {
                         : message
                 }
             }
-            try midi.start(masterLevel: masterLevel, onFailure: { status in
+            try midi.start(masterLevel: masterLevel, inputHapticsEnabled: helperRequestsHaptics, onFailure: { status in
                 shutdown("MIDI output failed (OSStatus \(status)). Check the DAW; cleanup is not receiver-confirmed.")
             }, onManualRecovery: {
                 shutdown("MIDI controller state is uncertain; output stopped. Cleanup is not receiver-confirmed.")
-            }) { [weak self] message in
-                Task { @MainActor in
-                    guard let self, self.engineGeneration == generation, self.midiRunning,
-                          self.midiSessionEpoch.accepts(session) else { return }
-                    self.lastMIDIMessage = "Ch \(message.channel + 1) · Note \(message.note) · Velocity \(message.velocity) · \(message.isNoteOn ? "On" : "Off")"
-                    let key = "\(message.channel)-\(message.note)"
-                    if message.isNoteOn {
-                        self.activeMIDINoteMap[key] = .init(
-                            channel: message.channel,
-                            note: message.note,
-                            velocity: message.velocity
-                        )
-                    } else {
-                        self.activeMIDINoteMap.removeValue(forKey: key)
-                    }
-                    self.activeMIDINotes = self.activeMIDINoteMap.values.sorted {
-                        if $0.channel == $1.channel { return $0.note < $1.note }
-                        return $0.channel < $1.channel
-                    }
-                }
-            }
+            })
             midiRunning = true
-            engineStatus = "MIDI bridge active · Haptic MIDI In + Touch MIDI Out"
+            engineStatus = "MIDI bridge active"
         } catch { midiSessionEpoch.end(); fail(error) }
     }
 
@@ -5119,9 +5119,8 @@ final class StudioController: ObservableObject {
         midiHelperMagicMouseSustainActive = false
         midiHelperRunning = false
         midiRunning = false
+        bridgeInputHaptics = false
         stopCaptureMonitorIfIdle()
-        activeMIDINoteMap.removeAll()
-        activeMIDINotes = []
         engineStatus = touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
             (engineReady ? "Force Touch trackpad ready" : engineStatus)
         if midi?.hasUnconfirmedOutgoingCleanup == true {
@@ -5309,10 +5308,11 @@ final class StudioController: ObservableObject {
         }
 
         if !midiRunning {
-            startMIDI()
+            startMIDI(helperRequestsHaptics: localSound)
             guard midiRunning else { return }
         }
-        midi?.setInputHapticsEnabled(localSound)
+        midi?.setInputHapticsEnabled(bridgeInputHaptics || localSound)
+        discardIdleTouchPreviewBeforeStart()
         midiHelperRunning = true
         startPerformanceEventMonitor()
         engineStatus = assignments.hasEffects ? "MIDI Helper active · expressive CC mapping" : "MIDI Helper active · sustain-only CC64"
@@ -5344,7 +5344,7 @@ final class StudioController: ObservableObject {
                 expressionCC: helperExpressionCC
             )
         }
-        midi?.setInputHapticsEnabled(true)
+        midi?.setInputHapticsEnabled(bridgeInputHaptics)
         midiHelperRunning = false
         if !helperPreviewRequested { helperDisplay.value = [] }
         refreshSharedSurfaceMonitoring()
@@ -5443,6 +5443,7 @@ final class StudioController: ObservableObject {
     /// Read-only report for the Diagnostics panel. Never records key contents,
     /// typed text, device identifiers, user paths, or private recordings.
     func resetTouchDispatchMetrics() {
+        lastTouchBacklog = nil
         touchDispatchMetrics = TouchDispatchMetrics()
         touch?.resetHapticDiagnostics()
     }
@@ -5462,6 +5463,7 @@ final class StudioController: ObservableObject {
         } else { hapticReport = "Touch diagnostics unavailable." }
         func ms(_ seconds: Double) -> String { String(format:"%.2f ms",seconds*1000) }
         return """
+        Last live backlog: \(lastTouchBacklog ?? "None recorded")
         Backlog recoveries: \(m.backlogRecoveries)
         Accepted snapshots: \(m.count)
         Rejected stale/reordered snapshots: \(m.rejected)

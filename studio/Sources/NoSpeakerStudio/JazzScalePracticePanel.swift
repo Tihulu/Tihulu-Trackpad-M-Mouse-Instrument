@@ -12,6 +12,8 @@ struct JazzScalePracticePanel: View {
     @AppStorage("practiceScaleLibrary.v1") private var libraryData = Data()
     private let labels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
 
+    private var keyboard = KeyboardFamilySettings()
+
     var body: some View {
         DisclosureGroup("Jazz scales · Practice") {
             VStack(alignment: .leading, spacing: 8) {
@@ -37,6 +39,12 @@ struct JazzScalePracticePanel: View {
                     toggleFavorite()
                 } label: {
                     Label(isFavorite ? "Remove from favorites" : "Favorite this jazz scale & tonic", systemImage: isFavorite ? "star.fill" : "star")
+                }
+                Button("Use this jazz scale for keyboard") {
+                    keyboard.jazz = preset
+                    keyboard.jazzRoot = tonic
+                    keyboard.family = .jazz
+                    status = "Selected for the next keyboard Start."
                 }
                 Button("Apply Jazz Scale & Tonic to Chord Bank") {
                     var bank = studio.chordBank

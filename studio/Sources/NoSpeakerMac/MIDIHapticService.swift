@@ -10,6 +10,14 @@ public struct LiveMIDIMessage: Sendable, Equatable {
     public var isNoteOn: Bool
 }
 
+/// A display-only sample of the authoritative input ledger. MIDI processing
+/// never waits for a SwiftUI update, and readers can skip unchanged state.
+public struct IncomingMIDISnapshot: Sendable {
+    public let revision: UInt64
+    public let last: LiveMIDIMessage?
+    public let notes: [LiveMIDIMessage]
+}
+
 public enum TouchMIDIMode: String, CaseIterable, Identifiable, Sendable, Codable {
     case standard = "Standard MIDI"
     case mpe = "MPE"
@@ -121,7 +129,7 @@ public final class MIDIHapticService: @unchecked Sendable {
         var mpe: Bool
     }
 
-    private let driver: HapticTrackpadDriver
+    private let renderFrame: @Sendable (HapticFrame) -> Void
     private let lock = NSLock()
     private let renderQueue = DispatchQueue(label: "com.tihulu.nospeaker.midi-render", qos: .userInteractive)
 
@@ -136,7 +144,29 @@ public final class MIDIHapticService: @unchecked Sendable {
     private var callback: (@Sendable (LiveMIDIMessage) -> Void)?
 
     private var incomingNotes = LegacyIncomingNotes()
-    private var incomingHapticAttacks = HapticAttackBuffer<SensorCommand>()
+    private var displayRevision: UInt64 = 0
+    private var lastInput: LiveMIDIMessage?
+
+    public func incomingSnapshot(since previous: UInt64?) -> IncomingMIDISnapshot? {
+        lock.lock()
+        let revision = displayRevision
+        guard revision != previous else { lock.unlock(); return nil }
+        let current = incomingNotes.notes
+        let last = lastInput
+        lock.unlock()
+        let notes = current.map { LiveMIDIMessage(channel: $0.key.channel, note: $0.key.note,
+                                                  velocity: $0.value.velocity, isNoteOn: true) }
+            .sorted { ($0.channel, $0.note) < ($1.channel, $1.note) }
+        return IncomingMIDISnapshot(revision: revision, last: last, notes: notes)
+    }
+
+    private func recordInputForDisplay(_ commands: [SensorCommand]) {
+        guard let last = commands.last else { return }
+        lastInput = .init(channel: last.destination.channel, note: last.destination.number,
+                          velocity: last.value, isNoteOn: last.value > 0)
+        displayRevision &+= 1
+    }
+    private var hapticPlayback = IncomingHapticPlayback()
     private var pitchBendByChannel: [Int: Int] = [:]
     private var incomingBendRanges: [Int:LegacyBendRangeState] = [:]
     private var modulationByChannel: [Int: Int] = [:]
@@ -145,7 +175,6 @@ public final class MIDIHapticService: @unchecked Sendable {
     private var channelPressureByChannel: [Int: Int] = [:]
     private var renderTimer: DispatchSourceTimer?
     private let renderFence = HapticSourceFence()
-    private var inputHapticsEnabled = true
 
     private enum OutgoingNoteOwner: Hashable {
         case touch(TouchKey), physicalChord(TouchKey, SensorDestination), legacyTouch, performance(NoteKey)
@@ -200,14 +229,20 @@ public final class MIDIHapticService: @unchecked Sendable {
     }
     public var outgoingFailureStatus: OSStatus? { outgoingFault }
 
-    public init(driver: HapticTrackpadDriver) { self.driver = driver }
+    public convenience init(driver: HapticTrackpadDriver) {
+        self.init(renderFrame: { try? driver.play($0) })
+    }
+
+    init(renderFrame: @escaping @Sendable (HapticFrame) -> Void) {
+        self.renderFrame = renderFrame
+    }
 
     deinit {
         stop()
         disposeEndpoints()
     }
 
-    public func start(masterLevel: Double, onFailure: (@Sendable (OSStatus) -> Void)? = nil, onManualRecovery: (@Sendable () -> Void)? = nil, onMessage: (@Sendable (LiveMIDIMessage) -> Void)? = nil) throws {
+    public func start(masterLevel: Double, inputHapticsEnabled: Bool = true, onFailure: (@Sendable (OSStatus) -> Void)? = nil, onManualRecovery: (@Sendable () -> Void)? = nil, onMessage: (@Sendable (LiveMIDIMessage) -> Void)? = nil) throws {
         lock.lock()
         let alreadyActive = enabled && destination != 0 && virtualSource != 0 && inputPort != 0
         if alreadyActive && !LegacyRecoveryPolicy.permitsActiveStart(faulted: outgoingFault != nil,
@@ -241,11 +276,12 @@ public final class MIDIHapticService: @unchecked Sendable {
 
         lock.lock()
         self.callback = onMessage
-        self.inputHapticsEnabled = true
+        hapticPlayback.setEnabled(inputHapticsEnabled)
         receiveEpoch.begin()
         enabled = true
         incomingNotes = LegacyIncomingNotes()
-        incomingHapticAttacks.removeAll()
+        lastInput = nil
+        displayRevision &+= 1
         pitchBendByChannel.removeAll()
         incomingBendRanges.removeAll()
         modulationByChannel.removeAll()
@@ -341,7 +377,9 @@ public final class MIDIHapticService: @unchecked Sendable {
         lock.lock()
         enabled = false
         incomingNotes = LegacyIncomingNotes()
-        incomingHapticAttacks.removeAll()
+        lastInput = nil
+        displayRevision &+= 1
+        hapticPlayback.setEnabled(false)
         pitchBendByChannel.removeAll()
         incomingBendRanges.removeAll()
         modulationByChannel.removeAll()
@@ -369,8 +407,7 @@ public final class MIDIHapticService: @unchecked Sendable {
 
     public func setInputHapticsEnabled(_ enabled: Bool) {
         lock.lock()
-        inputHapticsEnabled = enabled
-        if !enabled { incomingHapticAttacks.removeAll() }
+        hapticPlayback.setEnabled(enabled)
         lock.unlock()
         if !enabled { renderFence.drain() }
     }
@@ -1164,11 +1201,11 @@ public final class MIDIHapticService: @unchecked Sendable {
 
     private func renderActiveNotes(token: UUID) {
         lock.lock()
-        let active = enabled
-        let hapticsEnabled = inputHapticsEnabled
-        var notes = incomingNotes.notes.prefix(6).map { (key:$0.key,velocity:$0.value.velocity) }
+        guard enabled, hapticPlayback.enabled else { lock.unlock(); return }
+        let revision = hapticPlayback.revision
+        var notes = hapticPlayback.gates.notes.prefix(6).map { (key:$0.key,velocity:$0.value.velocity) }
         let now = ProcessInfo.processInfo.systemUptime
-        let attacks = incomingHapticAttacks.drain(now:now)
+        let attacks = hapticPlayback.drainAttacks(now:now)
         var keys = Set(notes.map(\.key))
         for attack in attacks where notes.count < 6 {
             let key = LegacyIncomingNotes.Key(channel:attack.destination.channel,note:attack.destination.number)
@@ -1182,7 +1219,7 @@ public final class MIDIHapticService: @unchecked Sendable {
         let pressures = channelPressureByChannel
         let levelScale = masterLevel
         lock.unlock()
-        guard active, hapticsEnabled, !notes.isEmpty else { return }
+        guard !notes.isEmpty else { return }
 
         var tones: [HapticTone] = []
         var combinedLevel = 0.0
@@ -1212,10 +1249,10 @@ public final class MIDIHapticService: @unchecked Sendable {
         guard !tones.isEmpty else { return }
         renderFence.submit(token) {
             lock.lock()
-            let allowed = enabled && inputHapticsEnabled
+            let allowed = enabled && hapticPlayback.admits(revision)
             lock.unlock()
             guard allowed else { return }
-            try? driver.play(.init(
+            renderFrame(.init(
                 tones: tones,
                 durationMS: 36,
                 level: min(1, combinedLevel * levelScale)
@@ -1279,12 +1316,8 @@ public final class MIDIHapticService: @unchecked Sendable {
         lock.lock()
         guard receiveEpoch.accepts(token) else { lock.unlock(); return }
         let commands = incomingNotes.noteOn(channel:channel,note:note,velocity:velocity)
-        if inputHapticsEnabled {
-            let now = ProcessInfo.processInfo.systemUptime
-            for command in commands where command.destination.kind == .note && command.value > 0 {
-                incomingHapticAttacks.offer(command,now:now)
-            }
-        }
+        hapticPlayback.noteOn(channel: channel, note: note, velocity: velocity, now: ProcessInfo.processInfo.systemUptime)
+        recordInputForDisplay(commands)
         let notify = callback
         lock.unlock()
         notifyIncoming(commands,using:notify)
@@ -1294,6 +1327,8 @@ public final class MIDIHapticService: @unchecked Sendable {
         lock.lock()
         guard receiveEpoch.accepts(token) else { lock.unlock(); return }
         let commands = incomingNotes.noteOff(channel:channel,note:note)
+        hapticPlayback.noteOff(channel: channel, note: note)
+        recordInputForDisplay(commands)
         let notify = callback
         lock.unlock()
         notifyIncoming(commands,using:notify)
@@ -1304,8 +1339,7 @@ public final class MIDIHapticService: @unchecked Sendable {
         lock.lock()
         guard receiveEpoch.accepts(token) else { lock.unlock(); return }
         let commands = incomingNotes.control(channel:channel,controller:controller,value:safeValue)
-        // Explicit channel reset must not replay queued attacks.
-        if [120,121,123].contains(controller) { incomingHapticAttacks.removeAll() }
+        hapticPlayback.control(channel: channel, controller: controller, value: safeValue)
         switch controller {
         case 1: modulationByChannel[channel] = safeValue
         case 7: volumeByChannel[channel] = safeValue
@@ -1321,6 +1355,7 @@ public final class MIDIHapticService: @unchecked Sendable {
             channelPressureByChannel[channel] = 0
         default: break
         }
+        recordInputForDisplay(commands)
         let notify = callback
         lock.unlock()
         notifyIncoming(commands,using:notify)

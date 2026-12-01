@@ -23,3 +23,28 @@ Audit 25 November 2026; candidate base #161 c35bb0556c00cae8be943c5adf5d474f0a6c
 - Separate MIDI event delivery, audio-device changes, physical haptic output, UI preview, and input permissions.
 - Do not install over stable, merge, or release. Do not change safety deadlines, physical polyphony, or CI checks merely to obtain green.
 - New group routing/assistant: test fixed port identity on rename, cross-group CC ownership, note/Helper layer, MPE independent ports, no-send setup, cleanup debt and safe panic. Do not imply GarageBand parity.
+
+## Mac touch backlog and multiple helpers
+
+The R109 rehearsal recorded two touch stops. A Time Profiler take included a
+772 ms main-thread hang and six microhangs. The older alert combined queue
+overflow, expired receipt and loss of admission during dispatch. The trace
+did not identify which branch fired in either screenshot. The 64-snapshot
+queue and 150 ms deadline can trip with one device. Shared MIDI assignments
+can affect which values a receiver gets; they are not an input to those tests.
+
+The Mac draft discards accumulated display-only frames at the first live
+Start. Starting a second consumer preserves the original consumer's queue
+and release edges. The incoming-note meter samples the native note ledger
+only while visible. A fault names the stopped sessions, keeps its reason
+in Diagnostics and leaves other controls accessible. Real stalls still
+stop affected sessions and require explicit restart.
+
+In Play Setup, Shared device routing shows devices assigned to the same
+destination in a Builder patch. Notes and pedals release after the last
+owner. For continuous controls, the first active route by priority and
+mapping ID wins and releasing it restores the next owner. Independent
+group ports remain separate. A DAW track listening to multiple ports can
+combine them again. Compare one physical source with the combined setup
+at the same tempo and destination, capture the receiver on each port, and
+record the exact dispatch reason if a stop recurs.

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NoSpeakerCore
 
@@ -42,4 +43,52 @@ import Testing
     #expect(BuilderRouteTools.sourceRoles(in:piano).first?.role == .instrument)
     #expect(BuilderRouteTools.sourceRoles(in:.init()).isEmpty)
     #expect(patch == InstrumentPatch.starter)
+}
+
+@Test func sharedDeviceOutputListsActualOwnersAndRestoresSurvivors() throws {
+    let devices: [(SensorSource, SensorSignal)] = [
+        (.trackpad, .x), (.magicMouse, .x), (.gamepad1, .padRT), (.phone, .x),
+        (.tablet, .x), (.touchBar, .x), (.lid, .angle)
+    ]
+    let targets = [SensorDestination(.sustain, channel: 2), .init(.note, channel: 2, number: 60),
+                   .init(.controlChange, channel: 2, number: 11)]
+    let routes = devices.enumerated().flatMap { index, device in
+        targets.map { target in
+            SensorMapping(id: "\(device.0.rawValue)-\(target.kind.rawValue)", source: device.0, signal: device.1,
+                          destination: target, priority: index)
+        }
+    }
+    let separate = SensorMapping(id: "different-channel", source: .phone, signal: .y,
+                                destination: .init(.controlChange, channel: 3, number: 11))
+    let patch = InstrumentPatch(name: "Shared performance", routes: routes + [separate])
+    try #require(patch.isValid)
+    let summary = BuilderRouteTools.sharedDestinations(in: patch)
+    #expect(Set(summary.map(\.target)) == Set(targets))
+    #expect(summary.allSatisfy { $0.routes.map(\.source) == Array(devices.map(\.0).reversed()) })
+    #expect(summary.filter(\.heldUntilLastRelease).count == 2)
+
+    var router = SensorRouter()
+    try router.configure(patch.routes)
+    var sessions: [UUID] = []
+    var expressionValues: [Int] = []
+    for (index, device) in devices.enumerated() {
+        let session = try router.connect(device.0, now: 1)
+        sessions.append(session)
+        let commands = router.ingest(.init(session: session, signal: device.1,
+            value: 0.6 + Double(index) * 0.05, sequence: 1, timestamp: 1), now: 1)
+        let controls = commands.filter { $0.destination == targets[2] }
+        expressionValues.append(try #require(controls.first?.value))
+        #expect(commands.filter { $0.destination.kind == .note }.count == (index == 0 ? 1 : 0))
+        #expect(commands.filter { $0.destination.kind == .sustain }.count == (index == 0 ? 1 : 0))
+    }
+    for i in sessions.indices.reversed() {
+        let released = router.disconnect(sessions[i])
+        if i > 0 {
+            #expect(released == [.init(targets[2], value: expressionValues[i-1])])
+        } else {
+            #expect(released.contains(.init(targets[0], value: 0)))
+            #expect(released.contains(.init(targets[1], value: 0)))
+            #expect(released.contains(.init(targets[2], value: 127)))
+        }
+    }
 }

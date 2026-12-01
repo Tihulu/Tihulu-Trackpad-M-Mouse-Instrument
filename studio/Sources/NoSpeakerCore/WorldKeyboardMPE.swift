@@ -1,0 +1,98 @@
+/// Independent member channels for a keyboard connected to a lower-zone MPE
+/// receiver configured for ±2 semitones. Selection and bend range are frozen
+/// at Start. The keyboard owns its sustain locally, including repeat strikes.
+struct WorldKeyboardMPE: Sendable {
+    private struct Voice: Sendable {
+        let input: Int
+        let anchor: Int
+        var released = false
+    }
+
+    private var voices: [Int: Voice] = [:]
+    private var bent: Set<Int> = []
+    private var refused: Set<Int> = []
+    private var pedal = false
+    private(set) var retired = false
+    var idle: Bool { voices.isEmpty && !pedal && !retired }
+    var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty) }
+
+    mutating func note(_ input: Int, velocity: Int, map: PhysicalKeyboardScaleMap,
+                       send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard !retired else { return .retired }
+        guard (0...127).contains(input), (0...127).contains(velocity) else { return .invalid }
+        let held = voices.first { $0.value.input == input && !$0.value.released }
+        if velocity == 0 {
+            refused.remove(input)
+            guard let (channel, _) = held else { return .ignored }
+            if pedal { voices[channel]?.released = true }
+            else if !release(channel, send: send) { return failed(send) }
+            return .delivered
+        }
+        guard held == nil, !refused.contains(input) else { return .ignored }
+        guard let pitch = map.memberPitch(input) else { return .muted }
+        guard let member = (1...15).first(where: { voices[$0] == nil }) else {
+            refused.insert(input)
+            return .muted
+        }
+        // A failed wire send may have reached the receiver. Record its debt first.
+        bent.insert(member)
+        guard send(.init(.init(.pitchBend, channel: member), value: pitch.bend)) else { return failed(send) }
+        if pitch.bend == 8192 { bent.remove(member) }
+        voices[member] = Voice(input: input, anchor: pitch.anchor)
+        guard send(.init(.init(.note, channel: member, number: pitch.anchor), value: velocity)) else { return failed(send) }
+        return .delivered
+    }
+
+    mutating func sustain(_ value: Int, send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard !retired else { return .retired }
+        guard (0...127).contains(value) else { return .invalid }
+        guard (value >= 64) != pedal else { return .ignored }
+        pedal = value >= 64
+        if !pedal {
+            for member in voices.keys.sorted() where voices[member]?.released == true {
+                if !release(member, send: send) { return failed(send) }
+            }
+        }
+        return .delivered
+    }
+
+    private mutating func release(_ channel: Int, send: (SensorCommand) -> Bool) -> Bool {
+        guard let voice = voices[channel] else { return true }
+        guard send(.init(.init(.note, channel: channel, number: voice.anchor), value: 0)) else { return false }
+        voices.removeValue(forKey: channel)
+        return true
+    }
+
+    private mutating func failed(_ send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        _ = stop(send: send)
+        return .failed
+    }
+
+    mutating func stop(send: (SensorCommand) -> Bool) -> Bool {
+        retired = true
+        pedal = false
+        refused.removeAll()
+        for member in voices.keys.sorted() { _ = release(member, send: send) }
+        for member in bent.sorted() where voices[member] == nil {
+            if send(.init(.init(.pitchBend, channel: member), value: 8192)) { bent.remove(member) }
+        }
+        return !pendingCleanup
+    }
+}
+
+extension WorldTuningPreset {
+    /// Prefer the familiar physical pitch classes when every degree has a
+    /// distinct key. Dense divisions use consecutive keys starting at the tonic.
+    public func keyboardMap(root: Int) -> PhysicalKeyboardScaleMap? {
+        guard let tuning = tuning(rootMIDI: root) else { return nil }
+        var slots = [Int?](repeating: nil, count: 12)
+        for (degree, cents) in tuning.degrees.enumerated() {
+            let slot = Int((cents / 100).rounded())
+            guard slots.indices.contains(slot), slots[slot] == nil else {
+                return .init(tuning: tuning, inputRoot: root, layout: .allKeys)
+            }
+            slots[slot] = degree
+        }
+        return .init(tuning: tuning, inputRoot: root, layout: .chromatic(slots))
+    }
+}

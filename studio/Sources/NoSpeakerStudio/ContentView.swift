@@ -229,6 +229,15 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 transport
+                if let notice = studio.touchRecoveryNotice {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(notice, systemImage: "exclamationmark.triangle")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Diagnostics") { mode = .diagnostics }
+                        Button("Dismiss") { studio.touchRecoveryNotice = nil }
+                    }.font(.callout).padding(8)
+                }
                 Divider()
                 if let preparedWorkspace, mode == .touch || mode == .midiHelper {
                     quickStartNotice(preparedWorkspace)
@@ -253,7 +262,7 @@ struct ContentView: View {
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
                     case .touch: TouchInstrumentView(openChords: { mode = .chords }, openTheory: { mode = .theory }, root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
-                    case .midiHelper: MIDIHelperView(surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange)
+                    case .midiHelper: MIDIHelperView(openDeviceRouting: { mode = .mapping }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange)
                     case .touchBar: TouchBarModeView()
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
                     case .drums: DrumSequencerView(active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
@@ -519,7 +528,7 @@ struct ContentView: View {
                               Text(orientation.rawValue).tag(orientation)
                           }
                       }
-                      .frame(width: 170)
+                      .fixedSize(horizontal: true, vertical: false)
                       .help("Rotate Magic Mouse gesture axes for all instrument and helper modes")
                       Spacer(minLength: 4)
                       Text("Esc = Kill Switch").foregroundStyle(.red).font(.caption.bold())
@@ -2285,6 +2294,7 @@ private struct DrumSequencerView: View {
 
 
 private struct MIDIHelperView: View {
+    let openDeviceRouting: () -> Void
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var routingDetails: Bool?
@@ -2327,6 +2337,7 @@ private struct MIDIHelperView: View {
                     subtitle: "Combine keyboard chords with independent trackpad/Magic Mouse vibrato, pitch bend, expression and sustain controls."
                 )
 
+                Button("Set up shared device routing", action: openDeviceRouting)
                 HStack(spacing: 14) {
                     Picker("Surface", selection: $surfaceSelection) {
                         ForEach(TouchSurfaceSelection.allCases) { Text($0.rawValue).tag($0) }
@@ -2392,30 +2403,7 @@ private struct MIDIHelperView: View {
                         }
 
                         GroupBox("Incoming Notes / Chord") {
-                            if studio.activeMIDINotes.isEmpty {
-                                Text("No incoming MIDI notes. Hold a key or chord on your external keyboard / Logic MIDI input.")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(8)
-                            } else {
-                                HStack(spacing: 10) {
-                                    ForEach(studio.activeMIDINotes) { note in
-                                        VStack(spacing: 4) {
-                                            Text((try? MusicTheory.noteName(midi: note.note)) ?? "MIDI \(note.note)")
-                                                .font(.headline.monospaced())
-                                            Text("Ch \(note.channel + 1) · V\(note.velocity)")
-                                                .font(.caption2.monospaced())
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        .padding(10)
-                                        .background(Color.accentColor.opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 9))
-                                    }
-                                    Spacer()
-                                }
-                                .padding(6)
-                            }
+                            IncomingMIDIMonitorView(compact: false)
                         }
                     }
 
@@ -2439,8 +2427,9 @@ private struct MIDIHelperView: View {
                                     expressionEnabled = false
                                     if let target = studio.activeTouchControlChannel { targetChannel = target + 1 }
                                 }.disabled(studio.midiHelperRunning)
-                                Text("CC4 requires DAW MIDI Learn. For shared fretted pitch bend disable conflicting controls; frets, fretless pitch and MPE ownership are not replaced by this preset.")
+                                Text("Use MIDI Learn in your DAW to assign CC4 to wah. For fretted pitch bend, turn off other bend controls on that channel. The preset keeps your fret, fretless and MPE routing.")
                                     .font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged"))
                                     .font(.caption).foregroundStyle(.secondary)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
@@ -2990,6 +2979,14 @@ private struct MIDIModeView: View {
 
             GroupBox("Live MIDI In → Haptics") {
                 VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Play incoming MIDI notes on the trackpad", isOn: Binding(
+                        get: { studio.bridgeInputHaptics }, set: { studio.setBridgeInputHaptics($0) }
+                    )).disabled(!studio.midiRunning)
+                    if studio.helperInputHaptics {
+                        Text("MIDI Helper also has local haptics enabled.").font(.caption)
+                    } else if !studio.midiRunning {
+                        Text("Enable the MIDI Bridge to turn on incoming-note haptics.").font(.caption)
+                    }
                     Text("Virtual input: NoSpeaker Haptic MIDI In")
                         .font(.headline)
                     Text("Route a Logic Pro, Ableton Live, hardware keyboard or other MIDI source here to play the trackpad.")
@@ -2997,8 +2994,7 @@ private struct MIDIModeView: View {
                     Text("Held keys are refreshed continuously until their matching note-off arrives, matching Touch Instrument behavior. Sustain pedal (CC64) latches released notes until pedal-up. Pitch bend follows the keyboard/DAW bend range when RPN 0,0 is sent. Mod wheel (CC1) adds vibrato; CC7 volume, CC11 expression and channel pressure are also applied.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text("Last MIDI input · \(studio.lastMIDIMessage)")
-                        .font(.caption.monospaced())
+                    IncomingMIDIMonitorView(compact: true)
                 }
                 .padding(6)
             }
@@ -3049,10 +3045,10 @@ private struct AudioFileModeView: View {
             PageHeader(title: "Audio File", subtitle: "Drop a song or recording and reinterpret it as haptic sound.")
             Picker("Conversion Profile", selection: $studio.activeProfile) { ForEach(AudioHapticProfile.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
             DropFileView(title: "Drop audio or MIDI here", subtitle: "WAV · AIFF · MP3 · M4A · MIDI") { studio.handleDroppedFile($0) }
-            HStack { Text(studio.currentFileName).foregroundStyle(.secondary); Spacer(); Button("Open Audio File…") { importing = true }; Button("Stop") { studio.stopRenderedPlayback() } }
+            HStack { Text(studio.currentFileName).foregroundStyle(.secondary); Spacer(); Button("Open Audio or MIDI File…") { importing = true }; Button("Stop") { studio.stopRenderedPlayback() } }
             Spacer()
         }.padding(28)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in if case .success(let url) = result { studio.playAudioFile(url) } }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in if case .success(let url) = result { studio.handleDroppedFile(url) } }
     }
 }
 
@@ -3061,52 +3057,53 @@ private struct SpeakerModeView: View {
     @State private var importing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            PageHeader(title: "Trackpad Speaker", subtitle: "Experimental speech-aware live audio. The Force Touch motor is not a conventional speaker.")
-            Picker("Live profile", selection: $studio.speakerProfile) {
-                Text("Speech Clarity").tag(AudioHapticProfile.voice)
-                Text("Melody").tag(AudioHapticProfile.melody)
-                Text("Rhythm").tag(AudioHapticProfile.rhythm)
-                Text("Full Mix").tag(AudioHapticProfile.fullMix)
-            }.pickerStyle(.segmented).disabled(studio.speakerBusy)
-            GroupBox("Live audio processing") {
-                VStack(alignment: .leading, spacing: 10) {
-                    if studio.speakerProfile == .voice {
-                        Toggle("Speech formants (off = legacy spectral comparison)", isOn: $studio.speakerOptimized)
-                    }
-                    Toggle("Automatic gain control", isOn: $studio.speakerAutomaticGain)
-                    Toggle("Silence / low-level noise gate", isOn: $studio.speakerNoiseGate)
-                    HStack {
-                        Text("Playback buffer")
-                        Slider(value: $studio.speakerBufferMS, in: 50...350, step: 25)
-                        Text("\(Int(studio.speakerBufferMS)) ms").monospacedDigit().frame(width: 70)
-                    }
-                    Text("Changes apply on the next Start. Lower buffer reduces latency; higher buffer tolerates more capture jitter.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }.padding(6).disabled(studio.speakerBusy)
-            }
-            GroupBox("Play a file as haptic audio") {
-                HStack { Text(studio.currentFileName); Spacer(); Button("Choose Audio…") { importing = true } }.padding(6)
-                    .disabled(studio.speakerBusy)
-            }
-            GroupBox("Live system audio") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Capture macOS system audio with ScreenCaptureKit and convert it to haptic output in real time.")
-                    Text("macOS will request Screen Recording permission. This mode does not install a virtual audio driver and does not appear as a selectable physical output device in Sound Settings.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    HStack {
-                        Button(studio.systemAudioStopping ? "Stopping…" : (studio.speakerBusy ? "Stop System Audio" : "Start System Audio → Trackpad")) {
-                            studio.speakerBusy ? studio.stopSystemAudio() : studio.startSystemAudio()
-                        }.buttonStyle(.borderedProminent).disabled(studio.systemAudioStopping)
-                        Text(studio.systemAudioStarting ? "Requesting capture…" : (studio.systemAudioRunning ? "Live · buffered" : "Idle"))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                PageHeader(title: "Trackpad Speaker", subtitle: "Experimental speech-aware live audio. The Force Touch motor is not a conventional speaker.")
+                Picker("Live profile", selection: $studio.speakerProfile) {
+                    Text("Speech Clarity").tag(AudioHapticProfile.voice)
+                    Text("Melody").tag(AudioHapticProfile.melody)
+                    Text("Rhythm").tag(AudioHapticProfile.rhythm)
+                    Text("Full Mix").tag(AudioHapticProfile.fullMix)
+                }.pickerStyle(.segmented).disabled(studio.speakerBusy)
+                GroupBox("Live audio processing") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if studio.speakerProfile == .voice {
+                            Toggle("Speech formants (off = legacy spectral comparison)", isOn: $studio.speakerOptimized)
+                        }
+                        Toggle("Automatic gain control", isOn: $studio.speakerAutomaticGain)
+                        Toggle("Silence / low-level noise gate", isOn: $studio.speakerNoiseGate)
+                        HStack {
+                            Text("Playback buffer")
+                            Slider(value: $studio.speakerBufferMS, in: 50...350, step: 25)
+                            Text("\(Int(studio.speakerBufferMS)) ms").monospacedDigit().frame(width: 70)
+                        }
+                        Text("Changes apply on the next Start. Lower buffer reduces latency; higher buffer tolerates more capture jitter.")
                             .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.padding(6)
-            }
-            Text("The trackpad actuator is not a hi-fi loudspeaker. Studio keeps the original project's normal motor level ceiling and prioritizes safety over loudness.")
-                .font(.callout).foregroundStyle(.secondary)
-            Spacer()
-        }.padding(28)
+                    }.padding(6).disabled(studio.speakerBusy)
+                }
+                GroupBox("Play a file as haptic audio") {
+                    HStack { Text(studio.currentFileName); Spacer(); Button("Choose Audio…") { importing = true } }.padding(6)
+                        .disabled(studio.speakerBusy)
+                }
+                GroupBox("Live system audio") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Capture macOS system audio with ScreenCaptureKit and convert it to haptic output in real time.")
+                        Text("macOS will request Screen Recording permission. This mode does not install a virtual audio driver and does not appear as a selectable physical output device in Sound Settings.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        HStack {
+                            Button(studio.systemAudioStopping ? "Stopping…" : (studio.speakerBusy ? "Stop System Audio" : "Start System Audio → Trackpad")) {
+                                studio.speakerBusy ? studio.stopSystemAudio() : studio.startSystemAudio()
+                            }.buttonStyle(.borderedProminent).disabled(studio.systemAudioStopping)
+                            Text(studio.systemAudioStarting ? "Requesting capture…" : (studio.systemAudioRunning ? "Live · buffered" : "Idle"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(6)
+                }
+                Text("The trackpad actuator is not a hi-fi loudspeaker. Studio keeps the original project's normal motor level ceiling and prioritizes safety over loudness.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }.padding(28)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in if case .success(let url) = result { studio.playAudioFile(url) } }
     }
 }
@@ -3138,7 +3135,9 @@ private struct TouchBarOutputSettings: View {
                     Text("Trackpad supports notes, fretless bend, expression and sustain. Vibrato/filter are MIDI controls in Both. Both uses the TIHULU Touch Bar source. Other legacy haptic engines require disarming first.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Piano and ribbon use the shared MIDI bridge.")
+                    Text(studio.bridgeInputHaptics || studio.helperInputHaptics
+                         ? "Touch Bar sends MIDI. Incoming-note haptics are enabled separately in MIDI / Logic or MIDI Helper."
+                         : "Touch Bar sends MIDI. Incoming-note haptics are off.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Release Touch Bar Notes & Controls") { studio.releaseTouchBarPerformance() }
@@ -3409,10 +3408,12 @@ private struct TouchBarModeView: View {
                         )).disabled(studio.uiInspection)
                         Button("Probe Lid Sensor (Read Only)") { studio.probeLidSensor() }
                             .disabled(studio.uiInspection)
-                        Text(studio.hingeProbeStatus).font(.caption.monospacedDigit()).textSelection(.enabled)
-                        Text(studio.hingeSensorStatus)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                        if studio.hingeProbeStatus != "Not probed" {
+                            Text(studio.hingeProbeStatus).font(.caption).textSelection(.enabled)
+                        }
+                        if studio.hingeProbeStatus == "Not probed" || !studio.hingeProbeStatus.hasSuffix(studio.hingeSensorStatus) {
+                            Text(studio.hingeSensorStatus).font(.caption).foregroundStyle(.secondary)
+                        }
                         Picker("MIDI mapping", selection: Binding(
                             get: { studio.touchBarProfile.tiltTarget },
                             set: { value in setProfile { $0.tiltTarget = value } }

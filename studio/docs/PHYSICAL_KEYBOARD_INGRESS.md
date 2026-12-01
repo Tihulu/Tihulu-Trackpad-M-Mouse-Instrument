@@ -47,3 +47,23 @@ PhysicalKeyboardInbox copies at most 256 already decoded MIDI1 words for one fro
 ## R64 explicit key permission editor
 
 The standard USB offline map and screen scale workspace share the same effective permission projection and piano/chip editor. Green/check = scale member, amber/open lock = manual permission, grey/closed lock = muted, neutral/circle = free outside scale, cross = unavailable. Click a valid key or chip to inspect; this never toggles permission or emits notes. Single MIDI key is the default edit scope; all-octave unlock/lock are separate explicit actions and replace exact exceptions in that pitch class. The displayed key always reflects effective exact-over-class admission, independent of edit scope. Turning Scale Lock off leaves stored exceptions inactive. USB edits are view-local, not persistent and never change screen practice settings. The existing opt-in workspace preview is read-only. Retuned and EDO layouts remain inspection only. Native live USB input remains unimplemented.
+
+### Independent keyboard scale sources in the draft Preview
+
+In Scales & Tuning or Play Setup → Set up a MIDI keyboard, choose Classical,
+Jazz, World or the existing chord bank. The first three keep their own scale
+and tonic. Select Free to play the original MIDI pitches, Highlight to see
+scale membership while playing every key, or Scale lock to play the selected
+collection. Choose the input, release keys and pedal, and press Start keyboard.
+The session keeps its selection until Stop.
+
+For a locked World tuning, choose **Show World MIDI port in DAW** to publish the port before playing. Prepare a lower-zone MPE instrument with member
+bend sensitivity ±2 semitones, select **Tihulu World Keyboard MPE Out** on
+all channels, and confirm the receiver settings. The input monitor cannot
+inspect the receiving instrument's bend range. Each sounding key owns a
+member channel, up to 15 including pedal-held voices. The range, octave
+layout and pitch derive from the reference in cents. Tunings with distinct
+nearest keys use those physical keys. Dense tunings use successive keys
+starting at the tonic. Finite reference fragments remain available to browse.
+Free, Highlight, Classical and Jazz use **Tihulu Keyboard Scale Out** on the
+chosen channel. Route a single keyboard output to each intended DAW track.

@@ -6,6 +6,7 @@ import NoSpeakerCore
 /// Read-only reference library, intentionally separate from the active
 /// chord/touch/MPE routing configuration. No automatic apply.
 struct WorldTuningLibraryPanel: View {
+    private var keyboard = KeyboardFamilySettings()
     @State private var expanded=false
     @State private var region:WorldTuningPreset.Region = .turkish
     @State private var query=""
@@ -13,12 +14,14 @@ struct WorldTuningLibraryPanel: View {
     @State private var degree = 0
     @State private var sound: NSSound?
     @State private var playbackError = ""
+    @State private var selectedForKeyboard = false
 
     private func stopAudition() {
         sound?.stop()
         sound = nil
         playbackError = ""
         degree = 0
+        selectedForKeyboard = false
     }
 
     private var results:[WorldTuningPreset] {
@@ -46,6 +49,14 @@ struct WorldTuningLibraryPanel: View {
                     Text(preset.kind.rawValue + (preset.octavePeriodic ? " · octave-periodic model":" · finite reference, cannot repeat")).font(.caption)
                     Text(preset.cents.map{String(format:"%.2f¢",$0)}.joined(separator:" · ")).font(.caption.monospacedDigit()).textSelection(.enabled)
                     if preset.octavePeriodic {
+                        Button("Use this World tuning for keyboard") {
+                            keyboard.worldID = preset.id
+                            keyboard.family = .world
+                            selectedForKeyboard = true
+                        }
+                        if selectedForKeyboard {
+                            Text("Selected for the next keyboard Start. Choose Scale lock to play tuned pitches.").font(.caption)
+                        }
                         Picker("Audition pitch", selection: $degree) {
                             ForEach(preset.cents.indices, id: \.self) { index in
                                 Text("Degree \(index + 1)").tag(index)

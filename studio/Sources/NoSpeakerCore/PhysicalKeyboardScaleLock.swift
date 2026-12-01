@@ -1,6 +1,6 @@
 import Foundation
 
-/// Standard 12-TET single-source, single-channel scale filter. Injected
+/// Frozen single-source keyboard filter, with an optional World MPE output. Injected
 /// sink only, no native subscription or MIDI output port. Mapping is frozen.
 /// The adapter must own a dedicated output lane, explicitly arm with all
 /// keys/pedal released, and retire on source loss. No shared-port panic.
@@ -11,12 +11,14 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     /// Base tuning map, without manual exceptions. Use permits(_:) for admission.
     public let map:PhysicalKeyboardScaleMap
     public let channel:Int
-    private let practice: PracticeKeyPolicy
+    private let practice: PracticeKeyPolicy?
+    private var world: WorldKeyboardMPE?
+    public var usesWorldMPE: Bool { world != nil }
     public private(set) var retired=false
     private var held=Set<Int>()
     private var pedal=false
-    public var isIdle: Bool { held.isEmpty && !pedal }
-    public var pendingCleanup:Bool {retired && (!held.isEmpty || pedal)}
+    public var isIdle: Bool { world?.idle ?? (held.isEmpty && !pedal) }
+    public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || pedal)) }
     public init?(intervals:[Int],root:Int,channel:Int=0,allowOutsideScale:Bool=false,overrideToken:String=""){
         guard (0...15).contains(channel),
               let map=PhysicalKeyboardScaleMap.standardLock(intervals:intervals,root:root,allowOutsideScale:allowOutsideScale),
@@ -33,9 +35,26 @@ public struct PhysicalKeyboardScaleLock: Sendable {
                   allowOutsideScale: mode != .locked,
                   overrideToken: mode == .locked ? overrideToken : "")
     }
+    public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode) {
+        guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
+        if mode != .locked {
+            self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
+            return
+        }
+        guard let map = preset.keyboardMap(root: root) else { return nil }
+        self.init(worldMap: map, channel: channel)
+    }
+
+    private init(worldMap: PhysicalKeyboardScaleMap, channel: Int) {
+        self.channel = channel
+        map = worldMap
+        practice = nil
+        world = WorldKeyboardMPE()
+    }
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)
+        guard let practice else { return base }
         if case .unavailable = base { return .unavailable }
         guard practice.permits(note) else { return .muted }
         if case .muted = base { return .originalMIDI(note) }
@@ -50,7 +69,11 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public mutating func note(_ note:Int,velocity:Int,send:(SensorCommand)->Bool)->Result {
         guard !retired else{return .retired}
         guard (0...127).contains(note),(0...127).contains(velocity) else{return .invalid}
-        // This adapter is explicitly 12-TET, frozen at arm time. Exceptions
+        if let result = world?.note(note, velocity: velocity, map: map, send: send) {
+            if result == .failed { retired = true }
+            return result
+        }
+        // The standard route is explicitly 12-TET, frozen at arm time. Exceptions
         // never change the note number or bypass the owned output ledger.
         guard permits(note) else { return .muted }
         let target=SensorDestination(.note,channel:channel,number:note)
@@ -68,6 +91,10 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public mutating func sustain(_ value:Int,send:(SensorCommand)->Bool)->Result {
         guard !retired else{return .retired}
         guard (0...127).contains(value) else{return .invalid}
+        if let result = world?.sustain(value, send: send) {
+            if result == .failed { retired = true }
+            return result
+        }
         let down=value>=64
         guard down != pedal else{return .ignored}
         if down {pedal=true}
@@ -80,6 +107,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     }
     @discardableResult public mutating func stop(send:(SensorCommand)->Bool)->Bool {
         retired=true
+        if let clean = world?.stop(send: send) { return clean }
         for note in held.sorted(){
             if send(.init(.init(.note,channel:channel,number:note),value:0)){held.remove(note)}
         }

@@ -17,9 +17,29 @@ struct KeyboardScaleInputPanel: View {
     @AppStorage("screenPracticeMode.v1") private var playingMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
 
+    init(scale: CustomScale, tonic: Int, scaleName: String) {
+        self.scale = scale
+        self.tonic = tonic
+        self.scaleName = scaleName
+    }
+
+    private var family = KeyboardFamilySettings()
+    @State private var mpeReady = false
+    private var root: Int { family.root(chord: tonic) }
+    private var selectedScale: CustomScale { family.standardScale(chord: scale) }
+    private var name: String {
+        if family.family == .world { return family.world?.name ?? "Choose a tuning" }
+        return family.family == .chordBank ? scaleName : selectedScale.name
+    }
+    private var worldLock: Bool { family.family == .world && playingMode == .locked }
+
     private var preparedFilter: PhysicalKeyboardScaleLock? {
-        PhysicalKeyboardScaleLock(scale: scale, root: tonic, channel: channel - 1, mode: playingMode,
-                                  overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : "")
+        if family.family == .world {
+            guard let preset = family.world else { return nil }
+            return PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1, mode: playingMode)
+        }
+        return PhysicalKeyboardScaleLock(scale: selectedScale, root: root, channel: channel - 1, mode: playingMode,
+                                        overrideToken: family.family == .chordBank && useWorkspaceUnlocks ? workspaceUnlocks : "")
     }
 
     private func sessionDescription(for filter: PhysicalKeyboardScaleLock) -> String {
@@ -27,14 +47,15 @@ struct KeyboardScaleInputPanel: View {
         case .free:
             return "Free · all notes at their original MIDI pitch"
         case .highlight:
-            return "Highlight scale · \(scaleName) · tonic MIDI \(tonic) · all notes at their original MIDI pitch"
+            return "Highlight scale · \(name) · tonic MIDI \(root) · all notes at their original MIDI pitch"
         case .locked:
-            return "Scale lock · \(scaleName) · tonic MIDI \(tonic) · \(permissionSummary(for: filter))"
+            if worldLock { return "World · \(name) · tonic MIDI \(root) · tuned MPE" }
+            return "Scale lock · \(name) · tonic MIDI \(root) · \(permissionSummary(for: filter))"
         }
     }
 
     private func permissionSummary(for filter: PhysicalKeyboardScaleLock) -> String {
-        guard useWorkspaceUnlocks else { return "outside notes muted" }
+        guard family.family == .chordBank && useWorkspaceUnlocks else { return "outside notes muted" }
         let unlocked = (0...127).filter { note in
             if case .originalMIDI = filter.output(note) { return true }
             return false
@@ -54,6 +75,7 @@ struct KeyboardScaleInputPanel: View {
                 if let session = host.sessionID {
                     Button(host.outputCleanupPending ? "Retry Stop" : "Stop keyboard") { host.stop(session: session) }
                 } else if !host.inputUnavailable {
+                    KeyboardFamilyPicker(settings: family)
                     Button("Find MIDI inputs") {
                         sources = host.sources()
                         scanned = true
@@ -66,13 +88,37 @@ struct KeyboardScaleInputPanel: View {
                             Text("\(source.name) · ID \(source.id)").tag(Optional(source))
                         }
                     }
-                    Stepper("Input and output channel \(channel)", value: $channel, in: 1...16)
-                    Text("Select Tihulu Keyboard Scale Out as the only MIDI input on your receiving track.")
+                    Stepper("Keyboard input channel \(channel)", value: $channel, in: 1...16)
                     Picker("Keyboard playing mode", selection: $playingMode) {
                         ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
                     let filter = preparedFilter
-                    if playingMode == .locked {
+                    if worldLock {
+                        if let filter {
+                            Text(filter.map.layout == .allKeys
+                                 ? "Adjacent keys play successive tuning degrees from the tonic."
+                                 : "Play the highlighted keys. Each note uses the selected tuning’s cent offset.")
+                        }
+                        Button("Show World MIDI port in DAW") { host.prepareWorldOutput() }
+                            .help("Make the port available before starting the keyboard.")
+                        Toggle("My instrument receives Tihulu World Keyboard MPE Out in lower-zone MPE with ±2-semitone member bends.", isOn: $mpeReady)
+                        Text("Use all member channels, with up to 15 sounding notes including sustain.").font(.caption)
+                    } else {
+                        Text("On the receiving track, select only Tihulu Keyboard Scale Out, channel \(channel).")
+                    }
+                    if playingMode != .free, let filter {
+                        let map = family.family == .world ? family.world?.keyboardMap(root: root) : filter.map
+                        if let map {
+                            let start = root - root % 12
+                            BasicPianoOctaveView(start: start, state: { note in
+                                map.key(note)?.isMapped == true ? .member : (playingMode == .locked && !filter.permits(note) ? .muted : .free)
+                            })
+                            .accessibilityLabel("Scale keys in this octave")
+                            .accessibilityValue((start..<(start + 12)).filter { map.key($0)?.isMapped == true }
+                                .compactMap { try? MusicTheory.noteName(midi: $0) }.joined(separator: ", "))
+                        }
+                    }
+                    if playingMode == .locked && family.family == .chordBank {
                         Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
                             .disabled(filter == nil)
                     }
@@ -87,7 +133,9 @@ struct KeyboardScaleInputPanel: View {
                     } else if selected == nil {
                         Text("Choose your keyboard in Keyboard input.")
                     } else if filter == nil {
-                        Text("Scale Lock requires a valid 12-TET scale. Free plays the original MIDI pitches.")
+                        Text(worldLock ? "This reference has no repeating octave mapping. Choose a periodic tuning for Scale Lock, or use Free for the original MIDI pitches." : "This scale needs a tuned receiver. Free plays the original MIDI pitches.")
+                    } else if worldLock && !mpeReady {
+                        Text("Confirm the MPE receiver settings above to enable Start.")
                     } else if !released {
                         Text("Release all keys and the sustain pedal, then confirm above to enable Start.")
                     }
@@ -96,7 +144,7 @@ struct KeyboardScaleInputPanel: View {
                         host.start(source: selected, filter: filter, confirmedReleased: released,
                                    scaleDescription: "\(summary) · frozen until Stop")
                         released = false
-                    }.disabled(selected == nil || !released || filter == nil)
+                    }.disabled(selected == nil || !released || filter == nil || (worldLock && !mpeReady))
                 }
                 Text(host.status)
                 if host.sessionID != nil && !host.inputUnavailable && !host.outputCleanupPending {
@@ -106,6 +154,8 @@ struct KeyboardScaleInputPanel: View {
         }
         .onChange(of: selected) { _ in released = false }
         .onChange(of: channel) { _ in released = false }
+        .onChange(of: family.family) { _ in released = false; mpeReady = false }
+        .onChange(of: worldLock) { _ in mpeReady = false }
     }
 }
 #endif

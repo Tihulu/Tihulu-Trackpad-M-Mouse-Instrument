@@ -87,6 +87,19 @@ public final class OrderedTouchInbox<Payload: Sendable>: @unchecked Sendable {
         return true
     }
 
+    /// Called by the serialized consumer only while entering the first live
+    /// session. Preview-only receipts cannot own a sounding note or pedal.
+    /// Keep the scheduled callback, so a racing new publication is still drained.
+    public func discardIdlePreview(beforeFirstLiveStart idle: Bool) {
+        guard idle else { return }
+        lock.lock(); defer { lock.unlock() }
+        guard !closed else { return }
+        pending.removeAll(keepingCapacity: true)
+        overflow = false
+        overflowedEpoch = nil
+        admissionEpoch = UUID()
+    }
+
     public func close() {
         lock.lock(); defer { lock.unlock() }
         closed = true

@@ -66,6 +66,31 @@ public enum BuilderRouteTools {
         }
     }
 
+    public struct SharedDestination: Identifiable, Sendable {
+        public let target: SensorDestination
+        public let routes: [SensorMapping]
+        public let heldUntilLastRelease: Bool
+        public var id: SensorDestination { target }
+    }
+
+    /// One draft patch has one standard Builder output. Equal channel/CC on
+    /// separate group ports is intentionally outside this projection.
+    public static func sharedDestinations(in patch: InstrumentPatch) -> [SharedDestination] {
+        let routes = patch.routes
+        let switches = (AirHandsHelper.sharedSwitchTargets(routes) ?? [])
+            .union(GamepadPedalMode.switchTargets(routes) ?? [])
+        return Dictionary(grouping: routes, by: \.destination).compactMap { target, owners in
+            guard Set(owners.map(\.source)).count > 1 else { return nil }
+            let ordered = owners.sorted {
+                if $0.priority != $1.priority { return $0.priority > $1.priority }
+                return $0.id < $1.id
+            }
+            return SharedDestination(target: target, routes: ordered,
+                                     heldUntilLastRelease: target.kind == .note || target.kind == .sustain || switches.contains(target))
+        }.sorted { ($0.target.channel, $0.target.kind.rawValue, $0.target.number) <
+                    ($1.target.channel, $1.target.kind.rawValue, $1.target.number) }
+    }
+
     public static func summary(_ route: SensorMapping) -> String {
         let d = route.destination
         let target: String

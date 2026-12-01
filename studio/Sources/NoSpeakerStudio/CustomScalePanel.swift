@@ -11,8 +11,11 @@ struct MusicTheoryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Scales & Tuning").font(.largeTitle.bold())
-                    Text("Choose the chord bank’s tonic and scale, practice permitted keys, or inspect a microtonal tuning.")
+                    Text("Play your keyboard in Classical, Jazz or World tuning. Edit chord pads and browse pitch references below.")
                         .foregroundStyle(.secondary)
+                    KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
+                                            tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
+                        .id("keyboard-scale-guide")
                     if studio.chordArmed {
                         Label("Disarm Chord Pads to edit the shared scale.", systemImage: "lock")
                     }
@@ -116,10 +119,7 @@ struct CustomScalePanel: View {
                     }
                 }
                 ScaleWorkspacePanel().disabled(studio.chordArmed)
-                JazzScalePracticePanel().disabled(studio.chordArmed)
-                KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
-                                        tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
-                    .id("keyboard-scale-guide")
+                JazzScalePracticePanel()
                 PhysicalKeyboardScalePreview(scale:studio.chordBank.keyboardScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
                 WorldTuningLibraryPanel()
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. In Trackpad & Magic Mouse, copy the chord-bank scale to use it for fretted tuning. External chord tuning requires a compatible MPE receiver.")

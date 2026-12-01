@@ -125,3 +125,25 @@ struct OrderedTouchInboxLiveHandoffTests {
         }
     }
 }
+
+@Test func firstLiveStartClearsOnlyIdlePreviewBacklogAndRetainsWake() {
+    for oldCount in [3, 64, 65, 75] {
+        let inbox = OrderedTouchInbox<Int>()
+        for note in 0..<oldCount { #expect(inbox.submit(note) == (note == 0)) }
+        inbox.discardIdlePreview(beforeFirstLiveStart: true)
+        #expect(!inbox.submit(101)) // old scheduled consumer still owns the wake
+        #expect(!inbox.submit(102))
+        let first = inbox.take()
+        #expect(!first.overflow && first.samples == [101, 102] && inbox.permits(first))
+        #expect(inbox.submit(103))
+        #expect(inbox.take().samples == [103])
+    }
+    let live = OrderedTouchInbox<Int>()
+    for n in 0..<65 { _ = live.submit(n) }
+    live.discardIdlePreview(beforeFirstLiveStart: false)
+    #expect(live.take().overflow)
+    _ = live.submit(60)
+    _ = live.submit(0)
+    live.discardIdlePreview(beforeFirstLiveStart: false)
+    #expect(live.take().samples == [60, 0])
+}

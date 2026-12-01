@@ -170,5 +170,24 @@ import NoSpeakerCore
             : [0x20903d5d, 0x20803d00, 0x20903c57, 0x20803c00]
         #expect(modeTrace.snapshot().map(\.word) == expected)
     }
+
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    let world = try #require(PhysicalKeyboardScaleLock(world: hicaz, root: 60, channel: 0, mode: .locked))
+    host.prepareWorldOutput()
+    #expect(!host.occupied)
+    let mpe = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.worldOutputName)
+    let worldTrace = try receive(mpe)
+    host.start(source: selected, filter: world, confirmedReleased: true, scaleDescription: "World Hicaz")
+    let worldSession = try #require(host.sessionID)
+    defer { host.stop(session: worldSession) }
+    let standardTrace = try receive(output)
+    try inject(input, [0x90, 62, 80]) // outside Hicaz
+    try inject(input, [0x90, 61, 93]) // +13.2075 cents on member channel 2
+    try inject(input, [0x80, 61, 0])
+    try await waitFor { worldTrace.snapshot().last?.word == 0x20813d00 }
+    host.stop(session: worldSession)
+    try await waitFor { worldTrace.snapshot().last?.word == 0x20e10040 }
+    #expect(worldTrace.snapshot().map(\.word) == [0x20e11d44, 0x20913d5d, 0x20813d00, 0x20e10040])
+    #expect(standardTrace.snapshot().isEmpty)
 }
 #endif

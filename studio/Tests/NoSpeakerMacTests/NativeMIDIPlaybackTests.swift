@@ -157,6 +157,8 @@ func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPortRef,
     let words = trace.snapshot().map { $0.word & 0xF0FFFFFF }
     #expect(words == [0x20924055, 0x20923C64, 0x20823C00, 0x20923C64,
                       0x20823C00, 0x20924355, 0x20824000, 0x20824300])
+    try await checkTouchBarBridgeHapticRouting(client: client)
+
 }
 
 @Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
