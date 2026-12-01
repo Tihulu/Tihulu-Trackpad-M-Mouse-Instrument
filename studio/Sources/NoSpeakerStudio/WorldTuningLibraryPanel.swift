@@ -9,9 +9,7 @@ struct WorldTuningLibraryPanel: View {
     @State private var query = ""
     @State private var degree = 0
     @State private var degreeExpanded = false
-    @State private var sound: NSSound?
-    @State private var playback: Task<Void, Never>?
-    @State private var playbackError = ""
+    let audition: WorldAuditionPlayer
 
     private var region: WorldTuningPreset.Region { keyboard.world?.region ?? .turkish }
 
@@ -73,10 +71,10 @@ struct WorldTuningLibraryPanel: View {
             }
         }
         .onChange(of: region) { _ in query = "" }
-        .onChange(of: keyboard.worldID) { _ in stopAudition(); degree = 0 }
-        .onChange(of: keyboard.worldRoot) { _ in stopAudition() }
-        .onChange(of: degree) { _ in stopAudition() }
-        .onDisappear { stopAudition() }
+        .onChange(of: keyboard.worldID) { _ in audition.stop(); degree = 0 }
+        .onChange(of: keyboard.worldRoot) { _ in audition.stop() }
+        .onChange(of: degree) { _ in audition.stop() }
+        .onDisappear { audition.stop() }
     }
 
     private func referenceKind(_ kind: WorldTuningPreset.Kind) -> String {
@@ -94,9 +92,9 @@ struct WorldTuningLibraryPanel: View {
         let tuning = preset.tuning(rootMIDI: root)
         let octave = tuning?.pitch(step: preset.cents.count)
         HStack {
-            Button("Hear scale") { play { preset.scaleAuditionWAV(rootMIDI: root) } }
+            Button("Hear preset scale") { audition.play { preset.scaleAuditionWAV(rootMIDI: root) } }
                 .disabled(octave == nil)
-                .help("Play from the World tonic to the octave on the Mac audio output.")
+                .help("Play the original preset from tonic to octave. Use Hear applied key in the cents editor to check your keyboard edit.")
             if preset.scaleAuditionSteps.count < preset.cents.count + 1 {
                 Text("\(preset.scaleAuditionSteps.count) of \(preset.cents.count + 1) pitches").font(.caption)
             }
@@ -112,7 +110,7 @@ struct WorldTuningLibraryPanel: View {
                     ForEach(preset.cents.indices, id: \.self) { index in Text("Degree \(index + 1)").tag(index) }
                     Text("Octave").tag(preset.cents.count)
                 }
-                Button("Play on Mac") { play { preset.auditionWAV(step: step, rootMIDI: root) } }
+                Button("Play preset degree") { audition.play { preset.auditionWAV(step: step, rootMIDI: root) } }
                     .disabled(pitch == nil)
             }
             if let pitch {
@@ -121,20 +119,26 @@ struct WorldTuningLibraryPanel: View {
                 Text("Lower the World tonic to hear this degree within MIDI range.").font(.caption)
             }
         }
-        .onChange(of: degreeExpanded) { open in if !open { stopAudition() } }
-        if !playbackError.isEmpty { Text(playbackError).font(.caption) }
+        .onChange(of: degreeExpanded) { open in if !open { audition.stop() } }
     }
+}
 
-    private func stopAudition() {
+@MainActor
+final class WorldAuditionPlayer: ObservableObject {
+    @Published private(set) var error = ""
+    private var sound: NSSound?
+    private var playback: Task<Void, Never>?
+
+    func stop() {
         playback?.cancel()
         playback = nil
         sound?.stop()
         sound = nil
-        playbackError = ""
+        error = ""
     }
 
-    private func play(_ render: @escaping @Sendable () -> Data?) {
-        stopAudition()
+    func play(_ render: @escaping @Sendable () -> Data?) {
+        stop()
         playback = Task { @MainActor in
             guard !Task.isCancelled else { return }
             let worker = Task.detached(priority: .userInitiated, operation: render)
@@ -143,7 +147,7 @@ struct WorldTuningLibraryPanel: View {
             } onCancel: { worker.cancel() }
             guard !Task.isCancelled else { return }
             guard let wav, let next = NSSound(data: wav), next.play() else {
-                playbackError = "Could not play the audition. Check the Mac audio output."
+                error = "Could not play the audition. Check the Mac audio output."
                 return
             }
             sound = next

@@ -54,6 +54,7 @@ struct KeyboardFamilySettings: DynamicProperty {
 
 struct KeyboardFamilyPicker: View {
     var settings: KeyboardFamilySettings
+    let audition: WorldAuditionPlayer
 
     var body: some View {
         Picker("Scale source", selection: settings.$family) {
@@ -70,7 +71,7 @@ struct KeyboardFamilyPicker: View {
                 ForEach(JazzScalePreset.allCases) { Text($0.title).tag($0) }
             }
         case .world:
-            WorldTuningLibraryPanel(keyboard: settings)
+            WorldTuningLibraryPanel(keyboard: settings, audition: audition)
         case .chordBank: EmptyView()
         }
         if settings.family != .world, let root = settings.rootBinding {

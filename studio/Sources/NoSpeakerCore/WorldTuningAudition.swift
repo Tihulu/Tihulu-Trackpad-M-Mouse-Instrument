@@ -33,7 +33,7 @@ extension WorldTuningPreset {
         return Self.auditionPCM(frequencies: frequencies, noteFrames: 7_680, gapFrames: 960)
     }
 
-    private static func auditionPCM(frequencies: [Double], noteFrames: Int, gapFrames: Int) -> Data? {
+    fileprivate static func auditionPCM(frequencies: [Double], noteFrames: Int, gapFrames: Int) -> Data? {
         guard !frequencies.isEmpty, !Task.isCancelled else { return nil }
         let rate = 48_000
         let fade = rate / 100
@@ -67,5 +67,14 @@ extension WorldTuningPreset {
             }
         }
         return wav
+    }
+}
+
+
+extension PhysicalKeyboardScaleLock.WorldKeyTuning {
+    /// Audition the same anchor and saved offset used for the keyboard MIDI bend.
+    public func auditionWAV() -> Data? {
+        let frequency = 440 * pow(2, (Double(anchor - 69) + cents / 100) / 12)
+        return WorldTuningPreset.auditionPCM(frequencies: [frequency], noteFrames: 24_000, gapFrames: 0)
     }
 }
