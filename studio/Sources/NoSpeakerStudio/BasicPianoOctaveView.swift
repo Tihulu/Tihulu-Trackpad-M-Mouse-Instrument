@@ -39,7 +39,7 @@ struct BasicPianoOctaveView: View {
             case .member: "In scale"
             case .unlocked: "Manually unlocked"
             case .free: "Outside scale, playable"
-            case .muted: "Locked, outside scale, muted"
+            case .muted: "Locked, muted"
             case .unavailable: "Unavailable"
             }
         }
@@ -59,12 +59,19 @@ struct BasicPianoOctaveView: View {
     var canEdit: (Int) -> Bool = { _ in false }
     var action: (Int) -> Void = { _ in }
     private let labels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
+    private var keys: [PianoOctaveLayout.Key]? {
+        if start == 120 { // The last MIDI octave ends at G9.
+            return PianoRangeLayout(low: start, count: 128 - start)?.keys
+        }
+        return PianoOctaveLayout(start: start)?.keys
+    }
+
     var body: some View {
-        if let layout = PianoOctaveLayout(start: start) {
+        if let keys {
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 5).fill(Color(white:0.12))
-                    ForEach(layout.keys) { key in
+                    ForEach(keys) { key in
                         let width = geo.size.width * CGFloat(key.width)
                         let height = geo.size.height * CGFloat(key.height)
                         keyView(key)
@@ -100,7 +107,7 @@ struct BasicPianoOctaveView: View {
             } else {
                 content
             }
-        }.accessibilityLabel("\(name), MIDI \(key.note), \(status.description)")
+        }.accessibilityLabel("\(labels[key.note % 12])\(key.note / 12 - 1), MIDI \(key.note), \(status.description)")
     }
 }
 struct PianoPermissionLegend: View {

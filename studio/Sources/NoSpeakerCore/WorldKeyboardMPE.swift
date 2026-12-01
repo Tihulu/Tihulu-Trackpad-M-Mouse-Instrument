@@ -16,7 +16,7 @@ struct WorldKeyboardMPE: Sendable {
     var idle: Bool { voices.isEmpty && !pedal && !retired }
     var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty) }
 
-    mutating func note(_ input: Int, velocity: Int, map: PhysicalKeyboardScaleMap,
+    mutating func note(_ input: Int, velocity: Int, destination: PhysicalKeyboardScaleMap.MemberOutput,
                        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
         guard (0...127).contains(input), (0...127).contains(velocity) else { return .invalid }
@@ -29,17 +29,22 @@ struct WorldKeyboardMPE: Sendable {
             return .delivered
         }
         guard held == nil, !refused.contains(input) else { return .ignored }
-        guard let pitch = map.memberPitch(input) else { return .muted }
+        let anchor: Int, bend: Int
+        switch destination {
+        case .tuned(let pitch): (anchor, bend) = (pitch.anchor, pitch.bend)
+        case .original(_, let note, let center, _): (anchor, bend) = (note, center)
+        case .muted, .unavailable: return .muted
+        }
         guard let member = (1...15).first(where: { voices[$0] == nil }) else {
             refused.insert(input)
             return .muted
         }
         // A failed wire send may have reached the receiver. Record its debt first.
         bent.insert(member)
-        guard send(.init(.init(.pitchBend, channel: member), value: pitch.bend)) else { return failed(send) }
-        if pitch.bend == 8192 { bent.remove(member) }
-        voices[member] = Voice(input: input, anchor: pitch.anchor)
-        guard send(.init(.init(.note, channel: member, number: pitch.anchor), value: velocity)) else { return failed(send) }
+        guard send(.init(.init(.pitchBend, channel: member), value: bend)) else { return failed(send) }
+        if bend == 8192 { bent.remove(member) }
+        voices[member] = Voice(input: input, anchor: anchor)
+        guard send(.init(.init(.note, channel: member, number: anchor), value: velocity)) else { return failed(send) }
         return .delivered
     }
 

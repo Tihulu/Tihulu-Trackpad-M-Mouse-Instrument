@@ -81,3 +81,53 @@ import Testing
     let cleaned = fresh.stop { $0 == .init(.init(.pitchBend, channel: 1), value: 8192) }
     #expect(cleaned)
 }
+
+@Test func nihavendExactPermissionUsesOwnedNeutralAndTunedMembers() throws {
+    let nihavend = try #require(WorldTuningLibrary.preset(id: "tr.nihavend"))
+    let keys = [61: true, 62: false, 63: true]
+    var route = try #require(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0,
+                                                       mode: .locked, keyPermissions: keys))
+    #expect(route.guideDisposition(61) == .manualUnlock && route.output(61) == .originalMIDI(61))
+    #expect(route.guideDisposition(62) == .locked && !route.permits(62))
+    #expect(route.guideDisposition(63) == .member && route.permits(63))
+    #expect(route.guideDisposition(73) == .locked && route.guideDisposition(74) == .member)
+    var wire: [SensorCommand] = []
+    func receive(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    #expect(route.note(62, velocity: 84, send: receive) == .muted)
+    #expect(route.note(73, velocity: 88, send: receive) == .muted)
+    #expect(route.note(61, velocity: 89, send: receive) == .delivered)
+    #expect(route.note(63, velocity: 87, send: receive) == .delivered)
+    // Nihâvend’s third degree is 13/53 of an octave, about 5.66 cents below D#4.
+    #expect(wire == [.init(.init(.pitchBend, channel: 1), value: 8192),
+                     .init(.init(.note, channel: 1, number: 61), value: 89),
+                     .init(.init(.pitchBend, channel: 2), value: 7960),
+                     .init(.init(.note, channel: 2, number: 63), value: 87)])
+    #expect(route.sustain(127, send: receive) == .delivered)
+    #expect(route.note(61, velocity: 0, send: receive) == .delivered)
+    #expect(wire.count == 4)
+    let held = SensorCommand(.init(.note, channel: 1, number: 61), value: 0)
+    let stopped = route.stop { command in wire.append(command); return command != held }
+    #expect(!stopped && route.pendingCleanup)
+    #expect(Array(wire.suffix(3)) == [held, .init(.init(.note, channel: 2, number: 63), value: 0),
+                                     .init(.init(.pitchBend, channel: 2), value: 8192)])
+    wire.removeAll()
+    let retrySucceeded = route.stop(send: receive)
+    #expect(retrySucceeded)
+    #expect(wire == [held])
+
+    let restored = try #require(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0, mode: .locked))
+    #expect(restored.guideDisposition(61) == .locked && restored.guideDisposition(62) == .member)
+    let high = try #require(PhysicalKeyboardScaleLock(world: nihavend, root: 125, channel: 0,
+                                                      mode: .locked, keyPermissions: [127: true]))
+    #expect(high.output(127) == .unavailable && !high.permits(127))
+    #expect(high.guideDisposition(127) == .unavailable)
+    for mode in [PracticeKeyMode.free, .highlight] {
+        let open = try #require(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0,
+                                                         mode: mode, keyPermissions: keys))
+        #expect(!open.usesWorldMPE && open.permits(61) && open.permits(62))
+        #expect(open.guideDisposition(62) == (mode == .highlight ? .member : .freeOutside))
+        #expect(open.guideDisposition(61) == .freeOutside)
+    }
+    #expect(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0,
+                                      mode: .locked, keyPermissions: [128: false]) == nil)
+}

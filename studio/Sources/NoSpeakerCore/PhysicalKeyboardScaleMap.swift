@@ -117,8 +117,11 @@ public struct PhysicalKeyboardScaleMap: Equatable, Sendable {
     /// Input note/step identity survives coincident anchors. Never send
     /// this as a shared-channel bend or treat it as a voice allocation.
     public func memberPitch(_ note: Int, bendRangeSemitones: Int = 2) -> MemberPitch? {
-        guard (1...96).contains(bendRangeSemitones),
-              let pitch = key(note)?.pitch else { return nil }
+        guard let pitch = key(note)?.pitch else { return nil }
+        return memberPitch(note, pitch: pitch, bendRangeSemitones: bendRangeSemitones)
+    }
+    private func memberPitch(_ note: Int, pitch: MicrotonalKeyboardTuning.Pitch, bendRangeSemitones: Int) -> MemberPitch? {
+        guard (1...96).contains(bendRangeSemitones) else { return nil }
         let nominal = 69 + 12 * log2(pitch.frequency / 440)
         guard nominal.isFinite else { return nil }
         let anchor = min(127,max(0,Int(nominal.rounded())))
@@ -138,10 +141,13 @@ public struct PhysicalKeyboardScaleMap: Equatable, Sendable {
         case unavailable
     }
     public func memberOutput(_ note:Int,bendRangeSemitones:Int=2)->MemberOutput {
+        memberOutput(note, resolved: output(note), bendRangeSemitones: bendRangeSemitones)
+    }
+    func memberOutput(_ note: Int, resolved: Output, bendRangeSemitones: Int) -> MemberOutput {
         guard (1...96).contains(bendRangeSemitones) else{return .unavailable}
-        switch output(note) {
-        case .tuned:
-            guard let member=memberPitch(note,bendRangeSemitones:bendRangeSemitones) else{return .unavailable}
+        switch resolved {
+        case .tuned(let pitch):
+            guard let member=memberPitch(note,pitch:pitch,bendRangeSemitones:bendRangeSemitones) else{return .unavailable}
             return .tuned(member)
         case .originalMIDI(let original):
             return .original(inputNote:note,anchor:original,bend:8192,bendRangeSemitones:bendRangeSemitones)

@@ -194,5 +194,27 @@ import NoSpeakerCore
     try await waitFor { worldTrace.snapshot().last?.word == 0x20e10040 }
     #expect(worldTrace.snapshot().map(\.word) == [0x20e11d44, 0x20913d5d, 0x20813d00, 0x20e10040])
     #expect(standardTrace.snapshot().isEmpty)
+
+    let nihavend = try #require(WorldTuningLibrary.preset(id: "tr.nihavend"))
+    let permitted = try #require(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0,
+                                                           mode: .locked, keyPermissions: [61: true, 62: false]))
+    let prior = worldTrace.snapshot().count
+    host.start(source: selected, filter: permitted, confirmedReleased: true, scaleDescription: "Nihâvend exact keys")
+    let permissionSession = try #require(host.sessionID)
+    defer { host.stop(session: permissionSession) }
+    try inject(input, [0x90, 62, 92]) // Locked D4, despite its normal scale membership.
+    try inject(input, [0x80, 62, 0])
+    try inject(input, [0x90, 73, 92]) // C#5 is outside and has no override.
+    try inject(input, [0x80, 73, 0])
+    try inject(input, [0x90, 61, 89])
+    try inject(input, [0x90, 63, 87])
+    try await waitFor { worldTrace.snapshot().last?.word == 0x20923f57 }
+    host.stop(session: permissionSession)
+    try await waitFor { worldTrace.snapshot().last?.word == 0x20e20040 }
+    #expect(worldTrace.snapshot().dropFirst(prior).map(\.word) == [
+        0x20e10040, 0x20913d59, 0x20e2183e, 0x20923f57,
+        0x20813d00, 0x20823f00, 0x20e20040
+    ])
+    #expect(!host.occupied && standardTrace.snapshot().isEmpty)
 }
 #endif

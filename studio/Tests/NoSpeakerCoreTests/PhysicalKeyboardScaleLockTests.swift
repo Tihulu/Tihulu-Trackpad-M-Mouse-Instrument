@@ -143,3 +143,41 @@ func keyboardPlayingModeRequiresValidScaleAndNeverRetunesPassingNotes(mode: Prac
     #expect(filter.guideDisposition(61) == .manualUnlock)
     #expect(filter.guideDisposition(73) == .locked)
 }
+
+@Test func physicalExactPermissionsOverlayTheChordBankAndFreezeAtStart() throws {
+    let scale = CustomScale()
+    let policy = try #require(PracticeKeyPolicy(intervals: scale.intervals, root: 60, mode: .locked))
+    let chordUnlock = policy.settingException(63, allowed: true, allOctaves: false)
+    var draft = [60: false, 61: true, 63: false]
+    var filter = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, channel: 4, mode: .locked,
+                                                        overrideToken: chordUnlock, keyPermissions: draft))
+    draft.removeAll()
+    #expect(filter.guideDisposition(60) == .locked)
+    #expect(filter.guideDisposition(61) == .manualUnlock)
+    #expect(filter.guideDisposition(63) == .locked)
+    #expect(filter.guideDisposition(72) == .member)
+    #expect(filter.guideDisposition(73) == .locked)
+    var wire: [SensorCommand] = []
+    func receive(_ value: SensorCommand) -> Bool { wire.append(value); return true }
+    #expect(filter.note(60, velocity: 100, send: receive) == .muted)
+    #expect(filter.note(61, velocity: 87, send: receive) == .delivered)
+    #expect(filter.note(63, velocity: 90, send: receive) == .muted)
+    let releasedAll = filter.stop(send: receive)
+    #expect(releasedAll)
+    #expect(wire == [.init(.init(.note, channel: 4, number: 61), value: 87),
+                     .init(.init(.note, channel: 4, number: 61), value: 0)])
+
+    let restored = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked,
+                                                         overrideToken: chordUnlock, keyPermissions: draft))
+    #expect(restored.guideDisposition(60) == .member)
+    #expect(restored.guideDisposition(61) == .locked)
+    #expect(restored.guideDisposition(63) == .manualUnlock)
+    for mode in [PracticeKeyMode.free, .highlight] {
+        let open = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: mode,
+                                                         keyPermissions: [60: false, 61: true]))
+        #expect(open.permits(60) && open.permits(61))
+        #expect(open.guideDisposition(60) == (mode == .highlight ? .member : .freeOutside))
+        #expect(open.guideDisposition(61) == .freeOutside)
+    }
+    #expect(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked, keyPermissions: [-1: true]) == nil)
+}

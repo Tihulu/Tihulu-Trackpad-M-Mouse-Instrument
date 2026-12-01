@@ -16,6 +16,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public private(set) var mode: PracticeKeyMode
     public let channel:Int
     private let practice: PracticeKeyPolicy?
+    private var keyPermissions: [Int: Bool] = [:]
     private var world: WorldKeyboardMPE?
     public var usesWorldMPE: Bool { world != nil }
     public private(set) var retired=false
@@ -35,14 +36,17 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     /// Free and Highlight pass the original MIDI pitches, including when
     /// the displayed scale has cent offsets. Live retuning is a separate route.
     public init?(scale: CustomScale, root: Int, channel: Int = 0, mode: PracticeKeyMode,
-                 overrideToken: String = "") {
+                 overrideToken: String = "", keyPermissions: [Int: Bool] = [:]) {
+        guard mode != .locked || Self.validPermissions(keyPermissions) else { return nil }
         guard scale.isValid, mode != .locked || !scale.isMicrotonal else { return nil }
         self.init(intervals: scale.intervals, root: root, channel: channel,
                   allowOutsideScale: mode != .locked,
                   overrideToken: mode == .locked ? overrideToken : "")
         self.mode = mode
+        if mode == .locked { self.keyPermissions = keyPermissions }
     }
-    public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode) {
+    public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
+                 keyPermissions: [Int: Bool] = [:]) {
         guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
@@ -50,8 +54,13 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             guideMap = preset.keyboardMap(root: root)
             return
         }
-        guard let map = preset.keyboardMap(root: root) else { return nil }
+        guard Self.validPermissions(keyPermissions), let map = preset.keyboardMap(root: root) else { return nil }
         self.init(worldMap: map, channel: channel)
+        self.keyPermissions = keyPermissions
+    }
+
+    private static func validPermissions(_ values: [Int: Bool]) -> Bool {
+        values.count <= 128 && values.keys.allSatisfy { (0...127).contains($0) }
     }
 
     private init(worldMap: PhysicalKeyboardScaleMap, channel: Int) {
@@ -66,8 +75,9 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public func guideDisposition(_ note: Int) -> PracticeKeyDisposition {
         guard (0...127).contains(note) else { return .unavailable }
         if mode == .free { return .freeOutside }
-        if guideMap?.key(note)?.isMapped == true { return .member }
-        if mode == .highlight { return .freeOutside }
+        if mode == .highlight {
+            return guideMap?.key(note)?.isMapped == true ? .member : .freeOutside
+        }
         switch output(note) {
         case .originalMIDI: return .manualUnlock
         case .muted: return .locked
@@ -79,8 +89,13 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)
-        guard let practice else { return base }
         if case .unavailable = base { return .unavailable }
+        if let allow = keyPermissions[note] {
+            if !allow { return .muted }
+            if case .muted = base { return .originalMIDI(note) }
+            return base
+        }
+        guard let practice else { return base }
         guard practice.permits(note) else { return .muted }
         if case .muted = base { return .originalMIDI(note) }
         return base
@@ -94,7 +109,14 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public mutating func note(_ note:Int,velocity:Int,send:(SensorCommand)->Bool)->Result {
         guard !retired else{return .retired}
         guard (0...127).contains(note),(0...127).contains(velocity) else{return .invalid}
-        if let result = world?.note(note, velocity: velocity, map: map, send: send) {
+        // A release uses its held member's original anchor, including under sustain.
+        let destination: PhysicalKeyboardScaleMap.MemberOutput
+        if velocity > 0 && usesWorldMPE {
+            destination = map.memberOutput(note, resolved: output(note), bendRangeSemitones: 2)
+        } else {
+            destination = .muted
+        }
+        if let result = world?.note(note, velocity: velocity, destination: destination, send: send) {
             if result == .failed { retired = true }
             return result
         }
