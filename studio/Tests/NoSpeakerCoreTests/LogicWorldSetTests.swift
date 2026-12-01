@@ -37,3 +37,14 @@ import Testing
         try LogicWorldSet(preset: preset, root: 60, channel: 3, permissions: [:], cents: [60: 201])
     }
 }
+
+@Test func finiteLogicKeyEditsMatchExport() throws {
+    let preset = try #require(WorldTuningLibrary.presets.first { !$0.octavePeriodic })
+    let key = try #require(LogicWorldSet.finiteKey(preset: preset, root: 60, note: 61, permission: nil, cents: -35))
+    let set = try LogicWorldSet(preset: preset, root: 60, channel: 1,
+                                permissions: [59: true, 60: false], cents: [59: 22, 61: -35])
+    #expect(set.keys[60] == nil)
+    #expect(set.keys[59]?.cents == 22)
+    #expect(set.keys[61]?.pitch == key.anchor)
+    #expect(set.keys[61]?.cents == -35)
+}

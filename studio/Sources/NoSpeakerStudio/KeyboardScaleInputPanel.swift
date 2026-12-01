@@ -110,9 +110,9 @@ private struct KeyboardScaleSessionControls: View {
 
     private func setCents(_ cents: Double?, for note: Int, allOctaves: Bool = false) {
         guard host.sessionID == nil, worldLock, var edits = centOverrides,
-              let filter = preparedFilter, let tuning = filter.worldKeyTuning(note) else { return }
+              let tuning = preparedFilter?.worldKeyTuning(note) ?? finiteTuning(note) else { return }
         if let cents, !tuning.editableRange.contains(cents) { return }
-        if allOctaves, let cents {
+        if allOctaves, let cents, let filter = preparedFilter {
             for key in filter.worldCentOctaveKeys(for: note, cents: cents) { edits[key] = cents }
         } else {
             edits[note] = cents
@@ -120,6 +120,29 @@ private struct KeyboardScaleSessionControls: View {
         if let data = try? JSONEncoder().encode(edits) {
             savedCents = data
             released = false
+        }
+    }
+
+    private func finiteTuning(_ note: Int) -> PhysicalKeyboardScaleLock.WorldKeyTuning? {
+        guard let preset = family.world, let permissions = keyPermissions, let offsets = centOverrides else { return nil }
+        return LogicWorldSet.finiteKey(preset: preset, root: root, note: note,
+                                       permission: permissions[note], cents: offsets[note])
+    }
+
+    @ViewBuilder private var finiteEditor: some View {
+        let note = selectedKey ?? root
+        Stepper("Input key: \((try? MusicTheory.noteName(midi: note)) ?? String(note)) · MIDI \(note)",
+                value: Binding(get: { note }, set: { selectedKey = $0 }), in: 0...127)
+        let tuning = finiteTuning(note)
+        HStack {
+            Button(tuning == nil ? "Unlock key" : "Lock key") { setPermission(tuning == nil, for: note) }
+            Button("Remove custom setting") { setPermission(nil, for: note) }
+                .disabled(keyPermissions?[note] == nil)
+        }
+        if let tuning {
+            WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil,
+                                audition: audition, apply: { setCents($0, for: note) }, applyAllOctaves: nil)
+                .id("\(keyScope)|\(note)")
         }
     }
 
@@ -244,6 +267,7 @@ private struct KeyboardScaleSessionControls: View {
                     DisclosureGroup("Play this World set in Logic") {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("For a saved set, select your physical keyboard input in Logic and insert Scripter before the instrument. This works with Tihulu’s keyboard session stopped.")
+                            if family.world?.octavePeriodic == false { finiteEditor }
                             Button("Save Logic tuning set…") { saveLogicSet() }
                             Text("Paste the saved script into Scripter’s editor and choose Run Script. Save the setting in Logic to reuse it on another track. Export again after changing keys or cents.")
                             if !logicSetStatus.isEmpty { Text(logicSetStatus).textSelection(.enabled) }
@@ -445,12 +469,12 @@ private struct WorldKeyCentsEditor: View {
     let tuning: PhysicalKeyboardScaleLock.WorldKeyTuning
     let custom: Bool
     let apply: (Double?) -> Void
-    let applyAllOctaves: (Double) -> Void
+    let applyAllOctaves: ((Double) -> Void)?
     @State private var draft: String
     let audition: WorldAuditionPlayer
 
     init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool, audition: WorldAuditionPlayer,
-         apply: @escaping (Double?) -> Void, applyAllOctaves: @escaping (Double) -> Void) {
+         apply: @escaping (Double?) -> Void, applyAllOctaves: ((Double) -> Void)?) {
         self.tuning = tuning
         self.custom = custom
         self.audition = audition
@@ -477,9 +501,11 @@ private struct WorldKeyCentsEditor: View {
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 210)
                     .onSubmit { if let value { apply(value) } }
                 Button("Apply cents") { if let value { apply(value) } }.disabled(value == nil)
-                Button("Apply to All Octaves") { if let value { applyAllOctaves(value) } }
-                    .disabled(value == nil)
-                    .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
+                if let applyAllOctaves {
+                    Button("Apply to All Octaves") { if let value { applyAllOctaves(value) } }
+                        .disabled(value == nil)
+                        .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
+                }
             }
             HStack {
                 Button("Hear applied key") { audition.play { tuning.auditionWAV() } }

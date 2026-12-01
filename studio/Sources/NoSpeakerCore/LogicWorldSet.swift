@@ -43,14 +43,9 @@ public struct LogicWorldSet {
             } else {
                 // Finite references have no repeat period. Lay out the documented
                 // degrees once on consecutive input keys starting at the tonic.
-                guard permissions[note] != false else { continue }
-                let index = note - root
-                if preset.cents.indices.contains(index) {
-                    let original = Double(root) + preset.cents[index] / 100
-                    target = cents[note].map { original.rounded() + $0 / 100 } ?? original
-                } else if permissions[note] == true {
-                    target = Double(note) + (cents[note] ?? 0) / 100
-                } else { continue }
+                guard let key = Self.finiteKey(preset: preset, root: root, note: note,
+                                               permission: permissions[note], cents: cents[note]) else { continue }
+                target = Double(key.anchor) + key.cents / 100
             }
             guard (0...127).contains(target) else { continue }
             // Use the nearest semitone for both the MIDI and audio FX routes.
@@ -68,6 +63,21 @@ public struct LogicWorldSet {
         offsets = groups
         keys = result
         inputChannel = channel
+    }
+
+    public static func finiteKey(preset: WorldTuningPreset, root: Int, note: Int, permission: Bool?,
+                                 cents: Double?) -> PhysicalKeyboardScaleLock.WorldKeyTuning? {
+        guard !preset.octavePeriodic, (0...127).contains(root), (0...127).contains(note), permission != false else { return nil }
+        let index = note - root
+        let target: Double
+        if preset.cents.indices.contains(index) { target = Double(root) + preset.cents[index] / 100 }
+        else if permission == true { target = Double(note) }
+        else { return nil }
+        guard (0...127).contains(target) else { return nil }
+        let anchor = Int(target.rounded())
+        let residual = (target - Double(anchor)) * 100
+        let key = PhysicalKeyboardScaleLock.WorldKeyTuning(anchor: anchor, presetCents: residual, cents: cents ?? residual)
+        return key.editableRange.contains(key.cents) ? key : nil
     }
 
     public func scripter() throws -> String {
