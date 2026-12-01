@@ -47,6 +47,7 @@ struct KeyboardScaleInputPanel: View {
                     Button("Stop keyboard") { host.stop() }.disabled(!host.occupied)
                 }
                 Text(host.status)
+                Text("Leaving this panel stops the keyboard. You can switch to your DAW while this panel stays open.").font(.caption)
             }
         }
         .onChange(of: selected) { _ in released = false }

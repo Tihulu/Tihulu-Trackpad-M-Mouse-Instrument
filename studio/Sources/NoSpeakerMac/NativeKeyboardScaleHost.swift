@@ -1,6 +1,7 @@
 #if os(macOS)
 import Combine
 import CoreMIDI
+@preconcurrency import Dispatch
 import Foundation
 import NoSpeakerCore
 
@@ -22,6 +23,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private var port = MIDIPortRef()
     private var inbox: PhysicalKeyboardInbox?
     private var ingress: PhysicalKeyboardIngress?
+    private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
     private init() {}
 
@@ -44,8 +46,9 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     }
 
     private nonisolated static func makePort(client: MIDIClientRef, port: inout MIDIPortRef,
-                                              inbox: PhysicalKeyboardInbox) -> OSStatus {
+                                              inbox: PhysicalKeyboardInbox, wake: DispatchSourceUserDataAdd) -> OSStatus {
         MIDIInputPortCreateWithProtocol(client, "Keyboard scale input" as CFString, ._1_0, &port) { @Sendable list, _ in
+            defer { wake.add(data: 1) }
             guard let words = LegacyMIDIEventReader.boundedMIDI1(in: list) else { inbox.retire(); return }
             _ = inbox.offer(words, from: inbox.binding, at: DispatchTime.now().uptimeNanoseconds)
         }
@@ -62,30 +65,37 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         inbox = queue
         ingress = next
         occupied = true
+        let signal = DispatchSource.makeUserDataAddSource(queue: .main)
+        wake = signal
+        signal.setEventHandler { [weak self] in
+            guard let self, self.inbox === queue else { return }
+            self.consume(queue, source: source)
+        }
+        signal.activate()
         do {
             let client = try MIDIProcessClient.shared.acquire()
             try output.open()
-            guard Self.makePort(client: client, port: &port, inbox: queue) == noErr, port != 0,
+            guard Self.makePort(client: client, port: &port, inbox: queue, wake: signal) == noErr, port != 0,
                   Self.identify(source.endpoint) == source,
                   MIDIPortConnectSource(port, source.endpoint, nil) == noErr
             else { finish("Could not connect the selected input."); return }
         } catch { finish(error.localizedDescription); return }
         status = "Live · " + source.name + " → " + Self.outputName
         worker = Task { @MainActor in
-            var nextIdentityCheck: UInt64 = 0
             while !Task.isCancelled {
-                let now = DispatchTime.now().uptimeNanoseconds
-                guard case .words(let words) = queue.drain(now: now) else { finish("Input expired or overflowed."); return }
-                if !words.isEmpty || now >= nextIdentityCheck {
-                    guard Self.identify(source.endpoint) == source else { finish("Selected input disconnected."); return }
-                    nextIdentityCheck = now + 100_000_000
-                }
-                for word in words {
-                    if ingress?.receive(word: word, from: binding, send: output.send) == .failed {
-                        finish("MIDI delivery failed."); return
-                    }
-                }
-                do { try await Task.sleep(for: .milliseconds(5)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard Self.identify(source.endpoint) == source else { finish("Selected input disconnected."); return }
+            }
+        }
+    }
+
+    private func consume(_ queue: PhysicalKeyboardInbox, source: Source) {
+        guard Self.identify(source.endpoint) == source else { finish("Selected input disconnected."); return }
+        guard case .words(let words) = queue.drain(now: DispatchTime.now().uptimeNanoseconds)
+        else { finish("Input expired or overflowed."); return }
+        for word in words {
+            if ingress?.receive(word: word, from: queue.binding, send: output.send) == .failed {
+                finish("MIDI delivery failed."); return
             }
         }
     }
@@ -96,6 +106,8 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         worker?.cancel()
         worker = nil
         inbox?.retire()
+        wake?.cancel()
+        wake = nil
         if port != 0, MIDIPortDispose(port) == noErr { port = 0 }
         let released = ingress?.stop(send: output.send) ?? true
         guard released, port == 0 else { status = "Cleanup pending · retry Stop"; return }

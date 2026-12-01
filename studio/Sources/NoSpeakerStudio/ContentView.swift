@@ -299,6 +299,7 @@ struct ContentView: View {
             studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            NativeKeyboardScaleHost.shared.stop()
             studio.stopInstrumentPatch()
             studio.stopLiveSequence()
             studio.disarmChordPads()
