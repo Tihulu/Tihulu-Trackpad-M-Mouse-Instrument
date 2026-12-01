@@ -675,11 +675,9 @@ private struct PerformanceOverview: View {
                         if studio.sequenceRunning || studio.sequenceCleanupPending {
                             let page = studio.sequencerDisplay.value.editorPage
                             session(page.navigationTitle, detail: studio.sequenceStatus, symbol: "music.note.list",
-                                    active: studio.sequenceRunning, page: page, stop: { studio.stopLiveSequence() })
-                            if studio.sequenceCleanupPending {
-                                Button("Retry sequencer MIDI cleanup") { studio.stopLiveSequence() }
-                                    .help("Retry release of the sequencer's owned MIDI values")
-                            }
+                                    active: studio.sequenceRunning,
+                                    recovery: studio.sequenceCleanupPending ? "Cleanup pending" : nil,
+                                    page: page, stop: { studio.stopLiveSequence() })
                         }
                         if studio.workspaceRecoveryBlocked {
                             Text("Custom Pad or group MIDI requires attention. Open Instrument Builder and finish stopping or recovery before replacing the workspace.")
@@ -749,7 +747,7 @@ private struct PerformanceOverview: View {
 
     @ViewBuilder private func session(_ name: String, detail: String, symbol: String, active: Bool,
                                       recovery: String? = nil, page: StudioMode, stop: (() -> Void)?) -> some View {
-        if recovery != nil || interfaceDensity.showsSession(active: active) {
+        if interfaceDensity.showsSession(active: active, needsAttention: recovery != nil) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).frame(width: 25).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 3) {
