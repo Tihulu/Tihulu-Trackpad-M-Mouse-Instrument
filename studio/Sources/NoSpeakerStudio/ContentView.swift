@@ -436,6 +436,7 @@ struct ContentView: View {
 
     private func isSessionActive(_ item: StudioMode) -> Bool {
         switch item {
+        case .notes, .drums: studio.sequencerDisplay.value.activeEditorPage(running: studio.sequenceRunning) == item
         case .chords: studio.chordArmed
         case .touch: studio.touchRunning
         case .midiHelper: studio.midiHelperRunning

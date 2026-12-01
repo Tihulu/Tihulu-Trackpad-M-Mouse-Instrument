@@ -59,6 +59,26 @@ final class TakePresentationTests: XCTestCase {
         XCTAssertEqual(presentation.editorPage, .notes)
     }
 
+    func testActiveEditorFollowsRunningMIDIAndClearsDuringRecovery() throws {
+        var presentation = SequencerTakePresentation()
+        XCTAssertNil(presentation.activeEditorPage(running: false))
+        XCTAssertEqual(presentation.activeEditorPage(running: true), .notes)
+
+        let drums = try FrozenSequencerPattern(drums: .init(bpm: 120, length: 8,
+            hits: [.init(index: 0, voice: .kick)]), loop: true)
+        let token = try XCTUnwrap(presentation.reserve(drums))
+        XCTAssertNil(presentation.activeEditorPage(running: false))
+        XCTAssertTrue(presentation.confirmStarted(token: token))
+        XCTAssertEqual(presentation.activeEditorPage(running: true), .drums)
+        XCTAssertTrue(presentation.stopped(token: token, cleanupConfirmed: false))
+        XCTAssertEqual(presentation.editorPage, .drums)
+        XCTAssertNil(presentation.activeEditorPage(running: false))
+        XCTAssertTrue(presentation.confirmCleanup(token: token, succeeded: true))
+
+        _ = try XCTUnwrap(start(&presentation, try take(loop: false)))
+        XCTAssertEqual(presentation.activeEditorPage(running: true), .notes)
+    }
+
     func testCleanupAndStaleCallbacks() throws {
         var p = SequencerTakePresentation()
         let t = try take(loop: true)
