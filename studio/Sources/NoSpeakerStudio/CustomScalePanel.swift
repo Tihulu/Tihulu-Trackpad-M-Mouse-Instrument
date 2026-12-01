@@ -101,6 +101,8 @@ struct CustomScalePanel: View {
                 JazzScalePracticePanel().disabled(studio.chordArmed)
                 PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
                     .id("keyboard-scale-guide")
+                KeyboardScaleInputPanel(scale: studio.chordBank.customScale ?? builtInScale,
+                                        tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
                 WorldTuningLibraryPanel().disabled(studio.chordArmed)
                 Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. In Trackpad & Magic Mouse, copy the chord-bank scale to use it for fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)

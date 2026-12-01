@@ -31,7 +31,7 @@ struct JazzScalePracticePanel: View {
                         policy.contains(note) ? .member : (locked ? .muted : .free)
                     })
                 }
-                Text("This piano is an offline guide. The existing USB keyboard map preview below can inspect actual note mapping; live USB filtering is not enabled here. Bebop passing tones are scale members, not rules for strong-beat chord tones.")
+                Text("This piano is an offline guide. The existing USB keyboard map preview below can inspect actual note mapping; use Live USB MIDI scale lock for a connected keyboard. Bebop passing tones are scale members, not rules for strong-beat chord tones.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
                     toggleFavorite()
