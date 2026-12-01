@@ -208,8 +208,15 @@ haptic feedback. Give each unexercised result a reason.
 | One-phone Air Drums | Open Play Setup from Performance, prepare the motion snare, follow the jump to Web Remote, pair one phone, enable its motion input and explicitly select a MIDI drum receiver. Confirm channel 10 note 38, release and sound. Test monitor-only separately with MIDI off. |
 | Xbox assignments | Prepare the Xbox melody, verify the jump to binding and the unbound status, then pair and bind one neutral controller. Check A/B/X/Y, left X bend, right Y filter, and RT sustain at the receiving instrument. Disconnect while held and verify scoped release. |
 | Trackpad MIDI pad grid | Select Force Touch Trackpad, Drums and MIDI Instrument. Start explicitly. Strike separate pads, repeat a pad, hold two contacts, and stop with a held note. Observe the selected pad and channel 10 MIDI independently of audible output. Repeat with Trackpad Haptic for the DAW-free path. |
-| USB MIDI keyboard | Open the keyboard scale guide directly from Performance and verify tonic, in-scale key and muted key in the offline preview. The integrated guide cannot subscribe to a physical MIDI keyboard. A real routed scale acceptance run needs a live input adapter and isolated receiver. Keep this test blocked until available. |
+| USB MIDI keyboard | On a draft with live keyboard input, open Play Setup in Basic and Pro. Select the physical input, C major and its channel. Release all keys and the pedal, start the scale lock, and receive only **Tihulu Keyboard Scale Out** on the instrument track. Record C4 on/off and verify C♯4 produces no event. Hold E4 with sustain down through navigation to Performance. Stop the keyboard while a second instrument plays and check E4 off, pedal up and the second instrument's eventual release. Repeat with a held-key disconnect. Record heard sound separately. On an older offline-only build, record the guide result and its build. |
 | First-time and accessible use | Reach each route in both densities. Use keyboard navigation and VoiceOver to check the jump destination, pairing/binding names, disabled or silent states, and Panic and scoped Stop. Verify that navigation alone does not arm or emit sound. |
+
+For drafts offering manual keyboard unlocks, set a single C♯4 exception in the
+scale workspace. Keep C♯5 locked. Verify strict mode first, then start a new
+keyboard session with matching unlocks enabled. Check C♯4 on/off and C♯5
+silence at the receiver. Change the workspace after Start and check that the
+armed mapping holds until Stop. Record the input model and the MIDI note numbers
+(61 and 73), since DAWs can use different octave labels.
 
 Before each pass reset **Diagnostics → Touch performance**. Record one
 idle-navigation pass, one live pass with local output and one Logic MIDI

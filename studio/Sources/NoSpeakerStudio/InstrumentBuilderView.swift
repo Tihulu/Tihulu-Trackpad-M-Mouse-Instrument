@@ -103,6 +103,7 @@ struct InstrumentBuilderView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Play Setup").font(.largeTitle.bold())
                 deviceConnectionPanel { proxy.scrollTo("builder-groups", anchor: .top) }
+                keyboardSetupPanel
                 DisclosureGroup("Instrument templates") {
                     quickStartPanel { proxy.scrollTo("builder-test", anchor: .top) }
                 }
@@ -787,6 +788,22 @@ struct InstrumentBuilderView: View {
                 Text("Discrete MIDI notes, fixed velocity. The paired browser can use piano or note strips. Independent pitch bend, microtonal tuning and MPE are not available in this mode.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
+        }
+    }
+
+    private var keyboardSetupPanel: some View {
+        DisclosureGroup("Set up a MIDI keyboard") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Chord Pads share this root and scale. The keyboard uses them at its next Start.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ChordScaleSelection().disabled(studio.chordArmed)
+                UseBuiltInChordScaleButton().disabled(studio.chordArmed)
+                if studio.chordArmed {
+                    Label("Disarm Chord Pads to edit the shared scale.", systemImage: "lock")
+                }
+                KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
+                                        tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
