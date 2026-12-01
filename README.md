@@ -10,6 +10,16 @@ An open-source, local-first musical platform for beginners, performers, composer
 
 > **Release status:** the existing published app uses the previous name, Tihulu Trackpad & M. Mouse Instrument. New branding and advanced features are under development. Install stable for the published experience; preview and planned features below are not promises of physical compatibility.
 
+## Install the current development Preview
+
+On macOS with GitHub CLI installed and signed in, run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/codex/performance-preview-installer/install-preview.sh | sh
+```
+
+The installer selects a revision with successful product and retrieval checks, verifies the GitHub artifact, checksum, embedded revision and signature, and places the Preview in `~/Applications/Tihulu Previews`. Finder selects the installed app. GitHub Actions artifacts require GitHub sign-in. These builds are development Previews.
+
 ## Find your starting point
 
 | I want to… | Start here |

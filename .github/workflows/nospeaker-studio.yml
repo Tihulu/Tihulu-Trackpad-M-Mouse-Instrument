@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'install-preview.sh'
       - 'build.sh'
       - 'play.sh'
       - 'install-studio.sh'
@@ -20,6 +21,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'install-preview.sh'
       - 'build.sh'
       - 'play.sh'
       - 'install-studio.sh'
@@ -394,3 +396,18 @@ jobs:
             studio/mobile-android/paired/build/outputs/apk/debug/APK-*.txt
             studio/mobile-android/paired/build/outputs/apk/debug/APK-SHA256SUMS
           if-no-files-found: error
+
+
+  required-ci-gate:
+    name: Required CI gate
+    if: always()
+    needs: [core-tests, macos-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require product verification
+        env:
+          CORE_RESULT: ${{ needs.core-tests.result }}
+          MAC_RESULT: ${{ needs.macos-build.result }}
+        run: |
+          test "$CORE_RESULT" = success
+          test "$MAC_RESULT" = success
