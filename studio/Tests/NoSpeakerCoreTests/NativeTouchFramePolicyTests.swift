@@ -151,3 +151,13 @@ import Testing
     #expect(!NativeSurfaceAdmission.matchesRegistrations(required:["a":a,"b":a],current:["a":a,"b":a]))
     #expect(!NativeSurfaceAdmission.matchesRegistrations(required:[:],current:["a":a]))
 }
+
+@Test func previewStatusRequiresRunningMonitorAndIdlePerformers() {
+    #expect(NativeSurfaceAdmission.canReportPreview(monitorRunning: true, touchRunning: false, helperRunning: false))
+    for monitor in [false, true] {
+        #expect(!NativeSurfaceAdmission.canReportPreview(monitorRunning: monitor, touchRunning: true, helperRunning: false))
+        #expect(!NativeSurfaceAdmission.canReportPreview(monitorRunning: monitor, touchRunning: false, helperRunning: true))
+        #expect(!NativeSurfaceAdmission.canReportPreview(monitorRunning: monitor, touchRunning: true, helperRunning: true))
+    }
+    #expect(!NativeSurfaceAdmission.canReportPreview(monitorRunning: false, touchRunning: false, helperRunning: false))
+}

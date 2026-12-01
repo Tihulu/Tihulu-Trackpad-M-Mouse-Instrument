@@ -4833,7 +4833,8 @@ final class StudioController: ObservableObject {
         currentTouchConfiguration = configuration
         instrumentPreviewRequested = true
         refreshSharedSurfaceMonitoring()
-        if !touchRunning && !midiHelperRunning {
+        if NativeSurfaceAdmission.canReportPreview(monitorRunning: touchPreviewRunning,
+                                                   touchRunning: touchRunning, helperRunning: midiHelperRunning) {
             engineStatus = "Touch preview active · no MIDI or haptic output until Start"
         }
     }
@@ -5160,7 +5161,8 @@ final class StudioController: ObservableObject {
         helperSurfaceSelection = surfaceSelection
         helperPreviewRequested = true
         refreshSharedSurfaceMonitoring()
-        if !touchRunning && !midiHelperRunning {
+        if NativeSurfaceAdmission.canReportPreview(monitorRunning: touchPreviewRunning,
+                                                   touchRunning: touchRunning, helperRunning: midiHelperRunning) {
             engineStatus = "MIDI Helper preview active"
         }
     }

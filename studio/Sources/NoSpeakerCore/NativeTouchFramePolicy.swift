@@ -57,6 +57,12 @@ public struct NativeSurfaceInventoryGuard: Sendable {
 /// Explicitly requested routes are all-or-nothing at start. An absent
 /// inventory is not evidence of an available surface.
 public enum NativeSurfaceAdmission {
+    /// The shared status may describe preview only after monitoring starts
+    /// and while neither surface instrument is performing.
+    public static func canReportPreview(monitorRunning: Bool, touchRunning: Bool, helperRunning: Bool) -> Bool {
+        monitorRunning && !touchRunning && !helperRunning
+    }
+
     /// Match an explicitly frozen nonempty registration set; unrelated
     /// currently monitored kinds do not authorize or invalidate it.
     public static func matchesRegistrations<Surface: Hashable>(required: [Surface: UUID], current: [Surface: UUID]) -> Bool {
