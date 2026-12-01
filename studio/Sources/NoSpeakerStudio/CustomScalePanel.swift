@@ -18,7 +18,6 @@ struct MusicTheoryView: View {
                     }
                     ChordScaleSelection().disabled(studio.chordArmed)
                     CustomScalePanel(openKeyboardGuide: openKeyboardGuide)
-                        .disabled(studio.chordArmed)
                 }.padding(24)
             }
             .task {
@@ -85,7 +84,7 @@ struct CustomScalePanel: View {
                             studio.updateChordBank(bank)
                         }
                     }
-                }
+                }.disabled(studio.chordArmed)
                 if let scale = studio.chordBank.customScale {
                     Text(scale.intervals.map { String($0 * 100 + (scale.centOffsets[$0] ?? 0)) + "¢" }.joined(separator: " · "))
                         .font(.caption.monospacedDigit())
@@ -98,12 +97,12 @@ struct CustomScalePanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                ScaleWorkspacePanel()
-                JazzScalePracticePanel()
+                ScaleWorkspacePanel().disabled(studio.chordArmed)
+                JazzScalePracticePanel().disabled(studio.chordArmed)
                 PhysicalKeyboardScalePreview(scale:studio.chordBank.customScale ?? builtInScale, workspaceRoot:studio.chordBank.root, openOnEntry:openKeyboardGuide)
                     .id("keyboard-scale-guide")
-                WorldTuningLibraryPanel()
-                Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. Copy the scale from Touch Instrument to use fretted tuning. External chord tuning requires a compatible MPE receiver.")
+                WorldTuningLibraryPanel().disabled(studio.chordArmed)
+                Text("Root-relative octave scale, used by generated chords, progressions and arpeggios. Custom chord MIDI notes stay fixed; tuning applies by pitch class. In Trackpad & Magic Mouse, copy the chord-bank scale to use it for fretted tuning. External chord tuning requires a compatible MPE receiver.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }

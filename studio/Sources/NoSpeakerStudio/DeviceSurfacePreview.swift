@@ -3,6 +3,36 @@ import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
 
+/// A schematic body with a rectangular inset shared by every map and contact
+/// overlay. Native samples already have their selected orientation applied.
+struct DeviceSurfaceFrame<Content: View>: View {
+    let surface: TouchSurfaceKind
+    let orientation: SurfaceOrientation
+    @ViewBuilder let content: () -> Content
+
+    private var aspect: CGFloat {
+        if surface == .trackpad { return 1.5 }
+        return orientation == .horizontal ? 1.9 : 1 / 1.9
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let shortSide = min(size.width, size.height)
+            let radius = shortSide * (surface == .trackpad ? 0.08 : 0.48)
+            let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            ZStack {
+                outline.fill(.quaternary)
+                outline.strokeBorder(.secondary.opacity(0.65))
+                content()
+                    .padding(.horizontal, size.width * (surface == .trackpad ? 0.05 : 0.15))
+                    .padding(.vertical, size.height * (surface == .trackpad ? 0.06 : 0.15))
+            }
+        }
+        .aspectRatio(aspect, contentMode: .fit)
+    }
+}
+
 struct HelperDevicePreview: View {
     let surface: TouchSurfaceKind
     let orientation: SurfaceOrientation
@@ -12,11 +42,6 @@ struct HelperDevicePreview: View {
     let sharePedal: Bool
     let vibratoCC: Int
     let expressionCC: Int
-
-    private var aspect: CGFloat {
-        if surface == .trackpad { return 1.5 }
-        return orientation == .horizontal ? 1.9 : 1 / 1.9
-    }
 
     private var mappings: String {
         var labels: [String] = []
@@ -32,41 +57,32 @@ struct HelperDevicePreview: View {
     var body: some View {
         VStack(spacing: 5) {
             Text(surface.rawValue).font(.subheadline.weight(.semibold))
-            GeometryReader { proxy in
-                let size = proxy.size
-                let radius = surface == .trackpad ? min(size.width, size.height) * 0.08
-                    : min(size.width, size.height) * 0.48
-                let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
-                // Contact coordinates already include the selected orientation.
-                // An inset sensor area keeps corner samples legible on the curved body.
-                let insetX = size.width * (surface == .trackpad ? 0.05 : 0.15)
-                let insetY = size.height * (surface == .trackpad ? 0.06 : 0.15)
-                let sensor = CGRect(origin: .zero, size: size).insetBy(dx: insetX, dy: insetY)
-                ZStack {
-                    outline.fill(.quaternary)
-                    outline.strokeBorder(.secondary.opacity(0.65))
-                    Path { path in
-                        path.move(to: CGPoint(x: sensor.minX, y: sensor.midY))
-                        path.addLine(to: CGPoint(x: sensor.maxX, y: sensor.midY))
-                        path.move(to: CGPoint(x: sensor.midX, y: sensor.minY))
-                        path.addLine(to: CGPoint(x: sensor.midX, y: sensor.maxY))
-                    }
-                    .stroke(.secondary.opacity(0.30), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-
-                    ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
-                        let x = sensor.minX + CGFloat(min(1, max(0, contact.x))) * sensor.width
-                        let y = sensor.maxY - CGFloat(min(1, max(0, contact.y))) * sensor.height
-                        let diameter = 14 + 14 * CGFloat(min(1, max(0, contact.pressure)))
-                        ZStack {
-                            Circle().fill(Color.accentColor)
-                            Text("\(index + 1)").font(.caption2.bold()).foregroundStyle(.white)
+            DeviceSurfaceFrame(surface: surface, orientation: orientation) {
+                GeometryReader { proxy in
+                    let sensor = CGRect(origin: .zero, size: proxy.size)
+                    ZStack {
+                        Path { path in
+                            path.move(to: CGPoint(x: sensor.minX, y: sensor.midY))
+                            path.addLine(to: CGPoint(x: sensor.maxX, y: sensor.midY))
+                            path.move(to: CGPoint(x: sensor.midX, y: sensor.minY))
+                            path.addLine(to: CGPoint(x: sensor.midX, y: sensor.maxY))
                         }
-                        .frame(width: diameter, height: diameter)
-                        .position(x: x, y: y)
+                        .stroke(.secondary.opacity(0.30), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+
+                        ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                            let x = sensor.minX + CGFloat(min(1, max(0, contact.x))) * sensor.width
+                            let y = sensor.maxY - CGFloat(min(1, max(0, contact.y))) * sensor.height
+                            let diameter = 14 + 14 * CGFloat(min(1, max(0, contact.pressure)))
+                            ZStack {
+                                Circle().fill(Color.accentColor)
+                                Text("\(index + 1)").font(.caption2.bold()).foregroundStyle(.white)
+                            }
+                            .frame(width: diameter, height: diameter)
+                            .position(x: x, y: y)
+                        }
                     }
                 }
             }
-            .aspectRatio(aspect, contentMode: .fit)
             .frame(maxWidth: 330, maxHeight: 180)
             .accessibilityHidden(true)
             Text(mappings).font(.caption).foregroundStyle(.secondary)
@@ -101,7 +117,7 @@ struct TouchBarLayoutPreview: View {
                     .padding(6)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 9))
                 }
-                Text("Profile order from left to right. macOS customization can change the physical layout.")
+                Text("Configured order from left to right. The Mac determines item widths and can override the order through Touch Bar customization.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(6)
         }

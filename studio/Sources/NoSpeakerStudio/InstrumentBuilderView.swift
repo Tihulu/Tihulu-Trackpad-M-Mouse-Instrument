@@ -22,6 +22,14 @@ enum BuilderSetupDevice: String, CaseIterable {
         self == .gamepad ? "builder-gamepad-binding" : "builder-remote-pairing"
     }
 
+    var mobileSource: SensorSource? {
+        switch self {
+        case .phone: .phone
+        case .tablet: .tablet
+        case .gamepad: nil
+        }
+    }
+
     func hasRoutes(in patch: InstrumentPatch) -> Bool {
         patch.routes.contains { route in
             switch self {
@@ -327,24 +335,35 @@ struct InstrumentBuilderView: View {
                                 Divider()
                             }
                         }
-                        Button("Add Pocket Wah route (Phone · CC74)") {
-                            var next = draft
-                            next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltPitch,
-                                                     destination: .init(.controlChange, number: 74),
-                                                     response: .init(smoothingMS: 35)))
-                            if next.isValid { draft = next; message = "Pocket Wah route added. Map CC74 to a wah/filter parameter in your DAW." }
-                            else { message = "Cannot add route: check capacity and release-value conflicts." }
-                        }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltPitch && $0.destination == .init(.controlChange, number: 74) })
-                        Button("Add Air Whammy route (Phone · Pitch Bend)") {
-                            var next = draft
-                            next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltRoll,
-                                                     destination: .init(.pitchBend), response: .init(smoothingMS: 20)))
-                            if next.isValid { draft = next; message = "Air Whammy route added. Set the pitch-bend range on your DAW instrument." }
-                            else { message = "Cannot add route: check capacity and release-value conflicts." }
-                        }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltRoll && $0.destination == .init(.pitchBend) })
+                        if routeSource == nil || routeSource == .phone {
+                            Button("Add Pocket Wah route (Phone · CC74)") {
+                                var next = draft
+                                next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltPitch,
+                                                         destination: .init(.controlChange, number: 74),
+                                                         response: .init(smoothingMS: 35)))
+                                if next.isValid { draft = next; message = "Pocket Wah route added. Map CC74 to a wah/filter parameter in your DAW." }
+                                else { message = "Cannot add route: check capacity and release-value conflicts." }
+                            }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltPitch && $0.destination == .init(.controlChange, number: 74) })
+                            Button("Add Air Whammy route (Phone · Pitch Bend)") {
+                                var next = draft
+                                next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltRoll,
+                                                         destination: .init(.pitchBend), response: .init(smoothingMS: 20)))
+                                if next.isValid { draft = next; message = "Air Whammy route added. Set the pitch-bend range on your DAW instrument." }
+                                else { message = "Cannot add route: check capacity and release-value conflicts." }
+                            }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltRoll && $0.destination == .init(.pitchBend) })
+                        }
                         Button("Add route") {
-                            draft.routes.append(.init(id: UUID().uuidString, source: .trackpad,
-                                                     signal: .contact, destination: .init(.note, number: 60)))
+                            let id = UUID().uuidString
+                            let source: SensorSource
+                            switch routeSource {
+                            case .phone: source = .phone
+                            case .tablet: source = .tablet
+                            default: source = .trackpad
+                            }
+                            draft.routes.append(.init(id: id, source: source, signal: .contact, destination: .init(.note, number: 60)))
+                            if routeSource != nil && routeSource != source { routeSource = nil }
+                            routeSearch = ""
+                            expandedRoutes.insert(id)
                         }.disabled(draft.routes.count >= SensorRouter.maxMappings)
                         if !draft.isValid {
                             Text("Correct invalid names, calibration, thresholds, reserved CC numbers, conflicting release values or Air Drums sensitivity before saving.")
@@ -352,6 +371,7 @@ struct InstrumentBuilderView: View {
                         }
                     }.padding(8).disabled(studio.patchRunning)
                 }
+                .id("builder-route-editor")
                 GroupBox("Session inputs & outputs") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Connect a device, choose an output, then play a first note.")
@@ -779,12 +799,15 @@ struct InstrumentBuilderView: View {
                         .accessibilityHint("Choose and save the mobile assignment to show its private network pairing controls.")
                     Text("Native iOS and paired Android builds use a saved mobile group and its invitation.").font(.caption).foregroundStyle(.secondary)
                 }
+                if let source = setupDevice.mobileSource {
+                    mobileAssignmentMap(source: source)
+                }
                 let mapped = setupDevice.hasRoutes(in: draft)
                 if studio.patchRunning {
                     Text(studio.patchStatus).font(.caption)
                     if mapped && physical && (setupDevice == .gamepad || studio.patchRemoteEndpoint != nil) {
                         Button("Show connection controls") {
-                            pairingSource = setupDevice == .tablet ? .tablet : .phone
+                            pairingSource = setupDevice.mobileSource
                             setupAnchor = setupDevice.anchor
                             setupJump &+= 1
                         }
@@ -796,7 +819,7 @@ struct InstrumentBuilderView: View {
                                 : "Prepare the “\(setupDevice.starter.title)” draft for a monitor-only connection check.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button(setupDevice == .gamepad ? "Set up controller binding" : "Set up browser pairing") {
-                        pairingSource = setupDevice == .tablet ? .tablet : .phone
+                        pairingSource = setupDevice.mobileSource
                         if mapped {
                             prepareNativeInput(anchor: setupDevice.anchor)
                         } else if let patch = setupDevice.starter.patch() {
@@ -806,6 +829,46 @@ struct InstrumentBuilderView: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
+    }
+
+    private func mobileAssignmentMap(source: SensorSource) -> some View {
+        let routes = draft.routes.filter { $0.source == source }
+        let widgets = draft.performanceLayout?.resolved(for: routes) ?? []
+        return VStack(alignment: .leading, spacing: 5) {
+            Text("\(setupDevice.rawValue) draft map · \(draft.name)").font(.headline)
+            if routes.isEmpty {
+                Text("No controls assigned.").font(.callout)
+            }
+            ForEach(Array(routes.prefix(4))) { route in
+                mobileRouteLabel(route, widgets: widgets)
+            }
+            if routes.count > 4 {
+                DisclosureGroup("Show \(routes.count - 4) more routes") {
+                    ForEach(Array(routes.dropFirst(4))) { route in
+                        mobileRouteLabel(route, widgets: widgets)
+                    }
+                }
+            }
+            Button("Edit \(setupDevice.rawValue.lowercased()) routes") {
+                remoteSource = source
+                routeSource = source
+                routeSearch = ""
+                setupAnchor = "builder-route-editor"
+                setupJump &+= 1
+            }
+            .disabled(studio.patchRunning)
+            Text("Pair the device and check incoming touch in the Mac monitor. Verify MIDI separately at the receiver.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func mobileRouteLabel(_ route: SensorMapping, widgets: [PerformanceWidget]) -> some View {
+        let input = PatchSimulation.Input(source: route.source, signal: route.signal)
+        let label = widgets.first { $0.inputs.contains(input) }?.label ?? ""
+        let description = BuilderRouteTools.summary(route)
+        return Text(label.isEmpty ? description : "\(label) · \(description)")
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func quickStartPanel(openSetup: @escaping () -> Void) -> some View {
