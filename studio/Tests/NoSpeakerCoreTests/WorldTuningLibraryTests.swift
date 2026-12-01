@@ -51,10 +51,12 @@ import Testing
 
 @Test func worldTuningAuditionEncodesHicazPitchAndRejectsFiniteOrInvalidSteps() throws {
     let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
-    for (step, expectedHz) in [(0, 261.625565), (1, 279.305338), (7, 523.251131)] {
-        let wav = try #require(hicaz.auditionWAV(step: step))
+    let cases = [(60, 0, 261.625565), (60, 1, 279.305338), (60, 7, 523.251131),
+                 (72, 1, 558.610676), (127, 0, 12543.853951)]
+    for (root, step, expectedHz) in cases {
+        let wav = try #require(hicaz.auditionWAV(step: step, rootMIDI: root))
         #expect(String(decoding: wav.prefix(4), as: UTF8.self) == "RIFF")
-        try #require(wav.count == 44 + 12_000 * 2)
+        try #require(wav.count == 44 + 24_000 * 2)
         let samples = stride(from: 44, to: wav.count, by: 2).map { offset in
             Int16(bitPattern: UInt16(wav[offset]) | (UInt16(wav[offset + 1]) << 8))
         }
@@ -63,9 +65,13 @@ import Testing
         let first = try #require(crossings.first)
         let last = try #require(crossings.last)
         try #require(last > first)
-        let measuredHz = 24_000 * Double(crossings.count - 1) / Double(last - first)
-        #expect(abs(measuredHz - expectedHz) < 0.15)
+        #expect(Array(wav[24..<28]) == [0x80, 0xbb, 0, 0]) // 48 kHz, little endian
+        let measuredHz = 48_000 * Double(crossings.count - 1) / Double(last - first)
+        #expect(abs(measuredHz - expectedHz) < max(0.15, expectedHz * 0.00015))
     }
+    #expect(hicaz.auditionWAV(step: 1) == hicaz.auditionWAV(step: 1, rootMIDI: 60))
+    #expect(hicaz.auditionWAV(step: 1, rootMIDI: 127) == nil)
+    #expect(hicaz.auditionWAV(step: 0, rootMIDI: -1) == nil)
     #expect(hicaz.auditionWAV(step: -1) == nil)
     #expect(hicaz.auditionWAV(step: 8) == nil)
     let finite = try #require(WorldTuningLibrary.preset(id: "tr.saba"))

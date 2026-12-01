@@ -57,15 +57,18 @@ struct WorldTuningLibraryPanel: View {
                         if selectedForKeyboard {
                             Text("Selected for the next keyboard Start. Choose Scale lock to play tuned pitches.").font(.caption)
                         }
+                        let tonicName = (try? MusicTheory.noteName(midi: keyboard.worldRoot)) ?? "Unknown"
+                        Stepper("World tonic \(tonicName) · MIDI \(keyboard.worldRoot)", value: keyboard.$worldRoot, in: 0...127)
                         Picker("Audition pitch", selection: $degree) {
                             ForEach(preset.cents.indices, id: \.self) { index in
                                 Text("Degree \(index + 1)").tag(index)
                             }
                             Text("Octave").tag(preset.cents.count)
                         }
+                        let pitch = preset.tuning(rootMIDI: keyboard.worldRoot)?.pitch(step: degree)
                         Button("Play degree on Mac audio output") {
                             sound?.stop()
-                            guard let wav = preset.auditionWAV(step: degree),
+                            guard let wav = preset.auditionWAV(step: degree, rootMIDI: keyboard.worldRoot),
                                   let next = NSSound(data: wav), next.play() else {
                                 playbackError = "Could not play the reference. Check the Mac audio output."
                                 return
@@ -73,7 +76,12 @@ struct WorldTuningLibraryPanel: View {
                             sound = next
                             playbackError = ""
                         }
-                        Text("Tonic MIDI 60 · A4 = 440 Hz").font(.caption)
+                        .disabled(pitch == nil)
+                        if let pitch {
+                            Text("\(pitch.frequency, specifier: "%.2f") Hz · A4 = 440 Hz").font(.caption)
+                        } else {
+                            Text("Choose a lower World tonic to hear this degree within MIDI range.").font(.caption)
+                        }
                         if !playbackError.isEmpty { Text(playbackError) }
                     } else {
                         Text("Degree audition is available for octave-periodic scales.").font(.caption)
@@ -82,6 +90,10 @@ struct WorldTuningLibraryPanel: View {
                     Text(preset.source).font(.caption2).textSelection(.enabled)
                 }
             }.padding(.vertical,4)
+        }
+        .onChange(of: keyboard.worldRoot) { _ in
+            sound?.stop()
+            playbackError = ""
         }
         .onChange(of: selection) { _ in stopAudition() }
         .onChange(of: expanded) { open in if !open { stopAudition() } }
