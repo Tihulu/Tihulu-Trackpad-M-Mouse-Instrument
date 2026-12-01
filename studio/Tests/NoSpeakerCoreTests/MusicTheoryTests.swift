@@ -65,3 +65,13 @@ import Testing
     #expect(throws: MusicTheoryError.midiOutOfRange(132)) { try MusicTheory.midiNumber(note:"C10") }
     #expect(throws: MusicTheoryError.midiOutOfRange(-12)) { try MusicTheory.midiNumber(note:"C-2") }
 }
+
+@Test func octaveTranspositionPreservesTheIntervalAtMIDIBoundaries() {
+    for midi in 0...127 {
+        #expect(MusicTheory.transposed(midi: midi, by: 12) == (midi <= 115 ? midi + 12 : nil))
+        #expect(MusicTheory.transposed(midi: midi, by: -12) == (midi >= 12 ? midi - 12 : nil))
+    }
+    #expect(MusicTheory.transposed(midi: -1, by: 12) == nil)
+    #expect(MusicTheory.transposed(midi: 128, by: -12) == nil)
+    #expect(MusicTheory.transposed(midi: 127, by: .max) == nil)
+}

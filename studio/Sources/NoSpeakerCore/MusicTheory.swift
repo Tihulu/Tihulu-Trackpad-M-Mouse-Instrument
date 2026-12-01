@@ -37,6 +37,14 @@ public enum MusicTheory {
         return midi
     }
 
+    /// Returns nil when the requested interval cannot be played in full.
+    public static func transposed(midi: Int, by semitones: Int) -> Int? {
+        guard (0...127).contains(midi) else { return nil }
+        let (target, overflow) = midi.addingReportingOverflow(semitones)
+        guard !overflow, (0...127).contains(target) else { return nil }
+        return target
+    }
+
     public static func frequency(midi: Int) throws -> Double {
         guard (0...127).contains(midi) else { throw MusicTheoryError.midiOutOfRange(midi) }
         return 440.0 * pow(2.0, Double(midi - 69) / 12.0)

@@ -2158,8 +2158,8 @@ private struct NoteSequencerView: View {
                         .modifier(SequencerGridMarker(current: currentStep == index))
                         .contextMenu {
                             Button("Set selected note") { notes[index] = selectedMIDI }
-                            Button("Transpose +12") { if let n = notes[index] { notes[index] = min(127, n + 12) } }
-                            Button("Transpose -12") { if let n = notes[index] { notes[index] = max(0, n - 12) } }
+                            transposeButton("Up one octave", at: index, by: 12)
+                            transposeButton("Down one octave", at: index, by: -12)
                             Button("Clear") { notes[index] = nil }
                         }
                     }
@@ -2168,6 +2168,14 @@ private struct NoteSequencerView: View {
             Spacer()
         }.padding(28)
         }
+    }
+
+    private func transposeButton(_ title: LocalizedStringKey, at index: Int, by semitones: Int) -> some View {
+        let target = notes[index].flatMap { MusicTheory.transposed(midi: $0, by: semitones) }
+        return Button(title) {
+            if let target { notes[index] = target }
+        }
+        .disabled(target == nil)
     }
 
     private var noteSteps: [NoteStep] {
