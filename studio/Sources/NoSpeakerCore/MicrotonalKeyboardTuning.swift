@@ -18,18 +18,23 @@ public struct MicrotonalKeyboardTuning: Equatable, Sendable {
         public let pitch: Pitch
     }
     public let degrees: [Double]
+    public let repeatsAtOctave: Bool
     public let rootMIDI: Int
     public let referenceA4: Double
 
     /// Degrees in ascending cents from the root, including 0, excluding
     /// the repeated 1200-cent endpoint. A4 defines the 12-TET root anchor.
     public init?(degrees: [Double], rootMIDI: Int = 60, referenceA4: Double = 440) {
+        self.init(degrees: degrees, rootMIDI: rootMIDI, referenceA4: referenceA4, repeatsAtOctave: true)
+    }
+    init?(degrees: [Double], rootMIDI: Int, referenceA4: Double, repeatsAtOctave: Bool) {
         guard (2...Self.maximumDegrees).contains(degrees.count),
               degrees.first == 0,
-              degrees.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < 1200 }),
+              degrees.allSatisfy({ $0.isFinite && $0 >= 0 && (repeatsAtOctave ? $0 < 1200 : $0 <= 12700) }),
               zip(degrees, degrees.dropFirst()).allSatisfy({ $0.0 < $0.1 }),
               (0...127).contains(rootMIDI),
               referenceA4.isFinite, (400...480).contains(referenceA4) else { return nil }
+        self.repeatsAtOctave = repeatsAtOctave
         self.degrees = degrees
         self.rootMIDI = rootMIDI
         self.referenceA4 = referenceA4
@@ -43,6 +48,7 @@ public struct MicrotonalKeyboardTuning: Equatable, Sendable {
     /// fractional pitches or claim that the receiving instrument supports them.
     public func pitch(step: Int) -> Pitch? {
         guard (-Self.maximumDegrees * 11...Self.maximumDegrees * 11).contains(step) else { return nil }
+        guard repeatsAtOctave || degrees.indices.contains(step) else { return nil }
         let count = degrees.count
         let degree = ((step % count) + count) % count
         let octave = (step - degree) / count

@@ -115,7 +115,12 @@ struct WorldKeyboardMPE: Sendable {
 extension WorldTuningPreset {
     /// Prefer the familiar physical pitch classes when every degree has a
     /// distinct key. Dense divisions use consecutive keys starting at the tonic.
-    public func keyboardMap(root: Int) -> PhysicalKeyboardScaleMap? {
+    public func keyboardMap(root: Int, includeFiniteSpan: Bool = false) -> PhysicalKeyboardScaleMap? {
+        if !octavePeriodic && includeFiniteSpan {
+            guard let span = MicrotonalKeyboardTuning(degrees: cents, rootMIDI: root,
+                                                       referenceA4: 440, repeatsAtOctave: false) else { return nil }
+            return .init(tuning: span, inputRoot: root, layout: .allKeys)
+        }
         guard let tuning = tuning(rootMIDI: root) else { return nil }
         var slots = [Int?](repeating: nil, count: 12)
         for (degree, cents) in tuning.degrees.enumerated() {

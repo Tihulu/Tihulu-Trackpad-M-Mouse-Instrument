@@ -134,6 +134,14 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         }
     }
 
+    @discardableResult
+    public func updateWorldMap(_ filter: PhysicalKeyboardScaleLock, session: UUID, name: String) -> Bool {
+        guard session == sessionID, !inputUnavailable, !outputCleanupPending, let binding = inbox?.binding,
+              ingress?.updateWorldMap(filter, binding: binding) == true else { return false }
+        status = "World keyboard · \(name) · input channel \(filter.channel + 1) → \(Self.worldOutputName)"
+        return true
+    }
+
     /// A Stop action from an earlier presentation cannot retire a replacement session.
     public func stop(session: UUID) {
         guard session == sessionID else { return }

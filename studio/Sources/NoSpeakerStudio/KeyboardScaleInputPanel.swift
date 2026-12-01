@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
@@ -48,6 +49,7 @@ private struct KeyboardScaleSessionControls: View {
     @State private var useWorkspaceUnlocks = false
     @State private var pianoOctave: Int?
     @State private var selectedKey: Int?
+    @State private var logicSetStatus = ""
     @AppStorage private var savedKeyPermissions: Data
     @AppStorage private var recoveredKeyPermissions: Data
     @AppStorage private var savedCents: Data
@@ -82,6 +84,15 @@ private struct KeyboardScaleSessionControls: View {
     }
     private var worldLock: Bool { family.family == .world && playingMode == .locked }
 
+    private var editableWorldSession: Bool {
+        worldLock && host.activeFilter?.usesWorldMPE == true && !host.inputUnavailable && !host.outputCleanupPending
+    }
+
+    private func refreshLiveWorld() {
+        guard editableWorldSession, let session = host.sessionID, let filter = preparedFilter else { return }
+        _ = host.updateWorldMap(filter, session: session, name: name)
+    }
+
     private var keyPermissions: [Int: Bool]? {
         if savedKeyPermissions.isEmpty { return [:] }
         guard let edits = try? JSONDecoder().decode([Int: Bool].self, from: savedKeyPermissions),
@@ -90,7 +101,7 @@ private struct KeyboardScaleSessionControls: View {
     }
 
     private func setPermission(_ allowed: Bool?, for note: Int, allOctaves: Bool = false) {
-        guard host.sessionID == nil, playingMode == .locked, (0...127).contains(note),
+        guard host.sessionID == nil || editableWorldSession, playingMode == .locked, (0...127).contains(note),
               var edits = keyPermissions else { return }
         let keys = allOctaves ? preparedFilter?.octaveKeys(for: note) ?? [] : [note]
         guard !keys.isEmpty else { return }
@@ -107,10 +118,10 @@ private struct KeyboardScaleSessionControls: View {
     }
 
     private func setCents(_ cents: Double?, for note: Int, allOctaves: Bool = false) {
-        guard host.sessionID == nil, worldLock, var edits = centOverrides,
-              let filter = preparedFilter, let tuning = filter.worldKeyTuning(note) else { return }
+        guard host.sessionID == nil || editableWorldSession, worldLock, var edits = centOverrides,
+              let tuning = preparedFilter?.worldKeyTuning(note) else { return }
         if let cents, !tuning.editableRange.contains(cents) { return }
-        if allOctaves, let cents {
+        if allOctaves, let cents, let filter = preparedFilter {
             for key in filter.worldCentOctaveKeys(for: note, cents: cents) { edits[key] = cents }
         } else {
             edits[note] = cents
@@ -125,8 +136,8 @@ private struct KeyboardScaleSessionControls: View {
         guard let edits = playingMode == .locked ? keyPermissions : [:] else { return nil }
         if family.family == .world {
             guard let preset = family.world, let cents = worldLock ? centOverrides : [:] else { return nil }
-            return PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1, mode: playingMode,
-                                            keyPermissions: edits, centOverrides: cents)
+            return PhysicalKeyboardScaleLock(world: preset, root: root, channel: host.activeFilter?.channel ?? (channel - 1), mode: playingMode,
+                                            keyPermissions: edits, centOverrides: cents, includeFiniteSpan: true)
         }
         return PhysicalKeyboardScaleLock(scale: selectedScale, root: root, channel: channel - 1, mode: playingMode,
                                         overrideToken: family.family == .chordBank && useWorkspaceUnlocks ? workspaceUnlocks : "",
@@ -173,11 +184,12 @@ private struct KeyboardScaleSessionControls: View {
                 mpeReady = false
                 selectedKey = nil
                 pianoOctave = nil
+                refreshLiveWorld()
             }
             .onChange(of: playingMode) { _ in released = false; selectedKey = nil }
             .onChange(of: useWorkspaceUnlocks) { _ in released = false }
-            .onChange(of: savedCents) { _ in released = false }
-            .onChange(of: savedKeyPermissions) { _ in released = false }
+            .onChange(of: savedCents) { _ in released = false; refreshLiveWorld() }
+            .onChange(of: savedKeyPermissions) { _ in released = false; refreshLiveWorld() }
             .onChange(of: workspaceUnlocks) { _ in if useWorkspaceUnlocks { released = false } }
             .onChange(of: worldLock) { _ in mpeReady = false }
     }
@@ -189,8 +201,10 @@ private struct KeyboardScaleSessionControls: View {
             } else if host.inputUnavailable {
                 Text(host.status)
             }
-            KeyboardFamilyPicker(settings: family, audition: audition)
-                .disabled(host.sessionID != nil || host.inputUnavailable)
+            if host.sessionID == nil || !editableWorldSession {
+                KeyboardFamilyPicker(settings: family, audition: audition)
+                    .disabled(host.sessionID != nil || host.inputUnavailable)
+            }
             if host.sessionID == nil && !host.inputUnavailable {
                 if family.family == .chordBank {
                     Text("Current chord bank: \(name) · tonic MIDI \(root)")
@@ -213,10 +227,13 @@ private struct KeyboardScaleSessionControls: View {
                     host.stop(session: session)
                 }
                 if !host.outputCleanupPending && !host.inputUnavailable {
-                    Text("You can switch pages while playing. Stop the keyboard to change its scale.")
+                    Text(editableWorldSession
+                         ? "Change the World scale or apply cents while playing. New notes use the new tuning. Held and sustained notes keep their pitch until released."
+                         : "You can switch pages while playing. Stop the keyboard to change its scale.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if let filter = host.activeFilter { scaleKeys(filter, editable: false) }
+                if editableWorldSession { WorldTuningLibraryPanel(keyboard: family, audition: audition) }
+                if let filter = host.activeFilter { scaleKeys(filter, editable: editableWorldSession) }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -236,6 +253,15 @@ private struct KeyboardScaleSessionControls: View {
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                         Text(sessionDescription(for: filter)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if worldLock {
+                    DisclosureGroup("Save a standalone Logic set (optional)") {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("For a saved set, select your physical keyboard input in Logic and insert Scripter before the instrument. This works with Tihulu’s keyboard session stopped.")
+                            Button("Save Logic tuning set…") { saveLogicSet() }
+                            Text("Paste the saved script into Scripter’s editor and choose Run Script. Save the setting in Logic to reuse it on another track. Export again after changing keys or cents.")
+                        }.font(.caption)
                     }
                 }
                 HStack {
@@ -269,7 +295,7 @@ private struct KeyboardScaleSessionControls: View {
                         savedKeyPermissions = Data()
                         released = false
                     }
-                } else if worldLock && !savedCents.isEmpty && family.world?.octavePeriodic == true && filter == nil {
+                } else if worldLock && !savedCents.isEmpty && filter == nil {
                     Text("The saved cent offsets for this tuning and tonic could not be applied.")
                     Button("Restore preset cents for this tuning") {
                         recoveredCents = savedCents
@@ -277,7 +303,7 @@ private struct KeyboardScaleSessionControls: View {
                         released = false
                     }
                 } else if filter == nil {
-                    Text(worldLock ? "This reference has no repeating keyboard mapping. Choose a repeating World tuning for Scale lock, or choose Free." : "This scale needs a tuned receiver. Choose Free to play the original pitches.")
+                    Text(worldLock ? "This tuning or its saved edits could not be mapped at this tonic." : "This scale needs a tuned receiver. Choose Free to play the original pitches.")
                 } else if worldLock {
                     worldReceiver
                 } else if selected != nil {
@@ -291,7 +317,7 @@ private struct KeyboardScaleSessionControls: View {
                 Button("Start keyboard") {
                     guard let selected, let filter else { return }
                     host.start(source: selected, filter: filter, confirmedReleased: released,
-                               scaleDescription: "\(sessionDescription(for: filter)) · frozen until Stop")
+                               scaleDescription: sessionDescription(for: filter))
                     released = false
                 }
                 .buttonStyle(.borderedProminent)
@@ -317,14 +343,42 @@ private struct KeyboardScaleSessionControls: View {
         }
     }
 
+    private func saveLogicSet() {
+        guard let preset = family.world, let permissions = keyPermissions, let offsets = centOverrides else {
+            logicSetStatus = "Could not read the selected tuning and its saved key edits."
+            return
+        }
+        do {
+            let set = try LogicWorldSet(preset: preset, root: root, channel: channel,
+                                       permissions: permissions, cents: offsets)
+            let script = try set.scripter()
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "\(preset.id)-MIDI-\(root).js"
+            panel.title = "Save Logic tuning set"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try script.write(to: url, atomically: true, encoding: .utf8)
+            logicSetStatus = "Saved \(url.lastPathComponent) for keyboard channel \(channel)."
+        } catch { logicSetStatus = error.localizedDescription }
+    }
+
     private var worldReceiver: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput() }
-            Toggle("My instrument receives Tihulu World Keyboard MPE Out in lower-zone MPE with ±2-semitone member bends.", isOn: $mpeReady)
+            Toggle("My Logic track receives Tihulu World Keyboard MPE Out through Tihulu World Live, or through an MPE instrument set to ±2 semitones.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
             Text("In Logic, set the track’s MIDI Input to Tihulu World Keyboard MPE Out. Set MIDI In Channel and MIDI Out Channel to All to preserve the per-note bends.")
                 .font(.caption)
-            Text("Use an MPE instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain.")
+            Button("Copy Logic receiver script") {
+                if let url = Bundle.main.url(forResource: "Tihulu-World-Live", withExtension: "js"),
+                   let source = try? String(contentsOf: url, encoding: .utf8) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(source, forType: .string)
+                    logicSetStatus = "Receiver copied. In Logic, paste into MIDI FX → Scripter → Open Script in Editor, then choose Run Script."
+                } else { logicSetStatus = "Receiver script unavailable in this build. Use the script in studio/logic." }
+            }
+            if !logicSetStatus.isEmpty { Text(logicSetStatus).font(.caption) }
+            Text("Set up the receiver once. Choose your World tuning and key edits here. Changes to the scale or applied cents take effect on the next strike.").font(.caption)
+            Text("For native MPE, use an instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain.")
                 .font(.caption)
         }
     }
@@ -367,16 +421,18 @@ private struct KeyboardScaleSessionControls: View {
                     Button(allowed ? "Lock \(label)" : "Unlock \(label)") { setPermission(!allowed, for: note) }
                     Button("Remove custom setting") { setPermission(nil, for: note) }
                         .disabled(keyPermissions?[note] == nil)
-                    Menu("All Octaves") {
-                        Button("Lock All Octaves") { setPermission(false, for: note, allOctaves: true) }
-                        Button("Unlock All Octaves") { setPermission(true, for: note, allOctaves: true) }
+                    if filter.map.tuning.repeatsAtOctave {
+                        Menu("All Octaves") {
+                            Button("Lock All Octaves") { setPermission(false, for: note, allOctaves: true) }
+                            Button("Unlock All Octaves") { setPermission(true, for: note, allOctaves: true) }
+                        }
+                        .help("Set this key’s permissions in every matching octave.")
                     }
-                    .help("Set this key’s permissions in every matching octave.")
                 }
                 if let tuning = filter.worldKeyTuning(note) {
                     WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil, audition: audition,
                                         apply: { setCents($0, for: note) },
-                                        applyAllOctaves: { setCents($0, for: note, allOctaves: true) })
+                                        applyAllOctaves: filter.map.tuning.repeatsAtOctave ? { setCents($0, for: note, allOctaves: true) } : nil)
                         .id("\(keyScope)|\(note)")
                 } else if filter.usesWorldMPE && !allowed {
                     Text("Unlock this key to edit its pitch.").font(.caption)
@@ -415,12 +471,12 @@ private struct WorldKeyCentsEditor: View {
     let tuning: PhysicalKeyboardScaleLock.WorldKeyTuning
     let custom: Bool
     let apply: (Double?) -> Void
-    let applyAllOctaves: (Double) -> Void
+    let applyAllOctaves: ((Double) -> Void)?
     @State private var draft: String
     let audition: WorldAuditionPlayer
 
     init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool, audition: WorldAuditionPlayer,
-         apply: @escaping (Double?) -> Void, applyAllOctaves: @escaping (Double) -> Void) {
+         apply: @escaping (Double?) -> Void, applyAllOctaves: ((Double) -> Void)?) {
         self.tuning = tuning
         self.custom = custom
         self.audition = audition
@@ -447,9 +503,11 @@ private struct WorldKeyCentsEditor: View {
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 210)
                     .onSubmit { if let value { apply(value) } }
                 Button("Apply cents") { if let value { apply(value) } }.disabled(value == nil)
-                Button("Apply to All Octaves") { if let value { applyAllOctaves(value) } }
-                    .disabled(value == nil)
-                    .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
+                if let applyAllOctaves {
+                    Button("Apply to All Octaves") { if let value { applyAllOctaves(value) } }
+                        .disabled(value == nil)
+                        .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
+                }
             }
             HStack {
                 Button("Hear applied key") { audition.play { tuning.auditionWAV() } }
