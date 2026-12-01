@@ -2,6 +2,23 @@ import Testing
 @testable import NoSpeakerCore
 
 struct LegacyManualRecoveryShutdownTests {
+    @Test func stoppedBridgeOffersOnlyTheApplicableRecovery() {
+        for ready in [false, true] {
+            for pending in [false, true] {
+                for manual in [false, true] {
+                    #expect(LegacyRecoveryPolicy.stoppedBridgeAction(running: true, engineReady: ready,
+                        cleanupPending: pending, manualReset: manual) == nil)
+                }
+                #expect(LegacyRecoveryPolicy.stoppedBridgeAction(running: false, engineReady: ready,
+                    cleanupPending: pending, manualReset: true) == .manualReset)
+            }
+            #expect(LegacyRecoveryPolicy.stoppedBridgeAction(running: false, engineReady: ready,
+                cleanupPending: false, manualReset: false) == nil)
+            #expect(LegacyRecoveryPolicy.stoppedBridgeAction(running: false, engineReady: ready,
+                cleanupPending: true, manualReset: false) == (ready ? .retryStop : .reconnect))
+        }
+    }
+
     @Test(arguments: Array(0...15))
     func sendAndNotificationAdmission(mask: Int) {
         let enabled = mask & 1 != 0
