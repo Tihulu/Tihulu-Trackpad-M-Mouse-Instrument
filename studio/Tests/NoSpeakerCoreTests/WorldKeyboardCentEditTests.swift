@@ -113,3 +113,27 @@ import Testing
     #expect(locked.permits(60))
     #expect(locked.octaveKeys(for: 128).isEmpty)
 }
+
+@Test func worldEditedKeyAuditionMatchesItsMidiBend() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.nihavend"))
+    var route = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+                                                       centOverrides: [67: 80]))
+    let tuning = try #require(route.worldKeyTuning(67))
+    let wav = try #require(tuning.auditionWAV())
+    try #require(wav.count == 44 + 24_000 * 2)
+    let samples = stride(from: 44, to: wav.count, by: 2).map { offset in
+        Int16(bitPattern: UInt16(wav[offset]) | (UInt16(wav[offset + 1]) << 8))
+    }
+    let crossings = (1..<samples.count).filter { samples[$0 - 1] <= 0 && samples[$0] > 0 }
+    let span = try #require(crossings.last) - (try #require(crossings.first))
+    try #require(span > 0)
+    let audibleHz = 48_000 * Double(crossings.count - 1) / Double(span)
+
+    var wire: [SensorCommand] = []
+    #expect(route.note(67, velocity: 90) { wire.append($0); return true } == .delivered)
+    try #require(wire.count == 2)
+    let bend = Double(wire[0].value - 8192) / 8191 * 2
+    let midiHz = 440 * pow(2, (Double(wire[1].destination.number - 69) + bend) / 12)
+    #expect(abs(audibleHz - midiHz) < 0.1)
+    #expect(abs(audibleHz - 392) > 15)
+}

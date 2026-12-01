@@ -39,6 +39,7 @@ private struct KeyboardScaleSessionControls: View {
     let tonic: Int
     let scaleName: String
     @ObservedObject private var host: NativeKeyboardScaleHost
+    @StateObject private var audition = WorldAuditionPlayer()
     @State private var sources: [NativeKeyboardScaleHost.Source] = []
     @State private var selected: NativeKeyboardScaleHost.Source?
     @State private var scanned = false
@@ -188,7 +189,7 @@ private struct KeyboardScaleSessionControls: View {
             } else if host.inputUnavailable {
                 Text(host.status)
             }
-            KeyboardFamilyPicker(settings: family)
+            KeyboardFamilyPicker(settings: family, audition: audition)
                 .disabled(host.sessionID != nil || host.inputUnavailable)
             if host.sessionID == nil && !host.inputUnavailable {
                 if family.family == .chordBank {
@@ -200,6 +201,7 @@ private struct KeyboardScaleSessionControls: View {
                     JazzScalePracticePanel(keyboard: family)
                 }
             }
+            if !audition.error.isEmpty { Text(audition.error).font(.caption) }
         }
     }
 
@@ -320,7 +322,10 @@ private struct KeyboardScaleSessionControls: View {
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput() }
             Toggle("My instrument receives Tihulu World Keyboard MPE Out in lower-zone MPE with ±2-semitone member bends.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Use a per-note MPE instrument on all member channels. In Logic Sampler, turn on MIDI Mono Mode with base channel 1 and set Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain. Keys still pressed keep sounding.").font(.caption)
+            Text("In Logic, set the track’s MIDI Input to Tihulu World Keyboard MPE Out. Set MIDI In Channel and MIDI Out Channel to All to preserve the per-note bends.")
+                .font(.caption)
+            Text("Use an MPE instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain.")
+                .font(.caption)
         }
     }
 
@@ -369,7 +374,7 @@ private struct KeyboardScaleSessionControls: View {
                     .help("Set this key’s permissions in every matching octave.")
                 }
                 if let tuning = filter.worldKeyTuning(note) {
-                    WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil,
+                    WorldKeyCentsEditor(tuning: tuning, custom: centOverrides?[note] != nil, audition: audition,
                                         apply: { setCents($0, for: note) },
                                         applyAllOctaves: { setCents($0, for: note, allOctaves: true) })
                         .id("\(keyScope)|\(note)")
@@ -412,11 +417,13 @@ private struct WorldKeyCentsEditor: View {
     let apply: (Double?) -> Void
     let applyAllOctaves: (Double) -> Void
     @State private var draft: String
+    let audition: WorldAuditionPlayer
 
-    init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool,
+    init(tuning: PhysicalKeyboardScaleLock.WorldKeyTuning, custom: Bool, audition: WorldAuditionPlayer,
          apply: @escaping (Double?) -> Void, applyAllOctaves: @escaping (Double) -> Void) {
         self.tuning = tuning
         self.custom = custom
+        self.audition = audition
         self.apply = apply
         self.applyAllOctaves = applyAllOctaves
         _draft = State(initialValue: Self.format(tuning.cents))
@@ -445,13 +452,17 @@ private struct WorldKeyCentsEditor: View {
                     .help("Copy the offset to this degree in every octave where it fits. Key locks stay in effect.")
             }
             HStack {
+                Button("Hear applied key") { audition.play { tuning.auditionWAV() } }
+                    .help("Play this key’s saved tuning through Mac audio.")
                 Button("Restore preset cents") { apply(nil); draft = Self.format(tuning.presetCents) }
                     .disabled(!custom)
-                Text("Preset \(Self.format(tuning.presetCents))¢ · range \(Int(tuning.editableRange.lowerBound)) to \(Int(tuning.editableRange.upperBound))¢")
-                    .font(.caption).foregroundStyle(.secondary)
             }
+            Text("Applied \(Self.format(tuning.cents))¢ · preset \(Self.format(tuning.presetCents))¢ · range \(Int(tuning.editableRange.lowerBound)) to \(Int(tuning.editableRange.upperBound))¢")
+                .font(.caption).foregroundStyle(.secondary)
             if value == nil { Text("Enter a number within the displayed range.").font(.caption) }
-        }.onChange(of: tuning.cents) { draft = Self.format($0) }
+        }
+        .onChange(of: tuning.cents) { draft = Self.format($0); audition.stop() }
+        .onDisappear { audition.stop() }
     }
 }
 #endif
