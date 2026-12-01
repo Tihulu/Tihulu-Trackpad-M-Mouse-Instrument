@@ -18,6 +18,7 @@ struct WorldKeyboardMPE: Sendable {
     // A freed member can still carry the receiver's audible release envelope.
     private var freeMembers = (1...15).map { FreeMember(channel: $0, lastBend: nil) }
     private var voices: [Int: Voice] = [:]
+    private var pedalReleaseOrder: [Int] = []
     private var bent: Set<Int> = []
     private var refused: Set<Int> = []
     private var pedal = false
@@ -33,14 +34,23 @@ struct WorldKeyboardMPE: Sendable {
         if velocity == 0 {
             refused.remove(input)
             guard let (channel, _) = held else { return .ignored }
-            if pedal { voices[channel]?.released = true }
-            else if !release(channel, send: send) { return failed(send) }
+            if pedal {
+                voices[channel]?.released = true
+                pedalReleaseOrder.append(channel)
+            } else if !release(channel, send: send) {
+                return failed(send)
+            }
             return .delivered
         }
         guard held == nil, !refused.contains(input) else { return .ignored }
         guard let destination,
               let bend = PhysicalKeyboardScaleMap.pitchBend(cents: destination.cents, rangeSemitones: 2) else { return .muted }
         let anchor = destination.anchor
+        // At capacity, end the oldest pedal-held note before reusing its
+        // member. A physically held key is never eligible for replacement.
+        if freeMembers.isEmpty, let oldest = pedalReleaseOrder.first {
+            guard release(oldest, send: send) else { return failed(send) }
+        }
         guard let member = takeMember(for: bend) else {
             refused.insert(input)
             return .muted
@@ -80,6 +90,7 @@ struct WorldKeyboardMPE: Sendable {
         guard let voice = voices[channel] else { return true }
         guard send(.init(.init(.note, channel: channel, number: voice.anchor), value: 0)) else { return false }
         voices.removeValue(forKey: channel)
+        if voice.released { pedalReleaseOrder.removeAll { $0 == channel } }
         freeMembers.append(FreeMember(channel: channel, lastBend: voice.bend))
         return true
     }

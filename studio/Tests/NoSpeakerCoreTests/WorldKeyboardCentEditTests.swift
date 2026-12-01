@@ -69,3 +69,47 @@ import Testing
     #expect(locked.worldKeyTuning(60) == nil)
     #expect(!locked.permits(60))
 }
+
+@Test func worldPianoCentEditsAcrossOctavesPreserveLocksAndMidiBounds() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.nihavend"))
+    let permissions = [71: true, 83: false]
+    let original = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+                                                          keyPermissions: permissions))
+    let matched = original.worldCentOctaveKeys(for: 71, cents: 25)
+    #expect(matched == Array(stride(from: 11, through: 127, by: 12)))
+    let edits = Dictionary(uniqueKeysWithValues: matched.map { ($0, 25.0) })
+    let applied = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+                                                         keyPermissions: permissions, centOverrides: edits))
+    #expect(applied.worldKeyTuning(71)?.cents == 25)
+    #expect(!applied.permits(59) && !applied.permits(83))
+    let unlocked = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+                                                          keyPermissions: [59: true], centOverrides: edits))
+    #expect(unlocked.worldKeyTuning(59)?.cents == 25)
+    #expect(original.worldCentOctaveKeys(for: 60, cents: -25).first == 12)
+    #expect(original.worldCentOctaveKeys(for: 71, cents: .infinity).isEmpty)
+}
+
+@Test func worldPianoCentEditsAcrossDenseOctavesFollowTheTuningDegree() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "edo.24"))
+    let route = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked))
+    #expect(route.worldCentOctaveKeys(for: 61, cents: 25) == [13, 37, 61, 85, 109])
+}
+
+@Test func keyboardAllOctavePermissionsPreserveOtherKeysAndAllowExactExceptions() throws {
+    let scale = CustomScale()
+    let source = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked))
+    let matched = source.octaveKeys(for: 61)
+    #expect(matched == Array(stride(from: 1, through: 127, by: 12)))
+    var edits = Dictionary(uniqueKeysWithValues: matched.map { ($0, true) })
+    let open = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked,
+                                                       keyPermissions: edits))
+    #expect(matched.allSatisfy(open.permits))
+    #expect(!open.permits(63))
+    for note in matched { edits[note] = false }
+    edits[61] = true
+    let locked = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: .locked,
+                                                         keyPermissions: edits))
+    #expect(matched.filter(locked.permits) == [61])
+    #expect(locked.permits(60))
+    #expect(locked.octaveKeys(for: 128).isEmpty)
+}

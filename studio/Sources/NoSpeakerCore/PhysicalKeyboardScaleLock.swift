@@ -126,6 +126,23 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         return tuning
     }
 
+    /// The same physical pitch class, or the same tuning degree for dense World maps.
+    public func octaveKeys(for note: Int) -> [Int] {
+        guard mode == .locked, guideDisposition(note) != .unavailable else { return [] }
+        let period = map.layout == .allKeys ? map.tuning.degrees.count : 12
+        return (0...127).filter { candidate in
+            (candidate - note).isMultiple(of: period) && guideDisposition(candidate) != .unavailable
+        }
+    }
+
+    /// Include locked copies so their offsets are ready if the player unlocks them later.
+    public func worldCentOctaveKeys(for note: Int, cents: Double) -> [Int] {
+        guard let selected = worldKeyTuning(note), selected.editableRange.contains(cents) else { return [] }
+        return octaveKeys(for: note).filter { candidate in
+            Self.worldKeyBase(map, note: candidate, allowOutside: true)?.editableRange.contains(cents) == true
+        }
+    }
+
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)

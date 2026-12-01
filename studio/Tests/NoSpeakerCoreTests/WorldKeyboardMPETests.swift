@@ -131,3 +131,54 @@ import Testing
     #expect(PhysicalKeyboardScaleLock(world: nihavend, root: 60, channel: 0,
                                       mode: .locked, keyPermissions: [128: false]) == nil)
 }
+
+@Test func worldKeyboardAtCapacityReplacesOldestPedalHeldVoice() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "edo.24"))
+    var route = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked))
+    var sent: [SensorCommand] = []
+    func receive(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+
+    #expect(route.sustain(127, send: receive) == .delivered)
+    for key in 60...74 { #expect(route.note(key, velocity: 100, send: receive) == .delivered) }
+    // Lift channel 15 before channel 2 to distinguish lift order from channel order.
+    #expect(route.note(74, velocity: 0, send: receive) == .delivered)
+    #expect(route.note(61, velocity: 0, send: receive) == .delivered)
+    sent.removeAll()
+    #expect(route.note(75, velocity: 99, send: receive) == .delivered)
+    let oldAnchor = try #require(route.worldKeyTuning(74)).anchor
+    let newPitch = try #require(route.worldKeyTuning(75))
+    let newBend = try #require(PhysicalKeyboardScaleMap.pitchBend(cents: newPitch.cents, rangeSemitones: 2))
+    #expect(sent == [
+        .init(.init(.note, channel: 15, number: oldAnchor), value: 0),
+        .init(.init(.pitchBend, channel: 15), value: newBend),
+        .init(.init(.note, channel: 15, number: newPitch.anchor), value: 99),
+    ])
+
+    sent.removeAll()
+    #expect(route.sustain(0, send: receive) == .delivered)
+    let remainingPedalAnchor = try #require(route.worldKeyTuning(61)).anchor
+    #expect(sent == [.init(.init(.note, channel: 2, number: remainingPedalAnchor), value: 0)])
+    #expect(route.note(75, velocity: 0, send: receive) == .delivered)
+    #expect(sent.last == .init(.init(.note, channel: 15, number: newPitch.anchor), value: 0))
+}
+
+@Test func worldKeyboardFailedReplacementReleaseKeepsCleanupDebt() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "edo.24"))
+    var route = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked))
+    #expect(route.sustain(127) { _ in true } == .delivered)
+    for key in 60...74 { #expect(route.note(key, velocity: 100) { _ in true } == .delivered) }
+    #expect(route.note(60, velocity: 0) { _ in true } == .delivered)
+
+    let oldRelease = SensorCommand(.init(.note, channel: 1, number: 60), value: 0)
+    var attempted: [SensorCommand] = []
+    #expect(route.note(75, velocity: 99) { command in
+        attempted.append(command)
+        return command != oldRelease
+    } == .failed)
+    #expect(attempted.first == oldRelease)
+    #expect(!attempted.contains { $0.destination.kind == .note && $0.value > 0 })
+    #expect(route.pendingCleanup && route.retired)
+    attempted.removeAll()
+    #expect(route.stop { attempted.append($0); return true })
+    #expect(attempted == [oldRelease])
+}
