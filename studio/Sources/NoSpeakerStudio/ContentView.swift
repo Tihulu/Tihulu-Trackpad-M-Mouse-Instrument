@@ -620,7 +620,7 @@ private struct PerformanceOverview: View {
                             Button("Set up a MIDI keyboard", action: openKeyboardGuide)
                             launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
-                        Text("Open Music Theory to inspect keyboard mappings or start the optional live 12-TET USB scale lock.")
+                        Text("Open Music Theory to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)

@@ -46,7 +46,7 @@ struct ScaleWorkspacePanel: View {
                                           allOctaves:$allOctaves,editable:mode == .locked) { overrides = $0 }
                     Button("Clear manual unlocks") { overrides = "" }
                         .disabled(mode != .locked || overrides.isEmpty)
-                    Text("Manual unlocks play at their original pitch on the screen piano. Live USB MIDI scale lock can use matching unlocks when you opt in before Start.")
+                    Text("Manual unlocks play at their original pitch on the screen piano. For a connected keyboard in Scale lock mode, enable matching workspace unlocks before Start.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()

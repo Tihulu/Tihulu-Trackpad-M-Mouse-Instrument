@@ -65,3 +65,53 @@ import Testing
     let duplicate=lock.note(61,velocity:0,send:sink)
     #expect(duplicate == .ignored)
 }
+
+@Test(arguments: PracticeKeyMode.allCases)
+func keyboardPlayingModeKeepsMemberAndOutsideNoteOwnershipSeparate(mode: PracticeKeyMode) throws {
+    var filter = try #require(PhysicalKeyboardScaleLock(scale: CustomScale(), root: 60, channel: 3, mode: mode))
+    var sent: [SensorCommand] = []
+    let sink: (SensorCommand) -> Bool = { sent.append($0); return true }
+    let member = SensorDestination(.note, channel: 3, number: 60)
+    let outside = SensorDestination(.note, channel: 3, number: 61)
+
+    #expect(filter.note(60, velocity: 81, send: sink) == .delivered)
+    switch mode {
+    case .free, .highlight:
+        #expect(filter.output(61) == .originalMIDI(61))
+        #expect(filter.note(61, velocity: 99, send: sink) == .delivered)
+        #expect(filter.note(60, velocity: 0, send: sink) == .delivered)
+        #expect(!filter.isIdle)
+        let stopped = filter.stop(send: sink)
+        #expect(stopped)
+        #expect(sent == [.init(member, value: 81), .init(outside, value: 99),
+                         .init(member, value: 0), .init(outside, value: 0)])
+    case .locked:
+        #expect(filter.output(61) == .muted)
+        #expect(filter.note(61, velocity: 99, send: sink) == .muted)
+        #expect(filter.note(61, velocity: 0, send: sink) == .muted)
+        #expect(filter.note(60, velocity: 0, send: sink) == .delivered)
+        let stopped = filter.stop(send: sink)
+        #expect(stopped)
+        #expect(sent == [.init(member, value: 81), .init(member, value: 0)])
+    }
+    #expect(filter.isIdle)
+}
+
+@Test(arguments: PracticeKeyMode.allCases)
+func keyboardPlayingModeRequiresValidScaleAndNeverRetunesPassingNotes(mode: PracticeKeyMode) throws {
+    var scale = CustomScale()
+    scale.centOffsets = [4: -25]
+    if mode == .locked {
+        #expect(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: mode) == nil)
+    } else {
+        var filter = try #require(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: mode))
+        var sent: [SensorCommand] = []
+        let sink: (SensorCommand) -> Bool = { sent.append($0); return true }
+        #expect(filter.note(64, velocity: 92, send: sink) == .delivered)
+        #expect(filter.note(64, velocity: 0, send: sink) == .delivered)
+        let naturalE = SensorDestination(.note, number: 64)
+        #expect(sent == [.init(naturalE, value: 92), .init(naturalE, value: 0)])
+    }
+    scale.centOffsets = [4: 50]
+    #expect(PhysicalKeyboardScaleLock(scale: scale, root: 60, mode: mode) == nil)
+}

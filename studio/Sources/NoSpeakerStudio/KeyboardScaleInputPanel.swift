@@ -14,12 +14,23 @@ struct KeyboardScaleInputPanel: View {
     @State private var released = false
     @State private var channel = 1
     @State private var useWorkspaceUnlocks = false
+    @AppStorage("screenPracticeMode.v1") private var playingMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var workspaceUnlocks = ""
 
     private var preparedFilter: PhysicalKeyboardScaleLock? {
-        guard scale.isValid, !scale.isMicrotonal else { return nil }
-        return PhysicalKeyboardScaleLock(intervals: scale.intervals, root: tonic, channel: channel - 1,
-                                         overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : "")
+        PhysicalKeyboardScaleLock(scale: scale, root: tonic, channel: channel - 1, mode: playingMode,
+                                  overrideToken: useWorkspaceUnlocks ? workspaceUnlocks : "")
+    }
+
+    private func sessionDescription(for filter: PhysicalKeyboardScaleLock) -> String {
+        switch playingMode {
+        case .free:
+            return "Free · all notes at their original MIDI pitch"
+        case .highlight:
+            return "Highlight scale · \(scaleName) · tonic MIDI \(tonic) · all notes at their original MIDI pitch"
+        case .locked:
+            return "Scale lock · \(scaleName) · tonic MIDI \(tonic) · \(permissionSummary(for: filter))"
+        }
     }
 
     private func permissionSummary(for filter: PhysicalKeyboardScaleLock) -> String {
@@ -38,7 +49,7 @@ struct KeyboardScaleInputPanel: View {
     }
 
     var body: some View {
-        GroupBox("Live USB MIDI scale lock · opt in") {
+        GroupBox("Live USB MIDI keyboard") {
             VStack(alignment: .leading) {
                 if let session = host.sessionID {
                     Button(host.outputCleanupPending ? "Retry Stop" : "Stop keyboard") { host.stop(session: session) }
@@ -56,14 +67,17 @@ struct KeyboardScaleInputPanel: View {
                         }
                     }
                     Stepper("Input and output channel \(channel)", value: $channel, in: 1...16)
-                    Text("Receive only Tihulu Keyboard Scale Out on your instrument track. Routing the original keyboard there too will bypass the filter.")
+                    Text("Select Tihulu Keyboard Scale Out as the only MIDI input on your receiving track.")
+                    Picker("Keyboard playing mode", selection: $playingMode) {
+                        ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
                     let filter = preparedFilter
-                    Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
-                        .disabled(filter == nil)
-                    let permissions = filter.map(permissionSummary(for:)) ?? ""
-                    if filter != nil {
-                        Text("\(scaleName) · tonic MIDI \(tonic) · \(permissions)")
+                    if playingMode == .locked {
+                        Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
+                            .disabled(filter == nil)
                     }
+                    let summary = filter.map(sessionDescription(for:)) ?? ""
+                    if filter != nil { Text(summary) }
                     Toggle("All keys and the sustain pedal are released", isOn: $released)
                         .disabled(selected == nil || filter == nil)
                     if !scanned {
@@ -73,14 +87,14 @@ struct KeyboardScaleInputPanel: View {
                     } else if selected == nil {
                         Text("Choose your keyboard in Keyboard input.")
                     } else if filter == nil {
-                        Text("Choose a standard 12-TET scale to enable live filtering.")
+                        Text("Scale Lock requires a valid 12-TET scale. Free plays the original MIDI pitches.")
                     } else if !released {
                         Text("Release all keys and the sustain pedal, then confirm above to enable Start.")
                     }
-                    Button("Start keyboard scale lock") {
+                    Button("Start keyboard") {
                         guard let selected, let filter else { return }
                         host.start(source: selected, filter: filter, confirmedReleased: released,
-                                   scaleDescription: "\(scaleName) · tonic MIDI \(tonic) · \(permissions) · frozen until Stop")
+                                   scaleDescription: "\(summary) · frozen until Stop")
                         released = false
                     }.disabled(selected == nil || !released || filter == nil)
                 }

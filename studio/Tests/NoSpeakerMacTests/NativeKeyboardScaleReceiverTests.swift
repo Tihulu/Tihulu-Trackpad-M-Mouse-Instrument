@@ -151,5 +151,24 @@ import NoSpeakerCore
     host.stop(session: session)
     #expect(!host.occupied)
     #expect(trace.snapshot().map(\.word) == [0x20903d5d, 0x20803d00])
+
+    // The following in-scale note fences both edges of C#4, even when both were muted.
+    for mode in [PracticeKeyMode.free, .highlight, .locked] {
+        let modeFilter = try #require(PhysicalKeyboardScaleLock(scale: CustomScale(), root: 60, mode: mode))
+        host.start(source: selected, filter: modeFilter, confirmedReleased: true, scaleDescription: mode.rawValue)
+        let modeSession = try #require(host.sessionID)
+        defer { host.stop(session: modeSession) }
+        let modeOutput = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)
+        let modeTrace = try receive(modeOutput)
+        try inject(input, [0x90, 61, 93])
+        try inject(input, [0x80, 61, 0])
+        try inject(input, [0x90, 60, 87])
+        try inject(input, [0x80, 60, 0])
+        try await waitFor { modeTrace.snapshot().last?.word == 0x20803c00 }
+        let expected: [UInt32] = mode == .locked
+            ? [0x20903c57, 0x20803c00]
+            : [0x20903d5d, 0x20803d00, 0x20903c57, 0x20803c00]
+        #expect(modeTrace.snapshot().map(\.word) == expected)
+    }
 }
 #endif

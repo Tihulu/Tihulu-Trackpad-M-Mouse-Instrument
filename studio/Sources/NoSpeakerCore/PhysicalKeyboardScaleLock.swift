@@ -23,6 +23,16 @@ public struct PhysicalKeyboardScaleLock: Sendable {
               let practice=PracticeKeyPolicy(intervals:intervals,root:root,mode:allowOutsideScale ? .free : .locked,overrideToken:overrideToken) else{return nil}
         self.map=map;self.channel=channel;self.practice=practice
     }
+    /// Freeze the musician's selected mode when arming the native keyboard.
+    /// Free and Highlight pass the original MIDI pitches, including when
+    /// the displayed scale has cent offsets. Live retuning is a separate route.
+    public init?(scale: CustomScale, root: Int, channel: Int = 0, mode: PracticeKeyMode,
+                 overrideToken: String = "") {
+        guard scale.isValid, mode != .locked || !scale.isMicrotonal else { return nil }
+        self.init(intervals: scale.intervals, root: root, channel: channel,
+                  allowOutsideScale: mode != .locked,
+                  overrideToken: mode == .locked ? overrideToken : "")
+    }
     /// Same disposition for offline preview and the live injected sink.
     public func output(_ note: Int) -> PhysicalKeyboardScaleMap.Output {
         let base = map.output(note)
