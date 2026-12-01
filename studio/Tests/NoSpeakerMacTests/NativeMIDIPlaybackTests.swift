@@ -63,7 +63,7 @@ private func nativePlaybackClip() -> MIDIClip {
 }
 // Private fixture receives only its own newly created source. No raw
 // MIDI messages are exposed by the public diagnostic interface.
-private final class PlaybackFixtureTrace: @unchecked Sendable {
+final class PlaybackFixtureTrace: @unchecked Sendable {
     struct Sample: Sendable {
         let word:UInt32
         let time:UInt64
@@ -80,16 +80,16 @@ private final class PlaybackFixtureTrace: @unchecked Sendable {
     }
 }
 
-private func makePlaybackFixtureClient(_ client:inout MIDIClientRef)->OSStatus {
+func makePlaybackFixtureClient(_ client:inout MIDIClientRef)->OSStatus {
     MIDIClientCreateWithBlock("TIHULU playback timing fixture" as CFString,&client) { @Sendable _ in }
 }
 
-private func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPortRef,
-                                     trace:PlaybackFixtureTrace)->OSStatus {
+func makePlaybackFixturePort(_ client:MIDIClientRef,_ port:inout MIDIPortRef,
+                                     trace:PlaybackFixtureTrace, allowBatch: Bool = false)->OSStatus {
     MIDIInputPortCreateWithProtocol(client,"TIHULU timing input" as CFString,._1_0,&port) { @Sendable list,_ in
-        // A fixture sends one MIDI 1.0 channel-voice word per event,
-        // separated in time. Unexpected batching fails the count checks.
-        if list.pointee.numPackets==1 && list.pointee.packet.wordCount==1 {
+        if allowBatch {
+            LegacyMIDIEventReader.forEachMIDI1(in: list) { trace.record($0) }
+        } else if list.pointee.numPackets == 1 && list.pointee.packet.wordCount == 1 {
             trace.record(list.pointee.packet.words.0)
         }
     }

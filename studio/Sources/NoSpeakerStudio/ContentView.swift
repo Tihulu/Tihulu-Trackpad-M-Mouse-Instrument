@@ -299,6 +299,7 @@ struct ContentView: View {
             studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            NativeKeyboardScaleHost.shared.stop()
             studio.stopInstrumentPatch()
             studio.stopLiveSequence()
             studio.disarmChordPads()
@@ -588,6 +589,7 @@ struct ContentView: View {
 }
 
 private struct PerformanceOverview: View {
+    @ObservedObject private var keyboard = NativeKeyboardScaleHost.shared
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let open: (StudioMode) -> Void
@@ -615,10 +617,10 @@ private struct PerformanceOverview: View {
                             Button("Connect a phone") { openDevice(.phone) }
                             Button("Connect a tablet") { openDevice(.tablet) }
                             Button("Bind an Xbox controller") { openDevice(.gamepad) }
-                            Button("USB MIDI keyboard scale guide", action: openKeyboardGuide)
+                            Button("Set up a MIDI keyboard", action: openKeyboardGuide)
                             launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
-                        Text("The keyboard scale guide is an offline preview. Live USB scale routing is unavailable here.")
+                        Text("Open Music Theory to inspect keyboard mappings or start the optional live 12-TET USB scale lock.")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -629,6 +631,10 @@ private struct PerformanceOverview: View {
                         if interfaceDensity == .basic {
                             Text("Active sessions and recovery only. Idle tools remain available in the sidebar or Pro view.")
                                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                        }
+                        if let token = keyboard.sessionID {
+                            session("USB MIDI keyboard", detail: keyboard.status, symbol: "pianokeys",
+                                    active: true, page: .theory, stop: { keyboard.stop(session: token) })
                         }
                         session("Chord Pads", detail: studio.chordBank.effectiveOutput.rawValue + " · shared chord bank", symbol: "pianokeys",
                                 active: studio.chordArmed, page: .chords, stop: { studio.disarmChordPads() })

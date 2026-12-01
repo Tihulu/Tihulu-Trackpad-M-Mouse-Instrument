@@ -138,6 +138,7 @@ jobs:
           # even if an early timing test fails; the step still fails.
           status=0
           for fixture in \
+            nativeKeyboardScaleReceiverVerifiesScopedCleanup \
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \
             nativeObserverRefusesSuccessAfterIdentityLoss \
             nativeObserverSharedClientSurvivesIndependentPortCleanup \

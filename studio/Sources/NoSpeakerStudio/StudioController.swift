@@ -3578,6 +3578,7 @@ final class StudioController: ObservableObject {
     }
 
     func panicStop() {
+        NativeKeyboardScaleHost.shared.stop()
         capturePanicRevision &+= 1
         // Revoke simulator consent; the global output ledgers settle values.
         stopTiltSimulator(sendNeutral: false)
