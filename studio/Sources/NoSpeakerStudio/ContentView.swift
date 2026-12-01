@@ -627,9 +627,9 @@ private struct PerformanceOverview: View {
                             Button("Connect a tablet") { openDevice(.tablet) }
                             Button("Bind an Xbox controller") { openDevice(.gamepad) }
                             Button("Set up a MIDI keyboard", action: openKeyboardGuide)
-                            launch("Music Theory", "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
+                            launch(StudioMode.theory.navigationTitle, "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
-                        Text("Open Music Theory to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
+                        Text("Open \(StudioMode.theory.navigationTitle) to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -1181,7 +1181,7 @@ private struct TouchInstrumentView: View {
                 }
 
                 HStack {
-                    Button("Scales & Tuning", action: openTheory)
+                    Button(StudioMode.theory.navigationTitle, action: openTheory)
                     if hasChords { Button("Open shared chord bank", action: openChords) }
                 }
 

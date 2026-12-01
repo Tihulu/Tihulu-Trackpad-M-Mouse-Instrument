@@ -10,7 +10,7 @@ struct MusicTheoryView: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Scales & Tuning").font(.largeTitle.bold())
+                    Text(StudioMode.theory.navigationTitle).font(.largeTitle.bold())
                     KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
                                             tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
                         .id("keyboard-scale-guide")
