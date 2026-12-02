@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import NoSpeakerCore
 import NoSpeakerMac
 
@@ -265,8 +266,9 @@ private struct KeyboardScaleSessionControls: View {
                     DisclosureGroup("Save a standalone Logic set (optional)") {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("For a saved set, select your physical keyboard input in Logic and insert Scripter before the instrument. This works with Tihulu’s keyboard session stopped.")
-                            Button("Save Logic tuning set…") { saveLogicSet() }
-                            Text("Paste the saved script into Scripter’s editor and choose Run Script. Save the setting in Logic to reuse it on another track. Export again after changing keys or cents.")
+                            Button("Save Logic tuning preset (.pst)…") { saveLogicSet(presetFile: true) }
+                            Button("Export JavaScript (.js)…") { saveLogicSet(presetFile: false) }
+                            Text("In Scripter, choose Load Setting and select the .pst file (Preview compatibility). The .js export is a fallback for pasting into the editor and running the script. Export again after changing keys or cents.")
                         }.font(.caption)
                     }
                 }
@@ -330,6 +332,7 @@ private struct KeyboardScaleSessionControls: View {
                 .disabled(selected == nil || !released || filter == nil || (worldLock && !mpeReady))
 
                 if host.status != "Stopped" { Text(host.status).font(.caption) }
+                if !logicSetStatus.isEmpty { Text(logicSetStatus).font(.caption) }
 
                 if let filter { scaleKeys(filter, editable: playingMode == .locked) }
                 DisclosureGroup("MIDI channel & key mapping") {
@@ -349,7 +352,7 @@ private struct KeyboardScaleSessionControls: View {
         }
     }
 
-    private func saveLogicSet() {
+    private func saveLogicSet(presetFile: Bool) {
         guard let preset = family.world, let permissions = keyPermissions, let offsets = centOverrides else {
             logicSetStatus = "Could not read the selected tuning and its saved key edits."
             return
@@ -357,13 +360,47 @@ private struct KeyboardScaleSessionControls: View {
         do {
             let set = try LogicWorldSet(preset: preset, root: root, channel: channel,
                                        permissions: permissions, cents: offsets)
-            let script = try set.scripter()
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = "\(preset.id)-MIDI-\(root).js"
-            panel.title = "Save Logic tuning set"
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            try script.write(to: url, atomically: true, encoding: .utf8)
-            logicSetStatus = "Saved \(url.lastPathComponent) for keyboard channel \(channel)."
+            let data = presetFile ? try set.scripterPreset() : Data(try set.scripter().utf8)
+            saveScripterFile(data, name: "\(preset.id)-MIDI-\(root)", presetFile: presetFile)
+        } catch { logicSetStatus = error.localizedDescription }
+    }
+
+    private func saveScripterFile(_ data: Data, name: String, presetFile: Bool) {
+        let suffix = presetFile ? "pst" : "js"
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name + "." + suffix
+        panel.title = presetFile ? "Save Logic Scripter preset" : "Export Scripter JavaScript"
+        panel.allowedContentTypes = [UTType(filenameExtension: suffix) ?? .data]
+        panel.allowsOtherFileTypes = false
+        if presetFile {
+            let folder = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Music/Audio Music Apps/Plug-In Settings/Scripter", isDirectory: true)
+            var directory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue {
+                panel.directoryURL = folder
+            }
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard url.pathExtension.lowercased() == suffix else {
+            logicSetStatus = "Choose a file ending in ." + suffix + "."
+            return
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            logicSetStatus = "Saved \(url.lastPathComponent). " +
+                (presetFile ? "Use Load Setting in Logic Scripter; verify the preset before performing." : "Paste the script into Logic Scripter and run it.")
+        } catch { logicSetStatus = error.localizedDescription }
+    }
+
+    private func saveLogicReceiverPreset() {
+        guard let url = Bundle.main.url(forResource: "Tihulu-World-Live", withExtension: "js") else {
+            logicSetStatus = "Receiver script unavailable in this build."
+            return
+        }
+        do {
+            let source = try String(contentsOf: url, encoding: .utf8)
+            let data = try LogicScripterPreset.encode(script: source, parameterDefaults: [0])
+            saveScripterFile(data, name: "Tihulu-World-Live", presetFile: true)
         } catch { logicSetStatus = error.localizedDescription }
     }
 
@@ -379,8 +416,11 @@ private struct KeyboardScaleSessionControls: View {
                    ? "My Logic track uses the updated Tihulu World Live script on the dedicated Logic port."
                    : "My track uses Tihulu World Live or an MPE instrument set to ±2 semitones.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All. Select only this input to avoid doubled notes.")
+            Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All (not Round Robin). Select only this input to avoid doubled notes.")
                 .font(.caption)
+            Text("For a diagnostic take, use a polyphonic Apple instrument and Equal Tempered project tuning with no Hermode Tuning or other pitch processors. Tihulu still applies each note’s cent offset. The updated Scripter offers Trace routing to identify missing tuning bends, wrong channels and occupied members.")
+                .font(.caption)
+            Button("Save Logic receiver preset (.pst)…") { saveLogicReceiverPreset() }
             Button("Copy Logic receiver script") {
                 if let url = Bundle.main.url(forResource: "Tihulu-World-Live", withExtension: "js"),
                    let source = try? String(contentsOf: url, encoding: .utf8) {
@@ -389,7 +429,6 @@ private struct KeyboardScaleSessionControls: View {
                     logicSetStatus = "Receiver copied. In Logic, paste into MIDI FX → Scripter → Open Script in Editor, then choose Run Script."
                 } else { logicSetStatus = "Receiver script unavailable in this build. Use the script in studio/logic." }
             }
-            if !logicSetStatus.isEmpty { Text(logicSetStatus).font(.caption) }
             Text("Set up the receiver once. Choose your World tuning and key edits here. Changes to the scale or applied cents take effect on the next strike.").font(.caption)
             if nativeLogicSustain {
                 Text("Use the updated Scripter before a polyphonic instrument that supports note detune. Leave instrument MPE off for this route. The pedal sends its original CC64 values; the instrument controls sustain and release tails. Up to 15 physically held notes; extra held notes are muted, not retuned. Audition three distinct offsets and the pedal before performing.")

@@ -8,7 +8,8 @@ class NoteOn extends Event {}
 class NoteOff extends Event {}
 class PitchBend extends Event {}
 class ControlChange extends Event {}
-const host = { NoteOn, NoteOff, PitchBend, ControlChange };
+const traces = [];
+const host = { NoteOn, NoteOff, PitchBend, ControlChange, Trace: message => traces.push(message) };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "Tihulu-World-Live.js"), "utf8"), host);
 function send(Type, channel, fields) {
     host.HandleMIDI(Object.assign(new Type(), { channel }, fields));
@@ -79,3 +80,35 @@ assert.equal(output.length, 83);
 host.Reset();
 assert.equal(output.length, 83);
 console.log("World live adapter: three independent offsets, native pedal, repeated attacks and cleanup passed");
+
+// Wrong input channel, missing tuning and malformed bend must not produce
+// a silent 12-TET fallback or an unbounded stream of log messages.
+output.length = 0;
+traces.length = 0;
+for (let i = 0; i < 50; i++) send(NoteOn, 1, { pitch: 60, velocity: 100 });
+assert.equal(traces.length, 1);
+assert.ok(traces[0].includes("channel 1"));
+for (let i = 0; i < 50; i++) send(NoteOn, 2, { pitch: 60, velocity: 100 });
+assert.equal(traces.length, 2);
+assert.ok(traces[1].includes("Missing tuning bend"));
+send(PitchBend, 3, { value: 1024 });
+send(PitchBend, 3, { value: NaN });
+send(NoteOn, 3, { pitch: 60, velocity: 100 });
+assert.equal(output.length, 0);
+assert.ok(traces.some(t => t.includes("Invalid tuning bend")));
+host.ParameterChanged(0, 1);
+send(PitchBend, 3, { value: 1024 });
+send(NoteOn, 3, { pitch: 60, velocity: 100 });
+assert.ok(traces.some(t => t.includes("note ch 3") && t.includes("cents")));
+send(NoteOff, 3, { pitch: 61, velocity: 0 });
+assert.ok(traces.some(t => t.includes("does not match")));
+assert.equal(output.length, 1);
+send(NoteOff, 3, { pitch: 60, velocity: 0 });
+for (let i = 0; i < 50; i++) send(PitchBend, 4, { value: i });
+assert.ok(traces.some(t => t.includes("trace limit reached")));
+const traceCount = traces.length;
+send(PitchBend, 4, { value: 200 });
+assert.equal(traces.length, traceCount);
+host.ParameterChanged(0, 0);
+host.Reset();
+console.log("World live adapter: wrong routing, missing tuning, invalid bends and bounded diagnostics passed");

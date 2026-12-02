@@ -56,12 +56,19 @@ public struct LogicWorldSet {
         inputChannel = channel
     }
 
+    /// The standalone set has one menu, Track tuning, defaulting to per-note detune.
+    public func scripterPreset() throws -> Data {
+        try LogicScripterPreset.encode(script: scripter(), parameterDefaults: [0])
+    }
+
     public func scripter() throws -> String {
-        let data = try JSONEncoder().encode(keys)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(keys)
         let map = String(decoding: data, as: UTF8.self)
         let lanes = (keys.compactMap { $0?.lane }.max() ?? 0) + 1
         let labels = ["Per-note detune"] + offsets.map { "Audio FX: " + String($0) + " cents" }
-        let menu = String(decoding: try JSONEncoder().encode(labels), as: UTF8.self)
+        let menu = String(decoding: try encoder.encode(labels), as: UTF8.self)
         return """
         // Tihulu Instrument - World keyboard set. Use the original keyboard input.
         var keys = \(map);
