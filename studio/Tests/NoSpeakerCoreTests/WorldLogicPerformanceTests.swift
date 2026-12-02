@@ -195,6 +195,68 @@ import Testing
     #expect(clean && wire == [.init(gain,value:127)])
 }
 
+@Test func worldLogicFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputChannel() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let wheel = SensorDestination(.pitchBend)
+    let pedal = SensorDestination(.sustain)
+    for channel in 0..<16 {
+        let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: channel,
+            mode: .locked, centOverrides: [:], nativeLogicSustain: true))
+        let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 1,
+            group: 0, channel: channel))
+        var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+        var wire: [SensorCommand] = []
+        func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+        let channelBits = UInt32(channel) << 16
+        var inputs: [(UInt32, SensorCommand)] = [
+            (0x20e00040, .init(wheel, value: 8192)),
+            (0x20b04000, .init(pedal, value: 0))
+        ]
+        for cc in WorldLogicControlPolicy.controlChanges {
+            let value = cc == 7 || cc == 11 ? 127 : 0
+            let word = UInt32(0x20b00000) | UInt32(cc) << 8 | UInt32(value)
+            inputs.append((word, .init(.init(.controlChange, number: cc), value: value)))
+        }
+        for (word, expected) in inputs {
+            let before = wire.count
+            let first = ingress.receive(word: word | channelBits, from: binding, send: output)
+            let repeatValue = ingress.receive(word: word | channelBits, from: binding, send: output)
+            #expect(first == .delivered && repeatValue == .ignored)
+            #expect(wire.count == before + 1 && wire.last == expected)
+        }
+        let beforeStop = wire.count
+        let clean = ingress.stop(send: output)
+        #expect(clean && wire.count == beforeStop)
+    }
+}
+
+@Test func worldLogicFirstKeyboardReleaseProtectsOtherPlayersAndRetainsFailedPedalCleanup() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    var shared = filter
+    let mod = SensorDestination(.controlChange, number: 1)
+    let pedal = SensorDestination(.sustain)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    _ = shared.replaceWorldLogicControls(.helper, values: [mod: .init(72, neutral: 0)], send: output)
+    _ = shared.setWorldLogicPedal(.gamepad, value: 93, send: output)
+    let neutral = shared.keyboardWorldLogicControl(mod, value: 0, send: output)
+    let up = shared.sustain(0, send: output)
+    #expect(neutral == .ignored && up == .ignored)
+    #expect(wire == [.init(mod, value: 72), .init(pedal, value: 93)])
+    _ = shared.replaceWorldLogicControls(.helper, values: [:], send: output)
+    _ = shared.setWorldLogicPedal(.gamepad, value: 0, send: output)
+    #expect(Array(wire.suffix(2)) == [.init(mod, value: 0), .init(pedal, value: 0)])
+
+    var failed = filter
+    let result = failed.sustain(0, send: { _ in false })
+    #expect(result == .failed && failed.retired && failed.pendingCleanup)
+    wire.removeAll()
+    let clean = failed.stop(send: output)
+    #expect(clean && wire == [.init(pedal, value: 0)])
+}
+
 @Test func gamepadWorldProjectionSeparatesDrumsAndMasterAndRejectsUnsupportedRoutes() throws {
     let patch = try #require(MusicianQuickStart.controllerDrumsHelper.patch())
     var projection = try #require(WorldGamepadRouting(patch: patch))
