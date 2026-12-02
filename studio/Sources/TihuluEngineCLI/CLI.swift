@@ -145,7 +145,7 @@ struct TihuluEngineCLI {
                 "schema":1, "hardware":false,
                 "commands":["capabilities","patch example","patch validate FILE","patch routes FILE",
                     "groups example","groups validate FILE","groups ports FILE",
-                    "groups simulate PROFILE FRAMES [--allow-layering]", "scale plan ROOT CENTS", "haptics mix FILE", "midi encode FILE", "midi melody FILE", "midi drums FILE", "sustain simulate FILE", "helper simulate FILE", "midi tuned FILE", "midi groove FILE", "midi playback-plan FILE", "voice analyze FILE [--include-analysis]", "gamepad normalize FILE", "gamepad patch SLOT ROLE CHANNEL", "camera helper-patch PRESET CHANNEL", "camera helper-simulate PATCH FRAMES"]
+                    "groups simulate PROFILE FRAMES [--allow-layering]", "scale plan ROOT CENTS", "haptics mix FILE", "midi encode FILE", "midi melody FILE", "midi drums FILE", "sustain simulate FILE", "helper simulate FILE", "midi tuned FILE", "midi groove FILE", "midi playback-plan FILE", "voice analyze FILE [--include-analysis]", "voice sing FILE", "gamepad normalize FILE", "gamepad patch SLOT ROLE CHANNEL", "camera helper-patch PRESET CHANNEL", "camera helper-simulate PATCH FRAMES"]
             ]
         }
         if args == ["capabilities"] {
@@ -266,6 +266,28 @@ struct TihuluEngineCLI {
                 }
             }
             return response
+        }
+        if args.count == 3, args[0] == "voice", args[1] == "sing" {
+            let data = try read(args[2])
+            guard let object = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+                  Set(object.keys) == ["sampleRate","samples"] else {
+                throw CLIError("Unsupported singing analysis fields")
+            }
+            let input = try JSONDecoder().decode(VoiceInput.self,from:data)
+            guard input.sampleRate == 16000, (640...80000).contains(input.samples.count) else {
+                throw CLIError("Expected 40 ms to 5 s of normalized mono PCM at 16000 Hz")
+            }
+            let slices = try SingingHapticAnalyzer.analyze(input.samples, sampleRate: Double(input.sampleRate))
+            let events = SingingHapticAnalyzer.events(slices)
+            let result = try JSONSerialization.jsonObject(with: JSONEncoder().encode(events))
+            let details: [[String:Any]] = slices.map { slice in
+                let fundamental: Any = slice.estimate.fundamentalHz.map { $0 as Any } ?? NSNull()
+                return ["time":slice.time, "fundamentalHz":fundamental,
+                        "confidence":slice.estimate.confidence, "rendered":slice.frame != nil]
+            }
+            return ["schema":1,"hardware":false,"analysisOnly":true,"sampleRate":input.sampleRate,
+                    "profile":"singingVoice","hopSeconds":SingingHapticAnalyzer.hopSeconds,
+                    "frames":slices.count,"events":result,"analysisFrames":details]
         }
         if args.count == 3, args[0] == "midi", args[1] == "playback-plan" {
             let data = try read(args[2])

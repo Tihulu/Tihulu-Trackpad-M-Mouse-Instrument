@@ -194,15 +194,18 @@
       "id": "voice-analysis",
       "api": [
         "HapticVoiceAnalyzer",
-        "HapticVoiceFrame"
+        "HapticVoiceFrame",
+        "SingingHapticAnalyzer"
       ],
       "source": [
-        "studio/Sources/NoSpeakerCore/VoiceAnalysis.swift"
+        "studio/Sources/NoSpeakerCore/VoiceAnalysis.swift",
+        "studio/Sources/NoSpeakerCore/SingingHapticAnalyzer.swift"
       ],
       "cli": [
-        "voice analyze"
+        "voice analyze",
+        "voice sing"
       ],
-      "status": "offline normalized mono PCM analysis and haptic frame data, optional speech estimator diagnostics; no synthesis, recording or hardware"
+      "status": "offline speech and pitch-focused monophonic singing analysis; no synthesis, recording or hardware in CLI"
     },
     {
       "id": "gamepad-normalization",

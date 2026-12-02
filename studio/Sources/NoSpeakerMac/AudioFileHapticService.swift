@@ -30,6 +30,10 @@ public enum AudioFileHapticService {
         let rate = format.sampleRate,channels = Int(format.channelCount)
         guard rate.isFinite,(8_000...192_000).contains(rate),(1...8).contains(channels),
               file.length > 0 else { throw AudioFileHapticError.unsupportedChannels }
+        if profile == .singingVoice,
+           file.length > AVAudioFramePosition(rate * SingingHapticAnalyzer.maximumSeconds) {
+            throw SingingHapticAnalyzer.Failure.tooLong
+        }
         let limit = min(48_000_000,Int(rate*1800))
         guard file.length <= AVAudioFramePosition(limit) else { throw AudioFileHapticError.fileTooLarge }
         let chunk = AVAudioFrameCount(16_384)

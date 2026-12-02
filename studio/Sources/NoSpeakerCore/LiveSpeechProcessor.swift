@@ -22,7 +22,8 @@ public struct LiveSpeechProcessor: Sendable {
         self.speechOptimized = speechOptimized
         self.automaticGain = automaticGain
         self.noiseGate = noiseGate
-        window = Int((self.sampleRate * 0.025).rounded())
+        let windowSeconds = profile == .singingVoice ? SingingHapticAnalyzer.windowSeconds : 0.025
+        window = Int((self.sampleRate * windowSeconds).rounded())
         stride = Int((self.sampleRate * Self.hop).rounded())
     }
 
@@ -45,7 +46,10 @@ public struct LiveSpeechProcessor: Sendable {
             } else {
                 let level = min(1, pow(rms / (automaticGain ? levelReference : 0.20), 0.65))
                 let frame: HapticFrame?
-                if profile == .voice && speechOptimized {
+                if profile == .singingVoice {
+                    frame = SingingHapticAnalyzer.estimate(raw, sampleRate: sampleRate)
+                        .flatMap { SingingHapticAnalyzer.frame($0, level: level) }
+                } else if profile == .voice && speechOptimized {
                     frame = Self.speechFrame(slice, rate: sampleRate, level: level)
                 } else {
                     var legacy = HapticSignalProcessor.hapticEvents(

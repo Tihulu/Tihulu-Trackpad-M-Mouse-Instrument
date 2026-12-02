@@ -1306,6 +1306,7 @@ final class StudioController: ObservableObject {
     @Published var systemAudioStarting = false
     @Published var systemAudioStopping = false
     @Published var speakerProfile: AudioHapticProfile = .voice
+    @Published var speakerLogicOnly = false
     @Published var speakerOptimized = true
     @Published var speakerAutomaticGain = true
     @Published var speakerNoiseGate = true
@@ -6069,6 +6070,7 @@ final class StudioController: ObservableObject {
                 try await systemAudio.start(profile: speakerProfile, masterLevel: masterLevel,
                     speechOptimized: speakerOptimized, automaticGain: speakerAutomaticGain,
                     noiseGate: speakerNoiseGate, bufferSeconds: speakerBufferMS / 1000,
+                    logicOnly: speakerLogicOnly,
                     onFailure: { [weak self] message in
                         Task { @MainActor in
                             guard let self, self.speakerGeneration == token else { return }

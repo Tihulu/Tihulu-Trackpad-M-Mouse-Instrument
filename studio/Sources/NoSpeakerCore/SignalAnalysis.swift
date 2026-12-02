@@ -110,6 +110,10 @@ public enum HapticSignalProcessor {
         guard sampleRate.isFinite,(1...192_000).contains(sampleRate),
               frameDuration.isFinite,(0.0005...0.12).contains(frameDuration),
               !samples.isEmpty else { return [] }
+        if profile == .singingVoice {
+            return try SingingHapticAnalyzer.events(SingingHapticAnalyzer.analyze(
+                samples, sampleRate: sampleRate, safety: safety, cancellation: cancellation ?? .init()))
+        }
         let frameSize = max(64, Int(sampleRate * frameDuration))
         let hopSize = frameSize
         var events: [ScheduledHapticEvent] = []
@@ -153,6 +157,8 @@ public enum HapticSignalProcessor {
                     peaks = dominantPeaks(samples: slice, sampleRate: sampleRate, peakCount: 1, frequencyStep: 18)
                 case .voice:
                     peaks = dominantPeaks(samples: slice, sampleRate: sampleRate, minFrequency: 180, maxFrequency: 3_600, peakCount: 2, frequencyStep: 28)
+                case .singingVoice:
+                    return [] // handled by the dedicated analysis path above
                 case .fullMix:
                     peaks = dominantPeaks(samples: slice, sampleRate: sampleRate, peakCount: 4, frequencyStep: 32)
                 }
