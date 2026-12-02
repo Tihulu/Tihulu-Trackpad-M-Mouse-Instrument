@@ -8,7 +8,7 @@ COMMAND = ["gradle", "--no-daemon", ":extractDebugAnnotations"]
 MAX_ATTEMPTS = 3
 FAILED_TASK = ":extractDebugAnnotations"
 RATE_LIMIT = re.compile(
-    r"^\s*> Could not GET 'https://repo\.maven\.apache\.org/maven2/[^'\s]+'. "
+    r"^\s*> Could not (?:GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/[^'\s]+'. "
     r"Received status code 429 from server: Too Many Requests\s*$"
 )
 DEPENDENCY = r"[\w.+-]+:[\w.+-]+:[\w.+-]+"
