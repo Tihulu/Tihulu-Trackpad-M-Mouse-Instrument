@@ -40,3 +40,15 @@ A deterministic host-event replay compared the fixture directly and after passin
 Combined suite 39/39 (23 Python and 16 Node), previously 37/37. Qt WebEngine opened START-HERE, switched both languages, expanded the guide and resolved the two local download links. FluidSynth decoded all 20 channel events from the exact packaged MIDI: seven matched note lifetimes and all four channel bends centered at the end. All twelve kit payload hashes and six committed product blobs matched. Output ZIP SHA-256 `5a6e3ee71b376c29ffcef0afcb229400f6e7d2fc241c589d4953787ef2ffebf8`. GitHub listed no Actions run for the packaging commit at verification. A separate fresh check of the #501 standalone fallback verified its DMG digest and exact checkout tree; [pinned installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7355467191). This pack does not supersede standalone Preview selection for the 03:00 Berlin milestone.
 
 Product acceptance remains 17/44, with 27/44 open. Physical Force Touch, audible Logic tuning, real keyboard pedal and helper responses, and device latency require separate trials.
+
+## Master expression on a held tuning
+
+The [optional AU rehearsal kit](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/204a14b7898e12dd0e741eb4adc663390c921742) now includes a second four-bar region in the Turkish and English START-HERE page. On one isolated Logic software instrument track, enable CHIMERA MPE with TIHULU World ±2, bypass the track MIDI FX and preserve event channels. Set base Vibrato to zero and master CC7 to 127. Turn Hold breath off in Play mode.
+
+1. Bar one holds MIDI 60 on channel 2 at +25 cents. The channel 1 wheel adds 50 cents on beat two and returns on beat three.
+2. Bar two sends master CC1 from zero to 96 and back. Bar three sends master CC11 from 127 to 48 and back. The member tuning stays in place.
+3. Bar four plays MIDI 60 on channel 3 at −25 cents. Listen through the release on beat three. The two member wheels recenter on beat four.
+
+The local suite passed 26 Python and 16 JavaScript tests (42/42, previously 39/39). Qt WebEngine opened the extracted START-HERE, switched both languages, expanded the guide and resolved its local MIDI link. FluidSynth replayed the extracted track: all 21 channel events matched the expected order, ticks and values, including four paired attacks/releases, three centered wheels, CC1=0 and CC11=127 at exit. All 13 kit manifest entries verified. MIDI SHA-256 `0d11a2a35c79253b5b2e931e89454c007c821038d988eb3f4ac59e110d35b110`. Kit SHA-256 `1b8dbcbeee5a8de4b597ca279581a943aa0222270751dbaa28c6e53a40cd9d6b`.
+
+Pending observation: play this region in Logic, then stop it and compare a physical keyboard wheel and helpers through the sole native MPE input. Check sustain release separately. Record the observed pitch, modulation, gain and final release per route. No new listening or hardware result arrived in this run. Acceptance remains 17/44 (27 open). The [03:00 standalone Preview staging record](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7358861126) tracks the separate installer.
