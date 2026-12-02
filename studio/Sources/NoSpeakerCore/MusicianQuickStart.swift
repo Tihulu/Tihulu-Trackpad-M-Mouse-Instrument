@@ -2,7 +2,7 @@ import Foundation
 
 /// Ready-to-edit host patches, not connection or output permissions.
 public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
-    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerHelper, controllerDuo, mobileDuo, fullParty
+    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDuo, mobileDuo, fullParty
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -11,6 +11,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .phoneExpression: "Phone note surface"
         case .tabletExpression: "Tablet note surface"
         case .controllerLead: "Gamepad melody"
+        case .controllerDrums: "Gamepad drums"
         case .controllerHelper: "Gamepad MIDI helper"
         case .controllerDuo: "Two-controller jam"
         case .mobileDuo: "Phone and tablet duo"
@@ -24,6 +25,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .phoneExpression: "One phone: C major note zones, sustain, MIDI channel 1. Choose Note strips on the paired page."
         case .tabletExpression: "One tablet: C major note zones, sustain, MIDI channel 2. Choose Note strips on the paired page."
         case .controllerLead: "One paired controller: A/B/X/Y melody, left X pitch bend, right Y filter and RT sustain, channel 4."
+        case .controllerDrums: "One paired controller: A/B/X/Y and shoulders or D-pad play drum notes, channel 10."
         case .controllerHelper: "One paired controller: RT sustain, LT wah, left X bend and right Y modulation, channel 1. Play notes from your separate DAW instrument."
         case .controllerDuo: "Two paired controllers: melody on channel 4, drums on channel 10."
         case .mobileDuo: "Phone drums on channel 10, tablet piano on channel 2."
@@ -46,6 +48,8 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
             return patch
         case .controllerLead:
             routes = GamepadFrame.Role.lead.routes(source: .gamepad1, channel: 3)
+        case .controllerDrums:
+            routes = GamepadFrame.Role.drums.routes(source: .gamepad1, channel: 9)
         case .controllerHelper:
             routes = GamepadFrame.Role.helper.routes(source: .gamepad1, channel: 0)
         case .controllerDuo:
