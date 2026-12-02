@@ -7,6 +7,7 @@ final class AirTransportUITests: XCTestCase {
         let app = XCUIApplication()
         let device = XCUIDevice.shared
         defer { device.orientation = .portrait }
+        var measurements = ["Air transport accessibility frames (points)"]
         for accessible in [false, true] {
             let category: UIContentSizeCategory = accessible ? .accessibilityExtraExtraExtraLarge : .large
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", category.rawValue]
@@ -34,9 +35,13 @@ final class AirTransportUITests: XCTestCase {
                 }
                 XCTAssertTrue(placed(),
                     "category \(category.rawValue), portrait \(portrait), window \(window.frame), start \(start.frame), stop \(stop.frame)")
-                print("AIR_TRANSPORT category=\(category.rawValue) portrait=\(portrait) window=\(window.frame) start=\(start.frame) stop=\(stop.frame)")
+                measurements.append("AIR_TRANSPORT category=\(category.rawValue) portrait=\(portrait) window=\(window.frame) start=\(start.frame) stop=\(stop.frame)")
             }
             app.terminate()
         }
+        let attachment = XCTAttachment(string: measurements.joined(separator: "\n"))
+        attachment.name = "Air transport geometry"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }
