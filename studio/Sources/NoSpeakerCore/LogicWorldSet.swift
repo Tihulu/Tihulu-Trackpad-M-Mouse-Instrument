@@ -56,6 +56,11 @@ public struct LogicWorldSet {
         inputChannel = channel
     }
 
+    /// The standalone set has one menu, Track tuning, defaulting to per-note detune.
+    public func scripterPreset() throws -> Data {
+        try LogicScripterPreset.encode(script: scripter(), parameterDefaults: [0])
+    }
+
     public func scripter() throws -> String {
         let data = try JSONEncoder().encode(keys)
         let map = String(decoding: data, as: UTF8.self)
