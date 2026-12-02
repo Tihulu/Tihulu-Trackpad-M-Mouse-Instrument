@@ -39,6 +39,7 @@ struct WorldLogicPerformance: Sendable {
 
     mutating func replace(_ owner: WorldLogicPerformanceOwner,
                           values: [SensorDestination: LegacyContinuousOwners.Value],
+                          permits: () -> Bool = { true },
                           send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard values.allSatisfy({ target, value in
             target.kind != .sustain &&
@@ -47,13 +48,19 @@ struct WorldLogicPerformance: Sendable {
             (target.kind == .pitchBend ? (0...16383).contains(value.value) : (0...127).contains(value.value)) &&
             (!value.preserveOnRelease || (target.kind == .controlChange && [7, 11].contains(target.number)))
         }) else { return .invalid }
-        let updates = owners.replace(owner.continuousOwner, values: values)
-        for update in updates {
-            if !deliver(update.target, value: update.value, neutral: update.neutral, send: send) {
-                return .failed
-            }
+        var staged = owners
+        var attempted = false
+        var wireFailed = false
+        let admitted = staged.replaceAdmitted(owner.continuousOwner, values: values, permits: permits) { update in
+            attempted = true
+            let ok = deliver(update.target, value: update.value, neutral: update.neutral, send: send)
+            if !ok { wireFailed = true }
+            return ok
         }
-        return updates.isEmpty ? .ignored : .delivered
+        owners = staged
+        if wireFailed { return .failed }
+        guard admitted else { return .invalid }
+        return attempted ? .delivered : .ignored
     }
 
     /// The keyboard's neutral wheel/modulation no longer owns that target,
