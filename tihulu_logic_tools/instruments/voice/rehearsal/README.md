@@ -10,6 +10,8 @@ Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebil
 
 Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
 
+Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmesini kullan. Studio’da **Audio File** ile dosyayı seç. Konuşma için **Voice**, şarkı için **Singing Voice** profilini kullan. Her dosyada profil, çıkış aygıtı, duyduğun ses, hissettiğin titreşim ve Stop sonrası sonucu ayrı ayrı kaydet.
+
 ## English
 
 Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
@@ -17,6 +19,8 @@ Open the generated HTML file in a browser and play a clip through headphones or 
 These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
 
 For the verified H5 recordings, a playhead follows the shared engine’s haptic plan. Each bar starts at the planned pulse time. Width shows duration and height shows level. Playing or seeking moves the cursor. The page uses speaker or headphone output only.
+
+To compare the same take on a physical trackpad, use **Download WAV** on its card. In Studio, select the file in **Audio File** and use **Voice** for speech or **Singing Voice** for a song. For each file, record the profile, output device, words or notes heard, vibration felt, and what happens after Stop.
 
 ## Rebuild the page
 
