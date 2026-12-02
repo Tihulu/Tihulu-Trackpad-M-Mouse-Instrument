@@ -79,6 +79,7 @@ struct InstrumentBuilderView: View {
     @State private var confirmReplacement = false
     @State private var pendingNativePreparation = false
     @State private var quickStart: MusicianQuickStart = .phoneExpression
+    @State private var gamepadQuickStyle: MusicianQuickStart = .controllerLead
 
     private var dirty: Bool { draft != studio.savedInstrumentPatch }
     private var gamepadHapticAvailable: Bool {
@@ -142,7 +143,7 @@ struct InstrumentBuilderView: View {
                             Button("Revert draft") { replaceDraft(with: studio.savedInstrumentPatch) }.disabled(!dirty)
                             Button("Save changes") {
                                 studio.updateInstrumentPatch(draft)
-                                message = dirty ? "Could not save this instrument." : "Saved locally."
+                                message = studio.savedInstrumentPatch == draft ? "Saved locally." : "Could not save this instrument."
                             }.disabled(!draft.isValid || !dirty)
                             Button("Export JSON") { exportPatch() }.disabled(!draft.isValid)
                             Button("Import JSON") { importPatch() }
@@ -487,14 +488,9 @@ struct InstrumentBuilderView: View {
                             Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
                         }
                         HStack {
-                            Button("Start test") {
-                                studio.updateInstrumentPatch(draft)
-                                values = [:]
-                                airRange = AirRangeCapture(signal: airRange.signal)
-                                studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: physical,synthetic:physical ? syntheticSource : nil,tunedAir:tunedAir,sendHaptics:gamepadHapticAvailable && sendHaptics,
-                                    gamepadOutputSelection:splitGamepadOutputs ? gamepadOutputSelection : nil)
-                            }.buttonStyle(.borderedProminent)
-                                 .disabled(studio.patchRunning || !draft.isValid || draft.routes.isEmpty || !splitGamepadValid || (physical && !(syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft,synthetic:$0) } ?? PhysicalPatchRuntime.supports(draft))))
+                            Button("Start test") { startPreparedPatch() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!canStartPreparedPatch)
                             Button("Stop / Release All") { studio.stopInstrumentPatch() }
                             Spacer()
                             Text(studio.patchStatus).font(.caption)
@@ -830,7 +826,7 @@ struct InstrumentBuilderView: View {
                     ForEach(BuilderSetupDevice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
                 if setupDevice == .gamepad {
-                    Text("Pair the controller in macOS Bluetooth settings or connect it by USB, then bind it to a player slot.")
+                    gamepadQuickSetup
                 } else {
                     Text("For the browser, check the Mac listener and pair on your private network. Try touch before enabling motion.")
                     Button("Native companion · open Instrument Groups", action: openGroups)
@@ -844,6 +840,7 @@ struct InstrumentBuilderView: View {
                     mobileAssignmentMap(source: source)
                 }
                 let mapped = setupDevice.hasRoutes(in: draft)
+                if setupDevice != .gamepad {
                 if studio.patchRunning {
                     Text(studio.patchStatus).font(.caption)
                     if mapped && physical && (setupDevice == .gamepad || studio.patchRemoteEndpoint != nil) {
@@ -868,8 +865,134 @@ struct InstrumentBuilderView: View {
                         }
                     }
                 }
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
+    }
+
+    private var gamepadRequired: Set<SensorSource> {
+        Set(draft.routes.map(\.source)).intersection(GamepadFrame.sources)
+    }
+
+    private var gamepadOnlyDraft: Bool {
+        !gamepadRequired.isEmpty && draft.isValid &&
+            draft.routes.allSatisfy { GamepadFrame.sources.contains($0.source) }
+    }
+
+    private var gamepadBindingsReady: Bool {
+        GamepadQuickAssignment.ready(required: gamepadRequired, selected: studio.gamepadBindings,
+                                     available: Set(studio.gamepadChoices.map(\.id)))
+    }
+
+    private var gamepadQuickSetup: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if studio.patchRunning {
+                Text(studio.patchStatus).font(.headline)
+                Button("Stop / Release All") { studio.stopInstrumentPatch() }
+            } else {
+                Text("1. Choose how to play").font(.headline)
+                Picker("Play style", selection: $gamepadQuickStyle) {
+                    ForEach([MusicianQuickStart.controllerLead, .controllerDrums, .controllerHelper, .controllerDuo]) { preset in
+                        Text(preset.title).tag(preset)
+                    }
+                }
+                Text(gamepadQuickStyle.instructions).font(.caption).foregroundStyle(.secondary)
+                Button("Prepare gamepad") {
+                    guard let next = gamepadQuickStyle.patch() else { return }
+                    replaceDraft(with: next, prepareNative: true, anchor: "builder-gamepad-quick")
+                }
+                if gamepadOnlyDraft {
+                    if !physical || syntheticSource != nil || tunedAir || splitGamepadOutputs {
+                        Button("Use this mapping in simple native mode") {
+                            prepareNativeInput(anchor: "builder-gamepad-quick")
+                        }
+                    }
+                    Text("2. Connect and bind").font(.headline)
+                    Text("Pair in macOS Bluetooth settings or connect by USB. Release all controls before Start.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Find controllers") {
+                        studio.refreshBuilderGamepads()
+                        if let suggestion = GamepadQuickAssignment.suggest(
+                            required: gamepadRequired, selected: studio.gamepadBindings,
+                            available: Set(studio.gamepadChoices.map(\.id))) {
+                            for source in gamepadRequired {
+                                if studio.gamepadChoice(for: source) != suggestion[source] {
+                                    studio.setGamepadChoice(suggestion[source], for: source)
+                                }
+                            }
+                        }
+                    }
+                    ForEach(GamepadFrame.orderedSources.filter { gamepadRequired.contains($0) }, id: \.self) { source in
+                        Picker(GamepadFrame.slotLabel(source), selection: Binding(
+                            get: { studio.gamepadChoice(for: source) },
+                            set: { studio.setGamepadChoice($0, for: source) }
+                        )) {
+                            Text("Select controller").tag(nil as UUID?)
+                            ForEach(studio.gamepadChoices) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                    }
+                    if !gamepadBindingsReady {
+                        Text("Each mapped slot needs a different connected controller.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    Text("3. Choose output and play").font(.headline)
+                    if splitGamepadOutputs {
+                        Text("This draft uses separate outputs. Open Outputs & session to edit or use simple native mode.")
+                            .font(.caption)
+                    } else {
+                        Toggle("MIDI to DAW", isOn: $sendMIDI)
+                        if gamepadHapticAvailable {
+                            Toggle("Trackpad sound", isOn: $sendHaptics)
+                        }
+                    }
+                    Text(sendMIDI || sendHaptics ? "Use the selected output. For DAW MIDI, inspect the routing assistant below." : "Monitor only. Enable an output to hear notes.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Start gamepad") {
+                        startPreparedPatch()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canStartPreparedPatch || !physical || syntheticSource != nil ||
+                              tunedAir || splitGamepadOutputs || !gamepadBindingsReady || (!sendMIDI && !sendHaptics))
+                    if !studio.patchStatus.isEmpty { Text(studio.patchStatus).font(.caption) }
+                } else if !draft.routes.isEmpty {
+                    Text("Prepare a gamepad-only template for simple setup, or keep the current mixed-device draft and use Outputs & session.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Customize assignments") {
+                    setupAnchor = "builder-gamepad-map"
+                    setupJump &+= 1
+                }
+                Button("Outputs & session") {
+                    setupAnchor = "builder-test"
+                    setupJump &+= 1
+                }
+            }
+        }
+        .id("builder-gamepad-quick")
+        .disabled(studio.groupGamepadsRunning)
+    }
+
+    private var canStartPreparedPatch: Bool {
+        !studio.patchRunning && !studio.groupGamepadsRunning && draft.isValid &&
+        !draft.routes.isEmpty && splitGamepadValid &&
+        (!physical || (syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft, synthetic: $0) } ??
+                      PhysicalPatchRuntime.supports(draft))) &&
+        (!physical || gamepadRequired.isEmpty || gamepadBindingsReady)
+    }
+
+    private func startPreparedPatch() {
+        guard canStartPreparedPatch else { return }
+        studio.updateInstrumentPatch(draft)
+        guard studio.savedInstrumentPatch == draft else {
+            message = "Could not save this instrument. Start cancelled."
+            return
+        }
+        values = [:]
+        airRange = AirRangeCapture(signal: airRange.signal)
+        studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: physical,
+            synthetic: physical ? syntheticSource : nil, tunedAir: tunedAir,
+            sendHaptics: gamepadHapticAvailable && sendHaptics,
+            gamepadOutputSelection: splitGamepadOutputs ? gamepadOutputSelection : nil)
     }
 
     private func selectPairingSource(_ source: SensorSource) {
