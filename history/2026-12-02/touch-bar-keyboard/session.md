@@ -58,3 +58,9 @@ The local suite on the exact #511 revision passed 1,534 Swift Testing and 133 XC
 ```sh
 python3 "$record/ui-replay.py" . "$bin"
 ```
+
+## Verified overnight Preview
+
+[Mac DMG and pinned one-line installation](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7359568929) are available for #511 after 6/6 hosted checks. The independently downloaded 9860232-byte archive SHA-256 is `353159eb1c9ae38d05cb95def7a4469f0ff57e763d47af4e3c75f3802218ff5a`. The 10010399-byte inner image SHA-256 is `b6e4107b1a86071e4ab6425be0a26504f991a06975385049419ade9bdbadc1dc`. The actual pinned installer selected run `46973359437` and artifact `15656373009`. The build validated the signature from the mounted DMG. The Mac CoreMIDI keyboard observer, 48/48 native window cases, 8/8 Android phone/tablet viewports and iPhone/iPad rotation and text sizing passed. Both APKs and the unsigned iOS companion matched this checkout and their declared checksums.
+
+The 03:00 Berlin delivery has this build available with #509 as fallback. Subsequent work found that an invalid rear depth range in #511 could consume the iOS pairing invitation. Enter valid near/far bounds and a control axis for a controller role before connecting in this Preview. [#512](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/512) keeps the invitation editable and raises the local pairing matrix from 9/18 to 18/18. [Rear camera engineering record](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/220ba122dec345f6d6a4dd6240c570ca539cb289/history/2026-12-02/xyz-pairing-recovery/session.md)
