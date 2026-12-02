@@ -85,6 +85,9 @@ struct TihuluEngineCLI {
     }
 
     struct VoiceInput: Decodable {
+        // Five seconds of PCM16 expanded to normalized JSON numbers can exceed
+        // the workspace archive limit, even with no extra fields.
+        static let maximumFileBytes = 2 * 1024 * 1024
         let sampleRate: Int
         let samples: [Float]
     }
@@ -235,7 +238,7 @@ struct TihuluEngineCLI {
         }
         if (args.count == 3 || (args.count == 4 && args[3] == "--include-analysis")),
            args[0] == "voice", args[1] == "analyze" {
-            let data = try read(args[2])
+            let data = try read(args[2], limit: VoiceInput.maximumFileBytes)
             guard let object = try JSONSerialization.jsonObject(with:data) as? [String:Any],
                   Set(object.keys) == ["sampleRate","samples"] else {
                 throw CLIError("Unsupported voice analysis fields")
@@ -268,7 +271,7 @@ struct TihuluEngineCLI {
             return response
         }
         if args.count == 3, args[0] == "voice", args[1] == "sing" {
-            let data = try read(args[2])
+            let data = try read(args[2], limit: VoiceInput.maximumFileBytes)
             guard let object = try JSONSerialization.jsonObject(with:data) as? [String:Any],
                   Set(object.keys) == ["sampleRate","samples"] else {
                 throw CLIError("Unsupported singing analysis fields")
