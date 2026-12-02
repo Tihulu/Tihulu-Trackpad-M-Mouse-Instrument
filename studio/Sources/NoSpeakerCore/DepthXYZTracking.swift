@@ -91,7 +91,15 @@ struct MobileAirAcquisition: Sendable {
 
     mutating func observe(valid: Bool, at time: Double, now: Double) -> State {
         guard let receipt = receipt(now), let stamp = MobileAirCaptureFrame.nanoseconds(time),
-              stamp <= receipt, receipt - stamp < MobileAirSendGate.freshNS,
+              stamp <= receipt else {
+            reset()
+            return .lost
+        }
+        // After a loss, the fence belongs to that loss. An earlier capture
+        // cannot advance it to its later delivery time. Otherwise a camera
+        // with ordinary processing latency can chase the fence indefinitely.
+        if candidate == nil, let observed, stamp <= observed { return .lost }
+        guard receipt - stamp < MobileAirSendGate.freshNS,
               observed.map({ stamp > $0 }) ?? true, valid else {
             reset()
             return .lost
