@@ -47,6 +47,26 @@ class RetryPolicyTests(unittest.TestCase):
         self.assertEqual(run(runner=lambda *a, **k: next(responses), sleep=delays.append), 0)
         self.assertEqual(delays, [15])
 
+    def test_metadata_head_and_download_get_can_share_a_rate_limited_preflight(self):
+        # Job 143757852194 queried one cached POM using HEAD while the
+        # other dependency requests used GET.
+        original = "   > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21."
+        metadata = (
+            original + "\n"
+            "      > Could not get resource 'https://repo.maven.apache.org/maven2/plugin.pom'.\n"
+            "         > Could not HEAD 'https://repo.maven.apache.org/maven2/plugin.pom'. "
+            "Received status code 429 from server: Too Many Requests\n"
+        )
+        mixed = CLASSPATH.replace(original, metadata + original)
+        self.assertTrue(retryable(mixed))
+        for invalid in (
+            mixed.replace("HEAD", "POST"),
+            mixed.replace("plugin.pom'. Received status code 429", "plugin.pom'. Received status code 403"),
+            mixed.replace("HEAD 'https://repo.maven.apache.org", "HEAD 'https://plugins.gradle.org"),
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(retryable(invalid))
+
     def test_classpath_failure_rejects_mixed_causes_and_bare_wrappers(self):
         for extra in [
             "   > Could not resolve example:bad:1.0.\n     Required by:\n         project :",
