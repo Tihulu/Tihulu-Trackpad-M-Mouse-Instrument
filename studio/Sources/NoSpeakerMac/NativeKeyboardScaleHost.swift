@@ -151,6 +151,31 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         return true
     }
 
+    /// A helper must bind this exact running Logic session, never a later
+    /// replacement keyboard or the legacy native MPE port.
+    public var activeWorldLogicSessionID: UUID? {
+        guard nativeLogicSession, occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
+              ingress?.filter.retired == false else { return nil }
+        return sessionID
+    }
+
+    @discardableResult
+    public func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID) -> Bool {
+        guard activeWorldLogicSessionID == session else { return false }
+        let result = ingress?.replaceWorldLogicControls(owner, values: values, send: worldLogicOutput.send)
+        if result == .failed { finish("World performance control delivery failed."); return false }
+        return result == .delivered || result == .ignored
+    }
+
+    @discardableResult
+    public func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int, session: UUID) -> Bool {
+        guard activeWorldLogicSessionID == session else { return false }
+        let result = ingress?.setWorldLogicPedal(owner, value: value, send: worldLogicOutput.send)
+        if result == .failed { finish("World performance pedal delivery failed."); return false }
+        return result == .delivered || result == .ignored
+    }
+
     /// A Stop action from an earlier presentation cannot retire a replacement session.
     public func stop(session: UUID) {
         guard session == sessionID else { return }
