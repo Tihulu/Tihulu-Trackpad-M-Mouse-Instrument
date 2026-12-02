@@ -5,12 +5,12 @@
 Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebilirsin. Logic Tools bu iş akışına isteğe bağlı müzik araçları ekleyen alt projedir. CHIMERA onun ses sentezi bölümüdür. Bu prova dört kaydı kulaklık veya hoparlörde dinlemek içindir. Türkçe ve İngilizcede aynı üç notalık melodi kullanılır.
 
 1. Oluşturulan HTML dosyasını tarayıcında aç. Dört kayıt dosyanın içindedir.
-2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkının ilk iki hecesi arasında küçük bir perde yükselişi vardır.
+2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkıda ilk iki heceyi karşılaştırıp duyduğun perde yönünü işaretleyebilirsin. Ayırt edemediysen bunu da seçebilirsin.
 3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları saklamak için sayfayı kapatmadan indir.
 
 ## English
 
-Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Listen for the small rise between the first two syllables. Download the notes before closing the page. Only filled-in notes are exported. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
+Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
 
 These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
 

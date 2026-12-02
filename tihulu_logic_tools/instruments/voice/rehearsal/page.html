@@ -46,7 +46,7 @@
     </label>
   </header>
   <h1><span data-ui="tr">Dinleme provası</span><span lang="en" data-ui="en">Listening rehearsal</span></h1>
-  <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hece arasındaki küçük perde yükselişini de dinleyebilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In both songs, listen for a slight rise in pitch between the first two syllables.</span></p>
+  <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hecenin perdesini de karşılaştırabilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In either song, you can also compare the pitch of the first two syllables.</span></p>
   <section class="clips">
     {{CLIPS}}
   </section>
@@ -72,13 +72,21 @@
         if (other !== card) other.querySelector("audio").pause();
       }
     });
+    const choices = card.querySelectorAll("[data-pitch]");
+    for (const choice of choices) choice.addEventListener("change", () => {
+      for (const other of choices) other.value = choice.value;
+      updateSave();
+    });
     const details = card.querySelector("details");
     if (details) details.addEventListener("toggle", () => {
       if (details.open) card.dataset.revealed = "true";
     });
   }
+  function pitchAnswer(card) {
+    return card.querySelector("[data-pitch]")?.value || "";
+  }
   function updateSave() {
-    save.disabled = !cards.some(card => card.querySelector("textarea").value.trim());
+    save.disabled = !cards.some(card => card.querySelector("textarea").value.trim() || pitchAnswer(card));
   }
   document.addEventListener("input", updateSave);
   window.addEventListener("pageshow", updateSave);
@@ -87,7 +95,9 @@
     const observations = [];
     for (const card of cards) {
       const note = card.querySelector("textarea").value.trim();
-      if (note) observations.push({
+      const pitch = pitchAnswer(card);
+      if (note || pitch) observations.push({
+        ...(pitch ? { firstToSecondPitch: pitch } : {}),
         clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
         sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector("details[open]"))
       });

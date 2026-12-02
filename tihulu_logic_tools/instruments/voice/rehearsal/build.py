@@ -60,6 +60,18 @@ def clip_card(archive, case, language, mode, turkish, english):
     if phrase:
         label = translated("Kaynak metni göster", "Reveal source text")
         reference = f'<details><summary>{label}</summary><p lang="{language}">{html.escape(phrase)}</p></details>'
+    pitch = ""
+    if mode == "song" and phrase:
+        choices = [
+            ("", "Seçim yap", "Choose"),
+            ("up", "Yükseldi", "Rose"), ("same", "Aynı kaldı", "Stayed level"),
+            ("down", "Alçaldı", "Fell"), ("unsure", "Ayırt edemedim", "Could not tell"),
+        ]
+        for ui, label, index in (("tr", "İlk heceden ikinciye perde nasıl değişti?", 1),
+                                 ("en", "How did the pitch change from the first syllable to the second?", 2)):
+            options = "".join(f'<option value="{item[0]}">{item[index]}</option>' for item in choices)
+            pitch += (f'<label data-ui="{ui}" lang="{ui}">{label} '
+                      f'<select data-pitch="{ui}">{options}</select></label>')
     media = base64.b64encode(audio).decode("ascii")
     duration_label = translated(f"{duration:.2f} sn".replace(".", ","), f"{duration:.2f} s")
     return f'''<article data-clip="{clip_id}" data-sha="{digest}">
@@ -67,6 +79,7 @@ def clip_card(archive, case, language, mode, turkish, english):
   <audio controls preload="metadata" aria-labelledby="{clip_id}" src="data:audio/wav;base64,{media}"></audio>
   <label for="{clip_id}-note">{translated("Ne duydun?", "What did you hear?")}</label>
   <textarea id="{clip_id}-note" rows="2" maxlength="2000"></textarea>
+  {pitch}
   {reference}
 </article>'''
 
