@@ -32,7 +32,7 @@ private func scripts(in data: Data) throws -> [String] {
 }
 
 @Test func scripterPresetPreservesSourceAndParameterDefaults() throws {
-    let source = "// Rast, Uşşak — 25.375 cents\nfunction HandleMIDI(event) { event.detune = 25.375; event.send(); }"
+    let source = "// Rast, U\u{015F}\u{015F}ak — 25.375 cents\nfunction HandleMIDI(event) { event.detune = 25.375; event.send(); }"
     let data = try LogicScripterPreset.encode(script: source, parameterDefaults: [0, 0.25, -1.5])
     #expect(word(data, 104) == Float(0).bitPattern)
     #expect(word(data, 108) == Float(0.25).bitPattern)
