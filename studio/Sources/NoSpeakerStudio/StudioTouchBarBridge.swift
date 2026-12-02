@@ -16,6 +16,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     private weak var attachedWindow: NSWindow?
     private weak var chordControl: NSSegmentedControl?
     private weak var sustainToggle: NSButton?
+    private weak var sustainStrip: DirectTouchBarControl?
     private let prefix = "com.tihulu.instrument.touchbar."
 
     private var builderToken: UUID?
@@ -40,6 +41,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         self.profile = normalized
         chordControl = nil
         sustainToggle = nil
+        sustainStrip = nil
         // Detach only our own old bar before installing a replacement.
         if let oldBar = installedBar, let oldWindow = attachedWindow, oldWindow.touchBar === oldBar {
             oldWindow.touchBar = nil
@@ -165,23 +167,30 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
             let item = NSCustomTouchBarItem(identifier: identifier)
             item.customizationLabel = "Sustain"
             if profile.sustainMode != .toggle {
-                let button = HoldSustainButton(title: "Sustain Hold", target: nil, action: nil)
+                let strip = DirectTouchBarControl(zone: .sustain, sustainMode: profile.sustainMode)
                 var gesture: UInt64?
-                button.onPress = { [weak self] pressed in
-                    guard let self, self.profileEpoch.accepts(profileStamp), let controller = self.controller else { return }
-                    if pressed {
-                        guard NSApplication.shared.isActive else { return }
-                        controller.recordNativeTouchBarInput()
-                        guard gesture == nil else { return }
-                        let revision = controller.touchBarGestureEpoch.revision
-                        gesture = revision
-                        controller.touchBarSustainGesture(.begin, owner: .native, revision: revision)
-                    } else if let captured = gesture {
-                        gesture = nil
-                        controller.touchBarSustainGesture(.end(lock: false), owner: .native, revision: captured)
-                    }
+                strip.onBegin = { [weak self] in
+                    guard let self, self.profileEpoch.accepts(profileStamp),
+                          let controller = self.controller, NSApplication.shared.isActive,
+                          gesture == nil else { return false }
+                    controller.recordNativeTouchBarInput()
+                    let revision = controller.touchBarGestureEpoch.revision
+                    gesture = revision
+                    controller.touchBarSustainGesture(.begin, owner: .native, revision: revision)
+                    return true
                 }
-                item.view = button
+                strip.onEnd = { [weak self] cancelled, latch in
+                    guard let captured = gesture else { return }
+                    gesture = nil
+                    guard let self, self.profileEpoch.accepts(profileStamp),
+                          let controller = self.controller else { return }
+                    controller.touchBarSustainGesture(cancelled ? .cancel : .end(lock: latch),
+                                                      owner: .native, revision: captured)
+                }
+                sustainStrip = strip
+                profileControls.add(strip)
+                refreshSustainControl(active: controller?.touchBarSustainOn == true)
+                item.view = strip
             } else {
                 let button = NSButton(title: "Sustain Toggle", target: self, action: #selector(sustainToggled(_:)))
                 sustainToggle = button
@@ -190,65 +199,45 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 item.view = button
             }
             return item
-        case .fretless:
-            let item = NSCustomTouchBarItem(identifier: identifier)
-            item.customizationLabel = "Fretless Piano"
-            let slider = PerformanceTouchSlider(
-                value: 0.5, minValue: 0, maxValue: 1,
-                target: self, action: #selector(sliderChanged(_:))
-            )
-            slider.zone = .fretless
-            slider.isContinuous = true
-            profileControls.add(slider)
-            slider.onPress = { [weak self, weak slider] pressed in
-                guard let self, let slider, self.profileEpoch.accepts(profileStamp), let controller = self.controller else { return }
-                let note = self.profile.baseNote
-                if pressed {
-                    guard NSApplication.shared.isActive else { return }
-                    guard slider.gesture == nil else { return }
-                    slider.gesture = controller.touchBarGestureEpoch.revision
-                    controller.touchBarKey(note, pressed: true, owner: .nativeRibbon)
-                } else if let captured = slider.gesture {
-                    slider.gesture = nil
-                    slider.doubleValue = 0.5
-                    guard controller.touchBarGestureEpoch.accepts(captured) else { return }
-                    controller.touchBarKey(note, pressed: false, owner: .nativeRibbon)
-                    _ = controller.finishTouchBarControlGesture(.fretless, revision: captured)
-                }
-            }
-            item.view = slider
-            return item
-        case .pitchBend, .vibrato, .expression, .filter, .wah:
+        case .fretless, .pitchBend, .vibrato, .expression, .filter, .wah:
             let item = NSCustomTouchBarItem(identifier: identifier)
             item.customizationLabel = zone.rawValue
-            let slider = PerformanceTouchSlider(
-                value: zone.initialPosition, minValue: 0, maxValue: 1,
-                target: self, action: #selector(sliderChanged(_:))
-            )
-            slider.isContinuous = true
-            slider.setAccessibilityLabel(zone.rawValue)
-            profileControls.add(slider)
-            slider.onPress = { [weak self, weak slider] pressed in
-                guard let slider else { return }
-                guard let self, self.profileEpoch.accepts(profileStamp), let controller = self.controller else { slider.gesture = nil; return }
-                if !pressed {
-                    let captured = slider.gesture
-                    slider.gesture = nil
-                    if let captured, let neutral = controller.finishTouchBarControlGesture(zone, revision: captured) {
-                        slider.doubleValue = neutral
-                    }
-                    return
+            let strip = DirectTouchBarControl(zone: zone)
+            var gesture: UInt64?
+            let note = profile.baseNote
+            strip.onBegin = { [weak self] in
+                guard let self, self.profileEpoch.accepts(profileStamp),
+                      let controller = self.controller, NSApplication.shared.isActive,
+                      gesture == nil else { return false }
+                gesture = controller.touchBarGestureEpoch.revision
+                controller.recordNativeTouchBarInput()
+                if zone == .fretless {
+                    controller.touchBarKey(note, pressed: true, owner: .nativeRibbon)
                 }
-                slider.gesture = controller.touchBarGestureEpoch.revision
+                return true
             }
-            slider.zone = zone
-            let label = NSTextField(labelWithString: zone.rawValue)
-            let controls = NSStackView(views: [label, slider])
-            controls.orientation = .horizontal
-            controls.alignment = .centerY
-            controls.spacing = 4
-            slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
-            item.view = controls
+            strip.onValue = { [weak self] position in
+                guard let self, self.profileEpoch.accepts(profileStamp), let controller = self.controller,
+                      let captured = gesture, controller.touchBarGestureEpoch.accepts(captured),
+                      NSApplication.shared.isActive else { return false }
+                controller.recordNativeTouchBarInput()
+                controller.touchBarValue(zone, normalized: position)
+                return true
+            }
+            strip.onEnd = { [weak self, weak strip] _, _ in
+                guard let captured = gesture else { return }
+                gesture = nil
+                guard let self, self.profileEpoch.accepts(profileStamp),
+                      let controller = self.controller, controller.touchBarGestureEpoch.accepts(captured) else { return }
+                if zone == .fretless {
+                    controller.touchBarKey(note, pressed: false, owner: .nativeRibbon)
+                }
+                if let position = controller.finishTouchBarControlGesture(zone, revision: captured) {
+                    strip?.position = position
+                }
+            }
+            profileControls.add(strip)
+            item.view = strip
             return item
         }
     }
@@ -276,8 +265,12 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     }
 
     func resetBuiltInControls() {
-        for case let slider as PerformanceTouchSlider in profileControls.allObjects {
-            if let zone = slider.zone { slider.doubleValue = zone.initialPosition }
+        for case let strip as DirectTouchBarControl in profileControls.allObjects {
+            // Do not admit a replacement gesture before the old finger lifts.
+            // The controller epoch rejects remaining stale callbacks.
+            strip.position = strip.zone.initialPosition
+            strip.pedalPhase = .idle
+            strip.pedalActive = false
         }
     }
 
@@ -315,14 +308,6 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         } else {sender.state=sender.state == .on ? .off:.on}
     }
 
-    @objc private func sliderChanged(_ sender: NSSlider) {
-        guard NSApplication.shared.isActive, profileControls.contains(sender),
-              let controller, let slider = sender as? PerformanceTouchSlider, let zone = slider.zone,
-              controller.touchBarGestureEpoch.permitsSample(captured: slider.gesture) else { return }
-        controller.recordNativeTouchBarInput()
-        controller.touchBarValue(zone, normalized: sender.doubleValue)
-    }
-
     @objc private func pianoKeyPressed(_ sender: NSSegmentedControl) {
         let keys=profile.pianoKeys
         guard NSApplication.shared.isActive, profileControls.contains(sender), keys.indices.contains(sender.selectedSegment) else { return }
@@ -342,6 +327,8 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     func refreshSustainControl(active: Bool) {
         sustainToggle?.title = active ? "Sustain On" : "Sustain Toggle"
         sustainToggle?.setAccessibilityValue(active ? "On" : "Off")
+        sustainStrip?.pedalPhase = controller?.touchBarSustainOwners.phase(.native) ?? .idle
+        sustainStrip?.pedalActive = active
     }
 }
 
@@ -370,13 +357,161 @@ private final class PerformanceTouchSlider: NSSlider {
     }
 }
 
+/// Native Touch Bar uses direct touches, not a mouse tracking loop. Own exactly
+/// one contact until its end/cancellation; never transfer a held gesture to
+/// another finger or silently rearm after a controller epoch change.
 @MainActor
-private final class HoldSustainButton: NSButton {
-    var onPress: ((Bool) -> Void)?
-    override func mouseDown(with event: NSEvent) {
-        onPress?(true)
-        defer { onPress?(false) }
-        super.mouseDown(with: event)
+private final class DirectTouchBarControl: NSControl {
+    let zone: TouchBarZone
+    private let sustainMode: TouchBarSustainMode?
+    var onBegin: (() -> Bool)?
+    var onValue: ((Double) -> Bool)?
+    var onEnd: ((Bool, Bool) -> Void)?
+    var position: Double {
+        didSet {
+            needsDisplay = true
+            if position.isFinite { setAccessibilityValue("\(Int((position * 100).rounded()))%") }
+        }
+    }
+    var pedalPhase: SustainSlideLock.Phase = .idle { didSet { refreshPedalDisplay() } }
+    var pedalActive = false { didSet { refreshPedalDisplay() } }
+    private var identity: (any NSCopying & NSObjectProtocol)?
+    private var startX: Double = 0
+    private var startWidth: Double = 0
+    private var lockTarget = false { didSet { needsDisplay = true } }
+
+    init(zone: TouchBarZone, sustainMode: TouchBarSustainMode? = nil) {
+        self.zone = zone
+        self.sustainMode = sustainMode
+        position = zone.initialPosition
+        super.init(frame: .zero)
+        allowedTouchTypes = [.direct]
+        setAccessibilityElement(true)
+        setAccessibilityLabel(zone.rawValue)
+        setAccessibilityRole(zone == .sustain ? .button : .slider)
+        if zone == .sustain { refreshPedalDisplay() }
+        else { setAccessibilityValue("\(Int(position * 100))%") }
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: sustainMode == .slideLock ? 146 : (zone == .sustain ? 92 : 114), height: 30)
+    }
+
+    private func refreshPedalDisplay() {
+        guard zone == .sustain else { return }
+        setAccessibilityValue(pedalPhase == .locked ? "Locked" : (pedalActive ? "Active" : "Released"))
+        needsDisplay = true
+    }
+
+    private func x(_ touch: NSTouch) -> Double {
+        Double(touch.location(in: self).x - bounds.minX)
+    }
+
+    private func ownedTouch(_ event: NSEvent, phase: NSTouch.Phase) -> NSTouch? {
+        guard let identity else { return nil }
+        return event.touches(matching: phase, in: self).first {
+            $0.type == .direct && $0.identity.isEqual(identity)
+        }
+    }
+
+    override func touchesBegan(with event: NSEvent) {
+        guard identity == nil else { return }
+        let touches = event.touches(matching: .began, in: self).filter { $0.type == .direct }
+        let width = Double(bounds.width)
+        guard touches.count == 1, let touch = touches.first, width.isFinite, width > 0 else { return }
+        let location = x(touch)
+        guard location.isFinite, (0...width).contains(location), onBegin?() == true else { return }
+        identity = touch.identity
+        startX = location
+        startWidth = width
+        update(location)
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        guard let touch = ownedTouch(event, phase: .moved) else { return }
+        guard startWidth == Double(bounds.width) else { finish(cancelled: true); return }
+        update(x(touch))
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        guard let touch = ownedTouch(event, phase: .ended) else { return }
+        guard startWidth == Double(bounds.width) else { finish(cancelled: true); return }
+        let location = x(touch)
+        lockTarget = sustainMode == .slideLock &&
+            SustainSlideGeometry.shouldLock(startX: startX, endX: location, width: startWidth)
+        finish(cancelled: false)
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        // Cancellation is terminal for this view. In particular it cannot latch.
+        finish(cancelled: true)
+    }
+
+    private func update(_ location: Double) {
+        guard location.isFinite, startWidth > 0 else { finish(cancelled: true); return }
+        if zone == .sustain {
+            lockTarget = sustainMode == .slideLock &&
+                SustainSlideGeometry.shouldLock(startX: startX, endX: location, width: startWidth)
+        } else {
+            let value = min(1, max(0, location / startWidth))
+            if onValue?(value) == true { position = value }
+        }
+    }
+
+    private func finish(cancelled: Bool) {
+        guard identity != nil else { return }
+        identity = nil
+        let latch = !cancelled && lockTarget
+        lockTarget = false
+        onEnd?(cancelled, latch)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let rect = bounds.insetBy(dx: 1, dy: 1)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let background = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        (zone == .sustain && pedalActive ? NSColor.controlAccentColor.withAlphaComponent(0.65)
+            : NSColor.controlBackgroundColor).setFill()
+        background.fill()
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor.labelColor
+        ]
+        if zone == .sustain {
+            var labelRect = rect
+            if sustainMode == .slideLock {
+                let lockWidth = min(rect.width, CGFloat(SustainSlideGeometry.lockWidth))
+                let lockRect = NSRect(x: rect.maxX - lockWidth, y: rect.minY, width: lockWidth, height: rect.height)
+                (lockTarget || pedalPhase == .locked ? NSColor.controlAccentColor : NSColor.quaternaryLabelColor).setFill()
+                NSBezierPath(roundedRect: lockRect, xRadius: 5, yRadius: 5).fill()
+                if let image = NSImage(systemSymbolName: pedalPhase == .locked ? "lock.fill" : "lock.open", accessibilityDescription: nil) {
+                    let glyphRect = NSRect(x: lockRect.midX - 7, y: lockRect.midY - 7, width: 14, height: 14)
+                    image.draw(in: glyphRect)
+                }
+                labelRect.size.width -= lockWidth
+            }
+            drawLabel(pedalPhase == .locked ? "Locked" : "Sustain", in: labelRect, attributes: attributes)
+        } else {
+            let value = CGFloat(position.isFinite ? min(1, max(0, position)) : zone.initialPosition)
+            let track = NSRect(x: rect.minX + 6, y: rect.minY + 4, width: max(0, rect.width - 12), height: 5)
+            NSColor.tertiaryLabelColor.setFill()
+            NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
+            let marker = NSRect(x: track.minX + value * track.width - 4, y: track.midY - 4, width: 8, height: 8)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(ovalIn: marker).fill()
+            let caption = NSRect(x: rect.minX, y: rect.minY + 11, width: rect.width, height: max(0, rect.height - 11))
+            drawLabel(zone == .fretless ? "Fretless" : zone.rawValue, in: caption, attributes: attributes)
+        }
+    }
+
+    private func drawLabel(_ text: String, in rect: NSRect, attributes: [NSAttributedString.Key: Any]) {
+        let string = text as NSString
+        let size = string.size(withAttributes: attributes)
+        string.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+                    withAttributes: attributes)
     }
 }
 #endif

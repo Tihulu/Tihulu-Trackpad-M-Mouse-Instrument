@@ -34,3 +34,21 @@ public struct SustainSlideLock: Equatable, Sendable {
         let before=active;phases.removeAll();return before ? false:nil
     }
 }
+
+
+/// Geometry shared by the screen and direct native Touch Bar gesture.
+/// A tap, backwards slide, cancelled/outside lift or invalid frame never latches.
+public enum SustainSlideGeometry {
+    public static let lockWidth: Double = 36
+    public static let minimumTravel: Double = 24
+
+    public static func shouldLock(startX: Double, endX: Double, width: Double,
+                                  inside: Bool = true) -> Bool {
+        guard inside, startX.isFinite, endX.isFinite, width.isFinite,
+              width >= lockWidth + minimumTravel else { return false }
+        let lockStart = width - lockWidth
+        return startX >= 0 && startX < lockStart &&
+            endX >= lockStart && endX <= width &&
+            endX - startX >= minimumTravel
+    }
+}

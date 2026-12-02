@@ -3211,6 +3211,9 @@ final class StudioController: ObservableObject {
                 touchBarSustainOwners.reset()
             }
         }
+        // Held -> locked does not change aggregate CC64, but must update
+        // the native lock indicator even without a MIDI edge.
+        touchBarBridge?.refreshSustainControl(active: touchBarSustainOn)
     }
 
     func toggleTouchBarSustain() {
