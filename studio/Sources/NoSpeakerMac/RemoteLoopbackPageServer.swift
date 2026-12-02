@@ -332,7 +332,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   const cameraProfileKey="tihulu.remote.camera-settings.v1";
   let cameraConfig=null,cameraBaseline=0,cameraArmed=false,cameraSetupTimer=null,cameraGeometry=null,cameraTrackSettings=null;
   function clearCameraSetupTimer(){if(cameraSetupTimer!==null)clearTimeout(cameraSetupTimer);cameraSetupTimer=null;}
-  let cameraHelper=false,cameraHost="connection",cameraTargetKey="",cameraLane=-1,cameraFrameId=null,cameraContext=null,cameraPrior=null,cameraAt=null,cameraStartedAt=0,cameraMediaTime=-Infinity,cameraQuiet=0,cameraReleaseAt=null;
+  let cameraHelper=false,cameraHost="connection",cameraTargetKey="",cameraLane=-1,cameraFrameId=null,cameraContext=null,cameraSamples=null,cameraAt=null,cameraStartedAt=0,cameraMediaTime=-Infinity,cameraQuiet=0,cameraReleaseAt=null;
   const cameraMedia=()=>window.isSecureContext===true&&typeof navigator!=="undefined"&&navigator.mediaDevices&&typeof navigator.mediaDevices.getUserMedia==="function"?navigator.mediaDevices:null;
   const cameraMode=()=>Boolean(ws&&admitted&&caps&&(caps.pedals&7)&&currentView==="play"&&playMode==="camera");
   const canEditCameraProfile=()=>cameraMode()&&!cameraHelper&&!cameraInFlight&&!cameraStream&&!releasingAll&&workloadMask()===0;
@@ -373,7 +373,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function stopCamera(message="Camera off."){
     clearCameraSetupTimer();
     if(cameraFrameId!==null){try{cameraVideo.cancelVideoFrameCallback?.(cameraFrameId);}catch{}}cameraFrameId=null;
-    cameraHelper=false;cameraLane=-1;cameraConfig=null;cameraBaseline=0;cameraArmed=false;cameraGeometry=null;cameraTrackSettings=null;cameraContext=null;cameraPrior=null;cameraAt=null;cameraMediaTime=-Infinity;cameraQuiet=0;cameraMotionStatus.textContent="Off.";
+    cameraHelper=false;cameraLane=-1;cameraConfig=null;cameraBaseline=0;cameraArmed=false;cameraGeometry=null;cameraTrackSettings=null;cameraContext=null;cameraSamples=null;cameraAt=null;cameraMediaTime=-Infinity;cameraQuiet=0;cameraMotionStatus.textContent="Off.";
     cameraEpoch++;cameraPending=false;cameraZoomPending=false;cameraZoomRange=null;
     const previous=cameraStream;cameraStream=null;
     cameraVideo.srcObject=null;cameraVideo.hidden=true;disposeCamera(previous);
@@ -463,7 +463,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if(width!==undefined||height!==undefined){
         if(!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||width>8192||height>8192)throw Error("Invalid frame geometry");
         if(cameraGeometry&&(cameraGeometry[0]!==width||cameraGeometry[1]!==height))throw Error("Camera geometry changed");
-        cameraGeometry=[width,height];
+        if(!cameraGeometry)cameraGeometry=[width,height];
       }
       const settings=track.getSettings?.()??{},locked=cameraTrackSettings;
       if(locked&&((locked.zoom!==null&&(!Number.isFinite(settings.zoom)||Math.abs(settings.zoom-locked.zoom)>.001))||(locked.deviceId!==null&&settings.deviceId!==locked.deviceId)||(locked.facingMode!==null&&settings.facingMode!==locked.facingMode)))throw Error("Camera settings changed");
@@ -471,14 +471,20 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         cameraContext.drawImage(cameraVideo,0,0,16,12);
         const bytes=cameraContext.getImageData(0,0,16,12).data;
         if(bytes.length!==768)throw Error("Invalid video frame");
-        const gray=Array.from({length:192},(_,i)=>(bytes[i*4]*.299+bytes[i*4+1]*.587+bytes[i*4+2]*.114));
-        if(!gray.every(Number.isFinite))throw Error("Invalid pixel");
-        const previous=cameraPrior;
-        cameraPrior=gray;cameraMediaTime=mediaTime;cameraAt=now;
-        if(previous){
+        const hasPrevious=cameraSamples!==null;
+        if(!hasPrevious)cameraSamples={luma:new Float64Array(192),diffs:new Float64Array(192)};
+        const {luma,diffs}=cameraSamples;
+        for(let i=0;i<luma.length;i++){
+          const offset=i*4;
+          const sample=bytes[offset]*.299+bytes[offset+1]*.587+bytes[offset+2]*.114;
+          if(!Number.isFinite(sample))throw Error("Invalid pixel");
+          diffs[i]=sample-luma[i];
+          luma[i]=sample;
+        }
+        cameraMediaTime=mediaTime;cameraAt=now;
+        if(hasPrevious){
           // Motion centroid, not hand/pose recognition. Neutral is independent of inversion.
           const cfg=cameraConfig;if(!cfg)throw Error("Missing camera configuration");
-          const diffs=gray.map((v,i)=>v-previous[i]);
           const shift=cfg.light?diffs.reduce((a,b)=>a+b,0)/192:0;
           let total=0,weightedX=0,weightedY=0,count=0;
           for(let i=0;i<192;i++){const x=i%16,y=Math.floor(i/16);
@@ -491,7 +497,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
           if(!cameraArmed){
             cameraBaseline=strength===0?Math.min(3,cameraBaseline+1):0;
             cameraArmed=cameraBaseline>=3;
-            cameraMotionStatus.textContent=cameraArmed?"Calibrated · move to control":"Keep camera and scene still · "+cameraBaseline+"/3";
+            textIfChanged("webCameraMotionStatus",cameraArmed?"Calibrated · move to control":"Keep camera and scene still · "+cameraBaseline+"/3");
             tick();
             if(epoch===cameraEpoch&&cameraHelper)cameraFrameId=cameraVideo.requestVideoFrameCallback((t,m)=>cameraFrame(epoch,t,m));
             return;
@@ -513,7 +519,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
             if(pedalSentMask===0&&pendingKind!=="pedalboard"){pedalMask=0;pedalQueue=[];pedalDirty=false;}
             else if(cameraQuiet>=2){cameraReleaseAt=now;releasePedals();}
           }
-          cameraMotionStatus.textContent=cfg.assignments.map(a=>["Expression","Volume","Wah / filter"][a.lane]+": "+valueFor(a)+"%").join(" · ")+" · "+(pedalMask?"helper active":"neutral");
+          textIfChanged("webCameraMotionStatus",cfg.assignments.map(a=>["Expression","Volume","Wah / filter"][a.lane]+": "+valueFor(a)+"%").join(" · ")+" · "+(pedalMask?"helper active":"neutral"));
           tick();
         }
       }
