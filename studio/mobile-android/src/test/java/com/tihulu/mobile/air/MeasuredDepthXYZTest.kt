@@ -12,6 +12,55 @@ class MeasuredDepthXYZTest {
         bytes.flip()
         return DepthPlane(bytes,40,32,80,2,2)
     }
+    // Host JVM diagnostic only. The Android runtime has a different allocator.
+    @Test fun profileSteadyDepthExtractionOnHostJvm() {
+        val surface = plane { x, y -> if (x in 8..14 && y in 3..9) 480 else 0 }
+        val volume = XYZVolume()
+        val reused = MeasuredDepthReader()
+        val bean = Class.forName("java.lang.management.ManagementFactory")
+            .getMethod("getThreadMXBean").invoke(null)
+        val api = Class.forName("com.sun.management.ThreadMXBean")
+        org.junit.Assume.assumeTrue(api.isInstance(bean) &&
+            api.getMethod("isThreadAllocatedMemoryEnabled").invoke(bean) == true)
+        val bytes = api.getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+        fun allocated() = bytes.invoke(bean, Thread.currentThread().id) as Long
+        val frames = 256
+        fun batch(reuse: Boolean): Long {
+            val before = allocated()
+            repeat(frames) {
+                val reader = if (reuse) reused else MeasuredDepthReader()
+                check(reader.read(surface, volume, 0)?.metres == .48)
+            }
+            return allocated() - before
+        }
+        // Warm both paths; alternate measured order to limit ordering bias.
+        batch(false)
+        batch(true)
+        val firstFresh = batch(false)
+        val firstReused = batch(true)
+        val secondReused = batch(true)
+        val secondFresh = batch(false)
+        println("DEPTH_ALLOCATION frames=" + (2 * frames) + " freshBytes=" +
+            (firstFresh + secondFresh) + " reusedBytes=" + (firstReused + secondReused))
+    }
+
+    @Test fun consecutiveDepthReadsMatchFreshReadersAfterRejectionAndResize() {
+        val reader = MeasuredDepthReader()
+        val target = plane { x, y -> if (x in 8..14 && y in 3..9) 480 else 0 }
+        val empty = plane { _, _ -> 0 }
+        val ambiguous = plane { x, y -> if ((x in 4..10 || x in 26..33) && y in 8..15) 500 else 0 }
+        val truncated = DepthPlane(ByteBuffer.allocate(800), 40, 32, 80, 2, 2)
+        val smaller = DepthPlane(ByteBuffer.allocate(16*16*2), 16, 16, 32, 2, 2)
+        val sequence = listOf(target, empty, target, ambiguous, target, truncated, target, smaller)
+        for (rotation in listOf(0, 90, 180, 270)) {
+            for (surface in sequence) {
+                val expected = MeasuredDepthXYZ.read(surface, XYZVolume(), rotation)
+                assertEquals(expected, reader.read(surface, XYZVolume(), rotation))
+                assertEquals(surface === target, expected != null)
+            }
+        }
+    }
+
     @Test fun finiteTargetUsesItsOwnDepthAndRotatesInScreenSpace() {
         val surface=plane {x,y->if(x in 8..14 && y in 3..9)480 else 0}
         val p=checkNotNull(MeasuredDepthXYZ.read(surface,XYZVolume(),0))

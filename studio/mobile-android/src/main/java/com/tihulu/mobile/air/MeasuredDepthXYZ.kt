@@ -22,6 +22,16 @@ data class XYZVolume(val left:Double=0.0, val right:Double=1.0, val bottom:Doubl
 }
 
 object MeasuredDepthXYZ {
+    fun read(plane: DepthPlane, volume: XYZVolume, clockwise: Int): MeasuredXYZ? =
+        MeasuredDepthReader().read(plane, volume, clockwise)
+}
+
+/** One reader per serial camera worker. Only bounded derived samples and grid indices are retained. */
+internal class MeasuredDepthReader {
+    private var samples = DoubleArray(0)
+    private var visited = BooleanArray(0)
+    private var queue = IntArray(0)
+
     /** Sample a bounded grid. Reject a broad background, multiple objects, or
      * a target without a coherent measured return near the component centre. */
     fun read(plane:DepthPlane, volume:XYZVolume, clockwise:Int):MeasuredXYZ? {
@@ -31,14 +41,19 @@ object MeasuredDepthXYZ {
         if(width<5 || height<5) return null
         fun px(col:Int)=1+col*(plane.width-3)/(width-1)
         fun py(row:Int)=1+row*(plane.height-3)/(height-1)
-        val samples=DoubleArray(width*height)
+        val cells = width * height
+        if (samples.size != cells) {
+            samples = DoubleArray(cells)
+            visited = BooleanArray(cells)
+            queue = IntArray(cells)
+        } else {
+            visited.fill(false)
+        }
         for(row in 0 until height)for(col in 0 until width){
             val raw=plane.read(px(col),py(row))?:return null
             val d=DepthPolicy.decode(raw)
-            if(d!=null && d in volume.near..volume.far)samples[row*width+col]=d
+            samples[row*width+col] = if (d != null && d in volume.near..volume.far) d else 0.0
         }
-        val visited=BooleanArray(samples.size)
-        val queue=IntArray(samples.size)
         var target:MeasuredXYZ?=null
         for(seed in samples.indices){
             if(visited[seed] || samples[seed]==0.0)continue
