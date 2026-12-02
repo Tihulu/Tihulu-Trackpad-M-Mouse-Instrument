@@ -1,0 +1,94 @@
+name: CHIMERA multilingual microtonal AU Preview
+on:
+  pull_request:
+    paths:
+      - 'integrations/chimera-preview/**'
+      - '.github/workflows/chimera-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-au-preview:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: jamesondh/chimera-vocal-synth
+          ref: 9ce7771455630d616f29a4aa5cf1e152643ddb75
+          path: .chimera-upstream
+          persist-credentials: false
+      - name: Validate and apply exact upstream patch
+        run: |
+          python3 integrations/chimera-preview/apply.py .chimera-upstream --check
+          python3 integrations/chimera-preview/apply.py .chimera-upstream
+          git -C .chimera-upstream diff --check
+          git -C .chimera-upstream diff --binary > chimera-applied.patch
+          git -C .chimera-upstream diff --stat
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,wasm32-unknown-unknown
+      - uses: oven-sh/setup-bun@v2
+      - name: Native plugin and allocation regressions
+        working-directory: .chimera-upstream
+        run: |
+          cargo test --locked -p chimera-plugin --release
+          cargo test --locked -p chimera --release --test singer_alloc
+      - name: Build React editor and test web paths
+        working-directory: .chimera-upstream
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun test tests
+      - name: Build isolated Apple Silicon Audio Unit
+        working-directory: .chimera-upstream
+        run: |
+          out="target/tihulu-au/Tihulu CHIMERA Preview.component"
+          cargo build --locked -p chimera-plugin --profile plugin --target aarch64-apple-darwin
+          mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
+          cp target/aarch64-apple-darwin/plugin/libchimera_plugin.dylib "$out/Contents/MacOS/CHIMERA"
+          cp LICENSE "$out/Contents/Resources/"
+          bun tools/third-party-notices.ts > "$out/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          sed "s/@VERSION@/$version/g" crates/chimera-plugin/macos/Info.component.plist > "$out/Contents/Info.plist"
+          printf 'BNDL????' > "$out/Contents/PkgInfo"
+          plutil -lint "$out/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$out/Contents/Info.plist")" = com.tihulu.chimera.preview.component
+          test "$(plutil -extract AudioComponents.0.subtype raw -o - "$out/Contents/Info.plist")" = ThVo
+          test "$(plutil -extract AudioComponents.0.manufacturer raw -o - "$out/Contents/Info.plist")" = Tihu
+          codesign --force --sign - "$out"
+          codesign --verify --deep --strict "$out"
+          lipo -verify_arch arm64 "$out/Contents/MacOS/CHIMERA"
+      - name: Validate separate AU in ephemeral CI account
+        working-directory: .chimera-upstream
+        run: |
+          src="target/tihulu-au/Tihulu CHIMERA Preview.component"
+          dest="$HOME/Library/Audio/Plug-Ins/Components/Tihulu CHIMERA Preview.component"
+          mkdir -p "$(dirname "$dest")"
+          test ! -e "$dest"
+          ditto "$src" "$dest"
+          trap 'rm -rf "$dest"' EXIT
+          for i in $(seq 1 10); do
+            if auval -a | grep -q 'ThVo Tihu'; then break; fi
+            sleep 3
+          done
+          auval -a | grep 'ThVo Tihu'
+          auval -v aumu ThVo Tihu
+      - name: Package verified CI candidate (no publication or installation on user Mac)
+        working-directory: .chimera-upstream
+        run: |
+          mkdir -p ../chimera-artifact
+          ditto -c -k --keepParent "target/tihulu-au/Tihulu CHIMERA Preview.component" ../chimera-artifact/Tihulu-CHIMERA-Preview-arm64.zip
+          cd ../chimera-artifact
+          cp ../chimera-applied.patch .
+          printf 'upstream_commit=%s\ntihulu_checkout=%s\nrun_id=%s\n' '9ce7771455630d616f29a4aa5cf1e152643ddb75' "$(git -C .. rev-parse HEAD)" "$GITHUB_RUN_ID" > PROVENANCE.txt
+          shasum -a 256 Tihulu-CHIMERA-Preview-arm64.zip chimera-applied.patch PROVENANCE.txt > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-CHIMERA-Preview-arm64
+          path: chimera-artifact/
+          if-no-files-found: error
+          retention-days: 14

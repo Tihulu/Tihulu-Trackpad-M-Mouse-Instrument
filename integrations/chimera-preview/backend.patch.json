@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "upstream_repository": "jamesondh/chimera-vocal-synth",
+  "upstream_commit": "9ce7771455630d616f29a4aa5cf1e152643ddb75",
+  "files": [
+    {
+      "path": "crates/chimera-plugin/src/core.rs",
+      "blob": "e71a58f6b0afb7dd2286383b7263d51d78d4299c",
+      "edits": [
+        {
+          "before": "use chimera::phonetics::syllables::lyrics_to_syllables;",
+          "after": "use chimera::phonetics::mandarin::MandarinLexicon;\nuse chimera::phonetics::syllables::{Lang, lyrics_in};"
+        },
+        {
+          "before": "use crate::speech::{SpeechSettings, SpokenLine, plan_lines};",
+          "after": "use crate::speech::{SpeechSettings, SpokenLine, plan_lines_in};"
+        },
+        {
+          "before": "    pub lyrics: String,\n    pub body: BodyMix,",
+          "after": "    pub lyrics: String,\n    /// Per-instance language for Latin-script lyrics and spoken text.\n    pub lang: Lang,\n    pub body: BodyMix,"
+        },
+        {
+          "before": "Settings { version: 1, lyrics: DEFAULT_LYRICS.to_string(), body:",
+          "after": "Settings { version: 1, lyrics: DEFAULT_LYRICS.to_string(), lang: Lang::En, body:"
+        },
+        {
+          "before": "    pub mpe: bool,\n}",
+          "after": "    pub mpe: bool,\n    /// Explicit Tihulu World receiver range; ordinary MPE remains +/-48.\n    pub tihulu_range: bool,\n}"
+        },
+        {
+          "before": "impl Prepared {\n    pub fn of(settings: &Settings, shared: &Shared) -> Prepared {\n        Prepared { syllables: lyrics_to_syllables(&settings.lyrics, g2p()), speech: plan_lines(&settings.speech, settings.body, g2p()), generation: shared.next_generation() }\n    }\n}",
+          "after": "/// Prepare language-specific lyrics away from the real-time thread.\npub(crate) fn prepare_lyrics(text: &str, lang: Lang) -> Vec<Syllable> {\n    lyrics_in(text, g2p(), &MandarinLexicon::new(), lang)\n}\n\nimpl Prepared {\n    pub fn of(settings: &Settings, shared: &Shared) -> Prepared {\n        Prepared { syllables: prepare_lyrics(&settings.lyrics, settings.lang), speech: plan_lines_in(&settings.speech, settings.body, g2p(), settings.lang), generation: shared.next_generation() }\n    }\n}"
+        },
+        {
+          "before": "    /// A number no set of speech plans has had.\n    pub fn next_generation",
+          "after": "    /// Replace both text plans in one pending transaction. Plan construction and\n    /// deallocation stay on the editor thread. Do not retain old queued cursors.\n    pub fn send_language(&self, syllables: Vec<Syllable>, lines: Vec<SpokenLine>) {\n        let live = syllables_from(&syllables);\n        let generation = self.next_generation();\n        let plans = gestures_of(&lines);\n        *self.syllables.lock().unwrap_or_else(|e| e.into_inner()) = syllables;\n        self.syllables_version.fetch_add(1, Ordering::Relaxed);\n        {\n            let mut doc = self.speech.lock().unwrap_or_else(|e| e.into_inner());\n            doc.lines = lines;\n            doc.lines_generation = generation;\n        }\n        let mut p = self.lock();\n        let freed = (p.retired_syllables.take(), p.syllables.replace(live),\n            p.retired_speech.take(), p.speech.replace(NewSpeech { plans, generation, reset: true }));\n        p.cursor = None;\n        p.speech_cursor = None;\n        self.dirty.store(true, Ordering::Release);\n        drop(p);\n        drop(freed);\n    }\n\n    /// A number no set of speech plans has had.\n    pub fn next_generation"
+        },
+        {
+          "before": "        let note = if mpe && ch != 0 { pow(2.0, (self.bend[ch] as f64 - 0.5) * 2.0 * MPE_BEND_RANGE / 12.0) } else { 1.0 };",
+          "after": "        let member_range = if self.params.tihulu_range { BEND_RANGE } else { MPE_BEND_RANGE };\n        let note = if mpe && ch != 0 { pow(2.0, (self.bend[ch] as f64 - 0.5) * 2.0 * member_range / 12.0) } else { 1.0 };"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/src/bridge.rs",
+      "blob": "37849f51f27848199c6f7973b97a3e5661d00293",
+      "edits": [
+        {
+          "before": "use chimera::phonetics::syllables::lyrics_to_syllables;",
+          "after": "use chimera::phonetics::syllables::Lang;"
+        },
+        {
+          "before": "use crate::core::{MIN_SAMPLE_RATE, Mode, Shared, UiNote};",
+          "after": "use crate::core::{MIN_SAMPLE_RATE, Mode, Shared, UiNote, prepare_lyrics};"
+        },
+        {
+          "before": "use crate::speech::{plan_lines, plan_pad};",
+          "after": "use crate::speech::{plan_lines_in, plan_pad};"
+        },
+        {
+          "before": "    Lyrics { text: String },\n    Cursor { index: usize },",
+          "after": "    Lyrics { text: String },\n    Language { lang: Lang },\n    Cursor { index: usize },"
+        },
+        {
+          "before": "                let syllables = lyrics_to_syllables(&text, g2p());",
+          "after": "                let lang = settings().lang;\n                let syllables = prepare_lyrics(&text, lang);"
+        },
+        {
+          "before": "            Command::Cursor { index } => {",
+          "after": "            Command::Language { lang } => {\n                let snapshot = {\n                    let mut s = settings();\n                    if s.lang == lang { return; }\n                    s.lang = lang;\n                    s.start_syllable = 0;\n                    s.speech.start_line = 0;\n                    s.clone()\n                };\n                // Preserve both original text fields and the explicit IPA choice.\n                shared.send_language(prepare_lyrics(&snapshot.lyrics, lang),\n                    plan_lines_in(&snapshot.speech, snapshot.body, g2p(), lang));\n            }\n            Command::Cursor { index } => {"
+        },
+        {
+          "before": "                let speech = settings().speech.clone();\n                shared.send_speech(plan_lines(&speech, body, g2p()), false);",
+          "after": "                let (speech, lang) = { let s = settings(); (s.speech.clone(), s.lang) };\n                shared.send_speech(plan_lines_in(&speech, body, g2p(), lang), false);"
+        },
+        {
+          "before": "                let (speech, body) = {",
+          "after": "                let (speech, body, lang) = {"
+        },
+        {
+          "before": "                    (s.speech.clone(), s.body)\n                };\n                shared.send_speech(plan_lines(&speech, body, g2p()), reset);",
+          "after": "                    (s.speech.clone(), s.body, s.lang)\n                };\n                shared.send_speech(plan_lines_in(&speech, body, g2p(), lang), reset);"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/src/speech.rs",
+      "blob": "2d867fc53e107e6cc190f8ccd20098a77669e15a",
+      "edits": [
+        {
+          "before": "use chimera::phonetics::ipa::tokenize_ipa;",
+          "after": "use chimera::phonetics::ipa::tokenize_ipa;\nuse chimera::phonetics::{finnish, turkish};\nuse chimera::phonetics::syllables::Lang;"
+        },
+        {
+          "before": "pub fn plan_lines(s: &SpeechSettings, body: BodyMix, g2p: &EnglishG2P) -> Vec<SpokenLine> {\n    let mut lines = Vec::new();",
+          "after": "pub fn plan_lines(s: &SpeechSettings, body: BodyMix, g2p: &EnglishG2P) -> Vec<SpokenLine> {\n    plan_lines_in(s, body, g2p, Lang::En)\n}\n\npub fn plan_lines_in(s: &SpeechSettings, body: BodyMix, g2p: &EnglishG2P, lang: Lang) -> Vec<SpokenLine> {\n    let mut lines = Vec::new();"
+        },
+        {
+          "before": "        let phrases = if s.ipa { ipa_phrases(line) } else { g2p.to_phrases(line) };\n        if !phrases.is_empty() {\n            lines.push(plan(line, phrases, body, s.rate, true));",
+          "after": "        let phrases = if s.ipa { ipa_phrases(line) } else { match lang {\n            Lang::En => g2p.to_phrases(line),\n            Lang::Tr => turkish::to_phrases(line),\n            Lang::Fi => finnish::to_phrases(line),\n        }};\n        if !phrases.is_empty() {\n            lines.push(plan(line, phrases, body, s.rate, s.ipa || lang == Lang::En));"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/src/lib.rs",
+      "blob": "161b51ef32c2f63a2e7f3493b24900061c7c644d",
+      "edits": [
+        {
+          "before": "    pub mpe: BoolParam,\n    #[persist = \"settings\"]",
+          "after": "    pub mpe: BoolParam,\n    #[id = \"tihulu_range\"]\n    pub tihulu_range: BoolParam,\n    #[persist = \"settings\"]"
+        },
+        {
+          "before": "            mpe: BoolParam::new(\"MPE\", true),",
+          "after": "            mpe: BoolParam::new(\"MPE\", true),\n            tihulu_range: BoolParam::new(\"Tihulu MPE range (2 semitones)\", false),"
+        },
+        {
+          "before": "            mpe: self.mpe.value(),",
+          "after": "            mpe: self.mpe.value(),\n            tihulu_range: self.tihulu_range.value(),"
+        },
+        {
+          "before": "    const NAME: &'static str = \"CHIMERA\";\n    const VENDOR: &'static str = \"CHIMERA\";",
+          "after": "    const NAME: &'static str = \"Tihulu CHIMERA Preview\";\n    const VENDOR: &'static str = \"Tihulu\";"
+        },
+        {
+          "before": "    const CLAP_ID: &'static str = \"com.github.jamesondh.chimera\";",
+          "after": "    const CLAP_ID: &'static str = \"com.tihulu.chimera.preview\";"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/tests/core.rs",
+      "blob": "e1479c2011c7ac33bdd98668dac37b23c306c2f2",
+      "edits": [
+        {
+          "before": "restart: true, mpe: true }",
+          "after": "restart: true, mpe: true, tihulu_range: false }"
+        },
+        {
+          "append": "\n#[test]\nfn tihulu_world_member_cents_and_master_bend_are_independent() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let cents = |c: &Core| 1200.0 * c.engine().voice().bend.log2();\n    run_with(&mut c, &shared, &p, &[(0, bend(2, 0.5625)), (1, on_ch(60, 2))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, bend(3, 0.40625))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001, \"unrelated member retuned the held voice\");\n    run_with(&mut c, &shared, &p, &[(0, bend(0, 0.625))], 256, |_| 64);\n    assert!((cents(&c) - 75.0).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, on_ch(64, 3))], 256, |_| 64);\n    assert!((cents(&c) - 12.5).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, off(64)), (1, bend(0, 0.5))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001, \"release did not restore original tuning\");\n    run_with(&mut c, &shared, &p, &[(0, Event::AllOff)], 256, |_| 64);\n    assert!(c.singer().sounding_note().is_none());\n}\n\n#[test]\nfn tihulu_world_koma_quantization_and_standard_mpe_default() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    for target in [-1200.0_f64 / 53.0, 1200.0 / 53.0, 1200.0 / 53.0 * 4.0] {\n        let raw = (8192.0 + target / 200.0 * 8192.0).round();\n        let normalized = (raw / 16384.0) as f32;\n        run_with(&mut c, &shared, &p, &[(0, bend(4, normalized)), (1, on_ch(57, 4))], 256, |_| 64);\n        let measured = 1200.0 * c.engine().voice().bend.log2();\n        assert!((measured - target).abs() <= 0.013, \"{target} -> {measured}\");\n        run_with(&mut c, &shared, &p, &[(0, off(57))], 256, |_| 64);\n    }\n    run(&mut c, &shared, &[(0, bend(4, 0.625)), (1, on_ch(60, 4))], 256, |_| 64);\n    assert!(close(c.engine().voice().bend, 2.0), \"upstream +/-48 default changed\");\n    assert!(!ChimeraParams::default().voice().tihulu_range);\n}\n\n#[test]\nfn native_turkish_settings_restore_and_use_existing_phonetic_frontends() {\n    use chimera::phonetics::mandarin::MandarinLexicon;\n    use chimera::phonetics::syllables::{Lang, lyrics_in};\n    use chimera::phonetics::turkish;\n    let text = \"Işık, çiçek, güzel, öğün, şarkı.\";\n    let original = Settings { lyrics: text.into(), lang: Lang::Tr, speech: SpeechSettings { text: text.into(), ..Default::default() }, ..Default::default() };\n    let restored: Settings = serde_json::from_str(&serde_json::to_string(&original).unwrap()).unwrap();\n    assert_eq!(restored, original);\n    let old: Settings = serde_json::from_str(r#\"{\"lyrics\":\"Hello\"}\"#).unwrap();\n    assert_eq!(old.lang, Lang::En);\n    let shared = Shared::default();\n    let prepared = Prepared::of(&restored, &shared);\n    let expected = lyrics_in(text, g2p(), &MandarinLexicon::new(), Lang::Tr);\n    assert!(!expected.is_empty());\n    assert_eq!(serde_json::to_value(&prepared.syllables).unwrap(), serde_json::to_value(expected).unwrap());\n    assert_eq!(serde_json::to_value(&prepared.speech[0].phrases).unwrap(), serde_json::to_value(turkish::to_phrases(text)).unwrap());\n    let english = Prepared::of(&Settings { lang: Lang::En, ..restored.clone() }, &shared);\n    assert_ne!(serde_json::to_value(english.syllables).unwrap(), serde_json::to_value(prepared.syllables).unwrap());\n    let ipa_settings = Settings { speech: SpeechSettings { text: \"ˈɑ\".into(), ipa: true, ..Default::default() }, ..restored };\n    let tr = Prepared::of(&ipa_settings, &shared);\n    let en = Prepared::of(&Settings { lang: Lang::En, ..ipa_settings }, &shared);\n    assert_eq!(serde_json::to_value(&tr.speech[0].plan).unwrap(), serde_json::to_value(&en.speech[0].plan).unwrap());\n}\n\n#[test]\nfn native_language_command_is_instance_local_and_revision_fenced() {\n    use chimera::phonetics::syllables::Lang;\n    use chimera_plugin::bridge::{Bridge, ParamHost};\n    use std::sync::Arc;\n    struct Host;\n    impl ParamHost for Host {\n        fn begin(&self, _: &str) {}\n        fn set(&self, _: &str, _: f32) {}\n        fn end(&self, _: &str) {}\n        fn values(&self) -> Vec<(String, f32)> { Vec::new() }\n    }\n    let a = Arc::new(ChimeraParams::default());\n    let b = Arc::new(ChimeraParams::default());\n    let sa = Arc::new(Shared::default());\n    let sb = Arc::new(Shared::default());\n    let ba = Bridge::new(a.clone(), sa.clone(), Box::new(Host));\n    let bb = Bridge::new(b.clone(), sb.clone(), Box::new(Host));\n    sa.restart(FS);\n    sb.restart(FS);\n    let rev = sa.revision.load(Ordering::Relaxed);\n    let rev_b = sb.revision.load(Ordering::Relaxed);\n    let send = |bridge: &Bridge, rev: u32, mut msg: serde_json::Value| {\n        msg[\"rev\"] = rev.into();\n        bridge.command(&msg.to_string());\n    };\n    send(&ba, rev, serde_json::json!({\"type\":\"lyrics\",\"text\":\"Işık çiçek\"}));\n    send(&ba, rev, serde_json::json!({\"type\":\"speech\",\"text\":\"Işık çiçek\"}));\n    send(&ba, rev, serde_json::json!({\"type\":\"language\",\"lang\":\"tr\"}));\n    send(&bb, rev_b, serde_json::json!({\"type\":\"lyrics\",\"text\":\"Hello\"}));\n    {\n        let s = a.settings.read().unwrap();\n        assert_eq!(s.lang, Lang::Tr);\n        assert_eq!(s.lyrics, \"Işık çiçek\");\n        assert_eq!(s.speech.text, \"Işık çiçek\");\n        assert_eq!((s.start_syllable, s.speech.start_line), (0, 0));\n        let p = Prepared::of(&s, &sa);\n        assert_eq!(serde_json::to_value(&*sa.syllables.lock().unwrap()).unwrap(), serde_json::to_value(p.syllables).unwrap());\n    }\n    assert_eq!(b.settings.read().unwrap().lang, Lang::En);\n    send(&ba, rev, serde_json::json!({\"type\":\"speech\",\"rate\":1.5}));\n    {\n        let s = a.settings.read().unwrap();\n        let p = Prepared::of(&s, &sa);\n        let doc = sa.speech.lock().unwrap();\n        assert_eq!(serde_json::to_value(&doc.lines[0].phrases).unwrap(), serde_json::to_value(&p.speech[0].phrases).unwrap());\n    }\n    sa.restart(FS);\n    send(&ba, rev, serde_json::json!({\"type\":\"language\",\"lang\":\"en\"}));\n    assert_eq!(a.settings.read().unwrap().lang, Lang::Tr);\n}\n"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/tests/core_alloc.rs",
+      "blob": "8dfd2aea1ebb78028e06e31909427f8036813181",
+      "edits": [
+        {
+          "before": "restart: true, mpe: true }",
+          "after": "restart: true, mpe: true, tihulu_range: false }"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/examples/ui_harness.rs",
+      "blob": "7d9fb40025916a31a3358738296efddd5cca24c1",
+      "edits": [
+        {
+          "before": "mpe: g(\"mpe\") > 0.5 }",
+          "after": "mpe: g(\"mpe\") > 0.5, tihulu_range: g(\"tihulu_range\") > 0.5 }"
+        }
+      ]
+    }
+  ]
+}
