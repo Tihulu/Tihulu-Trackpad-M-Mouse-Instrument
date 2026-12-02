@@ -283,3 +283,47 @@ extension TouchBarProfileTests {
         XCTAssertEqual(filter.sample(0.1, at: 0.1, smoothing: .off), 0.1)
     }
 }
+
+extension TouchBarProfileTests {
+    func testTiltCalibrationBoundsAndInvalidSamples() throws {
+        for (low, high, lower, upper) in [(Double.nan, .infinity, 90.0, 120.0),
+                                           (-20, 200, 5, 175), (180, -10, 170, 175),
+                                           (70, 72, 70, 75), (50, 135, 50, 135)] {
+            let profile = TouchBarProfile(tiltTarget: .pitchBend, tiltMinDegrees: low, tiltMaxDegrees: high)
+            let saved = profile.normalized()
+            XCTAssertEqual(saved.tiltMinDegrees, lower)
+            XCTAssertEqual(saved.tiltMaxDegrees, upper)
+            XCTAssertEqual(profile.normalizedTilt(lower), 0)
+            XCTAssertEqual(profile.normalizedTilt(upper), 1)
+            let midpoint = (lower + upper) / 2
+            XCTAssertEqual(profile.normalizedTilt(midpoint), 0.5)
+            XCTAssertEqual(try XCTUnwrap(profile.neutralTilt).angle, midpoint)
+            XCTAssertNil(profile.normalizedTilt(.nan))
+        }
+        XCTAssertNil(TouchBarProfile(tiltTarget: .disabled).normalizedTilt(100))
+    }
+
+    func testTiltSampleMappingMatchesFullProfileReference() {
+        var profile = TouchBarProfile(zones: TouchBarZone.allCases, tiltTarget: .wah)
+        profile.zones += [.keys, .sustain]
+        profile.tiltInverted = true
+        profile.tiltCurve = .softStart
+        profile.setLiftBehavior(.returnToNeutral, for: .wah)
+        let angles = (0..<8192).map { Double($0 % 181) }
+        let clock = ContinuousClock()
+        var reference = 0.0
+        let full = clock.measure {
+            for angle in angles {
+                let p = profile.normalized()
+                let position = min(1, max(0, (angle - p.tiltMinDegrees) / (p.tiltMaxDegrees - p.tiltMinDegrees)))
+                reference += p.effectiveTiltCurve.output(p.tiltInverted == true ? 1 - position : position)
+            }
+        }
+        var actual = 0.0
+        let scalar = clock.measure {
+            for angle in angles { actual += profile.normalizedTilt(angle) ?? -1 }
+        }
+        XCTAssertEqual(actual, reference)
+        print("Tilt sample fixture 8192 angles: full profile \(full), calibrated range \(scalar)")
+    }
+}
