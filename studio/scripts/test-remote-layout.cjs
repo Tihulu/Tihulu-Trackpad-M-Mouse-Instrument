@@ -6,6 +6,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
+function chromiumExecutable() {
+  const executable = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(p => p && fs.existsSync(p));
+  assert.ok(executable, "A Chrome or Chromium executable is required (or set CHROME_BIN).");
+  return executable;
+}
+
 // Run in a real layout engine. The socket and MIDI lifecycle have a separate
 // suite. This fixture uses the exact markup and styles served by the Mac.
 function measure(page, sizes) {
@@ -55,9 +62,7 @@ test("phone and tablet retain playable space, reachable release and saved panel 
   const sizes = [[320, 568], [390, 844], [667, 375], [768, 1024], [1024, 768], [390, 844]];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tihulu-remote-layout-"));
   try {
-    const executable = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/chromium",
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(p => p && fs.existsSync(p));
-    assert.ok(executable, "A Chrome or Chromium executable is required (or set CHROME_BIN).");
+    const executable = chromiumExecutable();
     const file = path.join(dir, "geometry.html");
     const input = JSON.stringify(page).replaceAll("<", "\\u003c");
     fs.writeFileSync(file, '<!doctype html><body><script>(' + measure + ')(' + input + ',' + JSON.stringify(sizes) + ')</script></body>');
@@ -80,4 +85,104 @@ test("phone and tablet retain playable space, reachable release and saved panel 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Run mode selection and explicit Enable against the real DOM and production
+// event handlers. Only the paired Mac transport is simulated in this fixture.
+function pairedViewportHost(manifest) {
+  window.fixtureOnsets = 0;
+  window.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    bufferedAmount = 0;
+    protocol = 'tihulu-touch-v1';
+    constructor() { setTimeout(() => this.onopen?.(), 1); }
+    close() { this.readyState = 3; }
+    send(data) {
+      let reply = 'admitted';
+      if (typeof data === 'string') {
+        const frame = JSON.parse(data);
+        if (frame.kind === 'capabilities') reply = JSON.stringify(manifest);
+        else if (frame.kind === 'mapping') reply = JSON.stringify({kind:'mapping', version:8,
+          sequence:frame.sequence, page:0, pages:1, total:0, detail:false, rows:[]});
+        else {
+          if (frame.mask > 0) window.fixtureOnsets++;
+          reply = 'accepted';
+        }
+      }
+      setTimeout(() => this.onmessage?.({data:reply}), 13);
+    }
+  };
+}
+
+function rehearseFirstPlay(mode, targetID) {
+  const get = id => document.getElementById(id);
+  function visible(element) {
+    const r = element.getBoundingClientRect();
+    const bar = get('remoteBar').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height * 0.8);
+    return !element.disabled && r.width >= 24 && r.height >= 44 && r.top >= bar.bottom &&
+      r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && element.contains(hit);
+  }
+  get('secret').value = '00'.repeat(32);
+  get('connect').click();
+  setTimeout(() => {
+    get('navPlay').click();
+    const picker = get('playMode');
+    picker.value = mode;
+    picker.dispatchEvent(new Event('change'));
+    const enable = get(mode === 'drums' ? 'drumEnable' : 'pianoEnable');
+    const result = {mode: picker.value, enable: visible(enable)};
+    enable.click();
+    const target = get(targetID);
+    result.instrument = visible(target);
+    result.top = Math.round(target.getBoundingClientRect().top);
+    result.onsets = window.fixtureOnsets;
+    // Publication and heartbeat updates must not pull a player back to the keys.
+    scrollTo(0, 0);
+    setTimeout(() => {
+      result.stayed = scrollY === 0;
+      const output = document.createElement('pre');
+      output.id = 'first-play-result';
+      output.textContent = JSON.stringify(result);
+      document.body.appendChild(output);
+    }, 100);
+  }, 400);
+}
+
+test('choosing and enabling a paired drum or piano surface reveals a playable control', () => {
+  const executable = chromiumExecutable();
+  const source = fs.readFileSync(path.join(__dirname, '../Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift'), 'utf8');
+  const page = source.split('private static let page = #"""')[1].split('"""#')[0]
+    .replace('<script src="/control.js" defer></script>', '');
+  const app = source.split('private static let script = #"""')[1].split('"""#')[0]
+    .replace('"__REMOTE_ORIGIN__"', 'location.origin').replace('__REMOTE_SOCKET__', 'wss://remote-fixture.invalid')
+    .replace('__GROUP_NEUTRAL__', 'disabled');
+  const cases = [[320,568,'drums',255,'drum0'], [390,844,'drums',255,'drum0'], [667,375,'drums',32,'drum5'],
+    [390,844,'piano',67108863,'piano0'], [768,1024,'piano',67108863,'piano0'],
+    [1024,768,'piano',67108863,'piano0'], [1024,768,'piano',32,'piano5'], [390,844,'piano',1<<25,'pianoSustain']];
+  const failures = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tihulu-first-play-'));
+  try {
+    for (const [width, height, mode, mask, target] of cases) {
+      const manifest = {kind:'capabilities', version:7, touch:false, tilt:false, acceleration:false, rotation:false,
+        airDrums:false, drums: mode === 'drums' ? mask : 0, piano: mode === 'piano' ? mask : 0, pedals:0};
+      const fixture = `<script>(${pairedViewportHost})(${JSON.stringify(manifest)});</script><script>${app}</script>` +
+        `<script>(${rehearseFirstPlay})(${JSON.stringify(mode)},${JSON.stringify(target)});</script>`;
+      const file = path.join(dir, 'first-play.html');
+      fs.writeFileSync(file, page.replace('</body>', fixture + '</body>'));
+      const args = ['--headless','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking',
+        '--no-first-run','--hide-scrollbars','--user-data-dir='+path.join(dir, 'profile'), '--virtual-time-budget=900',
+        '--window-size='+width+','+height,'--force-device-scale-factor=1','--dump-dom',pathToFileURL(file).href];
+      if (process.getuid?.() === 0 || process.env.CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
+      const output = execFileSync(executable, args, {encoding:'utf8',timeout:30000, stdio:['ignore','pipe','pipe']});
+      const match = output.match(/<pre id="first-play-result">([^<]+)<\/pre>/);
+      assert.ok(match, `${width}x${height} ${target} produced no receipt`);
+      const result = JSON.parse(match[1]);
+      const detail = JSON.stringify({width,height,target,...result});
+      console.log(detail);
+      if (result.mode !== mode || !result.enable || !result.instrument || result.onsets !== 0 || !result.stayed) failures.push(detail);
+    }
+    assert.deepEqual(failures, []);
+  } finally { fs.rmSync(dir, {recursive:true,force:true}); }
 });
