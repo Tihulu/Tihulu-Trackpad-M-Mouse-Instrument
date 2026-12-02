@@ -43,6 +43,8 @@ enum BuilderSetupDevice: String, CaseIterable {
 
 struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var assignmentsExpanded: Bool?
     var initialDevice: BuilderSetupDevice? = nil
     var initialGamepadStyle: MusicianQuickStart? = nil
     @State private var setupDevice: BuilderSetupDevice = .phone
@@ -417,13 +419,7 @@ struct InstrumentBuilderView: View {
                                     ForEach(GamepadFrame.orderedSources.filter { source in
                                         draft.routes.contains(where:{ $0.source == source })
                                     },id:\.self) { source in
-                                        Picker(GamepadFrame.slotLabel(source),selection:Binding(
-                                            get:{ studio.gamepadChoice(for:source) },
-                                            set:{ studio.setGamepadChoice($0,for:source) }
-                                        )) {
-                                            Text("Select controller").tag(nil as UUID?)
-                                            ForEach(studio.gamepadChoices) { Text($0.name).tag(Optional($0.id)) }
-                                        }
+                                        GamepadBindingPicker(slot: source, required: gamepadRequired)
                                     }
                                     Text("Up to four distinct controllers. Each mapped slot reserves one of the existing 16 router sessions; remote capacity is reduced accordingly.")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -953,7 +949,13 @@ struct InstrumentBuilderView: View {
                         Text("The selected template is not applied. Prepare it to change the mapping; Start current mapping uses the routes shown below.")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    gamepadQuickMap(draft)
+                    DisclosureGroup("Button and stick assignments", isExpanded: Binding(
+                        get: { assignmentsExpanded ?? interfaceDensity.expandsAdvancedByDefault },
+                        set: { assignmentsExpanded = $0 }
+                    )) {
+                        gamepadQuickMap(draft)
+                    }
+                    .onChange(of: interfaceDensity) { _ in assignmentsExpanded = nil }
                     if !physical || syntheticSource != nil || tunedAir || splitGamepadOutputs {
                         Button("Use this mapping in simple native mode") {
                             prepareNativeInput(anchor: "builder-gamepad-quick")
@@ -975,13 +977,7 @@ struct InstrumentBuilderView: View {
                         }
                     }
                     ForEach(GamepadFrame.orderedSources.filter { gamepadRequired.contains($0) }, id: \.self) { source in
-                        Picker(GamepadFrame.slotLabel(source), selection: Binding(
-                            get: { studio.gamepadChoice(for: source) },
-                            set: { studio.setGamepadChoice($0, for: source) }
-                        )) {
-                            Text("Select controller").tag(nil as UUID?)
-                            ForEach(studio.gamepadChoices) { Text($0.name).tag(Optional($0.id)) }
-                        }
+                        GamepadBindingPicker(slot: source, required: gamepadRequired)
                     }
                     if !gamepadBindingsReady {
                         Text("Each mapped slot needs a different connected controller.")

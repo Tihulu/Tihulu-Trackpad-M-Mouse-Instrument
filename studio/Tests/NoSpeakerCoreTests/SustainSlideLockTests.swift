@@ -117,3 +117,23 @@ import Testing
     let up = state.apply(.end(lock: false), owner: .screen)
     #expect(up == false)
 }
+
+@Test func sustainLatchUsesBothAxesAndReleasesOnlyTheFingerThatLifted() {
+    let cases: [(Double, Double, Bool)] = [
+        (30, 0, true), (30, 15, true), (34, 34, true), (30, -0.5, false),
+        (30, 30.5, false), (0, 0, false), (30, .nan, false), (.infinity, 15, false)
+    ]
+    for (height, endY, shouldLatch) in cases {
+        let latch = SustainSlideGeometry.shouldLock(startX: 60, endX: 128, endY: endY,
+                                                   width: 146, height: height)
+        #expect(latch == shouldLatch)
+        var pedal = SustainSlideLock()
+        _ = pedal.apply(.begin, owner: .screen)
+        _ = pedal.apply(.begin, owner: .native)
+        let lift = pedal.apply(.end(lock: latch), owner: .native)
+        #expect(lift == nil && pedal.active)
+        #expect(pedal.phase(.native) == (shouldLatch ? .locked : .idle))
+        _ = pedal.apply(.end(lock: false), owner: .screen)
+        #expect(pedal.active == shouldLatch)
+    }
+}

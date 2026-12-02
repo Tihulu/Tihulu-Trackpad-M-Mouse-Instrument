@@ -3517,9 +3517,11 @@ private struct TouchBarOutputSettings: View {
                     Text("Trackpad supports notes, fretless bend, expression and sustain. Vibrato/filter are MIDI controls in Both. Both uses the TIHULU Touch Bar source. Other legacy haptic engines require disarming first.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
+                    Text("DAW input · NoSpeaker Touch MIDI Out · Channel \(studio.touchBarProfile.channel + 1)")
+                        .textSelection(.enabled)
                     Text(studio.bridgeInputHaptics || studio.helperInputHaptics
-                         ? "Touch Bar sends MIDI. Incoming-note haptics are enabled separately in MIDI / Logic or MIDI Helper."
-                         : "Touch Bar sends MIDI. Incoming-note haptics are off.")
+                         ? "Incoming-note haptics are enabled in MIDI / Logic or MIDI Helper."
+                         : "Incoming-note haptics are off.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Release Touch Bar Notes & Controls") { studio.releaseTouchBarPerformance() }
@@ -3533,6 +3535,7 @@ private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var setupExpanded: Bool?
+    @State private var hingeExpanded: Bool?
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
 
@@ -3551,6 +3554,10 @@ private struct TouchBarModeView: View {
         Binding(get: { setupExpanded ?? interfaceDensity.expandsAdvancedByDefault }, set: { setupExpanded = $0 })
     }
 
+    private var showsHinge: Binding<Bool> {
+        Binding(get: { hingeExpanded ?? interfaceDensity.expandsAdvancedByDefault }, set: { hingeExpanded = $0 })
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -3565,10 +3572,19 @@ private struct TouchBarModeView: View {
                 DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
                     setupDetails.padding(.top, 8)
                 }
-                tiltControls
+                DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
+                    tiltControls.padding(.top, 8)
+                }
+                if !showsHinge.wrappedValue && (studio.liveHingeEnabled || studio.tiltSimulator.armed) {
+                    Button("Stop hinge pedal and return to neutral") { studio.returnTiltToNeutral() }
+                }
             }.padding(28)
         }
-        .onChange(of: interfaceDensity) { _ in setupExpanded = nil }
+        .onChange(of: interfaceDensity) { _ in
+            setupExpanded = nil
+            hingeExpanded = nil
+        }
+        .onDisappear { studio.stopTiltSimulator() }
     }
 
     private var setupDetails: some View {
@@ -3862,7 +3878,6 @@ private struct TouchBarModeView: View {
                             studio.returnTiltToNeutral()
                         }
                         .disabled(studio.touchBarProfile.tiltTarget == .disabled)
-                        .onDisappear { studio.stopTiltSimulator() }
                     }.padding(8)
                 }
                 Text("Safety: Hinge sensor is explicitly opt-in and uses a read-only, undocumented HID report on compatible MacBooks. An unavailable sensor never starts monitoring. The app does not move the display, modify sleep settings, or send any telemetry.")
@@ -3915,14 +3930,14 @@ private struct TouchBarSlideSustainPad:View {
                         if let revision {studio.touchBarSustainGesture(.begin,owner:.screen,revision:revision)}
                     }
                     lockTarget = SustainSlideGeometry.shouldLock(startX: Double(value.startLocation.x),
-                        endX: Double(value.location.x), width: Double(geo.size.width),
-                        inside: (0...34).contains(value.location.y))
+                        endX: Double(value.location.x), endY: Double(value.location.y),
+                        width: Double(geo.size.width), height: Double(geo.size.height))
                 }
                 .onEnded{value in
                     if let revision {
                         let latch = SustainSlideGeometry.shouldLock(startX: Double(value.startLocation.x),
-                            endX: Double(value.location.x), width: Double(geo.size.width),
-                            inside: (0...34).contains(value.location.y))
+                            endX: Double(value.location.x), endY: Double(value.location.y),
+                            width: Double(geo.size.width), height: Double(geo.size.height))
                         studio.touchBarSustainGesture(.end(lock:latch),owner:.screen,revision:revision)
                     }
                     revision=nil;gestureID=nil;lockTarget=false

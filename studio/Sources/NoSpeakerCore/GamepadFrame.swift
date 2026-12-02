@@ -57,6 +57,15 @@ public struct GamepadFrame: Sendable {
 /// controllers or overwrite a valid existing assignment. Only the sole
 /// missing required slot and sole unused available controller can match.
 public enum GamepadQuickAssignment {
+    /// Only slots in the current patch reserve a controller. Return a
+    /// deterministic owner even when opening an old ambiguous draft.
+    public static func otherSlot(using controller: UUID, for slot: SensorSource,
+                                 required: Set<SensorSource>, selected: [SensorSource: UUID]) -> SensorSource? {
+        GamepadFrame.orderedSources.first {
+            $0 != slot && required.contains($0) && selected[$0] == controller
+        }
+    }
+
     /// Every required slot must resolve to a distinct currently paired device.
     /// Ignore stale selections for slots that are not in the current patch.
     public static func ready(required: Set<SensorSource>, selected: [SensorSource: UUID],

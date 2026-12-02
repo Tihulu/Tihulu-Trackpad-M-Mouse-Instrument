@@ -377,7 +377,7 @@ private final class DirectTouchBarControl: NSControl {
     var pedalActive = false { didSet { refreshPedalDisplay() } }
     private var identity: (any NSCopying & NSObjectProtocol)?
     private var startX: Double = 0
-    private var startWidth: Double = 0
+    private var gestureBounds = NSRect.zero
     private var lockTarget = false { didSet { needsDisplay = true } }
 
     init(zone: TouchBarZone, sustainMode: TouchBarSustainMode? = nil) {
@@ -405,8 +405,11 @@ private final class DirectTouchBarControl: NSControl {
         needsDisplay = true
     }
 
-    private func x(_ touch: NSTouch) -> Double {
-        Double(touch.location(in: self).x - bounds.minX)
+    private func isLockTarget(_ point: NSPoint) -> Bool {
+        sustainMode == .slideLock && SustainSlideGeometry.shouldLock(
+            startX: startX, endX: Double(point.x - gestureBounds.minX),
+            endY: Double(point.y - gestureBounds.minY),
+            width: Double(gestureBounds.width), height: Double(gestureBounds.height))
     }
 
     private func ownedTouch(_ event: NSEvent, phase: NSTouch.Phase) -> NSTouch? {
@@ -419,28 +422,27 @@ private final class DirectTouchBarControl: NSControl {
     override func touchesBegan(with event: NSEvent) {
         guard identity == nil else { return }
         let touches = event.touches(matching: .began, in: self).filter { $0.type == .direct }
-        let width = Double(bounds.width)
-        guard touches.count == 1, let touch = touches.first, width.isFinite, width > 0 else { return }
-        let location = x(touch)
-        guard location.isFinite, (0...width).contains(location), onBegin?() == true else { return }
+        let frame = bounds
+        guard touches.count == 1, let touch = touches.first,
+              frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0 else { return }
+        let location = touch.location(in: self)
+        guard frame.contains(location), onBegin?() == true else { return }
         identity = touch.identity
-        startX = location
-        startWidth = width
+        startX = Double(location.x - frame.minX)
+        gestureBounds = frame
         update(location)
     }
 
     override func touchesMoved(with event: NSEvent) {
         guard let touch = ownedTouch(event, phase: .moved) else { return }
-        guard startWidth == Double(bounds.width) else { finish(cancelled: true); return }
-        update(x(touch))
+        guard gestureBounds == bounds else { finish(cancelled: true); return }
+        update(touch.location(in: self))
     }
 
     override func touchesEnded(with event: NSEvent) {
         guard let touch = ownedTouch(event, phase: .ended) else { return }
-        guard startWidth == Double(bounds.width) else { finish(cancelled: true); return }
-        let location = x(touch)
-        lockTarget = sustainMode == .slideLock &&
-            SustainSlideGeometry.shouldLock(startX: startX, endX: location, width: startWidth)
+        guard gestureBounds == bounds else { finish(cancelled: true); return }
+        lockTarget = isLockTarget(touch.location(in: self))
         finish(cancelled: false)
     }
 
@@ -449,13 +451,12 @@ private final class DirectTouchBarControl: NSControl {
         finish(cancelled: true)
     }
 
-    private func update(_ location: Double) {
-        guard location.isFinite, startWidth > 0 else { finish(cancelled: true); return }
+    private func update(_ point: NSPoint) {
+        guard point.x.isFinite, point.y.isFinite else { finish(cancelled: true); return }
         if zone == .sustain {
-            lockTarget = sustainMode == .slideLock &&
-                SustainSlideGeometry.shouldLock(startX: startX, endX: location, width: startWidth)
+            lockTarget = isLockTarget(point)
         } else {
-            let value = min(1, max(0, location / startWidth))
+            let value = min(1, max(0, Double((point.x - gestureBounds.minX) / gestureBounds.width)))
             if onValue?(value) == true { position = value }
         }
     }
