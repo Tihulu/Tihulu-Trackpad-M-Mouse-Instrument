@@ -20,7 +20,9 @@ public final class TransportGeometryAudit extends Instrumentation {
 
     @Override public void callActivityOnResume(Activity activity) {
         super.callActivityOnResume(activity);
-        if (activity instanceof com.tihulu.mobile.air.AirPreviewActivity) resumedStage = activity;
+        if (activity.getComponentName().getClassName().equals("com.tihulu.mobile.air.AirPreviewActivity")) {
+            resumedStage = activity;
+        }
     }
 
     @Override public void callActivityOnPause(Activity activity) {
