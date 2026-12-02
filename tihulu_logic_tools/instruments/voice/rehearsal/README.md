@@ -1,0 +1,34 @@
+# CHIMERA listening rehearsal
+
+## Türkçe
+
+Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebilirsin. Logic Tools bu iş akışına isteğe bağlı müzik araçları ekleyen alt projedir. CHIMERA onun ses sentezi bölümüdür. Bu prova dört kaydı kulaklık veya hoparlörde dinlemek içindir. Türkçe ve İngilizcede aynı üç notalık melodi kullanılır.
+
+1. Oluşturulan HTML dosyasını tarayıcında aç. Dört kayıt dosyanın içindedir.
+2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkıda ilk iki heceyi karşılaştırıp duyduğun perde yönünü işaretleyebilirsin. Ayırt edemediysen bunu da seçebilirsin.
+3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları saklamak için sayfayı kapatmadan indir.
+
+Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
+
+Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmesini kullan. Studio’da **Audio File** ile dosyayı seç. Konuşma için **Voice**, şarkı için **Singing Voice** profilini kullan. Her dosyada profil, çıkış aygıtı, duyduğun ses, hissettiğin titreşim ve Stop sonrası sonucu ayrı ayrı kaydet. Karttaki **Fiziksel trackpad prova notu** bölümünden sonucu JSON olarak indir. Denemediğin alanı boş bırak.
+
+## English
+
+Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
+
+These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
+
+For the verified H5 recordings, a playhead follows the shared engine’s haptic plan. Each bar starts at the planned pulse time. Width shows duration and height shows level. Playing or seeking moves the cursor. The page uses speaker or headphone output only.
+
+To compare the same take on a physical trackpad, use **Download WAV** on its card. In Studio, select the file in **Audio File** and use **Voice** for speech or **Singing Voice** for a song. For each file, record the profile, output device, words or notes heard, vibration felt, and what happens after Stop. Open **Physical trackpad rehearsal note** on that card to download the result as JSON. Leave untested fields empty.
+
+## Rebuild the page
+
+Download the ZIP containing the four original WAVs and `report.json`. The builder verifies the recorded SHA-256, format and length of each clip. The four reference texts are bound to their known recordings. A later recording with a different checksum can be played and annotated without showing an older transcript. [Verified source artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855933077/artifacts/15591102919)
+
+From the repository root, run these commands with Python 3.9 or later.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/build.py path/to/rehearsal.zip CHIMERA-Dinleme-Provasi.html
+python3 -m unittest discover -s tihulu_logic_tools/instruments/voice/rehearsal
+```

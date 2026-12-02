@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>CHIMERA · Dinleme provası</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font: 16px/1.5 system-ui, sans-serif; color: #172625; background: #f7f5ef; accent-color: #14584f }
+    html[lang=tr] [data-ui=en], html[lang=en] [data-ui=tr] { display: none }
+    body { margin: 0 }
+    main { max-width: 62rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 2.5rem }
+    header, .clip-title, footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap }
+    header { border-bottom: 1px solid #bdc9c2; padding-bottom: 1rem }
+    .product { font-weight: 720; letter-spacing: .04em }
+    header label, .time, footer p { font-size: .88rem; color: #3a514b }
+    select, button, textarea { font: inherit }
+    select, button { border-radius: .45rem; padding: .38rem .75rem }
+    select, textarea { border: 1px solid #80968b; background: #fff; color: #172625 }
+    h1 { margin: 1.65rem 0 .4rem; font-size: clamp(2.1rem, 6vw, 3.65rem); line-height: 1.02; letter-spacing: -.055em }
+    .intro { max-width: 47rem; margin: .7rem 0 1.6rem; color: #334940 }
+    .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem }
+    article { background: #fffefa; border: 1px solid #c8d1c9; border-radius: .8rem; padding: 1.05rem 1.15rem }
+    h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
+    .time { font-variant-numeric: tabular-nums }
+    audio { display: block; width: 100%; margin: .8rem 0; min-height: 42px }
+    .timeline { margin: .6rem 0 1rem }
+    .timeline figcaption { font-size: .88rem; color: #334940 }
+    .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
+    .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
+    .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
+    article label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
+    textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
+    details { margin-top: .6rem }
+    summary { width: fit-content; cursor: pointer; color: #135c4e; font-weight: 600; font-size: .88rem }
+    details p { margin: .4rem 0 0 }
+    .physical label { margin-top: .65rem }
+    .physical input { display: block; width: 100%; padding: .4rem; font: inherit }
+    .physical button { margin-top: .65rem }
+    footer { margin-top: 1rem }
+    footer p { margin: 0; max-width: 36rem }
+    button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
+    button:disabled { background: #dde4de; border-color: #c4cdc5; color: #4a5952; cursor: default }
+    :focus-visible { outline: 3px solid #ab5909; outline-offset: 3px }
+  </style>
+</head>
+<body>
+<main data-engine="{{TIHULU_COMMIT}}" data-synth="{{UPSTREAM_COMMIT}}">
+  <header>
+    <span class="product">Tihulu Instrument / CHIMERA</span>
+    <label><span data-ui="tr">Arayüz dili</span><span lang="en" data-ui="en">Interface language</span>
+      <select id="language"><option value="tr">Türkçe</option><option value="en">English</option></select>
+    </label>
+  </header>
+  <h1><span data-ui="tr">Dinleme provası</span><span lang="en" data-ui="en">Listening rehearsal</span></h1>
+  <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hecenin perdesini de karşılaştırabilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In either song, you can also compare the pitch of the first two syllables.</span></p>
+  <section class="clips">
+    {{CLIPS}}
+  </section>
+  <footer>
+    <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
+    <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+  </footer>
+</main>
+<template id="physical-form">
+  <details class="physical">
+    <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
+    <form>
+      <p><span lang="tr" data-ui="tr">Bu WAV ile Studio’da yaptığın denemeyi kaydet. Çıkış aygıtını, profili ve en az bir gözlemi yaz. Denemediğin alanı boş bırak.</span><span lang="en" data-ui="en">Record your Studio trial with this WAV. Enter the output device, profile and at least one observation. Leave untested fields empty.</span></p>
+      <label><span lang="tr" data-ui="tr">Çıkış aygıtı</span><span lang="en" data-ui="en">Output device</span><input name="output" maxlength="160" required></label>
+      <label><span lang="tr" data-ui="tr">Studio’da kullanılan profil</span><span lang="en" data-ui="en">Profile used in Studio</span><input name="profile" maxlength="160" required></label>
+      <label><span lang="tr" data-ui="tr">Studio sürümü (isteğe bağlı)</span><span lang="en" data-ui="en">Studio build (optional)</span><input name="studioBuild" maxlength="160"></label>
+      <label><span lang="tr" data-ui="tr">Duyduğun ses</span><span lang="en" data-ui="en">Sound you heard</span><textarea name="heard" rows="2" maxlength="2000"></textarea></label>
+      <label><span lang="tr" data-ui="tr">Hissettiğin titreşim</span><span lang="en" data-ui="en">Vibration you felt</span><textarea name="felt" rows="2" maxlength="2000"></textarea></label>
+      <label><span lang="tr" data-ui="tr">Stop sonrasında ne oldu?</span><span lang="en" data-ui="en">What happened after Stop?</span><textarea name="afterStop" rows="2" maxlength="2000"></textarea></label>
+      <button type="submit" disabled><span lang="tr" data-ui="tr">Fiziksel prova notunu indir</span><span lang="en" data-ui="en">Download physical rehearsal note</span></button>
+    </form>
+  </details>
+</template>
+<script>
+  const cards = Array.from(document.querySelectorAll("article"));
+  const save = document.querySelector("#save");
+  const language = document.querySelector("#language");
+  function updateLanguage() {
+    document.documentElement.lang = language.value;
+    document.title = language.value === "tr" ? "CHIMERA · Dinleme provası" : "CHIMERA · Listening rehearsal";
+  }
+  language.addEventListener("change", updateLanguage);
+  updateLanguage();
+  for (const card of cards) {
+    const audio = card.querySelector("audio");
+    const download = document.createElement("a");
+    download.className = "wav-download";
+    download.href = audio.src;
+    download.download = card.dataset.clip + ".wav";
+    for (const [lang, label] of [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]]) {
+      const caption = document.createElement("span");
+      caption.lang = lang;
+      caption.dataset.ui = lang;
+      caption.textContent = label;
+      download.append(caption);
+    }
+    download.setAttribute("aria-describedby", card.dataset.clip);
+    audio.after(download);
+    const cursor = card.querySelector(".timeline line");
+    if (cursor) {
+      function followPlayback() {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const position = (100 * audio.currentTime / audio.duration) + "%";
+        cursor.setAttribute("x1", position);
+        cursor.setAttribute("x2", position);
+      }
+      audio.addEventListener("timeupdate", followPlayback);
+      audio.addEventListener("seeked", followPlayback);
+    }
+    audio.addEventListener("play", () => {
+      for (const other of cards) {
+        if (other !== card) other.querySelector("audio").pause();
+      }
+    });
+    const choices = card.querySelectorAll("[data-pitch]");
+    for (const choice of choices) choice.addEventListener("change", () => {
+      for (const other of choices) other.value = choice.value;
+      updateSave();
+    });
+    const details = card.querySelector("details");
+    if (details) details.classList.add("reference");
+    if (details) details.addEventListener("toggle", () => {
+      if (details.open) card.dataset.revealed = "true";
+    });
+    card.append(document.querySelector("#physical-form").content.cloneNode(true));
+    const form = card.querySelector(".physical form");
+    function physicalObservation() {
+      const values = {};
+      for (const [field, value] of new FormData(form)) {
+        if (value.trim()) values[field] = value.trim();
+      }
+      return values;
+    }
+    function canExport(values) {
+      return values.output && values.profile && (values.heard || values.felt || values.afterStop);
+    }
+    function updatePhysicalSave() {
+      form.querySelector("button").disabled = !canExport(physicalObservation());
+    }
+    form.addEventListener("input", updatePhysicalSave);
+    window.addEventListener("pageshow", updatePhysicalSave);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const values = physicalObservation();
+      if (!canExport(values)) return;
+      const source = document.querySelector("main").dataset;
+      downloadJSON({
+        schemaVersion: 1, evidence: "physical-trackpad-user-observation",
+        tihuluCommit: source.engine, upstreamCommit: source.synth,
+        clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values
+      }, card.dataset.clip + "-trackpad-note.json");
+    });
+  }
+  function pitchAnswer(card) {
+    return card.querySelector("[data-pitch]")?.value || "";
+  }
+  function updateSave() {
+    save.disabled = !cards.some(card => card.querySelector("textarea[id]").value.trim() || pitchAnswer(card));
+  }
+  document.addEventListener("input", updateSave);
+  window.addEventListener("pageshow", updateSave);
+  save.addEventListener("click", () => {
+    const source = document.querySelector("main").dataset;
+    const observations = [];
+    for (const card of cards) {
+      const note = card.querySelector("textarea[id]").value.trim();
+      const pitch = pitchAnswer(card);
+      if (note || pitch) observations.push({
+        ...(pitch ? { firstToSecondPitch: pitch } : {}),
+        clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
+        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"))
+      });
+    }
+    if (!observations.length) return;
+    const record = {
+      schemaVersion: 1, evidence: "dry-wav-listener-observation",
+      tihuluCommit: source.engine, upstreamCommit: source.synth, observations
+    };
+    downloadJSON(record, "chimera-listening-notes.json");
+  });
+  function downloadJSON(record, filename) {
+    const file = new Blob([JSON.stringify(record, null, 2) + "\n"], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+</script>
+</body>
+</html>
