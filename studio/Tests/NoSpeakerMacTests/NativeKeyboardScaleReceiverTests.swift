@@ -40,8 +40,8 @@ import NoSpeakerCore
         try #require(MIDISourceCreate(client, name as CFString, &handle) == noErr)
         return handle
     }
-    func receive(_ source: MIDIEndpointRef) throws -> PlaybackFixtureTrace {
-        let trace = PlaybackFixtureTrace()
+    func receive(_ source: MIDIEndpointRef, capacity: Int = 16) throws -> PlaybackFixtureTrace {
+        let trace = PlaybackFixtureTrace(capacity: capacity)
         var port = MIDIPortRef()
         try #require(makePlaybackFixturePort(client, &port, trace: trace, allowBatch: true) == noErr)
         try #require(MIDIPortConnectSource(port, source, nil) == noErr)
@@ -56,10 +56,10 @@ import NoSpeakerCore
         try #require(added)
         try #require(MIDIReceived(source, &list) == noErr)
     }
-    func waitFor(_ predicate: () -> Bool) async throws {
+    func waitFor(line: Int = #line, _ predicate: () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while !predicate(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        try #require(predicate())
+        try #require(predicate(), "Timed out waiting for the keyboard receiver at line \(line)")
     }
     let other = try source()
     let independent = try receive(other)
@@ -266,7 +266,7 @@ import NoSpeakerCore
         keyPermissions: [60: true, 64: true], centOverrides: [60: 25, 64: -25], nativeLogicSustain: true))
     host.prepareWorldOutput(nativeLogicSustain: true)
     let logicPort = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.worldLogicOutputName)
-    let logicTrace = try receive(logicPort)
+    let logicTrace = try receive(logicPort, capacity: 32)
     let oldWorldCount = worldTrace.snapshot().count
     host.start(source: selected, filter: logicFilter, confirmedReleased: true, scaleDescription: "CH 6 World Logic split")
     let logicSession = try #require(host.activeWorldLogicSessionID)
