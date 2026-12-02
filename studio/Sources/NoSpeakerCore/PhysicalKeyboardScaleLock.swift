@@ -20,6 +20,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     private var centOverrides: [Int: Double] = [:]
     private var world: WorldKeyboardMPE?
     public var usesWorldMPE: Bool { world != nil }
+    public var usesNativeLogicSustain: Bool { world?.nativeLogicSustain == true }
     public private(set) var retired=false
     private var held=Set<Int>()
     private var pedal=false
@@ -53,7 +54,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     }
 
     public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
-                 keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double], includeFiniteSpan: Bool = false) {
+                 keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double], includeFiniteSpan: Bool = false,
+                 nativeLogicSustain: Bool = false) {
         guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
@@ -66,7 +68,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             guard let tuning = Self.worldKeyBase(map, note: note, allowOutside: true),
                   tuning.editableRange.contains(cents) else { return nil }
         }
-        self.init(worldMap: map, channel: channel)
+        self.init(worldMap: map, channel: channel, nativeLogicSustain: nativeLogicSustain)
         self.centOverrides = centOverrides
         self.keyPermissions = keyPermissions
     }
@@ -75,7 +77,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     /// the original per-voice anchor and member, including under sustain.
     mutating func updateWorldMap(_ next: Self) -> Bool {
         guard !retired, usesWorldMPE, next.usesWorldMPE, next.isIdle,
-              channel == next.channel, !next.retired else { return false }
+              channel == next.channel, usesNativeLogicSustain == next.usesNativeLogicSustain,
+              !next.retired else { return false }
         let sounding = world
         self = next
         world = sounding
@@ -86,13 +89,13 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         values.count <= 128 && values.keys.allSatisfy { (0...127).contains($0) }
     }
 
-    private init(worldMap: PhysicalKeyboardScaleMap, channel: Int) {
+    private init(worldMap: PhysicalKeyboardScaleMap, channel: Int, nativeLogicSustain: Bool) {
         self.channel = channel
         map = worldMap
         guideMap = worldMap
         mode = .locked
         practice = nil
-        world = WorldKeyboardMPE()
+        world = WorldKeyboardMPE(nativeLogicSustain: nativeLogicSustain)
     }
     /// The guide describes the frozen routing policy, independent of held keys.
     public func guideDisposition(_ note: Int) -> PracticeKeyDisposition {
