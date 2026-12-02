@@ -36,3 +36,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Lid Tilt sample cost and calibration](2026-12-02/tilt-sample-calibration/session.md) — synthetic mapping timings, camera CI repair, editable calibration example, source and Preview evidence.
 
 - [Native Air transport and open rehearsal matrix](2026-12-02/native-air-transport/session.md) — phone and tablet accessibility geometry, first simulator build failure, editable reconstruction and hardware ownership.
+
+- [Verified native Air simulator measurements and #495 Preview receipt](2026-12-02/native-air-transport/session.md#1302-berlin-verification-and-preview-receipt) — eight rotated phone/tablet configurations at two text sizes, package digests and installer.

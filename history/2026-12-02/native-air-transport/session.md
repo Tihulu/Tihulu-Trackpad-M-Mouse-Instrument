@@ -46,3 +46,28 @@ The rows link the expanded December scope to the frozen [44-criterion register](
 The rehearsals remain assigned through the existing [#172 staging note](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7343735687).
 
 Inventory at this checkpoint: overall 17/44, physical/DAW/first sound 0/12, independent UX closures 0/53. The current review supplies no new physical, MIDI wire, audible-cents or profiling measurement.
+
+## 13:02 Berlin verification and Preview receipt
+
+Both exact-revision workflows completed on `e01f300f2109a1068a6b0e607f3b627e1fde1010`, Git tree `4f779cba7892a81dd7c4ce09a6722cfa1a4f99e1`, attempt 1. The [product workflow](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640861) passed the Linux core suite, native macOS build and required summary gate (3/3), plus the two requested experimental mobile jobs (2/2 executed, 0 skipped). [Retrieval](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640981) passed 1/1. Lexical hits were 4/4 engine, 3/3 app and 3/3 docs. Semantic and hybrid were unmeasured. The main portable runs reported 1,524 Swift Testing and 131 XCTest cases passing. The downloaded [Mac window report](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640861/artifacts/15600340838) recorded 48/48 Basic/Pro scenarios passing.
+
+The [iOS 26.5 UI tests](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640861/job/143430545494) launched the native companion on an iPhone 17 Pro simulator and an iPad Pro 13-inch (M5) simulator. The [downloaded frame reports and unsigned companion](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640861/artifacts/15601028356) matched the published ZIP digest. Independent inspection verified both orientations in the packaged Info.plist, the native payload checksum, and 16 button frames across eight distinct scenarios. Each frame was contained in the window, at least 44 points on both axes, and placed in the expected order. Both buttons were measured on the initial screen.
+
+| Simulator | Orientation and logical window (pt) | Regular text: geometry of each button (pt) | Largest accessibility text: geometry of each button (pt) |
+| --- | --- | --- | --- |
+| iPhone 17 Pro | Portrait, 402 × 874 | Row, 181 × 58 | Stack, 370 × 77.3 |
+| iPhone 17 Pro | Landscape, 874 × 402 | Row, 300 × 58 | Row, 300 × 139.3 |
+| iPad Pro 13-inch | Portrait, 1032 × 1376 | Row, 300 × 58 | Stack, 608 × 77.5 |
+| iPad Pro 13-inch | Landscape, 1376 × 1032 | Row, 300 × 58 | Stack, 608 × 77.5 |
+
+On the landscape phone the largest-text buttons occupy about 139 of 402 vertical points. This warrants a held-play reach check on a physical phone. Label legibility, VoiceOver order and first sound remain open. No new physical, MIDI wire, audible or thermal result was recorded.
+
+The [downloaded Mac artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46872640861/artifacts/15599407802) ZIP SHA-256 was `552eb5774d1db9de5e5e411b15b23d631fa95afca19badef1015e9f4e0e11c35`. Its DMG was 9,939,045 bytes, SHA-256 `1d0c3851cb544c6d23be9f5a9956ee8f549b97c63b0181e2169a48b02fd1cdcb`. The external ZIP digest, enclosed DMG manifest, exact source and checkout, Git tree, run and attempt all matched. The two Android APKs separately passed their embedded checksums and commit/tree check; only the paired APK declared network permission.
+
+Install the verified Mac Preview with Python 3 and an authenticated GitHub CLI:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/e01f300f2109a1068a6b0e607f3b627e1fde1010/install-preview.sh | TIHULU_PREVIEW_REF=e01f300f2109a1068a6b0e607f3b627e1fde1010 sh
+```
+
+[Verified #494 fallback and previous installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7343735687). The native iOS companion is a separate unsigned device build. All six candidate checks passed (6/6, 100%, 0 remaining, 0 pp versus #494). Native Air simulator geometry was measured for the first time (8/8, 100%, 0 remaining; prior comparable delta unavailable). Formal inventories remain 17/44, 0/12 and 0/53 (0 pp each).
