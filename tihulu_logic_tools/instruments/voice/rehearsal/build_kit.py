@@ -13,6 +13,9 @@ from build import CASES, build, read_member
 # GitHub artifact ZIP digests for the two successful H5 runs at 1ccc9f47.
 H5_SHA = "72a5bbdc17e387ae3da875701698a46f8f698512fe1ab6c14051f7da3c4c03e9"
 PREVIEW_SHA = "b7ab387d2fbd47ae5d3d03ce4c8fb3ad86451267ccad080be363845ad4857d37"
+AU_SHA = "dc5021f8296971499410a48119762ad63c3d936a09ca41bb91c1735e61ef2d49"
+COMPONENT = "Tihulu-CHIMERA-Preview-arm64.zip"
+MIDI = "CHIMERA-MPE-Rehearsal.mid"
 DMG_NAME = "Tihulu-0.3.0-preview.dmg"
 
 
@@ -20,17 +23,27 @@ def pinned_input(path, digest, limit):
     with path.open("rb") as source:
         payload = source.read(limit + 1)
     if len(payload) > limit or hashlib.sha256(payload).hexdigest() != digest:
-        raise ValueError(f"{path.name}: expected pinned H5 artifact SHA-256 {digest}")
+        raise ValueError(f"{path.name}: expected pinned artifact SHA-256 {digest}")
     return io.BytesIO(payload)
 
 
-def build_kit(vocals, preview, output):
-    if output.resolve() in (vocals.resolve(), preview.resolve()):
-        raise ValueError("Choose an output separate from both inputs")
+def build_kit(vocals, preview, output, *, au=None):
+    if any(output.resolve() == path.resolve() for path in (vocals, preview, au) if path is not None):
+        raise ValueError("Choose an output separate from the inputs")
     audio = pinned_input(vocals, H5_SHA, 2 * 1024 * 1024)
     studio = pinned_input(preview, PREVIEW_SHA, 12 * 1024 * 1024)
     guide = Path(__file__).with_name("studio_guide.html").read_text(encoding="utf-8")
-    files = {"START-HERE.html": build(audio, studio_guide=guide).encode("utf-8")}
+    files = {}
+    if au is not None:
+        with zipfile.ZipFile(pinned_input(au, AU_SHA, 5 * 1024 * 1024)) as source:
+            files[f"Logic/{COMPONENT}"] = read_member(source, COMPONENT, 5 * 1024 * 1024)
+            files["Logic/PROVENANCE.txt"] = read_member(source, "PROVENANCE.txt", 4096)
+        root = Path(__file__).resolve().parent
+        example = root.parent / "examples" / "held-members"
+        files[f"Logic/{MIDI}"] = (example / MIDI).read_bytes()
+        files["Logic/README.md"] = (example / "README.md").read_bytes()
+        guide += (root / "logic_guide.html").read_text(encoding="utf-8")
+    files["START-HERE.html"] = build(audio, studio_guide=guide).encode("utf-8")
     files["Vocal-Excerpt.html"] = Path(__file__).with_name("Vocal-Excerpt.html").read_bytes()
     with zipfile.ZipFile(audio) as source:
         for language, mode, _, _ in CASES:
@@ -58,8 +71,9 @@ if __name__ == "__main__":
     parser.add_argument("vocals", type=Path, help="H5 bilingual rehearsal ZIP")
     parser.add_argument("preview", type=Path, help="H5 preview DMG artifact ZIP")
     parser.add_argument("output", type=Path, help="Destination rehearsal kit ZIP")
+    parser.add_argument("--chimera-au", type=Path, help="Include the pinned arm64 CHIMERA Preview AU and its MPE rehearsal")
     args = parser.parse_args()
     try:
-        build_kit(args.vocals, args.preview, args.output)
+        build_kit(args.vocals, args.preview, args.output, au=args.chimera_au)
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         parser.exit(1, f"{error}\n")

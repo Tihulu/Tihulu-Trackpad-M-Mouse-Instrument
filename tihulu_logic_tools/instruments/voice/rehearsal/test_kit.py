@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from build import CASES, build
-from build_kit import DMG_NAME, build_kit
+from build_kit import COMPONENT, DMG_NAME, MIDI, build_kit
 from test_build import fixture
 
 
@@ -66,6 +66,34 @@ class RehearsalKitTests(unittest.TestCase):
             self.assertIn('target="_blank"', anchor.group())
             self.assertIn('rel="noopener"', anchor.group())
             self.assertIn("Vocal-Excerpt.html", kit.namelist())
+
+    def test_logic_kit_preserves_component_and_reference_midi(self):
+        au = self.output.with_name("au.zip")
+        with zipfile.ZipFile(au, "w") as archive:
+            archive.writestr(COMPONENT, b"AU fixture")
+            archive.writestr("PROVENANCE.txt", b"fixture revision")
+        with patch("build_kit.AU_SHA", hashlib.sha256(au.read_bytes()).hexdigest()):
+            build_kit(self.vocals, self.preview, self.output, au=au)
+        with zipfile.ZipFile(self.output) as kit:
+            self.assertEqual(kit.read("Logic/" + COMPONENT), b"AU fixture")
+            self.assertEqual(hashlib.sha256(kit.read("Logic/" + MIDI)).hexdigest(),
+                             "e42f67eeac409f81f8d312210c80a368b2f287a54ad30e8d612f043d0a56dc11")
+            for name in (COMPONENT, MIDI):
+                self.assertIn(f'href="Logic/{name}"'.encode(), kit.read("START-HERE.html"))
+        build_kit(self.vocals, self.preview, self.output)
+        with zipfile.ZipFile(self.output) as kit:
+            self.assertNotIn(b'id="logic-mpe"', kit.read("START-HERE.html"))
+
+    def test_wrong_au_and_output_alias_preserve_inputs_and_previous_kit(self):
+        au = self.output.with_name("au.zip")
+        au.write_bytes(b"other revision")
+        self.output.write_bytes(b"prior")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            build_kit(self.vocals, self.preview, self.output, au=au)
+        self.assertEqual(self.output.read_bytes(), b"prior")
+        with self.assertRaisesRegex(ValueError, "separate"):
+            build_kit(self.vocals, self.preview, au, au=au)
+        self.assertEqual(au.read_bytes(), b"other revision")
 
     def test_refuses_input_as_destination(self):
         for path in (self.vocals, self.preview):
