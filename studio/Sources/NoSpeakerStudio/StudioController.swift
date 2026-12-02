@@ -3244,7 +3244,8 @@ final class StudioController: ObservableObject {
             switch zone {
             case .pitchBend, .fretless:
                 touchBarLocalState.setBend(position)
-                commands = [.init(.init(.pitchBend, channel: channel), value: Int((position * 16383).rounded()))]
+                let target = SensorDestination(.pitchBend, channel: channel)
+                commands = [.init(target, value: ContinuousResponse.wireValue(position, target: target))]
             case .expression:
                 touchBarLocalState.setExpression(position)
                 commands = [.init(.init(.controlChange, channel: channel, number: 11), value: Int((position * 127).rounded()))]
@@ -3264,8 +3265,9 @@ final class StudioController: ObservableObject {
         let channel = touchBarProfile.channel
         switch zone {
         case .pitchBend, .fretless:
-            midi?.sendTouchBarControl(.init(.pitchBend,channel:channel),
-                value:Int((8192+(position-0.5)*2*8191).rounded()),bendRange:helperPitchBendRange)
+            let target = SensorDestination(.pitchBend, channel: channel)
+            midi?.sendTouchBarControl(target, value: ContinuousResponse.wireValue(position, target: target),
+                                      bendRange: helperPitchBendRange)
         case .vibrato:
             midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:1),value:Int((position*127).rounded()))
         case .expression:

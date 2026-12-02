@@ -202,7 +202,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         case .fretless, .pitchBend, .vibrato, .expression, .filter, .wah:
             let item = NSCustomTouchBarItem(identifier: identifier)
             item.customizationLabel = zone.rawValue
-            let strip = DirectTouchBarControl(zone: zone)
+            let strip = DirectTouchBarControl(zone: zone, liftBehavior: profile.liftBehavior(for: zone))
             var gesture: UInt64?
             let note = profile.baseNote
             strip.onBegin = { [weak self] in
@@ -364,11 +364,13 @@ private final class PerformanceTouchSlider: NSSlider {
 private final class DirectTouchBarControl: NSControl {
     let zone: TouchBarZone
     private let sustainMode: TouchBarSustainMode?
+    private let liftBehavior: TouchBarLiftBehavior
     var onBegin: (() -> Bool)?
     var onValue: ((Double) -> Bool)?
     var onEnd: ((Bool, Bool) -> Void)?
     var position: Double {
         didSet {
+            guard position != oldValue else { return }
             needsDisplay = true
             if position.isFinite { setAccessibilityValue("\(Int((position * 100).rounded()))%") }
         }
@@ -380,9 +382,11 @@ private final class DirectTouchBarControl: NSControl {
     private var gestureBounds = NSRect.zero
     private var lockTarget = false { didSet { needsDisplay = true } }
 
-    init(zone: TouchBarZone, sustainMode: TouchBarSustainMode? = nil) {
+    init(zone: TouchBarZone, sustainMode: TouchBarSustainMode? = nil,
+         liftBehavior: TouchBarLiftBehavior = .returnToNeutral) {
         self.zone = zone
         self.sustainMode = sustainMode
+        self.liftBehavior = liftBehavior
         position = zone.initialPosition
         super.init(frame: .zero)
         allowedTouchTypes = [.direct]
@@ -442,7 +446,14 @@ private final class DirectTouchBarControl: NSControl {
     override func touchesEnded(with event: NSEvent) {
         guard let touch = ownedTouch(event, phase: .ended) else { return }
         guard gestureBounds == bounds else { finish(cancelled: true); return }
-        lockTarget = isLockTarget(touch.location(in: self))
+        let point = touch.location(in: self)
+        guard point.x.isFinite, point.y.isFinite else { finish(cancelled: true); return }
+        if zone == .sustain {
+            lockTarget = isLockTarget(point)
+        } else if let value = liftBehavior.finalSample(at: normalizedX(point), after: position),
+                  onValue?(value) == true {
+            position = value
+        }
         finish(cancelled: false)
     }
 
@@ -456,9 +467,13 @@ private final class DirectTouchBarControl: NSControl {
         if zone == .sustain {
             lockTarget = isLockTarget(point)
         } else {
-            let value = min(1, max(0, Double((point.x - gestureBounds.minX) / gestureBounds.width)))
+            let value = min(1, max(0, normalizedX(point)))
             if onValue?(value) == true { position = value }
         }
+    }
+
+    private func normalizedX(_ point: NSPoint) -> Double {
+        Double((point.x - gestureBounds.minX) / gestureBounds.width)
     }
 
     private func finish(cancelled: Bool) {

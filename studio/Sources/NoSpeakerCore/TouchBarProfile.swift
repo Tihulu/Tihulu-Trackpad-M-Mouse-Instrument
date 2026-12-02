@@ -29,6 +29,14 @@ public enum TouchBarLiftBehavior: String, CaseIterable, Codable, Identifiable, S
     case returnToNeutral = "Return on Lift"
     case keepLastValue = "Keep Last Value"
     public var id: String { rawValue }
+
+    /// AppKit can supply a new finger position in the end event. A returning
+    /// control already has a neutral release, so only a kept value uses it.
+    public func finalSample(at position: Double, after lastPosition: Double) -> Double? {
+        guard self == .keepLastValue, position.isFinite else { return nil }
+        let value = min(1, max(0, position))
+        return value == lastPosition ? nil : value
+    }
 }
 
 public enum TouchBarSustainMode: String, CaseIterable, Codable, Identifiable, Sendable {
