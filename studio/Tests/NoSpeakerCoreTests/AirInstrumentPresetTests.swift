@@ -50,3 +50,45 @@ private func airPose(aperture: Double, x: Double = 0.5, y: Double = 0.5) throws 
     #expect(Array(result.routes.prefix(original.routes.count)) == original.routes)
     #expect(try PatchGraph(patch: result).compile(name: result.name) == result)
 }
+
+@Test(arguments: 0..<16)
+func airThereminCannotBendAnotherPlayersDifferentNoteOnTheSameChannel(_ channel: Int) throws {
+    let xbox = SensorMapping(id: "xbox-note", source: .gamepad1, signal: .padA,
+                             destination: .init(.note, channel: channel, number: 67))
+    let original = InstrumentPatch(name: "Gamepad lead", routes: [xbox])
+    #expect(original.isValid)
+    #expect(throws: ExpressivePresetError.targetConflict) {
+        try AirInstrumentPreset.theremin.appending(to: original, channel: channel, note: 60)
+    }
+    let spare = (channel + 1) % 16
+    let separate = try AirInstrumentPreset.theremin.appending(to: original, channel: spare, note: 60)
+    #expect(separate.routes.first == xbox)
+    #expect(separate.routes.dropFirst().allSatisfy { $0.destination.channel == spare })
+    let wah = try AirInstrumentPreset.wah.appending(to: original, channel: channel)
+    let pinch = try AirInstrumentPreset.pinchNote.appending(to: original, channel: channel, note: 60)
+    #expect(wah.isValid && pinch.isValid)
+}
+
+@Test func airChannelSuggestionSkipsDrumsAndNeverMovesExistingControls() throws {
+    let xbox = SensorMapping(id: "drums", source: .gamepad1, signal: .padA,
+                             destination: .init(.note, channel: 9, number: 38))
+    var patch = InstrumentPatch(name: "Band", routes: [xbox])
+    for channel in 0..<9 {
+        patch.routes.append(.init(id: "lead-\(channel)", source: .trackpad, signal: .contact,
+                                  destination: .init(.note, channel: channel, number: 67)))
+    }
+    #expect(patch.isValid)
+    #expect(AirInstrumentPreset.unusedMelodicChannel(in: patch) == 10)
+    patch.routes.removeFirst()
+    #expect(AirInstrumentPreset.unusedMelodicChannel(in: patch) == 10)
+    for channel in 10..<16 {
+        patch.routes.append(.init(id: "fx-\(channel)", source: .magicMouse, signal: .y,
+                                  destination: .init(.controlChange, channel: channel, number: 4)))
+    }
+    #expect(AirInstrumentPreset.unusedMelodicChannel(in: patch) == nil)
+    // A player's chosen helper-only channel remains a valid explicit target.
+    let withWah = try AirInstrumentPreset.theremin.appending(to: patch, channel: 10, note: 60)
+    #expect(withWah.routes.count == patch.routes.count + 3)
+    let sameWah = AirInstrumentPreset.wah.conflictingRoute(in: patch, channel: 10, note: 60)
+    #expect(sameWah?.destination.number == 4)
+}

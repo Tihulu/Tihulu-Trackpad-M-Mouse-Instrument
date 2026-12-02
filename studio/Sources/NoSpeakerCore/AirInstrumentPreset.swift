@@ -13,9 +13,35 @@ public enum AirInstrumentPreset: String, CaseIterable, Identifiable, Sendable {
         case .wah: "Open and close thumb/index to sweep CC4; assign to your DAW wah pedal."
         }
     }
+
+    public func conflictingRoute(in patch: InstrumentPatch, channel: Int, note: Int) -> SensorMapping? {
+        patch.routes.first { route in
+            let target = route.destination
+            guard target.channel == channel else { return false }
+            switch self {
+            case .theremin:
+                // A channel-wide bend also moves another player's different note.
+                return (target.kind == .note && (target.number == note || route.source != .camera))
+                    || target.kind == .pitchBend || (target.kind == .controlChange && target.number == 11)
+            case .pinchNote:
+                return target.kind == .note && target.number == note
+            case .wah:
+                return target.kind == .controlChange && target.number == 4
+            }
+        }
+    }
+
+    public static func unusedMelodicChannel(in patch: InstrumentPatch) -> Int? {
+        let used = Set(patch.routes.map { $0.destination.channel })
+        return (0..<16).first { $0 != GMDrumPads.midiChannel && !used.contains($0) }
+    }
+
     public func appending(to patch: InstrumentPatch, channel: Int, note: Int = 60) throws -> InstrumentPatch {
         guard (0...15).contains(channel) else { throw ExpressivePresetError.invalidChannel }
         guard (0...127).contains(note), patch.isValid else { throw ExpressivePresetError.invalidPatch }
+        guard conflictingRoute(in: patch, channel: channel, note: note) == nil else {
+            throw ExpressivePresetError.targetConflict
+        }
         let gate = SensorMapping(id: UUID().uuidString, source: .camera, signal: .gesture,
                                  destination: .init(.note, channel: channel, number: note),
                                  calibration: .init(inverted: true), threshold: 0.80, hysteresis: 0.12)
@@ -39,8 +65,6 @@ public enum AirInstrumentPreset: String, CaseIterable, Identifiable, Sendable {
                             destination: .init(.controlChange, channel: channel, number: 4),
                             response: .init(smoothingMS: 60))]
         }
-        let occupied = Set(patch.routes.map(\.destination))
-        guard routes.allSatisfy({ !occupied.contains($0.destination) }) else { throw ExpressivePresetError.targetConflict }
         var result = patch
         result.routes += routes
         guard result.isValid else { throw ExpressivePresetError.invalidPatch }
