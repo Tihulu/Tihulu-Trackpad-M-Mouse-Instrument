@@ -109,3 +109,99 @@ import Testing
     #expect(ingress.filter.isIdle)
     #expect(ingress.receive(word: 0x20903c64, from: binding, send: output) == .muted)
 }
+
+@Test func nativeLogicPedalPreservesThreeTunedVoicesAndRealKeyRelease() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
+        keyPermissions: [60: true, 64: true, 67: true],
+        centOverrides: [60: 25, 64: -37.5, 67: 70], nativeLogicSustain: true))
+    let notes = [60, 64, 67]
+    var sent: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+    #expect(filter.usesNativeLogicSustain)
+    var attacks: [SensorCommand] = []
+    for (index, note) in notes.enumerated() {
+        let pitch = try #require(filter.worldKeyTuning(note))
+        #expect(filter.note(note, velocity: 90, send: output) == .delivered)
+        let attack = try #require(sent.last)
+        #expect(sent[sent.count - 2] == .init(.init(.pitchBend, channel: attack.destination.channel),
+            value: try #require(PhysicalKeyboardScaleMap.pitchBend(cents: pitch.cents, rangeSemitones: 2))))
+        #expect(attack.destination == .init(.note, channel: index + 1, number: pitch.anchor))
+        attacks.append(attack)
+    }
+    #expect(sent.count == 6)
+    #expect(Set(attacks.map(\.destination.channel)).count == 3)
+    let pedal = SensorDestination(.sustain, channel: 0)
+    #expect(filter.sustain(93, send: output) == .delivered)
+    #expect(sent.last == .init(pedal, value: 93))
+    #expect(filter.note(60, velocity: 0, send: output) == .delivered)
+    #expect(sent.last == .init(attacks[0].destination, value: 0))
+    let next = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
+        keyPermissions: [60: true, 64: true, 67: true],
+        centOverrides: [60: -60, 64: 0, 67: 0], nativeLogicSustain: true))
+    #expect(filter.updateWorldMap(next))
+    let oldRoute = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:]))
+    #expect(!filter.updateWorldMap(oldRoute))
+    sent.removeAll()
+    #expect(filter.note(60, velocity: 80, send: output) == .delivered)
+    #expect(sent.count == 2)
+    let repeated = try #require(sent.last)
+    #expect(repeated.destination.channel != attacks[1].destination.channel)
+    #expect(repeated.destination.channel != attacks[2].destination.channel)
+    let repeatedBend = try #require(PhysicalKeyboardScaleMap.pitchBend(cents: -60, rangeSemitones: 2))
+    #expect(sent.first == .init(.init(.pitchBend, channel: repeated.destination.channel), value: repeatedBend))
+    sent.removeAll()
+    #expect(filter.sustain(31, send: output) == .delivered)
+    #expect(filter.sustain(0, send: output) == .delivered)
+    #expect(sent == [.init(pedal, value: 31), .init(pedal, value: 0)])
+    #expect(filter.note(64, velocity: 0, send: output) == .delivered)
+    #expect(sent.last == .init(attacks[1].destination, value: 0))
+    #expect(filter.note(67, velocity: 0, send: output) == .delivered)
+    #expect(sent.last == .init(attacks[2].destination, value: 0))
+    #expect(filter.note(60, velocity: 0, send: output) == .delivered)
+    #expect(sent.last == .init(repeated.destination, value: 0))
+    #expect(filter.isIdle)
+}
+
+@Test func nativeLogicPedalCleanupIsRetriedOnOriginalRoute() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let pedal = SensorDestination(.sustain, channel: 0)
+    var allowPedalUp = false
+    var sent: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool {
+        sent.append(command)
+        return allowPedalUp || command != .init(pedal, value: 0)
+    }
+    #expect(filter.sustain(93, send: output) == .delivered)
+    #expect(filter.sustain(0, send: output) == .failed)
+    #expect(filter.retired)
+    #expect(filter.pendingCleanup)
+    #expect(filter.note(60, velocity: 80, send: output) == .retired)
+    allowPedalUp = true
+    #expect(filter.stop(send: output))
+    #expect(!filter.pendingCleanup)
+    #expect(sent.last == .init(pedal, value: 0))
+}
+
+@Test func nativeLogicSustainNeverStealsPhysicallyHeldNotes() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let keys = Dictionary(uniqueKeysWithValues: (48...64).map { ($0, true) })
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        keyPermissions: keys, centOverrides: [:], nativeLogicSustain: true))
+    var sent: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+    #expect(filter.sustain(127, send: output) == .delivered)
+    for note in 48...62 { #expect(filter.note(note, velocity: 90, send: output) == .delivered) }
+    let count = sent.count
+    #expect(filter.note(63, velocity: 90, send: output) == .muted)
+    #expect(sent.count == count)
+    #expect(filter.note(48, velocity: 0, send: output) == .delivered)
+    #expect(filter.note(63, velocity: 90, send: output) == .ignored)
+    #expect(filter.note(63, velocity: 0, send: output) == .ignored)
+    #expect(filter.note(63, velocity: 90, send: output) == .delivered)
+    #expect(filter.stop(send: output))
+    #expect(!filter.pendingCleanup)
+}
