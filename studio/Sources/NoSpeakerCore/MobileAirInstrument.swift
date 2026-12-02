@@ -43,7 +43,7 @@ public struct MobileAirInstrument: Sendable {
     private let keys: [Int]
     private let near: Double
     private let far: Double
-    private var tracking = AirTrackingGate()
+    private var acquisition = MobileAirAcquisition()
     private var chord = AirChordSelection(slots: chordOffsets)!
     private var pinch = AirPinchGate()
     private var strings = AirStringCrossing(stringCount: 3)!
@@ -58,7 +58,7 @@ public struct MobileAirInstrument: Sendable {
 
     public init?(mode: MobileAirMode, keys mask: Int, near: Double = 0.25, far: Double = 0.85) {
         guard (0..<(1<<25)).contains(mask), mode.isHelper || mask != 0,
-              near.isFinite, far.isFinite, near >= 0.1, far <= 3, far-near >= 0.1 else { return nil }
+              DepthXYZVolume(nearMeters: near, farMeters: far).isValid else { return nil }
         let keys = (0..<25).filter { mask & (1 << $0) != 0 }
         if mode == .strings && keys.count < 3 { return nil }
         if mode == .chords && !Self.chordOffsets.contains(where: { notes in notes.allSatisfy { keys.contains($0) } }) { return nil }
@@ -69,8 +69,7 @@ public struct MobileAirInstrument: Sendable {
         self.far = far
     }
 
-    private mutating func loseTracking() {
-        tracking.reset()
+    private mutating func releaseGestures() {
         _ = chord.invalidate()
         pinch.reset()
         strings.reset()
@@ -78,14 +77,15 @@ public struct MobileAirInstrument: Sendable {
         beamZone = nil
         heldKey = nil
         previous = nil
+        lastTime = nil
         helperPinched = false; helperLatched = false; helperArmed = false
     }
 
     /// Independent consumer timer. Never extrapolate a held gesture during silence.
     public mutating func expire(now: Double) -> MobileAirOutput? {
-        guard let lastTime else { return .init() }
-        guard now.isFinite, now >= lastTime, now-lastTime < 0.15 else {
-            loseTracking(); return .init()
+        if acquisition.expire(now: now) {
+            releaseGestures()
+            return .init()
         }
         if mode == .strings {
             let before = ringing.count
@@ -99,18 +99,15 @@ public struct MobileAirInstrument: Sendable {
     /// sample cannot sustain a beam. Lost tracking clears every local gate.
     public mutating func frame(hand: AirHandSample?, fingers: Int? = nil, confidence: Double = 0,
                                depth: Double? = nil, at time: Double, now: Double) -> MobileAirOutput {
-        let oldTime = lastTime
-        guard time.isFinite, now.isFinite, time >= 0, now >= time, now-time < 0.15,
-              oldTime.map({ time > $0 }) ?? true else { loseTracking(); return .init() }
-        if let oldTime, time-oldTime >= 0.15 { loseTracking() }
-        lastTime = time
-        if mode.usesDepth && !(depth.map { $0.isFinite && (near...far).contains($0) } ?? false) {
-            loseTracking()
+        let validDepth = !mode.usesDepth || depth.map { (near...far).contains($0) } == true
+        let state = acquisition.observe(valid: hand != nil && validDepth, at: time, now: now)
+        guard state == .tracking, let sample = hand else {
+            releaseGestures()
             return .init()
         }
-        guard let hand else { loseTracking(); return .init() }
-        guard let sample = tracking.accept(hand, at: time, now: now) else { return .init() }
+        let oldTime = lastTime
         let prior = previous
+        lastTime = time
         previous = sample
         switch mode {
         case .horizontal: return .init(level: sample.x)

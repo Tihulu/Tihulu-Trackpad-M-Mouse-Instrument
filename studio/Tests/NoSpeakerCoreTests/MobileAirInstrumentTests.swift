@@ -24,6 +24,46 @@ private func hand(_ x: Double = 0.5, open: Bool = true) -> AirHandSample? {
     #expect(sample(0.5, false).level == nil)
 }
 
+@Test func mobileAirRejectsQueuedFramesAfterSilenceBeforeAndAfterWatchdog() throws {
+    for pollFirst in [false, true] {
+        var beam = try #require(MobileAirInstrument(mode: .depthKeys, keys: 1))
+        func frame(_ captured: Double, _ delivered: Double) -> Int {
+            beam.frame(hand: hand(), depth: 0.55, at: captured, now: delivered).keys
+        }
+        #expect(frame(1, 1) == 0)
+        #expect(frame(1.02, 1.02) == 1)
+        if pollFirst {
+            #expect(beam.expire(now: 1.18) == MobileAirOutput())
+            #expect(beam.expire(now: 1.181) == nil)
+        }
+        #expect(frame(1.14, 1.19) == 0)
+        #expect(frame(1.16, 1.19) == 0)
+        #expect(frame(1.20, 1.20) == 0)
+        #expect(frame(1.22, 1.22) == 1)
+    }
+}
+
+@Test func mobileCameraLatchRearmsOnlyAfterFreshOpenGesture() throws {
+    var helper = try #require(MobileAirInstrument(mode: .toggleHelper, keys: 0))
+    func sample(_ t: Double, _ received: Double, open: Bool) -> Double? {
+        helper.frame(hand: hand(open: open), at: t, now: received).level
+    }
+    #expect(sample(1.00, 1.00, open: true) == nil)
+    #expect(sample(1.04, 1.04, open: true) == 0)
+    #expect(sample(1.08, 1.08, open: false) == 1)
+    #expect(sample(1.21, 1.26, open: true) == nil)
+    #expect(sample(1.22, 1.26, open: false) == nil)
+    #expect(sample(1.27, 1.27, open: false) == nil)
+    #expect(sample(1.30, 1.30, open: false) == 0)
+    #expect(sample(1.34, 1.34, open: true) == 0)
+    #expect(sample(1.38, 1.38, open: false) == 1)
+}
+
+@Test func mobileBeamAcceptsDecimalBoundsSharedWithXYZCalibration() {
+    #expect(MobileAirInstrument(mode: .depthControl, keys: 0, near: 0.2, far: 0.3) != nil)
+    #expect(MobileAirInstrument(mode: .depthControl, keys: 0, near: 0.2, far: 0.29999) == nil)
+}
+
 @Test func beamZonesUseOnlyMappedKeysAndResistBoundaryJitter() throws {
     var beam = try #require(MobileAirInstrument(mode: .depthKeys, keys: 0b10001, near: 0.25, far: 0.75))
     var t = 0.0

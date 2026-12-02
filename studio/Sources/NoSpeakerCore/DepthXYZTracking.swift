@@ -68,22 +68,16 @@ public struct DepthXYZLevels: Equatable, Sendable {
     public let z: Double
 }
 
-/// Source-local monotonic timestamps, in seconds. A watchdog must poll even
-/// during capture silence. Only fresh, consecutive measurements can acquire
-/// the volume; no last-value hold or extrapolation on loss.
-public struct DepthXYZTracking: Sendable {
-    public let volume: DepthXYZVolume
+/// Both mobile air instruments and measured XYZ need consecutive camera
+/// acquisitions after loss. A delayed main-thread drain cannot renew a gesture.
+struct MobileAirAcquisition: Sendable {
+    enum State { case lost, acquiring, tracking }
     private var observed: Int64?
     private var clock: Int64?
     private var candidate: Int64?
 
-    public init?(volume: DepthXYZVolume = .init()) {
-        guard volume.isValid else { return nil }
-        self.volume = volume
-    }
-
     /// Keep time fences across loss or reorientation in this capture session.
-    public mutating func reset() {
+    mutating func reset() {
         candidate = nil
         if let clock { observed = max(observed ?? clock, clock) }
     }
@@ -95,13 +89,12 @@ public struct DepthXYZTracking: Sendable {
         return receipt
     }
 
-    public mutating func observe(_ point: DepthXYZPoint?, at time: Double, now: Double) -> DepthXYZLevels? {
+    mutating func observe(valid: Bool, at time: Double, now: Double) -> State {
         guard let receipt = receipt(now), let stamp = MobileAirCaptureFrame.nanoseconds(time),
               stamp <= receipt, receipt - stamp < MobileAirSendGate.freshNS,
-              observed.map({ stamp > $0 }) ?? true,
-              let point, let levels = volume.normalize(point) else {
+              observed.map({ stamp > $0 }) ?? true, valid else {
             reset()
-            return nil
+            return .lost
         }
         let previous = candidate
         // A delayed watchdog must not allow a buffered measurement from
@@ -110,20 +103,20 @@ public struct DepthXYZTracking: Sendable {
             let deadline = previous + MobileAirSendGate.freshNS
             guard stamp >= deadline else {
                 reset()
-                return nil
+                return .lost
             }
             observed = stamp
             candidate = stamp
-            return nil
+            return .acquiring
         }
         observed = stamp
         candidate = stamp
-        guard let previous, stamp - previous < MobileAirSendGate.freshNS else { return nil }
-        return levels
+        guard let previous, stamp - previous < MobileAirSendGate.freshNS else { return .acquiring }
+        return .tracking
     }
 
     /// True once when a timed-out acquisition is cleared (warm or active).
-    public mutating func expire(now: Double) -> Bool {
+    mutating func expire(now: Double) -> Bool {
         let stamp = receipt(now)
         guard let candidate else { return false }
         guard let stamp, stamp - candidate < MobileAirSendGate.freshNS else {
@@ -132,6 +125,25 @@ public struct DepthXYZTracking: Sendable {
         }
         return false
     }
+}
+
+public struct DepthXYZTracking: Sendable {
+    public let volume: DepthXYZVolume
+    private var acquisition = MobileAirAcquisition()
+
+    public init?(volume: DepthXYZVolume = .init()) {
+        guard volume.isValid else { return nil }
+        self.volume = volume
+    }
+
+    public mutating func reset() { acquisition.reset() }
+
+    public mutating func observe(_ point: DepthXYZPoint?, at time: Double, now: Double) -> DepthXYZLevels? {
+        let levels = point.flatMap(volume.normalize)
+        return acquisition.observe(valid: levels != nil, at: time, now: now) == .tracking ? levels : nil
+    }
+
+    public mutating func expire(now: Double) -> Bool { acquisition.expire(now: now) }
 }
 
 public enum DepthXYZPitchAxis: String, Codable, CaseIterable, Identifiable, Sendable {
