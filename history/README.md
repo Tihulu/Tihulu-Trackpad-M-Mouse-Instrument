@@ -40,3 +40,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified native Air simulator measurements and #495 Preview receipt](2026-12-02/native-air-transport/session.md#1302-berlin-verification-and-preview-receipt) — eight rotated phone/tablet configurations at two text sizes, package digests and installer.
 
 - [Camera playing after a Beam calibration edit](2026-12-02/beam-range-recovery/session.md) — source reproduction, dedicated XYZ audit, three user perspectives and editable setup states.
+
+- [#496 verification receipt](2026-12-02/beam-range-recovery/session.md#verified-preview-receipt) — 22 mode expectations, six exact-source jobs, native geometry and verified installer.

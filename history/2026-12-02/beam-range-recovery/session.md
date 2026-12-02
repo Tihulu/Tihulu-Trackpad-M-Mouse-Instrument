@@ -31,3 +31,22 @@ flowchart TD
 The dedicated iOS XYZ stage guards Start with `volume.isValid`, and `DepthXYZTracking.init` validates the volume again. Profile save/update also validate the volume. The Android measured XYZ activity requires a volume and an enabled axis before opening Camera2. Its volume retains the same 0.10–3.00 m endpoints and 0.10 m minimum span with floating-point tolerance. These checks serve measured XYZ and must continue to apply there. The change is confined to the Air mode projection and setup.
 
 The portable Swift and Android regressions each exercise all eleven modes with reversed Near/Far: nine camera modes construct, both Beam modes refuse. Separate acquisition/loss assertions exercise a horizontal helper's actual output. CI and downloaded artifact receipts belong to the verification addendum. The earlier iOS geometry, Logic replay and physical rehearsal results retain their original scope.
+
+## Verified Preview receipt
+
+The two [mode regressions](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/496/files) passed all 22 mode/platform expectations for an inverted Beam range and checked a fresh horizontal gesture followed by loss. This is the first comparable calibration matrix. The [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316) passed three required jobs and both experimental mobile jobs. [Retrieval CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914325) passed its required job. No job was skipped. The portable suite passed 1,525 Swift Testing and 131 XCTest cases. Lexical retrieval hit 4/4 engine, 3/3 app and 3/3 docs cases. Semantic and hybrid were unmeasured.
+
+| Independent download | Matched evidence |
+| --- | --- |
+| [Mac Preview](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316/artifacts/15605440577) | 9940282 DMG bytes, SHA-256 `e1c6b2eaab7758eaf5318dd0df846fa68b62554851d2ec658e281c7137fc503d`. ZIP `sha256:f371170d823a04d711349cafb435000d5214eef03bb67fb463862e939c8403ba`. Manifest and embedded source/checkout `ae9f92db462551b79f892b7937d4eaa00d0ef6e5`, Git tree `ff0e8b907b5be0e2a295927cfb7ed415ae9234bb`, run 46881914316, attempt 1 all matched. |
+| [Mac window audit](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316/artifacts/15602892964) | 48/48 Basic/Pro geometry scenarios passed. |
+| [iOS companion and simulator frames](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316/artifacts/15604404685) | Unsigned package checksum matched. Both Start and Stop fit in all eight iPhone/iPad regular and maximum-text portrait/landscape cases. These measurements cover the transport layout. They do not exercise physical LiDAR or validate every new instruction with VoiceOver. |
+| Android [diagnostic](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316/artifacts/15604770280) and [paired](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46881914316/artifacts/15604170734) apps | Both inner APK checksums and commit matched. Only the paired app declared network permission. |
+
+On a Mac with Python 3 and an authenticated GitHub CLI:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/ae9f92db462551b79f892b7937d4eaa00d0ef6e5/install-preview.sh | TIHULU_PREVIEW_REF=ae9f92db462551b79f892b7937d4eaa00d0ef6e5 sh
+```
+
+[Fallback #495 installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7344767057) was independently redownloaded and verified. Formal closure remains 17/44 overall, 0/12 physical/DAW/first sound and 0/53 independent UX, all unchanged. The local tester can fold the invalid-range → camera → Beam transition into the existing physical camera rehearsal. Record whether the camera Helper releases when the hand disappears and whether returning to Beam requires correcting the retained interval. Receiver MIDI, audible response and latency/thermal data are separate observations.
