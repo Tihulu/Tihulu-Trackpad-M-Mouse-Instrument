@@ -60,3 +60,19 @@ The [pinned #493 installer and package](https://github.com/Tihulu/Tihulu-Trackpa
 For a quick audition without a DAW, choose a tuning and use **Hear preset scale**. To play an existing Logic session with the physical wheel and surface Helper, select **Logic Scripter + native sustain (Preview)**, choose **Show World MIDI port in DAW**, and use the dedicated **Tihulu World Keyboard Logic Out** on the Logic instrument track with all channels enabled. In Studio use **Copy Logic receiver script**. In the track's MIDI FX open **Scripter → Open Script in Editor**, replace the old script and choose **Run Script**. Start the physical keyboard, then choose **MIDI Helper → Use active World keyboard → Start MIDI Helper**. Move the wheel while holding a chord and return it to centre before lifting the pedal.
 
 A second phase of the MIDI replay exercises a collision that a simple note counter would miss. All 15 voices round to MIDI note 60 but have different cent offsets. Each of 256 rounds releases a different subset in shuffled order while wheel, CC1 and pedal remain active. A release for an unrelated pitch and a duplicate release leave the other voices sounding. Reset releases the remaining voices and returns all three controllers to neutral on all 15 channels. A second Reset is silent. This phase produced 3,840 matched attacks and releases, 23,040 controller messages and zero held voices. Across both phases 18,688 attacks had matching releases.
+
+## 12:18 CET integrated Preview
+
+The [downloaded #494 macOS Preview](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46865725040/artifacts/15597242034) includes the responsive native phone and tablet Air screens and the lid sampling change alongside the fixes in #493. Its six exact-revision checks passed, including both mobile platforms. The [product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46865725040) and [retrieval CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46865725039) finished successfully.
+
+| Independently verified item | Result |
+| --- | --- |
+| Requested revision and embedded checkout | `a448016fe36bf13e31c7202d2c47d3900497afa5` |
+| Source and built tree | `6dfd993df6be996278b26ef9b9a89a905c5808b6` |
+| GitHub artifact ZIP SHA-256 | `eb32cdb37f1a27fe25a853580ed8479dbfafaa11194a35ad55ceecb64158002d` |
+| DMG size and SHA-256 | 9,939,048 bytes, `a8a7f289b6069fcc4575a0b2ad1174824a585ecf60c37aac54b4d8560fde2568` |
+| Mac UI | [24 Basic and 24 Pro scenarios](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46865725040/artifacts/15596882569) across Performance, MIDI Helper, Play Setup and Drums. All passed. |
+| Remote and shared tests | 167/167 Remote checks, 1,524 main Swift Testing cases and 131 XCTest cases passed. |
+| Native mobile packages | Android paired and diagnostic APK payloads verified as above. The [unsigned iOS companion](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46865725040/artifacts/15597320653) declares both iPhone and iPad and contains the new Start and Stop accessibility identifiers. Its inner ZIP SHA-256 is `f508b6bf14bee024a38c5df2c6d5500977e10ac3525c52fc7dd3ad8f6aba59f6`. |
+
+The 20:00 Berlin delivery can use this package or a later independently verified descendant. #493 is the verified fallback. Product acceptance remains 17/44. B3 and B4 still need the wider accessibility and first-sound walkthroughs, F4 needs actual polyphonic tuning and controller response in a DAW, and H4/I4 need camera, depth and multi-device rehearsal evidence on physical hardware.
