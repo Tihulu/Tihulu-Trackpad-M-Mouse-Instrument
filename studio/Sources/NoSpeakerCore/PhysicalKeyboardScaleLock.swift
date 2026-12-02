@@ -24,8 +24,11 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public private(set) var retired=false
     private var held=Set<Int>()
     private var pedal=false
-    public var isIdle: Bool { world?.idle ?? (held.isEmpty && !pedal) }
-    public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || pedal)) }
+    // Standard keyboard output is isolated. Own only the controllers that
+    // actually arrived from the selected physical keyboard.
+    private var standardControls: [SensorDestination: Int] = [:]
+    public var isIdle: Bool { world?.idle ?? (held.isEmpty && !pedal && standardControls.isEmpty) }
+    public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || pedal || !standardControls.isEmpty)) }
     public init?(intervals:[Int],root:Int,channel:Int=0,allowOutsideScale:Bool=false,overrideToken:String=""){
         guard (0...15).contains(channel),
               let map=PhysicalKeyboardScaleMap.standardLock(intervals:intervals,root:root,allowOutsideScale:allowOutsideScale),
@@ -215,6 +218,28 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         pedal=down
         return .delivered
     }
+    /// Physical wheel and named expressive CCs on the standard route.
+    /// No bank/program/RPN or other channel-mode traffic is admitted.
+    mutating func keyboardPerformanceControl(_ kind: SensorDestinationKind, number: Int = 0,
+        value: Int, send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        let master = SensorDestination(kind, channel: 0, number: number)
+        guard let neutral = WorldLogicControlPolicy.neutral(for: master), kind != .sustain,
+              (kind == .pitchBend ? (0...16383).contains(value) : (0...127).contains(value))
+        else { return .invalid }
+        if usesWorldMPE {
+            return keyboardWorldLogicControl(master, value: value, send: send)
+        }
+        let target = SensorDestination(kind, channel: channel, number: number)
+        guard standardControls[target, default: neutral] != value else { return .ignored }
+        // A failed send may have reached the instrument. Retain its cleanup
+        // obligation even for an attempted neutral value until acknowledged.
+        standardControls[target] = value
+        guard send(.init(target, value: value)) else { return fail(send: send) }
+        if value == neutral { standardControls.removeValue(forKey: target) }
+        return .delivered
+    }
+
     /// Master performance controls exist only on the dedicated Logic route.
     public mutating func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
         values: [SensorDestination: LegacyContinuousOwners.Value], permits: () -> Bool = { true },
@@ -251,6 +276,16 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             if send(.init(.init(.note,channel:channel,number:note),value:0)){held.remove(note)}
         }
         if pedal,send(.init(.init(.sustain,channel:channel),value:0)){pedal=false}
+        for target in standardControls.keys.sorted(by: {
+            if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
+            return $0.number < $1.number
+        }) {
+            let master = SensorDestination(target.kind, channel: 0, number: target.number)
+            if let neutral = WorldLogicControlPolicy.neutral(for: master),
+               send(.init(target, value: neutral)) {
+                standardControls.removeValue(forKey: target)
+            }
+        }
         return !pendingCleanup
     }
 }
