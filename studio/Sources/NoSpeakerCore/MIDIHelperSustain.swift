@@ -331,6 +331,14 @@ public enum PhysicalClickAttribution {
 /// Hardware-independent keyboard-helper safety policy. Pedal contacts do
 /// not also drive expression or bend unless explicitly requested.
 public enum HelperPerformancePolicy {
+    /// A selected pedal-only surface cannot produce expressive controls.
+    /// Use the same rule for start guidance and actual contact admission.
+    public static func hasExpressiveSurface(trackpadSelected: Bool, magicMouseSelected: Bool,
+        settings: MIDIHelperSustainSettings, sharePedalSurface: Bool) -> Bool {
+        (trackpadSelected && permitsEffects(isTrackpad: true, settings: settings, sharePedalSurface: sharePedalSurface)) ||
+        (magicMouseSelected && permitsEffects(isTrackpad: false, settings: settings, sharePedalSurface: sharePedalSurface))
+    }
+
     public static func permitsEffects(isTrackpad:Bool,settings:MIDIHelperSustainSettings,sharePedalSurface:Bool) -> Bool {
         sharePedalSurface || !(isTrackpad ? settings.trackpadEnabled : settings.magicMouseEnabled)
     }
