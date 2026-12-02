@@ -2663,7 +2663,7 @@ private struct MIDIHelperView: View {
                     }.buttonStyle(.borderedProminent)
                 }
                 if let route = keyboard.performanceRoute, route.target == keyboardTarget {
-                    Text("DAW input: " + route.portName + " · CH " + String(route.channel + 1))
+                    Text("DAW input: " + route.dawInputDescription)
                         .font(.subheadline).textSelection(.enabled)
                 }
 

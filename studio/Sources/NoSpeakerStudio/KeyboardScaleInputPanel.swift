@@ -5,6 +5,15 @@ import UniformTypeIdentifiers
 import NoSpeakerCore
 import NoSpeakerMac
 
+extension NativeKeyboardScaleHost.PerformanceRoute {
+    var dawInputDescription: String {
+        switch target {
+        case .standard: return portName + " · CH " + String(channel + 1)
+        case .world: return portName + " · receive all channels (Helper on CH 1)"
+        }
+    }
+}
+
 struct KeyboardScaleInputPanel: View {
     let scale: CustomScale
     let tonic: Int

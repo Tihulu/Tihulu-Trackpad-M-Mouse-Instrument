@@ -1093,7 +1093,7 @@ struct InstrumentBuilderView: View {
     private func gamepadKeyboardSummary(_ patch: InstrumentPatch) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let route = attachedGamepadRoute {
-                Text("Helper → " + route.portName + " · CH " + String(route.channel + 1))
+                Text("DAW input: " + route.dawInputDescription)
                     .font(.caption.weight(.medium)).textSelection(.enabled)
             }
             Text("The keyboard wheel and existing surface Helper retain priority. The pedal remains independently owned.")
