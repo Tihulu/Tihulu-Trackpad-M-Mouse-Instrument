@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>CHIMERA · Dinleme provası</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font: 16px/1.5 system-ui, sans-serif; color: #172625; background: #f7f5ef; accent-color: #14584f }
+    html[lang=tr] [data-ui=en], html[lang=en] [data-ui=tr] { display: none }
+    body { margin: 0 }
+    main { max-width: 62rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 2.5rem }
+    header, .clip-title, footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap }
+    header { border-bottom: 1px solid #bdc9c2; padding-bottom: 1rem }
+    .product { font-weight: 720; letter-spacing: .04em }
+    header label, .time, footer p { font-size: .88rem; color: #3a514b }
+    select, button, textarea { font: inherit }
+    select, button { border-radius: .45rem; padding: .38rem .75rem }
+    select, textarea { border: 1px solid #80968b; background: #fff; color: #172625 }
+    h1 { margin: 1.65rem 0 .4rem; font-size: clamp(2.1rem, 6vw, 3.65rem); line-height: 1.02; letter-spacing: -.055em }
+    .intro { max-width: 47rem; margin: .7rem 0 1.6rem; color: #334940 }
+    .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem }
+    article { background: #fffefa; border: 1px solid #c8d1c9; border-radius: .8rem; padding: 1.05rem 1.15rem }
+    h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
+    .time { font-variant-numeric: tabular-nums }
+    audio { display: block; width: 100%; margin: .8rem 0; min-height: 42px }
+    article label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
+    textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
+    details { margin-top: .6rem }
+    summary { width: fit-content; cursor: pointer; color: #135c4e; font-weight: 600; font-size: .88rem }
+    details p { margin: .4rem 0 0 }
+    footer { margin-top: 1rem }
+    footer p { margin: 0; max-width: 36rem }
+    button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
+    button:disabled { background: #dde4de; border-color: #c4cdc5; color: #4a5952; cursor: default }
+    :focus-visible { outline: 3px solid #ab5909; outline-offset: 3px }
+  </style>
+</head>
+<body>
+<main data-engine="{{TIHULU_COMMIT}}" data-synth="{{UPSTREAM_COMMIT}}">
+  <header>
+    <span class="product">Tihulu Instrument / CHIMERA</span>
+    <label><span data-ui="tr">Arayüz dili</span><span lang="en" data-ui="en">Interface language</span>
+      <select id="language"><option value="tr">Türkçe</option><option value="en">English</option></select>
+    </label>
+  </header>
+  <h1><span data-ui="tr">Dinleme provası</span><span lang="en" data-ui="en">Listening rehearsal</span></h1>
+  <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hece arasındaki küçük perde yükselişini de dinleyebilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In both songs, listen for a slight rise in pitch between the first two syllables.</span></p>
+  <section class="clips">
+    {{CLIPS}}
+  </section>
+  <footer>
+    <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
+    <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+  </footer>
+</main>
+<script>
+  const cards = Array.from(document.querySelectorAll("article"));
+  const save = document.querySelector("#save");
+  const language = document.querySelector("#language");
+  function updateLanguage() {
+    document.documentElement.lang = language.value;
+    document.title = language.value === "tr" ? "CHIMERA · Dinleme provası" : "CHIMERA · Listening rehearsal";
+  }
+  language.addEventListener("change", updateLanguage);
+  updateLanguage();
+  for (const card of cards) {
+    const audio = card.querySelector("audio");
+    audio.addEventListener("play", () => {
+      for (const other of cards) {
+        if (other !== card) other.querySelector("audio").pause();
+      }
+    });
+    const details = card.querySelector("details");
+    if (details) details.addEventListener("toggle", () => {
+      if (details.open) card.dataset.revealed = "true";
+    });
+  }
+  function updateSave() {
+    save.disabled = !cards.some(card => card.querySelector("textarea").value.trim());
+  }
+  document.addEventListener("input", updateSave);
+  window.addEventListener("pageshow", updateSave);
+  save.addEventListener("click", () => {
+    const source = document.querySelector("main").dataset;
+    const observations = [];
+    for (const card of cards) {
+      const note = card.querySelector("textarea").value.trim();
+      if (note) observations.push({
+        clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
+        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector("details[open]"))
+      });
+    }
+    if (!observations.length) return;
+    const record = {
+      schemaVersion: 1, evidence: "dry-wav-listener-observation",
+      tihuluCommit: source.engine, upstreamCommit: source.synth, observations
+    };
+    const file = new Blob([JSON.stringify(record, null, 2) + "\n"], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "chimera-listening-notes.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  });
+</script>
+</body>
+</html>

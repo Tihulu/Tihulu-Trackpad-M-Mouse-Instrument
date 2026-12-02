@@ -1,0 +1,26 @@
+# CHIMERA listening rehearsal
+
+## Türkçe
+
+Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebilirsin. Logic Tools bu iş akışına isteğe bağlı müzik araçları ekleyen alt projedir. CHIMERA onun ses sentezi bölümüdür. Bu prova dört kaydı kulaklık veya hoparlörde dinlemek içindir. Türkçe ve İngilizcede aynı üç notalık melodi kullanılır.
+
+1. Oluşturulan HTML dosyasını tarayıcında aç. Dört kayıt dosyanın içindedir.
+2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkının ilk iki hecesi arasında küçük bir perde yükselişi vardır.
+3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları saklamak için sayfayı kapatmadan indir.
+
+## English
+
+Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Listen for the small rise between the first two syllables. Download the notes before closing the page. Only filled-in notes are exported. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
+
+These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
+
+## Rebuild the page
+
+Download the ZIP containing the four original WAVs and `report.json`. The builder verifies the recorded SHA-256, format and length of each clip. The four reference texts are bound to their known recordings. A later recording with a different checksum can be played and annotated without showing an older transcript. [Verified source artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855933077/artifacts/15591102919)
+
+From the repository root, run these commands with Python 3.9 or later.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/build.py path/to/rehearsal.zip CHIMERA-Dinleme-Provasi.html
+python3 -m unittest discover -s tihulu_logic_tools/instruments/voice/rehearsal
+```
