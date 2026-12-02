@@ -88,6 +88,18 @@ class PhysicalSessionTests(unittest.TestCase):
             with self.subTest(session=session), self.assertRaises(ValueError):
                 validate_session(artifact, session)
 
+    def test_emoji_respect_browser_field_lengths(self):
+        artifact = fixture()
+        for field, limit in (("output", 160), ("heard", 2000)):
+            with self.subTest(field=field):
+                session = receipt(artifact)
+                observation = session["observations"][0]
+                observation[field] = "🎵" * (limit // 2)
+                self.assertEqual(validate_session(artifact, session)["observed"], 1)
+                observation[field] += "ş"
+                with self.assertRaisesRegex(ValueError, "UTF-16"):
+                    validate_session(artifact, session)
+
     def test_rejects_the_wrong_schema_evidence_or_root_shape(self):
         artifact = fixture()
         for mutate in (

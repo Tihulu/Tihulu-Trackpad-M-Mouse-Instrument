@@ -15,8 +15,11 @@ OBSERVATION_FIELDS = {"heard", "felt", "afterStop"}
 
 
 def clean_text(value, field, limit, multiline=False):
-    if not isinstance(value, str) or not value or value != value.strip() or "\0" in value or len(value) > limit:
-        raise ValueError(f"{field}: expected trimmed text of 1–{limit} characters")
+    if not isinstance(value, str) or not value or value != value.strip() or "\0" in value:
+        raise ValueError(f"{field}: expected nonempty, trimmed text")
+    # HTML maxlength and the rehearsal page count UTF-16 code units.
+    if len(value.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:
+        raise ValueError(f"{field}: expected at most {limit} UTF-16 code units")
     if not multiline and ("\n" in value or "\r" in value):
         raise ValueError(f"{field}: expected one line")
     return value

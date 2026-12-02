@@ -1,6 +1,18 @@
 <section aria-labelledby="logic-mpe">
   <h2 id="logic-mpe"><span data-ui="tr">Logic’te iki tuşun mikrotonal perdesini dene</span><span lang="en" data-ui="en">Try two held pitches in Logic</span></h2>
   <details><summary><span data-ui="tr">CHIMERA için dört ölçülük MIDI provası</span><span lang="en" data-ui="en">Four-bar MIDI rehearsal for CHIMERA</span></summary>
+    <details><summary><span data-ui="tr">İlk kurulum · Apple Silicon Mac</span><span lang="en" data-ui="en">First-time setup · Apple Silicon Mac</span></summary>
+      <ol lang="tr" data-ui="tr">
+        <li>Logic’i kapat. Paketin Logic klasöründe <code>Tihulu-CHIMERA-Preview-arm64.zip</code> dosyasını çift tıklayarak aç.</li>
+        <li>Finder’da ⇧⌘G tuşlarına basıp <code>~/Library/Audio/Plug-Ins/Components/</code> klasörüne git. <code>Tihulu CHIMERA Preview.component</code> dosyasını buraya kopyala. Aynı adlı bileşen zaten varsa onu koru. Bu paketi denemek için mevcut bileşeni önce ayrı bir klasöre taşı. Provadan sonra Logic kapalıyken geri yükleyebilirsin.</li>
+        <li>Logic’i yeniden aç. Bir yazılım enstrümanı izinde enstrüman yuvasından AU Instruments → Tihulu CHIMERA Preview → Voice seç. Voice görünmüyorsa Logic Pro → Settings → Plug-in Manager içinde CHIMERA’yı ara. Listeleniyorsa doğrulama durumunu kontrol et ve gerekirse Reset & Rescan Selection kullan.</li>
+      </ol>
+      <ol lang="en" data-ui="en">
+        <li>Quit Logic. In the kit’s Logic folder, double-click <code>Tihulu-CHIMERA-Preview-arm64.zip</code> to extract it.</li>
+        <li>In Finder, press ⇧⌘G and go to <code>~/Library/Audio/Plug-Ins/Components/</code>. Copy <code>Tihulu CHIMERA Preview.component</code> there. If a component with that name is already installed, keep it. To try the bundled build, first move the installed component to a separate folder. You can restore it after the rehearsal with Logic closed.</li>
+        <li>Reopen Logic. On a software instrument track, use the instrument slot to choose AU Instruments → Tihulu CHIMERA Preview → Voice. If Voice is missing, search for CHIMERA in Logic Pro → Settings → Plug-in Manager. If it is listed, check its validation status and use Reset & Rescan Selection if needed.</li>
+      </ol>
+    </details>
     <p lang="tr" data-ui="tr">Apple Silicon Mac için CHIMERA Preview AU bu paketin Logic klasöründe. Logic’te tek bir yazılım enstrümanı izinde CHIMERA Preview’ı aç. Sing veya Play modunda MPE’yi aç, bend aralığını ±2 semitona ayarla ve karşılaştırma için vibratoyu sıfırla.</p>
     <p lang="en" data-ui="en">The Logic folder contains the CHIMERA Preview AU for Apple Silicon. Open CHIMERA Preview on one software instrument track. Choose Sing or Play, enable MPE, set the bend range to ±2 semitones, and turn vibrato down for the comparison.</p>
     <p><a href="Logic/Tihulu-CHIMERA-Preview-arm64.zip" download>CHIMERA Preview AU · arm64</a> · <a href="Logic/CHIMERA-MPE-Rehearsal.mid" download>CHIMERA MPE · MIDI</a></p>
