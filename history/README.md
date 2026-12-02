@@ -52,3 +52,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#500 allocation measurement and Preview receipt](2026-12-02/rear-camera-depth-reader/session.md#verified-500-preview-and-host-measurement) — host JVM allocation comparison, exact CI, package and fallback.
 
 - [Split-keyboard receiver in the integrated Preview](2026-12-02/split-keyboard-queue/session.md#verified-integrated-preview) — exact CoreMIDI output, bundled Scripter replay, native geometry, the packaged receiver and [Android APK receipts](2026-12-02/android-air-idle/session.md#verified-android-packages).
+
+- [Android native Air transport](2026-12-02/android-native-transport/session.md) — compact large-text control layout, native geometry matrix and pairing evidence boundary.
