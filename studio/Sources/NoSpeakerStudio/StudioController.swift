@@ -5638,7 +5638,9 @@ final class StudioController: ObservableObject {
         defer {
             if helperPreviewRequested, states != helperDisplay.value,
                helperPreviewCadence.permits(now:ProcessInfo.processInfo.systemUptime,cleared:states.isEmpty,
-                   contactEdge:helperDisplay.value.map(\.id) != states.map(\.id)) {
+                   contactEdge: !helperDisplay.value.elementsEqual(states, by: {
+                       $0.contactID == $1.contactID && $0.surface == $1.surface
+                   })) {
                 helperDisplay.value = states
             }
         }
