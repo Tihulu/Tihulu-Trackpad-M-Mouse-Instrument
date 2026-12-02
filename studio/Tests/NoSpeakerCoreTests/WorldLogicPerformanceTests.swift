@@ -111,3 +111,50 @@ import Testing
     #expect(result == .ignored)
     #expect(sent.isEmpty)
 }
+
+@Test func heldWorldKeyKeepsMemberAcrossRepeatedOtherHandChanges() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let keys = [57, 72, 74, 76]
+    for nativePedal in [false, true] {
+        var filter = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
+            keyPermissions: Dictionary(uniqueKeysWithValues: keys.map { ($0, true) }),
+            centOverrides: [57: 25, 72: -40, 74: 35, 76: -20], nativeLogicSustain: nativePedal))
+        var sent: [SensorCommand] = []
+        func output(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+        let held = filter.note(57, velocity: 100, send: output)
+        #expect(held == .delivered)
+        let left = try #require(sent.last)
+        let leftMember = left.destination.channel
+        #expect(sent.first?.value == PhysicalKeyboardScaleMap.pitchBend(cents: 25, rangeSemitones: 2))
+        sent.removeAll()
+        if nativePedal {
+            let down = filter.sustain(93, send: output)
+            #expect(down == .delivered)
+        }
+        for index in 0..<128 {
+            let note = keys[1 + index % 3]
+            let tuning = try #require(filter.worldKeyTuning(note))
+            let bend = try #require(PhysicalKeyboardScaleMap.pitchBend(cents: tuning.cents, rangeSemitones: 2))
+            let before = sent.count
+            let attack = filter.note(note, velocity: 90, send: output)
+            #expect(attack == .delivered)
+            #expect(sent.count == before + 2)
+            let right = try #require(sent.last)
+            #expect(right.destination.channel != leftMember)
+            #expect(sent[before] == .init(.init(.pitchBend, channel: right.destination.channel), value: bend))
+            #expect(right.destination.number == tuning.anchor)
+            let release = filter.note(note, velocity: 0, send: output)
+            #expect(release == .delivered)
+            #expect(sent.last == .init(right.destination, value: 0))
+        }
+        if nativePedal {
+            let up = filter.sustain(0, send: output)
+            #expect(up == .delivered)
+        }
+        #expect(!sent.contains { $0.destination.channel == leftMember })
+        let release = filter.note(57, velocity: 0, send: output)
+        #expect(release == .delivered)
+        #expect(sent.last == .init(left.destination, value: 0))
+        #expect(filter.isIdle)
+    }
+}
