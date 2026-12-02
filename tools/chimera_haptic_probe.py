@@ -1,6 +1,7 @@
 """Offline WAV adapter for the existing TIHULU voice analyzer; no device access."""
 import argparse
 import json
+import math
 from pathlib import Path
 import stat
 import struct
@@ -36,7 +37,7 @@ def read_pcm(path):
     return {"sampleRate": RATE, "samples": [value / 32768.0 for (value,) in struct.iter_unpack("<h", raw)]}
 
 
-def analyze(pcm, engine):
+def analyze(pcm, engine, include_analysis=False):
     """Use the already-built offline engine, never the native executable."""
     binary = Path(engine).resolve(strict=True)
     if binary.name != "tihulu-mac-instrument-engine" or not binary.is_file():
@@ -44,8 +45,10 @@ def analyze(pcm, engine):
     with tempfile.TemporaryDirectory(prefix="tihulu-haptic-probe-") as directory:
         payload = Path(directory) / "pcm.json"
         payload.write_text(json.dumps(pcm, allow_nan=False), encoding="utf-8")
-        result = subprocess.run([str(binary), "voice", "analyze", str(payload)],
-                                capture_output=True, text=True, timeout=120, check=True)
+        command = [str(binary), "voice", "analyze", str(payload)]
+        if include_analysis:
+            command.append("--include-analysis")
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=True)
     response = json.loads(result.stdout)
     expected_frames = (len(pcm["samples"]) - MIN_SAMPLES) // 160 + 1
     if (not isinstance(response, dict) or response.get("hardware") is not False
@@ -53,17 +56,42 @@ def analyze(pcm, engine):
             or not isinstance(response.get("events"), list)
             or len(response["events"]) > expected_frames):
         raise ValueError("Unexpected offline voice analyzer response.")
+    if include_analysis:
+        validate_analysis(response, expected_frames)
     return response
+
+
+def finite_number(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def validate_analysis(response, expected_frames):
+    rows = response.get("analysisFrames")
+    if (response.get("analysisOnly") is not True or response.get("hopSeconds") != 0.01
+            or not isinstance(rows, list) or len(rows) != expected_frames):
+        raise ValueError("Missing or invalid voice analysis diagnostics.")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or set(row) != {"time", "voiced", "fundamentalHz", "level"}:
+            raise ValueError("Unexpected voice analysis diagnostic row.")
+        time, voiced, hz, level = (row[k] for k in ("time", "voiced", "fundamentalHz", "level"))
+        if (not finite_number(time) or abs(time - index * 0.01) > 1e-8
+                or type(voiced) is not bool or not finite_number(level) or not 0 <= level <= 1
+                or (voiced and (not finite_number(hz) or hz <= 0 or level == 0))
+                or (not voiced and hz is not None)):
+            raise ValueError("Invalid voice analysis diagnostic value.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav", type=Path, help="Local, prepared mono PCM WAV")
     parser.add_argument("--engine", type=Path, help="Optional built offline engine; otherwise emit input JSON")
+    parser.add_argument("--include-analysis", action="store_true", help="Include speech-estimator frame diagnostics; requires --engine")
     args = parser.parse_args()
+    if args.include_analysis and not args.engine:
+        parser.error("--include-analysis requires --engine")
     try:
         pcm = read_pcm(args.wav)
-        output = analyze(pcm, args.engine) if args.engine else pcm
+        output = analyze(pcm, args.engine, args.include_analysis) if args.engine else pcm
         print(json.dumps(output, allow_nan=False, separators=(",", ":")))
     except (OSError, EOFError, ValueError, wave.Error, subprocess.SubprocessError) as error:
         print(f"Haptic voice probe: {error}", file=sys.stderr)
