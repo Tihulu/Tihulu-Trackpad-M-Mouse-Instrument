@@ -2359,8 +2359,8 @@ private struct MIDIHelperView: View {
         .init(vibrato: vibratoEnabled, pitchBend: pitchBendEnabled, expression: expressionEnabled)
     }
     private var selectedPedals: MIDIHelperSustainSettings {
-        .init(trackpadEnabled: sustainEnabled && trackpadSustainEnabled,
-              magicMouseEnabled: sustainEnabled && magicMouseSustainEnabled)
+        MIDIHelperSustainSettings(trackpadEnabled: sustainEnabled && trackpadSustainEnabled,
+                                   magicMouseEnabled: sustainEnabled && magicMouseSustainEnabled)
             .restricted(trackpad: surfaceSelection.accepts(.trackpad),
                         magicMouse: surfaceSelection.accepts(.magicMouse))
     }
@@ -2373,6 +2373,17 @@ private struct MIDIHelperView: View {
     private var startBlocker: String? {
         if worldLogic == true && worldKeyboard.activeWorldLogicSessionID == nil {
             return "Start World with the Logic native sustain receiver before starting this Helper."
+        }
+        if worldLogic == true && (!sendToDAW || localSound || configureReceiverBendRange == true) {
+            return "World Helper requires MIDI Out, without local input sound or automatic RPN. Select the World route again."
+        }
+        if sendToDAW && !HelperCCPolicy.permits(vibrato: vibratoEnabled, expression: expressionEnabled,
+                                               vibratoCC: vibratoCC, expressionCC: expressionCC) {
+            return "Choose distinct supported expressive MIDI controls."
+        }
+        if worldLogic == true && ((vibratoEnabled && !WorldLogicControlPolicy.permitsCC(vibratoCC)) ||
+                                  (expressionEnabled && !WorldLogicControlPolicy.permitsCC(expressionCC))) {
+            return "World Helper supports CC1, 4, 7, 11 and 74."
         }
         let pedal = selectedPedals.trackpadEnabled || selectedPedals.magicMouseEnabled
         if !localSound && (!sendToDAW || (!pedal && !assignments.hasEffects)) {
@@ -2413,7 +2424,8 @@ private struct MIDIHelperView: View {
                     Label(reason, systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if worldKeyboard.activeWorldLogicSessionID != nil && worldLogic != true && !studio.midiHelperRunning {
+                if worldKeyboard.activeWorldLogicSessionID != nil && !studio.midiHelperRunning &&
+                    (worldLogic != true || !sendToDAW || localSound || configureReceiverBendRange == true) {
                     Button("Use active World keyboard") {
                         worldLogic = true
                         sendToDAW = true
