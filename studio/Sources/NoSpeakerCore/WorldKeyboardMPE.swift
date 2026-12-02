@@ -96,10 +96,11 @@ struct WorldKeyboardMPE: Sendable {
 
     mutating func performanceControls(_ owner: WorldLogicPerformanceOwner,
                                      values: [SensorDestination: LegacyContinuousOwners.Value],
+                                     permits: () -> Bool,
                                      send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
         guard nativeLogicSustain else { return .ignored }
-        let result = logicPerformance.replace(owner, values: values, send: send)
+        let result = logicPerformance.replace(owner, values: values, permits: permits, send: send)
         return result == .failed ? failed(send) : result
     }
 
