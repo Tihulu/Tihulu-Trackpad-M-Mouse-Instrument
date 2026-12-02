@@ -5073,7 +5073,7 @@ final class StudioController: ObservableObject {
                     self.midi?.stop()
                     // Stop only producers on the shared legacy source.
                     if self.touchRunning && self.touchMIDIOutEnabled { self.stopTouch() }
-                    if self.midiHelperRunning { self.stopMIDIHelper() }
+                    if self.midiHelperRunning && !self.helperTargetsWorldLogic { self.stopMIDIHelper() }
                     self.stopMIDI()
                     self.lastError = self.midi?.requiresManualDAWReset == true
                         ? message + " Reset the DAW controllers, then quit and relaunch this app."
@@ -5111,7 +5111,7 @@ final class StudioController: ObservableObject {
     var midiBridgeStopDependencies: [String] {
         var sessions: [String] = []
         if touchRunning && touchMIDIOutEnabled { sessions.append("Touch Instrument") }
-        if midiHelperRunning { sessions.append("MIDI Helper") }
+        if midiHelperRunning && !helperTargetsWorldLogic { sessions.append("MIDI Helper") }
         return sessions
     }
 
@@ -5144,16 +5144,19 @@ final class StudioController: ObservableObject {
             touchSustainRearmGate.reset()
             touchInstrumentSustainActive = false
         }
-        helperSustainState.reset()
-        midiHelperSustainActive = false
-        midiHelperTrackpadSustainActive = false
-        midiHelperMagicMouseSustainActive = false
-        midiHelperRunning = false
+        if !helperTargetsWorldLogic {
+            helperSustainState.reset()
+            midiHelperSustainActive = false
+            midiHelperTrackpadSustainActive = false
+            midiHelperMagicMouseSustainActive = false
+            midiHelperRunning = false
+        }
         midiRunning = false
         bridgeInputHaptics = false
         stopCaptureMonitorIfIdle()
-        engineStatus = touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
-            (engineReady ? "Force Touch trackpad ready" : engineStatus)
+        engineStatus = helperTargetsWorldLogic ? "World Logic Helper active · legacy MIDI bridge stopped" :
+            (touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
+                (engineReady ? "Force Touch trackpad ready" : engineStatus))
         if midi?.hasUnconfirmedOutgoingCleanup == true {
             lastError = midi?.requiresManualDAWReset == true
                 ? "Reset DAW controllers and quit/relaunch this app."
@@ -5429,7 +5432,8 @@ final class StudioController: ObservableObject {
         if !helperPreviewRequested { helperDisplay.value = [] }
         refreshSharedSurfaceMonitoring()
         stopCaptureMonitorIfIdle()
-        engineStatus = touchPreviewRunning ? "Surface monitoring active" : "MIDI bridge active"
+        engineStatus = touchPreviewRunning ? "Surface monitoring active" :
+            (midiRunning ? "MIDI bridge active" : "MIDI Helper stopped")
     }
 
     func stopMIDIHelperPreview() {
