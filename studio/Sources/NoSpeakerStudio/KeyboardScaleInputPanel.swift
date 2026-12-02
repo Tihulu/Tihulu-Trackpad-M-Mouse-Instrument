@@ -261,8 +261,8 @@ private struct KeyboardScaleSessionControls: View {
                             .accessibilityIdentifier("keyboard-open-midi-helper")
                     }
                     Text(route.target == .world
-                         ? "In MIDI Helper, choose Use active World keyboard. The DAW track receives all channels on the World port."
-                         : "In MIDI Helper, choose Use active Standard keyboard. The DAW track receives channel \(route.channel + 1) on the keyboard port.")
+                         ? "Choose Use active World keyboard if offered, then start MIDI Helper. The DAW track receives all channels on the World port."
+                         : "Choose Use active Standard keyboard if offered, then start MIDI Helper. The DAW track receives channel \(route.channel + 1) on the keyboard port.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if !host.outputCleanupPending && !host.inputUnavailable {

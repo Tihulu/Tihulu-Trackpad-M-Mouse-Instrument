@@ -2662,6 +2662,19 @@ private struct MIDIHelperView: View {
                     .frame(maxWidth: 300, alignment: .leading)
                     .disabled(keyboardConfigurationFrozen)
 
+                    if let route = keyboard.performanceRoute {
+                        if !studio.midiHelperRunning,
+                           keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
+                            Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
+                                keyboardTarget = route.target
+                                configureKeyboardOutput()
+                            }.buttonStyle(.bordered)
+                        }
+                        if route.target == keyboardTarget {
+                            Text("DAW input: " + route.dawInputDescription)
+                                .font(.subheadline).textSelection(.enabled)
+                        }
+                    }
                     Button(studio.midiHelperRunning ? "Stop MIDI Helper" : "Start MIDI Helper") {
                         if studio.midiHelperRunning {
                             studio.stopMIDIHelper()
@@ -2680,18 +2693,6 @@ private struct MIDIHelperView: View {
                     Label(reason, systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if let route = keyboard.performanceRoute, !studio.midiHelperRunning,
-                   keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
-                    Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
-                        keyboardTarget = route.target
-                        configureKeyboardOutput()
-                    }.buttonStyle(.borderedProminent)
-                }
-                if let route = keyboard.performanceRoute, route.target == keyboardTarget {
-                    Text("DAW input: " + route.dawInputDescription)
-                        .font(.subheadline).textSelection(.enabled)
-                }
-
                 GroupBox("Expression Mapping") {
                     VStack(alignment: .leading, spacing: 10) {
                       LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 12)], alignment: .leading, spacing: 8) {
