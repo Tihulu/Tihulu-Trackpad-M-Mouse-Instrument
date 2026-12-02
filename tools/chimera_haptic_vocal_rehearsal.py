@@ -18,6 +18,7 @@ CASES = {
     "tr": ("turkish", "İki ışık, küçük kuş göğe uçar.", "Küçük kuş"),
 }
 NOTES = [57.0, 57.0 + 12.0 / 53.0, 69.0]
+SCORE_STEP_CENTS = 1200.0 / 53.0
 
 
 def require(condition, message):
@@ -99,6 +100,21 @@ def pitch_report(rows):
     return result
 
 
+def singing_score_check(comparison):
+    # Each sustained note has 45 diagnostic hops in its scoring window.
+    # An accurate median from only a few voiced hops cannot pass the fixture.
+    notes_pass = all(note["voicedWindows"] >= 23 and note["within15CentsOfScore"]
+                     for note in comparison)
+    low, high = (note["estimatedHz"] for note in comparison[:2])
+    step = 1200 * math.log2(high / low) if low and high else None
+    # An identical pitch midway between the first two notes can pass both
+    # absolute tolerances. Require the measured rise to resolve one EDO step.
+    step_pass = step is not None and abs(step - SCORE_STEP_CENTS) < SCORE_STEP_CENTS / 2
+    return {"measuredStepCents": step, "targetStepCents": SCORE_STEP_CENTS,
+            "sustainedNotesPass": notes_pass, "microtonalStepPass": step_pass,
+            "passed": notes_pass and step_pass}
+
+
 def rehearsal(chimera, engine, output, upstream, tihulu):
     output.mkdir(parents=True, exist_ok=False)
     report = {"upstreamCommit": upstream, "tihuluCommit": tihulu,
@@ -135,12 +151,18 @@ def rehearsal(chimera, engine, output, upstream, tihulu):
                 summary = {"frames": plan["frames"], "events": len(plan["events"])}
                 if kind == "song":
                     summary["scoreComparison"] = pitch_report(frames)
+                    if name == "singing":
+                        summary["scoreCheck"] = singing_score_check(summary["scoreComparison"])
                 row[name] = summary
             pcm_path.unlink()
             report["cases"].append(row)
     require(len(report["cases"]) == 4, "Missing bilingual fixtures")
     write_json(output / "report.json", report)
     print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
+    for row in report["cases"]:
+        if row["mode"] == "song":
+            require(row["singing"]["scoreCheck"]["passed"],
+                    f"{row['language']}: singing pitch regression; see report.json")
 
 
 def main():

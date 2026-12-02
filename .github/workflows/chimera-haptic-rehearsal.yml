@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'tools/chimera_haptic_vocal_rehearsal.py'
+      - 'tools/test_chimera_haptic_vocal_rehearsal.py'
+      - 'studio/Sources/TihuluEngineCLI/CLI.swift'
+      - 'studio/Sources/NoSpeakerCore/SingingHapticAnalyzer.swift'
+      - 'studio/Sources/NoSpeakerCore/VoiceAnalysis.swift'
       - '.github/workflows/chimera-haptic-rehearsal.yml'
   workflow_dispatch:
 permissions:
@@ -31,6 +35,8 @@ jobs:
           test "$(git -C .chimera-upstream rev-parse HEAD)" = "9ce7771455630d616f29a4aa5cf1e152643ddb75"
           swift --version
       - uses: dtolnay/rust-toolchain@stable
+      - name: Test the score and microtonal interval checks
+        run: python3 tools/test_chimera_haptic_vocal_rehearsal.py
       - name: Build pinned upstream headless synthesizer
         run: cargo build --manifest-path .chimera-upstream/Cargo.toml --locked --release -p chimera-cli
       - name: Build TIHULU offline engine
@@ -45,6 +51,7 @@ jobs:
             --upstream-commit "$(git -C .chimera-upstream rev-parse HEAD)" \
             --tihulu-commit "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('chimera-haptic-rehearsal/report.json') != '' }}
         with:
           name: CHIMERA-TR-EN-offline-haptic-rehearsal
           path: chimera-haptic-rehearsal/
