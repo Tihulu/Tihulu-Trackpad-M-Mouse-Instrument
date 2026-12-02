@@ -1,0 +1,37 @@
+#!/bin/bash
+# Real debug Studio scene; isolated bundle defaults, no startup hardware.
+set -euo pipefail
+[ "$#" -eq 2 ] || { echo "Usage: $0 debug-executable evidence-directory" >&2; exit 2; }
+bin="$1"
+evidence="$2"
+mkdir -p "$evidence"
+evidence="$(cd "$evidence" && pwd)"
+rm -f "$evidence/layout.txt" "$evidence/launch.log"
+bundle="$(sh "$(dirname "$0")/make-ui-inspection-bundle.sh" "$bin")"
+root="$(dirname "$bundle")"
+pid=""
+cleanup() {
+  if [ -n "$pid" ]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$root"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+"$bundle/Contents/MacOS/NoSpeakerStudio" --tihulu-window-layout-audit "$evidence/layout.txt" >"$evidence/launch.log" 2>&1 &
+pid=$!
+for ((i=0;i<150;i++)); do
+  if [ -s "$evidence/layout.txt" ]; then break; fi
+  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+cat "$evidence/launch.log"
+if [ ! -s "$evidence/layout.txt" ]; then
+  echo "No real-window audit report; layout gate failed." >&2
+  exit 1
+fi
+cat "$evidence/layout.txt"
+grep -Fxq 'LAYOUT_AUDIT scenarios=48 failures=0' "$evidence/layout.txt"
+! grep -Eq '(^| )FAIL(:|$)' "$evidence/layout.txt"

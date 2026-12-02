@@ -15,7 +15,7 @@ final class PerformanceDisplayState<Value>: ObservableObject {
 
 @MainActor
 enum StudioWindowRecovery {
-    private static var window: NSWindow? {
+    static var window: NSWindow? {
         NSApp.windows.first { $0.isVisible && $0.title == "Tihulu Instrument" }
     }
     static func fit() {
@@ -26,14 +26,16 @@ enum StudioWindowRecovery {
     static func copyDiagnostics() {
         guard let window else { return }
         let sha = Bundle.main.object(forInfoDictionaryKey: "NoSpeakerBuildSHA") as? String ?? "unknown"
-        let report = [
+        let report = ([
             "Tihulu Instrument window layout",
             "Build: " + sha,
             "Frame: " + NSStringFromRect(window.frame),
             "Content layout: " + NSStringFromRect(window.contentLayoutRect),
             "Visible screen: " + (window.screen.map { NSStringFromRect($0.visibleFrame) } ?? "unknown"),
-            "Full screen: " + String(window.styleMask.contains(.fullScreen))
-        ].joined(separator: "\n")
+            "Full screen: " + String(window.styleMask.contains(.fullScreen)),
+            "Full size content: " + String(window.styleMask.contains(.fullSizeContentView)),
+            "Actual native markers (window coordinates):"
+        ] + StudioLayoutGeometry.report(window: window)).joined(separator: "\n")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(report, forType: .string)
     }
@@ -45,16 +47,17 @@ struct NoSpeakerStudioApp: App {
 
     var body: some Scene {
         Window("Tihulu Instrument", id: "studio") {
-            ContentView()
-                .environmentObject(studio)
-                .environmentObject(studio.sequencerDisplay)
+            StudioWindowViewport(studio: studio)
                 .frame(minWidth: 900, minHeight: 560)
+                .ignoresSafeArea()
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1120, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
+                Button("Stop Playback") { studio.stopPlayback() }.keyboardShortcut(".", modifiers: .command)
+                Divider()
                 Button("Fit Window to Screen") { StudioWindowRecovery.fit() }
                 Button("Copy Window Diagnostics") { StudioWindowRecovery.copyDiagnostics() }
             }
