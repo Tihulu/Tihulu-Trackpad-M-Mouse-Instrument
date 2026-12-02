@@ -1,10 +1,13 @@
 // Logic Pro MIDI FX > Scripter. Receive only the dedicated World keyboard port.
 // MPE Out uses Tihulu's emulated pedal; Logic Out uses native CC64 sustain.
 // Track MIDI In and Out Channel: All. Use a polyphonic note-detune receiver,
-// not a second MPE pitch-bend processor. The wire bend is tuning data only.
+// not a second MPE pitch-bend processor. Member bends are tuning data;
+// channel 1 carries separate performance bend and expressive CCs.
 var bends = [];
 var voices = [];
 var pedalValue = 0;
+var performanceBend = 0;
+var performanceCC = {};
 var PluginParameters = [{name: "Trace routing", type: "checkbox", defaultValue: 0}];
 var traceRouting = false;
 var traceBudget = 24;
@@ -45,8 +48,56 @@ function sendPedal(value) {
     }
 }
 
+// The new Logic port reserves channel 1 for performance expression.
+function allowedPerformanceCC(number) {
+    return number === 1 || number === 4 || number === 7 ||
+           number === 11 || number === 74;
+}
+function neutralPerformanceCC(number) {
+    return number === 7 || number === 11 ? 127 : 0;
+}
+function sendPerformanceBend(value) {
+    for (var channel = 2; channel <= 16; channel++) {
+        var bend = new PitchBend();
+        bend.channel = channel;
+        bend.value = value;
+        bend.send();
+    }
+}
+function sendPerformanceCC(number, value) {
+    for (var channel = 2; channel <= 16; channel++) {
+        var cc = new ControlChange();
+        cc.channel = channel;
+        cc.number = number;
+        cc.value = value;
+        cc.send();
+    }
+}
+
 function HandleMIDI(event) {
     var channel = event.channel;
+    if (channel === 1 && event instanceof PitchBend) {
+        var value = event.value;
+        if (typeof value !== "number" || value < -8192 || value > 8191 ||
+            value % 1 !== 0 || value === performanceBend) return;
+        performanceBend = value;
+        sendPerformanceBend(value);
+        traceDetail("performance bend " + value);
+        return;
+    }
+    if (channel === 1 && event instanceof ControlChange && allowedPerformanceCC(event.number)) {
+        var number = event.number;
+        var ccValue = event.value;
+        if (typeof ccValue !== "number" || ccValue < 0 || ccValue > 127 ||
+            ccValue % 1 !== 0) return;
+        var previous = performanceCC[number];
+        if (typeof previous !== "number") previous = neutralPerformanceCC(number);
+        if (previous === ccValue) return;
+        performanceCC[number] = ccValue;
+        sendPerformanceCC(number, ccValue);
+        traceDetail("performance CC" + number + " = " + ccValue);
+        return;
+    }
     if (channel === 1 && event instanceof ControlChange && event.number === 64) {
         if (typeof event.value !== "number" || event.value < 0 || event.value > 127 ||
             event.value % 1 !== 0 || event.value === pedalValue) return;
@@ -120,7 +171,16 @@ function Reset() {
         }
     }
     if (pedalValue !== 0) sendPedal(0);
+    if (performanceBend !== 0) sendPerformanceBend(0);
+    [1, 4, 7, 11, 74].forEach(function(number) {
+        var neutral = neutralPerformanceCC(number);
+        if (typeof performanceCC[number] === "number" && performanceCC[number] !== neutral) {
+            sendPerformanceCC(number, neutral);
+        }
+    });
     pedalValue = 0;
+    performanceBend = 0;
+    performanceCC = {};
     voices = [];
     bends = [];
     warned = {};
