@@ -10,6 +10,7 @@ This is an append-only, public-safe engineering history. The owner requested ret
 - [MIDI and CHIMERA routing](2026-12-02/routing.md) — editable Mermaid diagrams and technical notes for the three World receivers, keyboard/Helper arbitration, Xbox hybrid and vocal synthesis.
 - [Interactive microtonal comparison](2026-12-02/microtonal-comparison.html) — self-contained offline reconstruction of the chat's cent/bend-range calculator. Download and open locally; GitHub's file viewer does not execute HTML.
 - [Acceptance and evidence ledger](2026-12-02/acceptance.md) — regression history, visual evidence descriptions, physical verification plan and boundaries.
+- [Private evidence inventory](2026-12-02/private-evidence-index.md) — hashes and verified local Git bundle checkpoint; original files are not public.
 - [Archive update protocol](ARCHIVE_PROTOCOL.md) — how future sessions, Codex and coordinators should append material.
 
 ## Source and privacy boundary
