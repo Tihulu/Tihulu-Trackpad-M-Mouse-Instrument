@@ -140,7 +140,11 @@ body{margin:0 auto;max-width:1100px;padding:16px max(12px,env(safe-area-inset-ri
 #remoteFeedback{margin:8px 0 12px}
 #remoteFeedback p{margin:4px 0}
 #remoteFeedback p:empty{display:none}
-@media(max-width:480px){#remoteBar nav{flex-basis:100%}#remoteBar>button{flex:1}}
+@media(max-width:480px){
+  #remoteBar nav{flex-basis:100%}
+  #remoteBar button{padding-inline:6px}
+  #remoteBar nav button,#remoteBar>button{flex:1 0 auto}
+}
 #playView:not([hidden]){display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 #playView>section{min-width:0;border:1px solid #555;padding:12px;border-radius:12px}
 @media(min-width:720px){#playView:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}
