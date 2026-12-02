@@ -114,6 +114,7 @@ public enum AudioHapticProfile: String, CaseIterable, Identifiable, Sendable, Co
     case melody = "Melody"
     case rhythm = "Rhythm"
     case voice = "Voice"
+    case singingVoice = "Singing Voice"
     case fullMix = "Full Mix"
 
     public var id: String { rawValue }

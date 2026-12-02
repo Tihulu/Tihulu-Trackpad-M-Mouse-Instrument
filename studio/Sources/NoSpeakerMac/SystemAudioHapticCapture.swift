@@ -9,6 +9,7 @@ import NoSpeakerCore
 public enum SystemAudioCaptureError: LocalizedError {
     case permissionDenied
     case noDisplay
+    case logicUnavailable
     case unsupportedAudioFormat
 
     public var errorDescription: String? {
@@ -16,6 +17,7 @@ public enum SystemAudioCaptureError: LocalizedError {
         case .permissionDenied:
             return "Screen & System Audio Recording permission is not active for this build of NoSpeaker Studio. Enable it in System Settings → Privacy & Security → Screen & System Audio Recording, then fully quit and reopen NoSpeaker Studio."
         case .noDisplay: return "No display is available for system-audio capture."
+        case .logicUnavailable: return "Logic Pro is not available for app-only capture. Open Logic and retry; no system-wide fallback was started."
         case .unsupportedAudioFormat: return "The captured system-audio format is unsupported."
         }
     }
@@ -49,6 +51,7 @@ public final class SystemAudioHapticCapture: NSObject, SCStreamOutput, SCStreamD
     public func start(profile: AudioHapticProfile, masterLevel: Double,
                       speechOptimized: Bool = true, automaticGain: Bool = true,
                       noiseGate: Bool = true, bufferSeconds: Double = 0.15,
+                      logicOnly: Bool = false,
                       onFailure: @escaping @Sendable (String) -> Void) async throws {
         try Task.checkCancellation()
 
@@ -60,7 +63,14 @@ public final class SystemAudioHapticCapture: NSObject, SCStreamOutput, SCStreamD
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else { throw SystemAudioCaptureError.noDisplay }
-        let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+        let filter: SCContentFilter
+        if logicOnly {
+            let applications = content.applications.filter { $0.bundleIdentifier == "com.apple.logic10" }
+            guard !applications.isEmpty else { throw SystemAudioCaptureError.logicUnavailable }
+            filter = SCContentFilter(display: display, including: applications, exceptingWindows: [])
+        } else {
+            filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+        }
         let configuration = SCStreamConfiguration()
         configuration.capturesAudio = true
         configuration.excludesCurrentProcessAudio = true

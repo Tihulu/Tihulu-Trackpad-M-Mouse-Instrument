@@ -3188,7 +3188,11 @@ private struct AudioFileModeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(title: "Audio File", subtitle: "Drop a song or recording and reinterpret it as haptic sound.")
-            Picker("Conversion Profile", selection: $studio.activeProfile) { ForEach(AudioHapticProfile.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+            Picker("Conversion Profile", selection: $studio.activeProfile) { ForEach(AudioHapticProfile.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
+            if studio.activeProfile == .singingVoice {
+                Text("CHIMERA / isolated monophonic singing, up to 30 seconds. Experimental pitch-focused haptic sound.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             DropFileView(title: "Drop audio or MIDI here", subtitle: "WAV · AIFF · MP3 · M4A · MIDI") { studio.handleDroppedFile($0) }
             HStack { Text(studio.currentFileName).foregroundStyle(.secondary); Spacer(); Button("Open Audio or MIDI File…") { importing = true }; Button("Stop") { studio.stopRenderedPlayback() } }
             Spacer()
@@ -3207,10 +3211,15 @@ private struct SpeakerModeView: View {
                 PageHeader(title: "Trackpad Speaker", subtitle: "Experimental speech-aware live audio. The Force Touch motor is not a conventional speaker.")
                 Picker("Live profile", selection: $studio.speakerProfile) {
                     Text("Speech Clarity").tag(AudioHapticProfile.voice)
+                    Text("Singing Voice").tag(AudioHapticProfile.singingVoice)
                     Text("Melody").tag(AudioHapticProfile.melody)
                     Text("Rhythm").tag(AudioHapticProfile.rhythm)
                     Text("Full Mix").tag(AudioHapticProfile.fullMix)
-                }.pickerStyle(.segmented).disabled(studio.speakerBusy)
+                }.pickerStyle(.menu).disabled(studio.speakerBusy)
+                if studio.speakerProfile == .singingVoice {
+                    Text("Use an isolated monophonic vocal. Pitch-focused conversion with limited timbre and consonant detail; not a conventional speaker.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 GroupBox("Live audio processing") {
                     VStack(alignment: .leading, spacing: 10) {
                         if studio.speakerProfile == .voice {
@@ -3233,11 +3242,14 @@ private struct SpeakerModeView: View {
                 }
                 GroupBox("Live system audio") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Capture macOS system audio with ScreenCaptureKit and convert it to haptic output in real time.")
+                        Toggle("Logic Pro only", isOn: $studio.speakerLogicOnly).disabled(studio.speakerBusy)
+                        Text(studio.speakerLogicOnly
+                             ? "Capture Logic Pro's app audio only. Solo the CHIMERA track for one voice; this is not a per-track send. Normal audio remains enabled."
+                             : "Capture macOS system audio with ScreenCaptureKit and convert it to haptic output in real time.")
                         Text("macOS will request Screen Recording permission. This mode does not install a virtual audio driver and does not appear as a selectable physical output device in Sound Settings.")
                             .font(.callout).foregroundStyle(.secondary)
                         HStack {
-                            Button(studio.systemAudioStopping ? "Stopping…" : (studio.speakerBusy ? "Stop System Audio" : "Start System Audio → Trackpad")) {
+                            Button(studio.systemAudioStopping ? "Stopping…" : (studio.speakerBusy ? "Stop Audio Capture" : (studio.speakerLogicOnly ? "Start Logic Audio → Trackpad" : "Start System Audio → Trackpad"))) {
                                 studio.speakerBusy ? studio.stopSystemAudio() : studio.startSystemAudio()
                             }.buttonStyle(.borderedProminent).disabled(studio.systemAudioStopping)
                             Text(studio.systemAudioStarting ? "Requesting capture…" : (studio.systemAudioRunning ? "Live · buffered" : "Idle"))
@@ -3249,7 +3261,7 @@ private struct SpeakerModeView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }.padding(28)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in if case .success(let url) = result { studio.playAudioFile(url) } }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in if case .success(let url) = result { studio.playAudioFile(url, profile: studio.speakerProfile) } }
     }
 }
 

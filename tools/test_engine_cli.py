@@ -187,6 +187,16 @@ def main(binary):
         run(binary, "voice", "analyze", frames, success=False)
         frames.write_text(json.dumps({"sampleRate":16000,"samples":[1.1]*400}))
         run(binary, "voice", "analyze", frames, success=False)
+        import math
+        frames.write_text(json.dumps({"sampleRate":16000,"samples":[0.5*math.sin(2*math.pi*440*i/16000) for i in range(1600)]}))
+        singing = run(binary, "voice", "sing", frames)
+        assert singing["profile"] == "singingVoice" and singing["hardware"] is False
+        assert singing["frames"] == 7 and len(singing["events"]) == 7
+        assert all(abs(1200*math.log2(row["fundamentalHz"]/440)) < 15 for row in singing["analysisFrames"])
+        frames.write_text(json.dumps({"sampleRate":16000,"samples":[0.0]*640}))
+        assert run(binary, "voice", "sing", frames)["events"] == []
+        frames.write_text(json.dumps({"sampleRate":16000,"samples":[0.0]*639}))
+        run(binary, "voice", "sing", frames, success=False)
         snapshot = {"buttons":[1]+[0]*11,"triggers":[0.02,0.8],"sticks":[-1,0.1,0.5,0]}
         frames.write_text(json.dumps(snapshot))
         normalized = run(binary, "gamepad", "normalize", frames)
