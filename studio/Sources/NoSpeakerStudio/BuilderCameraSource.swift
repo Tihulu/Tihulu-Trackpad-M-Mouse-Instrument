@@ -138,10 +138,18 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         guard !isClosed else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let receipt = ProcessInfo.processInfo.systemUptime
         // At most 15 Vision requests/sec, with no queued inference tasks.
-        guard now - lastFrame >= 1.0 / 15.0 else { return }
-        lastFrame = now
+        guard receipt - lastFrame >= 1.0 / 15.0 else { return }
+        lastFrame = receipt
+        guard let clock = capture?.synchronizationClock else {
+            push(.fault("Camera capture clock unavailable. Restart explicitly.")); return
+        }
+        let captured = clock.convertTime(sampleBuffer.presentationTimeStamp, to: CMClockGetHostTimeClock()).seconds
+        guard captured.isFinite, captured >= 0, captured <= receipt,
+              receipt - captured < PhysicalPatchRuntime.timeout else {
+            push(.fault("Stale camera capture. Restart explicitly.")); return
+        }
         do {
             try VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:]).perform([request])
             if helperMode {
@@ -176,15 +184,15 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
                         return .init(base:a,joint:b,tip:c)
                     }
                     let confidence = fingers.flatMap { [$0.base.confidence,$0.joint.confidence,$0.tip.confidence] }.min() ?? 0
-                    push(.combinedFrame(AirFingerCount.classify(fingers),confidence,l,r,now))
-                } else { push(.helperFrame(l,r,now)) }
+                    push(.combinedFrame(AirFingerCount.classify(fingers),confidence,l,r,captured))
+                } else { push(.helperFrame(l,r,captured)) }
                 return
             }
             if dualMode {
                 guard let hands = request.results, hands.count == 2,
                       let left = hands.first(where: { $0.chirality == .left }),
                       let right = hands.first(where: { $0.chirality == .right }) else {
-                    push(.dualFrame(nil, 0, nil, now)); return
+                    push(.dualFrame(nil, 0, nil, captured)); return
                 }
                 let chord = swapRoles ? right : left
                 let helper = swapRoles ? left : right
@@ -204,14 +212,14 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
                 let hp = try helper.recognizedPoints(.all)
                 guard let thumb = hp[.thumbTip], let index = hp[.indexTip],
                       let wrist = hp[.wrist], let middle = hp[.middleMCP] else {
-                    push(.dualFrame(nil, 0, nil, now)); return
+                    push(.dualFrame(nil, 0, nil, captured)); return
                 }
                 let sample = AirHandSample(thumb: convert(thumb), index: convert(index), wrist: convert(wrist), middleBase: convert(middle))
-                push(.dualFrame(AirFingerCount.classify(fingers), confidence, sample, now))
+                push(.dualFrame(AirFingerCount.classify(fingers), confidence, sample, captured))
                 return
             }
             guard let hands = request.results, hands.count == 1, let hand = hands.first else {
-                push(.frame(nil, now)); return
+                push(.frame(nil, captured)); return
             }
             let points = try hand.recognizedPoints(.all)
             func point(_ name: VNHumanHandPoseObservation.JointName) -> AirHandPoint? {
@@ -220,14 +228,14 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
             }
             guard let thumb = point(.thumbTip), let index = point(.indexTip),
                   let wrist = point(.wrist), let middle = point(.middleMCP) else {
-                push(.frame(nil, now)); return
+                push(.frame(nil, captured)); return
             }
-            push(.frame(AirHandSample(thumb: thumb, index: index, wrist: wrist, middleBase: middle), now))
+            push(.frame(AirHandSample(thumb: thumb, index: index, wrist: wrist, middleBase: middle), captured))
         } catch {
-            if helperMode && dualMode { push(.combinedFrame(nil,0,nil,nil,now)) }
-            else if helperMode { push(.helperFrame(nil,nil,now)) }
-            else if dualMode { push(.dualFrame(nil, 0, nil, now)) }
-            else { push(.frame(nil, now)) }
+            if helperMode && dualMode { push(.combinedFrame(nil,0,nil,nil,captured)) }
+            else if helperMode { push(.helperFrame(nil,nil,captured)) }
+            else if dualMode { push(.dualFrame(nil, 0, nil, captured)) }
+            else { push(.frame(nil, captured)) }
         }
     }
 

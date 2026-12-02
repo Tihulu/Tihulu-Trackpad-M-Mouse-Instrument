@@ -175,9 +175,10 @@ public final class MobileAirSensorSource: NSObject, @unchecked Sendable,
         switch orientation { case .up:.up;case .right:.right;case .down:.down;case .left:.left }
     }
     public func captureOutput(_ output:AVCaptureOutput,didOutput sampleBuffer:CMSampleBuffer,from connection:AVCaptureConnection) {
-        guard let image=CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        // AVFoundation capture presentation time is in the host-clock domain.
-        infer(image:image,depth:nil,time:CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds)
+        guard let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let clock = camera?.synchronizationClock else { fail("Camera clock unavailable; restart explicitly."); return }
+        let captured = clock.convertTime(sampleBuffer.presentationTimeStamp, to: CMClockGetHostTimeClock()).seconds
+        infer(image: image, depth: nil, time: captured)
     }
     public func session(_ session:ARSession,didUpdate frame:ARFrame) {
         guard session === ar,!isClosed else { return }

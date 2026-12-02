@@ -63,7 +63,7 @@ import NoSpeakerCore
         (backend == .lidar || selectedCamera?.zoom.contains(zoom) == true) &&
         (!mode.usesDepth || backend == .lidar) &&
         (backend != .lidar || MobileAirSensorSource.hasLiDAR) &&
-        (mode != .chords || role != .single) && far-near >= 0.1
+        (mode != .chords || role != .single) && DepthXYZVolume(nearMeters: near, farMeters: far).isValid
     }
 
     public var body:some View {

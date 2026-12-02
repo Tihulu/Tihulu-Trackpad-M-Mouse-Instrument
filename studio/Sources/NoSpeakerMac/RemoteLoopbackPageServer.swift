@@ -126,17 +126,35 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private static let page = #"""
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TIHULU Remote</title>
 <style>
 :root{color-scheme:dark; font:16px system-ui; background:#171717;color:#f5f5f5}
-body{margin:0 auto;max-width:1100px;padding:16px} [hidden]{display:none!important} #remoteBar{position:sticky;top:0;z-index:5;background:#171717;padding:6px 0;border-bottom:1px solid #555} #remoteBar button{min-height:44px} #remoteBar button[aria-pressed=true]{border-color:#79c9a5;background:#28513f} #playView:not([hidden]){display:grid;gap:16px;grid-template-columns:minmax(0,1fr)} #playView>section{min-width:0;border:1px solid #555;padding:12px;border-radius:12px} @media(min-width:800px){#playView:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))} #pianoSection,#pedalSection{grid-column:span 2}}h1{font-size:1.5rem;margin:0 0 6px}
+body{margin:0 auto;max-width:1100px;padding:16px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+#remoteBar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px;padding:max(4px,env(safe-area-inset-top)) 0 4px;background:#171717;border-bottom:1px solid #555}
+#remoteBar nav{display:flex;flex:1 1 220px;gap:4px}
+#remoteBar button{min-height:44px;min-width:44px;margin:0;padding:6px 10px}
+#remoteBar nav button{flex:1}
+#remoteBar button[aria-pressed=true]{border-color:#79c9a5;background:#28513f}
+#remoteFeedback{margin:8px 0 12px}
+#remoteFeedback p{margin:4px 0}
+#remoteFeedback p:empty{display:none}
+@media(max-width:480px){
+  #remoteBar nav{flex-basis:100%}
+  #remoteBar button{padding-inline:6px}
+  #remoteBar nav button,#remoteBar>button{flex:1 0 auto}
+}
+#playView:not([hidden]){display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#playView>section{min-width:0;border:1px solid #555;padding:12px;border-radius:12px}
+@media(min-width:720px){#playView:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+h1{font-size:1.5rem;margin:0 0 6px}
 p{color:#c8c8c8;line-height:1.45}label{display:block;margin:12px 0 6px}
 input,button{font:inherit;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #777;background:#252525;color:inherit}
 input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #pad{position:relative;height:clamp(180px,42vh,340px);border:1px solid #888;border-radius:12px;background:linear-gradient(90deg,transparent 49.7%,#454545 50%,transparent 50.3%),linear-gradient(transparent 49.7%,#454545 50%,transparent 50.3%),#252525;touch-action:none;user-select:none;display:grid;place-items:center}
 #pad[aria-disabled=true]{opacity:.45}#dot{position:absolute;width:22px;height:22px;background:#e34f4f;border:2px solid white;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}#dot[hidden]{display:none}
-#releaseAll{min-height:44px;border-color:#e5a33b}#status{min-height:2.8em}small{color:#bdbdbd}
+#releaseAll{min-height:44px;border-color:#e5a33b}small{color:#bdbdbd}
 #drumGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#drumGrid button{margin:0;min-height:80px;padding:8px;touch-action:none;user-select:none;overflow-wrap:anywhere}#drumGrid button[aria-pressed=true]{background:#286b50;border-color:#79c9a5} @media(max-width:420px){#drumGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #kitBoard{container-type:size;position:relative;height:clamp(250px,48vh,430px);border:1px solid #777;border-radius:12px;background:radial-gradient(#454545 1px,transparent 1px) 0 0/16px 16px;overflow:hidden}
 #kitBoard button{position:absolute;margin:0;transform:translate(-50%,-50%);width:clamp(44px,18%,100px);max-width:min(24cqw,30cqh);box-sizing:border-box;aspect-ratio:1;border-radius:50%;padding:3px;touch-action:none;font-size:clamp(10px,2.4vw,14px);background:#303947;border:2px solid #8e9bad;overflow-wrap:anywhere}
@@ -169,7 +187,6 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #pedalGrid button[aria-pressed=true]{background:#286b50;border-color:#79c9a5}
 @media(max-width:420px){#pedalGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #playView>section[data-wide=true]{grid-column:1/-1}
-@media(min-width:800px){#playView>section[data-wide=false]{grid-column:span 1}}
 #touchSection[data-size=compact] #pad,#pianoSection[data-size=compact] #pianoBoard{height:clamp(130px,28vh,220px)}
 #touchSection[data-size=large] #pad,#pianoSection[data-size=large] #pianoBoard{height:clamp(220px,55vh,430px)}
 #drumSection[data-size=compact] #drumGrid button{min-height:56px}
@@ -197,12 +214,14 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #customGrid button[aria-pressed=true]{background:#286b50;border-color:#79c9a5}
 #layoutDragList button[data-target=true]{border-color:#e5a33b;background:#4c3820}
 </style></head>
-<body><h1>TIHULU Remote</h1><p>Local MIDI performance controller · No app installation required · Experimental</p>
-<div id="remoteBar"><nav aria-label="Controller views"><button id="navPlay" aria-pressed="false" disabled>Play</button><button id="navSetup" aria-pressed="false" disabled>Setup</button><button id="navConnection" aria-pressed="true">Connection</button></nav><button id="releaseAll" disabled>Release my controls</button><button id="disconnect" disabled>Disconnect / release</button><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p><p id="status" role="status" aria-live="polite">Not connected.</p><small id="ackLatency">Mac ACK round trip: no sample.</small></div>
+<body><h1>Tihulu Instrument Remote</h1>
+<div id="remoteBar"><nav aria-label="Controller views"><button id="navPlay" aria-pressed="false" disabled>Play</button><button id="navSetup" aria-pressed="false" disabled>Setup</button><button id="navConnection" aria-pressed="true">Connection</button></nav><button id="releaseAll" aria-label="Release my controls" disabled>Release controls</button><button id="disconnect" disabled>Disconnect</button></div>
+<div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><label for="secret">One-time invitation (64 hexadecimal characters)</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
 <button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
 <div id="setupView" hidden>
+<small id="ackLatency">Mac ACK round trip: no sample.</small>
 <section id="mappingSection" hidden><h2>Mapped MIDI destinations</h2><p id="mappingStatus" role="status"></p><pre id="mappingDetails" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section id="workloadSection" hidden aria-labelledby="workloadTitle"><h2 id="workloadTitle">Performance combinations</h2>
 <p id="workloadStatus" role="status" aria-live="polite">Conservative combinations. No physical latency guarantee.</p>
