@@ -44,6 +44,7 @@ enum BuilderSetupDevice: String, CaseIterable {
 struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
     var initialDevice: BuilderSetupDevice? = nil
+    var initialGamepadStyle: MusicianQuickStart? = nil
     @State private var setupDevice: BuilderSetupDevice = .phone
     @State private var setupAnchor = "builder-test"
     @State private var pairingSource: SensorSource = .phone
@@ -80,6 +81,7 @@ struct InstrumentBuilderView: View {
     @State private var pendingNativePreparation = false
     @State private var quickStart: MusicianQuickStart = .phoneExpression
     @State private var gamepadQuickStyle: MusicianQuickStart = .controllerLead
+    @State private var gamepadHelperChannel = 0
 
     private var dirty: Bool { draft != studio.savedInstrumentPatch }
     private var gamepadHapticAvailable: Bool {
@@ -172,7 +174,7 @@ struct InstrumentBuilderView: View {
                                 else { message = "Cannot add preset: duplicate mappings or route capacity." }
                             }
                         }
-                        Text("Customize buttons, triggers and sticks in Routes. Helper has no notes or gain controls by default; use RT sustain, LT wah, left X bend and right Y modulation.")
+                        Text("Customize buttons, triggers and sticks in Routes. Helper has no notes or gain controls by default; use RT sustain, LT filter (CC74), left X bend and right Y modulation.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }.disabled(studio.patchRunning)
@@ -634,6 +636,7 @@ struct InstrumentBuilderView: View {
         .onAppear {
             draft = studio.resumeBuilderDraft()
             if let initialDevice { setupDevice = initialDevice }
+            if let initialGamepadStyle { gamepadQuickStyle = initialGamepadStyle }
             if studio.patchRunning {
                 physical = studio.patchPhysical; sendMIDI = studio.patchMIDIEnabled
                 sendHaptics = studio.patchHapticEnabled; syntheticSource = studio.patchHybridSource
@@ -894,19 +897,48 @@ struct InstrumentBuilderView: View {
             if studio.patchRunning {
                 Text(studio.patchStatus).font(.headline)
                 Button("Stop / Release All") { studio.stopInstrumentPatch() }
+                Text("Running mapping: " + studio.instrumentPatch.name).font(.subheadline.bold())
+                gamepadQuickMap(studio.instrumentPatch)
+                if studio.patchMIDIEnabled {
+                    Text("DAW input: TIHULU Instrument Builder").font(.caption).textSelection(.enabled)
+                }
+                if !studio.patchMessages.isEmpty {
+                    Text("Last routed command attempts (not DAW receipt):").font(.caption)
+                    ForEach(Array(studio.patchMessages.suffix(4).enumerated()), id: \.offset) { entry in
+                        Text(entry.element).font(.caption.monospaced()).lineLimit(1)
+                    }
+                }
             } else {
                 Text("1. Choose how to play").font(.headline)
                 Picker("Play style", selection: $gamepadQuickStyle) {
-                    ForEach([MusicianQuickStart.controllerLead, .controllerDrums, .controllerHelper, .controllerDuo]) { preset in
+                    ForEach([MusicianQuickStart.controllerLead, .controllerDrums, .controllerHelper, .controllerDrumsHelper, .controllerDuo]) { preset in
                         Text(preset.title).tag(preset)
                     }
                 }
                 Text(gamepadQuickStyle.instructions).font(.caption).foregroundStyle(.secondary)
-                Button("Prepare gamepad") {
-                    guard let next = gamepadQuickStyle.patch() else { return }
+                if gamepadQuickStyle.usesGamepadHelperChannel {
+                    Picker("Helper MIDI channel", selection: $gamepadHelperChannel) {
+                        ForEach(0..<16, id: \.self) { channel in
+                            Text("Channel " + String(channel + 1)).tag(channel)
+                        }
+                    }
+                    if gamepadQuickStyle == .controllerDrumsHelper && gamepadHelperChannel == 9 {
+                        Text("Choose a different Helper channel. Channel 10 is reserved for the drum kit.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+                Button("Prepare " + gamepadQuickStyle.title) {
+                    guard let next = gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel) else { return }
                     replaceDraft(with: next, prepareNative: true, anchor: "builder-gamepad-quick")
                 }
+                .disabled(gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel) == nil)
                 if gamepadOnlyDraft {
+                    Text("Prepared mapping: " + draft.name).font(.subheadline.bold())
+                    if !GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) {
+                        Text("The selected template is not applied. Prepare it to change the mapping; Start current mapping uses the routes shown below.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    gamepadQuickMap(draft)
                     if !physical || syntheticSource != nil || tunedAir || splitGamepadOutputs {
                         Button("Use this mapping in simple native mode") {
                             prepareNativeInput(anchor: "builder-gamepad-quick")
@@ -954,9 +986,18 @@ struct InstrumentBuilderView: View {
                         Text("Helper mapping sends controls, not notes. Play a separate instrument; choose MIDI to DAW.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    if draft.routes.contains(where: { $0.destination.kind != .note }) && sendMIDI {
+                        Text("Helper controls leave through TIHULU Instrument Builder. Route that port to the intended DAW track and channel. A track listening only to a World keyboard port does not receive this Helper.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if sendMIDI && !splitGamepadOutputs {
+                        let projection = DAWSetupProjection(patch: draft, sendMIDI: true)
+                        Text("DAW input: " + (projection.port ?? "Unavailable") + " · channel(s) " + projection.channels.map { String($0.number) }.joined(separator: ", "))
+                            .font(.caption.weight(.medium)).textSelection(.enabled)
+                    }
                     Text(gamepadQuickHasOutput ? "Use the selected output. For DAW MIDI, inspect the routing assistant below." : "Monitor only. Enable MIDI or an available note output to play.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button(gamepadQuickHasOutput ? "Start gamepad" : "Start input monitor") {
+                    Button(gamepadQuickHasOutput ? "Start current mapping" : "Start input monitor") {
                         startPreparedPatch()
                     }
                     .buttonStyle(.borderedProminent)
@@ -979,6 +1020,22 @@ struct InstrumentBuilderView: View {
         }
         .id("builder-gamepad-quick")
         .disabled(studio.groupGamepadsRunning)
+    }
+
+    private func gamepadQuickMap(_ patch: InstrumentPatch) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .leading)], spacing: 8) {
+            ForEach(patch.routes.filter { GamepadFrame.sources.contains($0.source) }, id: \.id) { route in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(GamepadMappingEditor.label(route.signal)).font(.headline)
+                    Text(GamepadQuickPerformance.label(for: route.destination)).font(.caption)
+                    Text(GamepadFrame.slotLabel(route.source) + " · CH " + String(route.destination.channel + 1))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
     }
 
     private var canStartPreparedPatch: Bool {

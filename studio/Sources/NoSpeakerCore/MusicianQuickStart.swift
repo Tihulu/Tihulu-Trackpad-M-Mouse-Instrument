@@ -2,7 +2,7 @@ import Foundation
 
 /// Ready-to-edit host patches, not connection or output permissions.
 public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
-    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDuo, mobileDuo, fullParty
+    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDrumsHelper, controllerDuo, mobileDuo, fullParty
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -13,6 +13,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerLead: "Gamepad melody"
         case .controllerDrums: "Gamepad drums"
         case .controllerHelper: "Gamepad MIDI helper"
+        case .controllerDrumsHelper: "Gamepad drums + Helper"
         case .controllerDuo: "Two-controller jam"
         case .mobileDuo: "Phone and tablet duo"
         case .fullParty: "Full Party Jam"
@@ -26,13 +27,21 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .tabletExpression: "One tablet: C major note zones, sustain, MIDI channel 2. Choose Note strips on the paired page."
         case .controllerLead: "One paired controller: A/B/X/Y melody, left X pitch bend, right Y filter and RT sustain, channel 4."
         case .controllerDrums: "One paired controller: A/B/X/Y and shoulders or D-pad play drum notes, channel 10."
-        case .controllerHelper: "One paired controller: RT sustain, LT wah, left X bend and right Y modulation, channel 1. Play notes from your separate DAW instrument."
+        case .controllerHelper: "RT sustain, LT filter (CC74), left X bend and right Y modulation. Set the target MIDI channel and play notes from a separate DAW instrument."
+        case .controllerDrumsHelper: "One controller: buttons play a drum kit on channel 10; sticks and triggers control a separate melodic instrument on the selected Helper channel."
         case .controllerDuo: "Two paired controllers: melody on channel 4, drums on channel 10."
         case .mobileDuo: "Phone drums on channel 10, tablet piano on channel 2."
         case .fullParty: "Phone drums, tablet piano, two controllers, Trackpad bass and local helpers. Both controller slots must be bound."
         }
     }
-    public func patch() -> InstrumentPatch? {
+    public var usesGamepadHelperChannel: Bool {
+        self == .controllerHelper || self == .controllerDrumsHelper
+    }
+    public func patch() -> InstrumentPatch? { patch(helperChannel: 0) }
+
+    /// Channels are zero-based. The hybrid kit must never receive the melodic Helper controls.
+    public func patch(helperChannel: Int) -> InstrumentPatch? {
+        guard !usesGamepadHelperChannel || ((0...15).contains(helperChannel) && (self != .controllerDrumsHelper || helperChannel != 9)) else { return nil }
         var routes: [SensorMapping]
         switch self {
         case .phoneDrums:
@@ -51,7 +60,10 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrums:
             routes = GamepadFrame.Role.drums.routes(source: .gamepad1, channel: 9)
         case .controllerHelper:
-            routes = GamepadFrame.Role.helper.routes(source: .gamepad1, channel: 0)
+            routes = GamepadFrame.Role.helper.routes(source: .gamepad1, channel: helperChannel)
+        case .controllerDrumsHelper:
+            routes = GamepadFrame.Role.drums.routes(source: .gamepad1, channel: 9)
+            routes += GamepadFrame.Role.helper.routes(source: .gamepad1, channel: helperChannel)
         case .controllerDuo:
             routes = GamepadFrame.Role.lead.routes(source: .gamepad1, channel: 3)
             routes += GamepadFrame.Role.drums.routes(source: .gamepad2, channel: 9)

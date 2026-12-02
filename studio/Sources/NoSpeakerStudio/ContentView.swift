@@ -173,6 +173,7 @@ struct ContentView: View {
     @State private var pendingWorkspace: QuickWorkspace?
     @State private var preparedWorkspace: QuickWorkspace?
     @State private var setupDevice: BuilderSetupDevice?
+    @State private var setupGamepadStyle: MusicianQuickStart?
     @State private var openKeyboardGuide = false
 
     private var workspaceBlockers: [String] {
@@ -196,7 +197,9 @@ struct ContentView: View {
     private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
 
     var body: some View {
+        GeometryReader { windowViewport in
         NavigationSplitView {
+            VStack(spacing: 0) {
             List(selection: $mode) {
                 ForEach(StudioMode.navigationSections.indices, id: \.self) { index in
                     Section(StudioMode.navigationSections[index].title) {
@@ -214,9 +217,11 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 280)
-            // The scene owns the window title; avoid a second title in the sidebar.
-            .safeAreaInset(edge: .bottom) {
+            .listStyle(.sidebar)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .layoutPriority(1)
+            Divider()
+            // The footer is a sibling, not a second safe-area inset on the scrolling List.
                 VStack(alignment:.leading,spacing:6) {
                     Picker("Interface", selection:$interfaceDensity) {
                         ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
@@ -226,12 +231,16 @@ struct ContentView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                     attribution
                 }.padding(.horizontal,8)
+                 .fixedSize(horizontal: false, vertical: true)
+                 .background(.regularMaterial)
             }
+            .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 280)
         } detail: {
             VStack(spacing: 0) {
                 transport
                     .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
+                    .layoutPriority(2)
+                    .background(.regularMaterial)
                 if let notice = studio.touchRecoveryNotice {
                     HStack(alignment: .firstTextBaseline) {
                         Label(notice, systemImage: "exclamationmark.triangle")
@@ -247,28 +256,35 @@ struct ContentView: View {
                     Divider()
                 }
                 if showChordStrip && mode != .chords && !(mode == .touchBar && studio.touchBarProfile.zones.contains(.chords)) {
-                    ChordPadPanel(compact: true).padding(8)
+                    ScrollView {
+                        ChordPadPanel(compact: true).padding(8)
+                    }
+                    .frame(maxHeight: min(190, windowViewport.size.height * 0.25))
+                    .clipped()
                     Divider()
                 }
+                // A page must not size the window or move the transport above its visible bounds.
+                // Its own scroll view receives the remaining finite viewport.
+                GeometryReader { pageViewport in
                 Group {
                     switch mode ?? .performance {
                     case .performance: PerformanceOverview(
                         open: { mode = $0 },
-                        openDevice: { device in setupDevice = device; mode = .mapping },
+                        openDevice: { device in setupGamepadStyle = nil; setupDevice = device; mode = .mapping },
                         openKeyboardGuide: { openKeyboardGuide = true; mode = .theory },
                         workspaceName: workspaceName,
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
-                    case .mapping: InstrumentBuilderView(initialDevice: setupDevice)
+                    case .mapping: InstrumentBuilderView(initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
                     case .chords: ChordPadPanel(compact: false, openTheory: { mode = .theory })
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
                     case .touch: TouchInstrumentView(openChords: { mode = .chords }, openTheory: { mode = .theory }, root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
-                    case .midiHelper: MIDIHelperView(openDeviceRouting: { mode = .mapping }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, worldLogic:$helperDraft.worldLogic)
+                    case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, worldLogic:$helperDraft.worldLogic)
                     case .touchBar: TouchBarModeView()
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
-                    case .drums: DrumSequencerView(active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
+                    case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
                     case .midi: MIDIModeView(openTouch: { mode = .touch })
                     case .audio: AudioFileModeView()
                     case .speaker: SpeakerModeView()
@@ -276,13 +292,19 @@ struct ContentView: View {
                     case .about: AboutView()
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: max(0, pageViewport.size.width), height: max(0, pageViewport.size.height), alignment: .topLeading)
+                .clipped()
+                }
+                .frame(minHeight: 0)
             }
+        }
+        .frame(width: max(0, windowViewport.size.width), height: max(0, windowViewport.size.height), alignment: .topLeading)
+        .clipped()
         }
         .environment(\.studioInterfaceDensity, interfaceDensity)
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .onChange(of: mode) { destination in
-            if destination != .mapping { setupDevice = nil }
+            if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil }
             if destination != .theory { openKeyboardGuide = false }
         }
         .alert("Tihulu Instrument", isPresented: Binding(
@@ -327,6 +349,12 @@ struct ContentView: View {
             studio.installTouchBar()
             studio.playStartupGreetingOnce()
         }
+    }
+
+    private func openGamepad(_ style: MusicianQuickStart) {
+        setupGamepadStyle = style
+        setupDevice = .gamepad
+        mode = .mapping
     }
 
     private func prepareWorkspace(_ template: QuickWorkspace) {
@@ -456,25 +484,15 @@ struct ContentView: View {
 
     private var transport: some View {
         VStack(spacing: 6) {
-          HStack(spacing: 12) {
+          HStack(spacing: 10) {
             Button {
                 mode = .performance
             } label: {
                 Label("Performance", systemImage: "music.note.house")
             }
             .help("Return to the live session overview")
-            Text("BPM")
-            TextField("BPM", value: $studio.bpm, format: .number.precision(.fractionLength(0)))
-                .frame(width: 58).textFieldStyle(.roundedBorder)
-                .onSubmit { studio.bpm = TapTempo.safeBPM(studio.bpm) }
-            Button("Tap") {
-                if let bpm = tapTempo.tap(at: ProcessInfo.processInfo.systemUptime) {
-                    studio.bpm = bpm
-                }
-            }.help("Tap repeatedly to set the pattern tempo")
             Spacer(minLength: 4)
             Button("Stop Playback") { studio.stopPlayback() }
-                .fixedSize()
                 .keyboardShortcut(".", modifiers: .command)
                 .help("Stop file, voice or sequencer playback; independent live sessions remain active")
             Button {
@@ -491,8 +509,19 @@ struct ContentView: View {
                 }
             }
             .buttonStyle(.borderedProminent).tint(.red)
-            .fixedSize()
             .keyboardShortcut(.escape, modifiers: [])
+          }
+          HStack(spacing: 8) {
+            Text("BPM")
+            TextField("BPM", value: $studio.bpm, format: .number.precision(.fractionLength(0)))
+                .frame(width: 58).textFieldStyle(.roundedBorder)
+                .onSubmit { studio.bpm = TapTempo.safeBPM(studio.bpm) }
+            Button("Tap") {
+                if let bpm = tapTempo.tap(at: ProcessInfo.processInfo.systemUptime) {
+                    studio.bpm = bpm
+                }
+            }.help("Tap repeatedly to set the pattern tempo")
+            Spacer(minLength: 4)
             Slider(value: $studio.masterLevel, in: 0...1) { Text("Master") }.frame(width: 110)
                 .help("Haptic level; restart playback or a capture session if its level is not updated live")
             Text("\(Int(studio.masterLevel * 100))%").monospacedDigit().frame(width: 38, alignment: .trailing)
@@ -516,7 +545,7 @@ struct ContentView: View {
           }
           if captureControlsVisible {
               VStack(alignment: .leading, spacing: 5) {
-                  HStack(spacing: 12) {
+                  LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8, alignment: .leading)], spacing: 6) {
                       Toggle("Global Capture", isOn: Binding(
                           get: { studio.captureArmed },
                           set: { studio.configurePerformanceCapture(armed: $0, shortcut: studio.captureShortcut) }
@@ -535,9 +564,7 @@ struct ContentView: View {
                               Text(orientation.rawValue).tag(orientation)
                           }
                       }
-                      .fixedSize(horizontal: true, vertical: false)
                       .help("Rotate Magic Mouse gesture axes for all instrument and helper modes")
-                      Spacer(minLength: 4)
                       Text("Esc = Kill Switch").foregroundStyle(.red).font(.caption.bold())
                   }
                   Text(studio.captureStatus)
@@ -632,7 +659,7 @@ private struct PerformanceOverview: View {
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
                             Button("Connect a phone") { openDevice(.phone) }
                             Button("Connect a tablet") { openDevice(.tablet) }
-                            Button("Bind an Xbox controller") { openDevice(.gamepad) }
+                            Button("Gamepad · drums / MIDI Helper") { openDevice(.gamepad) }
                             Button("Set up a MIDI keyboard", action: openKeyboardGuide)
                             launch(StudioMode.theory.navigationTitle, "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
@@ -2216,6 +2243,7 @@ private struct NoteSequencerView: View {
 }
 
 private struct DrumSequencerView: View {
+    let openGamepad: () -> Void
     @EnvironmentObject private var studio: StudioController
     @Binding var active: Set<String>
     @Binding var loop: Bool
@@ -2228,6 +2256,7 @@ private struct DrumSequencerView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: "Drum Sequencer", subtitle: "Sequence or generate haptic kick, snare, hats, clap and tom voices.")
+            Button("Play drums with a gamepad", action: openGamepad)
             DrumComposerPanel(active: $active)
             GroovePanel(settings: $groove)
             SequencerOutputPanel(output: $output)
@@ -2323,6 +2352,7 @@ private struct DrumSequencerView: View {
 
 private struct MIDIHelperView: View {
     let openDeviceRouting: () -> Void
+    let openGamepad: () -> Void
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var routingDetails: Bool?
@@ -2403,7 +2433,16 @@ private struct MIDIHelperView: View {
                     subtitle: "Combine keyboard chords with independent trackpad/Magic Mouse vibrato, pitch bend, expression and sustain controls."
                 )
 
-                Button("Set up shared device routing", action: openDeviceRouting)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Button("Set up shared device routing", action: openDeviceRouting)
+                        Button("Use a gamepad as Helper", action: openGamepad)
+                    }
+                    VStack(alignment: .leading) {
+                        Button("Set up shared device routing", action: openDeviceRouting)
+                        Button("Use a gamepad as Helper", action: openGamepad)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 10) {
                     Picker("Surface", selection: $surfaceSelection) {
                         ForEach(TouchSurfaceSelection.allCases) { Text($0.rawValue).tag($0) }
@@ -3910,6 +3949,16 @@ private struct DiagnosticsView: View {
                     title: "Diagnostics",
                     subtitle: "Inspect the haptic engine and diagnose global performance capture without recording typed content."
                 )
+                GroupBox("Window layout · recovery") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("If the title bar overlaps controls or the page is clipped, fit the window to the current screen. This does not start or stop MIDI.")
+                            .font(.caption)
+                        HStack {
+                            Button("Fit window to screen") { StudioWindowRecovery.fit() }
+                            Button("Copy window diagnostics") { StudioWindowRecovery.copyDiagnostics() }
+                        }
+                    }.padding(8)
+                }
                 GroupBox("Global Capture · Read-only diagnostics") {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Test procedure: (1) Record a shortcut and turn on Global Capture in the top bar. (2) Refresh below. (3) Switch to another app, press your shortcut twice, and move the pointer. (4) Return and refresh. The key-down and shortcut-match counters should increase. A captured pointer should stop moving until released.")

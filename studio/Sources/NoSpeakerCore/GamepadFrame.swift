@@ -81,3 +81,31 @@ public enum GamepadQuickAssignment {
         return next
     }
 }
+
+public enum GamepadQuickPerformance {
+    /// Describes the actual saved/draft MIDI target, without claiming a DAW received it.
+    public static func label(for destination: SensorDestination) -> String {
+        switch destination.kind {
+        case .note:
+            let drums = [36:"Kick",38:"Snare",42:"Closed hi-hat",46:"Open hi-hat",39:"Clap",47:"Mid tom",49:"Crash",51:"Ride"]
+            let name = destination.channel == 9 ? drums[destination.number] : nil
+            return (name.map { $0 + " · " } ?? "") + "Note " + String(destination.number)
+        case .pitchBend: return "Pitch bend"
+        case .sustain: return "Sustain · CC64"
+        case .controlChange:
+            switch destination.number {
+            case 1: return "Modulation · CC1"
+            case 4: return "Wah / foot control · CC4"
+            case 7: return "Volume · CC7"
+            case 11: return "Expression · CC11"
+            case 74: return "Filter · CC74"
+            default: return "CC" + String(destination.number)
+            }
+        }
+    }
+
+    /// The prepared patch—not a selected template—is the start authority.
+    public static func matches(_ draft: InstrumentPatch, template: MusicianQuickStart, helperChannel: Int) -> Bool {
+        template.patch(helperChannel: helperChannel) == draft
+    }
+}

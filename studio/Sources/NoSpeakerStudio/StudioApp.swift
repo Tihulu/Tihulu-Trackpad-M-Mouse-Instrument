@@ -2,6 +2,7 @@ import NoSpeakerCore
 
 #if os(macOS)
 import SwiftUI
+import AppKit
 
 @MainActor
 final class PerformanceDisplayState<Value>: ObservableObject {
@@ -9,6 +10,32 @@ final class PerformanceDisplayState<Value>: ObservableObject {
 
     init(_ value: Value) {
         self.value = value
+    }
+}
+
+@MainActor
+enum StudioWindowRecovery {
+    private static var window: NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.title == "Tihulu Instrument" }
+    }
+    static func fit() {
+        guard let window, !window.styleMask.contains(.fullScreen),
+              let screen = window.screen ?? NSScreen.main else { return }
+        window.setFrame(screen.visibleFrame.insetBy(dx: 8, dy: 8), display: true)
+    }
+    static func copyDiagnostics() {
+        guard let window else { return }
+        let sha = Bundle.main.object(forInfoDictionaryKey: "NoSpeakerBuildSHA") as? String ?? "unknown"
+        let report = [
+            "Tihulu Instrument window layout",
+            "Build: " + sha,
+            "Frame: " + NSStringFromRect(window.frame),
+            "Content layout: " + NSStringFromRect(window.contentLayoutRect),
+            "Visible screen: " + (window.screen.map { NSStringFromRect($0.visibleFrame) } ?? "unknown"),
+            "Full screen: " + String(window.styleMask.contains(.fullScreen))
+        ].joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report, forType: .string)
     }
 }
 
@@ -21,10 +48,16 @@ struct NoSpeakerStudioApp: App {
             ContentView()
                 .environmentObject(studio)
                 .environmentObject(studio.sequencerDisplay)
-                .frame(minWidth: 1_080, minHeight: 700)
+                .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.titleBar)
+        .defaultSize(width: 1120, height: 760)
+        .windowResizability(.contentMinSize)
         .commands {
+            CommandMenu("Studio") {
+                Button("Fit Window to Screen") { StudioWindowRecovery.fit() }
+                Button("Copy Window Diagnostics") { StudioWindowRecovery.copyDiagnostics() }
+            }
             CommandGroup(after: .appInfo) {
                 Divider()
                 Button("Panic Stop") { studio.panicStop() }.keyboardShortcut(.escape, modifiers: [])
