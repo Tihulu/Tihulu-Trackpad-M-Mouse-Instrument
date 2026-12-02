@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHIMERA · Vokal kesiti / Vocal excerpt</title>
+<style>
+*{box-sizing:border-box}body{max-width:42rem;margin:auto;padding:2rem 1rem;font:1rem/1.5 system-ui;color:#172625;background:#f7f5ef}input,button{font:inherit;max-width:100%}label{display:block;margin:1rem 0}input{display:block}button{padding:.5rem 1rem}audio{display:block;width:100%;margin:1rem 0}[hidden]{display:none}
+</style>
+<main>
+<h1>Vokal kesiti <small lang="en">/ Vocal excerpt</small></h1>
+<p>Logic’ten tek vokal izini PCM WAV olarak dışa aktar. Başlangıcı ve süreyi seç. Dosya bu cihazda işlenir.</p>
+<p lang="en">Bounce one isolated vocal from Logic as a PCM WAV. Select a start time and duration. Your file stays on this device.</p>
+<form>
+<label>WAV · mono/stereo · PCM 16/24/32 bit<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
+<label>Başlangıç / Start (s)<input id="start" type="number" min="0" step=".001" value="0" required></label>
+<label>Azami süre / Maximum duration (s)<input id="length" type="number" min=".001" max="30" step=".001" value="30" required></label>
+<button>Kesiti hazırla / Prepare excerpt</button>
+</form>
+<p id="status" role="status"></p>
+<div id="result" hidden><audio controls></audio><a id="download" download>WAV’ı indir / Download WAV</a>
+<p>Studio → Audio File → Conversion Profile: konuşma / speech → Voice; şarkı / song → Singing Voice. Ardından / then: Open Audio or MIDI File…</p></div>
+</main>
+<script>
+async function excerpt(file, start, duration) {
+  function reject() { throw new Error("Desteklenmeyen veya eksik PCM WAV / Unsupported or incomplete PCM WAV"); }
+  async function view(at, bytes) {
+    return new DataView(await file.slice(at, at + bytes).arrayBuffer());
+  }
+  function tag(v, at) { return String.fromCharCode(...new Uint8Array(v.buffer, at, 4)); }
+  if (file.size < 44) reject();
+  const head = await view(0, 12);
+  const end = head.getUint32(4, true) + 8;
+  if (tag(head, 0) !== "RIFF" || tag(head, 8) !== "WAVE" || end > file.size) reject();
+  let format, data, pos = 12, chunks = 0;
+  while (pos < end) {
+    if (++chunks > 4096 || pos + 8 > end) reject();
+    const h = await view(pos, 8);
+    const id = tag(h, 0), size = h.getUint32(4, true);
+    pos += 8;
+    if (pos + size + size % 2 > end) reject();
+    if (id === "fmt ") {
+      if (format || size < 16) reject();
+      format = await view(pos, 16);
+    } else if (id === "data") {
+      if (data) reject();
+      data = {offset:pos, size};
+    }
+    pos += size + size % 2;
+  }
+  if (!format || !data || format.getUint16(0,true) !== 1) reject();
+  const channels = format.getUint16(2,true), rate = format.getUint32(4,true);
+  const align = format.getUint16(12,true), bits = format.getUint16(14,true);
+  if (![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
+      align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) reject();
+  const first = Math.round(start * rate);
+  if (!Number.isFinite(start) || start < 0 || first >= data.size / align ||
+      !Number.isFinite(duration) || duration <= 0 || duration > 30)
+    throw new Error("Başlangıcı ve süreyi denetle / Check start time and duration");
+  const frames = Math.min(Math.round(duration * rate), data.size / align - first);
+  if (!frames) reject();
+  const bytes = frames * align, pad = bytes % 2;
+  const header = new DataView(new ArrayBuffer(44));
+  const raw = new Uint8Array(header.buffer);
+  for (const [at, text] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])
+    for (let i=0; i<text.length; i++) raw[at+i] = text.charCodeAt(i);
+  header.setUint32(4,36+bytes+pad,true);
+  header.setUint32(16,16,true);
+  raw.set(new Uint8Array(format.buffer),20);
+  header.setUint32(40,bytes,true);
+  const at = data.offset + first * align;
+  return {blob:new Blob([raw,file.slice(at,at+bytes),new Uint8Array(pad)],{type:"audio/wav"}),frames,rate};
+}
+</script>
+<script>
+const form = document.querySelector("form"), result = document.querySelector("#result");
+const player = result.querySelector("audio"), link = result.querySelector("a"), message = document.querySelector("#status");
+let generation = 0, url;
+function clearResult() {
+  generation++;
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  if (url) URL.revokeObjectURL(url);
+  url = null;
+  link.removeAttribute("href");
+  result.hidden = true;
+  message.textContent = "";
+}
+form.addEventListener("input", clearResult);
+form.addEventListener("change", clearResult);
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  clearResult();
+  const token = generation, file = form.querySelector("#file").files[0];
+  try {
+    const take = await excerpt(file, form.querySelector("#start").valueAsNumber, form.querySelector("#length").valueAsNumber);
+    if (token !== generation) return;
+    url = URL.createObjectURL(take.blob);
+    link.href = player.src = url;
+    link.download = file.name.replace(/\.wave?$/i,"") + "-excerpt.wav";
+    result.hidden = false;
+    message.textContent = (take.frames / take.rate).toFixed(3) + " s · " + take.rate + " Hz";
+  } catch (error) {
+    if (token === generation) message.textContent = error.message;
+  }
+});
+</script>
+</html>

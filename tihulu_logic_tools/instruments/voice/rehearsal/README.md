@@ -66,3 +66,10 @@ python3 tihulu_logic_tools/instruments/voice/rehearsal/build_kit.py vocals.zip p
 ```
 
 Inside the extracted kit, run `shasum -a 256 -c SHA256SUMS` to check every payload.
+
+
+### Own vocal / Kendi vokalin
+
+Open **Prepare an excerpt from my vocal WAV** in the kit guide. Choose an isolated Logic bounce (standard RIFF PCM, mono/stereo, 16/24/32-bit integer, 8–192 kHz). Enter a start time and up to 30 seconds. The excerpt ends at the earlier of the requested duration and the end of the file. Preview it, download the WAV, then open it in Studio with **Voice** or **Singing Voice**. Personal excerpts stay outside the four reference receipts.
+
+Pakette **Kendi vokal WAV dosyamdan kesit hazırla** bağlantısını aç. Başlangıç ve süreyi saniye olarak gir. İndirdiğin kesitte özgün örnekler, kanal sırası ve örnekleme hızı korunur. Logic’te kayan noktalı WAV kullandıysan 24 bit tamsayı PCM olarak dışa aktar.

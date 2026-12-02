@@ -31,6 +31,7 @@ def build_kit(vocals, preview, output):
     studio = pinned_input(preview, PREVIEW_SHA, 12 * 1024 * 1024)
     guide = Path(__file__).with_name("studio_guide.html").read_text(encoding="utf-8")
     files = {"START-HERE.html": build(audio, studio_guide=guide).encode("utf-8")}
+    files["Vocal-Excerpt.html"] = Path(__file__).with_name("Vocal-Excerpt.html").read_bytes()
     with zipfile.ZipFile(audio) as source:
         for language, mode, _, _ in CASES:
             name = f"{language}-{mode}.wav"
