@@ -2,6 +2,45 @@
 import SwiftUI
 import NoSpeakerCore
 
+struct GamepadBindingPicker: View {
+    @EnvironmentObject private var studio: StudioController
+    let slot: SensorSource
+    let required: Set<SensorSource>
+
+    private func otherSlot(_ id: UUID) -> SensorSource? {
+        GamepadQuickAssignment.otherSlot(using: id, for: slot, required: required, selected: studio.gamepadBindings)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker(GamepadFrame.slotLabel(slot), selection: Binding<UUID?>(
+                get: { studio.gamepadChoice(for: slot) },
+                set: { id in
+                    if let id {
+                        guard otherSlot(id) == nil, studio.gamepadChoices.contains(where: { $0.id == id }) else { return }
+                    }
+                    studio.setGamepadChoice(id, for: slot)
+                }
+            )) {
+                Text("Unassigned").tag(UUID?.none)
+                ForEach(studio.gamepadChoices) { choice in
+                    if let owner = otherSlot(choice.id) {
+                        Text(choice.name + " · assigned to " + GamepadFrame.slotLabel(owner))
+                            .tag(Optional(choice.id)).disabled(true)
+                    } else {
+                        Text(choice.name).tag(Optional(choice.id))
+                    }
+                }
+            }
+            if let id = studio.gamepadChoice(for: slot), let owner = otherSlot(id) {
+                Text("Also assigned to " + GamepadFrame.slotLabel(owner) + ". Clear one slot or choose another controller.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .disabled(studio.patchRunning || studio.groupGamepadsRunning)
+    }
+}
+
 /// Selects a logical input for editing. No device subscription or MIDI output.
 struct GamepadControlMap: View {
     let selection: SensorSignal

@@ -95,3 +95,21 @@ private func fourSlotPatch() -> InstrumentPatch {
     #expect(!GamepadQuickAssignment.ready(required: [.trackpad],
         selected: [.trackpad:a], available: [a]))
 }
+
+@Test func controllerPickerConflictsMatchCurrentRolesAndAllowRepairOfOldDuplicates() {
+    let a = UUID(), b = UUID()
+    let required: Set<SensorSource> = [.gamepad1, .gamepad3]
+    var selected: [SensorSource: UUID] = [.gamepad1: a, .gamepad3: a, .gamepad4: b]
+    func other(_ id: UUID, for slot: SensorSource) -> SensorSource? {
+        GamepadQuickAssignment.otherSlot(using: id, for: slot, required: required, selected: selected)
+    }
+    #expect(other(a, for: .gamepad1) == .gamepad3)
+    #expect(other(a, for: .gamepad3) == .gamepad1)
+    #expect(other(b, for: .gamepad3) == nil)
+    selected[.gamepad3] = nil
+    #expect(other(a, for: .gamepad1) == nil)
+    selected[.gamepad3] = b
+    #expect(GamepadQuickAssignment.ready(required: required, selected: selected, available: [a, b]))
+    #expect(other(b, for: .gamepad1) == .gamepad3)
+    #expect(other(b, for: .gamepad3) == nil)
+}

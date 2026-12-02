@@ -595,14 +595,7 @@ struct PerformanceGroupEditorView: View {
                 Button("Refresh controllers") { studio.refreshBuilderGamepads() }
                     .disabled(studio.groupGamepadsRunning)
                 ForEach(gamepadSources,id:\.self) { source in
-                    Picker(GamepadFrame.slotLabel(source),selection:Binding<UUID?>(
-                        get:{ studio.gamepadChoice(for:source) },
-                        set:{ studio.setGamepadChoice($0,for:source) })) {
-                        Text("Select controller").tag(UUID?.none)
-                        ForEach(studio.gamepadChoices) { choice in
-                            Text(choice.name).tag(Optional(choice.id))
-                        }
-                    }.disabled(studio.groupGamepadsRunning)
+                    GamepadBindingPicker(slot: source, required: Set(gamepadSources))
                 }
                 if !saved.layeredInputs.isEmpty {
                     Toggle("Allow the same input signal to control multiple groups",isOn:$allowLayering)
@@ -1142,14 +1135,7 @@ struct PerformanceGroupEditorView: View {
                         }.disabled(quickAssignment == nil)
                     }.disabled(studio.patchRunning || !studio.groupCleanupIDs.isEmpty || studio.groupDisposalCount != 0)
                     ForEach(GamepadFrame.orderedSources.filter { draftControllerSources.contains($0) },id:\.self) { source in
-                        Picker(GamepadFrame.slotLabel(source),selection:Binding<UUID?>(
-                            get:{studio.gamepadChoice(for:source)},
-                            set:{studio.setGamepadChoice($0,for:source)})) {
-                            Text("Select controller").tag(UUID?.none)
-                            ForEach(studio.gamepadChoices) { choice in
-                                Text(choice.name).tag(Optional(choice.id))
-                            }
-                        }.disabled(studio.patchRunning || studio.groupGamepadsRunning)
+                        GamepadBindingPicker(slot: source, required: draftControllerSources)
                     }
                     if !draftControllersReady {
                         Text("Select a different connected controller for each required role. No ambiguous assignment is made.")
