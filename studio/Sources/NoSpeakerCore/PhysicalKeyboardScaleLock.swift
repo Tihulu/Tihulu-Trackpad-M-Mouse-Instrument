@@ -27,6 +27,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     // Standard keyboard output is isolated. Own only the controllers that
     // actually arrived from the selected physical keyboard.
     private var standardControls: [SensorDestination: Int] = [:]
+    // Distinguish an unobserved receiver from a successfully sent neutral.
+    private var standardObservedControls: Set<SensorDestination> = []
     public var isIdle: Bool { world?.idle ?? (held.isEmpty && !pedal && standardControls.isEmpty) }
     public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || pedal || !standardControls.isEmpty)) }
     public init?(intervals:[Int],root:Int,channel:Int=0,allowOutsideScale:Bool=false,overrideToken:String=""){
@@ -231,11 +233,13 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             return keyboardWorldLogicControl(master, value: value, send: send)
         }
         let target = SensorDestination(kind, channel: channel, number: number)
-        guard standardControls[target, default: neutral] != value else { return .ignored }
+        guard !standardObservedControls.contains(target) || standardControls[target, default: neutral] != value
+        else { return .ignored }
         // A failed send may have reached the instrument. Retain its cleanup
         // obligation even for an attempted neutral value until acknowledged.
         standardControls[target] = value
         guard send(.init(target, value: value)) else { return fail(send: send) }
+        standardObservedControls.insert(target)
         if value == neutral { standardControls.removeValue(forKey: target) }
         return .delivered
     }
