@@ -89,3 +89,31 @@ import Testing
     #expect(sustain.reset() == false)
     #expect(!sustain.active)
 }
+
+@Test func sustainSlideRequiresDeliberateRightwardTravelAndInsideLift() {
+    #expect(SustainSlideGeometry.shouldLock(startX: 60, endX: 128, width: 146))
+    #expect(SustainSlideGeometry.shouldLock(startX: 86, endX: 110, width: 146))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 120, endX: 128, width: 146))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 105, endX: 112, width: 146))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 80, endX: 70, width: 146))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 80, endX: 147, width: 146))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 60, endX: 128, width: 146, inside: false))
+    #expect(!SustainSlideGeometry.shouldLock(startX: 0, endX: 40, width: 40))
+    #expect(!SustainSlideGeometry.shouldLock(startX: .nan, endX: 128, width: 146))
+}
+
+@Test func nativeSlideLockDoesNotReleaseIndependentScreenPedal() {
+    var state = SustainSlideLock()
+    let down = state.apply(.begin, owner: .native)
+    #expect(down == true)
+    let latch = state.apply(.end(lock: true), owner: .native)
+    #expect(latch == nil)
+    #expect(state.phase(.native) == .locked)
+    _ = state.apply(.begin, owner: .screen)
+    _ = state.apply(.begin, owner: .native)
+    _ = state.apply(.end(lock: true), owner: .native)
+    #expect(state.phase(.native) == .idle)
+    #expect(state.active)
+    let up = state.apply(.end(lock: false), owner: .screen)
+    #expect(up == false)
+}
