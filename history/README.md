@@ -64,3 +64,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Browser camera reacquisition](2026-12-02/browser-camera-reacquisition/session.md) — retired callbacks, three-lane restart and pending/acknowledged track loss.
 
 - [Four-player scoped rejoin](2026-12-02/mobile-quartet-rejoin/session.md) — draft regression, exact-head local checks, CI handoff and two installer preflights.
+
+- [20:00 delivery staging and measured Release geometry](2026-12-02/pre-delivery-geometry/session.md) — verified primary and fallback, six viewport steps and alternate layout runner.
