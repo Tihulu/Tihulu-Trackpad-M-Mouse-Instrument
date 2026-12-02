@@ -61,7 +61,8 @@ private func clip(_ hz: Double, count: Int = 3_200) -> [Float] {
     for profile in AudioHapticProfile.allCases {
         var processor = LiveSpeechProcessor(sampleRate:16_000,profile:profile)
         let result = processor.append(Array(repeating:0.3,count:3200))
-        #expect(result.count == 18)
+        // Singing Voice uses a 40 ms window; all legacy profiles use 25 ms.
+        #expect(result.count == (profile == .singingVoice ? 17 : 18))
         #expect(result.allSatisfy { $0 == nil })
     }
 }
