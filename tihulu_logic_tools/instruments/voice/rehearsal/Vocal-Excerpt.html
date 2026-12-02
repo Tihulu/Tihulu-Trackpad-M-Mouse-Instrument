@@ -11,15 +11,35 @@
 <p lang="en">Bounce one isolated vocal from Logic as a WAV. Select a start time and duration. Your file stays on this device.</p>
 <form>
 <label>WAV · mono/stereo · PCM 16/24/32 bit · float32<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
+<section id="cue" hidden>
+<label for="source">Kaydı dinle / Listen to source</label>
+<audio id="source" controls preload="metadata"></audio>
+<button type="button" id="mark-start" disabled>Buradan başlat / Set start here</button>
+<button type="button" id="mark-end" disabled>Burada bitir / Set end here</button>
+</section>
 <label>Başlangıç / Start (s)<input id="start" type="number" min="0" step=".001" value="0" required></label>
 <label>Azami süre / Maximum duration (s)<input id="length" type="number" min=".001" max="30" step=".001" value="30" required></label>
-<button>Kesiti hazırla / Prepare excerpt</button>
+<button type="submit">Kesiti hazırla / Prepare excerpt</button>
 </form>
 <p id="status" role="status"></p>
 <div id="result" hidden><audio controls></audio><a id="download" download>WAV’ı indir / Download WAV</a>
 <p>Studio → Audio File → Conversion Profile: konuşma / speech → Voice; şarkı / song → Singing Voice. Ardından / then: Open Audio or MIDI File…</p></div>
 </main>
 <script>
+function cueValue(position, duration, start, markingEnd) {
+  if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || position > duration)
+    throw new Error("Kayıttan bir konum seç / Choose a position in the recording");
+  const point = Math.round(position * 1000);
+  if (!markingEnd) {
+    if (point / 1000 >= duration) throw new Error("Dosya sonundan önce başlat / Choose a start before the end");
+    return point / 1000;
+  }
+  const span = point - Math.round(start * 1000);
+  if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
+    throw new Error("Bitişi başlangıçtan en fazla 30 sn sonrasına koy / Set the end within 30 s after the start");
+  return span / 1000;
+}
+
 async function floatToPCM24(selection, isCurrent) {
   const blocks = [];
   for (let at = 0; at < selection.size; at += 262144) {
@@ -118,10 +138,49 @@ function clearResult() {
   result.hidden = true;
   message.textContent = "";
 }
+const source = document.querySelector("#source"), cue = document.querySelector("#cue");
+const fileInput = form.querySelector("#file"), start = form.querySelector("#start"), lengthField = form.querySelector("#length");
+const markStart = form.querySelector("#mark-start"), markEnd = form.querySelector("#mark-end");
+let sourceURL;
+fileInput.addEventListener("change", () => {
+  source.pause();
+  source.removeAttribute("src");
+  if (sourceURL) URL.revokeObjectURL(sourceURL);
+  const file = fileInput.files[0];
+  sourceURL = file ? URL.createObjectURL(file) : "";
+  cue.hidden = !file;
+  markStart.disabled = markEnd.disabled = true;
+  start.value = "0";
+  lengthField.value = "30";
+  if (sourceURL) source.src = sourceURL;
+  source.load();
+});
+source.addEventListener("loadedmetadata", () => {
+  markStart.disabled = markEnd.disabled = !(source.currentSrc === sourceURL && Number.isFinite(source.duration));
+});
+source.addEventListener("error", () => {
+  if (!source.error || !sourceURL) return;
+  markStart.disabled = markEnd.disabled = true;
+  message.textContent = "Önizleme açılamadı. Süreleri elle girebilirsin. / Preview unavailable. Enter times manually.";
+});
+source.addEventListener("play", () => player.pause());
+player.addEventListener("play", () => source.pause());
+function mark(markingEnd) {
+  try {
+    const value = cueValue(source.currentTime, source.duration, start.valueAsNumber, markingEnd);
+    clearResult();
+    (markingEnd ? lengthField : start).value = String(value);
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+markStart.addEventListener("click", () => mark(false));
+markEnd.addEventListener("click", () => mark(true));
 form.addEventListener("input", clearResult);
 form.addEventListener("change", clearResult);
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  source.pause();
   clearResult();
   const token = generation, file = form.querySelector("#file").files[0];
   try {

@@ -73,3 +73,8 @@ Inside the extracted kit, run `shasum -a 256 -c SHA256SUMS` to check every paylo
 Open **Prepare an excerpt from my vocal WAV** in the kit guide. Choose an isolated Logic bounce (standard RIFF WAV, mono/stereo, 16/24/32-bit integer PCM or 32-bit IEEE float (format tag 3), 8–192 kHz). Enter a start time and up to 30 seconds. The excerpt ends at the earlier of the requested duration and the end of the file. Preview it, download the WAV, then open it in Studio with **Voice** or **Singing Voice**. Float input produces PCM24 at the original rate and gain. Samples outside ±1 or non-finite samples in the selected region stop the export. Personal excerpts stay outside the four reference receipts.
 
 Pakette **Kendi vokal WAV dosyamdan kesit hazırla** bağlantısını aç. Başlangıç ve süreyi saniye olarak gir. Tamsayı PCM örnekleri aynen kopyalanır. 32 bit kayan noktalı WAV seçersen kesit aynı kanal sırası, kazanç ve örnekleme hızıyla PCM24 olarak hazırlanır. Seçim tam ölçeği aşıyorsa araç uyarı verir.
+
+
+Dinleyerek kesit almak için kaynak oynatıcısında cümlenin başına gel ve **Buradan başlat** düğmesine bas. Son hecede **Burada bitir** ile süreyi ayarla, ardından **Kesiti hazırla** ile WAV dosyasını oluştur.
+
+For an audible cue, play or seek in **Listen to source**, choose **Set start here**, then **Set end here**. The second marker sets the duration in milliseconds, up to 30 seconds. Preparing the cut pauses the source. Manual time entry is also available.

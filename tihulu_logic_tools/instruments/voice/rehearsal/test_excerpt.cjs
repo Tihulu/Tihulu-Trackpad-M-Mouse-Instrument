@@ -66,3 +66,16 @@ test('float conversion crosses read boundaries and can cancel',async()=>{
   assert.equal(out.readIntLE(44+65536*3,3),-4194304);
   let current=0; await assert.rejects(excerpt(input,0,10,()=>++current<2),/Selection changed/);
 });
+const cueValue = new Function(source.match(/<script>([\s\S]*?)<\/script>/)[1] + ';return cueValue')();
+test('cue points match manual millisecond precision', ()=>{
+  assert.equal(cueValue(1.2346,40,0,false),1.235);
+  assert.equal(cueValue(1.7376,40,1.235,true),0.503);
+});
+test('end cue accepts 30 seconds and rejects empty, reversed and overlong cuts', ()=>{
+  assert.equal(cueValue(32,40,2,true),30);
+  for (const pos of [32.001,2,1.999]) assert.throws(()=>cueValue(pos,40,2,true));
+});
+test('start cue rejects missing metadata and end-of-file', ()=>{
+  for (const pos of [NaN,-1,4,4.01]) assert.throws(()=>cueValue(pos,4,0,false));
+  assert.throws(()=>cueValue(1,Infinity,0,false));
+});
