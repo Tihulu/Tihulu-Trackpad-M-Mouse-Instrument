@@ -215,6 +215,31 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         pedal=down
         return .delivered
     }
+    /// Master performance controls exist only on the dedicated Logic route.
+    public mutating func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        guard let result = world?.performanceControls(owner, values: values, send: send) else { return .ignored }
+        if result == .failed { retired = true }
+        return result
+    }
+
+    public mutating func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int,
+        send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        guard let result = world?.performancePedal(owner, value: value, send: send) else { return .ignored }
+        if result == .failed { retired = true }
+        return result
+    }
+
+    mutating func keyboardWorldLogicControl(_ target: SensorDestination, value: Int,
+        send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        guard let result = world?.keyboardPerformanceControl(target, value: value, send: send) else { return .ignored }
+        if result == .failed { retired = true }
+        return result
+    }
+
     private mutating func fail(send:(SensorCommand)->Bool)->Result {
         _=stop(send:send);return .failed
     }
