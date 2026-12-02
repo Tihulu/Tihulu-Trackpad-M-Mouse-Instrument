@@ -32,3 +32,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 ## Multi-device playing and the Berlin Preview
 
 - [Playing guide, routing diagram, regressions and package evidence](2026-12-02/berlin-playable-preview.md) for the World keyboard, Xbox, Touch Bar, phone, tablet and camera. Includes the 15-voice sustained-chord replay.
+
+- [Lid Tilt sample cost and calibration](2026-12-02/tilt-sample-calibration/session.md) — synthetic mapping timings, camera CI repair, editable calibration example, source and Preview evidence.
