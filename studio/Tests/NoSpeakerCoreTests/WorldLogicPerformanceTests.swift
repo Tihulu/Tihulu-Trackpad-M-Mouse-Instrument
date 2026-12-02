@@ -297,8 +297,10 @@ import Testing
         nativeMPEPerformance:true))
     var legacy = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:]))
     let logic = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:],nativeLogicSustain:true))
-    #expect(!active.updateWorldMap(legacy))
-    #expect(!active.updateWorldMap(logic))
+    let legacyChange = active.updateWorldMap(legacy)
+    let logicChange = active.updateWorldMap(logic)
+    #expect(!legacyChange)
+    #expect(!logicChange)
     var wire: [SensorCommand] = []
     let ignored = legacy.keyboardWorldLogicControl(.init(.pitchBend),value:10000,send:{wire.append($0);return true})
     #expect(ignored == .ignored && wire.isEmpty)
