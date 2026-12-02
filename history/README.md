@@ -82,3 +82,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#512 overnight Preview verification and portable rear-depth timings](2026-12-02/xyz-pairing-recovery/verification.md) — primary/fallback package provenance, simulator evidence and device handoff.
 
 - [MIDI Helper preview during rapid touch input](2026-12-02/helper-preview-cadence/session.md) — measured contact identity work, 256 display decisions and 36 dispatch backlog cases.
+
+- [#513 overnight Preview and Android recovery](2026-12-02/helper-preview-cadence/verification.md) — final exact-head CI, independently downloaded primary and fallback, and pinned installers.
