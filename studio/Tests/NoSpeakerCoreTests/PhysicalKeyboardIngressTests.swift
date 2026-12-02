@@ -135,3 +135,73 @@ private func keyWord(_ status: UInt32, _ first: UInt32, _ second: UInt32,
     let clean = ingress.stop { wire.append($0); return true }
     #expect(clean && wire == [.init(.init(.controlChange,channel:8,number:7),value:127)])
 }
+
+@Test func standardKeyboardAndHelpersShareTheFrozenOutputOnEveryChannel() throws {
+    let patch = try #require(MusicianQuickStart.controllerDrumsHelper.patch(helperChannel: 3))
+    var gamepad = try #require(WorldGamepadRouting(patch: patch, target: .standard))
+    let projected = gamepad.project(.init(.init(.pitchBend, channel: 3), value: 10000))
+    guard case .controls(let padValues) = projected else {
+        Issue.record("Gamepad bend did not produce keyboard controls")
+        return
+    }
+    let drum = gamepad.project(.init(.init(.note, channel: 9, number: 36), value: 90))
+    #expect(drum == .drum)
+    let wheel = SensorDestination(.pitchBend)
+    for channel in 0..<16 {
+        let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 7, group: 2, channel: 4))
+        let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,7,9], root: 60, channel: channel))
+        var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+        var wire: [SensorCommand] = []
+        func send(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+
+        _ = ingress.receive(word: keyWord(9,60,93), from: binding, send: send)
+        _ = ingress.replaceAttachedControls(.gamepad, values: padValues, send: send)
+        _ = ingress.replaceAttachedControls(.helper, values: [wheel: .init(12000, neutral: 8192)], send: send)
+        _ = ingress.receive(word: keyWord(14,0,100), from: binding, send: send)
+        _ = ingress.receive(word: keyWord(11,1,77), from: binding, send: send)
+        _ = ingress.receive(word: keyWord(14,0,64), from: binding, send: send)
+        _ = ingress.replaceAttachedControls(.helper, values: [:], send: send)
+        _ = ingress.replaceAttachedControls(.gamepad, values: [:], send: send)
+        _ = ingress.receive(word: keyWord(11,64,100), from: binding, send: send)
+        _ = ingress.setAttachedPedal(.helper, value: 127, send: send)
+        _ = ingress.setAttachedPedal(.gamepad, value: 127, send: send)
+        _ = ingress.receive(word: keyWord(8,60,0), from: binding, send: send)
+        _ = ingress.receive(word: keyWord(11,64,0), from: binding, send: send)
+        _ = ingress.setAttachedPedal(.helper, value: 0, send: send)
+        #expect(wire.last?.destination.kind == .note)
+        _ = ingress.setAttachedPedal(.gamepad, value: 0, send: send)
+        let clean = ingress.stop(send: send)
+
+        #expect(clean && wire.allSatisfy { $0.destination.channel == channel })
+        #expect(wire.filter { $0.destination.kind == .pitchBend }.map(\.value) == [10000,12000,12800,12000,10000,8192])
+        #expect(wire.filter { $0.destination.kind == .sustain }.map(\.value) == [127,0])
+        #expect(wire.filter { $0.destination.kind == .note }.map(\.value) == [93,0])
+        #expect(wire.filter { $0.destination.kind == .controlChange }.map(\.value) == [77,0])
+    }
+}
+
+@Test func standardHelperRejectsForeignTargetsAndRetriesOnlyItsOwnFailedOutput() throws {
+    let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 7, group: 2, channel: 4))
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,7,9], root: 60, channel: 5))
+    var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+    var wire: [SensorCommand] = []
+    func send(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let wheel = SensorDestination(.pitchBend)
+    let gain = SensorDestination(.controlChange, number: 11)
+    let legacy = ingress.replaceWorldLogicControls(.helper, values: [wheel: .init(9000, neutral: 8192)], send: send)
+    let foreign = ingress.replaceAttachedControls(.helper,
+        values: [.init(.controlChange, channel: 5, number: 11): .init(45, neutral: 127)], send: send)
+    let reserved = ingress.replaceAttachedControls(.helper, values: [.init(.controlChange, number: 101): .init(1, neutral: 0)], send: send)
+    let expired = ingress.replaceAttachedControls(.gamepad, values: [wheel: .init(10000, neutral: 8192)], permits: { false }, send: send)
+    #expect(legacy == .ignored && foreign == .invalid && reserved == .invalid && expired == .invalid && wire.isEmpty)
+    _ = ingress.replaceAttachedControls(.helper, values: [gain: .init(45, neutral: 127, preserveOnRelease: true)], send: send)
+    _ = ingress.receive(word: keyWord(11,11,127), from: binding, send: send)
+    #expect(wire.map(\.value) == [45])
+    _ = ingress.replaceAttachedControls(.helper, values: [:], send: send)
+    let failed = ingress.receive(word: keyWord(11,11,127), from: binding, send: { _ in false })
+    let late = ingress.setAttachedPedal(.gamepad, value: 127, send: send)
+    #expect(failed == .failed && late == .retired && ingress.filter.pendingCleanup)
+    let clean = ingress.stop(send: send)
+    #expect(clean && wire == [.init(.init(.controlChange, channel: 5, number: 11), value: 45),
+                              .init(.init(.controlChange, channel: 5, number: 11), value: 127)])
+}

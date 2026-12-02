@@ -29,7 +29,14 @@ public enum WorldLogicControlPolicy {
     }
 }
 
-struct WorldLogicPerformance: Sendable {
+public enum KeyboardPerformanceTarget: String, Codable, Hashable, Sendable {
+    case standard, world
+}
+
+/// Controls are expressed on the logical master lane. Standard output uses
+/// the keyboard's frozen channel; World outputs keep the MPE master on CH 1.
+struct KeyboardPerformanceLedger: Sendable {
+    private let standardChannel: Int?
     private var owners = LegacyContinuousOwners()
     private var pedalOwners: [LegacyContinuousOwners.Owner: Int] = [:]
     // A failed send is ambiguous. Retain the neutral for every attempted
@@ -39,6 +46,14 @@ struct WorldLogicPerformance: Sendable {
     private var lastDelivered: [SensorDestination: Int] = [:]
     var hasCleanup: Bool { !cleanup.isEmpty }
     var pedalActive: Bool { !pedalOwners.isEmpty }
+
+    init(standardChannel: Int? = nil) {
+        self.standardChannel = standardChannel
+    }
+
+    private func wireTarget(_ target: SensorDestination) -> SensorDestination {
+        SensorDestination(target.kind, channel: standardChannel ?? target.channel, number: target.number)
+    }
 
     mutating func replace(_ owner: WorldLogicPerformanceOwner,
                           values: [SensorDestination: LegacyContinuousOwners.Value],
@@ -74,9 +89,11 @@ struct WorldLogicPerformance: Sendable {
               (target.kind == .pitchBend ? (0...16383).contains(value) : (0...127).contains(value))
         else { return .invalid }
         var values = owners.values(for: .legacyTouch)
-        // A physical gain knob at maximum is an explicit reset, even when
-        // it has no prior intent. Never steal the target from an active owner.
-        if value == neutral, target.kind == .controlChange, [7, 11].contains(target.number),
+        // Standard MIDI forwards the first explicit neutral for every wheel
+        // or CC. World receivers use this recovery behavior for gain only.
+        let sendsInitialNeutral = standardChannel != nil ||
+            (target.kind == .controlChange && [7, 11].contains(target.number))
+        if value == neutral, sendsInitialNeutral,
            values[target] == nil,
            owners.values(for: .touch)[target] == nil,
            owners.values(for: .helper)[target] == nil,
@@ -104,7 +121,7 @@ struct WorldLogicPerformance: Sendable {
     private mutating func deliver(_ target: SensorDestination, value: Int, neutral: Int,
                                   send: (SensorCommand) -> Bool) -> Bool {
         cleanup[target] = neutral
-        guard send(.init(target, value: value)) else { return false }
+        guard send(.init(wireTarget(target), value: value)) else { return false }
         lastDelivered[target] = value
         if value == neutral { cleanup.removeValue(forKey: target) }
         return true
@@ -122,7 +139,7 @@ struct WorldLogicPerformance: Sendable {
             return $0.number < $1.number
         }
         for target in targets {
-            if let neutral = cleanup[target], send(.init(target, value: neutral)) {
+            if let neutral = cleanup[target], send(.init(wireTarget(target), value: neutral)) {
                 cleanup.removeValue(forKey: target)
             }
         }

@@ -80,7 +80,15 @@ private struct HelperDraft: Codable {
     var magicMouseTapThreshold: Double? = nil
     var sharePedalSurface: Bool? = nil
     var configureReceiverBendRange:Bool? = nil
-    var worldLogic: Bool? = nil
+    var worldLogic: Bool? = nil // Older workspaces stored only the World choice.
+    var keyboardTarget: KeyboardPerformanceTarget? = nil
+    var selectedKeyboardTarget: KeyboardPerformanceTarget? {
+        get { keyboardTarget ?? (worldLogic == true ? .world : nil) }
+        set {
+            keyboardTarget = newValue
+            worldLogic = nil
+        }
+    }
 }
 
 private struct NoteDraft: Codable {
@@ -311,7 +319,7 @@ struct ContentView: View {
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
                     case .touch: TouchInstrumentView(openChords: { mode = .chords }, openTheory: { mode = .theory }, root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
-                    case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, worldLogic:$helperDraft.worldLogic)
+                    case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, keyboardTarget: $helperDraft.selectedKeyboardTarget)
                     case .touchBar: TouchBarModeView()
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
                     case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
@@ -2559,14 +2567,14 @@ private struct MIDIHelperView: View {
     @Binding var magicMouseTapThreshold: Double?
     @Binding var sharePedalSurface:Bool?
     @Binding var configureReceiverBendRange:Bool?
-    @Binding var worldLogic: Bool?
-    @ObservedObject private var worldKeyboard = NativeKeyboardScaleHost.shared
+    @Binding var keyboardTarget: KeyboardPerformanceTarget?
+    @ObservedObject private var keyboard = NativeKeyboardScaleHost.shared
 
     private var assignments: MIDIHelperAssignments {
         .init(vibrato: vibratoEnabled, pitchBend: pitchBendEnabled, expression: expressionEnabled)
     }
-    private var worldConfigurationFrozen: Bool {
-        studio.midiHelperRunning && studio.helperTargetsWorldLogic
+    private var keyboardConfigurationFrozen: Bool {
+        studio.midiHelperRunning && studio.helperTargetsKeyboard
     }
     private var selectedPedals: MIDIHelperSustainSettings {
         MIDIHelperSustainSettings(trackpadEnabled: sustainEnabled && trackpadSustainEnabled,
@@ -2581,19 +2589,21 @@ private struct MIDIHelperView: View {
             settings: selectedPedals, sharePedalSurface: sharePedalSurface ?? false)
     }
     private var startBlocker: String? {
-        if worldLogic == true && worldKeyboard.activeWorldPerformanceSessionID == nil {
-            return "Start World with the Logic native sustain or Native MPE + Helpers receiver before starting this Helper."
+        if let keyboardTarget, keyboard.performanceRoute?.target != keyboardTarget {
+            return keyboardTarget == .standard
+                ? "Start a Standard keyboard in Scales & Tuning before starting this Helper."
+                : "Start World with Logic native sustain or Native MPE + Helpers before starting this Helper."
         }
-        if worldLogic == true && (!sendToDAW || localSound || configureReceiverBendRange == true) {
-            return "World Helper requires MIDI Out, without local input sound or automatic RPN. Select the World route again."
+        if keyboardTarget != nil && (!sendToDAW || localSound || configureReceiverBendRange == true) {
+            return "Select the keyboard output again to enable MIDI and turn off local sound and automatic bend range."
         }
         if sendToDAW && !HelperCCPolicy.permits(vibrato: vibratoEnabled, expression: expressionEnabled,
                                                vibratoCC: vibratoCC, expressionCC: expressionCC) {
             return "Choose distinct supported expressive MIDI controls."
         }
-        if worldLogic == true && ((vibratoEnabled && !WorldLogicControlPolicy.permitsCC(vibratoCC)) ||
+        if keyboardTarget != nil && ((vibratoEnabled && !WorldLogicControlPolicy.permitsCC(vibratoCC)) ||
                                   (expressionEnabled && !WorldLogicControlPolicy.permitsCC(expressionCC))) {
-            return "World Helper supports CC1, 4, 7, 11 and 74."
+            return "Keyboard Helper supports CC1, 4, 7, 11 and 74."
         }
         let pedal = selectedPedals.trackpadEnabled || selectedPedals.magicMouseEnabled
         if !localSound && (!sendToDAW || (!pedal && !assignments.hasEffects)) {
@@ -2626,7 +2636,7 @@ private struct MIDIHelperView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 300, alignment: .leading)
-                    .disabled(worldConfigurationFrozen)
+                    .disabled(keyboardConfigurationFrozen)
 
                     Button(studio.midiHelperRunning ? "Stop MIDI Helper" : "Start MIDI Helper") {
                         if studio.midiHelperRunning {
@@ -2638,22 +2648,23 @@ private struct MIDIHelperView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!studio.midiHelperRunning && startBlocker != nil)
                 }
-                if worldConfigurationFrozen {
-                    Label("World Helper is playing. Stop it to edit the surface, controls or routing.", systemImage: "lock")
+                if keyboardConfigurationFrozen {
+                    Label("Keyboard Helper is playing. Stop it to edit the surface, controls or routing.", systemImage: "lock")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let reason = startBlocker, !studio.midiHelperRunning {
                     Label(reason, systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if worldKeyboard.activeWorldPerformanceSessionID != nil && !studio.midiHelperRunning &&
-                    (worldLogic != true || !sendToDAW || localSound || configureReceiverBendRange == true) {
-                    Button("Use active World keyboard") {
-                        worldLogic = true
-                        sendToDAW = true
-                        localSound = false
-                        configureReceiverBendRange = false
+                if let route = keyboard.performanceRoute, !studio.midiHelperRunning,
+                   keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
+                    Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
+                        selectKeyboardTarget(route.target)
                     }.buttonStyle(.borderedProminent)
+                }
+                if let route = keyboard.performanceRoute, route.target == keyboardTarget {
+                    Text("DAW input: " + route.portName + " · CH " + String(route.channel + 1))
+                        .font(.subheadline).textSelection(.enabled)
                 }
 
                 GroupBox("Expression Mapping") {
@@ -2692,7 +2703,7 @@ private struct MIDIHelperView: View {
                       }
                     }
                     .padding(8)
-                    .disabled(worldConfigurationFrozen)
+                    .disabled(keyboardConfigurationFrozen)
                 }
 
                 // Keep the preview and route panels within the available width.
@@ -2724,33 +2735,27 @@ private struct MIDIHelperView: View {
                         GroupBox("Routing") {
                             VStack(alignment: .leading, spacing: 11) {
                                 Toggle("Send Helper to DAW (MIDI Out)", isOn: $sendToDAW)
-                                    .disabled(worldLogic == true)
-                                Toggle("Control active World keyboard", isOn: Binding(
-                                    get: { worldLogic ?? false },
-                                    set: { selected in
-                                        worldLogic = selected
-                                        if selected {
-                                            sendToDAW = true
-                                            localSound = false
-                                            configureReceiverBendRange = false
-                                        }
-                                    }))
-                                    .disabled(studio.midiHelperRunning)
-                                if worldLogic == true {
-                                    Text(worldKeyboard.activeWorldPerformancePortName.map { "World keyboard ready: " + $0 + ". Helper bend is separate from note tuning." }
-                                         ?? "Start Scales & Tuning → World with Logic native sustain or Native MPE + Helpers first.")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                    .disabled(keyboardTarget != nil)
+                                Picker("Helper output", selection: Binding(
+                                    get: { keyboardTarget }, set: selectKeyboardTarget)) {
+                                    Text("MIDI bridge").tag(nil as KeyboardPerformanceTarget?)
+                                    Text("Standard keyboard").tag(Optional(KeyboardPerformanceTarget.standard))
+                                    Text("World keyboard").tag(Optional(KeyboardPerformanceTarget.world))
+                                }
+                                .disabled(studio.midiHelperRunning)
+                                if keyboardTarget != nil {
                                     Text("Absolute control · CC1/4/7/11/74 · receiver bend range set in Logic. Settings changes require Stop and Start.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Toggle("Local Trackpad Sound for Incoming MIDI", isOn: $localSound)
-                                    .disabled(worldLogic == true)
-                                Stepper("Target Channel \(targetChannel)", value: $targetChannel, in: 1...16)
-                                    .disabled(worldLogic == true)
-                                if worldLogic != true, let target = studio.activeTouchControlChannel {
+                                    .disabled(keyboardTarget != nil)
+                                if keyboardTarget == nil {
+                                    Stepper("Target Channel \(targetChannel)", value: $targetChannel, in: 1...16)
+                                }
+                                if keyboardTarget == nil, let target = studio.activeTouchControlChannel {
                                     Button("Use active Touch MIDI channel \(target + 1)") { targetChannel = target + 1 }
                                         .disabled(studio.midiHelperRunning)
-                                } else if worldLogic != true && studio.touchRunning {
+                                } else if keyboardTarget == nil && studio.touchRunning {
                                     Text("No standard melodic MIDI target. MPE, drums and haptic-only output require different routing.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -2764,7 +2769,7 @@ private struct MIDIHelperView: View {
                                 Text("Use MIDI Learn in your DAW to assign CC4 to wah. For fretted pitch bend, turn off other bend controls on that channel. The preset keeps your fret, fretless and MPE routing.")
                                     .font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (worldLogic == true ? "World performance master" : (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged")))
+                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (keyboardTarget != nil ? "active keyboard channel" : (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged")))
                                     .font(.caption).foregroundStyle(.secondary)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
                                     Text("RPN is enabled and changes the receiving MIDI channel's bend sensitivity.")
@@ -2777,7 +2782,7 @@ private struct MIDIHelperView: View {
                                 DisclosureGroup("Advanced MIDI routing",isExpanded:routingExpanded) {
                                     VStack(alignment:.leading,spacing:8) {
                                 Toggle("Configure DAW bend range (RPN · advanced)",isOn:Binding(get:{configureReceiverBendRange ?? false},set:{configureReceiverBendRange = $0}))
-                                    .disabled(!pitchBendEnabled || worldLogic == true)
+                                    .disabled(!pitchBendEnabled || keyboardTarget != nil)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
                                 Picker("Pitch Bend Range", selection: $pitchBendRange) {
                                     Text("±2 semitones").tag(2)
@@ -2792,16 +2797,16 @@ private struct MIDIHelperView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Picker("Y / Vertical CC", selection: $vibratoCC) {
-                                    if !HelperCCPolicy.permits(vibratoCC) || (worldLogic == true && !WorldLogicControlPolicy.permitsCC(vibratoCC)) {
+                                    if !HelperCCPolicy.permits(vibratoCC) || (keyboardTarget != nil && !WorldLogicControlPolicy.permitsCC(vibratoCC)) {
                                         Text("CC \(vibratoCC) · Reserved").tag(vibratoCC)
                                     }
-                                    ForEach(worldLogic == true ? WorldLogicControlPolicy.controlChanges : HelperCCPolicy.choices,id:\.self) { cc in Text("CC \(cc)").tag(cc) }
+                                    ForEach(keyboardTarget != nil ? WorldLogicControlPolicy.controlChanges : HelperCCPolicy.choices,id:\.self) { cc in Text("CC \(cc)").tag(cc) }
                                 }
                                 Picker("Expression CC", selection: $expressionCC) {
-                                    if !HelperCCPolicy.permits(expressionCC) || (worldLogic == true && !WorldLogicControlPolicy.permitsCC(expressionCC)) {
+                                    if !HelperCCPolicy.permits(expressionCC) || (keyboardTarget != nil && !WorldLogicControlPolicy.permitsCC(expressionCC)) {
                                         Text("CC \(expressionCC) · Reserved").tag(expressionCC)
                                     }
-                                    ForEach(worldLogic == true ? WorldLogicControlPolicy.controlChanges : HelperCCPolicy.choices,id:\.self) { cc in Text("CC \(cc)").tag(cc) }
+                                    ForEach(keyboardTarget != nil ? WorldLogicControlPolicy.controlChanges : HelperCCPolicy.choices,id:\.self) { cc in Text("CC \(cc)").tag(cc) }
                                 }
                                     }.padding(.top,4)
                                 }
@@ -2813,12 +2818,12 @@ private struct MIDIHelperView: View {
                             }
                             .padding(6)
                         }
-                        .disabled(worldConfigurationFrozen)
+                        .disabled(keyboardConfigurationFrozen)
 
                         if sustainEnabled {
                             Toggle("Also use pedal surfaces for expressive controls (advanced)",isOn:Binding(get:{sharePedalSurface ?? false},set:{sharePedalSurface = $0}))
-                                .disabled(!assignments.hasEffects || worldConfigurationFrozen)
-                            Text(worldLogic == true ? "Pedal surfaces send only CC64 by default. Gain holds its value on Helper lift; use the keyboard gain control or Stop World to reset." : "Pedal surfaces send only CC64 by default. Explicit gain controls (CC7/11) hold their last value on lift, disable and Stop; reset levels in the DAW if needed.")
+                                .disabled(!assignments.hasEffects || keyboardConfigurationFrozen)
+                            Text(keyboardTarget != nil ? "Pedal surfaces send only CC64 by default. Gain holds its value on Helper lift; use the keyboard gain control or Stop the keyboard to reset." : "Pedal surfaces send only CC64 by default. Explicit gain controls (CC7/11) hold their last value on lift, disable and Stop; reset levels in the DAW if needed.")
                                 .font(.caption).foregroundStyle(.secondary)
                             SustainSettingsPanel(
                                 surfaceSelection: surfaceSelection,
@@ -2834,10 +2839,10 @@ private struct MIDIHelperView: View {
                                 contactDisplay: studio.helperDisplay,
                                 mouseContactSize: { $0.surface == .magicMouse ? $0.pressure : nil }
                             )
-                            .disabled(worldConfigurationFrozen)
+                            .disabled(keyboardConfigurationFrozen)
                         }
 
-                        if worldLogic != true {
+                        if keyboardTarget == nil {
                         GroupBox("Keyboard accompaniment · output audit") {
                             VStack(alignment:.leading,spacing:6) {
                                 Text("Test the shared legacy MIDI output. Stop other local instruments, start audit, play the keyboard and pedal, then stop Helper and finish audit. No incoming keyboard note data is recorded.")
@@ -2858,7 +2863,7 @@ private struct MIDIHelperView: View {
                             }.padding(6)
                         }
                         } else {
-                            Text("The legacy output audit does not observe the dedicated World port. Use the DAW MIDI monitor; use Scripter trace only with the Scripter receiver.")
+                            Text("Use the DAW MIDI monitor on the selected keyboard port. The World Scripter receiver also provides a routing trace.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
 
@@ -2939,6 +2944,15 @@ private struct MIDIHelperView: View {
         .onChange(of: configureReceiverBendRange) { _ in syncIfRunning() }
     }
 
+    private func selectKeyboardTarget(_ target: KeyboardPerformanceTarget?) {
+        keyboardTarget = target
+        if target != nil {
+            sendToDAW = true
+            localSound = false
+            configureReceiverBendRange = false
+        }
+    }
+
     private func startHelper() {
         studio.startMIDIHelper(
             assignments: assignments,
@@ -2958,7 +2972,7 @@ private struct MIDIHelperView: View {
             magicMouseTapThreshold: magicMouseTapThreshold ?? 0,
             sharePedalSurface:sharePedalSurface ?? false,
             configureReceiverBendRange:configureReceiverBendRange ?? false,
-            worldLogic: worldLogic ?? false
+            keyboardTarget: keyboardTarget
         )
     }
 
@@ -3044,8 +3058,8 @@ private struct RelativeUIFragment: View {
                     .disabled(studio.relativeHelperArmed)
                     .padding(.top, 6)
                 }
-                if studio.helperTargetsWorldLogic {
-                    Text("Relative is not yet available for World performance routes. Use Absolute control.")
+                if studio.helperTargetsKeyboard {
+                    Text("The attached keyboard uses Absolute control.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let failure = preflightFailure {
@@ -3061,7 +3075,7 @@ private struct RelativeUIFragment: View {
                         relativeArmRefused = !studio.enableRelativeMIDIHelper(settings: relativeDraft)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!studio.midiHelperRunning || studio.helperTargetsWorldLogic || studio.relativeHelperArmed || preflightFailure != nil)
+                    .disabled(!studio.midiHelperRunning || studio.helperTargetsKeyboard || studio.relativeHelperArmed || preflightFailure != nil)
                     Button(studio.relativeHelperArmed ? "Stop Relative / Helper" : "Stop Helper / retry scoped closure") {
                         relativeArmRefused = false
                         studio.stopMIDIHelper()

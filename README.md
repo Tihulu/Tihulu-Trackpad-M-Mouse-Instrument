@@ -117,7 +117,8 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 2. In Logic Pro, enable the NoSpeaker virtual CoreMIDI source as input to a Software Instrument track.
 3. For fretless independent multi-finger pitch, choose **MPE** and an MPE-compatible instrument.
 4. For percussion, select the **Drums** surface map and a General MIDI-compatible drum kit. GM notes (Kick 36, Snare 38, Closed Hat 42, etc.) are sent on channel 10. Channel 10 alone does not select a drum kit.
-5. For live expression alongside an external keyboard, open **MIDI Helper**, enable your desired CC mappings and set its target MIDI channel to your Logic instrument.
+5. In the Preview, open **Scales & Tuning**, choose your physical keyboard and select **Show keyboard MIDI port in DAW**. In Logic, select **Tihulu Keyboard Scale Out** on the receiving track and start the keyboard in Tihulu. The track receives the notes, pitch wheel, modulation and sustain on the selected keyboard channel.
+6. To add trackpad or Magic Mouse expression, open **MIDI Helper**, select **Use active Standard keyboard**, choose **Hybrid Preset** for sustain and expression together, then **Start MIDI Helper**. For a controller, choose **Play Setup → Gamepad**, prepare **Gamepad Helper** or **Gamepad Drums + Helper**, bind the controller and select **Standard keyboard** under **Helper output**. With the combined preset, route the drum track to **TIHULU Instrument Builder**, channel 10. For World tuning, choose its named World output and corresponding receiver.
 
 See [Logic & Magic Mouse guide](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](studio/EXPRESSIVE_CONTROLS.md).
 

@@ -25,7 +25,7 @@ struct WorldKeyboardMPE: Sendable {
     let nativeLogicSustain: Bool
     let nativeMPEPerformance: Bool
     var performanceEnabled: Bool { nativeLogicSustain || nativeMPEPerformance }
-    private var logicPerformance = WorldLogicPerformance()
+    private var logicPerformance = KeyboardPerformanceLedger()
     private var localPedalOwners: Set<WorldLogicPerformanceOwner> = []
 
     init(nativeLogicSustain: Bool = false, nativeMPEPerformance: Bool = false) {

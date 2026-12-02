@@ -19,6 +19,13 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public static let outputName = "Tihulu Keyboard Scale Out"
     public static let worldOutputName = "Tihulu World Keyboard MPE Out"
     public static let worldLogicOutputName = "Tihulu World Keyboard Logic Out"
+    public struct PerformanceRoute {
+        public let session: UUID
+        public let target: KeyboardPerformanceTarget
+        public let portName: String
+        /// Zero-based wire channel for performance controls.
+        public let channel: Int
+    }
     @Published public private(set) var status = "Stopped"
     @Published public private(set) var occupied = false
     @Published public private(set) var inputUnavailable = false
@@ -39,7 +46,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private var ingress: PhysicalKeyboardIngress?
     private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
-    private var worldHelperTermination: (session: UUID, notify: (UUID) -> Void)?
+    private var helperTermination: (session: UUID, notify: (UUID) -> Void)?
     private convenience init() {
         let output = ChordMIDIOutput(name: Self.outputName)
         self.init(output: output, disposeInputPort: MIDIPortDispose, releaseOutput: output.send)
@@ -82,12 +89,20 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     /// Publish this isolated source for DAW input selection before the player
     /// confirms routing. No input subscription, configuration messages or notes.
     public func prepareWorldOutput(nativeLogicSustain: Bool = false) {
-        guard !occupied, !inputUnavailable else { return }
         let selected = nativeLogicSustain ? worldLogicOutput : worldOutput
         let name = nativeLogicSustain ? Self.worldLogicOutputName : Self.worldOutputName
+        prepareOutput(selected, name: name)
+    }
+
+    public func prepareStandardOutput() {
+        prepareOutput(standardOutput, name: Self.outputName)
+    }
+
+    private func prepareOutput(_ selected: ChordMIDIOutput, name: String) {
+        guard !occupied, !inputUnavailable else { return }
         do {
             try selected.open()
-            status = "World MIDI port ready. Select \(name) on your receiving track."
+            status = "Select \(name) as the input on your receiving track."
         } catch { status = error.localizedDescription }
     }
 
@@ -160,14 +175,21 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     /// A Helper binds this exact explicitly armed World performance session,
     /// never a later keyboard or the unchanged legacy receiver.
     public var activeWorldPerformanceSessionID: UUID? {
-        guard occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
-              ingress?.filter.usesWorldPerformanceControls == true,
-              ingress?.filter.retired == false else { return nil }
-        return sessionID
+        guard let route = performanceRoute, route.target == .world else { return nil }
+        return route.session
     }
 
     public var activeWorldPerformancePortName: String? {
         activeWorldPerformanceSessionID == nil ? nil : worldPortName
+    }
+
+    public var performanceRoute: PerformanceRoute? {
+        guard occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
+              let filter = ingress?.filter, !filter.retired,
+              let target = filter.performanceTarget, let session = sessionID else { return nil }
+        return PerformanceRoute(session: session, target: target,
+            portName: target == .standard ? Self.outputName : worldPortName,
+            channel: target == .standard ? filter.channel : 0)
     }
 
     @discardableResult
@@ -175,28 +197,52 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID,
         permits: () -> Bool = { true }) -> Bool {
         guard activeWorldPerformanceSessionID == session else { return false }
-        let result = ingress?.replaceWorldLogicControls(owner, values: values, permits: permits, send: output.send)
-        if result == .failed { finish("World performance control delivery failed."); return false }
+        return replaceAttachedControls(owner, values: values, session: session, permits: permits)
+    }
+
+    @discardableResult
+    public func replaceAttachedControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID,
+        permits: () -> Bool = { true }) -> Bool {
+        guard performanceRoute?.session == session else { return false }
+        let result = ingress?.replaceAttachedControls(owner, values: values, permits: permits, send: output.send)
+        if result == .failed { finish("Keyboard control delivery failed."); return false }
         return result == .delivered || result == .ignored
     }
 
     @discardableResult
     public func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int, session: UUID) -> Bool {
         guard activeWorldPerformanceSessionID == session else { return false }
-        let result = ingress?.setWorldLogicPedal(owner, value: value, send: output.send)
-        if result == .failed { finish("World performance pedal delivery failed."); return false }
+        return setAttachedPedal(owner, value: value, session: session)
+    }
+
+    @discardableResult
+    public func setAttachedPedal(_ owner: WorldLogicPerformanceOwner, value: Int, session: UUID) -> Bool {
+        guard performanceRoute?.session == session else { return false }
+        let result = ingress?.setAttachedPedal(owner, value: value, send: output.send)
+        if result == .failed { finish("Keyboard pedal delivery failed."); return false }
         return result == .delivered || result == .ignored
     }
 
     /// One explicitly attached Helper, notified once when the keyboard retires.
     public func observeWorldHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
-        guard activeWorldPerformanceSessionID == session, worldHelperTermination == nil else { return false }
-        worldHelperTermination = (session, notify)
+        guard activeWorldPerformanceSessionID == session else { return false }
+        return observeHelperTermination(session: session, notify: notify)
+    }
+
+    public func observeHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
+        guard performanceRoute?.session == session, helperTermination == nil else { return false }
+        helperTermination = (session, notify)
         return true
     }
 
     public func removeWorldHelperTermination(session: UUID) {
-        if worldHelperTermination?.session == session { worldHelperTermination = nil }
+        guard activeWorldPerformanceSessionID == session else { return }
+        removeHelperTermination(session: session)
+    }
+
+    public func removeHelperTermination(session: UUID) {
+        if helperTermination?.session == session { helperTermination = nil }
     }
 
     /// A Stop action from an earlier presentation cannot retire a replacement session.
@@ -208,8 +254,8 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public func stop() { if occupied { finish("Stopped") } }
 
     private func finish(_ message: String) {
-        let termination = worldHelperTermination
-        worldHelperTermination = nil
+        let termination = helperTermination
+        helperTermination = nil
         defer { if let termination { termination.notify(termination.session) } }
         worker?.cancel()
         worker = nil
