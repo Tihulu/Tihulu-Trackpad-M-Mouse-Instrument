@@ -37,6 +37,9 @@ jobs:
         run: |
           cargo test --locked -p chimera-plugin --release
           cargo test --locked -p chimera --release --test singer_alloc
+      - name: Check unchanged default engine and golden regressions
+        working-directory: .chimera-upstream
+        run: cargo test --locked -p chimera --release --no-fail-fast
       - name: Build React editor and test web paths
         working-directory: .chimera-upstream
         run: |
