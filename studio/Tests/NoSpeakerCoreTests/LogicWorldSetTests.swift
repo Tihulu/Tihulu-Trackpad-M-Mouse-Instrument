@@ -139,10 +139,12 @@ import Testing
     let next = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
         keyPermissions: [60: true, 64: true, 67: true],
         centOverrides: [60: -60, 64: 0, 67: 0], nativeLogicSustain: true))
-    #expect(filter.updateWorldMap(next))
+    let updated = filter.updateWorldMap(next)
+    #expect(updated)
     let oldRoute = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
         centOverrides: [:]))
-    #expect(!filter.updateWorldMap(oldRoute))
+    let changedReceiver = filter.updateWorldMap(oldRoute)
+    #expect(!changedReceiver)
     sent.removeAll()
     #expect(filter.note(60, velocity: 80, send: output) == .delivered)
     #expect(sent.count == 2)
@@ -181,7 +183,8 @@ import Testing
     #expect(filter.pendingCleanup)
     #expect(filter.note(60, velocity: 80, send: output) == .retired)
     allowPedalUp = true
-    #expect(filter.stop(send: output))
+    let clean = filter.stop(send: output)
+    #expect(clean)
     #expect(!filter.pendingCleanup)
     #expect(sent.last == .init(pedal, value: 0))
 }
@@ -202,6 +205,7 @@ import Testing
     #expect(filter.note(63, velocity: 90, send: output) == .ignored)
     #expect(filter.note(63, velocity: 0, send: output) == .ignored)
     #expect(filter.note(63, velocity: 90, send: output) == .delivered)
-    #expect(filter.stop(send: output))
+    let clean = filter.stop(send: output)
+    #expect(clean)
     #expect(!filter.pendingCleanup)
 }
