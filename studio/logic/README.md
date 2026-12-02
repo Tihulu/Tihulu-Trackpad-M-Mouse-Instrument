@@ -1,5 +1,13 @@
 # World keyboard sets in Logic Pro
 
+## Troubleshoot a silent or incorrectly tuned World receiver
+
+The live script is not a standalone scale map. With the live script, select the dedicated World MIDI port as the only track input and set MIDI In Channel and MIDI Out Channel to All, not Round Robin. For a standalone saved tuning set, select the original keyboard and the input channel chosen when exporting. Do not mix the two routes.
+
+Release keys and pedal, stop the World keyboard, load the updated receiver, and enable its **Trace routing** checkbox. Restart the keyboard and play three keys. The editor console reports member-channel bends, note attacks and computed cent offsets, releases and CC64. Missing tuning or wrong channels produce a bounded warning rather than a silent equal-tempered fallback. No trace input at all means the MIDI route or receiver activation needs checking. The trace is capped; toggle it off and on to capture another short diagnostic take.
+
+For the diagnostic project use a polyphonic Apple instrument with note-detune support, Equal Tempered base project tuning (no Hermode Tuning), and no other pitch-altering MIDI FX. Tihulu still supplies the microtonal offsets; Equal Tempered base tuning is not a request to discard them. Hermode Tuning can dynamically change pitch with chord content. The Scripter route consumes tuning bends and must not also enable instrument MPE processing. Trace values establish MIDI intent, not the actual acoustic pitch; verify the instrument and three-note pitch stability independently. The older MPE Out port still uses emulated sustain; natural CC64 needs the newer dedicated Logic Out route.
+
 ## Save and load Scripter presets (.pst Preview)
 
 Use **Save Logic receiver preset (.pst)…** to export the current bundled World Live receiver, or **Save Logic tuning preset (.pst)…** under the standalone Logic set disclosure to freeze the selected tuning, tonic, key permissions, input channel and cent edits. Choose a filename and folder in the save panel. When present, the default directory is `~/Music/Audio Music Apps/Plug-In Settings/Scripter`. Load the resulting file from the **Scripter plug-in's Load Setting** menu (not the Logic project open dialog). Use the correct receiver input and release all keys and pedal before changing a setting.
