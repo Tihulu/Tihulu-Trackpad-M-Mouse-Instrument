@@ -46,3 +46,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Playing a split keyboard with a microtonal scale](2026-12-02/split-keyboard-queue/session.md) — queue regression, Basic and Pro setup, native receiver fixture, and replay through the World Logic script.
 
 - [Idle monitoring on the Android Air stage](2026-12-02/android-air-idle/session.md) — foreground polling, paired sensor pauses, worker retirement, and a deterministic scheduler rehearsal.
+
+- [Rear-camera XYZ frame allocation](2026-12-02/rear-camera-depth-reader/session.md) — worker reuse, loss and reacquisition, editable timing example and pending physical evidence.
