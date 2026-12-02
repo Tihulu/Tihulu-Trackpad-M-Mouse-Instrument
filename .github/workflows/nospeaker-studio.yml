@@ -202,6 +202,15 @@ jobs:
           exit "$status"
       - name: Build Studio
         run: swift build
+      - name: Actual Studio window layout regression
+        run: bash scripts/test-window-layout.sh "$(swift build --show-bin-path)/NoSpeakerStudio" "$RUNNER_TEMP/tihulu-window-layout"
+      - name: Retain native window geometry evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TIHULU-native-window-layout
+          path: ${{ runner.temp }}/tihulu-window-layout/
+          if-no-files-found: warn
       - name: Verify standalone engine CLI and repository index
         run: |
           python3 ../tools/test_engine_cli.py "$(swift build --show-bin-path)/tihulu-mac-instrument-engine"

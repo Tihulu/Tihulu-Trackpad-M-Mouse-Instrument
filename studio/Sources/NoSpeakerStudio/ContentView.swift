@@ -196,52 +196,79 @@ struct ContentView: View {
     }
     private var workspaceEditable: Bool { workspaceBlockers.isEmpty }
 
-    var body: some View {
-        GeometryReader { windowViewport in
-        NavigationSplitView {
-            VStack(spacing: 0) {
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            Button { mode = .performance } label: {
+                HStack(spacing: 8) {
+                    Label("Performance", systemImage: icon(for: .performance))
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                }
+                .padding(9)
+                .background((mode ?? .performance) == .performance ? Color.accentColor.opacity(0.18) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits((mode ?? .performance) == .performance ? .isSelected : [])
+            .padding(8)
+            .background(StudioLayoutMarker("home"))
+            Divider()
             List(selection: $mode) {
                 ForEach(StudioMode.navigationSections.indices, id: \.self) { index in
-                    Section(StudioMode.navigationSections[index].title) {
-                        ForEach(StudioMode.navigationSections[index].modes) { item in
-                            HStack {
-                                Label(item.navigationTitle, systemImage: icon(for: item))
-                                    .lineLimit(1)
-                                Spacer(minLength: 2)
-                                if isSessionActive(item) {
-                                    Circle().fill(Color.green).frame(width: 7, height: 7)
-                                        .accessibilityLabel("Session active")
-                                }
-                            }.tag(item)
+                    let section = StudioMode.navigationSections[index]
+                    let items = section.modes.filter { $0 != .performance }
+                    if !items.isEmpty {
+                        Section(section.title) {
+                            ForEach(items) { item in
+                                HStack {
+                                    Label(item.navigationTitle, systemImage: icon(for: item))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 2)
+                                    if isSessionActive(item) {
+                                        Circle().fill(Color.green).frame(width: 7, height: 7)
+                                            .accessibilityLabel("Session active")
+                                    }
+                                }.tag(item)
+                            }
                         }
                     }
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.plain)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .layoutPriority(1)
             Divider()
-            // The footer is a sibling, not a second safe-area inset on the scrolling List.
-                VStack(alignment:.leading,spacing:6) {
-                    Picker("Interface", selection:$interfaceDensity) {
-                        ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-                        .accessibilityLabel("Interface detail level")
-                    Text(interfaceDensity == .basic ? "Simple controls · all tools remain available" : "Detailed controls · same instruments and settings")
-                        .font(.caption2).foregroundStyle(.secondary)
-                    attribution
-                }.padding(.horizontal,8)
-                 .fixedSize(horizontal: false, vertical: true)
-                 .background(.regularMaterial)
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Interface", selection: $interfaceDensity) {
+                    ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityLabel("Interface detail level")
+                Text(interfaceDensity == .basic ? "Simple controls · all tools remain available" : "Detailed controls · same instruments and settings")
+                    .font(.caption2).foregroundStyle(.secondary)
+                attribution
             }
-            .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 280)
-        } detail: {
-            VStack(spacing: 0) {
-                transport
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(2)
-                    .background(.regularMaterial)
+            .padding(8)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(StudioLayoutMarker("density"))
+        }
+        .background(.regularMaterial)
+        .frame(width: 235)
+    }
+
+    var body: some View {
+        GeometryReader { windowViewport in
+            HStack(spacing: 0) {
+                sidebar
+                Divider()
+                VStack(spacing: 0) {
+                    transport(height: windowViewport.size.height)
+                        .layoutPriority(2)
+                        .background(.regularMaterial)
+                        .background(StudioLayoutMarker("transport"))
                 if let notice = studio.touchRecoveryNotice {
+                    ScrollView {
                     HStack(alignment: .firstTextBaseline) {
                         Label(notice, systemImage: "exclamationmark.triangle")
                             .fixedSize(horizontal: false, vertical: true)
@@ -249,18 +276,21 @@ struct ContentView: View {
                         Button("Diagnostics") { mode = .diagnostics }
                         Button("Dismiss") { studio.touchRecoveryNotice = nil }
                     }.font(.callout).padding(8)
+                    }
+                    .frame(maxHeight: 68)
                 }
                 Divider()
                 if let preparedWorkspace, mode == .touch || mode == .midiHelper {
-                    quickStartNotice(preparedWorkspace)
+                    ScrollView { quickStartNotice(preparedWorkspace) }
+                        .frame(maxHeight: 64)
                     Divider()
                 }
                 if showChordStrip && mode != .chords && !(mode == .touchBar && studio.touchBarProfile.zones.contains(.chords)) {
                     ScrollView {
                         ChordPadPanel(compact: true).padding(8)
                     }
-                    .frame(maxHeight: min(190, windowViewport.size.height * 0.25))
-                    .clipped()
+                    .frame(height: min(150, windowViewport.size.height * 0.20))
+                    .background(StudioLayoutMarker("chords"))
                     Divider()
                 }
                 // A page must not size the window or move the transport above its visible bounds.
@@ -294,12 +324,14 @@ struct ContentView: View {
                 }
                 .frame(width: max(0, pageViewport.size.width), height: max(0, pageViewport.size.height), alignment: .topLeading)
                 .clipped()
+                .background(StudioLayoutMarker("page-" + String(describing: mode ?? .performance)))
                 }
                 .frame(minHeight: 0)
+                .background(StudioLayoutMarker("page"))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-        }
-        .frame(width: max(0, windowViewport.size.width), height: max(0, windowViewport.size.height), alignment: .topLeading)
-        .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .environment(\.studioInterfaceDensity, interfaceDensity)
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
@@ -349,6 +381,77 @@ struct ContentView: View {
             studio.installTouchBar()
             studio.playStartupGreetingOnce()
         }
+        .task { await auditWindowLayoutIfRequested() }
+    }
+
+    @MainActor private func auditWindowLayoutIfRequested() async {
+        #if DEBUG
+        guard studio.uiInspection,
+              let index = CommandLine.arguments.firstIndex(of: "--tihulu-window-layout-audit"),
+              CommandLine.arguments.indices.contains(index + 1) else { return }
+        let url = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+        var report: [String] = []
+        var failures = 0
+        var count = 0
+        var target: NSWindow?
+        for _ in 0..<100 {
+            target = StudioWindowRecovery.window
+            if target != nil { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if let window = target {
+            let pages: [StudioMode] = [.performance, .midiHelper, .mapping, .drums]
+            let originalStyle = window.styleMask
+            let originalTransparency = window.titlebarAppearsTransparent
+            // Explicitly exercise the under-title-bar case as well as an ordinary titled window.
+            for fullSize in [false, true] {
+            var style = originalStyle
+            if fullSize { style.insert(.fullSizeContentView) }
+            else { style.remove(.fullSizeContentView) }
+            window.styleMask = style
+            window.titlebarAppearsTransparent = fullSize
+            for size in [NSSize(width: 900, height: 560), NSSize(width: 1120, height: 760), NSSize(width: 1320, height: 900)] {
+                window.setContentSize(size)
+                for density in [StudioInterfaceDensity.basic, .pro] {
+                    interfaceDensity = density
+                    for page in pages {
+                        mode = page
+                        captureControlsOverride = density == .pro
+                        showChordStrip = density == .pro && page == .midiHelper
+                        // Allow the real SwiftUI and AppKit hierarchies to settle.
+                        try? await Task.sleep(for: .milliseconds(250))
+                        window.contentView?.layoutSubtreeIfNeeded()
+                        try? await Task.sleep(for: .milliseconds(100))
+                        let name = String(describing: page)
+                        var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
+                        if window.styleMask.contains(.fullSizeContentView) != fullSize {
+                            issues.append("requested native window style was not exercised")
+                        }
+                        if let actual = window.contentView?.bounds.size,
+                           abs(actual.width - size.width) > 2 || abs(actual.height - size.height) > 60 {
+                            issues.append("requested window size was not exercised")
+                        }
+                        let label = "\(fullSize ? "full-size" : "titled") \(Int(size.width))x\(Int(size.height)) \(density.rawValue) \(name)"
+                        count += 1
+                        if !issues.isEmpty { failures += 1 }
+                        report.append(label + (issues.isEmpty ? " PASS" : " FAIL: " + issues.joined(separator: "; ")))
+                        report.append("  content: " + NSStringFromRect(window.contentLayoutRect))
+                        report += StudioLayoutGeometry.report(window: window).map { "  " + $0 }
+                    }
+                }
+            }
+            }
+            window.styleMask = originalStyle
+            window.titlebarAppearsTransparent = originalTransparency
+        } else {
+            failures += 1
+            report.append("FAIL: no visible Studio window")
+        }
+        report.append("LAYOUT_AUDIT scenarios=\(count) failures=\(failures)")
+        do { try (report.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8) }
+        catch { print("Layout audit report failed: \(error)") }
+        NSApp.terminate(nil)
+        #endif
     }
 
     private func openGamepad(_ style: MusicianQuickStart) {
@@ -482,8 +585,10 @@ struct ContentView: View {
         }
     }
 
-    private var transport: some View {
-        VStack(spacing: 6) {
+    private func transport(height: CGFloat) -> some View {
+        let expanded = captureControlsVisible || studio.patchRunning || studio.touchRunning ||
+            studio.midiHelperRunning || studio.systemAudioRunning
+        return VStack(spacing: 6) {
           HStack(spacing: 10) {
             Button {
                 mode = .performance
@@ -493,6 +598,7 @@ struct ContentView: View {
             .help("Return to the live session overview")
             Spacer(minLength: 4)
             Button("Stop Playback") { studio.stopPlayback() }
+                .background(StudioLayoutMarker("stop"))
                 .keyboardShortcut(".", modifiers: .command)
                 .help("Stop file, voice or sequencer playback; independent live sessions remain active")
             Button {
@@ -509,8 +615,12 @@ struct ContentView: View {
                 }
             }
             .buttonStyle(.borderedProminent).tint(.red)
+            .background(StudioLayoutMarker("panic"))
             .keyboardShortcut(.escape, modifiers: [])
           }
+          .fixedSize(horizontal: false, vertical: true)
+          ScrollView {
+          VStack(spacing: 6) {
           HStack(spacing: 8) {
             Text("BPM")
             TextField("BPM", value: $studio.bpm, format: .number.precision(.fractionLength(0)))
@@ -592,8 +702,12 @@ struct ContentView: View {
               .accessibilityElement(children: .contain)
               .accessibilityLabel("Active session stops")
           }
+          }
+          }
+          .frame(height: expanded ? min(152, max(88, height * 0.25)) : 64)
+          .background(StudioLayoutMarker("transport-details"))
         }
-        .padding(12)
+        .padding(10)
     }
 
     private var attribution: some View {
@@ -657,10 +771,10 @@ private struct PerformanceOverview: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
                             launch("Play without a DAW", "Select Force Touch Trackpad and Trackpad Haptic, then start and touch a pad.", "hand.tap", .touch)
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
-                            Button("Connect a phone") { openDevice(.phone) }
-                            Button("Connect a tablet") { openDevice(.tablet) }
-                            Button("Gamepad · drums / MIDI Helper") { openDevice(.gamepad) }
-                            Button("Set up a MIDI keyboard", action: openKeyboardGuide)
+                            setupLaunch("Connect a phone", "Pair a phone as an instrument or motion controller.", "iphone") { openDevice(.phone) }
+                            setupLaunch("Connect a tablet", "Pair a larger note or expression surface.", "ipad") { openDevice(.tablet) }
+                            setupLaunch("Gamepad", "Play drums, melody or use a MIDI Helper.", "gamecontroller") { openDevice(.gamepad) }
+                            setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
                             launch(StudioMode.theory.navigationTitle, "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
                         }
                         Text("Open \(StudioMode.theory.navigationTitle) to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
@@ -809,7 +923,11 @@ private struct PerformanceOverview: View {
     }
 
     private func launch(_ name: String, _ detail: String, _ symbol: String, _ page: StudioMode) -> some View {
-        Button { open(page) } label: {
+        setupLaunch(name, detail, symbol) { open(page) }
+    }
+
+    private func setupLaunch(_ name: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: symbol).font(.title2).frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
@@ -818,8 +936,9 @@ private struct PerformanceOverview: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.padding(12).frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            }.padding(12).frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain)
     }
 }
@@ -1612,7 +1731,7 @@ private struct TouchInstrumentView: View {
             .padding(28)
         }
         .task {
-            studio.startTouchPreview(configuration: configuration)
+            if !studio.uiInspection { studio.startTouchPreview(configuration: configuration) }
         }
         .onChange(of:interfaceDensity) { _ in showAdvanced = nil }
         .onDisappear {
@@ -2731,7 +2850,7 @@ private struct MIDIHelperView: View {
             .padding(28)
         }
         .task {
-            studio.startMIDIHelperPreview(surfaceSelection: surfaceSelection)
+            if !studio.uiInspection { studio.startMIDIHelperPreview(surfaceSelection: surfaceSelection) }
         }
         .onChange(of:interfaceDensity) { _ in routingDetails = nil }
         .onDisappear {
