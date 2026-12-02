@@ -84,37 +84,56 @@ object MeasuredDepthXYZ {
     }
 }
 
-class MeasuredXYZTracking(private val volume:XYZVolume,private val mask:Int) {
-    private var candidate:Long?=null
-    private var watermark=-1L
-    private var clock=-1L
-    fun observe(point:MeasuredXYZ?, at:Long, now:Long):AirOutput {
-        val fresh=at>watermark && now>=clock && at>=0 && at<=now && now-at<AirSendGate.FRESH_NS
-        clock=maxOf(clock,now)
-        val axes=point?.let { volume.axes(it,mask) }
-        if(!fresh || axes==null){candidate=null;watermark=maxOf(watermark,clock);return AirOutput()}
-        val last=candidate
-        // Mirror Swift: a delayed drain cannot extend an expired acquisition
-        // with a buffered measurement captured before its expiry.
-        if(last!=null && now-last>=AirSendGate.FRESH_NS){
-            if(at-last<AirSendGate.FRESH_NS){
-                candidate=null;watermark=maxOf(watermark,clock);return AirOutput()
-            }
-            watermark=at;candidate=at;return AirOutput()
+/** The local measurement and delivery times share a monotonic clock.
+ * A raw camera acquisition timestamp can have a different origin. */
+internal class AirAcquisitionWindow {
+    private var previous: Long? = null
+    private var watermark = -1L
+    private var clock = -1L
+
+    fun observe(at: Long, now: Long, usable: Boolean): Boolean {
+        val validClock = now >= clock && at >= 0 && at <= now
+        clock = maxOf(clock, now)
+        val last = previous
+        // Queued images from before a loss must not move its recovery boundary.
+        if (validClock && last == null && at <= watermark) return false
+        if (!validClock || at <= watermark || now - at >= AirSendGate.FRESH_NS || !usable) {
+            loseTracking()
+            return false
         }
-        watermark=at;candidate=at
-        return if(last!=null && at-last<AirSendGate.FRESH_NS)AirOutput(xyz=axes) else AirOutput()
+        if (last != null && now - last >= AirSendGate.FRESH_NS && at - last < AirSendGate.FRESH_NS) {
+            loseTracking()
+            return false
+        }
+        previous = at
+        watermark = at
+        return last != null && at - last < AirSendGate.FRESH_NS
     }
-    /** Expire on silence and fence previously captured measurements. */
-    fun expire(now:Long):Boolean {
-        val last=candidate
-        val invalid=now<0 || now<clock
-        clock=maxOf(clock,now)
-        if(last==null)return false
-        if(!invalid && now-last<AirSendGate.FRESH_NS)return false
-        candidate=null;watermark=maxOf(watermark,clock)
+
+    fun expire(now: Long): Boolean {
+        val invalidClock = now < 0 || now < clock
+        clock = maxOf(clock, now)
+        val last = previous ?: return false
+        if (!invalidClock && now - last < AirSendGate.FRESH_NS) return false
+        loseTracking()
         return true
     }
+
+    private fun loseTracking() {
+        previous = null
+        watermark = maxOf(watermark, clock)
+    }
+}
+
+class MeasuredXYZTracking(private val volume:XYZVolume,private val mask:Int) {
+    private val tracking = AirAcquisitionWindow()
+
+    fun observe(point:MeasuredXYZ?, at:Long, now:Long):AirOutput {
+        val axes = point?.let { volume.axes(it, mask) }
+        return if (tracking.observe(at, now, axes != null)) AirOutput(xyz=axes) else AirOutput()
+    }
+
+    fun expire(now:Long):Boolean = tracking.expire(now)
 }
 
 /** Numeric validation for saved UI role/mask values. JSON getters

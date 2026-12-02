@@ -53,6 +53,23 @@ class MeasuredDepthXYZTest {
         assertEquals(AirOutput(),t.observe(p,350*ms,350*ms))
         assertNotNull(t.observe(p,360*ms,360*ms).xyz)
     }
+    @Test fun queuedDepthWithSteadyLatencyCanReacquireAfterSilence() {
+        val tracker = MeasuredXYZTracking(XYZVolume(), 7)
+        val hand = MeasuredXYZ(.4, .5, .55, 1.0)
+        val ms = 1_000_000L
+        tracker.observe(hand, 0, 0)
+        assertNotNull(tracker.observe(hand, 30*ms, 30*ms).xyz)
+        assertTrue(tracker.expire(180*ms))
+        for (capture in listOf(100L, 130L, 160L, 190L)) {
+            assertNull(tracker.observe(hand, capture*ms, (capture+90)*ms).xyz)
+        }
+        val axes = checkNotNull(tracker.observe(hand, 220*ms, 310*ms).xyz)
+        assertEquals(.4, axes[0]!!, 1e-12)
+        assertEquals(.5, axes[1]!!, 1e-12)
+        assertEquals(.5, axes[2]!!, 1e-12)
+        assertFalse(tracker.expire(369*ms))
+        assertTrue(tracker.expire(370*ms))
+    }
     @Test fun calibrationRecordRejectsFractionalAndNonfiniteRoleValues() {
         for (value in listOf(-1.0,0.5,1.9,6.5,7.0,Double.NaN,Double.POSITIVE_INFINITY)) {
             assertNull(XYZCalibrationRecord.roleIndex(value))
