@@ -1721,7 +1721,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       const rows=targets(17+index);
       const singleNote=rows.length===1&&rows[0][1]===0?rows[0][3]:null;
       const actual=singleNote===null?null:pitchNames[singleNote%12]+(Math.floor(singleNote/12)-1);
-      const label=groupNeutralHandshake&&mappingLabels.has(17+index)?mappingLabels.get(17+index):strips?(mappingLabels.get(17+index)||actual||"K"+(index+1)):(scaleAllowed?note:"K"+(index+1));
+      const assignedLabel=(groupNeutralHandshake||strips)?mappingLabels.get(17+index):null;
+      const label=assignedLabel||actual||(!strips&&scaleAllowed?note:"K"+(index+1));
       b.hidden=strips&&!has("piano",index);
       b.style.order=String(i);
       b.textContent=label;b.setAttribute("aria-label",(mappingLabels.has(17+index)?labelFor(17+index)+" · ":"")+label+(rows.length?" · "+rows.map(targetText).join("; "):" · mapping details hidden"));
