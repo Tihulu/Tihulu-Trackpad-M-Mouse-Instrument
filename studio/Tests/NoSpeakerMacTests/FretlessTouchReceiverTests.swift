@@ -5,7 +5,7 @@ import Testing
 import NoSpeakerCore
 @testable import NoSpeakerMac
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
+@Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
                    ProcessInfo.processInfo.environment["CI"] == "true"))
 @MainActor func nativeFretlessReceiverKeepsSustainedPitchBetweenFingers() async throws {
     let bridge = MIDIHapticService(renderFrame: { _ in })
