@@ -10,7 +10,7 @@ Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebil
 
 Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
 
-Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmesini kullan. Studio’da **Audio File** ile dosyayı seç. Konuşma için **Voice**, şarkı için **Singing Voice** profilini kullan. Her dosyada profil, çıkış aygıtı, duyduğun ses, hissettiğin titreşim ve Stop sonrası sonucu ayrı ayrı kaydet. Karttaki **Fiziksel trackpad prova notu** bölümünden sonucu JSON olarak indir. Denemediğin alanı boş bırak.
+Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmesini kullan. Studio’da **Audio File** ile dosyayı seç. Konuşma için **Voice**, şarkı için **Singing Voice** profilini kullan. Her dosyada profil, çıkış aygıtı, duyduğun ses, hissettiğin titreşim ve Stop sonrası sonucu ayrı ayrı kaydet. Karttaki **Fiziksel trackpad prova notu** bölümünden tek kaydın sonucunu indirebilirsin. Alt kısımdaki sayaç tamamlanmış kayıtları gösterir. **Fiziksel oturumu indir** geçerli kayıtların tamamını, ilgili WAV özetleri ve kaynak sürümleriyle tek JSON dosyasında saklar. Eksik veya hiç denenmemiş kartlar bu oturuma eklenmez.
 
 ## English
 
@@ -20,7 +20,7 @@ These are dry recordings from the synthesizer. Force Touch acoustics and live Lo
 
 For the verified H5 recordings, a playhead follows the shared engine’s haptic plan. Each bar starts at the planned pulse time. Width shows duration and height shows level. Playing or seeking moves the cursor. The page uses speaker or headphone output only.
 
-To compare the same take on a physical trackpad, use **Download WAV** on its card. In Studio, select the file in **Audio File** and use **Voice** for speech or **Singing Voice** for a song. For each file, record the profile, output device, words or notes heard, vibration felt, and what happens after Stop. Open **Physical trackpad rehearsal note** on that card to download the result as JSON. Leave untested fields empty.
+To compare the same take on a physical trackpad, use **Download WAV** on its card. In Studio, select the file in **Audio File** and use **Voice** for speech or **Singing Voice** for a song. For each file, record the profile, output device, words or notes heard, vibration felt, and what happens after Stop. Open **Physical trackpad rehearsal note** on that card to download one result. The footer count shows completed records. **Download physical session** stores every valid record in one JSON file with its WAV digest and source revisions. Incomplete or untested cards are omitted.
 
 ## Rebuild the page
 

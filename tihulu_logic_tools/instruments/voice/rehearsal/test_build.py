@@ -45,6 +45,14 @@ class ListeningPageTests(unittest.TestCase):
         for language, mode, _, _ in CASES:
             self.assertIn(f'data-clip="{language}-{mode}"', page)
 
+    def test_includes_one_combined_physical_session_export(self):
+        page = build(fixture())
+        self.assertEqual(page.count('id="physical-save"'), 1)
+        self.assertEqual(page.count('id="physical-progress"'), 1)
+        self.assertEqual(page.count('name="studioBuild"'), 1)
+        self.assertIn('"physical-trackpad-session-user-observation"', page)
+        self.assertIn('"chimera-trackpad-session.json"', page)
+
     def test_timeline_uses_only_the_matching_plan(self):
         plan = json.dumps({"events": [
             {"time": 0.01, "frame": {"level": 0.75, "durationMS": 6}},

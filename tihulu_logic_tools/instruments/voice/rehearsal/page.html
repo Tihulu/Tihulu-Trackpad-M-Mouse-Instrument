@@ -40,6 +40,8 @@
     .physical button { margin-top: .65rem }
     footer { margin-top: 1rem }
     footer p { margin: 0; max-width: 36rem }
+    .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
+    #physical-progress { color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
     button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
     button:disabled { background: #dde4de; border-color: #c4cdc5; color: #4a5952; cursor: default }
     :focus-visible { outline: 3px solid #ab5909; outline-offset: 3px }
@@ -60,7 +62,11 @@
   </section>
   <footer>
     <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
-    <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+    <div class="footer-actions">
+      <span id="physical-progress" aria-live="polite"><span data-ui="tr">Fiziksel prova: 0 / 4</span><span lang="en" data-ui="en">Physical rehearsal: 0 / 4</span></span>
+      <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
+      <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+    </div>
   </footer>
 </main>
 <template id="physical-form">
@@ -81,6 +87,9 @@
 <script>
   const cards = Array.from(document.querySelectorAll("article"));
   const save = document.querySelector("#save");
+  const physicalSave = document.querySelector("#physical-save");
+  const physicalProgress = document.querySelector("#physical-progress");
+  const physicalForms = [];
   const language = document.querySelector("#language");
   function updateLanguage() {
     document.documentElement.lang = language.value;
@@ -131,33 +140,59 @@
     });
     card.append(document.querySelector("#physical-form").content.cloneNode(true));
     const form = card.querySelector(".physical form");
-    function physicalObservation() {
-      const values = {};
-      for (const [field, value] of new FormData(form)) {
-        if (value.trim()) values[field] = value.trim();
-      }
-      return values;
-    }
-    function canExport(values) {
-      return values.output && values.profile && (values.heard || values.felt || values.afterStop);
-    }
-    function updatePhysicalSave() {
-      form.querySelector("button").disabled = !canExport(physicalObservation());
-    }
-    form.addEventListener("input", updatePhysicalSave);
-    window.addEventListener("pageshow", updatePhysicalSave);
+    physicalForms.push({ card, form });
+    form.addEventListener("input", updatePhysicalSaves);
     form.addEventListener("submit", event => {
       event.preventDefault();
-      const values = physicalObservation();
-      if (!canExport(values)) return;
+      const observation = physicalRecord(card, form);
+      if (!observation) return;
       const source = document.querySelector("main").dataset;
       downloadJSON({
         schemaVersion: 1, evidence: "physical-trackpad-user-observation",
         tihuluCommit: source.engine, upstreamCommit: source.synth,
-        clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values
+        ...observation
       }, card.dataset.clip + "-trackpad-note.json");
     });
   }
+  function physicalObservation(form) {
+    const values = {};
+    for (const [field, value] of new FormData(form)) {
+      if (value.trim()) values[field] = value.trim();
+    }
+    return values;
+  }
+  function physicalRecord(card, form) {
+    const values = physicalObservation(form);
+    if (!(values.output && values.profile && (values.heard || values.felt || values.afterStop))) return null;
+    return { clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values };
+  }
+  function physicalRecords() {
+    return physicalForms.flatMap(({ card, form }) => {
+      const observation = physicalRecord(card, form);
+      return observation ? [observation] : [];
+    });
+  }
+  function updatePhysicalSaves() {
+    const observations = physicalRecords();
+    for (const { card, form } of physicalForms) {
+      form.querySelector("button").disabled = !physicalRecord(card, form);
+    }
+    physicalSave.disabled = observations.length === 0;
+    physicalProgress.innerHTML =
+      `<span data-ui="tr">Fiziksel prova: ${observations.length} / ${cards.length}</span>` +
+      `<span lang="en" data-ui="en">Physical rehearsal: ${observations.length} / ${cards.length}</span>`;
+  }
+  physicalSave.addEventListener("click", () => {
+    const observations = physicalRecords();
+    if (!observations.length) return;
+    const source = document.querySelector("main").dataset;
+    downloadJSON({
+      schemaVersion: 1, evidence: "physical-trackpad-session-user-observation",
+      tihuluCommit: source.engine, upstreamCommit: source.synth, observations
+    }, "chimera-trackpad-session.json");
+  });
+  window.addEventListener("pageshow", updatePhysicalSaves);
+  updatePhysicalSaves();
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";
   }
