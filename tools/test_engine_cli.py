@@ -234,6 +234,9 @@ def main(binary):
         run(binary, "camera", "helper-simulate", patch, frames, success=False)
         run(binary, "camera", "helper-patch", "pedalPair", "0", success=False)
         run(binary, "live", "start", success=False)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("test_chimera_haptic_probe.py"))], check=True, timeout=30)
+    from test_chimera_haptic_probe import run_engine_test
+    run_engine_test(binary)
     print("Engine CLI smoke tests passed.")
 
 
