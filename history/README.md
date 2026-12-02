@@ -1,0 +1,19 @@
+# Tihulu Instrument — conversation and design history
+
+This is an append-only, public-safe engineering history. The owner requested retention of conversation decisions, UI examples, plans, diagrams, implementation records and test evidence on 2026-12-02. It complements the coordination thread [#172](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/issues/172); it does not replace source code, issue ownership, release gates, or a private chat export.
+
+## Index
+
+- [Earlier requirements and design baseline](project-baseline.md) — recovered project-context summary, explicitly not a complete transcript.
+- [2026-12-02 session record](2026-12-02/session.md) — chronological public-safe conversation digest, implementation and CI checkpoints, exact revisions, known failures, decisions and unresolved work.
+- [UI design board](2026-12-02/ui-design-board.svg) — editable vector reconstruction of the chat's UI examples and the target window layout. **Design illustration, not a screenshot of a passing app.**
+- [MIDI and CHIMERA routing](2026-12-02/routing.md) — editable Mermaid diagrams and technical notes for the three World receivers, keyboard/Helper arbitration, Xbox hybrid and vocal synthesis.
+- [Interactive microtonal comparison](2026-12-02/microtonal-comparison.html) — self-contained offline reconstruction of the chat's cent/bend-range calculator. Download and open locally; GitHub's file viewer does not execute HTML.
+- [Acceptance and evidence ledger](2026-12-02/acceptance.md) — regression history, visual evidence descriptions, physical verification plan and boundaries.
+- [Archive update protocol](ARCHIVE_PROTOCOL.md) — how future sessions, Codex and coordinators should append material.
+
+## Source and privacy boundary
+
+The repository is public. This branch stores engineering content in English; do not commit raw private chat exports, personal account identifiers, local user names or paths, unredacted desktop screenshots, credentials, or unrelated project conversations. Original chat attachments and full raw transcripts belong in the owner's private local archive. If an earlier source cannot be reopened, mark it unavailable or summarized and do not manufacture a verbatim transcript. UI sketches reconstructed from the visible chat are labeled as such. Test and build outcomes always carry their original scope; passing CI is not evidence that the owner's hardware or GUI is correct.
+
+The historical record is not a request to merge or install anything. Preserve prior source attribution and existing license notices. The docs-only history branch is independent of working Preview branches.

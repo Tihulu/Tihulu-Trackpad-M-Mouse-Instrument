@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tihulu — microtonal MPE comparison (archive)</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui}body{max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.55}h1{font-size:1.5rem}section{border:1px solid #8886;border-radius:12px;padding:1.2rem;margin:1rem 0}input[type=range]{width:100%}button{font:inherit;margin:.25rem;padding:.4rem .8rem} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem}output{font-variant-numeric:tabular-nums;font-size:1.75rem;font-weight:650;display:block}.note{font-size:.875rem;opacity:.8}
+</style>
+</head>
+<body><h1>CHIMERA microtonal bend comparison</h1><p class="note">Editable offline reconstruction of the conversation calculator, 2026-12-02. Mathematical example only; no MIDI output, network connection or audio synthesis.</p>
+<section><label for="cents">Requested note offset (cents)</label><output id="requested" for="cents"></output><input id="cents" type="range" min="-100" max="100" step=".01" value="22.64">
+<div><button data-comma="1">1 comma</button><button data-comma="2">2 commas</button><button data-comma="4">4 commas</button><button data-comma="0">Reset</button></div>
+<div class="grid"><section><div>Mismatch: ±48 semitones</div><output id="wrong"></output><span>cents</span></section><section><div>Tihulu: ±2 semitones</div><output id="right"></output><span>cents</span></section></div></section>
+<p>A sender encoding an offset for ±2 semitones produces a 24× larger theoretical offset when the receiver interprets the same normalized bend as ±48. The example uses 1200/53 cents for one 53-EDO step. Actual 14-bit MIDI quantization, engine behavior and acoustic pitch are separate measurements.</p>
+<script>
+"use strict";
+const cents=document.getElementById("cents");
+const draw=()=>{const v=Number(cents.value);document.getElementById("requested").textContent=v.toFixed(2)+" cent";document.getElementById("wrong").textContent=(v*24).toFixed(2);document.getElementById("right").textContent=v.toFixed(2)};
+cents.addEventListener("input",draw);document.querySelectorAll("button[data-comma]").forEach(b=>b.addEventListener("click",()=>{cents.value=(Number(b.dataset.comma)*1200/53).toFixed(2);draw()}));draw();
+</script></body></html>

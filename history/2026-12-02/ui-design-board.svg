@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1510" viewBox="0 0 1440 1510" role="img" aria-labelledby="title description"><title id="title">Tihulu Instrument UI design archive — 2026-12-02</title><desc id="description">Editable reconstruction of the conversation's setup, controller map, World receiver, and window layout examples. Not captured application evidence.</desc>
+<rect x="0" y="0" width="1440" height="1510" rx="0" fill="#10141c" stroke="none"/>
+<text x="40" y="52" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="750" fill="#f0f5fb" text-anchor="start">TIHULU INSTRUMENT</text>
+<text x="40" y="82" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="#9ba9bd" text-anchor="start">DESIGN HISTORY  /  2026-12-02  /  RECONSTRUCTED CONCEPTS — NOT APPLICATION SCREENSHOTS</text>
+<rect x="40" y="110" width="1360" height="480" rx="14" fill="#171c25" stroke="#384253"/>
+<text x="62" y="144" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="650" fill="#f1f5f9" text-anchor="start">01  •  Window shell / Performance</text>
+<text x="62" y="168" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#9ba9bd" text-anchor="start">Proposed #483 layout: native unobscured content area; safety controls and navigation stay visible.</text>
+<rect x="62" y="183" width="1316" height="380" rx="11" fill="#11151d" stroke="#546176"/>
+<rect x="62" y="183" width="1316" height="31" rx="8" fill="#252c36" stroke="#546176"/>
+<circle cx="79" cy="199" r="5" fill="#e56e68"/>
+<circle cx="96" cy="199" r="5" fill="#e6b959"/>
+<circle cx="113" cy="199" r="5" fill="#66be83"/>
+<text x="720" y="203" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#e7edf5" text-anchor="middle">Tihulu Instrument</text>
+<rect x="63" y="215" width="252" height="347" rx="0" fill="#1d232c" stroke="#323b48"/>
+<rect x="74" y="225" width="230" height="33" rx="6" fill="#304353" stroke="#496278"/>
+<text x="85" y="246" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#e8f4fd" text-anchor="start">Performance  /  Home</text>
+<text x="85" y="282" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Play Setup</text>
+<text x="85" y="304" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">MIDI / Logic</text>
+<text x="85" y="326" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Trackpad &amp; Magic Mouse</text>
+<text x="85" y="348" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">On-screen Chord Pads</text>
+<text x="85" y="370" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">MIDI Helper</text>
+<text x="85" y="392" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Touch Bar &amp; Tilt</text>
+<text x="85" y="414" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Scales &amp; Tuning</text>
+<text x="85" y="436" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Note / Drum Sequencer</text>
+<text x="85" y="458" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#c4cfdf" text-anchor="start">Voice · Audio · Diagnostics</text>
+<path d="M74 487 L304 487" stroke="#66758c" stroke-width="1.5" fill="none"/>
+<rect x="82" y="498" width="106" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="135" y="516" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Basic</text>
+<rect x="194" y="498" width="101" height="28" rx="7" fill="#234c43" stroke="#4d937f"/>
+<text x="244.5" y="516" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#c7f5e1" text-anchor="middle">Pro</text>
+<text x="84" y="544" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#94a3b8" text-anchor="start">Pinned density + build footer</text>
+<rect x="316" y="215" width="1061" height="58" rx="0" fill="#202734" stroke="#34404f"/>
+<text x="334" y="250" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#cbd7e7" text-anchor="start">BPM 120   •   Tap</text>
+<rect x="1003" y="230" width="147" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="1076.5" y="248" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Stop Playback</text>
+<rect x="1161" y="230" width="194" height="28" rx="7" fill="#4f2c30" stroke="#a15a61"/>
+<text x="1258" y="248" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#ffdddd" text-anchor="middle">PANIC STOP · Esc</text>
+<rect x="316" y="273" width="1061" height="43" rx="0" fill="#1c222c" stroke="#34404f"/>
+<text x="333" y="300" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#afbed0" text-anchor="start">Capture   /   Chord Pads   /   Mouse Axis   /   optional controls scroll independently</text>
+<text x="336" y="351" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="700" fill="#e9eff8" text-anchor="start">Play Setup</text>
+<text x="336" y="372" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="400" fill="#a4b2c5" text-anchor="start">Connect a device → choose an output → first sound</text>
+<rect x="336" y="390" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="348" y="415" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">Play without a DAW</text>
+<text x="348" y="435" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">Trackpad haptic output</text>
+<rect x="673" y="390" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="685" y="415" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">Logic / DAW</text>
+<text x="685" y="435" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">MIDI receiver and port</text>
+<rect x="1010" y="390" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="1022" y="415" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">Phone / tablet</text>
+<text x="1022" y="435" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">Pair and assign</text>
+<rect x="336" y="465" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="348" y="490" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">Gamepad</text>
+<text x="348" y="510" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">Drums and Helper</text>
+<rect x="673" y="465" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="685" y="490" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">MIDI keyboard</text>
+<text x="685" y="510" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">Source and scales</text>
+<rect x="1010" y="465" width="320" height="64" rx="8" fill="#272f3a" stroke="#3c4859"/>
+<text x="1022" y="490" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#edf2f7" text-anchor="start">Scales &amp; Tuning</text>
+<text x="1022" y="510" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="400" fill="#aab8ca" text-anchor="start">World and jazz scales</text>
+<text x="1336" y="551" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="500" fill="#94a3b8" text-anchor="end">Bounded page scroll ↓</text>
+<rect x="40" y="615" width="660" height="390" rx="14" fill="#171c25" stroke="#384253"/>
+<text x="62" y="649" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="650" fill="#f1f5f9" text-anchor="start">02  •  Gamepad Quick Setup</text>
+<text x="62" y="673" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#9ba9bd" text-anchor="start">Earlier setup example + hybrid extension; explicit preparation and Start.</text>
+<text x="62" y="697" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="650" fill="#e7edf5" text-anchor="start">1. Choose how to play</text>
+<rect x="62" y="713" width="190" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="157" y="731" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Melody</text>
+<rect x="263" y="713" width="190" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="358" y="731" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Drums</text>
+<rect x="464" y="713" width="190" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="559" y="731" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">MIDI Helper</text>
+<rect x="62" y="754" width="190" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="157" y="772" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Two-player Jam</text>
+<rect x="263" y="754" width="190" height="28" rx="7" fill="#234c43" stroke="#4d937f"/>
+<text x="358" y="772" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#c7f5e1" text-anchor="middle">Drums + Helper</text>
+<text x="62" y="826" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="650" fill="#e7edf5" text-anchor="start">2. Connect and bind</text>
+<rect x="62" y="843" width="164" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="144" y="861" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Find controllers</text>
+<rect x="238" y="843" width="218" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="347" y="861" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Controller 1  /  Select</text>
+<text x="62" y="895" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="650" fill="#e7edf5" text-anchor="start">3. Choose output and play</text>
+<rect x="62" y="910" width="145" height="28" rx="7" fill="#234c43" stroke="#4d937f"/>
+<text x="134.5" y="928" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#c7f5e1" text-anchor="middle">MIDI to DAW</text>
+<rect x="218" y="910" width="145" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="290.5" y="928" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Trackpad sound</text>
+<rect x="374" y="910" width="299" height="28" rx="7" fill="#234c43" stroke="#4d937f"/>
+<text x="523.5" y="928" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#c7f5e1" text-anchor="middle">Start current mapping</text>
+<text x="62" y="974" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#a5b4c7" text-anchor="start">Prepared mapping ≠ selected template. Inspect actual route and channel.</text>
+<rect x="720" y="615" width="680" height="390" rx="14" fill="#171c25" stroke="#384253"/>
+<text x="742" y="649" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="650" fill="#f1f5f9" text-anchor="start">03  •  Xbox drums + Helper</text>
+<text x="742" y="673" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#9ba9bd" text-anchor="start">Default mapping in the hybrid preset; notes and controls are separate.</text>
+<path d="M870 731 Q801 731 781 817 L764 878 Q762 905 797 906 L863 863 Q1056 901 1249 863 L1315 906 Q1350 905 1348 878 L1331 817 Q1311 731 1242 731 Z" fill="#293340" stroke="#71819a" stroke-width="2"/>
+<rect x="811" y="711" width="142" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="882" y="729" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">LT · Filter</text>
+<rect x="1159" y="711" width="142" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="1230" y="729" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">RT · Sustain</text>
+<rect x="811" y="744" width="142" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="882" y="762" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">LB · Clap</text>
+<rect x="1159" y="744" width="142" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="1230" y="762" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">RB · Tom</text>
+<circle cx="889" cy="813" r="31" fill="#17202b" stroke="#6b7b92" stroke-width="2"/><circle cx="889" cy="813" r="17" fill="#4a586d"/>
+<text x="889" y="860" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#e0e9f4" text-anchor="middle">Bend (X)</text>
+<circle cx="1134" cy="860" r="31" fill="#17202b" stroke="#6b7b92" stroke-width="2"/><circle cx="1134" cy="860" r="17" fill="#4a586d"/>
+<text x="1134" y="907" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#e0e9f4" text-anchor="middle">Mod (Y)</text>
+<rect x="963" y="833" width="60" height="24" rx="3" fill="#748196" stroke="none"/>
+<rect x="981" y="815" width="24" height="60" rx="3" fill="#748196" stroke="none"/>
+<text x="993" y="808" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="500" fill="#cbd5e1" text-anchor="middle">Crash ↑</text>
+<text x="993" y="891" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="500" fill="#cbd5e1" text-anchor="middle">Ride ↓</text>
+<circle cx="1238" cy="793" r="14" fill="#c5a344" fill-opacity=".4" stroke="#c5a344"/>
+<text x="1238" y="798" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="650" fill="#fff" text-anchor="middle">Y</text>
+<circle cx="1208" cy="823" r="14" fill="#438bcd" fill-opacity=".4" stroke="#438bcd"/>
+<text x="1208" y="828" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="650" fill="#fff" text-anchor="middle">X</text>
+<circle cx="1268" cy="823" r="14" fill="#c66363" fill-opacity=".4" stroke="#c66363"/>
+<text x="1268" y="828" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="650" fill="#fff" text-anchor="middle">B</text>
+<circle cx="1238" cy="853" r="14" fill="#3ba47c" fill-opacity=".4" stroke="#3ba47c"/>
+<text x="1238" y="858" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="650" fill="#fff" text-anchor="middle">A</text>
+<text x="750" y="947" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dbe5f1" text-anchor="start">A Kick · B Snare · X Closed hat · Y Open hat</text>
+<text x="750" y="970" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#a5b4c7" text-anchor="start">Drums CH10  /  Helper selectable CH (not CH10)</text>
+<rect x="40" y="1030" width="660" height="405" rx="14" fill="#171c25" stroke="#384253"/>
+<text x="62" y="1064" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="650" fill="#f1f5f9" text-anchor="start">04  •  World receiver selector</text>
+<text x="62" y="1088" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#9ba9bd" text-anchor="start">Three explicit choices; routing is frozen at Start.</text>
+<rect x="62" y="1108" width="616" height="76" rx="9" fill="#252d39" stroke="#414d60"/>
+<circle cx="85" cy="1135" r="8" fill="none" stroke="#91a2ba"/>
+<text x="106" y="1138" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#edf3fb" text-anchor="start">Native MPE / Legacy</text>
+<text x="106" y="1162" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#b5c1d0" text-anchor="start">Member tuning, local sustain; existing behavior.</text>
+<rect x="62" y="1199" width="616" height="76" rx="9" fill="#252d39" stroke="#414d60"/>
+<circle cx="85" cy="1226" r="8" fill="none" stroke="#91a2ba"/>
+<text x="106" y="1229" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#edf3fb" text-anchor="start">Logic Scripter + Native Sustain</text>
+<text x="106" y="1253" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#b5c1d0" text-anchor="start">Dedicated Logic Out; receiver-side pedal.</text>
+<rect x="62" y="1290" width="616" height="76" rx="9" fill="#233d39" stroke="#589c84"/>
+<circle cx="85" cy="1317" r="8" fill="#65c5a1" stroke="#91a2ba"/>
+<text x="106" y="1320" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#edf3fb" text-anchor="start">Native MPE + Helpers</text>
+<text x="106" y="1344" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#b5c1d0" text-anchor="start">Raw MPE Out; CHIMERA ±2; local pedal ownership.</text>
+<text x="62" y="1408" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start">No automatic fallback or change to a later keyboard session.</text>
+<rect x="720" y="1030" width="680" height="405" rx="14" fill="#171c25" stroke="#384253"/>
+<text x="742" y="1064" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="650" fill="#f1f5f9" text-anchor="start">05  •  Microtonal comparison / CHIMERA</text>
+<text x="742" y="1088" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#9ba9bd" text-anchor="start">Theory visualization from the chat; open the HTML file for a live calculator.</text>
+<text x="744" y="1107" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="400" fill="#b7c5d5" text-anchor="start">Requested offset: one 53-EDO step</text>
+<text x="744" y="1151" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="750" fill="#eaf3fb" text-anchor="start">22.64 cent</text>
+<path d="M744 1180 L1374 1180" stroke="#5c6e84" stroke-width="1.5" fill="none"/>
+<circle cx="1128" cy="1180" r="9" fill="#79b8df" stroke="#c3e3fb"/>
+<rect x="744" y="1199" width="137" height="28" rx="7" fill="#234c43" stroke="#4d937f"/>
+<text x="812.5" y="1217" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#c7f5e1" text-anchor="middle">1 comma</text>
+<rect x="891" y="1199" width="137" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="959.5" y="1217" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">2 commas</text>
+<rect x="1038" y="1199" width="137" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="1106.5" y="1217" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">4 commas</text>
+<rect x="1185" y="1199" width="137" height="28" rx="7" fill="#2d3746" stroke="#3f4a5d"/>
+<text x="1253.5" y="1217" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#dce4ef" text-anchor="middle">Reset</text>
+<rect x="744" y="1250" width="302" height="118" rx="9" fill="#2b2c36" stroke="#725b54"/>
+<text x="760" y="1276" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#d9b8a8" text-anchor="start">Mismatch / ±48</text>
+<text x="760" y="1320" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="750" fill="#f2c2a6" text-anchor="start">543.40</text>
+<text x="760" y="1346" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#d7c5bc" text-anchor="start">cent</text>
+<rect x="1058" y="1250" width="320" height="118" rx="9" fill="#203834" stroke="#4a836d"/>
+<text x="1074" y="1276" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#bcebd7" text-anchor="start">Tihulu / ±2</text>
+<text x="1074" y="1320" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="750" fill="#bbf0d7" text-anchor="start">22.64</text>
+<text x="1074" y="1346" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#a1c9ba" text-anchor="start">cent</text>
+<text x="744" y="1408" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start">24× range mismatch. Theoretical, not an acoustic measurement.</text>
+<text x="40" y="1476" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="400" fill="#9ba9bd" text-anchor="start">ARCHIVE NOTE  ·  All visuals are reconstructed proposals. Preserve real evidence separately.  /  See routing.md and acceptance.md.</text>
+</svg>
