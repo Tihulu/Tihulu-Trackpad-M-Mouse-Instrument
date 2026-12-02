@@ -13,10 +13,17 @@ private struct StudioInterfaceDensityKey: EnvironmentKey {
 private struct OpenKeyboardMIDIHelperKey: EnvironmentKey {
     static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
 }
+private struct OpenKeyboardTouchBarKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (UUID) -> Void)? = nil
+}
 extension EnvironmentValues {
     var studioInterfaceDensity: StudioInterfaceDensity {
         get { self[StudioInterfaceDensityKey.self] }
         set { self[StudioInterfaceDensityKey.self] = newValue }
+    }
+    var openKeyboardTouchBar: (@MainActor @Sendable (UUID) -> Void)? {
+        get { self[OpenKeyboardTouchBarKey.self] }
+        set { self[OpenKeyboardTouchBarKey.self] = newValue }
     }
     var openKeyboardMIDIHelper: (@MainActor @Sendable () -> Void)? {
         get { self[OpenKeyboardMIDIHelperKey.self] }
@@ -350,6 +357,10 @@ struct ContentView: View {
         }
         .environment(\.studioInterfaceDensity, interfaceDensity)
         .environment(\.openKeyboardMIDIHelper, { mode = .midiHelper })
+        .environment(\.openKeyboardTouchBar, { session in
+            studio.attachTouchBarToKeyboard(session: session)
+            mode = .touchBar
+        })
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .onChange(of: mode) { destination in
             if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil }

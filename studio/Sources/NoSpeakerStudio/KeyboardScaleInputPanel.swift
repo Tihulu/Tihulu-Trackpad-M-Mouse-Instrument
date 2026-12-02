@@ -51,6 +51,7 @@ private struct KeyboardScaleSessionControls: View {
     let scaleName: String
     @ObservedObject private var host: NativeKeyboardScaleHost
     @Environment(\.openKeyboardMIDIHelper) private var openMIDIHelper
+    @Environment(\.openKeyboardTouchBar) private var openTouchBar
     @StateObject private var audition = WorldAuditionPlayer()
     @State private var sources: [NativeKeyboardScaleHost.Source] = []
     @State private var selected: NativeKeyboardScaleHost.Source?
@@ -261,6 +262,10 @@ private struct KeyboardScaleSessionControls: View {
                     if let openMIDIHelper {
                         Button("Open MIDI Helper") { openMIDIHelper() }
                             .accessibilityIdentifier("keyboard-open-midi-helper")
+                    }
+                    if let openTouchBar {
+                        Button("Use Touch Bar with this keyboard") { openTouchBar(route.session) }
+                            .accessibilityIdentifier("keyboard-use-touch-bar")
                     }
                     Text(route.target == .world
                          ? "In MIDI Helper, use the active World keyboard and choose Start MIDI Helper."
