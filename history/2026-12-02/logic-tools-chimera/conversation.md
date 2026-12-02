@@ -69,3 +69,5 @@ Owner requested keeping conversation history in a Git subdirectory, including pl
 ## Continuation after the archive request
 
 The owner asked to resume this conversation. The eight visible Turkish exchanges and 42 rendered panels and tables were recovered into a private Git archive. The V1 and V2 snapshots matched their original commits. The public gallery now opens the original 24-cent tuning, 46-cent bend and ±12-cent vibrato example. The bilingual H5 failure was then repaired and the two real song fixtures gained a regression check for the rising microtonal interval. [Verification, raw report and CI audio](h5-bilingual-verification.md)
+
+The owner requested continued autonomous work inside the Logic Tools subdirectory, periodic local and overall progress percentages, and a musician-facing explanation. The offline listening page now lets a user compare the four voice recordings, reveal each phrase and download their own observations. The wider acceptance ledger remains at 17/44. [Listening page verification and local milestone counts](listening-rehearsal.md)
