@@ -42,3 +42,7 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Camera playing after a Beam calibration edit](2026-12-02/beam-range-recovery/session.md) — source reproduction, dedicated XYZ audit, three user perspectives and editable setup states.
 
 - [#496 verification receipt](2026-12-02/beam-range-recovery/session.md#verified-preview-receipt) — 22 mode expectations, six exact-source jobs, native geometry and verified installer.
+
+- [Playing a split keyboard with a microtonal scale](2026-12-02/split-keyboard-queue/session.md) — queue regression, Basic and Pro setup, native receiver fixture, and replay through the World Logic script.
+
+- [Idle monitoring on the Android Air stage](2026-12-02/android-air-idle/session.md) — foreground polling, paired sensor pauses, worker retirement, and a deterministic scheduler rehearsal.
