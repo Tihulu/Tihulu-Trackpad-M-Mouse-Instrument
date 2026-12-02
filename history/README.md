@@ -62,3 +62,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Two concurrent World receiver instances](2026-12-02/world-receiver-pair/session.md) — opposite tuning, alternating resets and surviving chord releases.
 
 - [Browser camera reacquisition](2026-12-02/browser-camera-reacquisition/session.md) — retired callbacks, three-lane restart and pending/acknowledged track loss.
+
+- [Four-player scoped rejoin](2026-12-02/mobile-quartet-rejoin/session.md) — draft regression, exact-head local checks, CI handoff and two installer preflights.
