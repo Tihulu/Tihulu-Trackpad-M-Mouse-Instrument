@@ -15,9 +15,11 @@ Public-safe supplement to the existing [session record](../session.md). This rec
 
 - [Bilingual listening tool and local progress](listening-rehearsal.md) with playback, note export, browser verification and the latest acceptance counts.
 
-- [CHIMERA same-anchor MPE rehearsal](mpe-held-members.md)
+- [CHIMERA same-anchor MPE rehearsal](mpe-held-members.md) covers release order, expression, the four-bar MIDI file and the verified Apple Silicon AU.
 
-- [Combined physical CHIMERA session receipt](physical-session-receipt.md) records the bilingual four-clip export, local checks and remaining hardware dependency. covers release order, expression, the four-bar MIDI file and the verified Apple Silicon AU.
+- [Combined physical CHIMERA session receipt](physical-session-receipt.md) records the bilingual four-clip export, local checks and remaining hardware dependency.
+
+- [Offline Mac rehearsal kit](offline-mac-kit.md) puts the matching Studio preview, four vocals and bilingual physical rehearsal in one downloadable package.
 
 ## Provenance and boundaries
 
