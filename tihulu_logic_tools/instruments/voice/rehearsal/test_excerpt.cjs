@@ -30,8 +30,39 @@ test('30-second limit and past-end start',async()=>{
   assert.equal((await excerpt(w,0,30)).frames,240000);
   await assert.rejects(excerpt(w,0,30.001)); await assert.rejects(excerpt(w,31,1));
 });
-test('reject truncated input and floating-point format',async()=>{
+test('reject truncated input and unknown format',async()=>{
   const w=wav(32,2,44100,50);
   await assert.rejects(excerpt(new Blob([w.subarray(0,-1)]),0,1));
-  w.writeUInt16LE(3,20); await assert.rejects(excerpt(new Blob([w]),0,1));
+  w.writeUInt16LE(7,20); await assert.rejects(excerpt(new Blob([w]),0,1));
+});
+function floatWav(values, channels=1) {
+  const w = wav(32,channels,8000,values.length/channels);
+  w.writeUInt16LE(3,20);
+  values.forEach((value,i)=>w.writeFloatLE(value,44+4*i));
+  return new Blob([w]);
+}
+test('float stereo preserves scale, order and both full-scale endpoints', async()=>{
+  const take = await excerpt(floatWav([-1,1,-0.5,0.5,0,1/8388608],2),0,1);
+  const out = Buffer.from(await take.blob.arrayBuffer());
+  assert.deepEqual([20,22,32,34].map(i=>out.readUInt16LE(i)),[1,2,6,24]);
+  assert.equal(out.readUInt32LE(28),48000);
+  assert.deepEqual(Array.from({length:6},(_,i)=>out.readIntLE(44+3*i,3)),[-8388608,8388607,-4194304,4194304,0,1]);
+});
+test('float selection ignores overload outside cut and pads odd data',async()=>{
+  const take = await excerpt(floatWav([2,0.25,NaN]),1/8000,1/8000);
+  const out = Buffer.from(await take.blob.arrayBuffer());
+  assert.equal(out.length,48); assert.equal(out.readUInt32LE(40),3);
+  assert.equal(out.readIntLE(44,3),2097152); assert.equal(out[47],0);
+});
+test('float validation reports overload and invalid samples',async()=>{
+  for (const value of [-1.25,1.25]) await assert.rejects(excerpt(floatWav([value]),0,1),/full scale/);
+  for (const value of [Infinity,-Infinity,NaN]) await assert.rejects(excerpt(floatWav([value]),0,1),/Non-finite/);
+});
+test('float conversion crosses read boundaries and can cancel',async()=>{
+  const values = Array(65539).fill(0.25);
+  values[65536] = -0.5;
+  const input = floatWav(values);
+  const out = Buffer.from(await (await excerpt(input,0,10)).blob.arrayBuffer());
+  assert.equal(out.readIntLE(44+65536*3,3),-4194304);
+  let current=0; await assert.rejects(excerpt(input,0,10,()=>++current<2),/Selection changed/);
 });
