@@ -29,3 +29,16 @@ The validator reuses the builder's archive, case, WAV format, member-bound and s
 Seven new validator test methods passed. The entire rehearsal suite passed 15/15. A normal CLI replay against the pinned H5 artifact accepted a one-clip synthetic structure and reported 1/4; a mutated WAV digest failed with the expected diagnostic. Those synthetic values were test input and are not an owner observation.
 
 Local validator batch 9/9 (seven methods and two CLI outcomes), 100% complete and 0% remaining, +0 percentage points versus the preceding 16/16 session-export batch. Formal acceptance remains 17/44 (38.6%), leaving 27/44 (61.4%). The next physical dependency remains one returned session from actual Turkish/English listening and trackpad use.
+
+
+## Resume a partial physical rehearsal
+
+Draft [#503](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/503) advanced to `8598ee9e3f47884f97678cc3b8643cd5b5cd1ac9`. The self-contained page now restores its own combined physical-session receipt. The musician can complete a subset of the four Turkish/English cards, export it, close the page and later choose **Resume physical session / Fiziksel oturuma devam et**.
+
+Before changing a field, the page limits the selected file to 64 KiB and validates the exact embedded synthesis revisions, physical-session evidence type, one to four unique known clips, exact WAV hashes, field schema and text bounds. A valid import clears stale form values, restores only the receipt's cards, opens those cards and updates the completion count. Invalid, foreign, duplicate, oversized and unknown-field files preserve the current form state and show a bilingual error.
+
+The pinned H5 source produced a 1,586,171-byte page with SHA-256 `03d111d2cbc5c12c5ab667c7889e5505e7887df2f23bd9d14fcc731d1f7d799c`. All 15 Python methods passed. Twelve DOM checks covered the import controls, two-record export/import/export stability, restored fields and card disclosure, completion count, checksum mismatch, foreign source, duplicate clips, oversized input and unknown fields. All five invalid imports retained the pre-existing form values. The three committed source blobs matched the tested files.
+
+Local resume batch 12/12 (100% complete, 0% remaining), +0 percentage points versus the preceding 9/9 validator batch. The previous #491 browser receipt still covers media playback and desktop/375/320-pixel layout. The resume delta used DOM execution because a usable local browser executable was unavailable.
+
+No new listener or physical observation arrived. Product acceptance remains 17/44 (38.6%), leaving 27/44 (61.4%). The next physical owner can now pause and resume the four-clip trial without converting an untested card into evidence.
