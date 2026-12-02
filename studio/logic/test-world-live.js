@@ -143,3 +143,53 @@ host.Reset();
 assert.ok(output.slice(-30,-15).every(e => e.type === "PitchBend" && e.value === 0));
 assert.ok(output.slice(-15).every(e => e.type === "ControlChange" && e.number === 4 && e.value === 0));
 console.log("World live adapter: isolated master performance wheel and CC reset passed");
+
+// Keep a left-hand note physically down while the right hand changes notes
+// many times and reuses member channels. No pitch, reattack or release may
+// be sent to the held member until that key actually lifts.
+output.length = 0;
+send(PitchBend, 2, { value: 1024 });
+send(NoteOn, 2, { pitch: 57, velocity: 100 });
+const leftAttack = { ...output[0] };
+for (let i = 0; i < 128; i++) {
+    const member = 3 + i % 14;
+    const pitch = 72 + i % 12;
+    const bend = [-1536, 2048, -1024, 3072][i % 4];
+    send(PitchBend, member, { value: bend });
+    send(NoteOn, member, { pitch, velocity: 90 });
+    const attack = output[output.length - 1];
+    const expected = pitch + 2 * bend / (bend >= 0 ? 8191 : 8192);
+    assert.ok(Math.abs(attack.pitch + attack.detune / 100 - expected) < 1e-10);
+    send(NoteOff, member, { pitch, velocity: 0 });
+}
+assert.equal(output.length, 257);
+assert.deepEqual(output.filter(e => e.channel === 2), [leftAttack]);
+assert.ok(output.every(e => e.type === "NoteOn" || e.type === "NoteOff"));
+send(NoteOff, 2, { pitch: 57, velocity: 0 });
+assert.deepEqual(output[257], {channel: 2, pitch: leftAttack.pitch, velocity: 0, type: "NoteOff"});
+console.log("World live adapter: held left-hand pitch and right-hand channel reuse passed");
+
+output.length = 0;
+const probe = { NoteOn, NoteOff, PitchBend, ControlChange };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "Tihulu-World-HeldPitch-Probe.js"), "utf8"), probe);
+function probeEvent(Type, channel, fields) {
+    probe.HandleMIDI(Object.assign(new Type(), { channel }, fields));
+}
+probeEvent(NoteOn, 1, { pitch: 57, velocity: 90 });
+for (let i = 0; i < 30; i++) {
+    const pitch = 72 + i % 3;
+    probeEvent(NoteOn, 1, { pitch, velocity: 90 });
+    probeEvent(NoteOff, 1, { pitch, velocity: 0 });
+}
+probeEvent(PitchBend, 1, { value: 4096 });
+probeEvent(ControlChange, 1, { number: 64, value: 127 });
+assert.equal(output.length, 61);
+assert.equal(output[0].detune, 25);
+assert.deepEqual(output.filter(e => e.pitch === 57), [output[0]]);
+assert.deepEqual(output.filter(e => e.type === "NoteOn").slice(1,4).map(e => e.detune), [-40,35,-20]);
+probe.Reset();
+assert.equal(output.length, 62);
+assert.deepEqual(output[61], { channel: 1, pitch: 57, type: "NoteOff" });
+probe.Reset();
+assert.equal(output.length, 62);
+console.log("World held-pitch probe: independent physical input, fixed offsets and scoped reset passed");
