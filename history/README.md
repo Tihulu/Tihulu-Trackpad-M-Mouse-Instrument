@@ -48,3 +48,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Idle monitoring on the Android Air stage](2026-12-02/android-air-idle/session.md) — foreground polling, paired sensor pauses, worker retirement, and a deterministic scheduler rehearsal.
 
 - [Rear-camera XYZ frame allocation](2026-12-02/rear-camera-depth-reader/session.md) — worker reuse, loss and reacquisition, editable timing example and pending physical evidence.
+
+- [#500 allocation measurement and Preview receipt](2026-12-02/rear-camera-depth-reader/session.md#verified-500-preview-and-host-measurement) — host JVM allocation comparison, exact CI, package and fallback.

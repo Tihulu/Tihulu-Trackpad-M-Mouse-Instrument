@@ -30,3 +30,24 @@ flowchart TD
 - UI/UX designer: scene feedback should track the current measured return through loss, rotation and reacquisition. UX-050 still requires device observation.
 
 H2/H4 and I4 retain measured depth, held transitions, physical throughput and recovery as open obligations. The local tester can use the existing rehearsal to record device, camera format, rotation, frame age, queue/backlog faults, thermal state and MIDI release timing separately. No new hardware run was reported here.
+
+## Verified #500 Preview and host measurement
+
+Both workflows passed at `5561967d6d8704f5ecb12ac2d7f8f9640642a089`, Git tree `db555d3b8287194b8ecb40367f12a78a07d538c2`. [Product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568) passed three required jobs plus both mobile jobs. [Retrieval](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959655) passed one required job. Zero experimental jobs skipped. The portable suite passed 1,528 Swift Testing and 131 XCTest cases. Lexical retrieval hit 4/4 engine, 3/3 app and 3/3 docs cases. Semantic and hybrid remained unmeasured.
+
+The [Android host JVM log](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/job/143494618792) recorded **10,051,680 allocated bytes with fresh readers versus 2,400,352 with a reused reader** for 512 reads per path. That saves 7,651,328 bytes, or 14,944 bytes per synthetic frame (76.12%). Both paths used the same extractor and target on a 40 × 32 input plane. This measures cumulative thread allocations, distinct from peak memory, device thermal load or end-to-end delay. All 32 fresh-versus-reused output comparisons passed. The six boundary examples in the editable timing rehearsal passed their checks.
+
+| Downloaded artifact | Verification |
+| --- | --- |
+| [Mac Preview](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/artifacts/15610289390) | 9950949 DMG bytes, SHA-256 `12f5764e68f2c27fb53690f2df4849d1bf5864c32b6b0bff38b929ac552803d7`. ZIP `sha256:2804d6808b639146a7070557d220294c2d262b567868126604f92d29b363ef8b`. Embedded source and checkout, Git tree, run 46890959568 and attempt 1 all matched. |
+| [Mac window report](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/artifacts/15609762923) | 48/48 Basic/Pro geometry scenarios passed. |
+| [Unsigned native iOS companion and frames](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/artifacts/15612135201) | Internal app checksum and eight simulator configurations verified, 16 contained button frames. |
+| [Paired APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/artifacts/15607354717) and [diagnostic APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46890959568/artifacts/15610310018) | Both inner APK checksums and commit, tree and run matched. Only the paired package declared network permission. |
+
+Exact Mac installer with Python 3 and authenticated GitHub CLI:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/5561967d6d8704f5ecb12ac2d7f8f9640642a089/install-preview.sh | TIHULU_PREVIEW_REF=5561967d6d8704f5ecb12ac2d7f8f9640642a089 sh
+```
+
+[Rechecked #496 fallback](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7345985382). The #497/#499 session owns its own intermediate receipts. No new physical, receiver MIDI, audible or device profiling result. Overall 17/44, physical/DAW/first sound 0/12 and independent UX closure 0/53, all +0 pp. The geometry and six-job totals also remain at their prior complete percentages.
