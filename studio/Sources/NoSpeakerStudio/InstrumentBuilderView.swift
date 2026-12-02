@@ -1061,20 +1061,18 @@ struct InstrumentBuilderView: View {
 
     @ViewBuilder private var gamepadKeyboardOutputChoice: some View {
         if gamepadKeyboardTarget != nil || WorldGamepadRouting(patch: draft, target: .standard) != nil {
-            Picker("Helper output", selection: Binding(
-                get: { gamepadKeyboardTarget },
-                set: { target in
-                    gamepadKeyboardTarget = target
-                    if target != nil {
-                        sendMIDI = true
-                        sendHaptics = false
-                    }
-                })) {
+            Picker("Helper output", selection: $gamepadKeyboardTarget) {
                 Text("Instrument Builder").tag(nil as KeyboardPerformanceTarget?)
                 Text("Standard keyboard").tag(Optional(KeyboardPerformanceTarget.standard))
                 Text("World keyboard").tag(Optional(KeyboardPerformanceTarget.world))
             }
             .disabled(studio.patchRunning)
+            .onChange(of: gamepadKeyboardTarget) { target in
+                if target != nil && !studio.patchRunning {
+                    sendMIDI = true
+                    sendHaptics = false
+                }
+            }
             if let reason = gamepadKeyboardBlocker {
                 Text(reason).font(.caption).foregroundStyle(.orange)
             } else if gamepadKeyboardTarget != nil {

@@ -2659,7 +2659,8 @@ private struct MIDIHelperView: View {
                 if let route = keyboard.performanceRoute, !studio.midiHelperRunning,
                    keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
                     Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
-                        selectKeyboardTarget(route.target)
+                        keyboardTarget = route.target
+                        configureKeyboardOutput()
                     }.buttonStyle(.borderedProminent)
                 }
                 if let route = keyboard.performanceRoute, route.target == keyboardTarget {
@@ -2736,13 +2737,15 @@ private struct MIDIHelperView: View {
                             VStack(alignment: .leading, spacing: 11) {
                                 Toggle("Send Helper to DAW (MIDI Out)", isOn: $sendToDAW)
                                     .disabled(keyboardTarget != nil)
-                                Picker("Helper output", selection: Binding(
-                                    get: { keyboardTarget }, set: selectKeyboardTarget)) {
+                                Picker("Helper output", selection: $keyboardTarget) {
                                     Text("MIDI bridge").tag(nil as KeyboardPerformanceTarget?)
                                     Text("Standard keyboard").tag(Optional(KeyboardPerformanceTarget.standard))
                                     Text("World keyboard").tag(Optional(KeyboardPerformanceTarget.world))
                                 }
                                 .disabled(studio.midiHelperRunning)
+                                .onChange(of: keyboardTarget) { target in
+                                    if target != nil && !studio.midiHelperRunning { configureKeyboardOutput() }
+                                }
                                 if keyboardTarget != nil {
                                     Text("Absolute control · CC1/4/7/11/74 · receiver bend range set in Logic. Settings changes require Stop and Start.")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -2944,13 +2947,10 @@ private struct MIDIHelperView: View {
         .onChange(of: configureReceiverBendRange) { _ in syncIfRunning() }
     }
 
-    private func selectKeyboardTarget(_ target: KeyboardPerformanceTarget?) {
-        keyboardTarget = target
-        if target != nil {
-            sendToDAW = true
-            localSound = false
-            configureReceiverBendRange = false
-        }
+    private func configureKeyboardOutput() {
+        sendToDAW = true
+        localSound = false
+        configureReceiverBendRange = false
     }
 
     private func startHelper() {
