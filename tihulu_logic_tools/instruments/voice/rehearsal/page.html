@@ -35,6 +35,9 @@
     details { margin-top: .6rem }
     summary { width: fit-content; cursor: pointer; color: #135c4e; font-weight: 600; font-size: .88rem }
     details p { margin: .4rem 0 0 }
+    .physical label { margin-top: .65rem }
+    .physical input { display: block; width: 100%; padding: .4rem; font: inherit }
+    .physical button { margin-top: .65rem }
     footer { margin-top: 1rem }
     footer p { margin: 0; max-width: 36rem }
     button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
@@ -60,6 +63,21 @@
     <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
   </footer>
 </main>
+<template id="physical-form">
+  <details class="physical">
+    <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
+    <form>
+      <p><span lang="tr" data-ui="tr">Bu WAV ile Studio’da yaptığın denemeyi kaydet. Çıkış aygıtını, profili ve en az bir gözlemi yaz. Denemediğin alanı boş bırak.</span><span lang="en" data-ui="en">Record your Studio trial with this WAV. Enter the output device, profile and at least one observation. Leave untested fields empty.</span></p>
+      <label><span lang="tr" data-ui="tr">Çıkış aygıtı</span><span lang="en" data-ui="en">Output device</span><input name="output" maxlength="160" required></label>
+      <label><span lang="tr" data-ui="tr">Studio’da kullanılan profil</span><span lang="en" data-ui="en">Profile used in Studio</span><input name="profile" maxlength="160" required></label>
+      <label><span lang="tr" data-ui="tr">Studio sürümü (isteğe bağlı)</span><span lang="en" data-ui="en">Studio build (optional)</span><input name="studioBuild" maxlength="160"></label>
+      <label><span lang="tr" data-ui="tr">Duyduğun ses</span><span lang="en" data-ui="en">Sound you heard</span><textarea name="heard" rows="2" maxlength="2000"></textarea></label>
+      <label><span lang="tr" data-ui="tr">Hissettiğin titreşim</span><span lang="en" data-ui="en">Vibration you felt</span><textarea name="felt" rows="2" maxlength="2000"></textarea></label>
+      <label><span lang="tr" data-ui="tr">Stop sonrasında ne oldu?</span><span lang="en" data-ui="en">What happened after Stop?</span><textarea name="afterStop" rows="2" maxlength="2000"></textarea></label>
+      <button type="submit" disabled><span lang="tr" data-ui="tr">Fiziksel prova notunu indir</span><span lang="en" data-ui="en">Download physical rehearsal note</span></button>
+    </form>
+  </details>
+</template>
 <script>
   const cards = Array.from(document.querySelectorAll("article"));
   const save = document.querySelector("#save");
@@ -107,15 +125,44 @@
       updateSave();
     });
     const details = card.querySelector("details");
+    if (details) details.classList.add("reference");
     if (details) details.addEventListener("toggle", () => {
       if (details.open) card.dataset.revealed = "true";
+    });
+    card.append(document.querySelector("#physical-form").content.cloneNode(true));
+    const form = card.querySelector(".physical form");
+    function physicalObservation() {
+      const values = {};
+      for (const [field, value] of new FormData(form)) {
+        if (value.trim()) values[field] = value.trim();
+      }
+      return values;
+    }
+    function canExport(values) {
+      return values.output && values.profile && (values.heard || values.felt || values.afterStop);
+    }
+    function updatePhysicalSave() {
+      form.querySelector("button").disabled = !canExport(physicalObservation());
+    }
+    form.addEventListener("input", updatePhysicalSave);
+    window.addEventListener("pageshow", updatePhysicalSave);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const values = physicalObservation();
+      if (!canExport(values)) return;
+      const source = document.querySelector("main").dataset;
+      downloadJSON({
+        schemaVersion: 1, evidence: "physical-trackpad-user-observation",
+        tihuluCommit: source.engine, upstreamCommit: source.synth,
+        clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values
+      }, card.dataset.clip + "-trackpad-note.json");
     });
   }
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";
   }
   function updateSave() {
-    save.disabled = !cards.some(card => card.querySelector("textarea").value.trim() || pitchAnswer(card));
+    save.disabled = !cards.some(card => card.querySelector("textarea[id]").value.trim() || pitchAnswer(card));
   }
   document.addEventListener("input", updateSave);
   window.addEventListener("pageshow", updateSave);
@@ -123,12 +170,12 @@
     const source = document.querySelector("main").dataset;
     const observations = [];
     for (const card of cards) {
-      const note = card.querySelector("textarea").value.trim();
+      const note = card.querySelector("textarea[id]").value.trim();
       const pitch = pitchAnswer(card);
       if (note || pitch) observations.push({
         ...(pitch ? { firstToSecondPitch: pitch } : {}),
         clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
-        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector("details[open]"))
+        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"))
       });
     }
     if (!observations.length) return;
@@ -136,15 +183,18 @@
       schemaVersion: 1, evidence: "dry-wav-listener-observation",
       tihuluCommit: source.engine, upstreamCommit: source.synth, observations
     };
+    downloadJSON(record, "chimera-listening-notes.json");
+  });
+  function downloadJSON(record, filename) {
     const file = new Blob([JSON.stringify(record, null, 2) + "\n"], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = "chimera-listening-notes.json";
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-  });
+  }
 </script>
 </body>
 </html>
