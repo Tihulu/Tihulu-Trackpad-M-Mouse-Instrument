@@ -1,13 +1,14 @@
 /// Performance commands for the dedicated World Logic receiver. Member
 /// channel pitch bends remain tuning metadata and never enter this ledger.
 public enum WorldLogicPerformanceOwner: Sendable {
-    case keyboard, helper, touchBar
+    case keyboard, helper, touchBar, gamepad
 
     fileprivate var continuousOwner: LegacyContinuousOwners.Owner {
         switch self {
         case .keyboard: return .legacyTouch
         case .helper: return .helper
         case .touchBar: return .touchBar
+        case .gamepad: return .gamepad
         }
     }
 }
@@ -80,6 +81,7 @@ struct WorldLogicPerformance: Sendable {
            owners.values(for: .touch)[target] == nil,
            owners.values(for: .helper)[target] == nil,
            owners.values(for: .touchBar)[target] == nil,
+           owners.values(for: .gamepad)[target] == nil,
            lastDelivered[target] != neutral {
             return deliver(target, value: value, neutral: neutral, send: send) ? .delivered : .failed
         }
