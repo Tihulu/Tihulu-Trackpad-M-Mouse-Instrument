@@ -27,7 +27,7 @@ def require(condition, message):
 
 def invoke(binary, *args):
     run = subprocess.run([str(binary), *map(str, args)], check=True,
-                         capture_output=True, text=True, timeout=180)
+                         stdout=subprocess.PIPE, text=True, timeout=180)
     return run.stdout
 
 
@@ -123,6 +123,7 @@ def rehearsal(chimera, engine, output, upstream, tihulu):
             pcm_path = output / f"{stem}-pcm.json"
             write_json(pcm_path, pcm)
             row = {"language": lang, "mode": kind, "seconds": seconds,
+                   "pcmSamples": len(pcm["samples"]), "pcmJSONBytes": pcm_path.stat().st_size,
                    "drySHA256": hashlib.sha256(source.read_bytes()).hexdigest()}
             commands = [("speech", ["voice", "analyze", pcm_path, "--include-analysis"])]
             if kind == "song":

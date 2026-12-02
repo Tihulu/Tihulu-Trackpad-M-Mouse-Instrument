@@ -17,6 +17,27 @@ def run(binary, *args, success=True):
     return result.stderr
 
 
+def check_voice_input_limits(binary, path):
+    pcm = {"sampleRate": 16000, "samples": [0.0] * 80000}
+    path.write_text(json.dumps(pcm, indent=2))
+    assert 256 * 1024 < path.stat().st_size <= 2 * 1024 * 1024
+    for mode, window in (("analyze", 400), ("sing", 640)):
+        result = run(binary, "voice", mode, path)
+        assert result["frames"] == (80000 - window) // 160 + 1
+        assert result["events"] == [] and result["hardware"] is False
+    assert "bounded regular input file" in run(binary, "haptics", "mix", path, success=False)
+
+    pcm["samples"].append(0.0)
+    path.write_text(json.dumps(pcm))
+    for mode in ("analyze", "sing"):
+        assert "5 s" in run(binary, "voice", mode, path, success=False)
+
+    small = json.dumps({"sampleRate": 16000, "samples": [0.0] * 640})
+    path.write_text(small.ljust(2 * 1024 * 1024 + 1))
+    for mode in ("analyze", "sing"):
+        assert "bounded regular input file" in run(binary, "voice", mode, path, success=False)
+
+
 def main(binary):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -197,6 +218,7 @@ def main(binary):
         assert run(binary, "voice", "sing", frames)["events"] == []
         frames.write_text(json.dumps({"sampleRate":16000,"samples":[0.0]*639}))
         run(binary, "voice", "sing", frames, success=False)
+        check_voice_input_limits(binary, frames)
         snapshot = {"buttons":[1]+[0]*11,"triggers":[0.02,0.8],"sticks":[-1,0.1,0.5,0]}
         frames.write_text(json.dumps(snapshot))
         normalized = run(binary, "gamepad", "normalize", frames)
