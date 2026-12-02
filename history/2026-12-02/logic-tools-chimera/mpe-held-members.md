@@ -27,3 +27,16 @@ The downloaded Actions archive matched its published SHA-256 `dc5021f82969714994
 ## Acceptance
 
 Actual USB/trackpad control, Logic import and audible tuning with the new AU still require observation. The AU and the rehearsal file are available for this check with either language. No new product criterion was signed off. The last reconciled Instrument ledger accepted 17 of 44 (38.6%), leaving 27 (61.4%). [Instrument ledger](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7347647011)
+
+
+## Offline Logic kit and receiver comparison
+
+The [December 2 Logic kit](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/9a3b1f87701aecabb9c6f8a35b94209327b9d459) offers a bilingual four-bar rehearsal from START-HERE. The optional build argument `--chimera-au <artifact.zip>` takes the exact #502 Apple Silicon component archive. The Logic folder includes that component ZIP, its provenance, the original 242-byte MIDI fixture and a bilingual routing guide. The H5 Studio DMG remains the separate audio-file haptic preview. No component is automatically installed.
+
+For the comparison, start an empty software instrument track with CHIMERA Preview in Sing or Play, MPE enabled and ±2 semitone range. Import the MIDI preserving the individual event channels, bypass World Live Scripter, then play. In bars one and two compare releasing the older and newer MIDI 60, respectively. For live keyboard use, stop the region and select only Tihulu World Keyboard MPE Out. In the native World route Tihulu owns delayed note-offs under sustain. The master wheel and CC1/CC11 require Native MPE + Helpers support on the Instrument side.
+
+A deterministic host-event replay compared the fixture directly and after passing through the packaged #505 World Live Scripter (blob `d9b80fcf22ea10f46e73ed7518d8cb3fcd3377d2`). The direct stream carried seven attacks, seven releases and member bends of +1024 and −1024 on channels 2 and 3. The detune Scripter output had three attacks, three releases and zero nonneutral member bends. Separately, sending CC1, CC11 and CC64 on channel 1 generated 45 outgoing controller events and zero on channel 1. This explains why the detune receiver is bypassed for the native CHIMERA MPE rehearsal. No live Logic audio was measured.
+
+Combined suite 39/39 (23 Python and 16 Node), previously 37/37. Qt WebEngine opened START-HERE, switched both languages, expanded the guide and resolved the two local download links. FluidSynth decoded all 20 channel events from the exact packaged MIDI: seven matched note lifetimes and all four channel bends centered at the end. All twelve kit payload hashes and six committed product blobs matched. Output ZIP SHA-256 `5a6e3ee71b376c29ffcef0afcb229400f6e7d2fc241c589d4953787ef2ffebf8`. GitHub listed no Actions run for the packaging commit at verification. A separate fresh check of the #501 standalone fallback verified its DMG digest and exact checkout tree; [pinned installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7355467191). This pack does not supersede standalone Preview selection for the 03:00 Berlin milestone.
+
+Product acceptance remains 17/44, with 27/44 open. Physical Force Touch, audible Logic tuning, real keyboard pedal and helper responses, and device latency require separate trials.
