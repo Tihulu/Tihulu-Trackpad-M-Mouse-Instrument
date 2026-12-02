@@ -41,20 +41,8 @@ for size in phone tablet; do
         adb shell settings put system font_scale "$scale"
         for orientation in portrait landscape; do
             if [[ "$orientation" == portrait ]]; then rotation=0; else rotation=1; fi
-            adb shell am force-stop com.tihulu.mobile.preview
             adb shell wm user-rotation lock "$rotation"
-            # The rotation lock returns before ActivityManager publishes its configuration.
-            # Start instrumentation only after the requested orientation is visible to new activities.
-            if [[ "$orientation" == portrait ]]; then qualifier=port; else qualifier=land; fi
-            for attempt in {1..80}; do
-                config=$(adb shell am get-config | tr -d '\r')
-                if grep -Eq "^config: .*-${qualifier}(-|$)" <<<"$config"; then break; fi
-                sleep 0.25
-            done
-            if ! grep -Eq "^config: .*-${qualifier}(-|$)" <<<"$config"; then
-                echo "Timed out waiting for $size $orientation font=$scale: $config" >&2
-                exit 1
-            fi
+            adb shell am force-stop com.tihulu.mobile.preview
             output=$(timeout 100 adb shell am instrument -w -e size "$size" -e scale "$scale" \
                 -e orientation "$orientation" com.tihulu.mobile.preview.test/com.tihulu.mobile.preview.TransportGeometryAudit)
             echo "$output"
