@@ -20,6 +20,7 @@ else:
 for device in $devices; do
     xcodebuild -project mobile-ios/TihuluAirPreview.xcodeproj -scheme TihuluAirPreview \
         -configuration Debug -destination "id=$device" -parallel-testing-enabled NO \
+        ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
         -derivedDataPath "$RUNNER_TEMP/tihulu-ios-ui" \
         -resultBundlePath "$RUNNER_TEMP/air-transport-$device.xcresult" test
     attachments="$RUNNER_TEMP/air-transport-attachments-$device"
