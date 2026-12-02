@@ -12,3 +12,9 @@
 | Telefon arka kamerasıyla XYZ | Desteklenen iPhone/iPad’de yerel mobil uygulamada **LiDAR XYZ**, ardından **Near (m)**, **Far (m)** ve **Start**. İzin verilince uygulama isterse yeniden **Start** düğmesine bas. | X ve Y elin konumunu, Z ölçülen uzaklığı verir. Tarayıcıdaki **Camera Helper** görüntü hareketini kontrol değerine dönüştürür. |
 
 Mikrotonal provada üç farklı komalı notayı birlikte bas. Birini tutarken tekerlekle bük, Helper vibratosunu ekle ve diğer elinle notaları değiştir. Pedalı en son bırak. Tuttuğun notanın akordunu, bırakılan notaların kuyruklarını ve **Stop** sonrasında sessizliği kulakla kontrol edebilirsin. Studio odaktayken **Esc** bütün performans çıkışlarını durdurur.
+
+## Touch Bar ile çalan klavyeye bağlanma
+
+Klavye çalışırken **Use Touch Bar with this keyboard** düğmesine bas. Aynı hedefe **Touch Bar & Tilt → Keyboard controls → Use active World keyboard** yolundan da ulaşabilirsin. Standard MIDI kullanıyorsan düğmede **Use active Standard keyboard** yazar. Fiziksel barı ya da ekrandaki beş şeridi kullanabilirsin. Sustain için seçtiğin basılı tutma, aç/kapa veya sağa kaydırarak kilitleme davranışı geçerlidir.
+
+İki komalı nota bas, fiziksel pedalı tut ve Touch Bar sustain’ini bırak. Fiziksel pedal sesleri tutmaya devam eder. **Release Touch Bar controls** barın etkilerini bırakır. **Disconnect keyboard** kendi Touch Bar düzenini geri getirir. Klavyeyi durdurup yeniden başlatırsan çalmadan önce yeni oturumu seç.
