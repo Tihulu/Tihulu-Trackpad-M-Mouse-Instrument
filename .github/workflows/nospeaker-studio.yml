@@ -308,6 +308,8 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -scheme NoSpeakerMobileCapture -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tihulu-mobile-air" CODE_SIGNING_ALLOWED=NO build
+      - name: Audit native Air transport on iPhone and iPad simulators
+        run: bash scripts/test-air-transport-simulators.sh
       - name: Build unsigned iOS diagnostic companion
         run: |
           set -euo pipefail

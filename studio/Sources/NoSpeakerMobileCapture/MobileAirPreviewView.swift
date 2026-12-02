@@ -6,6 +6,8 @@ import NoSpeakerCore
 /// Local preview and explicitly paired Mac performance share one camera owner.
 @MainActor public struct MobileAirPreviewView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var useMac = false
     @State private var touchOnlyPairing = false
     @State private var pageAddress = ""
@@ -68,7 +70,7 @@ import NoSpeakerCore
 
     public var body: some View {
         GeometryReader { viewport in
-            let wide = viewport.size.width >= 700 && viewport.size.height >= 440
+            let wide = viewport.size.width >= 700 && viewport.size.height >= 440 && !dynamicTypeSize.isAccessibilitySize
             let panels = wide
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
@@ -239,16 +241,19 @@ import NoSpeakerCore
     }
 
     private var transport: some View {
-        HStack(spacing: 8) {
+        // Keep the playing surface visible on a shallow landscape phone.
+        let stack = dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+        let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Button(action: start) {
                 Text(useMac ? "Start playing" : "Start sensors")
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("air-start")
             .disabled(busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active)
             Button { stop("Stopped") } label: {
-                Text("Stop / release").frame(maxWidth: .infinity, minHeight: 34)
+                Text("Stop / release").frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("air-stop")
