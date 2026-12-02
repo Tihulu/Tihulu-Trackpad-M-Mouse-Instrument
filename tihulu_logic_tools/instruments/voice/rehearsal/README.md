@@ -52,3 +52,17 @@ From the repository root, run these commands with Python 3.9 or later.
 python3 tihulu_logic_tools/instruments/voice/rehearsal/build.py path/to/rehearsal.zip CHIMERA-Dinleme-Provasi.html
 python3 -m unittest discover -s tihulu_logic_tools/instruments/voice/rehearsal
 ```
+
+## Mac rehearsal kit
+
+**Türkçe.** Paketi ayrı bir klasöre çıkarıp `START-HERE.html` dosyasını aç. Türkçe ve İngilizce örnekleri önce kulaklıkla dinleyebilir, ardından paketteki aynı sürüm macOS önizlemesiyle her bir WAV’ı Force Touch üzerinde deneyebilirsin. Sayfadaki adımlar profili dosyayı açmadan önce seçmeni sağlar. Duyma, titreşim ve Stop gözlemlerini aynı kartta kaydedebilirsin.
+
+**English.** Extract the kit into its own folder and open `START-HERE.html`. The offline page, four original dry vocals in `WAV/`, and matching Studio preview travel together. You can compare the same take through headphones and the trackpad. The page lets you save or resume the subset you tried.
+
+To rebuild, download the [H5 vocal ZIP](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855933077/artifacts/15591102919) and the [matching Studio DMG ZIP](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855932774/artifacts/15592149595). Pass the original ZIPs directly to the builder. Both are pinned to commit `1ccc9f47`; different downloads are rejected before the destination is replaced.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/build_kit.py vocals.zip preview.zip CHIMERA-Haptic-Voice-Mac.zip
+```
+
+Inside the extracted kit, run `shasum -a 256 -c SHA256SUMS` to check every payload.

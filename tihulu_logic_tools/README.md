@@ -1,6 +1,6 @@
 # TIHULU Logic Tools V2 — combined modules and multiplayer performance
 
-The [CHIMERA listening rehearsal](instruments/voice/rehearsal/README.md) turns a bilingual rehearsal artifact into a page musicians can use offline. The following V2 design snapshot describes the wider Logic Tools suite.
+The [CHIMERA listening rehearsal](instruments/voice/rehearsal/README.md) turns a bilingual rehearsal artifact into a page musicians can use offline. For a Force Touch trial, the [offline Mac rehearsal kit](instruments/voice/rehearsal/README.md#mac-rehearsal-kit) includes the matching Studio preview and the four WAVs. The following V2 design snapshot describes the wider Logic Tools suite.
 
 Status: DESIGN ONLY, 2026-12-02. Owner revised the earlier 22-module proposal: combine related functions, support multiple simultaneous FX, explicitly include Touch Bar, and prioritize multiplayer jam and one-/two-phone Air Drums. This docs-only draft #474 remains independent of current Instrument and CHIMERA drafts; coordinate through #172. No claim of implementation, host acceptance, installation, or release.
 

@@ -121,7 +121,7 @@ def clip_card(archive, case, language, mode, turkish, english):
 </article>'''
 
 
-def build(artifact):
+def build(artifact, *, studio_guide=""):
     with zipfile.ZipFile(artifact) as archive:
         report = json.loads(read_member(archive, "report.json", 256 * 1024))
         if not isinstance(report, dict):
@@ -141,6 +141,7 @@ def build(artifact):
                  for language, mode, turkish, english in CASES]
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")
     return (template.replace("{{TIHULU_COMMIT}}", revisions[0])
+            .replace("{{STUDIO_GUIDE}}", studio_guide)
             .replace("{{UPSTREAM_COMMIT}}", revisions[1]).replace("{{CLIPS}}", "\n".join(cards)))
 
 
