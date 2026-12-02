@@ -429,7 +429,8 @@ func worldPerformanceFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputCha
                 #expect(sent.last == .init(.init(.sustain, channel: master), value: 93))
             }
             _ = input.receive(word: word(0xb0, 64, 0), from: binding, send: send)
-            #expect(input.stop(send: send))
+            let stopped = input.stop(send: send)
+            #expect(stopped)
             #expect(sent.filter { $0.destination.kind == .note && $0.value > 0 }.count == 1)
             #expect(sent.filter { $0.destination.kind == .note && $0.value == 0 }.count == 1)
         }
