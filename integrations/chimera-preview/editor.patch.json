@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "upstream_repository": "jamesondh/chimera-vocal-synth",
+  "upstream_commit": "9ce7771455630d616f29a4aa5cf1e152643ddb75",
+  "files": [
+    {
+      "path": "src/ui/singing.ts",
+      "blob": "83c8830fea4c79ba24a806b6bd79d0ba2317420e",
+      "edits": [
+        {
+          "before": "import { inPlugin, setParam } from \"../audio/pluginBridge.ts\";",
+          "after": "import { inPlugin, ipc, setParam } from \"../audio/pluginBridge.ts\";"
+        },
+        {
+          "before": "  lang: Lang;\n  syllables: Syllable[];",
+          "after": "  lang: Lang;\n  mpeEnabled: boolean;\n  tihuluRange: boolean;\n  syllables: Syllable[];"
+        },
+        {
+          "before": "  lang: atLoad.lang,\n  syllables:",
+          "after": "  lang: atLoad.lang,\n  mpeEnabled: true,\n  tihuluRange: false,\n  syllables:"
+        },
+        {
+          "before": "    if (lang === s.lang) return;\n    stopDemo();",
+          "after": "    if (lang === s.lang) return;\n    if (inPlugin) {\n      set({ lang, cursor: 0 });\n      ipc({ type: \"language\", lang });\n      return;\n    }\n    stopDemo();"
+        }
+      ]
+    },
+    {
+      "path": "src/ui/pluginState.ts",
+      "blob": "5f6c6e47a49c479d7f3cb541a37e385f2c58a51c",
+      "edits": [
+        {
+          "before": "import type { BeatStep, BodyMix, HumanArtic, Syllable, VoiceSource }",
+          "after": "import type { BeatStep, BodyMix, HumanArtic, Lang, Syllable, VoiceSource }"
+        },
+        {
+          "before": "settings: { lyrics: string; body: BodyMix;",
+          "after": "settings: { lyrics: string; lang?: Lang; body: BodyMix;"
+        },
+        {
+          "before": "useSing.setState({ lyrics: s.settings.lyrics, syllables: s.syllables, cursor: s.cursor, vibrato: s.params.vibrato });",
+          "after": "useSing.setState({ lyrics: s.settings.lyrics, lang: s.settings.lang ?? \"en\", syllables: s.syllables, cursor: s.cursor, vibrato: s.params.vibrato, mpeEnabled: s.params.mpe >= 0.5, tihuluRange: (s.params.tihulu_range ?? 0) >= 0.5 });"
+        },
+        {
+          "before": "  if (!gestureOpen(\"vibrato\") && p.vibrato !== useSing.getState().vibrato) useSing.setState({ vibrato: p.vibrato });",
+          "after": "  if (!gestureOpen(\"vibrato\") && p.vibrato !== useSing.getState().vibrato) useSing.setState({ vibrato: p.vibrato });\n  if (!gestureOpen(\"mpe\") && (p.mpe >= 0.5) !== useSing.getState().mpeEnabled) useSing.setState({ mpeEnabled: p.mpe >= 0.5 });\n  if (!gestureOpen(\"tihulu_range\") && ((p.tihulu_range ?? 0) >= 0.5) !== useSing.getState().tihuluRange) useSing.setState({ tihuluRange: (p.tihulu_range ?? 0) >= 0.5 });"
+        }
+      ]
+    },
+    {
+      "path": "src/ui/components/SingPanel.tsx",
+      "blob": "22907ccb90bb87cb84633162dd42e5d924c454ca",
+      "edits": [
+        {
+          "before": "import { inPlugin } from \"../../audio/pluginBridge.ts\";",
+          "after": "import { inPlugin, setParam } from \"../../audio/pluginBridge.ts\";"
+        },
+        {
+          "before": "/** Sing mode's right column:",
+          "after": "function NativeTuningControls() {\n  const mpe = useSing((s) => s.mpeEnabled);\n  const narrow = useSing((s) => s.tihuluRange);\n  return <>\n    <Chip on={mpe} title=\"MPE lower zone; set before playing\" onClick={() => {\n      useSing.setState({ mpeEnabled: !mpe });\n      setParam(\"mpe\", !mpe);\n    }}>MPE</Chip>\n    <Chip on={narrow && mpe} disabled={!mpe}\n      title=\"Member bend range. Set before playing: Tihulu World uses +/-2, standard MPE uses +/-48. Master wheel remains +/-2.\"\n      aria-label={narrow ? \"Tihulu MPE 2 semitones\" : \"Standard MPE 48 semitones\"}\n      onClick={() => {\n        useSing.setState({ tihuluRange: !narrow });\n        setParam(\"tihulu_range\", !narrow);\n      }}>{narrow ? \"±2 st\" : \"±48 st\"}</Chip>\n  </>;\n}\n\n/** Sing mode's right column:"
+        },
+        {
+          "before": "<Screen className=\"s-voice\" title=\"Voice\">",
+          "after": "<Screen className=\"s-voice\" title=\"Voice\" tools={inPlugin ? <NativeTuningControls /> : undefined}>"
+        },
+        {
+          "before": "tools={inPlugin ? undefined : <LyricsLang />}",
+          "after": "tools={<LyricsLang />}"
+        }
+      ]
+    },
+    {
+      "path": "src/ui/components/SpeakPanel.tsx",
+      "blob": "ca01ccef743ca4c836a1e71c403f4f757a02a553",
+      "edits": [
+        {
+          "before": "    if (l !== lang && EXAMPLES[lang].includes(text)) setText(EXAMPLES[l][0]);",
+          "after": "    if (!inPlugin && l !== lang && EXAMPLES[lang].includes(text)) setText(EXAMPLES[l][0]);"
+        },
+        {
+          "before": "        {/* the plugin reads Latin script as English (other scripts by their own front ends) */}\n        {!inPlugin && <LangPick value={lang} onChange={pickLang} off={ipa} />}",
+          "after": "        <LangPick value={lang} onChange={pickLang} off={ipa} />"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera-plugin/macos/Info.component.plist",
+      "blob": "5a39ddbf9587dedb30eae7376ee4568a0bb94b3a",
+      "edits": [
+        {
+          "before": "<string>com.github.jamesondh.chimera.component</string>",
+          "after": "<string>com.tihulu.chimera.preview.component</string>"
+        },
+        {
+          "before": "  <key>CFBundleName</key>\n  <string>CHIMERA</string>\n  <key>CFBundleDisplayName</key>\n  <string>CHIMERA</string>",
+          "after": "  <key>CFBundleName</key>\n  <string>Tihulu CHIMERA Preview</string>\n  <key>CFBundleDisplayName</key>\n  <string>Tihulu CHIMERA Preview</string>"
+        },
+        {
+          "before": "<string>CHIMERA: Voice</string>",
+          "after": "<string>Tihulu CHIMERA Preview: Voice</string>"
+        },
+        {
+          "before": "<string>Voic</string>",
+          "after": "<string>ThVo</string>"
+        },
+        {
+          "before": "<string>Chma</string>",
+          "after": "<string>Tihu</string>"
+        }
+      ]
+    }
+  ]
+}
