@@ -232,6 +232,12 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         return copy.normalized()
     }
 
+    private var calibratedTiltRange: ClosedRange<Double> {
+        let lower = tiltMinDegrees.isFinite ? min(170, max(5, tiltMinDegrees)) : 90
+        let upper = min(175, max(lower + 5, tiltMaxDegrees.isFinite ? tiltMaxDegrees : 120))
+        return lower...upper
+    }
+
     public func normalized() -> TouchBarProfile {
         var copy = self
         var unique = Set<TouchBarZone>()
@@ -241,8 +247,9 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         copy.baseNote = max(0, min(115, baseNote))
         copy.noteVelocity = max(1, min(127, noteVelocity))
         if visibleKeyCount != nil {copy.visibleKeyCount=effectiveKeyCount}
-        copy.tiltMinDegrees = tiltMinDegrees.isFinite ? min(170,max(5,tiltMinDegrees)) : 90
-        copy.tiltMaxDegrees = min(175,max(copy.tiltMinDegrees+5,tiltMaxDegrees.isFinite ? tiltMaxDegrees : 120))
+        let range = calibratedTiltRange
+        copy.tiltMinDegrees = range.lowerBound
+        copy.tiltMaxDegrees = range.upperBound
         copy.liftOverrides = nil
         for zone in Self.liftConfigurableZones {
             copy.setLiftBehavior(liftBehavior(for: zone), for: zone)
@@ -281,22 +288,19 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     public var neutralTilt: (zone: TouchBarZone, value: Double, angle: Double)? {
         guard let zone = tiltControlZone else { return nil }
         let value = zone.initialPosition
-        let config = normalized()
-        let curvedInput = config.effectiveTiltCurve.input(for: value)
-        let input = config.tiltInverted == true ? 1 - curvedInput : curvedInput
-        let angle = config.tiltMinDegrees + input * (config.tiltMaxDegrees - config.tiltMinDegrees)
+        let range = calibratedTiltRange
+        let curvedInput = effectiveTiltCurve.input(for: value)
+        let input = tiltInverted == true ? 1 - curvedInput : curvedInput
+        let angle = range.lowerBound + input * (range.upperBound - range.lowerBound)
         return (zone, value, angle)
     }
 
     public func normalizedTilt(_ degrees: Double) -> Double? {
-        let config = normalized()
-        guard degrees.isFinite, config.tiltTarget != .disabled else { return nil }
-        let position = min(1, max(0,
-            (degrees - config.tiltMinDegrees) /
-            (config.tiltMaxDegrees - config.tiltMinDegrees)
-        ))
-        let directed = config.tiltInverted == true ? 1 - position : position
-        return config.effectiveTiltCurve.output(directed)
+        guard degrees.isFinite, tiltTarget != .disabled else { return nil }
+        let range = calibratedTiltRange
+        let position = min(1, max(0, (degrees - range.lowerBound) / (range.upperBound - range.lowerBound)))
+        let directed = tiltInverted == true ? 1 - position : position
+        return effectiveTiltCurve.output(directed)
     }
 
     /// Mapped controller shared by Touch Bar controls and Tilt input.
