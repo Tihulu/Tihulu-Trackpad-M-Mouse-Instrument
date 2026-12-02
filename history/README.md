@@ -56,3 +56,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Android native Air transport](2026-12-02/android-native-transport/session.md) — compact large-text control layout, native geometry matrix and pairing evidence boundary.
 
 - [Android emulator observations](2026-12-02/android-native-transport/session.md#android-emulator-observations) — eight measured arrangements, text layout and emulator startup recovery.
+
+- [#501 integrated Preview receipt](2026-12-02/android-native-transport/session.md#verified-integrated-preview) — exact product and retrieval results, independent downloads, installer and fallback.

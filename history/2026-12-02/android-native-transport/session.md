@@ -39,3 +39,19 @@ At `a4d8b6f5fcad2c74b86276ca569f8133b5a2c12c` the [Android job](https://github.c
 | Tablet 960 × 800 | 100% / 200% | 472 × 48 / 472 × 55 | Row / row |
 
 Pixel density was 2.0. The host requested a 1600 × 2400 tablet override; the actual portrait app window measured 1600 × 1920 pixels. Results use the measured window. One emulator supplied both form factors. Initial-screen geometry establishes no physical held-note, TalkBack or audible result. The separate paired and diagnostic APK downloads also matched source, tree, run, checksums and their distinct network permissions.
+
+## Verified integrated Preview
+
+Both exact-head workflows passed at `a4d8b6f5fcad2c74b86276ca569f8133b5a2c12c`, Git tree `3e0cb762386d8e2420b621a2d819ee9c66c60243`. [Product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211256) passed three required product jobs and both experimental mobile jobs. [Retrieval CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211542) passed one required job. No job was skipped. Lexical hits were 4/4 engine, 3/3 app and 3/3 docs. Semantic and hybrid were unmeasured.
+
+[Android native geometry](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211256/artifacts/15617736791): 8/8. [iOS simulator reports and unsigned companion](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211256/artifacts/15620318310): 8/8, including independent frame containment and payload digest checks. [Mac window report](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211256/artifacts/15618665166): 48/48 Basic/Pro. Physical interaction, wire MIDI, audible response and phone profiling have no new measurements in this run.
+
+The [Mac package](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904211256/artifacts/15618767148) was independently downloaded. Its outer ZIP SHA-256 was `sha256:b23a0312b8b675a8beef559f9b80ddb9e6b86962f04916d5ede512804d84faa2`. Its inner DMG was 9950917 bytes, SHA-256 `5c397c7357a7e6fb32415b34364599652faf350145ff94b5a570af2b4f1c7b81`. The enclosed manifest, checkout and head SHA, source tree, run 46904211256 and attempt 1 all matched. The [#500 fallback package and installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7347612443) were also rechecked. This is a draft Preview.
+
+Exact installer on a Mac with Python 3 and authenticated GitHub CLI:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/a4d8b6f5fcad2c74b86276ca569f8133b5a2c12c/install-preview.sh | TIHULU_PREVIEW_REF=a4d8b6f5fcad2c74b86276ca569f8133b5a2c12c sh
+```
+
+Overall 17/44 accepted, physical/DAW/first sound 0/12 and independent UX closure 0/53, all unchanged. The Android emulator matrix is new. Six CI jobs, eight iOS configurations and 48 Mac scenarios retain their previous 100% completion. The existing physical handoff covers TalkBack, held rotation and actual receiver release.
