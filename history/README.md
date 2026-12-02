@@ -18,3 +18,7 @@ This is an append-only, public-safe engineering history. The owner requested ret
 The repository is public. This branch stores engineering content in English; do not commit raw private chat exports, personal account identifiers, local user names or paths, unredacted desktop screenshots, credentials, or unrelated project conversations. Original chat attachments and full raw transcripts belong in the owner's private local archive. If an earlier source cannot be reopened, mark it unavailable or summarized and do not manufacture a verbatim transcript. UI sketches reconstructed from the visible chat are labeled as such. Test and build outcomes always carry their original scope; passing CI is not evidence that the owner's hardware or GUI is correct.
 
 The historical record is not a request to merge or install anything. Preserve prior source attribution and existing license notices. The docs-only history branch is independent of working Preview branches.
+
+## Logic Tools / CHIMERA Haptic Voice supplement
+
+- [2026-12-02 Logic Tools and CHIMERA](2026-12-02/logic-tools-chimera/README.md) — technical conversation chronology, exact V1/V2 plan snapshots, interactive UI gallery (Logic channel, device assignments, installer, pitch composition, multiplayer Jam, Touch Bar, Air Drums, CHIMERA), editable routing diagrams, CI failures and acceptance evidence. The previous SVG design board remains unchanged. This is a separate public-safe supplement, not a raw transcript.
