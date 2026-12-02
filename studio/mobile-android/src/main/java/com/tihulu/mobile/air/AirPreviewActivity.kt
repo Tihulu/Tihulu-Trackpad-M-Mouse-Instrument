@@ -26,6 +26,7 @@ class AirPreviewActivity: ComponentActivity() {
     private lateinit var touchPreview:Button
     private lateinit var touchLive:Button
     private lateinit var touchPanel:LinearLayout
+    private var compactSetup:View?=null
     private var livePiano:TouchPianoView?=null
     private var touchStage=false
     private lateinit var cameraPick:Spinner
@@ -36,6 +37,8 @@ class AirPreviewActivity: ComponentActivity() {
     private lateinit var zoomLabel:TextView
     private lateinit var status:TextView
     private lateinit var meter:TextView
+    private var displayedKeys=0
+    private var displayedPercent:Int?=null
     private lateinit var start:Button
     private lateinit var stopButton:Button
     private lateinit var flip:Button
@@ -246,7 +249,7 @@ class AirPreviewActivity: ComponentActivity() {
             depthSource?.let {d->
                 val reading=d.read()
                 if(d.isStopped){end(reading.status)}else {
-                    status.text=reading.status
+                    if (status.text != reading.status) status.text=reading.status
                     showOutput(reading.output)
                     reading.observedAt?.let {submit(reading.output,it,emptyMap(),true)}
                 }
@@ -273,7 +276,10 @@ class AirPreviewActivity: ComponentActivity() {
         pairedAllowed=ContextCompat.checkSelfPermission(this,Manifest.permission.INTERNET)==PackageManager.PERMISSION_GRANTED&&
             runCatching {packageManager.getApplicationInfo(packageName,PackageManager.GET_META_DATA)
                 .metaData?.getBoolean("com.tihulu.mobile.PAIRED_AIR",false)==true}.getOrDefault(false)
-        val column=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(24,24,24,24)}
+        setContentView(R.layout.air_stage)
+        val column=findViewById<LinearLayout>(R.id.air_setup)
+        val performance=findViewById<LinearLayout>(R.id.air_performance)
+        compactSetup=column.takeIf { findViewById<View>(R.id.air_two_panes) == null }
         fun label(text:String)=TextView(this).also {it.text=text;column.addView(it)}
         fun button(text:String,action:()->Unit)=Button(this).also {it.text=text;it.setOnClickListener {action()};column.addView(it)}
         fun spinner(labels:List<String>)=Spinner(this).also {
@@ -309,7 +315,7 @@ class AirPreviewActivity: ComponentActivity() {
         connectionStatus=TextView(this).also{it.text="Not connected";pairPanel.addView(it)}
         touchLive=pairButton("Open assigned touch piano"){openTouchPiano()}
         touchPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE}
-        column.addView(touchPanel)
+        performance.addView(touchPanel)
 
         modelButton=button("Choose trusted local hand_landmarker.task") {if(!locked)modelPicker.launch(arrayOf("application/octet-stream","application/zip","*/*"))}
         modelStatus=label("No imported model. Select a trusted local .task file; its hash will be displayed.")
@@ -343,10 +349,14 @@ class AirPreviewActivity: ComponentActivity() {
         xyzSettings=XYZSettings(this){measuredCamera()?.id}
         column.addView(xyzSettings)
         label("ARCore may require Google Play Services for AR; live depth is experimental. Native calibrated view: lens and zoom locked. Measured XYZ requires a rear DEPTH16 stream with a real-time sensor clock.")
-        status=label("Stopped")
-        meter=label("All preview keys released")
-        start=button("Start sensors"){begin()}
-        stopButton=button("Stop / release"){end("Stopped")}
+        status=TextView(this).also {it.text="Stopped";performance.addView(it)}
+        meter=TextView(this).also {it.text="All preview keys released";performance.addView(it)}
+        start=findViewById<Button>(R.id.air_start).apply {
+            text="Start sensors";setOnClickListener{begin()}
+        }
+        stopButton=findViewById<Button>(R.id.air_stop).apply {
+            text="Stop / release";setOnClickListener{end("Stopped")}
+        }
         cameraPick.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:AdapterView<*>?) {range=null;controls()}
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
@@ -384,12 +394,20 @@ class AirPreviewActivity: ComponentActivity() {
             override fun onNothingSelected(parent:AdapterView<*>?) {controls()}
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){controls()}
         }
-        setContentView(ScrollView(this).apply {addView(column)})
         controls()
     }
     private fun showOutput(out:AirOutput){
-        meter.text=out.level?.let {"Helper: "+(it*100).toInt()+"%"}
-            ?: if(out.keys==0) "All preview keys released" else "Logical keys: "+(0..24).filter {(out.keys and (1 shl it))!=0}.joinToString { (it+1).toString() }
+        val percent=out.level?.let { (it*100).toInt() }
+        if (out.keys == displayedKeys && percent == displayedPercent) return
+        displayedKeys=out.keys
+        displayedPercent=percent
+        val keys=if (out.keys == 0) null else "Logical keys: "+(0..24)
+            .filter { (out.keys and (1 shl it)) != 0 }.joinToString { (it+1).toString() }
+        meter.text=when {
+            percent == null -> keys ?: "All preview keys released"
+            keys == null -> "Helper: ${percent}%"
+            else -> "${keys} · Helper: ${percent}%"
+        }
     }
     private fun showZoom(){zoomLabel.text="Lens-relative zoom: %.2f×".format(zoom)}
     private fun setZoom(value:Float) {
@@ -400,6 +418,7 @@ class AirPreviewActivity: ComponentActivity() {
         showZoom()
     }
     private fun controls() {
+        compactSetup?.visibility = if (touchStage) View.GONE else View.VISIBLE
         val b=locked;val r=range
         val depth=depthToggle.isChecked
         for(v in listOf(modePick,rolePick,orientationPick,mirror,depthToggle))v.isEnabled=canEditInstrument
@@ -595,7 +614,8 @@ class AirPreviewActivity: ComponentActivity() {
         }
         livePiano=piano
         touchPanel.addView(hint)
-        touchPanel.addView(piano,LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,(240*resources.displayMetrics.density).toInt()))
+        val heightDp=(resources.configuration.screenHeightDp-180).coerceIn(96,240)
+        touchPanel.addView(piano,LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,(heightDp*resources.displayMetrics.density).toInt()))
         touchPanel.addView(arm)
         touchPanel.addView(leave)
         arm.setOnClickListener{
@@ -618,7 +638,7 @@ class AirPreviewActivity: ComponentActivity() {
         xyzStage?.close();xyzStage=null;xyzKeys=null;xyzTracking=null;xyzVolume=null;xyzLastAt=null
         source?.let {it.stop();retiring=it};source=null;projection=null
         depthSource?.let {it.stop();depthRetiring=it};depthSource=null
-        meter.text="All preview keys released"
+        showOutput(AirOutput())
     }
     private fun pauseInstrument() {
         val client=lan?:return
