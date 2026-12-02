@@ -1,0 +1,109 @@
+"""Validate one physical CHIMERA session receipt against its source H5 artifact."""
+
+import argparse
+import json
+from pathlib import Path
+import zipfile
+
+from build import CASES, build, read_member
+
+
+MAX_SESSION_BYTES = 64 * 1024
+ROOT_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"}
+REQUIRED_FIELDS = {"clip", "wavSHA256", "output", "profile"}
+OPTIONAL_FIELDS = {"studioBuild", "heard", "felt", "afterStop"}
+OBSERVATION_FIELDS = {"heard", "felt", "afterStop"}
+
+
+def clean_text(value, field, limit, multiline=False):
+    if not isinstance(value, str) or not value or value != value.strip() or "\0" in value or len(value) > limit:
+        raise ValueError(f"{field}: expected trimmed text of 1–{limit} characters")
+    if not multiline and ("\n" in value or "\r" in value):
+        raise ValueError(f"{field}: expected one line")
+    return value
+
+
+def load_session(path):
+    if path.stat().st_size > MAX_SESSION_BYTES:
+        raise ValueError(f"session: expected at most {MAX_SESSION_BYTES} bytes")
+    with path.open(encoding="utf-8") as source:
+        return json.load(source)
+
+
+def validate_session(artifact, session):
+    # Reuse the page builder's archive member, WAV, revision and case validation.
+    build(artifact)
+    with zipfile.ZipFile(artifact) as archive:
+        report = json.loads(read_member(archive, "report.json", 256 * 1024))
+
+    if not isinstance(session, dict) or set(session) != ROOT_FIELDS:
+        raise ValueError("session: unexpected or missing fields")
+    if type(session["schemaVersion"]) is not int or session["schemaVersion"] != 1:
+        raise ValueError("session: unsupported schema version")
+    if session["evidence"] != "physical-trackpad-session-user-observation":
+        raise ValueError("session: unexpected evidence type")
+    for key in ("tihuluCommit", "upstreamCommit"):
+        if session[key] != report[key]:
+            raise ValueError(f"session: {key} differs from the H5 artifact")
+
+    expected = {
+        f"{language}-{mode}": case["drySHA256"]
+        for language, mode, _, _ in CASES
+        for case in report["cases"]
+        if (case.get("language"), case.get("mode")) == (language, mode)
+    }
+    observations = session["observations"]
+    if not isinstance(observations, list) or not 1 <= len(observations) <= len(expected):
+        raise ValueError("session: expected one to four observations")
+
+    seen = set()
+    for index, observation in enumerate(observations):
+        prefix = f"observation {index + 1}"
+        if not isinstance(observation, dict):
+            raise ValueError(f"{prefix}: expected an object")
+        fields = set(observation)
+        if not REQUIRED_FIELDS <= fields or not fields <= REQUIRED_FIELDS | OPTIONAL_FIELDS:
+            raise ValueError(f"{prefix}: unexpected or missing fields")
+        clip = clean_text(observation["clip"], f"{prefix} clip", 32)
+        digest = clean_text(observation["wavSHA256"], f"{prefix} wavSHA256", 64)
+        if clip not in expected or clip in seen:
+            raise ValueError(f"{prefix}: unknown or duplicate clip")
+        if digest != expected[clip]:
+            raise ValueError(f"{prefix}: WAV checksum differs from the H5 artifact")
+        seen.add(clip)
+        clean_text(observation["output"], f"{prefix} output", 160)
+        clean_text(observation["profile"], f"{prefix} profile", 160)
+        if "studioBuild" in observation:
+            clean_text(observation["studioBuild"], f"{prefix} studioBuild", 160)
+        present = []
+        for field in OBSERVATION_FIELDS:
+            if field in observation:
+                present.append(clean_text(observation[field], f"{prefix} {field}", 2000, multiline=True))
+        if not present:
+            raise ValueError(f"{prefix}: expected a sound, vibration or Stop observation")
+
+    return {
+        "status": "PASS",
+        "evidence": session["evidence"],
+        "observed": len(observations),
+        "available": len(expected),
+        "clips": [observation["clip"] for observation in observations],
+        "tihuluCommit": session["tihuluCommit"],
+        "upstreamCommit": session["upstreamCommit"],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("artifact", type=Path, help="CHIMERA bilingual H5 source ZIP")
+    parser.add_argument("session", type=Path, help="Downloaded chimera-trackpad-session.json")
+    args = parser.parse_args()
+    try:
+        result = validate_session(args.artifact, load_session(args.session))
+    except (OSError, EOFError, KeyError, TypeError, ValueError, json.JSONDecodeError, zipfile.BadZipFile) as error:
+        parser.exit(1, f"FAIL: {error}\n")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

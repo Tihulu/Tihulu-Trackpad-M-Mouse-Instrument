@@ -1,0 +1,112 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_build import fixture
+from validate_session import MAX_SESSION_BYTES, load_session, validate_session
+
+
+SOURCE = {"tihuluCommit": "a" * 40, "upstreamCommit": "b" * 40}
+
+
+def receipt(artifact, clips=("tr-speech",)):
+    import hashlib
+    import zipfile
+
+    with zipfile.ZipFile(artifact) as archive:
+        digests = {name[:-4]: hashlib.sha256(archive.read(name)).hexdigest()
+                   for name in archive.namelist() if name.endswith(".wav")}
+    return {
+        "schemaVersion": 1,
+        "evidence": "physical-trackpad-session-user-observation",
+        **SOURCE,
+        "observations": [
+            {"clip": clip, "wavSHA256": digests[clip], "output": "Force Touch trackpad",
+             "profile": "Voice", "studioBuild": "Preview 502", "felt": "Felt a bounded pulse"}
+            for clip in clips
+        ],
+    }
+
+
+class PhysicalSessionTests(unittest.TestCase):
+    def test_accepts_a_partial_or_complete_session(self):
+        for clips in (("tr-speech",), ("tr-speech", "en-speech", "tr-song", "en-song")):
+            with self.subTest(clips=clips):
+                artifact = fixture()
+                result = validate_session(artifact, receipt(artifact, clips))
+                self.assertEqual((result["status"], result["observed"], result["available"]),
+                                 ("PASS", len(clips), 4))
+                self.assertEqual(result["clips"], list(clips))
+
+    def test_rejects_source_or_wav_mismatch(self):
+        for mutate, message in (
+            (lambda value: value.update(tihuluCommit="c" * 40), "tihuluCommit"),
+            (lambda value: value["observations"][0].update(wavSHA256="0" * 64), "WAV checksum"),
+        ):
+            with self.subTest(message=message):
+                artifact = fixture()
+                session = receipt(artifact)
+                mutate(session)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_session(artifact, session)
+
+    def test_rejects_unknown_or_duplicate_clips(self):
+        artifact = fixture()
+        for mutate in (
+            lambda value: value["observations"][0].update(clip="xx-speech"),
+            lambda value: value["observations"].append(copy.deepcopy(value["observations"][0])),
+        ):
+            session = receipt(artifact)
+            mutate(session)
+            with self.subTest(session=session), self.assertRaisesRegex(ValueError, "unknown or duplicate"):
+                validate_session(artifact, session)
+
+    def test_requires_output_profile_and_an_actual_observation(self):
+        artifact = fixture()
+        for mutate in (
+            lambda item: item.pop("output"),
+            lambda item: item.update(profile="  "),
+            lambda item: item.pop("felt"),
+        ):
+            session = receipt(artifact)
+            mutate(session["observations"][0])
+            with self.subTest(session=session), self.assertRaises(ValueError):
+                validate_session(artifact, session)
+
+    def test_rejects_unknown_fields_and_oversized_text(self):
+        artifact = fixture()
+        for mutate in (
+            lambda item: item.update(unverified=True),
+            lambda item: item.update(felt="x" * 2001),
+            lambda item: item.update(output="trackpad\nother"),
+        ):
+            session = receipt(artifact)
+            mutate(session["observations"][0])
+            with self.subTest(session=session), self.assertRaises(ValueError):
+                validate_session(artifact, session)
+
+    def test_rejects_the_wrong_schema_evidence_or_root_shape(self):
+        artifact = fixture()
+        for mutate in (
+            lambda value: value.update(schemaVersion=True),
+            lambda value: value.update(evidence="dry-wav-listener-observation"),
+            lambda value: value.update(extra="unknown"),
+            lambda value: value.update(observations=[]),
+        ):
+            session = receipt(artifact)
+            mutate(session)
+            with self.subTest(session=session), self.assertRaises(ValueError):
+                validate_session(artifact, session)
+
+    def test_session_file_has_a_bounded_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps({"data": "x" * MAX_SESSION_BYTES}))
+            with self.assertRaisesRegex(ValueError, "at most"):
+                load_session(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
