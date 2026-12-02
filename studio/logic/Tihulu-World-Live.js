@@ -5,8 +5,10 @@
 // channel 1 carries separate performance bend and expressive CCs.
 var bends = [];
 var voices = [];
-var pedalValue = 0;
-var performanceBend = 0;
+// The receiving instrument may already have a saved or latched value.
+// Suppress repeats only after forwarding a value in this session.
+var pedalValue = null;
+var performanceBend = null;
 var performanceCC = {};
 var PluginParameters = [{name: "Trace routing", type: "checkbox", defaultValue: 0}];
 var traceRouting = false;
@@ -90,9 +92,7 @@ function HandleMIDI(event) {
         var ccValue = event.value;
         if (typeof ccValue !== "number" || ccValue < 0 || ccValue > 127 ||
             ccValue % 1 !== 0) return;
-        var previous = performanceCC[number];
-        if (typeof previous !== "number") previous = neutralPerformanceCC(number);
-        if (previous === ccValue) return;
+        if (performanceCC[number] === ccValue) return;
         performanceCC[number] = ccValue;
         sendPerformanceCC(number, ccValue);
         traceDetail("performance CC" + number + " = " + ccValue);
@@ -170,16 +170,16 @@ function Reset() {
             off.send();
         }
     }
-    if (pedalValue !== 0) sendPedal(0);
-    if (performanceBend !== 0) sendPerformanceBend(0);
+    if (pedalValue !== null && pedalValue !== 0) sendPedal(0);
+    if (performanceBend !== null && performanceBend !== 0) sendPerformanceBend(0);
     [1, 4, 7, 11, 74].forEach(function(number) {
         var neutral = neutralPerformanceCC(number);
         if (typeof performanceCC[number] === "number" && performanceCC[number] !== neutral) {
             sendPerformanceCC(number, neutral);
         }
     });
-    pedalValue = 0;
-    performanceBend = 0;
+    pedalValue = null;
+    performanceBend = null;
     performanceCC = {};
     voices = [];
     bends = [];

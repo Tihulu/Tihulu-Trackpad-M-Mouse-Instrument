@@ -37,6 +37,7 @@ public enum KeyboardPerformanceTarget: String, Codable, Hashable, Sendable {
 /// the keyboard's frozen channel; World outputs keep the MPE master on CH 1.
 struct KeyboardPerformanceLedger: Sendable {
     private let standardChannel: Int?
+    private let usesLogicReceiver: Bool
     private var owners = LegacyContinuousOwners()
     private var pedalOwners: [LegacyContinuousOwners.Owner: Int] = [:]
     // A failed send is ambiguous. Retain the neutral for every attempted
@@ -47,8 +48,9 @@ struct KeyboardPerformanceLedger: Sendable {
     var hasCleanup: Bool { !cleanup.isEmpty }
     var pedalActive: Bool { !pedalOwners.isEmpty }
 
-    init(standardChannel: Int? = nil) {
+    init(standardChannel: Int? = nil, usesLogicReceiver: Bool = false) {
         self.standardChannel = standardChannel
+        self.usesLogicReceiver = usesLogicReceiver
     }
 
     private func wireTarget(_ target: SensorDestination) -> SensorDestination {
@@ -89,9 +91,9 @@ struct KeyboardPerformanceLedger: Sendable {
               (target.kind == .pitchBend ? (0...16383).contains(value) : (0...127).contains(value))
         else { return .invalid }
         var values = owners.values(for: .legacyTouch)
-        // Standard MIDI forwards the first explicit neutral for every wheel
-        // or CC. World receivers use this recovery behavior for gain only.
-        let sendsInitialNeutral = standardChannel != nil ||
+        // A newly selected DAW track can still hold old controller values.
+        // Only a physical input can initiate this recovery.
+        let sendsInitialNeutral = standardChannel != nil || usesLogicReceiver ||
             (target.kind == .controlChange && [7, 11].contains(target.number))
         if value == neutral, sendsInitialNeutral,
            values[target] == nil,
@@ -110,12 +112,17 @@ struct KeyboardPerformanceLedger: Sendable {
                         send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard (0...127).contains(value) else { return .invalid }
         let key = owner.continuousOwner
+        let target = SensorDestination(.sustain, channel: 0)
+        if usesLogicReceiver, owner == .keyboard, value == 0,
+           pedalOwners.isEmpty, lastDelivered[target] == nil {
+            return deliver(target, value: 0, neutral: 0, send: send) ? .delivered : .failed
+        }
         guard pedalOwners[key, default: 0] != value else { return .ignored }
         let before = pedalOwners.values.max() ?? 0
         pedalOwners[key] = value == 0 ? nil : value
         let after = pedalOwners.values.max() ?? 0
         guard before != after else { return .delivered }
-        return deliver(.init(.sustain, channel: 0), value: after, neutral: 0, send: send) ? .delivered : .failed
+        return deliver(target, value: after, neutral: 0, send: send) ? .delivered : .failed
     }
 
     private mutating func deliver(_ target: SensorDestination, value: Int, neutral: Int,

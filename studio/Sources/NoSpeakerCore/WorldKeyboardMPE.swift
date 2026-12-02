@@ -25,12 +25,13 @@ struct WorldKeyboardMPE: Sendable {
     let nativeLogicSustain: Bool
     let nativeMPEPerformance: Bool
     var performanceEnabled: Bool { nativeLogicSustain || nativeMPEPerformance }
-    private var logicPerformance = KeyboardPerformanceLedger()
+    private var logicPerformance: KeyboardPerformanceLedger
     private var localPedalOwners: Set<WorldLogicPerformanceOwner> = []
 
     init(nativeLogicSustain: Bool = false, nativeMPEPerformance: Bool = false) {
         self.nativeLogicSustain = nativeLogicSustain
         self.nativeMPEPerformance = nativeMPEPerformance
+        self.logicPerformance = KeyboardPerformanceLedger(usesLogicReceiver: nativeLogicSustain)
     }
     private(set) var retired = false
     var heldInputNotes: [Int] {
