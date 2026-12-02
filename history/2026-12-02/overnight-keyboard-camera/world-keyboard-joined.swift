@@ -19,8 +19,7 @@ let moving = [72, 74, 76]
 let cents = [57: 25.0, 64: -37.5, 67: 70, 72: -40, 74: 35, 76: -20]
 let permissions = Dictionary(uniqueKeysWithValues: (held + moving).map { ($0, true) })
 let preset = WorldTuningLibrary.preset(id: "tr.rast")!
-let wheel = SensorDestination(.pitchBend)
-let modulation = SensorDestination(.controlChange, number: 1)
+let helpers = MIDIHelperAssignments(vibrato: true, pitchBend: true, expression: false)
 
 func play(channel: Int) -> Take {
     let filter = PhysicalKeyboardScaleLock(world: preset, root: 60, channel: channel,
@@ -51,8 +50,9 @@ func play(channel: Int) -> Take {
         precondition(key(0x90, note, 100) == .delivered)
     }
     stage = "helper"
-    _ = session.replaceAttachedControls(.helper,
-        values: [wheel: .init(12000, neutral: 8192), modulation: .init(56, neutral: 0)], send: capture)
+    let values = HelperPerformancePolicy.controls(x: 1, y: 0.5, size: 0.35,
+        assignments: helpers, channel: 0, bendRange: 2, vibratoCC: 1, expressionCC: 11)!
+    precondition(session.replaceAttachedControls(.helper, values: values, send: capture) == .delivered)
     stage = "physical"
     _ = key(0xe0, 0, 80)
     _ = key(0xb0, 1, 85)

@@ -6,10 +6,10 @@ const receiver = fs.readFileSync(process.argv[3], "utf8");
 const cents = {57: 25, 64: -37.5, 67: 70, 72: -40, 74: 35, 76: -20};
 const controls = {
     first_neutral: ["bend:0", "cc1:0", "cc64:0"],
-    helper: ["bend:3808", "cc1:56"],
+    helper: ["bend:8191", "cc1:64"],
     physical: ["bend:2048", "cc1:85", "cc64:93"],
     helper_pedal: ["cc64:127"],
-    physical_lift: ["bend:3808", "cc1:56"],
+    physical_lift: ["bend:8191", "cc1:64"],
     helper_lift: ["bend:0", "cc1:0", "cc64:0"]
 };
 let attacks = 0, releases = 0, controlMessages = 0, maxError = 0;
