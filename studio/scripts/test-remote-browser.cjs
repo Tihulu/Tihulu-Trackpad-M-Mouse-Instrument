@@ -502,12 +502,32 @@ test("v8 stages two pages and rejects interrupted negotiation",()=>{
   a.window.emit("pagehide");assert.equal(a.elements.mappingDetails.textContent,"");
   const b=setup("granted",touchOnly,false,false);b.step(50);b.step(220);assert.equal(b.socket.closed,true);
 });
-test("v8 custom piano disables scale; exact default note enables it",()=>{
+test("piano and note strips name a verified single-note target without changing the played key",()=>{
   const manifest={...touchOnly,touch:false,piano:1};
-  for(const note of [48,62]){
-    const a=setup("granted",manifest,false,false);mappingResponse(a,[[17,0,0,note,1]]);
-    assert.equal(a.elements.pianoScale.disabled,note!==48);
-    assert.equal(a.elements.piano0.textContent,note===48?"C3":"K1");
+  for(const [note,caption] of [[0,"C-1"],[48,"C3"],[62,"D4"],[127,"G9"]]){
+    const a=setup("granted",manifest,false,false);
+    mappingResponse(a,[[17,0,2,note,1]]);
+    for(const strips of [false,true]){
+      if(strips)a.elements.pianoStrips.emit("click");
+      assert.equal(a.elements.pianoScale.disabled,note!==48);
+      assert.equal(a.elements.piano0.textContent,caption);
+      assert.ok(a.elements.piano0.attributes["aria-label"].includes("Ch 3 · Note "+note));
+    }
+    a.elements.pianoEnable.emit("click");
+    a.elements.piano0.emit("pointerdown",drumEvent(1));a.step(25);
+    assert.equal(a.socket.frames.at(-1).mask,1);a.ack();
+    a.elements.piano0.emit("pointerup",drumEvent(1));a.step(25);
+    assert.equal(a.socket.frames.at(-1).mask,0);
+  }
+});
+test("piano retains logical key labels for layered and undisclosed mappings",()=>{
+  const manifest={...touchOnly,touch:false,piano:1};
+  for(const rows of [[[17,0,0,60,1],[17,0,0,67,1]],null]){
+    const a=setup("granted",manifest,false,rows===null);
+    if(rows)mappingResponse(a,rows);
+    assert.ok(!a.socket.closed,JSON.stringify(rows));
+    assert.equal(a.elements.piano0.textContent,"K1");
+    assert.equal(a.elements.pianoScale.disabled,true);
   }
 });
 
