@@ -42,6 +42,13 @@ public enum SustainSlideGeometry {
     public static let lockWidth: Double = 36
     public static let minimumTravel: Double = 24
 
+    public static func shouldLock(startX: Double, endX: Double, endY: Double,
+                                  width: Double, height: Double) -> Bool {
+        guard height.isFinite, height > 0, endY.isFinite else { return false }
+        return shouldLock(startX: startX, endX: endX, width: width,
+                          inside: (0...height).contains(endY))
+    }
+
     public static func shouldLock(startX: Double, endX: Double, width: Double,
                                   inside: Bool = true) -> Bool {
         guard inside, startX.isFinite, endX.isFinite, width.isFinite,
