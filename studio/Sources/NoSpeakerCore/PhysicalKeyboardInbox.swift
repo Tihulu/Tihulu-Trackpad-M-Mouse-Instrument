@@ -10,11 +10,22 @@ public final class PhysicalKeyboardInbox: @unchecked Sendable {
     public static let capacity = 256
     public static let maximumAgeNS: UInt64 = 100_000_000
     public let binding: PhysicalKeyboardIngress.Binding
+    private let performanceControls: Bool
     private let lock = NSLock()
     private var queue: [(word: UInt32, at: UInt64)] = []
     private var lastReceipt: UInt64?
     private var terminal = false
-    public init(binding: PhysicalKeyboardIngress.Binding) { self.binding = binding }
+    private init(binding: PhysicalKeyboardIngress.Binding, performanceControls: Bool) {
+        self.binding = binding
+        self.performanceControls = performanceControls
+        queue.reserveCapacity(Self.capacity)
+    }
+    public convenience init(binding: PhysicalKeyboardIngress.Binding) {
+        self.init(binding: binding, performanceControls: true)
+    }
+    public convenience init(ingress: PhysicalKeyboardIngress) {
+        self.init(binding: ingress.binding, performanceControls: ingress.filter.performanceTarget != nil)
+    }
     private func retireLocked() {
         terminal = true; queue.removeAll(keepingCapacity: false)
     }
@@ -26,13 +37,22 @@ public final class PhysicalKeyboardInbox: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard !terminal else { return .retired }
         guard source == binding else { return .ignored }
-        guard words.count <= Self.capacity - queue.count,
-              lastReceipt.map({ receipt >= $0 }) ?? true,
-              words.allSatisfy({ $0 >> 28 == 2 }) else {
+        guard words.count <= Self.capacity else {
             retireLocked(); return .retired
         }
+        let validReceipt = lastReceipt.map { receipt >= $0 } ?? true
+        var accepted = false
+        for word in words {
+            guard word >> 28 == 2 else { retireLocked(); return .retired }
+            guard binding.decode(word, performanceControls: performanceControls).needsDelivery else { continue }
+            guard validReceipt, queue.count < Self.capacity else { retireLocked(); return .retired }
+            queue.append((word, receipt))
+            accepted = true
+        }
+        // Other zones have independent controls and cannot age this session's queue.
+        // The lock keeps the entire offered batch private until it succeeds or retires.
+        guard accepted else { return .ignored }
         lastReceipt = receipt
-        queue.append(contentsOf: words.map { ($0, receipt) })
         return .accepted
     }
     /// Consumer must be single-owner and serialize delivery and cleanup.

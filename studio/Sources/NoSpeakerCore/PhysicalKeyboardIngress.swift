@@ -5,6 +5,20 @@ import Foundation
 /// explicitly confirm keys/pedal are released, and own an isolated output.
 /// No native port is opened here.
 public struct PhysicalKeyboardIngress: Sendable {
+    enum Message {
+        case ignored, invalid
+        case note(pitch: Int, velocity: Int)
+        case sustain(Int)
+        case control(SensorDestinationKind, number: Int, value: Int)
+
+        var needsDelivery: Bool {
+            switch self {
+            case .ignored, .invalid: false
+            case .note, .sustain, .control: true
+            }
+        }
+    }
+
     public struct Binding: Equatable, Sendable {
         public let generation: UUID
         public let sourceID: Int32
@@ -14,6 +28,23 @@ public struct PhysicalKeyboardIngress: Sendable {
             guard sourceID != 0, (0...15).contains(group), (0...15).contains(channel) else { return nil }
             self.generation = generation; self.sourceID = sourceID
             self.group = group; self.channel = channel
+        }
+
+        func decode(_ word: UInt32, performanceControls: Bool) -> Message {
+            guard word >> 28 == 2, Int((word >> 24) & 15) == group,
+                  Int((word >> 16) & 15) == channel else { return .ignored }
+            let first = Int((word >> 8) & 255), second = Int(word & 255)
+            guard first < 128, second < 128 else { return .invalid }
+            switch (word >> 20) & 15 {
+            case 8: return .note(pitch: first, velocity: 0)
+            case 9: return .note(pitch: first, velocity: second)
+            case 11 where first == 64: return .sustain(second)
+            case 11 where performanceControls && WorldLogicControlPolicy.permitsCC(first):
+                return .control(.controlChange, number: first, value: second)
+            case 14 where performanceControls:
+                return .control(.pitchBend, number: 0, value: first | (second << 7))
+            default: return .ignored
+            }
         }
     }
     public let binding: Binding
@@ -35,21 +66,14 @@ public struct PhysicalKeyboardIngress: Sendable {
     public mutating func receive(word: UInt32, from source: Binding,
                                  send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !filter.retired else { return .retired }
-        guard source == binding, word >> 28 == 2,
-              Int((word >> 24) & 15) == binding.group,
-              Int((word >> 16) & 15) == binding.channel else { return .ignored }
-        let status = Int((word >> 20) & 15)
-        let first = Int((word >> 8) & 255), second = Int(word & 255)
-        guard (0...127).contains(first), (0...127).contains(second) else { return .invalid }
-        switch status {
-        case 8: return filter.note(first, velocity: 0, send: send)
-        case 9: return filter.note(first, velocity: second, send: send)
-        case 11 where first == 64: return filter.sustain(second, send: send)
-        case 11 where WorldLogicControlPolicy.permitsCC(first):
-            return filter.keyboardPerformanceControl(.controlChange, number: first, value: second, send: send)
-        case 14:
-            return filter.keyboardPerformanceControl(.pitchBend, value: first | (second << 7), send: send)
-        default: return .ignored
+        guard source == binding else { return .ignored }
+        switch binding.decode(word, performanceControls: filter.performanceTarget != nil) {
+        case .ignored: return .ignored
+        case .invalid: return .invalid
+        case let .note(pitch, velocity): return filter.note(pitch, velocity: velocity, send: send)
+        case let .sustain(value): return filter.sustain(value, send: send)
+        case let .control(kind, number, value):
+            return filter.keyboardPerformanceControl(kind, number: number, value: value, send: send)
         }
     }
 

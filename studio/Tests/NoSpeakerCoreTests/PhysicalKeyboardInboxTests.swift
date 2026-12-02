@@ -39,11 +39,11 @@ private func binding() throws -> PhysicalKeyboardIngress.Binding {
 
 @Test func splitKeyboardBurstKeepsWorldNotesWheelModulationAndPedalInOrder() throws {
     let source = try binding()
-    let inbox = PhysicalKeyboardInbox(binding: source)
     let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
     let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
         keyPermissions: [60: true], centOverrides: [60: 25], nativeLogicSustain: true))
     var ingress = try #require(PhysicalKeyboardIngress(binding: source, filter: filter, confirmedReleased: true))
+    let inbox = PhysicalKeyboardInbox(ingress: ingress)
     let ignored: [UInt32] = [
         0x21903c64, 0x20913c64, 0x20813c00, 0x20b1407f,
         0x20a03c64, 0x20d04000, 0x20c00300, 0x20b0107f
@@ -106,4 +106,30 @@ private func binding() throws -> PhysicalKeyboardIngress.Binding {
     let malformed = PhysicalKeyboardInbox(binding: source)
     #expect(malformed.offer([press, extra, 0x40903c64], from: source, at: 1) == .retired)
     #expect(malformed.drain(now: 2) == .retired)
+}
+
+@Test func keyboardInboxUsesTheArmedReceiversExpressionPolicy() throws {
+    let source = try binding()
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let expressive: [UInt32] = [0x20e00050, 0x20b00140, 0x20b00440, 0x20b00740, 0x20b00b40, 0x20b04a40]
+    let edges: [UInt32] = [0x20903c64, 0x20b0407f, 0x20903c00, 0x20b04000]
+    let unsupported: [UInt32] = [0x20a03c64, 0x20d04000, 0x20c00300, 0x20b01040, 0x20903c80]
+    let standard = try #require(PhysicalKeyboardScaleLock(intervals: [0,4,7], root: 60))
+    let legacy = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked))
+    let logic = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let mpe = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeMPEPerformance: true))
+    for (filter, passesExpression) in [(standard, true), (legacy, false), (logic, true), (mpe, true)] {
+        var ingress = try #require(PhysicalKeyboardIngress(binding: source, filter: filter, confirmedReleased: true))
+        let inbox = PhysicalKeyboardInbox(ingress: ingress)
+        #expect(inbox.offer(unsupported, from: source, at: 1) == .ignored)
+        #expect(inbox.offer(expressive + edges, from: source, at: 2) == .accepted)
+        #expect(inbox.drain(now: 3) == .words((passesExpression ? expressive : []) + edges))
+        let invalid = ingress.receive(word: 0x20903c80, from: source) { _ in
+            Issue.record("An invalid velocity produced a MIDI command.")
+            return false
+        }
+        #expect(invalid == .invalid)
+    }
 }
