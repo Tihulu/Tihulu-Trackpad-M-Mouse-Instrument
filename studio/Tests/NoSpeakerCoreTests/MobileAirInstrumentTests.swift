@@ -168,3 +168,15 @@ private func hand(_ x: Double = 0.5, open: Bool = true) -> AirHandSample? {
     #expect(p.expire(now:0.23)?.keys == 2)
     #expect(p.expire(now:0.29)?.keys == 0)
 }
+
+@Test func retainedBeamRangeOnlyBlocksDepthInstruments() throws {
+    for mode in MobileAirMode.allCases {
+        let projection = MobileAirCaptureProjection(mode: mode, keys: (1 << 25) - 1,
+            role: .left, near: 0.8, far: 0.4)
+        #expect((projection == nil) == mode.usesDepth)
+    }
+    var helper = try #require(MobileAirInstrument(mode: .horizontal, keys: 0, near: 0.8, far: 0.4))
+    #expect(helper.frame(hand: hand(), at: 1, now: 1).level == nil)
+    #expect(helper.frame(hand: hand(), at: 1.05, now: 1.05).level == 0.5)
+    #expect(helper.frame(hand: nil, at: 1.10, now: 1.10).level == nil)
+}
