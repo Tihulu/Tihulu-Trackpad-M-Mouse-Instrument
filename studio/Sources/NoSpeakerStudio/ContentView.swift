@@ -200,7 +200,7 @@ struct ContentView: View {
         if studio.patchRunning { blockers.append("Instrument Builder") }
         if studio.speakerBusy { blockers.append("Trackpad Speaker") }
         if studio.chordArmed { blockers.append("Chord Pads") }
-        if studio.touchBarOutputArmed || studio.touchBarSustainOn { blockers.append("Touch Bar output / sustain") }
+        if studio.touchBarOutputArmed || studio.touchBarSustainOn || studio.touchBarKeyboardSession != nil { blockers.append("Touch Bar output / sustain") }
         if studio.isPlaying { blockers.append("Playback") }
         if studio.liveHingeEnabled || studio.tiltSimulator.armed { blockers.append("Tilt") }
         if studio.captureArmed || studio.pointerCaptured { blockers.append("Global Capture") }
@@ -388,6 +388,7 @@ struct ContentView: View {
             studio.disarmTouchBarOutput()
         }
         .onDisappear {
+            if studio.touchBarKeyboardSession != nil { studio.releaseTouchBarPerformance() }
             studio.stopInstrumentPatch()
             studio.stopLiveSequence()
             studio.disarmChordPads()
@@ -669,7 +670,7 @@ struct ContentView: View {
         case .midiHelper: studio.midiHelperRunning
         case .midi: studio.midiRunning
         case .speaker: studio.systemAudioRunning
-        case .touchBar: studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
+        case .touchBar: studio.touchBarKeyboardSession != nil || studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
         case .mapping: studio.patchRunning || studio.groupGamepadsRunning || studio.workspaceRecoveryBlocked
         default: false
         }
@@ -901,6 +902,12 @@ private struct PerformanceOverview: View {
                                 active: studio.systemAudioRunning, page: .speaker, stop: { studio.stopSystemAudio() })
                         session("Touch Bar Output", detail: studio.touchBarOutputStatus, symbol: "pianokeys",
                                 active: studio.touchBarOutputArmed, page: .touchBar, stop: { studio.disarmTouchBarOutput() })
+                        if let sessionID = studio.touchBarKeyboardSession {
+                            session("Touch Bar keyboard controls", detail: keyboard.performanceRoute?.session == sessionID
+                                    ? "Following " + (keyboard.performanceRoute?.portName ?? "keyboard") : "Keyboard stopped",
+                                    symbol: "slider.horizontal.3", active: true, page: .touchBar,
+                                    stop: { _ = studio.disconnectTouchBarKeyboard() })
+                        }
                         session("Lid Sensor", detail: studio.hingeSensorStatus, symbol: "laptopcomputer",
                                 active: studio.liveHingeEnabled, page: .touchBar, stop: { studio.enableLiveHinge(false) })
                         if studio.tiltSimulator.armed {
@@ -3556,6 +3563,48 @@ private struct TouchBarOutputSettings: View {
     }
 }
 
+private struct TouchBarKeyboardTarget: View {
+    @EnvironmentObject private var studio: StudioController
+    @ObservedObject private var keyboard = NativeKeyboardScaleHost.shared
+
+    var body: some View {
+        GroupBox("Keyboard controls") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let route = keyboard.performanceRoute {
+                    Text(route.dawInputDescription).font(.subheadline).textSelection(.enabled)
+                    if studio.touchBarKeyboardSession != route.session {
+                        Button(route.target == .world ? "Use active World keyboard" : "Use active Standard keyboard") {
+                            studio.attachTouchBarToKeyboard(session: route.session)
+                        }
+                        .disabled(studio.touchBarKeyboardBlocker != nil || studio.uiInspection)
+                        if let blocker = studio.touchBarKeyboardBlocker {
+                            Text(blocker).font(.caption)
+                        }
+                    }
+                } else {
+                    Text(studio.touchBarKeyboardSession == nil
+                         ? "To play a USB keyboard with these strips, start Standard, World Logic or Native MPE + Helpers in Play Setup."
+                         : "Keyboard stopped. Start a keyboard and select it again to play these strips.")
+                        .font(.callout)
+                }
+                if studio.touchBarKeyboardSession != nil {
+                    Text("Play notes on the keyboard. Use the five strips for bend, vibrato, expression, filter and wah. The sustain strip shares the pedal with the keyboard.")
+                        .font(.caption)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { actions }
+                        VStack(alignment: .leading) { actions }
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Release Touch Bar controls") { studio.releaseTouchBarPerformance() }
+        Button("Disconnect keyboard") { _ = studio.disconnectTouchBarKeyboard() }
+    }
+}
+
 private struct TouchBarModeView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
@@ -3590,15 +3639,18 @@ private struct TouchBarModeView: View {
                     title: "Touch Bar & Tilt",
                     subtitle: "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
                 )
-                TouchBarOutputSettings()
-                TouchBarLayoutPreview(profile: studio.touchBarProfile, builderRibbon: studio.builderBarToken != nil)
-                performanceStrip
-                TouchBarSynthPerformancePanel()
-                DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
-                    setupDetails.padding(.top, 8)
-                }
-                DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
-                    tiltControls.padding(.top, 8)
+                TouchBarKeyboardTarget()
+                if studio.touchBarKeyboardSession == nil { TouchBarOutputSettings() }
+                TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
+                performanceStrip.disabled(!studio.touchBarAcceptsGestures)
+                if studio.touchBarKeyboardSession == nil {
+                    TouchBarSynthPerformancePanel()
+                    DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
+                        setupDetails.padding(.top, 8)
+                    }
+                    DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
+                        tiltControls.padding(.top, 8)
+                    }
                 }
                 if !showsHinge.wrappedValue && (studio.liveHingeEnabled || studio.tiltSimulator.armed) {
                     Button("Stop hinge pedal and return to neutral") { studio.returnTiltToNeutral() }
@@ -3749,10 +3801,10 @@ private struct TouchBarModeView: View {
     }
 
     @ViewBuilder private var performanceStrip: some View {
-        if !studio.touchBarProfile.zones.isEmpty {
+        if !studio.displayedTouchBarProfile.zones.isEmpty {
                 GroupBox("Live performance strip · On-screen Touch Bar") {
                     VStack(alignment: .leading, spacing: 12) {
-                        ForEach(studio.touchBarProfile.zones) { zone in
+                        ForEach(studio.displayedTouchBarProfile.zones) { zone in
                             switch zone {
                             case .keys:
                                 VStack(alignment: .leading, spacing: 5) {
@@ -3805,8 +3857,10 @@ private struct TouchBarModeView: View {
                                 TouchBarSliderPad(zone: zone)
                             }
                         }
-                        Text("MIDI-only keeps the existing bridge. Optional Trackpad/Both uses the dedicated armed output. Chord Pads have their own output selector.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if studio.touchBarKeyboardSession == nil {
+                            Text("MIDI-only keeps the existing bridge. Optional Trackpad/Both uses the dedicated armed output. Chord Pads have their own output selector.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }.padding(8)
                 }
         }

@@ -22,6 +22,25 @@ public enum TouchBarZone: String, CaseIterable, Codable, Identifiable, Sendable 
         switch self { case .pitchBend,.fretless: 0.5; case .expression: 1; default: 0 }
     }
 
+    public func midiControlDestination(channel: Int) -> SensorDestination? {
+        switch self {
+        case .pitchBend, .fretless: return .init(.pitchBend, channel: channel)
+        case .vibrato: return .init(.controlChange, channel: channel, number: 1)
+        case .expression: return .init(.controlChange, channel: channel, number: 11)
+        case .filter: return .init(.controlChange, channel: channel, number: 74)
+        case .wah: return .init(.controlChange, channel: channel, number: 4)
+        case .sustain, .keys, .chords: return nil
+        }
+    }
+
+    /// The five performance strips share the keyboard master. The fretless
+    /// instrument owns its notes and tuning; pedals use a separate ledger.
+    public func keyboardControl(at position: Double) -> SensorCommand? {
+        guard self != .fretless, position.isFinite, (0...1).contains(position),
+              let target = midiControlDestination(channel: 0) else { return nil }
+        return SensorCommand(target, value: ContinuousResponse.wireValue(position, target: target))
+    }
+
     var controllerZone: TouchBarZone { self == .fretless ? .pitchBend : self }
 }
 
@@ -206,6 +225,17 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         self.tiltMaxDegrees = tiltMaxDegrees
     }
 
+    /// Temporary keyboard role. Saved lift settings and pedal mode still
+    /// apply when the player returns to a keyboard after using another layout.
+    public var keyboardHelperProfile: TouchBarProfile {
+        var copy = self
+        copy.zones = [.sustain] + Self.liftConfigurableZones
+        copy.musicalOutput = .midi
+        copy.synthBank = nil
+        copy.tiltTarget = .disabled
+        return copy
+    }
+
     public func liftBehavior(for zone: TouchBarZone) -> TouchBarLiftBehavior {
         let fallback: TouchBarLiftBehavior = zone.releasePosition == nil ? .keepLastValue : .returnToNeutral
         guard Self.liftConfigurableZones.contains(zone) else { return fallback }
@@ -313,15 +343,7 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
 
     /// Mapped controller shared by Touch Bar controls and Tilt input.
     public var tiltMIDIDestination: SensorDestination? {
-        guard let zone = tiltControlZone else { return nil }
-        switch zone {
-        case .pitchBend: return .init(.pitchBend, channel: channel)
-        case .vibrato: return .init(.controlChange, channel: channel, number: 1)
-        case .wah: return .init(.controlChange, channel: channel, number: 4)
-        case .expression: return .init(.controlChange, channel: channel, number: 11)
-        case .filter: return .init(.controlChange, channel: channel, number: 74)
-        default: return nil
-        }
+        tiltControlZone?.midiControlDestination(channel: channel)
     }
 
     /// Before the first Tilt sample, a matching controller can still belong

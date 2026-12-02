@@ -318,7 +318,7 @@ final class StudioController: ObservableObject {
             return
         }
         guard !patchRunning, !groupGamepadsRunning, !midiRunning, !midiHelperRunning,
-              !touchRunning, !sequenceRunning, !chordArmed, !touchBarOutputArmed,
+              !touchRunning, !sequenceRunning, !chordArmed, !touchBarOutputArmed, touchBarKeyboardSession == nil,
               !isPlaying, !speakerBusy, !liveHingeEnabled, !captureArmed, !pointerCaptured,
               !liveNoteOwnsHaptics,!sequenceOwnsHaptics else {
             groupGamepadStatus = "Stop other live performances and Builder before starting group MIDI."
@@ -1261,6 +1261,10 @@ final class StudioController: ObservableObject {
     var chordOwnsHaptics: Bool { chordArmed && chordBank.effectiveOutput.sendsHaptics }
     @Published private(set) var touchBarOutputArmed = false
     @Published private(set) var touchBarOutputStatus = "Optional Trackpad output off"
+    @Published private(set) var touchBarKeyboardSession: UUID?
+    var displayedTouchBarProfile: TouchBarProfile {
+        touchBarKeyboardSession == nil ? touchBarProfile : touchBarProfile.keyboardHelperProfile
+    }
     private var touchBarHaptics: LiveNoteHapticOutput?
     private let touchBarDedicatedMIDI = ChordMIDIOutput(name: "TIHULU Touch Bar")
     private var touchBarLocalState = TouchBarNoteState()
@@ -1306,7 +1310,7 @@ final class StudioController: ObservableObject {
     @Published var simulatedHingeAngle = 90.0
     @Published private(set) var tiltSimulator = TiltSimulatorAdmission()
     private var tiltSimulatorOutputAvailable: Bool {
-        guard !groupGamepadsRunning, touchBarProfile.tiltTarget != .disabled,
+        guard touchBarKeyboardSession == nil, !groupGamepadsRunning, touchBarProfile.tiltTarget != .disabled,
               touchBarProfile.tiltTarget != .wah || touchBarProfile.effectiveOutput.sendsMIDI else { return false }
         if touchBarProfile.effectiveOutput.sendsHaptics { return touchBarOutputArmed }
         return midiRunning && midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset == false
@@ -1729,6 +1733,10 @@ final class StudioController: ObservableObject {
             return
         }
         let sources = Set(instrumentPatch.routes.map(\.source)).subtracting(synthetic.map { [$0] } ?? [])
+        if physical, sources.contains(.touchBar), touchBarKeyboardSession != nil {
+            patchStatus = "Disconnect the Touch Bar keyboard controls before using the Builder ribbon."
+            return
+        }
         let needsSurface = sources.contains(.trackpad) || sources.contains(.magicMouse)
         let hasRemoteRoutes = sources.contains(.phone) || sources.contains(.tablet)
         guard (remotePage == nil || remoteTransport?.endpoint == remotePage?.endpoint),
@@ -3058,14 +3066,15 @@ final class StudioController: ObservableObject {
         )
     }
 
-    func installTouchBar() {
+    func installTouchBar(force: Bool = false) {
         guard !uiInspection else { return }
         if touchBarBridge == nil {
             let bridge = StudioTouchBarBridge()
             bridge.controller = self
             touchBarBridge = bridge
         }
-        touchBarBridge?.install(profile: touchBarProfile, builderToken: builderBarToken)
+        touchBarBridge?.install(profile: displayedTouchBarProfile, builderToken: builderBarToken,
+                                keyboardControls: touchBarKeyboardSession != nil, force: force)
     }
 
     func attachNativeTouchBarToWindow() { touchBarBridge?.attachToKeyWindow() }
@@ -3080,8 +3089,68 @@ final class StudioController: ObservableObject {
         )
     }
 
+    var touchBarAcceptsGestures: Bool {
+        guard let session = touchBarKeyboardSession else { return true }
+        return NativeKeyboardScaleHost.shared.performanceRoute?.session == session
+    }
+
+    var touchBarKeyboardBlocker: String? {
+        if groupGamepadsRunning || patchNativeBar { return "Stop the group or Builder ribbon first." }
+        if touchBarOutputArmed { return "Disarm the Touch Bar output first." }
+        if liveHingeEnabled || tiltSimulator.armed { return "Stop the hinge pedal first." }
+        if !touchBarOutputLedger.isEmpty || midi?.outgoingFailureStatus != nil || midi?.requiresManualDAWReset == true {
+            return "Finish Touch Bar MIDI recovery first."
+        }
+        return nil
+    }
+
+    func attachTouchBarToKeyboard(session: UUID) {
+        let host = NativeKeyboardScaleHost.shared
+        guard !uiInspection, host.performanceRoute?.session == session, touchBarKeyboardSession != session,
+              touchBarKeyboardBlocker == nil else { return }
+        if touchBarKeyboardSession != nil {
+            guard disconnectTouchBarKeyboard() else { return }
+        } else {
+            releaseTouchBarPerformance()
+            guard touchBarKeyboardBlocker == nil else { return }
+        }
+        guard host.observeTermination(of: .touchBar, session: session, notify: { [weak self] ended in
+            guard let self, self.touchBarKeyboardSession == ended else { return }
+            // Keep the selected route silent until the player explicitly switches it.
+            self.resetTouchBarGestures()
+            self.touchBarSustainOn = false
+        }) else { return }
+        touchBarKeyboardSession = session
+        installTouchBar(force: true)
+    }
+
+    @discardableResult
+    func disconnectTouchBarKeyboard() -> Bool {
+        guard let session = touchBarKeyboardSession else { return true }
+        let host = NativeKeyboardScaleHost.shared
+        if host.sessionID == session && !host.releaseTouchBarControls(session: session) {
+            lastError = "Retry Stop on the original keyboard to release its pending MIDI."
+            return false
+        }
+        host.removeTermination(of: .touchBar, session: session)
+        resetTouchBarGestures()
+        touchBarSustainOn = false
+        touchBarKeyboardSession = nil
+        installTouchBar(force: true)
+        return true
+    }
+
     /// Only the Touch Bar domain is retired; other instrument owners remain.
     func releaseTouchBarPerformance() {
+        if let session = touchBarKeyboardSession {
+            let host = NativeKeyboardScaleHost.shared
+            if host.sessionID == session && !host.releaseTouchBarControls(session: session) {
+                lastError = "Retry Stop on the original keyboard to release its pending MIDI."
+            }
+            resetTouchBarGestures()
+            touchBarSustainOn = false
+            return
+        }
         releaseTouchBarNotes(keepTilt: true)
         midi?.releaseTouchBarControls(preservingTilt: sampledTiltDestination)
         touchBarSustainOn = false
@@ -3100,11 +3169,11 @@ final class StudioController: ObservableObject {
         releaseTouchBarPerformance()
         if patchNativeBar { receiveBuilderScalar(.touchBar, value: nil) }
         nativeTouchBarActivity.value = NativeTouchBarCounters()
-        if touchBarBridge == nil { installTouchBar() }
-        else { touchBarBridge?.install(profile: touchBarProfile, builderToken: builderBarToken, force: true) }
+        installTouchBar(force: true)
     }
 
     func setTouchBarProfile(_ proposed: TouchBarProfile) {
+        guard touchBarKeyboardSession == nil else { return }
         guard !groupGamepadsRunning else { lastError = "Stop group MIDI before changing Touch Bar layout."; return }
         let next = proposed.normalized()
         guard next != touchBarProfile else { return }
@@ -3138,16 +3207,20 @@ final class StudioController: ObservableObject {
         if let data = try? JSONEncoder().encode(next) {
             UserDefaults.standard.set(data, forKey: "TIHULU.touchBarProfile")
         }
-        touchBarBridge?.install(profile: next, builderToken: builderBarToken)
+        if touchBarBridge != nil { installTouchBar() }
     }
 
-    func releaseTouchBarNotes(keepTilt: Bool = false) {
+    private func resetTouchBarGestures() {
         touchBarGestureEpoch.invalidate()
         touchBarSynthPositions.value.removeAll()
         touchBarBridge?.resetBuiltInControls()
         touchBarBridge?.refreshSynthControls()
         touchBarSustainOwners.reset()
         touchBarPianoTapTokens.removeAll()
+    }
+
+    func releaseTouchBarNotes(keepTilt: Bool = false) {
+        resetTouchBarGestures()
         releaseOptionalTouchBarNotes(keepTilt: keepTilt)
         for command in midiTouchBarNotes.reset(channel:touchBarProfile.channel) {
             midi?.sendPerformanceNote(note:command.destination.number,velocity:0,isOn:false,channel:command.destination.channel)
@@ -3155,7 +3228,7 @@ final class StudioController: ObservableObject {
     }
 
     func touchBarKey(_ note: Int, pressed: Bool, owner: TouchBarNoteOwner = .screenPiano) {
-        guard !groupGamepadsRunning else { return }
+        guard !groupGamepadsRunning, touchBarKeyboardSession == nil else { return }
         let channel = touchBarProfile.channel
         let velocity = touchBarProfile.noteVelocity
         func commands(_ state: inout TouchBarNoteState, playing note: Int) -> [SensorCommand] {
@@ -3184,7 +3257,7 @@ final class StudioController: ObservableObject {
     /// Custom synth controls use the existing explicitly running MIDI source.
     /// They never auto-start MIDI or enter the dedicated haptic/MPE path.
     var touchBarSynthAvailable:Bool {
-        midiRunning && !groupGamepadsRunning && !touchBarProfile.effectiveOutput.sendsHaptics &&
+        touchBarKeyboardSession == nil && midiRunning && !groupGamepadsRunning && !touchBarProfile.effectiveOutput.sendsHaptics &&
         midi?.outgoingFailureStatus == nil && midi?.requiresManualDAWReset == false
     }
     func touchBarSynthPosition(_ control:TouchBarSynthBank.Control)->Double {
@@ -3213,8 +3286,12 @@ final class StudioController: ObservableObject {
     }
 
     func touchBarValue(_ zone: TouchBarZone, normalized value: Double, releaseOnly: Bool = false) {
-        guard !groupGamepadsRunning else { return }
-        guard value.isFinite, [.pitchBend, .fretless, .vibrato, .expression, .filter, .wah].contains(zone) else { return }
+        guard !groupGamepadsRunning, value.isFinite else { return }
+        if let session = touchBarKeyboardSession {
+            _ = NativeKeyboardScaleHost.shared.setTouchBarControl(zone, position: min(1, max(0, value)), session: session)
+            return
+        }
+        guard [.pitchBend, .fretless, .vibrato, .expression, .filter, .wah].contains(zone) else { return }
         let tiltZone = touchBarProfile.tiltControlZone
         if tiltSimulator.armed {
             switch tiltSimulator.manualControlAction(zone: zone, simulatedZone: tiltZone,
@@ -3262,23 +3339,9 @@ final class StudioController: ObservableObject {
         cancelStartupGreeting()
         if !midiRunning { startMIDI() }
         guard midiRunning else { return }
-        let channel = touchBarProfile.channel
-        switch zone {
-        case .pitchBend, .fretless:
-            let target = SensorDestination(.pitchBend, channel: channel)
-            midi?.sendTouchBarControl(target, value: ContinuousResponse.wireValue(position, target: target),
-                                      bendRange: helperPitchBendRange)
-        case .vibrato:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:1),value:Int((position*127).rounded()))
-        case .expression:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:11),value:Int((position*127).rounded()))
-        case .filter:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:74),value:Int((position*127).rounded()))
-        case .wah:
-            midi?.sendTouchBarControl(.init(.controlChange,channel:channel,number:4),value:Int((position*127).rounded()))
-        case .keys, .chords, .sustain:
-            break
-        }
+        guard let target = zone.midiControlDestination(channel: touchBarProfile.channel) else { return }
+        midi?.sendTouchBarControl(target, value: ContinuousResponse.wireValue(position, target: target),
+                                  bendRange: target.kind == .pitchBend ? helperPitchBendRange : nil)
     }
 
     func touchBarSustainGesture(_ event: SustainSlideLock.Event,
@@ -3287,8 +3350,10 @@ final class StudioController: ObservableObject {
         guard mode != .toggle, touchBarGestureEpoch.accepts(revision) else { return }
         switch event {
         case .begin, .toggleLock:
-            guard !groupGamepadsRunning,
-                  !touchBarProfile.effectiveOutput.sendsHaptics || touchBarOutputArmed else{return}
+            guard !groupGamepadsRunning else { return }
+            if let session = touchBarKeyboardSession {
+                guard NativeKeyboardScaleHost.shared.performanceRoute?.session == session else { return }
+            } else if touchBarProfile.effectiveOutput.sendsHaptics && !touchBarOutputArmed { return }
         case .end, .cancel:
             break
         }
@@ -3310,6 +3375,13 @@ final class StudioController: ObservableObject {
 
     private func setTouchBarSustain(_ active: Bool) {
         guard !groupGamepadsRunning else { return }
+        if let session = touchBarKeyboardSession {
+            if active != touchBarSustainOn,
+               NativeKeyboardScaleHost.shared.setAttachedPedal(.touchBar, value: active ? 127 : 0, session: session) {
+                touchBarSustainOn = active
+            }
+            return
+        }
         if touchBarProfile.effectiveOutput.sendsHaptics {
             guard touchBarOutputArmed else { return }
             let commands = touchBarLocalState.setSustain(active, channel: touchBarProfile.channel,
@@ -3358,6 +3430,7 @@ final class StudioController: ObservableObject {
     }
 
     func armTouchBarOutput() {
+        guard touchBarKeyboardSession == nil else { return }
         guard !customPadBlocksOtherStarts else { touchBarOutputStatus = "Stop Custom Pad first."; return }
         guard !groupGamepadsRunning else { touchBarOutputStatus = "Stop group MIDI first."; return }
         guard touchBarProfile.effectiveOutput.sendsHaptics, !touchBarOutputArmed else { return }
@@ -3480,6 +3553,7 @@ final class StudioController: ObservableObject {
     }
 
     func disarmTouchBarOutput() {
+        guard touchBarKeyboardSession == nil else { return }
         if touchBarProfile.effectiveOutput.sendsHaptics { stopTiltSimulator(sendNeutral: false) }
         retireHingeForOptionalOutputStop()
         touchBarOutputToken = nil
@@ -3505,6 +3579,7 @@ final class StudioController: ObservableObject {
     }
 
     func enableLiveHinge(_ enable: Bool) {
+        if enable && touchBarKeyboardSession != nil { return }
         if enable && patchHinge != nil {
             hingeSensorStatus = "Stop Builder lid input before using independent Tilt."
             return
@@ -5215,7 +5290,7 @@ final class StudioController: ObservableObject {
         midiSessionEpoch.end()
         midi?.stop()
         _ = closeRelativeHelperHost()
-        if !touchBarProfile.effectiveOutput.sendsHaptics {
+        if touchBarKeyboardSession == nil && !touchBarProfile.effectiveOutput.sendsHaptics {
             releaseTouchBarNotes()
             touchBarSustainOn = false
         }

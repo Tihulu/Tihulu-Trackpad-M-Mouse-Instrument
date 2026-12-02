@@ -2,6 +2,35 @@ import XCTest
 @testable import NoSpeakerCore
 
 final class TouchBarProfileTests: XCTestCase {
+    func testKeyboardHelperProjectsOnlyTheFiveStripsAndKeepsThePlayersLiftSettings() throws {
+        var saved = TouchBarProfile(zones: [.keys, .fretless], sustainMode: .slideLock, channel: 9, tiltTarget: .wah)
+        saved.setLiftBehavior(.keepLastValue, for: .pitchBend)
+        saved.setLiftBehavior(.returnToNeutral, for: .expression)
+        let profile = saved.keyboardHelperProfile
+        XCTAssertEqual(profile.zones, [.sustain, .pitchBend, .vibrato, .expression, .filter, .wah])
+        XCTAssertEqual(profile.sustainMode, .slideLock)
+        XCTAssertNil(profile.releasePosition(for: .pitchBend))
+        XCTAssertEqual(profile.releasePosition(for: .expression), 1)
+        XCTAssertEqual(profile.tiltTarget, .disabled)
+        XCTAssertEqual(saved.zones, [.keys, .fretless])
+        let controls: [(TouchBarZone, SensorDestination)] = [
+            (.pitchBend, .init(.pitchBend)), (.vibrato, .init(.controlChange, number: 1)),
+            (.expression, .init(.controlChange, number: 11)), (.filter, .init(.controlChange, number: 74)),
+            (.wah, .init(.controlChange, number: 4))
+        ]
+        for (zone, target) in controls {
+            XCTAssertEqual(zone.keyboardControl(at: 0), .init(target, value: 0))
+            XCTAssertEqual(zone.keyboardControl(at: 0.5), .init(target, value: zone == .pitchBend ? 8192 : 64))
+            XCTAssertEqual(zone.keyboardControl(at: 1), .init(target, value: zone == .pitchBend ? 16383 : 127))
+            for invalid in [Double.nan, .infinity, -0.01, 1.01] {
+                XCTAssertNil(zone.keyboardControl(at: invalid))
+            }
+        }
+        for zone in [TouchBarZone.keys, .chords, .fretless, .sustain] {
+            XCTAssertNil(zone.keyboardControl(at: 0.5))
+        }
+    }
+
     func testKeptStripUsesDistinctFinalPositionWhileReturningStripSkipsIt() {
         for zone in [TouchBarZone.pitchBend, .vibrato, .expression, .filter, .wah] {
             var profile = TouchBarProfile()

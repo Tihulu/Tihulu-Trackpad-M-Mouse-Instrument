@@ -296,5 +296,52 @@ import NoSpeakerCore
         0x20e00040, 0x20b00100, 0x20813c00, 0x20e10040, 0x20e20040
     ])
     #expect(!host.occupied && standardTrace.snapshot().isEmpty && worldTrace.snapshot().count == oldWorldCount)
+
+    // Exercise the same strip entry point used by both Studio surfaces.
+    let barTrace = try receive(logicPort, capacity: 40)
+    host.start(source: selected, filter: logicFilter, confirmedReleased: true, scaleDescription: "World Touch Bar")
+    let barSession = try #require(host.activeWorldLogicSessionID)
+    defer { host.stop(session: barSession) }
+    var helperEnded: [UUID] = []
+    var barEnded: [UUID] = []
+    try #require(host.observeHelperTermination(session: barSession) { helperEnded.append($0) })
+    try #require(host.observeTermination(of: .touchBar, session: barSession) { barEnded.append($0) })
+    #expect(!host.observeTermination(of: .touchBar, session: barSession) { _ in })
+    #expect(!host.setTouchBarControl(.pitchBend, position: 1, session: logicSession))
+    #expect(!host.setTouchBarControl(.fretless, position: 1, session: barSession))
+    try inject(input, [0x95, 60, 99, 0x95, 64, 88, 0xb5, 64, 93])
+    try await waitFor { barTrace.snapshot().last?.word == 0x20b0405d }
+    for zone in TouchBarProfile.liftConfigurableZones {
+        let position = zone == .expression ? 0.0 : 1.0
+        try #require(host.setTouchBarControl(zone, position: position, session: barSession))
+        try #require(host.setTouchBarControl(zone, position: position, session: barSession))
+    }
+    try #require(host.setAttachedPedal(.touchBar, value: 127, session: barSession))
+    try #require(host.replaceAttachedControls(.helper, values: [wheel: .init(11264, neutral: 8192)], session: barSession))
+    try #require(host.releaseTouchBarControls(session: barSession))
+    try #require(host.releaseTouchBarControls(session: barSession))
+    try await waitFor { barTrace.snapshot().last?.word == 0x20b04a00 }
+    #expect(host.activeFilter?.heldInputNotes == [60, 64])
+    let prefix: [UInt32] = [0x20e10048, 0x20913c63, 0x20e20038, 0x20924058, 0x20b0405d,
+                            0x20e07f7f, 0x20b0017f, 0x20b00b00, 0x20b04a7f, 0x20b0047f,
+                            0x20b0407f, 0x20e00058, 0x20b0405d, 0x20b00100, 0x20b00400, 0x20b00b7f, 0x20b04a00]
+    #expect(barTrace.snapshot().map(\.word) == prefix)
+    try inject(input, [0xb5, 64, 0, 0x85, 60, 0, 0x85, 64, 0])
+    try await waitFor { barTrace.snapshot().last?.word == 0x20824000 }
+    host.stop(session: barSession)
+    #expect(helperEnded == [barSession] && barEnded == [barSession])
+    host.start(source: selected, filter: logicFilter, confirmedReleased: true, scaleDescription: "Replacement keyboard")
+    let replacement = try #require(host.activeWorldLogicSessionID)
+    defer { host.stop(session: replacement) }
+    #expect(replacement != barSession)
+    #expect(!host.setTouchBarControl(.vibrato, position: 1, session: barSession))
+    #expect(!host.setAttachedPedal(.touchBar, value: 127, session: barSession))
+    #expect(!host.releaseTouchBarControls(session: barSession))
+    try #require(host.observeTermination(of: .touchBar, session: replacement) { barEnded.append($0) })
+    host.removeTermination(of: .touchBar, session: barSession)
+    try #require(host.setTouchBarControl(.pitchBend, position: 1, session: replacement))
+    try await waitFor { barTrace.snapshot().last?.word == 0x20e07f7f }
+    host.stop(session: replacement)
+    #expect(helperEnded == [barSession] && barEnded == [barSession, replacement])
 }
 #endif
