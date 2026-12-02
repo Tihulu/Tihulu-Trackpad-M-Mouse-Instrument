@@ -1,5 +1,13 @@
 # World keyboard sets in Logic Pro
 
+## World performance Helper (Preview)
+
+Start a World keyboard using **Logic Scripter + native sustain (Preview)** and load the newest bundled World Live receiver on a polyphonic note-detune instrument. In MIDI Helper, enable **Control World Logic keyboard**, select Trackpad or Magic Mouse, choose the desired expressive controls or sustain, and Start. The Helper attaches to the exact running keyboard session; it does not start the legacy MIDI bridge or send its controls there. Changing its configuration requires an explicit restart. If the keyboard stops or its output fails, the attached Helper stops rather than falling back to another route.
+
+The keyboard's wheel and Absolute Helper send performance bend and CC1/4/7/11/74 on the dedicated port's channel 1. Scripter forwards these separately from the tuning bends on member channels 2-16. No automatic RPN is sent; set the receiving instrument's performance bend range manually. The existing note-local detune remains intact. Keyboard and Helper pedal intents use the maximum CC64 value, so releasing one does not cancel the other. The original pedal's fractional values remain available to a compatible instrument. Gain controls keep their intentional value on Helper lift; World Stop resets owned master controls. Relative Helper, native MPE master controls and direct Touch Bar-to-World routing are not enabled in this slice. Other Helper routes remain unchanged.
+
+Test three differently tuned held notes, physical wheel, Helper bend and lift, keyboard/Helper handoff, modulation, wah assignment, overlapping sustain, a map edit and receiver cleanup. Verify the actual instrument supports both note-local detune and channel performance bend. The script's fan-out is bounded to 15 members per accepted master value; verify responsiveness with real Logic and sensor traffic. Event fixtures do not establish acoustic pitch or physical latency.
+
 ## Troubleshoot a silent or incorrectly tuned World receiver
 
 The live script is not a standalone scale map. With the live script, select the dedicated World MIDI port as the only track input and set MIDI In Channel and MIDI Out Channel to All, not Round Robin. For a standalone saved tuning set, select the original keyboard and the input channel chosen when exporting. Do not mix the two routes.

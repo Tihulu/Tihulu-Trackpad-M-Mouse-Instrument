@@ -1397,6 +1397,10 @@ final class StudioController: ObservableObject {
     /// Pedal settings stay intact; only the expressive owner is retired.
     @discardableResult
     func enableRelativeMIDIHelper(settings: NativeHelperRelativeManualSettings) -> Bool {
+        guard helperWorldSession == nil else {
+            lastError = "World Logic Helper currently supports Absolute control only."
+            return false
+        }
         guard relativeHelperToken == nil, relativeHelperLifetime.phase == .idle,
               !relativeHelperArming, !relativeHelperClosing,
               midiHelperRunning, midiRunning, engineReady,
@@ -1550,6 +1554,8 @@ final class StudioController: ObservableObject {
     private var helperSharePedalSurface = false
     private var helperSendToDAW = true
     private var helperTargetChannel = 0
+    private var helperWorldSession: UUID?
+    var helperTargetsWorldLogic: Bool { helperWorldSession != nil }
     private var helperPitchBendRange = 12
     private var helperConfigureReceiverBendRange = false
     private var helperVibratoCC = 1
@@ -3642,6 +3648,7 @@ final class StudioController: ObservableObject {
         instrumentPreviewRequested = false
         helperPreviewRequested = false
         midiHelperRunning = false
+        helperWorldSession = nil
         helperSustainState.reset()
         helperPedalPublicationFence.reset()
         helperEffectsPublicationFence.reset()
@@ -4090,12 +4097,15 @@ final class StudioController: ObservableObject {
 
     var helperSessionSummary: String {
         guard midiHelperRunning else { return "Pitch bend, vibrato, expression and sustain" }
+        if helperWorldSession != nil { return helperSurfaceSelection.rawValue + " · World Logic performance" }
         return helperSurfaceSelection.rawValue + " · MIDI channel " + String(helperTargetChannel + 1)
     }
 
     func setMagicMouseOrientation(_ newOrientation: SurfaceOrientation) {
         guard magicMouseOrientation != newOrientation else { return }
-        if relativeHelperRun != nil { stopMIDIHelper() }
+        if relativeHelperRun != nil || (helperWorldSession != nil && helperSurfaceSelection.accepts(.magicMouse)) {
+            stopMIDIHelper()
+        }
         // Coordinates are transformed at Helper admission. Do not apply a
         // pre-orientation queued contact to a new expressive mapping.
         if midiHelperRunning && helperSurfaceSelection.accepts(.magicMouse) {
@@ -5063,7 +5073,7 @@ final class StudioController: ObservableObject {
                     self.midi?.stop()
                     // Stop only producers on the shared legacy source.
                     if self.touchRunning && self.touchMIDIOutEnabled { self.stopTouch() }
-                    if self.midiHelperRunning { self.stopMIDIHelper() }
+                    if self.midiHelperRunning && !self.helperTargetsWorldLogic { self.stopMIDIHelper() }
                     self.stopMIDI()
                     self.lastError = self.midi?.requiresManualDAWReset == true
                         ? message + " Reset the DAW controllers, then quit and relaunch this app."
@@ -5101,7 +5111,7 @@ final class StudioController: ObservableObject {
     var midiBridgeStopDependencies: [String] {
         var sessions: [String] = []
         if touchRunning && touchMIDIOutEnabled { sessions.append("Touch Instrument") }
-        if midiHelperRunning { sessions.append("MIDI Helper") }
+        if midiHelperRunning && !helperTargetsWorldLogic { sessions.append("MIDI Helper") }
         return sessions
     }
 
@@ -5134,16 +5144,19 @@ final class StudioController: ObservableObject {
             touchSustainRearmGate.reset()
             touchInstrumentSustainActive = false
         }
-        helperSustainState.reset()
-        midiHelperSustainActive = false
-        midiHelperTrackpadSustainActive = false
-        midiHelperMagicMouseSustainActive = false
-        midiHelperRunning = false
+        if !helperTargetsWorldLogic {
+            helperSustainState.reset()
+            midiHelperSustainActive = false
+            midiHelperTrackpadSustainActive = false
+            midiHelperMagicMouseSustainActive = false
+            midiHelperRunning = false
+        }
         midiRunning = false
         bridgeInputHaptics = false
         stopCaptureMonitorIfIdle()
-        engineStatus = touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
-            (engineReady ? "Force Touch trackpad ready" : engineStatus)
+        engineStatus = helperTargetsWorldLogic ? "World Logic Helper active · legacy MIDI bridge stopped" :
+            (touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
+                (engineReady ? "Force Touch trackpad ready" : engineStatus))
         if midi?.hasUnconfirmedOutgoingCleanup == true {
             lastError = midi?.requiresManualDAWReset == true
                 ? "Reset DAW controllers and quit/relaunch this app."
@@ -5170,7 +5183,7 @@ final class StudioController: ObservableObject {
     }
 
     func updateMIDIHelperSurface(_ surfaceSelection: TouchSurfaceSelection) {
-        if relativeHelperRun != nil && surfaceSelection != helperSurfaceSelection {
+        if (relativeHelperRun != nil || helperWorldSession != nil) && surfaceSelection != helperSurfaceSelection {
             stopMIDIHelper()
             helperSurfaceSelection = surfaceSelection
             refreshSharedSurfaceMonitoring()
@@ -5222,10 +5235,29 @@ final class StudioController: ObservableObject {
         trackpadSustainSensor: TrackpadSustainSensor = .contactSize,
         magicMouseTapThreshold: Double = 0,
         sharePedalSurface:Bool = false,
-        configureReceiverBendRange:Bool = false
+        configureReceiverBendRange:Bool = false,
+        worldLogic: Bool = false
     ) {
         guard allowLivePerformance() else { return }
         guard !relativeHelperArming, !relativeHelperClosing else { return }
+        // This receiver choice and its controls are frozen until Stop.
+        if midiHelperRunning && (worldLogic || helperWorldSession != nil) {
+            stopMIDIHelper()
+            lastError = "World Helper settings changed. Restart Helper explicitly."
+            return
+        }
+        let worldHost = NativeKeyboardScaleHost.shared
+        var worldSession: UUID?
+        if worldLogic {
+            guard sendToDAW, !localSound, !configureReceiverBendRange,
+                  !assignments.vibrato || WorldLogicControlPolicy.permitsCC(vibratoCC),
+                  !assignments.expression || WorldLogicControlPolicy.permitsCC(expressionCC),
+                  let session = worldHost.activeWorldLogicSessionID else {
+                lastError = "Start a World keyboard with Logic native sustain first. World Helper uses MIDI only, no automatic RPN, and CC1/4/7/11/74."
+                return
+            }
+            worldSession = session
+        }
         if relativeHelperRun != nil {
             stopMIDIHelper()
             lastError = "Relative stopped for configuration change. Restart Helper explicitly."
@@ -5329,15 +5361,32 @@ final class StudioController: ObservableObject {
             return
         }
 
-        if !midiRunning {
-            startMIDI(helperRequestsHaptics: localSound)
-            guard midiRunning else { return }
+        if let session = worldSession {
+            // World already owns its native MIDI output. Do not start a
+            // second legacy bridge or route to it if this attachment fails.
+            guard worldHost.observeWorldHelperTermination(session: session, notify: { [weak self] ended in
+                Task { @MainActor in
+                    guard let self, self.helperWorldSession == ended else { return }
+                    self.stopMIDIHelper()
+                    self.lastError = "World keyboard stopped. Restart World and Helper explicitly."
+                }
+            }) else {
+                lastError = "World keyboard session changed. Restart Helper explicitly."
+                return
+            }
+        } else {
+            if !midiRunning {
+                startMIDI(helperRequestsHaptics: localSound)
+                guard midiRunning else { return }
+            }
+            midi?.setInputHapticsEnabled(bridgeInputHaptics || localSound)
         }
-        midi?.setInputHapticsEnabled(bridgeInputHaptics || localSound)
         discardIdleTouchPreviewBeforeStart()
+        helperWorldSession = worldSession
         midiHelperRunning = true
         startPerformanceEventMonitor()
-        engineStatus = assignments.hasEffects ? "MIDI Helper active · expressive CC mapping" : "MIDI Helper active · sustain-only CC64"
+        engineStatus = worldSession != nil ? "MIDI Helper active · World Logic performance" :
+            (assignments.hasEffects ? "MIDI Helper active · expressive CC mapping" : "MIDI Helper active · sustain-only CC64")
     }
 
     func stopMIDIHelper() {
@@ -5351,14 +5400,26 @@ final class StudioController: ObservableObject {
         helperPedalPublicationFence.begin(after:sequence)
         helperEffectsPublicationFence.begin(after:sequence)
         liveHelperStates = []
-        midi?.releaseHelperSustain()
+        let worldSession = helperWorldSession
+        helperWorldSession = nil
+        if let session = worldSession {
+            let host = NativeKeyboardScaleHost.shared
+            host.removeWorldHelperTermination(session: session)
+            if host.activeWorldLogicSessionID == session {
+                let pedal = host.setWorldLogicPedal(.helper, value: 0, session: session)
+                let effects = host.replaceWorldLogicControls(.helper, values: [:], session: session)
+                if !pedal || !effects { lastError = "World Helper cleanup failed. Check World keyboard recovery." }
+            }
+        } else {
+            midi?.releaseHelperSustain()
+        }
         helperRearmGate.reset()
         helperEffectsRearmGate.reset()
         helperSustainState.reset()
         midiHelperSustainActive = false
         midiHelperTrackpadSustainActive = false
         midiHelperMagicMouseSustainActive = false
-        if helperSendToDAW && !wasRelative && relativeClean {
+        if worldSession == nil && helperSendToDAW && !wasRelative && relativeClean {
             midi?.resetHelperControls(
                 assignments: helperAssignments,
                 channel: helperTargetChannel,
@@ -5366,12 +5427,13 @@ final class StudioController: ObservableObject {
                 expressionCC: helperExpressionCC
             )
         }
-        midi?.setInputHapticsEnabled(bridgeInputHaptics)
+        if worldSession == nil { midi?.setInputHapticsEnabled(bridgeInputHaptics) }
         midiHelperRunning = false
         if !helperPreviewRequested { helperDisplay.value = [] }
         refreshSharedSurfaceMonitoring()
         stopCaptureMonitorIfIdle()
-        engineStatus = touchPreviewRunning ? "Surface monitoring active" : "MIDI bridge active"
+        engineStatus = touchPreviewRunning ? "Surface monitoring active" :
+            (midiRunning ? "MIDI bridge active" : "MIDI Helper stopped")
     }
 
     func stopMIDIHelperPreview() {
@@ -5438,7 +5500,14 @@ final class StudioController: ObservableObject {
             HelperPerformancePolicy.permitsEffects(isTrackpad:$0.surface == .trackpad,settings:helperSustainSettings,sharePedalSurface:helperSharePedalSurface)
         }
         guard !expressive.isEmpty else {
-            midi?.idleHelperControls()
+            if let session = helperWorldSession {
+                if !NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: [:], session: session) {
+                    stopMIDIHelper()
+                    lastError = "World Helper lost its output. Restart explicitly."
+                }
+            } else {
+                midi?.idleHelperControls()
+            }
             return
         }
 
@@ -5448,6 +5517,19 @@ final class StudioController: ObservableObject {
         let y = expressive.map(\.y).max() ?? 0
         let pressure = expressive.map(\.pressure).max() ?? 0
 
+        if let session = helperWorldSession {
+            guard admitOnset?() != false else { return }
+            guard let values = HelperPerformancePolicy.controls(x: x, y: y, size: pressure,
+                assignments: helperAssignments, channel: 0, bendRange: helperPitchBendRange,
+                vibratoCC: helperVibratoCC, expressionCC: helperExpressionCC),
+                  NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: values, session: session,
+                    permits: admitOnset ?? { true }) else {
+                stopMIDIHelper()
+                lastError = "World Helper control delivery stopped. Check the World keyboard."
+                return
+            }
+            return
+        }
         midi?.sendHelperControls(
             x: x,
             y: y,
@@ -5858,7 +5940,20 @@ final class StudioController: ObservableObject {
         let touchPedal = touchRunning ? touchStates.flatMap { evaluateTouchSustain($0,freshFrame:freshFrame) } : nil
         let helperPedal = midiHelperRunning ? helperStates.flatMap { evaluateHelperSustain($0,freshFrame:freshFrame) } : nil
         let midiTouch = touchMIDIOutEnabled ? touchPedal : nil
-        if midiTouch != nil || helperPedal != nil {
+        var legacyHelperPedal = helperPedal
+        if let session = helperWorldSession {
+            // Keep the keyboard's pedal and the helper's pedal independent.
+            // A helper lift must not release a physically held keyboard pedal.
+            legacyHelperPedal = nil
+            if let helperPedal, !helperPedal || admitOnset?() != false {
+                if !NativeKeyboardScaleHost.shared.setWorldLogicPedal(.helper,
+                    value: helperPedal ? 127 : 0, session: session) {
+                    stopMIDIHelper()
+                    lastError = "World Helper pedal delivery stopped. Check the World keyboard."
+                }
+            }
+        }
+        if midiTouch != nil || legacyHelperPedal != nil {
             let routes = currentTouchConfiguration.selectedSurfaces.filter {
                 currentTouchConfiguration.output(for:$0).sendsMIDI
             }.map { currentTouchConfiguration.instrument(for:$0) }
@@ -5867,7 +5962,7 @@ final class StudioController: ObservableObject {
                 isMPE:touchMIDIMode == .mpe)
             midi?.setPhysicalSustainFrame(touch:midiTouch,separateChannels:touchSeparateChannels,
                 independent:touchIndependentDAWSustain,fixedTouchChannels:fixed,
-                helper:helperPedal,helperChannel:helperTargetChannel,admitOnset:admitOnset)
+                helper:legacyHelperPedal,helperChannel:helperTargetChannel,admitOnset:admitOnset)
         }
         return touchPedal
     }

@@ -23,14 +23,14 @@ struct WorldKeyboardMPE: Sendable {
     private var refused: Set<Int> = []
     private var pedal = false
     let nativeLogicSustain: Bool
-    private var logicPedalValue = 0
+    private var logicPerformance = WorldLogicPerformance()
 
     init(nativeLogicSustain: Bool = false) {
         self.nativeLogicSustain = nativeLogicSustain
     }
     private(set) var retired = false
-    var idle: Bool { voices.isEmpty && !pedal && logicPedalValue == 0 && !retired }
-    var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty || logicPedalValue != 0) }
+    var idle: Bool { voices.isEmpty && !pedal && !logicPerformance.pedalActive && !logicPerformance.hasCleanup && !retired }
+    var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty || logicPerformance.hasCleanup) }
 
     mutating func note(_ input: Int, velocity: Int, destination: PhysicalKeyboardScaleLock.WorldKeyTuning?,
                        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
@@ -74,14 +74,7 @@ struct WorldKeyboardMPE: Sendable {
         guard !retired else { return .retired }
         guard (0...127).contains(value) else { return .invalid }
         if nativeLogicSustain {
-            // The dedicated Logic adapter consumes bends as note-local detune.
-            // Let the instrument implement pedal resonance and release envelopes.
-            // Record an attempted nonzero CC64 before delivery for cleanup retry.
-            guard value != logicPedalValue else { return .ignored }
-            if value != 0 { logicPedalValue = value }
-            guard send(.init(.init(.sustain, channel: 0), value: value)) else { return failed(send) }
-            logicPedalValue = value
-            return .delivered
+            return performancePedal(.keyboard, value: value, send: send)
         }
         guard (value >= 64) != pedal else { return .ignored }
         pedal = value >= 64
@@ -91,6 +84,32 @@ struct WorldKeyboardMPE: Sendable {
             }
         }
         return .delivered
+    }
+
+    mutating func performancePedal(_ owner: WorldLogicPerformanceOwner, value: Int,
+                                   send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard !retired else { return .retired }
+        guard nativeLogicSustain else { return .ignored }
+        let result = logicPerformance.pedal(owner, value: value, send: send)
+        return result == .failed ? failed(send) : result
+    }
+
+    mutating func performanceControls(_ owner: WorldLogicPerformanceOwner,
+                                     values: [SensorDestination: LegacyContinuousOwners.Value],
+                                     permits: () -> Bool,
+                                     send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard !retired else { return .retired }
+        guard nativeLogicSustain else { return .ignored }
+        let result = logicPerformance.replace(owner, values: values, permits: permits, send: send)
+        return result == .failed ? failed(send) : result
+    }
+
+    mutating func keyboardPerformanceControl(_ target: SensorDestination, value: Int,
+                                             send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard !retired else { return .retired }
+        guard nativeLogicSustain else { return .ignored }
+        let result = logicPerformance.keyboardControl(target, value: value, send: send)
+        return result == .failed ? failed(send) : result
     }
 
     private mutating func takeMember(for bend: Int) -> Int? {
@@ -121,9 +140,7 @@ struct WorldKeyboardMPE: Sendable {
         pedal = false
         refused.removeAll()
         for member in voices.keys.sorted() { _ = release(member, send: send) }
-        if logicPedalValue != 0, send(.init(.init(.sustain, channel: 0), value: 0)) {
-            logicPedalValue = 0
-        }
+        _ = logicPerformance.stop(send: send)
         for member in bent.sorted() where voices[member] == nil {
             if send(.init(.init(.pitchBend, channel: member), value: 8192)) { bent.remove(member) }
         }

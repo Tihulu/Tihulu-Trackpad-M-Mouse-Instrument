@@ -39,6 +39,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private var ingress: PhysicalKeyboardIngress?
     private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
+    private var worldHelperTermination: (session: UUID, notify: (UUID) -> Void)?
     private convenience init() {
         let output = ChordMIDIOutput(name: Self.outputName)
         self.init(output: output, disposeInputPort: MIDIPortDispose, releaseOutput: output.send)
@@ -151,6 +152,43 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         return true
     }
 
+    /// A helper must bind this exact running Logic session, never a later
+    /// replacement keyboard or the legacy native MPE port.
+    public var activeWorldLogicSessionID: UUID? {
+        guard nativeLogicSession, occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
+              ingress?.filter.retired == false else { return nil }
+        return sessionID
+    }
+
+    @discardableResult
+    public func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID,
+        permits: () -> Bool = { true }) -> Bool {
+        guard activeWorldLogicSessionID == session else { return false }
+        let result = ingress?.replaceWorldLogicControls(owner, values: values, permits: permits, send: worldLogicOutput.send)
+        if result == .failed { finish("World performance control delivery failed."); return false }
+        return result == .delivered || result == .ignored
+    }
+
+    @discardableResult
+    public func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int, session: UUID) -> Bool {
+        guard activeWorldLogicSessionID == session else { return false }
+        let result = ingress?.setWorldLogicPedal(owner, value: value, send: worldLogicOutput.send)
+        if result == .failed { finish("World performance pedal delivery failed."); return false }
+        return result == .delivered || result == .ignored
+    }
+
+    /// One explicitly attached Helper, notified once when the keyboard retires.
+    public func observeWorldHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
+        guard activeWorldLogicSessionID == session, worldHelperTermination == nil else { return false }
+        worldHelperTermination = (session, notify)
+        return true
+    }
+
+    public func removeWorldHelperTermination(session: UUID) {
+        if worldHelperTermination?.session == session { worldHelperTermination = nil }
+    }
+
     /// A Stop action from an earlier presentation cannot retire a replacement session.
     public func stop(session: UUID) {
         guard session == sessionID else { return }
@@ -160,6 +198,9 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public func stop() { if occupied { finish("Stopped") } }
 
     private func finish(_ message: String) {
+        let termination = worldHelperTermination
+        worldHelperTermination = nil
+        defer { if let termination { termination.notify(termination.session) } }
         worker?.cancel()
         worker = nil
         inbox?.retire()
