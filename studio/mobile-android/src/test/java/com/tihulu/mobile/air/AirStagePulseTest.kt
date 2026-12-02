@@ -64,4 +64,19 @@ class AirStagePulseTest {
         assertNull(clock.next)
         assertEquals(3, polls)
     }
+
+    @Test fun pairedSessionKeepsPollingAcrossSensorPauseAndRetirement() {
+        val clock = Clock()
+        var polls = 0
+        val pulse = AirStagePulse(clock::post, clock::remove) { polls++ }
+        pulse.update(true, true, true, false)
+        clock.tick()
+        pulse.update(true, true, false, true)
+        clock.tick()
+        pulse.update(true, true, false, false)
+        clock.tick()
+        pulse.update(true, false, false, false)
+        assertNull(clock.next)
+        assertEquals(3, polls)
+    }
 }
