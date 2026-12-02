@@ -71,6 +71,7 @@ function HandleMIDI(event) {
         } else if (voices[channel]) {
             warnOnce("heldBend", "Bend on an occupied member ignored to preserve the held note. Check channel routing and stop/restart if this repeats.");
         } else {
+            delete bends[channel];
             warnOnce("invalidBend", "Invalid tuning bend rejected.");
         }
         return;
@@ -91,9 +92,10 @@ function HandleMIDI(event) {
         var pitch = Math.max(0, Math.min(127, Math.round(target)));
         voices[channel] = {input: event.pitch, output: pitch};
         event.pitch = pitch;
-        event.detune = (target - pitch) * 100;
-        traceDetail("note ch " + channel + " input " + voices[channel].input + " -> " + pitch + " + " + event.detune.toFixed(3) + " cents");
+        var detune = (target - pitch) * 100;
+        event.detune = detune;
         event.send();
+        traceDetail("note ch " + channel + " input " + voices[channel].input + " -> " + pitch + " + " + detune.toFixed(3) + " cents");
     } else if (event instanceof NoteOff || event instanceof NoteOn) {
         var voice = voices[channel];
         if (voice && voice.input === event.pitch) {
