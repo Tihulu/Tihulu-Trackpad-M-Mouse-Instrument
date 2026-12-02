@@ -112,3 +112,34 @@ assert.equal(traces.length, traceCount);
 host.ParameterChanged(0, 0);
 host.Reset();
 console.log("World live adapter: wrong routing, missing tuning, invalid bends and bounded diagnostics passed");
+
+// Master performance wheel is independent from member-note detune.
+// A real receiver must still be auditioned for pitch stability.
+output.length = 0;
+for (const [channel, bend, pitch] of [[2,1024,60],[3,-1536,64],[4,3072,67]]) {
+    send(PitchBend, channel, { value: bend });
+    send(NoteOn, channel, { pitch, velocity: 100 });
+}
+const tuned = output.slice();
+send(PitchBend, 1, { value: 4096 });
+assert.equal(output.length, 18);
+assert.ok(output.slice(3).every(e => e.type === "PitchBend" && e.value === 4096));
+assert.deepEqual(output.slice(3).map(e => e.channel), Array.from({length: 15}, (_, i) => i + 2));
+send(ControlChange, 1, { number: 4, value: 55 });
+assert.ok(output.slice(18,33).every(e => e.type === "ControlChange" && e.number === 4 && e.value === 55));
+send(PitchBend, 1, { value: 0 });
+assert.ok(output.slice(33,48).every(e => e.type === "PitchBend" && e.value === 0));
+assert.deepEqual(output.slice(0,3), tuned);
+send(ControlChange, 1, { number: 101, value: 0 });
+send(ControlChange, 3, { number: 4, value: 70 });
+assert.equal(output.length, 48);
+send(NoteOff, 2, { pitch: 60, velocity: 0 });
+assert.equal(output[48].pitch, tuned[0].pitch);
+send(PitchBend, 2, { value: -2048 });
+send(NoteOn, 2, { pitch: 60, velocity: 100 });
+assert.equal(output[49].pitch + output[49].detune / 100, 59.5);
+send(PitchBend, 1, { value: -2048 });
+host.Reset();
+assert.ok(output.slice(-30,-15).every(e => e.type === "PitchBend" && e.value === 0));
+assert.ok(output.slice(-15).every(e => e.type === "ControlChange" && e.number === 4 && e.value === 0));
+console.log("World live adapter: isolated master performance wheel and CC reset passed");
