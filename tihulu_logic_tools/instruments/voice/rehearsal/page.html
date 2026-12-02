@@ -42,6 +42,10 @@
     footer p { margin: 0; max-width: 36rem }
     .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
     #physical-progress { color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
+    #physical-status { flex-basis: 100%; color: #3a514b; font-size: .88rem; text-align: right }
+    .file-action { position: relative; overflow: hidden; border: 1px solid #14584f; border-radius: .45rem; padding: .38rem .75rem; color: #14584f; font-weight: 650; cursor: pointer }
+    .file-action input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+    .file-action:focus-within { outline: 3px solid #ab5909; outline-offset: 3px }
     button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
     button:disabled { background: #dde4de; border-color: #c4cdc5; color: #4a5952; cursor: default }
     :focus-visible { outline: 3px solid #ab5909; outline-offset: 3px }
@@ -64,8 +68,10 @@
     <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
     <div class="footer-actions">
       <span id="physical-progress" aria-live="polite"><span data-ui="tr">Fiziksel prova: 0 / 4</span><span lang="en" data-ui="en">Physical rehearsal: 0 / 4</span></span>
+      <label class="file-action"><span data-ui="tr">Fiziksel oturuma devam et</span><span lang="en" data-ui="en">Resume physical session</span><input id="physical-load" type="file" accept=".json,application/json"></label>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
       <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+      <span id="physical-status" role="status" aria-live="polite"></span>
     </div>
   </footer>
 </main>
@@ -88,7 +94,9 @@
   const cards = Array.from(document.querySelectorAll("article"));
   const save = document.querySelector("#save");
   const physicalSave = document.querySelector("#physical-save");
+  const physicalLoad = document.querySelector("#physical-load");
   const physicalProgress = document.querySelector("#physical-progress");
+  const physicalStatus = document.querySelector("#physical-status");
   const physicalForms = [];
   const language = document.querySelector("#language");
   function updateLanguage() {
@@ -190,6 +198,87 @@
       schemaVersion: 1, evidence: "physical-trackpad-session-user-observation",
       tihuluCommit: source.engine, upstreamCommit: source.synth, observations
     }, "chimera-trackpad-session.json");
+  });
+  function hasOnlyFields(value, allowed) {
+    return value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).every(field => allowed.has(field)) &&
+      Object.keys(value).length === allowed.size;
+  }
+  function importedText(observation, field, limit, required, multiline = false) {
+    if (!(field in observation)) {
+      if (required) throw new Error("missing field");
+      return "";
+    }
+    const value = observation[field];
+    if (typeof value !== "string" || !value || value !== value.trim() || value.includes("\0") ||
+        value.length > limit || (!multiline && /[\r\n]/.test(value))) {
+      throw new Error("invalid text");
+    }
+    return value;
+  }
+  function parsePhysicalSession(record) {
+    const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
+    if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
+        record.evidence !== "physical-trackpad-session-user-observation") {
+      throw new Error("invalid session");
+    }
+    const source = document.querySelector("main").dataset;
+    if (record.tihuluCommit !== source.engine || record.upstreamCommit !== source.synth ||
+        !Array.isArray(record.observations) || record.observations.length < 1 ||
+        record.observations.length > cards.length) {
+      throw new Error("wrong source");
+    }
+    const allowed = new Set(["clip", "wavSHA256", "output", "profile", "studioBuild", "heard", "felt", "afterStop"]);
+    const required = new Set(["clip", "wavSHA256", "output", "profile"]);
+    const seen = new Set();
+    return record.observations.map(observation => {
+      if (!observation || typeof observation !== "object" || Array.isArray(observation) ||
+          !Object.keys(observation).every(field => allowed.has(field)) ||
+          ![...required].every(field => field in observation)) {
+        throw new Error("invalid observation");
+      }
+      const clip = importedText(observation, "clip", 32, true);
+      const digest = importedText(observation, "wavSHA256", 64, true);
+      const entry = physicalForms.find(item => item.card.dataset.clip === clip);
+      if (!entry || seen.has(clip) || digest !== entry.card.dataset.sha) throw new Error("wrong clip");
+      seen.add(clip);
+      const values = {
+        output: importedText(observation, "output", 160, true),
+        profile: importedText(observation, "profile", 160, true),
+        studioBuild: importedText(observation, "studioBuild", 160, false),
+        heard: importedText(observation, "heard", 2000, false, true),
+        felt: importedText(observation, "felt", 2000, false, true),
+        afterStop: importedText(observation, "afterStop", 2000, false, true)
+      };
+      if (!(values.heard || values.felt || values.afterStop)) throw new Error("missing observation");
+      return { entry, values };
+    });
+  }
+  function physicalStatusMessage(ok, count = 0) {
+    physicalStatus.innerHTML = ok
+      ? `<span data-ui="tr">${count} fiziksel kayıt yüklendi.</span><span lang="en" data-ui="en">${count} physical records loaded.</span>`
+      : '<span data-ui="tr">Dosya bu prova ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this rehearsal.</span>';
+  }
+  physicalLoad.addEventListener("change", async () => {
+    const file = physicalLoad.files && physicalLoad.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 64 * 1024) throw new Error("file too large");
+      const records = parsePhysicalSession(JSON.parse(await file.text()));
+      for (const { form } of physicalForms) {
+        for (const field of form.querySelectorAll("input, textarea")) field.value = "";
+      }
+      for (const { entry, values } of records) {
+        for (const [field, value] of Object.entries(values)) entry.form.querySelector(`[name="${field}"]`).value = value;
+        entry.card.querySelector(".physical").open = true;
+      }
+      updatePhysicalSaves();
+      physicalStatusMessage(true, records.length);
+    } catch (_) {
+      physicalStatusMessage(false);
+    } finally {
+      physicalLoad.value = "";
+    }
   });
   window.addEventListener("pageshow", updatePhysicalSaves);
   updatePhysicalSaves();

@@ -49,9 +49,12 @@ class ListeningPageTests(unittest.TestCase):
         page = build(fixture())
         self.assertEqual(page.count('id="physical-save"'), 1)
         self.assertEqual(page.count('id="physical-progress"'), 1)
+        self.assertEqual(page.count('id="physical-load"'), 1)
+        self.assertEqual(page.count('id="physical-status"'), 1)
         self.assertEqual(page.count('name="studioBuild"'), 1)
         self.assertIn('"physical-trackpad-session-user-observation"', page)
         self.assertIn('"chimera-trackpad-session.json"', page)
+        self.assertIn("parsePhysicalSession", page)
 
     def test_timeline_uses_only_the_matching_plan(self):
         plan = json.dumps({"events": [
