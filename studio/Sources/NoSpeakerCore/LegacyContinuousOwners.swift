@@ -5,7 +5,7 @@ import Foundation
 /// owner retains its latest value; releasing the winner restores that value.
 public struct LegacyContinuousOwners: Sendable {
     public enum Owner: Int, Hashable, Sendable {
-        case touch = 0, legacyTouch = 1, helper = 2, touchBar = 3
+        case touch = 0, legacyTouch = 1, helper = 2, touchBar = 3, gamepad = 4
     }
     public struct Value: Equatable, Sendable {
         public let value: Int
@@ -55,7 +55,7 @@ public struct LegacyContinuousOwners: Sendable {
               targets.allSatisfy({ ContinuousResponse.permitsRelative($0) &&
                   ($0.kind != .controlChange || HelperCCPolicy.permits($0.number)) }),
               values(for: .helper).isEmpty,
-              [Owner.touch, .legacyTouch, .touchBar].allSatisfy({ targets.isDisjoint(with: values(for: $0).keys) }) else { return nil }
+              [Owner.touch, .legacyTouch, .touchBar, .gamepad].allSatisfy({ targets.isDisjoint(with: values(for: $0).keys) }) else { return nil }
         let token = UUID()
         relativeReservation = .init(token: token, targets: targets)
         return token
@@ -107,7 +107,7 @@ public struct LegacyContinuousOwners: Sendable {
     public func values(for owner: Owner) -> [SensorDestination:Value] { owners[owner] ?? [:] }
 
     private func winner(_ target: SensorDestination) -> Value? {
-        for owner in [Owner.touch,.legacyTouch,.helper,.touchBar] {
+        for owner in [Owner.touch,.legacyTouch,.helper,.touchBar,.gamepad] {
             if let value = owners[owner]?[target] { return value }
         }
         return nil

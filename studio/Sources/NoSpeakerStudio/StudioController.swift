@@ -61,7 +61,8 @@ final class StudioController: ObservableObject {
     private var customPadBlocksOtherStarts: Bool { customPadInbox != nil || customPadGroupInput != nil || customPadRunID != nil || !customPadHost.statuses.isEmpty || customPadHost.groupPhase != .idle }
     var workspaceRecoveryBlocked: Bool {
         customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0 ||
-        (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty)
+        (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty) ||
+        (!patchRunning && patchWorldGamepadSession != nil)
     }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
@@ -73,6 +74,8 @@ final class StudioController: ObservableObject {
     private var debugCameraRunToken:UUID?
     var patchDebugCameraRunID:UUID? { patchRunning ? debugCameraRunToken : nil }
     private var patchLedger = PatchOutputLedger()
+    @Published private(set) var patchWorldGamepadSession: UUID?
+    private var patchWorldGamepadRouting: WorldGamepadRouting?
     private var ensembleTake:EnsembleTake?
     private var ensembleTakeTimeout:Task<Void,Never>?
     private var ensembleTakeToken:UUID?
@@ -986,7 +989,29 @@ final class StudioController: ObservableObject {
         })
         let selectors = airTunedSelectors.releaseAll(send:{ airTunedMIDI.send($0) })
         if notes && selectors { airTunedPlan = nil }
-        return notes && selectors
+        let world = releaseWorldGamepadOutput()
+        return notes && selectors && world
+    }
+
+    /// Release only the Gamepad owner on the original World session. A
+    /// retired keyboard retains its own ambiguous delivery debt until Stop.
+    private func releaseWorldGamepadOutput() -> Bool {
+        guard let session = patchWorldGamepadSession else { return true }
+        let host = NativeKeyboardScaleHost.shared
+        if host.activeWorldLogicSessionID == session {
+            let pedal = host.setWorldLogicPedal(.gamepad, value: 0, session: session)
+            let effects = host.replaceWorldLogicControls(.gamepad, values: [:], session: session)
+            if !pedal || !effects {
+                lastError = "World Gamepad cleanup failed. Check the original World keyboard and retry Stop if necessary."
+                if host.sessionID == session { return false }
+            }
+        } else if host.sessionID == session {
+            return false
+        }
+        // A different generation cannot inherit or receive old cleanup.
+        patchWorldGamepadRouting = nil
+        patchWorldGamepadSession = nil
+        return true
     }
     private let ensembleClockMIDI = ChordMIDIOutput(name:"TIHULU Ensemble Clock")
     private var ensembleClockTask:Task<Void,Never>?
@@ -1634,7 +1659,8 @@ final class StudioController: ObservableObject {
                               remotePage: RemoteLoopbackPageServer? = nil,
                               remoteDraft: InstrumentPatch? = nil,
                               synthetic:SensorSource? = nil,tunedAir:Bool = false, sendHaptics:Bool = false,
-                              gamepadOutputSelection:GamepadOutputSelection? = nil) {
+                              gamepadOutputSelection:GamepadOutputSelection? = nil,
+                              worldGamepad: Bool = false) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
             return
@@ -1647,6 +1673,20 @@ final class StudioController: ObservableObject {
         }
         // Validate and configure this exact request without replacing the saved instrument.
         let instrumentPatch = remoteDraft ?? savedInstrumentPatch
+        var requestedWorldGamepad: WorldGamepadRouting?
+        var requestedWorldSession: UUID?
+        if worldGamepad {
+            guard physical, sendMIDI, !sendHaptics, synthetic == nil, !tunedAir,
+                  remoteTransport == nil, remotePage == nil, remoteDraft == nil,
+                  gamepadOutputSelection == nil, !ensembleRecordNext,
+                  let routing = WorldGamepadRouting(patch: instrumentPatch),
+                  let session = NativeKeyboardScaleHost.shared.activeWorldLogicSessionID else {
+                patchStatus = "World Gamepad requires an active World Logic keyboard, a single native gamepad with Helper channel 1, optional channel 10 drums, MIDI only, and no armed take recording."
+                return
+            }
+            requestedWorldGamepad = routing
+            requestedWorldSession = session
+        }
         var requestedPlan: GamepadOutputPlan?
         if let selection = gamepadOutputSelection {
             guard physical,synthetic == nil,remoteTransport == nil,!tunedAir,
@@ -1735,6 +1775,11 @@ final class StudioController: ObservableObject {
             patchStatus = builderCleanup.notice(reason:"Builder restart refused.")
             return
         }
+        if let requestedWorldSession,
+           NativeKeyboardScaleHost.shared.activeWorldLogicSessionID != requestedWorldSession {
+            patchStatus = "The selected World keyboard ended during recovery. Start it again explicitly."
+            return
+        }
         do {
             try patchLedger.configure(instrumentPatch)
             if physical && !builderGamepads.bind(required:sources,choices:gamepadBindings) {
@@ -1748,7 +1793,7 @@ final class StudioController: ObservableObject {
                     stopInstrumentPatch(reason:"Tuned Air MPE setup failed. Check DAW and retry Stop.")
                     return
                 }
-            } else if sendMIDI { try patchMIDI.open() }
+            } else if sendMIDI && (requestedWorldGamepad?.hasDrums ?? true) { try patchMIDI.open() }
             if physical {
                 let configure = {
                     try self.patchPhysicalRuntime.configure(instrumentPatch, allowRemote: remoteTransport != nil, synthetic: synthetic)
@@ -1799,6 +1844,8 @@ final class StudioController: ObservableObject {
                 }
             }
             gamepadOutputPlan = requestedPlan
+            patchWorldGamepadRouting = requestedWorldGamepad
+            patchWorldGamepadSession = requestedWorldSession
             patchGamepadOutputSelection = gamepadOutputSelection
             patchHapticEnabled = sendHaptics
             patchMIDIEnabled = sendMIDI
@@ -2186,6 +2233,11 @@ final class StudioController: ObservableObject {
 
     private func drainPhysicalPatch(_ mailbox: PatchSurfaceMailbox) {
         let tickStart = ProcessInfo.processInfo.systemUptime
+        if let session = patchWorldGamepadSession,
+           NativeKeyboardScaleHost.shared.activeWorldLogicSessionID != session {
+            stopInstrumentPatch(reason: "World keyboard ended. Gamepad stopped; no fallback MIDI output.")
+            return
+        }
         let batch = mailbox.drain()
         let oldest = batch.samples.min(by:{ $0.time < $1.time })?.time
         defer {
@@ -2471,7 +2523,34 @@ final class StudioController: ObservableObject {
             now:{ ProcessInfo.processInfo.systemUptime }) { command in
             attempted.append(command)
             let plan = airTunedPlan
-            if patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
+            var worldHandled = false
+            if let session = patchWorldGamepadSession {
+                let host = NativeKeyboardScaleHost.shared
+                let permits = {
+                    receipt.map { MonotonicReceiptAdmission.permits(receipt: $0,
+                        now: ProcessInfo.processInfo.systemUptime, maximumAge: maximumAge) } ?? true
+                }
+                guard host.activeWorldLogicSessionID == session, permits(),
+                      var routing = patchWorldGamepadRouting,
+                      let action = routing.project(command) else { midiFailures += 1; return false }
+                switch action {
+                case .drum: break
+                case .pedal(let value):
+                    worldHandled = true
+                    midiAttempts += 1
+                    guard permits(), host.setWorldLogicPedal(.gamepad, value: value, session: session) else {
+                        midiFailures += 1; return false
+                    }
+                case .controls(let values):
+                    worldHandled = true
+                    midiAttempts += 1
+                    guard host.replaceWorldLogicControls(.gamepad, values: values, session: session, permits: permits) else {
+                        midiFailures += 1; return false
+                    }
+                }
+                patchWorldGamepadRouting = routing
+            }
+            if !worldHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
                 !patchLedger.deliver(command, send: { command in
                 midiAttempts += 1
                 if let plan {
@@ -2527,11 +2606,11 @@ final class StudioController: ObservableObject {
         Max watchdog work: \(ms(m.maxTickDuration))
         Max queued surface age: \(ms(m.maxSurfaceQueueAge))
         Logical command batches / commands: \(m.commandBatches) / \(m.logicalCommands)
-        MIDI attempts / failures: \(m.midiAttempts) / \(m.midiFailures)
+        MIDI sink submissions / failures: \(m.midiAttempts) / \(m.midiFailures)
         Max command batch work: \(ms(m.maxBatchDuration))
         Gamepad snapshots / skipped identical: \(g.accepted) / \(g.skippedDuplicates)
         Gamepad mapped events: \(g.mappedEvents)
-        Host timing only; not measured audio or physical latency. Cleanup retries excluded.
+        Host timing only; not measured audio or physical latency. World arbitration can suppress wire messages. Cleanup retries excluded.
         """
     }
 
@@ -4134,7 +4213,7 @@ final class StudioController: ObservableObject {
             !chordArmed && !touchBarOutputArmed && !isPlaying && !speakerBusy && !liveHingeEnabled
         let inputIdle = !captureArmed && !captureHotkeyArmed && !pointerCaptured && !keyboardAuditRunning
         let groupClean = groupRegisteredIDs.isEmpty && groupCleanupIDs.isEmpty && groupDisposalCount == 0
-        let outputClean = patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty &&
+        let outputClean = patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchWorldGamepadSession == nil &&
             !ensembleClockStopDebt && sequenceLedger.outstanding.isEmpty && sequenceSelectors.isEmpty &&
             chordOutstanding.isEmpty && chordMPESelectors.isEmpty && touchBarOutputLedger.isEmpty
         return producersIdle && inputIdle && groupClean && outputClean

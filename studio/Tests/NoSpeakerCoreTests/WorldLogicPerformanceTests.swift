@@ -194,3 +194,64 @@ import Testing
     let clean = filter.stop { wire.append($0); return true }
     #expect(clean && wire == [.init(gain,value:127)])
 }
+
+@Test func gamepadWorldProjectionSeparatesDrumsAndMasterAndRejectsUnsupportedRoutes() throws {
+    let patch = try #require(MusicianQuickStart.controllerDrumsHelper.patch())
+    var projection = try #require(WorldGamepadRouting(patch: patch))
+    #expect(projection.hasDrums)
+    #expect(WorldGamepadRouting(patch: try #require(MusicianQuickStart.controllerLead.patch())) == nil)
+    #expect(WorldGamepadRouting(patch: try #require(MusicianQuickStart.controllerDrums.patch())) == nil)
+    #expect(WorldGamepadRouting(patch: try #require(MusicianQuickStart.controllerDrumsHelper.patch(helperChannel: 3))) == nil)
+    let wheel = SensorDestination(.pitchBend)
+    let drum = SensorDestination(.note, channel: 9, number: 36)
+    let bend = projection.project(.init(wheel, value: 10000))
+    #expect(bend == .controls([wheel: .init(10000, neutral: 8192)]))
+    #expect(projection.project(.init(drum, value: 100)) == .drum)
+    #expect(projection.project(.init(.init(.sustain), value: 127)) == .pedal(127))
+    #expect(projection.project(.init(.init(.pitchBend, channel: 3), value: 10000)) == nil)
+    #expect(projection.project(.init(.init(.controlChange, number: 101), value: 0)) == nil)
+    #expect(projection.project(.init(wheel, value: 16384)) == nil)
+    #expect(projection.project(.init(wheel, value: 8192)) == .controls([:]))
+    #expect(projection.values.isEmpty)
+}
+
+@Test func worldGamepadHasIndependentLowerPriorityAndPedalOwnership() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let wheel = SensorDestination(.pitchBend)
+    let pedal = SensorDestination(.sustain)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let gamepad = filter.replaceWorldLogicControls(.gamepad, values: [wheel:.init(10000, neutral:8192)], send:output)
+    #expect(gamepad == .delivered)
+    _ = filter.replaceWorldLogicControls(.helper, values: [wheel:.init(12000, neutral:8192)], send:output)
+    _ = filter.keyboardWorldLogicControl(wheel, value: 14000, send:output)
+    _ = filter.replaceWorldLogicControls(.gamepad, values: [wheel:.init(9000, neutral:8192)], send:output)
+    _ = filter.keyboardWorldLogicControl(wheel, value: 8192, send:output)
+    _ = filter.replaceWorldLogicControls(.helper, values: [:], send:output)
+    _ = filter.replaceWorldLogicControls(.gamepad, values: [:], send:output)
+    #expect(wire == [10000,12000,14000,12000,9000,8192].map { .init(wheel,value:$0) })
+    wire.removeAll()
+    _ = filter.sustain(93, send:output)
+    _ = filter.setWorldLogicPedal(.gamepad, value:127, send:output)
+    _ = filter.setWorldLogicPedal(.helper, value:100, send:output)
+    _ = filter.setWorldLogicPedal(.gamepad, value:0, send:output)
+    _ = filter.setWorldLogicPedal(.helper, value:0, send:output)
+    _ = filter.sustain(0, send:output)
+    #expect(wire == [93,127,100,93,0].map { .init(pedal,value:$0) })
+    #expect(filter.isIdle)
+}
+
+@Test func worldGamepadFailedNeutralRemainsOwnedByOriginalWorldCleanup() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let wheel = SensorDestination(.pitchBend)
+    _ = filter.replaceWorldLogicControls(.gamepad, values: [wheel:.init(10000, neutral:8192)], send:{ _ in true })
+    let failed = filter.replaceWorldLogicControls(.gamepad, values: [:], send:{ _ in false })
+    #expect(failed == .failed && filter.retired && filter.pendingCleanup)
+    var wire: [SensorCommand] = []
+    let clean = filter.stop { wire.append($0); return true }
+    #expect(clean && wire == [.init(wheel,value:8192)])
+}
