@@ -38,6 +38,46 @@
         {
           "before": "        let note = if mpe && ch != 0 { pow(2.0, (self.bend[ch] as f64 - 0.5) * 2.0 * MPE_BEND_RANGE / 12.0) } else { 1.0 };",
           "after": "        let member_range = if self.params.tihulu_range { BEND_RANGE } else { MPE_BEND_RANGE };\n        let note = if mpe && ch != 0 { pow(2.0, (self.bend[ch] as f64 - 0.5) * 2.0 * member_range / 12.0) } else { 1.0 };"
+        },
+        {
+          "before": "    /// CC 74, 0..1\n    Slide { channel: u8, value: f32 },",
+          "after": "    /// CC 74, 0..1\n    Slide { channel: u8, value: f32 },\n    /// Optional Tihulu World master modulation, volume and expression.\n    MasterCC { channel: u8, cc: u8, value: f32 },"
+        },
+        {
+          "before": "    last_bend: f32,\n    /// the channel each key last started on",
+          "after": "    last_bend: f32,\n    master_modulation: f32,\n    master_volume: f32,\n    master_expression: f32,\n    master_filter: f32,\n    master_gain_now: f32,\n    master_gain_coef: f32,\n    /// the channel each key last started on"
+        },
+        {
+          "before": "            last_bend: 0.5,\n            note_channel:",
+          "after": "            last_bend: 0.5,\n            master_modulation: 0.0,\n            master_volume: 1.0,\n            master_expression: 1.0,\n            master_filter: 0.0,\n            master_gain_now: 1.0,\n            master_gain_coef: (1.0 - exp(-1.0 / (0.012 * sample_rate))) as f32,\n            note_channel:"
+        },
+        {
+          "before": "    fn apply_params(&mut self) {\n        let p = self.params;",
+          "after": "    fn apply_params(&mut self) {\n        let p = self.params;\n        if !self.world_master_enabled() { self.clear_master_controls(); }\n        self.apply_master_modulation();"
+        },
+        {
+          "before": "    /// The engine's bend: the key's transposition, the wheel, and the sounding note's own bend.",
+          "after": "    fn world_master_enabled(&self) -> bool {\n        self.params.mpe && self.params.tihulu_range\n    }\n\n    fn apply_master_modulation(&mut self) {\n        let depth = if self.world_master_enabled() { 60.0 * self.master_modulation as f64 } else { 0.0 };\n        self.engine.voice_mut().glottis.set_live_vibrato(depth);\n    }\n\n    fn clear_master_controls(&mut self) {\n        self.master_modulation = 0.0;\n        self.master_volume = 1.0;\n        self.master_expression = 1.0;\n        self.master_filter = 0.0;\n        self.apply_master_modulation();\n    }\n\n    fn master_cc(&mut self, channel: u8, cc: u8, value: f32) {\n        if !self.world_master_enabled() || channel != 0 || !value.is_finite() || !(0.0..=1.0).contains(&value) {\n            return;\n        }\n        match cc {\n            1 => { self.master_modulation = value; self.apply_master_modulation(); }\n            7 => self.master_volume = value,\n            11 => self.master_expression = value,\n            74 => { self.master_filter = value; self.glide_expression(); }\n            _ => {}\n        }\n    }\n\n    /// The engine's bend: the key's transposition, the wheel, and the sounding note's own bend."
+        },
+        {
+          "before": "        (breath, (self.params.bright as f64 + slide).clamp(0.0, 1.0))",
+          "after": "        let base_bright = self.params.bright as f64 + slide;\n        let master_bright = if self.world_master_enabled() { 0.5 * self.master_filter as f64 } else { 0.0 };\n        (breath, (base_bright + master_bright).clamp(0.0, 1.0))"
+        },
+        {
+          "before": "        self.key_pressure = [0.0; 128];\n        self.update_bend();",
+          "after": "        self.key_pressure = [0.0; 128];\n        self.clear_master_controls();\n        self.master_gain_now = 1.0;\n        self.update_bend();"
+        },
+        {
+          "before": "            self.engine.install_voice(&mut voice, body);\n            self.singer.body = body;",
+          "after": "            self.engine.install_voice(&mut voice, body);\n            self.apply_master_modulation();\n            self.singer.body = body;"
+        },
+        {
+          "before": "            Event::Slide { channel, value } => {\n                let ch = (channel & 15) as usize;",
+          "after": "            Event::MasterCC { channel, cc, value } => self.master_cc(channel, cc, value),\n            Event::Slide { channel, value } => {\n                if channel == 0 && self.world_master_enabled() {\n                    self.master_cc(channel, 74, value);\n                    return;\n                }\n                let ch = (channel & 15) as usize;"
+        },
+        {
+          "before": "        if self.mode == Mode::Beatbox && self.mic_on {\n            self.close_mic.process(out);\n        }\n    }\n\n    /// End of a block",
+          "after": "        if self.mode == Mode::Beatbox && self.mic_on {\n            self.close_mic.process(out);\n        }\n        // Gain is applied at the event-split render boundary, not once per host block.\n        let target = self.master_volume * self.master_expression;\n        if target != 1.0 || self.master_gain_now != 1.0 {\n            for sample in out.iter_mut() {\n                let diff = target - self.master_gain_now;\n                if diff.abs() < 0.00001 { self.master_gain_now = target; }\n                else { self.master_gain_now += diff * self.master_gain_coef; }\n                *sample *= self.master_gain_now;\n            }\n        }\n    }\n\n    /// End of a block"
         }
       ]
     },
@@ -124,6 +164,10 @@
         {
           "before": "    const CLAP_ID: &'static str = \"com.github.jamesondh.chimera\";",
           "after": "    const CLAP_ID: &'static str = \"com.tihulu.chimera.preview\";"
+        },
+        {
+          "before": "        NoteEvent::MidiCC { channel, cc: 74, value, .. } => Event::Slide { channel, value },",
+          "after": "        NoteEvent::MidiCC { channel, cc: cc @ (1 | 7 | 11), value, .. } => Event::MasterCC { channel, cc, value },\n        NoteEvent::MidiCC { channel, cc: 74, value, .. } => Event::Slide { channel, value },"
         }
       ]
     },
@@ -137,6 +181,9 @@
         },
         {
           "append": "\n#[test]\nfn tihulu_world_member_cents_and_master_bend_are_independent() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let cents = |c: &Core| 1200.0 * c.engine().voice().bend.log2();\n    run_with(&mut c, &shared, &p, &[(0, bend(2, 0.5625)), (1, on_ch(60, 2))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, bend(3, 0.40625))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001, \"unrelated member retuned the held voice\");\n    run_with(&mut c, &shared, &p, &[(0, bend(0, 0.625))], 256, |_| 64);\n    assert!((cents(&c) - 75.0).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, on_ch(64, 3))], 256, |_| 64);\n    assert!((cents(&c) - 12.5).abs() < 0.001);\n    run_with(&mut c, &shared, &p, &[(0, off(64)), (1, bend(0, 0.5))], 256, |_| 64);\n    assert!((cents(&c) - 25.0).abs() < 0.001, \"release did not restore original tuning\");\n    run_with(&mut c, &shared, &p, &[(0, Event::AllOff)], 256, |_| 64);\n    assert!(c.singer().sounding_note().is_none());\n}\n\n#[test]\nfn tihulu_world_koma_quantization_and_standard_mpe_default() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    for target in [-1200.0_f64 / 53.0, 1200.0 / 53.0, 1200.0 / 53.0 * 4.0] {\n        let raw = (8192.0 + target / 200.0 * 8192.0).round();\n        let normalized = (raw / 16384.0) as f32;\n        run_with(&mut c, &shared, &p, &[(0, bend(4, normalized)), (1, on_ch(57, 4))], 256, |_| 64);\n        let measured = 1200.0 * c.engine().voice().bend.log2();\n        assert!((measured - target).abs() <= 0.013, \"{target} -> {measured}\");\n        run_with(&mut c, &shared, &p, &[(0, off(57))], 256, |_| 64);\n    }\n    run(&mut c, &shared, &[(0, bend(4, 0.625)), (1, on_ch(60, 4))], 256, |_| 64);\n    assert!(close(c.engine().voice().bend, 2.0), \"upstream +/-48 default changed\");\n    assert!(!ChimeraParams::default().voice().tihulu_range);\n}\n\n#[test]\nfn native_turkish_settings_restore_and_use_existing_phonetic_frontends() {\n    use chimera::phonetics::mandarin::MandarinLexicon;\n    use chimera::phonetics::syllables::{Lang, lyrics_in};\n    use chimera::phonetics::turkish;\n    let text = \"Işık, çiçek, güzel, öğün, şarkı.\";\n    let original = Settings { lyrics: text.into(), lang: Lang::Tr, speech: SpeechSettings { text: text.into(), ..Default::default() }, ..Default::default() };\n    let restored: Settings = serde_json::from_str(&serde_json::to_string(&original).unwrap()).unwrap();\n    assert_eq!(restored, original);\n    let old: Settings = serde_json::from_str(r#\"{\"lyrics\":\"Hello\"}\"#).unwrap();\n    assert_eq!(old.lang, Lang::En);\n    let shared = Shared::default();\n    let prepared = Prepared::of(&restored, &shared);\n    let expected = lyrics_in(text, g2p(), &MandarinLexicon::new(), Lang::Tr);\n    assert!(!expected.is_empty());\n    assert_eq!(serde_json::to_value(&prepared.syllables).unwrap(), serde_json::to_value(expected).unwrap());\n    assert_eq!(serde_json::to_value(&prepared.speech[0].phrases).unwrap(), serde_json::to_value(turkish::to_phrases(text)).unwrap());\n    let english = Prepared::of(&Settings { lang: Lang::En, ..restored.clone() }, &shared);\n    assert_ne!(serde_json::to_value(english.syllables).unwrap(), serde_json::to_value(prepared.syllables).unwrap());\n    let ipa_settings = Settings { speech: SpeechSettings { text: \"ˈɑ\".into(), ipa: true, ..Default::default() }, ..restored };\n    let tr = Prepared::of(&ipa_settings, &shared);\n    let en = Prepared::of(&Settings { lang: Lang::En, ..ipa_settings }, &shared);\n    assert_eq!(serde_json::to_value(&tr.speech[0].plan).unwrap(), serde_json::to_value(&en.speech[0].plan).unwrap());\n}\n\n#[test]\nfn native_language_command_is_instance_local_and_revision_fenced() {\n    use chimera::phonetics::syllables::Lang;\n    use chimera_plugin::bridge::{Bridge, ParamHost};\n    use std::sync::Arc;\n    struct Host;\n    impl ParamHost for Host {\n        fn begin(&self, _: &str) {}\n        fn set(&self, _: &str, _: f32) {}\n        fn end(&self, _: &str) {}\n        fn values(&self) -> Vec<(String, f32)> { Vec::new() }\n    }\n    let a = Arc::new(ChimeraParams::default());\n    let b = Arc::new(ChimeraParams::default());\n    let sa = Arc::new(Shared::default());\n    let sb = Arc::new(Shared::default());\n    let ba = Bridge::new(a.clone(), sa.clone(), Box::new(Host));\n    let bb = Bridge::new(b.clone(), sb.clone(), Box::new(Host));\n    sa.restart(FS);\n    sb.restart(FS);\n    let rev = sa.revision.load(Ordering::Relaxed);\n    let rev_b = sb.revision.load(Ordering::Relaxed);\n    let send = |bridge: &Bridge, rev: u32, mut msg: serde_json::Value| {\n        msg[\"rev\"] = rev.into();\n        bridge.command(&msg.to_string());\n    };\n    send(&ba, rev, serde_json::json!({\"type\":\"lyrics\",\"text\":\"Işık çiçek\"}));\n    send(&ba, rev, serde_json::json!({\"type\":\"speech\",\"text\":\"Işık çiçek\"}));\n    send(&ba, rev, serde_json::json!({\"type\":\"language\",\"lang\":\"tr\"}));\n    send(&bb, rev_b, serde_json::json!({\"type\":\"lyrics\",\"text\":\"Hello\"}));\n    {\n        let s = a.settings.read().unwrap();\n        assert_eq!(s.lang, Lang::Tr);\n        assert_eq!(s.lyrics, \"Işık çiçek\");\n        assert_eq!(s.speech.text, \"Işık çiçek\");\n        assert_eq!((s.start_syllable, s.speech.start_line), (0, 0));\n        let p = Prepared::of(&s, &sa);\n        assert_eq!(serde_json::to_value(&*sa.syllables.lock().unwrap()).unwrap(), serde_json::to_value(p.syllables).unwrap());\n    }\n    assert_eq!(b.settings.read().unwrap().lang, Lang::En);\n    send(&ba, rev, serde_json::json!({\"type\":\"speech\",\"rate\":1.5}));\n    {\n        let s = a.settings.read().unwrap();\n        let p = Prepared::of(&s, &sa);\n        let doc = sa.speech.lock().unwrap();\n        assert_eq!(serde_json::to_value(&doc.lines[0].phrases).unwrap(), serde_json::to_value(&p.speech[0].phrases).unwrap());\n    }\n    sa.restart(FS);\n    send(&ba, rev, serde_json::json!({\"type\":\"language\",\"lang\":\"en\"}));\n    assert_eq!(a.settings.read().unwrap().lang, Lang::Tr);\n}\n"
+        },
+        {
+          "append": "\n#[test]\nfn tihulu_master_modulation_and_filter_affect_held_voice_without_replacing_bend() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let events = [(0,bend(2,0.5625)), (1,on_ch(60,2)), (2,Event::MasterCC { channel:0,cc:1,value:0.75 }),\n                  (3,Event::Slide { channel:0,value:0.8 })];\n    run_with(&mut c,&shared,&p,&events,8192,|_|256);\n    let expected = 2f64.powf(0.25/12.0);\n    assert!(close(c.engine().voice().bend,expected));\n    assert!((c.engine().voice().glottis.live_vibrato()-45.0).abs()<0.1);\n    assert!((c.engine().voice().source.brightness-0.65).abs()<0.01);\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:2,cc:1,value:0.0}),\n        (1,Event::MasterCC {channel:0,cc:1,value:f32::NAN})],8192,|_|128);\n    assert!((c.engine().voice().glottis.live_vibrato()-45.0).abs()<0.1);\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:0,cc:1,value:0.0}),\n        (1,Event::Slide {channel:0,value:0.0})],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()<0.1);\n    assert!((c.engine().voice().source.brightness-0.25).abs()<0.01);\n    assert!(close(c.engine().voice().bend,expected));\n}\n\n#[test]\nfn tihulu_master_gain_multiplies_volume_and_expression_and_is_block_invariant() {\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let events = [(0,on_ch(57,2)), (8192,Event::MasterCC {channel:0,cc:7,value:0.5}),\n        (8193,Event::MasterCC {channel:0,cc:11,value:0.5})];\n    let sa=Shared::default(); let sb=Shared::default(); let sc=Shared::default();\n    let a=run_with(&mut core(&sa),&sa,&p,&events,32768,|_|64);\n    let b=run_with(&mut core(&sb),&sb,&p,&events,32768,|_|257);\n    let plain=run_with(&mut core(&sc),&sc,&p,&[(0,on_ch(57,2))],32768,|_|64);\n    assert_eq!(a,b,\"control response depends on host block size\");\n    let clean=peak(&plain[24576..]); assert!(clean>0.001);\n    let adjusted=peak(&a[24576..]);\n    assert!((adjusted/clean-0.25).abs()<0.01,\"gain ratio {}\",adjusted/clean);\n}\n\n#[test]\nfn standard_mpe_ignores_opt_in_master_controls_and_reset_clears_them() {\n    let shared=Shared::default(); let mut c=core(&shared);\n    run(&mut c,&shared,&[(0,on_ch(60,2)),(1,Event::MasterCC {channel:0,cc:1,value:1.0})],8192,|_|256);\n    assert_eq!(c.engine().voice().glottis.live_vibrato(),0.0);\n    let p=VoiceParams {tihulu_range:true,..params()};\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:0,cc:1,value:1.0})],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()>59.0);\n    c.reset();\n    run_with(&mut c,&shared,&p,&[],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()<0.1);\n}\n"
         }
       ]
     },
@@ -147,6 +194,10 @@
         {
           "before": "restart: true, mpe: true }",
           "after": "restart: true, mpe: true, tihulu_range: false }"
+        },
+        {
+          "before": "    // the very first block after `initialize` counts too\n    measured(&mut c, &params(), t, &mut buf, &[]);",
+          "after": "    // the very first block after `initialize` counts too\n    measured(&mut c, &params(), t, &mut buf, &[]);\n    let world = VoiceParams { tihulu_range: true, ..params() };\n    measured(&mut c, &world, t, &mut buf, &[Event::NoteOn {midi:60,velocity:96.0,channel:2},\n        Event::MasterCC {channel:0,cc:1,value:0.8}, Event::MasterCC {channel:0,cc:7,value:0.5},\n        Event::MasterCC {channel:0,cc:11,value:0.6}, Event::Slide {channel:0,value:0.7}]);\n    measured(&mut c, &world, t, &mut buf, &[Event::AllOff]);\n    c.reset();"
         }
       ]
     },
@@ -157,6 +208,32 @@
         {
           "before": "mpe: g(\"mpe\") > 0.5 }",
           "after": "mpe: g(\"mpe\") > 0.5, tihulu_range: g(\"tihulu_range\") > 0.5 }"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera/src/sources/glottis.rs",
+      "blob": "b75ac3f5d7509feefb9ca15bd44c344c63056aeb",
+      "edits": [
+        {
+          "before": "    pitch_factor: f64,\n    /// smoothed voicing gate",
+          "after": "    pitch_factor: f64,\n    // Optional real-time performance modulation, distinct from score vibrato.\n    live_vibrato_target: f64,\n    live_vibrato_cents: f64,\n    live_vibrato_coef: f64,\n    /// smoothed voicing gate"
+        },
+        {
+          "before": "            pitch_factor: 1.0,\n            voicing:",
+          "after": "            pitch_factor: 1.0,\n            live_vibrato_target: 0.0,\n            live_vibrato_cents: 0.0,\n            live_vibrato_coef: 1.0 - exp(-32.0 / (0.012 * fs)),\n            voicing:"
+        },
+        {
+          "before": "    /// Reset phase etc.\n    pub fn reset(&mut self) {",
+          "after": "    /// Add performance vibrato depth without modifying the score or base pitch.\n    /// The audio thread may call this without allocating.\n    pub fn set_live_vibrato(&mut self, cents: f64) {\n        if cents.is_finite() {\n            self.live_vibrato_target = cents.clamp(0.0, 60.0);\n        }\n    }\n\n    pub fn live_vibrato(&self) -> f64 {\n        self.live_vibrato_cents\n    }\n\n    /// Reset phase etc.\n    pub fn reset(&mut self) {"
+        },
+        {
+          "before": "        self.dp_sm = 0.0;\n    }",
+          "after": "        self.dp_sm = 0.0;\n        self.live_vibrato_target = 0.0;\n        self.live_vibrato_cents = 0.0;\n    }"
+        },
+        {
+          "before": "            let cents = p.vibrato_depth * sin(TAU * self.vib_phase) + p.drift * self.drift_value;",
+          "after": "            let diff = self.live_vibrato_target - self.live_vibrato_cents;\n            if diff.abs() < 0.0001 {\n                self.live_vibrato_cents = self.live_vibrato_target;\n            } else {\n                self.live_vibrato_cents += diff * self.live_vibrato_coef;\n            }\n            // Preserve the exact upstream expression when performance modulation is neutral.\n            let depth = if self.live_vibrato_cents == 0.0 { p.vibrato_depth } else { p.vibrato_depth + self.live_vibrato_cents };\n            let cents = depth * sin(TAU * self.vib_phase) + p.drift * self.drift_value;"
         }
       ]
     }
