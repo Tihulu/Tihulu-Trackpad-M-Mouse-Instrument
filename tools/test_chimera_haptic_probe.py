@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 import struct
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,37 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(analyze(pcm, engine), expected)
 
 
+    def test_analysis_opt_in_and_contract(self):
+        engine = self.path.parent / "tihulu-mac-instrument-engine"
+        engine.touch()
+        pcm = {"sampleRate": 16000, "samples": [0.0] * 400}
+        row = {"time": 0.0, "voiced": False, "fundamentalHz": None, "level": 0.0}
+        good = {"hardware": False, "analysisOnly": True, "hopSeconds": 0.01,
+                "frames": 1, "events": [], "analysisFrames": [row]}
+        with patch("chimera_haptic_probe.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(good))) as run:
+            self.assertEqual(analyze(pcm, engine, True), good)
+            self.assertEqual(run.call_args.args[0][-1], "--include-analysis")
+        for invalid in (
+            {**good, "analysisFrames": []},
+            {**good, "analysisOnly": False},
+            {**good, "analysisFrames": [{**row, "fundamentalHz": 110}]},
+            {**good, "analysisFrames": [{**row, "voiced": True, "fundamentalHz": 110}]},
+            {**good, "analysisFrames": [{**row, "time": 0.1}]},
+            {**good, "analysisFrames": [{**row, "level": float("nan")}]},
+            {**good, "analysisFrames": [{**row, "voiced": 0}]},
+        ):
+            with patch("chimera_haptic_probe.subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(invalid))):
+                with self.assertRaises(ValueError):
+                    analyze(pcm, engine, True)
+
+    def test_analysis_requires_engine(self):
+        fixture(self.path, [0] * 400)
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name("chimera_haptic_probe.py")),
+                                 str(self.path), "--include-analysis"], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+
+
 def run_engine_test(binary):
     # Synthetic PCM exercises the pipeline, not CHIMERA synthesis or hardware.
     with tempfile.TemporaryDirectory() as directory:
@@ -103,6 +135,30 @@ def run_engine_test(binary):
         voiced = analyze(read_pcm(path), binary)
         assert voiced["events"] and voiced["hardware"] is False
         assert voiced == analyze(read_pcm(path), binary)
+        # Compare diagnostic and original outputs: opt-in must not change playback data.
+        fixture(path, [0] * 800)
+        quiet = analyze(read_pcm(path), binary, True)
+        assert quiet["events"] == []
+        assert all(not row["voiced"] and row["fundamentalHz"] is None for row in quiet["analysisFrames"])
+        for hz in (160, 220, 220 * 2 ** (1 / 53), 440):
+            fixture(path, [int(12000 * math.sin(2 * math.pi * hz * i / 16000)) for i in range(1600)])
+            pcm = read_pcm(path)
+            detail = analyze(pcm, binary, True)
+            rows = detail.pop("analysisFrames")
+            assert detail == analyze(pcm, binary)
+            pitches = [row["fundamentalHz"] for row in rows if row["voiced"]]
+            assert pitches and all(70 <= pitch <= 250 for pitch in pitches)
+            median = statistics.median(pitches)
+            cents = 1200 * math.log2(median / hz)
+            print(f"H2 synthetic estimator only: input={hz:.3f} Hz median={median:.3f} Hz error={cents:+.2f} cents")
+            if hz == 440:
+                assert cents < -900, "Current speech estimator is bounded below high singing range"
+        with tempfile.TemporaryDirectory() as invalid_dir:
+            payload = Path(invalid_dir) / "input.json"
+            payload.write_text(json.dumps({"sampleRate": 16000, "samples": [0.0] * 400}))
+            unknown = subprocess.run([str(binary), "voice", "analyze", str(payload), "--unknown"],
+                                     capture_output=True, timeout=20)
+            assert unknown.returncode != 0 and not unknown.stdout
 
 
 if __name__ == "__main__":

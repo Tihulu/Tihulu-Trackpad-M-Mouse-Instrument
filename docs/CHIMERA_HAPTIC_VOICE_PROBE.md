@@ -24,9 +24,32 @@ The adapter validates file size, sample count, uncompressed format, channel coun
 
 HapticVoiceAnalyzer uses 25 ms windows, 10 ms hops, LPC/formant analysis, autocorrelation and a final 70–250 Hz F0 clamp. Its speech-oriented renderer chooses formant tones with bounded duration; it does not demonstrate accurate singing pitch, full polyphonic audio, or microtonal cents. Global normalization of the offline analysis can alter dynamics. Do not change safety policy to improve audibility. Current Studio file mode can be used for separately authorized physical A/B on the same short WAV.
 
+## H2 diagnostics and bilingual rehearsal
+
+H1 product and RAG workflows passed on 7da1570eafe5f7b802e86d0c5295d0e16f7ae741 (runs 46805474138 and 46805474231). H2 adds an optional read-only diagnostic flag; no DSP or motor changes. The #473 multilingual AU build and auval passed (62387400d71f157c6b28c05919490638690867f1, run 46803619229). Neither proves Turkish pronunciation or haptic audio on a real Mac.
+
+    python3 tools/chimera_haptic_probe.py "/path/to/vocal-probe.wav" --engine "$BIN" --include-analysis > analysis.json
+
+The existing event payload is unchanged; analysisFrames adds 10 ms window-start timestamps, normalized level, voiced flag and estimated fundamentalHz (null for unvoiced frames). These are **speech estimator values, not acoustic motor measurements**. Current 70–250 Hz F0 clamp, integer-lag search and formant-driven renderer limit singing-pitch interpretation. Do not equate MIDI cents, input waveform F0, reported estimator F0, scheduled formant frequencies or physical sound. Keep the existing safety bounds. Synthetic tests measure these diagnostics at 160 Hz, 220 Hz, one 53-EDO step above 220 Hz, and 440 Hz, plus silence. A large known 440 Hz error is an explicitly exposed limitation, not a feature acceptance test. Do not treat this baseline check as evidence that the underlying estimator has been improved.
+
+### Local Mac acceptance matrix (NOT_RUN until observed)
+
+Use isolated monophonic CHIMERA preview instances, one per language. Set language before playing. Keep normal audio and haptic comparisons separate. The following original phrases are test data, not UI labels.
+
+| Case | Source | Test |
+| --- | --- | --- |
+| TR speech | "İki ışık, küçük kuş göğe uçar." | Check dotted/dotless i and Turkish consonants/vowels; capture short dry WAV |
+| EN speech | "A small bird sings in the morning." | Check vowels, consonants and timing; capture short dry WAV |
+| TR sing | "Küçük kuş" | One melodic line, separately sustained vowel samples |
+| EN sing | "Little bird" | Same MIDI pitches, timing, velocity and voice settings |
+| Tuned notes, both languages | A3 and A4, then A3 plus/minus one 53-EDO step (~22.64 cents) | Set verified +/-2 member bend before playing; hold each vowel separately; preserve master wheel neutral; compare reference pitch to dry audio using independent tuner |
+| Stop / silence | Both | Release, stop, disconnect and verify no lingering haptic event |
+
+Keep actual WAV recordings and local paths private; do not commit them. For each clip record exact AU and Instrument revisions, macOS, hardware, language, mode, sample rate, reference note/cents, dry-audio measurement (independent tuner), estimator median and voiced-frame count, physical listening result, independently recorded haptic pitch if measurable, and PASS/FAIL/HOLD/NOT_RUN with reason. For speech intelligibility use original word recognition by a listener (not algorithm-only). Compare existing Voice and Melody profiles in Studio only when explicitly armed by the user; no physical activation from this probe. A physical measurement needs its own mic/setup; do not capture system sound or change devices automatically. High-note or microtonal errors remain open even if the script exits successfully.
+
 ## Next steps
 
-H2: compare actual Turkish/English vocal WAV and tuned melody (including notes above 250 Hz) with offline analyzer metrics and a physical listening rehearsal. Record exact CHIMERA, Instrument, macOS and hardware versions; test normal audio versus existing haptic Voice/Melody profiles, intelligibility, pitch, silence, cancellation. Separate data / audible / physical evidence.
+H2 physical and real-source acceptance stays HOLD until both languages and the tuned notes are actually rendered and heard. Use the resulting measurements to decide whether to add a separate singing-specific analyzer/renderer instead of changing the established speech path.
 
 H3: only after offline evidence, design a source-specific, opt-in Logic audio tap / Haptic Send through the single native owner, bounded buffering and safe scheduling. No audio-thread allocation, file/network work, or driver calls. Stop, disconnect, input change and idle must clear owned events; no interference with trackpad note playing or other jam users. Haptic Only / Audio Only / Hybrid choices and multiple vocal sources must share one actuator safely. No promise of loudspeaker fidelity. Do not merge or publish before relevant gates.
 

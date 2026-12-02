@@ -202,7 +202,7 @@
       "cli": [
         "voice analyze"
       ],
-      "status": "offline normalized mono PCM analysis and haptic frame data; no synthesis, recording or hardware"
+      "status": "offline normalized mono PCM analysis and haptic frame data, optional speech estimator diagnostics; no synthesis, recording or hardware"
     },
     {
       "id": "gamepad-normalization",
