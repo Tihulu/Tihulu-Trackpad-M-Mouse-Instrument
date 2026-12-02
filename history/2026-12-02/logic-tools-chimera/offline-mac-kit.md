@@ -21,3 +21,12 @@ Extract the ZIP and open `START-HERE.html`. Use the included preview on a Force 
 - Seven remote product blobs match the locally tested files. The packaging commit had no Actions runs listed at verification. The existing H5 native CI and provenance apply to the bundled input DMG. The packaged app was not launched on a Mac in this run.
 
 The formal product ledger remains 17/44 accepted (38.6%), leaving 27/44 (61.4%). The physical rehearsal still awaits a musician's observations. The live Logic and physical-device owners remain as coordinated in #172.
+
+
+## Preparing a personal vocal for Studio
+
+The [December 2 kit revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/56c83f562d5de05b6bc1bc71329f261df3f5d2e8) adds a local browser tool through START-HERE. A musician can choose the start and duration of an isolated PCM Logic bounce, audition the selection and download it for Studio's Voice or Singing Voice profile. The tool copies the original PCM sample frames, caps the selection at 30 seconds, and handles a selection that ends at EOF. The four reference receipts still identify only their exact H5 WAVs.
+
+From the rehearsal directory, run `python3 -m unittest discover` and `node --test test_excerpt.cjs`. The previous 18 Python tests and all six new Node tests passed (24/24). Cases cover mono/stereo at 16, 24 and 32 bits, padding, a 30-second cut from a 31-second input, out-of-range start, truncated input and float WAV rejection. Qt WebEngine navigated from the actual extracted START-HERE link and submitted all four TR/EN source files through the file input. For each, the returned 125 ms WAV matched the exact PCM frames starting at 500 ms. All eight kit payload checksums and five remote product blobs matched. ZIP SHA-256 `c09d8975f76a95d831c6c4fe6cb19d3a92ee8d9f11eaaf1689c30a7ca8b82486`. GitHub listed no Actions run for this packaging revision at verification.
+
+Next physical action: open a prepared vocal excerpt in Studio, choose the speech or singing profile before opening the file, and observe audible output, vibration and Stop on a Force Touch Mac. Use a matching original H5 vocal for a reference receipt. No new physical or Logic-host observation arrived. Acceptance remains 17/44, with 27/44 open.
