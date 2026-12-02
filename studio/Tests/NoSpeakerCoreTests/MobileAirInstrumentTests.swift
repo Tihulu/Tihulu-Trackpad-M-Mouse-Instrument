@@ -81,22 +81,24 @@ private func hand(_ x: Double = 0.5, open: Bool = true) -> AirHandSample? {
 
 @Test func mobilePinchRequiresOpenAndHoldsChosenKeyAcrossMotion() throws {
     var keys = try #require(MobileAirInstrument(mode: .pinchKeys, keys: 0b10001))
-    var t = 0.0
-    func frame(_ h: AirHandSample?, age: Double = 0) -> Int {
-        t += 0.06
-        return keys.frame(hand: h, at: t, now: t+age).keys
+    func frame(_ h: AirHandSample?, at captured: Double, received: Double? = nil) -> Int {
+        keys.frame(hand: h, at: captured, now: received ?? captured).keys
     }
-    #expect(frame(hand(0, open: false)) == 0)
-    #expect(frame(hand(0, open: false)) == 0)
-    #expect(frame(hand(1)) == 0)
-    #expect(frame(hand(1, open: false)) == 16)
-    #expect(frame(hand(0, open: false)) == 16)
-    #expect(frame(hand(0, open: false), age: 0.16) == 0)
-    #expect(frame(hand(0, open: false)) == 0)
-    #expect(frame(hand(0, open: false)) == 0)
-    #expect(frame(hand(0)) == 0)
-    #expect(frame(hand(0, open: false)) == 1)
-    #expect(frame(nil) == 0)
+    #expect(frame(hand(0, open: false), at: 1.00) == 0)
+    #expect(frame(hand(0, open: false), at: 1.04) == 0)
+    #expect(frame(hand(1), at: 1.08) == 0)
+    #expect(frame(hand(1, open: false), at: 1.12) == 16)
+    #expect(frame(hand(0, open: false), at: 1.16) == 16)
+    // Delivery stalls. Both buffered poses precede recovery, even though
+    // the second one is a recent-looking pinch. Neither may rearm a note.
+    #expect(frame(hand(0, open: false), at: 1.20, received: 1.36) == 0)
+    #expect(frame(hand(0), at: 1.25, received: 1.37) == 0)
+    #expect(frame(hand(0, open: false), at: 1.33, received: 1.38) == 0)
+    #expect(frame(hand(0, open: false), at: 1.40) == 0)
+    #expect(frame(hand(0, open: false), at: 1.44) == 0)
+    #expect(frame(hand(0), at: 1.48) == 0)
+    #expect(frame(hand(0, open: false), at: 1.52) == 1)
+    #expect(frame(nil, at: 1.56) == 0)
 }
 
 @Test func mobileChordProjectsOnlyCompleteAuthorizedShapes() throws {

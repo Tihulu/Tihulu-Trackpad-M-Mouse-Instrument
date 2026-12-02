@@ -85,6 +85,29 @@ private let palm = DepthXYZPoint(x: 0.4, y: 0.5, meters: 0.4, confidence: 0.8)
     #expect(tracker.observe(palm, at: 0.19, now: 0.19) != nil)
 }
 
+@Test func mobileTrackingRecoversWithSteadyCaptureLatencyAfterBufferedFrames() throws {
+    var tracker = try #require(DepthXYZTracking())
+    var beam = try #require(MobileAirInstrument(mode: .depthKeys, keys: 1))
+    let pose = try #require(AirHandSample.debugSample(x: 0.5, y: 0.5, aperture: 0.5))
+    func expectFrame(at capture: Double, received: Double, visible: Bool = true, tracking: Bool) {
+        let measured = tracker.observe(visible ? palm : nil, at: capture, now: received)
+        let output = beam.frame(hand: visible ? pose : nil, depth: 0.55, at: capture, now: received)
+        #expect((measured != nil) == tracking)
+        #expect(output.keys == (tracking ? 1 : 0))
+    }
+    expectFrame(at: 1.00, received: 1.02, tracking: false)
+    expectFrame(at: 1.04, received: 1.06, tracking: true)
+    expectFrame(at: 1.07, received: 1.16, visible: false, tracking: false)
+    // Both captures precede the loss receipt. Continued 90 ms delivery lag
+    // must allow two subsequent fresh captures to bring the hand back.
+    expectFrame(at: 1.10, received: 1.19, tracking: false)
+    expectFrame(at: 1.14, received: 1.23, tracking: false)
+    expectFrame(at: 1.18, received: 1.27, tracking: false)
+    expectFrame(at: 1.22, received: 1.31, tracking: true)
+    expectFrame(at: 1.26, received: 1.35, visible: false, tracking: false)
+    expectFrame(at: 1.30, received: 1.39, tracking: false)
+}
+
 @Test func depthXYZDecimalCalibrationStepsHonorMinimumSpacing() throws {
     let exact = DepthXYZVolume(left: 0.3, right: 0.35, bottom: 0.7, top: 0.75,
                                nearMeters: 0.2, farMeters: 0.3)
