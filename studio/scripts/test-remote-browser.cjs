@@ -147,6 +147,69 @@ test("multiple drum fingers hold same and different pads independently",()=>{
   a.elements.drum0.emit("pointercancel",drumEvent(2));a.step();assert.equal(a.socket.frames.at(-1).mask,2);a.ack();
   a.elements.drum1.emit("lostpointercapture",drumEvent(3));a.step();assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
 });
+function drainDrumMasks(a) {
+  let acknowledged = 0;
+  for (let tick = 0; tick < 8; tick++) {
+    if (a.socket.frames.length > acknowledged) {
+      acknowledged = a.socket.frames.length;
+      a.ack();
+    }
+    a.step(25);
+  }
+  assert.equal(a.socket.closed, undefined);
+  return a.socket.frames.filter(frame => frame.kind === "drumPads").map(frame => frame.mask);
+}
+test("cancelled queued drum hit preserves another finger's complete hit and release", () => {
+  for (const cancel of ["pointercancel", "lostpointercapture"]) {
+    const a = setup();
+    a.elements.drumEnable.emit("click");
+    const strike = (pad, event, id) => a.elements["drum" + pad].emit(event, drumEvent(id));
+    strike(0, "pointerdown", 1);  // The host is still acknowledging this kick.
+    strike(1, "pointerdown", 2);
+    strike(2, "pointerdown", 3);
+    strike(2, "pointerup", 3);
+    strike(1, cancel, 2);
+    strike(0, "pointerup", 1);
+    assert.deepEqual(drainDrumMasks(a), [1, 5, 1, 0]);
+  }
+});
+test("cancelled drum contacts preserve completed taps and independent owners of the same pad", () => {
+  for (const [earlierTap, completeOne, expectHit] of [
+    [false, false, false], [false, true, true], [true, false, true]
+  ]) {
+    const a = setup();
+    a.elements.drumEnable.emit("click");
+    a.elements.drum0.emit("pointerdown", drumEvent(10));
+    const hit = (event, id) => a.elements.drum1.emit(event, drumEvent(id));
+    if (earlierTap) { hit("pointerdown", 1); hit("pointerup", 1); }
+    hit("pointerdown", 2);
+    hit("pointerdown", 3);
+    hit(completeOne ? "pointerup" : "pointercancel", 2);
+    hit("lostpointercapture", 3);
+    a.elements.drum0.emit("pointerup", drumEvent(10));
+    assert.deepEqual(drainDrumMasks(a), expectHit ? [1, 3, 1, 0] : [1, 0]);
+  }
+});
+test("late capture loss on a previous pad cannot release a reused pointer on a new pad", () => {
+  const a = setup();
+  a.elements.drumEnable.emit("click");
+  a.elements.drum0.emit("pointerdown", drumEvent(1));
+  a.elements.drum0.emit("pointerup", drumEvent(1));
+  a.elements.drum1.emit("pointerdown", drumEvent(1));
+  a.elements.drum0.emit("lostpointercapture", drumEvent(1));
+  a.ack();
+  a.step(25);
+  a.ack();
+  a.step(25);
+  assert.equal(a.socket.frames.at(-1).mask, 2);
+  a.ack();
+  a.step(50);
+  assert.equal(a.socket.frames.at(-1).mask, 2);
+  a.elements.drum1.emit("pointerup", drumEvent(1));
+  a.ack();
+  a.step(25);
+  assert.equal(a.socket.frames.at(-1).mask, 0);
+});
 test("release all discards unsent hits and clears held snapshot",()=>{
   const a=setup();a.elements.drumEnable.emit("click");
   a.elements.drum0.emit("pointerdown",drumEvent(1));
