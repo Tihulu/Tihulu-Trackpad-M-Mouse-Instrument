@@ -56,8 +56,9 @@ public struct PhysicalKeyboardIngress: Sendable {
     }
 
     public mutating func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
-        values: [SensorDestination: LegacyContinuousOwners.Value], send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
-        filter.replaceWorldLogicControls(owner, values: values, send: send)
+        values: [SensorDestination: LegacyContinuousOwners.Value], permits: () -> Bool = { true },
+        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        filter.replaceWorldLogicControls(owner, values: values, permits: permits, send: send)
     }
 
     public mutating func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int,
