@@ -199,76 +199,86 @@ class AirPreviewActivity: ComponentActivity() {
         status.text=if(granted)"Camera permission granted. Press Start." else "Camera permission denied."
         controls()
     }
-    private val pulse=object:Runnable {
-        override fun run() {
-            lan?.let {client->
-                val state=client.status()
-                if(state.phase==MobileLanSession.Phase.CLOSED) {
-                    end(state.message);handler.postDelayed(this,50);return
-                }
-                if(state.phase!=lastPhase) {
-                    lastPhase=state.phase
-                    connectionStatus.text=state.assignment?.let {assignment->
-                        if(assignment.piano!=0 && assignment.pedals!=0) "Assigned XYZ Hybrid · keys and helper axes"
-                        else if(assignment.piano!=0)"Assigned keys: "+(0..24).filter{assignment.piano and (1 shl it)!=0}.joinToString{(it+1).toString()}
-                        else "Assigned helper lane"
-                    }?:state.message
-                    controls()
-                }
+    private var foreground = false
+    private val pulse: AirStagePulse = AirStagePulse(
+        post = { action, delay -> handler.postDelayed(action, delay) },
+        remove = { action -> handler.removeCallbacks(action) },
+        poll = ::pollStage
+    )
+
+    private fun refreshPulse() {
+        pulse.update(foreground, connected = lan != null,
+            capturing = source != null || depthSource != null || xyzSource != null,
+            retiring = retiring != null || depthRetiring != null || xyzRetiring != null)
+    }
+
+    private fun pollStage() {
+        lan?.let {client->
+            val state=client.status()
+            if(state.phase==MobileLanSession.Phase.CLOSED) {
+                end(state.message);return
             }
-            if((xyzSource!=null||source!=null||depthSource!=null||(lan!=null&&!wantsTouchPair))&&ContextCompat.checkSelfPermission(this@AirPreviewActivity,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
-                end("Camera permission lost");handler.postDelayed(this,50);return
+            if(state.phase!=lastPhase) {
+                lastPhase=state.phase
+                connectionStatus.text=state.assignment?.let {assignment->
+                    if(assignment.piano!=0 && assignment.pedals!=0) "Assigned XYZ Hybrid · keys and helper axes"
+                    else if(assignment.piano!=0)"Assigned keys: "+(0..24).filter{assignment.piano and (1 shl it)!=0}.joinToString{(it+1).toString()}
+                    else "Assigned helper lane"
+                }?:state.message
+                controls()
             }
-            if(retiring?.isStopped==true) {retiring=null;controls()}
-            if(depthRetiring?.isStopped==true){depthRetiring=null;controls()}
-            if(xyzRetiring?.stopped==true){xyzRetiring=null;controls()}
-            xyzSource?.let { source ->
-                val volume=xyzVolume
-                val tracker=xyzTracking
-                val failure=source.fault
-                if(failure!=null || displayDegrees()!=xyzRotation || volume==null || tracker==null){
-                    end(failure?:"Display rotation changed · restart required")
-                } else {
-                    for(frame in source.drain()) {
-                        val axes=tracker.observe(frame.point,frame.at,SystemClock.elapsedRealtimeNanos())
-                        val pitch=xyzKeys?.output(frame.point?.takeIf {axes.xyz!=null}?.let {volume.axes(it,7)})
-                        val output=when {
-                            pitch==null -> axes
-                            xyzSettings.hybrid -> axes.copy(keys=pitch.keys)
-                            else -> pitch
-                        }
-                        if(!submit(output,frame.at,emptyMap(),false))break
-                        xyzLastAt=frame.at
-                        xyzStage?.update(frame.point.takeIf {axes.xyz!=null},volume,output.keys)
+        }
+        if((xyzSource!=null||source!=null||depthSource!=null||(lan!=null&&!wantsTouchPair))&&ContextCompat.checkSelfPermission(this@AirPreviewActivity,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+            end("Camera permission lost");return
+        }
+        if(retiring?.isStopped==true) {retiring=null;controls()}
+        if(depthRetiring?.isStopped==true){depthRetiring=null;controls()}
+        if(xyzRetiring?.stopped==true){xyzRetiring=null;controls()}
+        xyzSource?.let { source ->
+            val volume=xyzVolume
+            val tracker=xyzTracking
+            val failure=source.fault
+            if(failure!=null || displayDegrees()!=xyzRotation || volume==null || tracker==null){
+                end(failure?:"Display rotation changed · restart required")
+            } else {
+                for(frame in source.drain()) {
+                    val axes=tracker.observe(frame.point,frame.at,SystemClock.elapsedRealtimeNanos())
+                    val pitch=xyzKeys?.output(frame.point?.takeIf {axes.xyz!=null}?.let {volume.axes(it,7)})
+                    val output=when {
+                        pitch==null -> axes
+                        xyzSettings.hybrid -> axes.copy(keys=pitch.keys)
+                        else -> pitch
                     }
-                    if(tracker.expire(SystemClock.elapsedRealtimeNanos()) || xyzLastAt?.let {SystemClock.elapsedRealtimeNanos()-it>=AirSendGate.FRESH_NS}==true){
-                        xyzLastAt=null;xyzKeys?.output(null);xyzStage?.update(null,volume)
-                    }
+                    if(!submit(output,frame.at,emptyMap(),false))break
+                    xyzLastAt=frame.at
+                    xyzStage?.update(frame.point.takeIf {axes.xyz!=null},volume,output.keys)
+                }
+                if(tracker.expire(SystemClock.elapsedRealtimeNanos()) || xyzLastAt?.let {SystemClock.elapsedRealtimeNanos()-it>=AirSendGate.FRESH_NS}==true){
+                    xyzLastAt=null;xyzKeys?.output(null);xyzStage?.update(null,volume)
                 }
             }
-            depthSource?.let {d->
-                val reading=d.read()
-                if(d.isStopped){end(reading.status)}else {
-                    if (status.text != reading.status) status.text=reading.status
-                    showOutput(reading.output)
-                    reading.observedAt?.let {submit(reading.output,it,emptyMap(),true)}
-                }
+        }
+        depthSource?.let {d->
+            val reading=d.read()
+            if(d.isStopped){end(reading.status)}else {
+                if (status.text != reading.status) status.text=reading.status
+                showOutput(reading.output)
+                reading.observedAt?.let {submit(reading.output,it,emptyMap(),true)}
             }
-            val s=source;val p=projection
-            if(s!=null&&p!=null) {
-                val now=SystemClock.elapsedRealtimeNanos()
-                var out:AirOutput?=null
-                for(frame in s.drain()) {
-                    out=p.receive(frame,now)
-                    if(!submit(out,frame.timeNs,p.stringDeadlines,false))break
-                }
-                if(source===s) {
-                    val expired=p.expire(now)
-                    if(expired!=null) out=expired
-                    if(out!=null)showOutput(out)
-                }
+        }
+        val s=source;val p=projection
+        if(s!=null&&p!=null) {
+            val now=SystemClock.elapsedRealtimeNanos()
+            var out:AirOutput?=null
+            for(frame in s.drain()) {
+                out=p.receive(frame,now)
+                if(!submit(out,frame.timeNs,p.stringDeadlines,false))break
             }
-            handler.postDelayed(this,50)
+            if(source===s) {
+                val expired=p.expire(now)
+                if(expired!=null) out=expired
+                if(out!=null)showOutput(out)
+            }
         }
     }
     override fun onCreate(state:Bundle?) {
@@ -418,6 +428,7 @@ class AirPreviewActivity: ComponentActivity() {
         showZoom()
     }
     private fun controls() {
+        refreshPulse()
         compactSetup?.visibility = if (touchStage) View.GONE else View.VISIBLE
         val b=locked;val r=range
         val depth=depthToggle.isChecked
@@ -661,7 +672,24 @@ class AirPreviewActivity: ComponentActivity() {
         clearInvitation()
         status.text=message;controls()
     }
-    override fun onResume(){super.onResume();handler.removeCallbacks(pulse);handler.post(pulse)}
-    override fun onPause(){end("App inactive · stopped");handler.removeCallbacks(pulse);super.onPause()}
-    override fun onDestroy(){destroyed=true;qrRequested=false;end("View closed");importer.shutdownNow();localModel=null;rootDer=null;handler.removeCallbacks(pulse);super.onDestroy()}
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        refreshPulse()
+    }
+    override fun onPause() {
+        foreground = false
+        end("App inactive · stopped")
+        super.onPause()
+    }
+    override fun onDestroy() {
+        foreground = false
+        destroyed = true
+        qrRequested = false
+        end("View closed")
+        importer.shutdownNow()
+        localModel = null
+        rootDer = null
+        super.onDestroy()
+    }
 }
