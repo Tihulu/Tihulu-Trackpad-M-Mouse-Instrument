@@ -139,6 +139,12 @@ public struct DepthXYZTracking: Sendable {
     public let volume: DepthXYZVolume
     private var acquisition = MobileAirAcquisition()
 
+    /// Check the local setup before reserving a paired session or starting capture.
+    /// A keys-only instrument needs no XYZ control lanes.
+    public static func canPrepare(volume: DepthXYZVolume, hasRearDepth: Bool, controlAxes: Int?) -> Bool {
+        hasRearDepth && volume.isValid && (controlAxes.map { (1...7).contains($0) } ?? true)
+    }
+
     public init?(volume: DepthXYZVolume = .init()) {
         guard volume.isValid else { return nil }
         self.volume = volume
