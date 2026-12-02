@@ -215,6 +215,12 @@ public enum MIDIFileParser {
         return ParsedMIDIFile(notes: notes, durationSeconds: duration)
     }
 
+    /// Preflight a replacement before the caller retires the current player.
+    public static func playableHapticEvents(from midi: ParsedMIDIFile) -> [ScheduledHapticEvent]? {
+        let events = hapticEvents(from: midi)
+        return events.contains(where: PlaybackTimeline.accepts) ? events : nil
+    }
+
     public static func hapticEvents(from midi: ParsedMIDIFile, safety: HapticSafetyPolicy = .init()) -> [ScheduledHapticEvent] {
         var events: [ScheduledHapticEvent] = []
         for note in midi.notes {
