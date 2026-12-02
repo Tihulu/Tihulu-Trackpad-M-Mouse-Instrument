@@ -158,3 +158,39 @@ import Testing
         #expect(filter.isIdle)
     }
 }
+
+@Test func worldKeyboardExplicitGainResetRecoversStickyHelperWithoutStealingActiveOwner() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let gain = SensorDestination(.controlChange, channel: 0, number: 11)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let initial = filter.keyboardWorldLogicControl(gain, value: 127, send: output)
+    let duplicate = filter.keyboardWorldLogicControl(gain, value: 127, send: output)
+    #expect(initial == .delivered && duplicate == .ignored)
+    let held = filter.replaceWorldLogicControls(.helper,
+        values: [gain: .init(45, neutral: 127, preserveOnRelease: true)], send: output)
+    #expect(held == .delivered)
+    let protected = filter.keyboardWorldLogicControl(gain, value: 127, send: output)
+    #expect(protected == .ignored)
+    _ = filter.replaceWorldLogicControls(.helper, values: [:], send: output)
+    #expect(wire == [.init(gain,value:127), .init(gain,value:45)])
+    let reset = filter.keyboardWorldLogicControl(gain, value: 127, send: output)
+    let repeatReset = filter.keyboardWorldLogicControl(gain, value: 127, send: output)
+    #expect(reset == .delivered && repeatReset == .ignored)
+    #expect(wire == [.init(gain,value:127), .init(gain,value:45), .init(gain,value:127)])
+    #expect(filter.isIdle)
+}
+
+@Test func worldKeyboardGainResetFailureRetiresAndRetainsMasterCleanup() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        centOverrides: [:], nativeLogicSustain: true))
+    let gain = SensorDestination(.controlChange, channel: 0, number: 7)
+    let result = filter.keyboardWorldLogicControl(gain, value: 127, send: { _ in false })
+    #expect(result == .failed && filter.retired && filter.pendingCleanup)
+    var wire: [SensorCommand] = []
+    let clean = filter.stop { wire.append($0); return true }
+    #expect(clean && wire == [.init(gain,value:127)])
+}

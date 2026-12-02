@@ -83,7 +83,8 @@ struct InstrumentBuilderView: View {
 
     private var dirty: Bool { draft != studio.savedInstrumentPatch }
     private var gamepadHapticAvailable: Bool {
-        physical && syntheticSource == nil && !tunedAir && GamepadHapticVoices.supports(draft)
+        physical && syntheticSource == nil && !tunedAir && GamepadHapticVoices.supports(draft) &&
+            draft.routes.contains { $0.destination.kind == .note }
     }
 
     private var splitGamepadAvailable: Bool {
@@ -884,6 +885,10 @@ struct InstrumentBuilderView: View {
                                      available: Set(studio.gamepadChoices.map(\.id)))
     }
 
+    private var gamepadQuickHasOutput: Bool {
+        sendMIDI || (gamepadHapticAvailable && sendHaptics)
+    }
+
     private var gamepadQuickSetup: some View {
         VStack(alignment: .leading, spacing: 10) {
             if studio.patchRunning {
@@ -949,9 +954,9 @@ struct InstrumentBuilderView: View {
                         Text("Helper mapping sends controls, not notes. Play a separate instrument; choose MIDI to DAW.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(sendMIDI || sendHaptics ? "Use the selected output. For DAW MIDI, inspect the routing assistant below." : "Monitor only. Enable an output to hear notes.")
+                    Text(gamepadQuickHasOutput ? "Use the selected output. For DAW MIDI, inspect the routing assistant below." : "Monitor only. Enable MIDI or an available note output to play.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button(sendMIDI || sendHaptics ? "Start gamepad" : "Start input monitor") {
+                    Button(gamepadQuickHasOutput ? "Start gamepad" : "Start input monitor") {
                         startPreparedPatch()
                     }
                     .buttonStyle(.borderedProminent)

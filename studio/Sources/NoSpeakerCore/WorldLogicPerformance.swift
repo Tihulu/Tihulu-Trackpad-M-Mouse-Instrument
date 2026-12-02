@@ -34,6 +34,8 @@ struct WorldLogicPerformance: Sendable {
     // A failed send is ambiguous. Retain the neutral for every attempted
     // target until a successful neutral submission, even for persistent gain.
     private var cleanup: [SensorDestination: Int] = [:]
+    // A gain control may remain at a non-neutral value after Helper lift.
+    private var lastDelivered: [SensorDestination: Int] = [:]
     var hasCleanup: Bool { !cleanup.isEmpty }
     var pedalActive: Bool { !pedalOwners.isEmpty }
 
@@ -71,6 +73,16 @@ struct WorldLogicPerformance: Sendable {
               (target.kind == .pitchBend ? (0...16383).contains(value) : (0...127).contains(value))
         else { return .invalid }
         var values = owners.values(for: .legacyTouch)
+        // A physical gain knob at maximum is an explicit reset, even when
+        // it has no prior intent. Never steal the target from an active owner.
+        if value == neutral, target.kind == .controlChange, [7, 11].contains(target.number),
+           values[target] == nil,
+           owners.values(for: .touch)[target] == nil,
+           owners.values(for: .helper)[target] == nil,
+           owners.values(for: .touchBar)[target] == nil,
+           lastDelivered[target] != neutral {
+            return deliver(target, value: value, neutral: neutral, send: send) ? .delivered : .failed
+        }
         values[target] = value == neutral ? nil : .init(value, neutral: neutral)
         return replace(.keyboard, values: values, send: send)
     }
@@ -91,6 +103,7 @@ struct WorldLogicPerformance: Sendable {
                                   send: (SensorCommand) -> Bool) -> Bool {
         cleanup[target] = neutral
         guard send(.init(target, value: value)) else { return false }
+        lastDelivered[target] = value
         if value == neutral { cleanup.removeValue(forKey: target) }
         return true
     }

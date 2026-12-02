@@ -2358,6 +2358,9 @@ private struct MIDIHelperView: View {
     private var assignments: MIDIHelperAssignments {
         .init(vibrato: vibratoEnabled, pitchBend: pitchBendEnabled, expression: expressionEnabled)
     }
+    private var worldConfigurationFrozen: Bool {
+        studio.midiHelperRunning && studio.helperTargetsWorldLogic
+    }
     private var selectedPedals: MIDIHelperSustainSettings {
         MIDIHelperSustainSettings(trackpadEnabled: sustainEnabled && trackpadSustainEnabled,
                                    magicMouseEnabled: sustainEnabled && magicMouseSustainEnabled)
@@ -2401,14 +2404,13 @@ private struct MIDIHelperView: View {
                 )
 
                 Button("Set up shared device routing", action: openDeviceRouting)
-                HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     Picker("Surface", selection: $surfaceSelection) {
                         ForEach(TouchSurfaceSelection.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 300)
-
-                    Spacer()
+                    .frame(maxWidth: 300, alignment: .leading)
+                    .disabled(worldConfigurationFrozen)
 
                     Button(studio.midiHelperRunning ? "Stop MIDI Helper" : "Start MIDI Helper") {
                         if studio.midiHelperRunning {
@@ -2419,6 +2421,10 @@ private struct MIDIHelperView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!studio.midiHelperRunning && startBlocker != nil)
+                }
+                if worldConfigurationFrozen {
+                    Label("World Helper is playing. Stop it to edit the surface, controls or routing.", systemImage: "lock")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let reason = startBlocker, !studio.midiHelperRunning {
                     Label(reason, systemImage: "info.circle")
@@ -2436,7 +2442,7 @@ private struct MIDIHelperView: View {
 
                 GroupBox("Expression Mapping") {
                     VStack(alignment: .leading, spacing: 10) {
-                      HStack(spacing: 14) {
+                      LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 12)], alignment: .leading, spacing: 8) {
                         Toggle("Vibrato", isOn: $vibratoEnabled)
                         Toggle("Pitch Bend", isOn: $pitchBendEnabled)
                         Toggle("Expression", isOn: $expressionEnabled)
@@ -2470,7 +2476,7 @@ private struct MIDIHelperView: View {
                       }
                     }
                     .padding(8)
-                    .disabled(studio.midiHelperRunning && worldLogic == true)
+                    .disabled(worldConfigurationFrozen)
                 }
 
                 // Keep the preview and route panels within the available width.
@@ -2592,11 +2598,12 @@ private struct MIDIHelperView: View {
                             }
                             .padding(6)
                         }
+                        .disabled(worldConfigurationFrozen)
 
                         if sustainEnabled {
                             Toggle("Also use pedal surfaces for expressive controls (advanced)",isOn:Binding(get:{sharePedalSurface ?? false},set:{sharePedalSurface = $0}))
-                                .disabled(!assignments.hasEffects)
-                            Text("Pedal surfaces send only CC64 by default. Explicit gain controls (CC7/11) hold their last value on lift, disable and Stop; reset levels in the DAW if needed.")
+                                .disabled(!assignments.hasEffects || worldConfigurationFrozen)
+                            Text(worldLogic == true ? "Pedal surfaces send only CC64 by default. Gain holds its value on Helper lift; use the keyboard gain control or Stop World to reset." : "Pedal surfaces send only CC64 by default. Explicit gain controls (CC7/11) hold their last value on lift, disable and Stop; reset levels in the DAW if needed.")
                                 .font(.caption).foregroundStyle(.secondary)
                             SustainSettingsPanel(
                                 surfaceSelection: surfaceSelection,
@@ -2612,8 +2619,10 @@ private struct MIDIHelperView: View {
                                 contactDisplay: studio.helperDisplay,
                                 mouseContactSize: { $0.surface == .magicMouse ? $0.pressure : nil }
                             )
+                            .disabled(worldConfigurationFrozen)
                         }
 
+                        if worldLogic != true {
                         GroupBox("Keyboard accompaniment · output audit") {
                             VStack(alignment:.leading,spacing:6) {
                                 Text("Test the shared legacy MIDI output. Stop other local instruments, start audit, play the keyboard and pedal, then stop Helper and finish audit. No incoming keyboard note data is recorded.")
@@ -2632,6 +2641,10 @@ private struct MIDIHelperView: View {
                                 Text("Host output only; verify physical keyboard velocity and receiver volume in the DAW MIDI monitor. Other legacy producers share this port.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }.padding(6)
+                        }
+                        } else {
+                            Text("The legacy output audit does not observe the dedicated World Logic port. Use the Logic MIDI monitor or Scripter trace for World.")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
 
                         RelativeUIFragment(
