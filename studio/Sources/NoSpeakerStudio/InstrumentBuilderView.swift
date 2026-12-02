@@ -945,14 +945,18 @@ struct InstrumentBuilderView: View {
                             Toggle("Trackpad sound", isOn: $sendHaptics)
                         }
                     }
+                    if !draft.routes.contains(where: { $0.destination.kind == .note }) {
+                        Text("Helper mapping sends controls, not notes. Play a separate instrument; choose MIDI to DAW.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(sendMIDI || sendHaptics ? "Use the selected output. For DAW MIDI, inspect the routing assistant below." : "Monitor only. Enable an output to hear notes.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button("Start gamepad") {
+                    Button(sendMIDI || sendHaptics ? "Start gamepad" : "Start input monitor") {
                         startPreparedPatch()
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canStartPreparedPatch || !physical || syntheticSource != nil ||
-                              tunedAir || splitGamepadOutputs || !gamepadBindingsReady || (!sendMIDI && !sendHaptics))
+                              tunedAir || splitGamepadOutputs || !gamepadBindingsReady)
                     if !studio.patchStatus.isEmpty { Text(studio.patchStatus).font(.caption) }
                 } else if !draft.routes.isEmpty {
                     Text("Prepare a gamepad-only template for simple setup, or keep the current mixed-device draft and use Outputs & session.")
