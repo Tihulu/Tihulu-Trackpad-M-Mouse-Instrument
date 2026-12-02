@@ -65,3 +65,7 @@ UI examples: 84-test summary, historical old/new frequency comparison, CHIMERA�
 ## Exchange 8 — durable history
 
 Owner requested keeping conversation history in a Git subdirectory, including plans, UI examples and diagrams. Existing #486 archive was extended with this supplementary folder, immutable V1/V2 snapshots, interactive browser gallery, editable routing, evidence and links. Public-safe paraphrases, not private transcripts. Preserve previous archive versions; use the [append protocol](../../ARCHIVE_PROTOCOL.md) at future checkpoints. Current request is documentation/history only.
+
+## Continuation after the archive request
+
+The owner asked to resume this conversation. The eight visible Turkish exchanges and 42 rendered panels and tables were recovered into a private Git archive. The V1 and V2 snapshots matched their original commits. The public gallery now opens the original 24-cent tuning, 46-cent bend and ±12-cent vibrato example. The bilingual H5 failure was then repaired and the two real song fixtures gained a regression check for the rising microtonal interval. [Verification, raw report and CI audio](h5-bilingual-verification.md)

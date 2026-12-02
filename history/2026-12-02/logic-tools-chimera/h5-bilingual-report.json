@@ -1,0 +1,196 @@
+{
+  "upstreamCommit": "9ce7771455630d616f29a4aa5cf1e152643ddb75",
+  "tihuluCommit": "1ccc9f47274b57384eed5a0ebd63add310fd2445",
+  "fixtureValidation": "offline only",
+  "physicalAcceptance": "NOT_RUN",
+  "pronunciationAcceptance": "NOT_RUN",
+  "auHostAcceptance": "NOT_RUN",
+  "cases": [
+    {
+      "language": "en",
+      "mode": "speech",
+      "seconds": 1.561,
+      "pcmSamples": 24976,
+      "pcmJSONBytes": 521711,
+      "drySHA256": "59d9225cef61236abead15ebc43f2ea731d72c6808c8955a112067a502e1a529",
+      "speech": {
+        "frames": 154,
+        "events": 117
+      }
+    },
+    {
+      "language": "en",
+      "mode": "song",
+      "seconds": 3.7,
+      "pcmSamples": 59200,
+      "pcmJSONBytes": 1223953,
+      "drySHA256": "56e66977a928f520e45ec93daf85cdcee09c1b8236cdaf8076530d73bd357dcb",
+      "speech": {
+        "frames": 368,
+        "events": 301,
+        "scoreComparison": [
+          {
+            "scoreHz": 220.0,
+            "windowStart": 0.6499999999999999,
+            "windowEnd": 1.1,
+            "voicedWindows": 45,
+            "estimatedHz": 110.34482758620689,
+            "centsFromScore": -1194.5814226530088,
+            "within15CentsOfScore": false
+          },
+          {
+            "scoreHz": 222.8961114654812,
+            "windowStart": 1.65,
+            "windowEnd": 2.1,
+            "voicedWindows": 45,
+            "estimatedHz": 222.22222222222223,
+            "centsFromScore": -5.242025799823921,
+            "within15CentsOfScore": true
+          },
+          {
+            "scoreHz": 440.0,
+            "windowStart": 2.65,
+            "windowEnd": 3.0999999999999996,
+            "voicedWindows": 45,
+            "estimatedHz": 110.34482758620689,
+            "centsFromScore": -2394.5814226530088,
+            "within15CentsOfScore": false
+          }
+        ]
+      },
+      "singing": {
+        "frames": 367,
+        "events": 289,
+        "scoreComparison": [
+          {
+            "scoreHz": 220.0,
+            "windowStart": 0.6499999999999999,
+            "windowEnd": 1.1,
+            "voicedWindows": 45,
+            "estimatedHz": 220.48539993287443,
+            "centsFromScore": 3.8155236540660824,
+            "within15CentsOfScore": true
+          },
+          {
+            "scoreHz": 222.8961114654812,
+            "windowStart": 1.65,
+            "windowEnd": 2.1,
+            "voicedWindows": 45,
+            "estimatedHz": 222.86667199262064,
+            "centsFromScore": -0.22867148074351765,
+            "within15CentsOfScore": true
+          },
+          {
+            "scoreHz": 440.0,
+            "windowStart": 2.65,
+            "windowEnd": 3.0999999999999996,
+            "voicedWindows": 45,
+            "estimatedHz": 440.11606969103815,
+            "centsFromScore": 0.456630231567902,
+            "within15CentsOfScore": true
+          }
+        ],
+        "scoreCheck": {
+          "measuredStepCents": 18.597314299152423,
+          "targetStepCents": 22.641509433962263,
+          "sustainedNotesPass": true,
+          "microtonalStepPass": true,
+          "passed": true
+        }
+      }
+    },
+    {
+      "language": "tr",
+      "mode": "speech",
+      "seconds": 2.8310625,
+      "pcmSamples": 45297,
+      "pcmJSONBytes": 967133,
+      "drySHA256": "3fb388072845247f03bad77890c08bd10967d6d122a916c9de8aeb74bae29074",
+      "speech": {
+        "frames": 281,
+        "events": 191
+      }
+    },
+    {
+      "language": "tr",
+      "mode": "song",
+      "seconds": 3.7,
+      "pcmSamples": 59200,
+      "pcmJSONBytes": 1225377,
+      "drySHA256": "e9993f96f86a3d89ac3f2a589c7a1ddce1e0f6099489a4600f933bcd1d5b7858",
+      "speech": {
+        "frames": 368,
+        "events": 284,
+        "scoreComparison": [
+          {
+            "scoreHz": 220.0,
+            "windowStart": 0.6499999999999999,
+            "windowEnd": 1.1,
+            "voicedWindows": 45,
+            "estimatedHz": 110.34482758620689,
+            "centsFromScore": -1194.5814226530088,
+            "within15CentsOfScore": false
+          },
+          {
+            "scoreHz": 222.8961114654812,
+            "windowStart": 1.65,
+            "windowEnd": 2.1,
+            "voicedWindows": 45,
+            "estimatedHz": 111.8881118881119,
+            "centsFromScore": -1193.1776282031165,
+            "within15CentsOfScore": false
+          },
+          {
+            "scoreHz": 440.0,
+            "windowStart": 2.65,
+            "windowEnd": 3.0999999999999996,
+            "voicedWindows": 45,
+            "estimatedHz": 87.91208791208791,
+            "centsFromScore": -2788.0440828735227,
+            "within15CentsOfScore": false
+          }
+        ]
+      },
+      "singing": {
+        "frames": 367,
+        "events": 282,
+        "scoreComparison": [
+          {
+            "scoreHz": 220.0,
+            "windowStart": 0.6499999999999999,
+            "windowEnd": 1.1,
+            "voicedWindows": 45,
+            "estimatedHz": 220.43819100065676,
+            "centsFromScore": 3.444803135281387,
+            "within15CentsOfScore": true
+          },
+          {
+            "scoreHz": 222.8961114654812,
+            "windowStart": 1.65,
+            "windowEnd": 2.1,
+            "voicedWindows": 45,
+            "estimatedHz": 222.89735524619115,
+            "centsFromScore": 0.009660417549405722,
+            "within15CentsOfScore": true
+          },
+          {
+            "scoreHz": 440.0,
+            "windowStart": 2.65,
+            "windowEnd": 3.0999999999999996,
+            "voicedWindows": 45,
+            "estimatedHz": 440.07233586391374,
+            "centsFromScore": 0.28459094952731345,
+            "within15CentsOfScore": true
+          }
+        ],
+        "scoreCheck": {
+          "measuredStepCents": 19.206366716230182,
+          "targetStepCents": 22.641509433962263,
+          "sustainedNotesPass": true,
+          "microtonalStepPass": true,
+          "passed": true
+        }
+      }
+    }
+  ]
+}

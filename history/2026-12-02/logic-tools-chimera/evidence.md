@@ -36,3 +36,7 @@ New singing estimator local harness was reported as 84/84 synthetic rate/note/wa
 - Prior audited product 17/44, physical/DAW/first sound 0/12, UX 0/53 at #479 record; historical, not recomputed. The 25% Haptic Voice work estimate was a proposed equal-weight milestone illustration, not audited project completion.
 
 Provenance: [H1 coordination](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7334289795), [H2 coordination](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7335930789), [H3/H4 coordination](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7336746022), [H5 and DC correction](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7336870822).
+
+## Bilingual rehearsal follow-up
+
+The successor produced all four vocal fixtures and measured all six sung notes. The new record includes the original failure, both succeeding revisions and an independent spectral check of the dry WAV files. [H5 verification](h5-bilingual-verification.md) · [Archived CI report](h5-bilingual-report.json)
