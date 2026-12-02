@@ -3,6 +3,7 @@ package com.tihulu.mobile.preview;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -68,22 +69,29 @@ public final class TransportGeometryAudit extends Instrumentation {
             // Observe the foreground Activity, including replacements after configuration changes.
             final int requestedOrientation = scenario.getString("orientation").equals("portrait")
                     ? Configuration.ORIENTATION_PORTRAIT : Configuration.ORIENTATION_LANDSCAPE;
+            final int screenOrientation = requestedOrientation == Configuration.ORIENTATION_PORTRAIT
+                    ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+            final Activity launchedStage = activity;
+            runOnMainSync(() -> launchedStage.setRequestedOrientation(screenOrientation));
             final float requestedScale = Float.parseFloat(scenario.getString("scale"));
             long deadline = SystemClock.uptimeMillis() + 20000;
             Activity[] settled = {null};
+            String[] observed = {"no resumed stage"};
             do {
                 runOnMainSync(() -> {
                     Activity current = resumedStage;
                     if (current == null || current.isFinishing() || current.isDestroyed()) return;
                     Configuration config = current.getResources().getConfiguration();
                     View start = current.findViewById(R.id.air_start);
+                    observed[0] = "orientation=" + config.orientation + " font=" + config.fontScale +
+                            " dp=" + config.screenWidthDp + "x" + config.screenHeightDp;
                     if (config.orientation == requestedOrientation && Math.abs(config.fontScale - requestedScale) < .01f
                             && start != null && start.isLaidOut() && !start.isLayoutRequested()) settled[0] = current;
                 });
                 if (settled[0] != null) break;
                 SystemClock.sleep(50);
             } while (SystemClock.uptimeMillis() < deadline);
-            require(settled[0] != null, "Foreground layout did not reach " + scenario);
+            require(settled[0] != null, "Foreground layout did not reach " + scenario + "; last " + observed[0]);
             final Activity stage = settled[0];
             Throwable[] failure = {null};
             runOnMainSync(() -> {
