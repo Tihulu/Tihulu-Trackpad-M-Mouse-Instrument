@@ -2,6 +2,23 @@ import XCTest
 @testable import NoSpeakerCore
 
 final class TouchBarProfileTests: XCTestCase {
+    func testKeptStripUsesDistinctFinalPositionWhileReturningStripSkipsIt() {
+        for zone in [TouchBarZone.pitchBend, .vibrato, .expression, .filter, .wah] {
+            var profile = TouchBarProfile()
+            profile.setLiftBehavior(.keepLastValue, for: zone)
+            let keep = profile.liftBehavior(for: zone)
+            XCTAssertEqual(keep.finalSample(at: 0.8, after: 0.3), 0.8)
+            XCTAssertEqual(keep.finalSample(at: -0.2, after: 0.3), 0)
+            XCTAssertEqual(keep.finalSample(at: 1.2, after: 0.3), 1)
+            XCTAssertNil(keep.finalSample(at: 1.2, after: 1))
+            XCTAssertNil(keep.finalSample(at: 0.3, after: 0.3))
+            XCTAssertNil(keep.finalSample(at: .nan, after: 0.3))
+            profile.setLiftBehavior(.returnToNeutral, for: zone)
+            XCTAssertNil(profile.liftBehavior(for: zone).finalSample(at: 0.8, after: 0.3))
+            XCTAssertEqual(profile.releasePosition(for: zone), zone.initialPosition)
+        }
+    }
+
     func testCustomZonesCanBeSelectedTogether() {
         var profile = TouchBarProfile()
         profile.zones = [.vibrato, .sustain, .pitchBend, .vibrato]
