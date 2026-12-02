@@ -12,6 +12,23 @@ class MeasuredDepthXYZTest {
         bytes.flip()
         return DepthPlane(bytes,40,32,80,2,2)
     }
+    @Test fun consecutiveDepthReadsMatchFreshReadersAfterRejectionAndResize() {
+        val reader = MeasuredDepthReader()
+        val target = plane { x, y -> if (x in 8..14 && y in 3..9) 480 else 0 }
+        val empty = plane { _, _ -> 0 }
+        val ambiguous = plane { x, y -> if ((x in 4..10 || x in 26..33) && y in 8..15) 500 else 0 }
+        val truncated = DepthPlane(ByteBuffer.allocate(800), 40, 32, 80, 2, 2)
+        val smaller = DepthPlane(ByteBuffer.allocate(16*16*2), 16, 16, 32, 2, 2)
+        val sequence = listOf(target, empty, target, ambiguous, target, truncated, target, smaller)
+        for (rotation in listOf(0, 90, 180, 270)) {
+            for (surface in sequence) {
+                val expected = MeasuredDepthXYZ.read(surface, XYZVolume(), rotation)
+                assertEquals(expected, reader.read(surface, XYZVolume(), rotation))
+                assertEquals(surface === target, expected != null)
+            }
+        }
+    }
+
     @Test fun finiteTargetUsesItsOwnDepthAndRotatesInScreenSpace() {
         val surface=plane {x,y->if(x in 8..14 && y in 3..9)480 else 0}
         val p=checkNotNull(MeasuredDepthXYZ.read(surface,XYZVolume(),0))

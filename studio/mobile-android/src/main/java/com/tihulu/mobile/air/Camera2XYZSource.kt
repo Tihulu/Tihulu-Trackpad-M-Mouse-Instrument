@@ -28,6 +28,7 @@ internal class Camera2XYZSource(context:Context, private val choice:CameraChoice
     private var session:CameraCaptureSession?=null
     private var reader:ImageReader?=null
     private var opening=false
+    private val depthReader = MeasuredDepthReader()
     private val frames=ArrayDeque<Frame>()
     fun drain():List<Frame> = synchronized(frames){ frames.toList().also{frames.clear()} }
 
@@ -80,7 +81,7 @@ internal class Camera2XYZSource(context:Context, private val choice:CameraChoice
                             val crop=image.cropRect
                             val point=if(image.format==ImageFormat.DEPTH16 && p!=null &&
                                 crop.left==0 && crop.top==0 && crop.width()==image.width && crop.height()==image.height)
-                                MeasuredDepthXYZ.read(DepthPlane(p.buffer,image.width,image.height,p.rowStride,p.pixelStride,2),volume,rotation)
+                                depthReader.read(DepthPlane(p.buffer,image.width,image.height,p.rowStride,p.pixelStride,2),volume,rotation)
                                 else null
                             synchronized(frames){
                                 if(frames.size>=12)fail("Depth frame backlog")
