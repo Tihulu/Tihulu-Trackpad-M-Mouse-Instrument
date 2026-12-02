@@ -78,6 +78,16 @@ private struct KeyboardScaleSessionControls: View {
     private let keyScope: String
     @State private var mpeReady = false
     @AppStorage("keyboardWorldNativeLogicSustain.v1") private var nativeLogicSustain = false
+    @AppStorage("keyboardWorldNativeMPEPerformance.v1") private var nativeMPEPerformance = false
+    private var performanceMPESelected: Bool { nativeMPEPerformance && !nativeLogicSustain }
+    private var receiverChoice: Binding<Int> {
+        Binding(get: { nativeLogicSustain ? 1 : (performanceMPESelected ? 2 : 0) },
+                set: { choice in
+                    guard host.sessionID == nil else { return }
+                    nativeLogicSustain = choice == 1
+                    nativeMPEPerformance = choice == 2
+                })
+    }
     private var root: Int { family.root(chord: tonic) }
     private var selectedScale: CustomScale { family.standardScale(chord: scale) }
     private var name: String {
@@ -140,7 +150,8 @@ private struct KeyboardScaleSessionControls: View {
             guard let preset = family.world, let cents = worldLock ? centOverrides : [:] else { return nil }
             return PhysicalKeyboardScaleLock(world: preset, root: root, channel: host.activeFilter?.channel ?? (channel - 1), mode: playingMode,
                                             keyPermissions: edits, centOverrides: cents, includeFiniteSpan: true,
-                                            nativeLogicSustain: host.activeFilter?.usesNativeLogicSustain ?? nativeLogicSustain)
+                                            nativeLogicSustain: host.activeFilter?.usesNativeLogicSustain ?? nativeLogicSustain,
+                                            nativeMPEPerformance: host.activeFilter?.usesNativeMPEPerformance ?? performanceMPESelected)
         }
         return PhysicalKeyboardScaleLock(scale: selectedScale, root: root, channel: channel - 1, mode: playingMode,
                                         overrideToken: family.family == .chordBank && useWorkspaceUnlocks ? workspaceUnlocks : "",
@@ -155,7 +166,7 @@ private struct KeyboardScaleSessionControls: View {
             return "Highlight scale · \(name) · tonic MIDI \(root) · all notes at their original MIDI pitch"
         case .locked:
             if worldLock {
-                let receiver = filter.usesNativeLogicSustain ? "Logic native pedal" : "tuned MPE"
+                let receiver = filter.usesNativeLogicSustain ? "Logic native pedal" : (filter.usesNativeMPEPerformance ? "MPE + Helpers" : "tuned MPE")
                 return "World · \(name) · tonic MIDI \(root) · \(receiver) · \(permissionSummary(for: filter))"
             }
             return "Scale lock · \(name) · tonic MIDI \(root) · \(permissionSummary(for: filter))"
@@ -199,6 +210,7 @@ private struct KeyboardScaleSessionControls: View {
             .onChange(of: workspaceUnlocks) { _ in if useWorkspaceUnlocks { released = false } }
             .onChange(of: worldLock) { _ in mpeReady = false }
             .onChange(of: nativeLogicSustain) { _ in mpeReady = false; released = false }
+            .onChange(of: nativeMPEPerformance) { _ in mpeReady = false; released = false }
     }
 
     private var workspace: some View {
@@ -406,18 +418,23 @@ private struct KeyboardScaleSessionControls: View {
 
     private var worldReceiver: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("World receiver", selection: $nativeLogicSustain) {
-                Text("Native MPE / legacy receiver").tag(false)
-                Text("Logic Scripter + keyboard controls & native sustain (Preview)").tag(true)
+            Picker("World receiver", selection: receiverChoice) {
+                Text("Native MPE / legacy receiver").tag(0)
+                Text("Logic Scripter + native sustain (Preview)").tag(1)
+                Text("Native MPE + Helpers · CHIMERA / MPE (Preview)").tag(2)
             }
+            .disabled(host.sessionID != nil)
             let port = nativeLogicSustain ? NativeKeyboardScaleHost.worldLogicOutputName : NativeKeyboardScaleHost.worldOutputName
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput(nativeLogicSustain: nativeLogicSustain) }
             Toggle(nativeLogicSustain
                    ? "My Logic track uses the updated Tihulu World Live script on the dedicated Logic port."
-                   : "My track uses Tihulu World Live or an MPE instrument set to ±2 semitones.", isOn: $mpeReady)
+                   : (performanceMPESelected
+                      ? "My receiving instrument uses native MPE, master and member ranges ±2, and no Scripter."
+                      : "My track uses Tihulu World Live or an MPE instrument set to ±2 semitones."), isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
             Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All (not Round Robin). Select only this input to avoid doubled notes.")
                 .font(.caption)
+            if !performanceMPESelected {
             Text("For a diagnostic take, use a polyphonic Apple instrument and Equal Tempered project tuning with no Hermode Tuning or other pitch processors. Tihulu still applies each note’s cent offset. The updated Scripter offers Trace routing to identify missing tuning bends, wrong channels and occupied members.")
                 .font(.caption)
             Button("Save Logic receiver preset (.pst)…") { saveLogicReceiverPreset() }
@@ -429,12 +446,16 @@ private struct KeyboardScaleSessionControls: View {
                     logicSetStatus = "Receiver copied. In Logic, paste into MIDI FX → Scripter → Open Script in Editor, then choose Run Script."
                 } else { logicSetStatus = "Receiver script unavailable in this build. Use the script in studio/logic." }
             }
+            }
             Text("Set up the receiver once. Choose your World tuning and key edits here. Changes to the scale or applied cents take effect on the next strike.").font(.caption)
             if nativeLogicSustain {
                 Text("Use the updated Scripter before a polyphonic instrument that supports note detune. Leave instrument MPE off for this route. The pedal sends its original CC64 values; the instrument controls sustain and release tails. The physical pitch wheel and CC1/4/7/11/74 pass through this port. In MIDI Helper, choose Use active World keyboard, then Start MIDI Helper. Up to 15 physically held notes; extra held notes are muted, not retuned. Audition three distinct offsets, the wheel and pedal before performing.")
                     .font(.caption)
+            } else if performanceMPESelected {
+                Text("Use native MPE with ±2 semitones on the master and member channels. For Tihulu CHIMERA Preview select MPE ±2. Do not insert the World Scripter. Tihulu retains member-note ownership and combines keyboard, surface Helper and Gamepad sustain locally. Master pitch bend and supported CCs are sent independently; the receiver decides which CCs it supports. CHIMERA is monophonic per instance. Confirm real pitch and controller response before performing.")
+                    .font(.caption)
             } else {
-                Text("For native MPE, use an instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain. The legacy route does not forward the physical wheel or World Helper master controls; choose the Logic Scripter receiver for those.")
+                Text("For native MPE, use an instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain. The legacy route does not forward the physical wheel or World Helper master controls; choose either of the explicit performance receivers for those.")
                     .font(.caption)
             }
         }

@@ -1049,15 +1049,15 @@ struct InstrumentBuilderView: View {
             return "Prepare one Gamepad Helper or drums + Helper with channel 1 controls and optional channel 10 drums. Custom release and toggle mappings are not supported here."
         }
         guard !studio.ensembleRecordNext else { return "Disarm take recording before using the World attachment." }
-        guard worldGamepadKeyboard.activeWorldLogicSessionID != nil else {
-            return "Start a keyboard with the World Logic (native sustain) receiver first."
+        guard worldGamepadKeyboard.activeWorldPerformanceSessionID != nil else {
+            return "Start a keyboard with Logic native sustain or Native MPE + Helpers first."
         }
         return nil
     }
 
     @ViewBuilder private var worldGamepadOutputChoice: some View {
         if useWorldGamepad || WorldGamepadRouting(patch: draft) != nil {
-            Toggle("Attach Gamepad Helper to active World Logic keyboard (Preview)", isOn: $useWorldGamepad)
+            Toggle("Attach Gamepad Helper to active World keyboard (Preview)", isOn: $useWorldGamepad)
                 .disabled(studio.patchRunning)
             if let reason = worldGamepadBlocker {
                 Text(reason).font(.caption).foregroundStyle(.orange)
@@ -1070,7 +1070,7 @@ struct InstrumentBuilderView: View {
 
     private func worldGamepadSummary(_ patch: InstrumentPatch) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("World Helper → Tihulu World Keyboard Logic Out · CH 1")
+            Text("World Helper → " + (worldGamepadKeyboard.activeWorldPerformancePortName ?? "No active World performance port") + " · CH 1")
                 .font(.caption.weight(.medium)).textSelection(.enabled)
             Text("The keyboard wheel and existing surface Helper retain priority. The pedal remains independently owned.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -1078,7 +1078,9 @@ struct InstrumentBuilderView: View {
                 Text("Drum track → TIHULU Instrument Builder · CH 10")
                     .font(.caption.weight(.medium)).textSelection(.enabled)
             }
-            Text("Use the World Logic Scripter receiver for melodic tuning. This attachment is not for the CHIMERA native MPE port.")
+            Text(worldGamepadKeyboard.activeFilter?.usesNativeMPEPerformance == true
+                 ? "Native MPE: use ±2 master/member bend ranges and no Scripter. Sustain is managed by Tihulu; the receiving instrument determines its CC response."
+                 : "For the Logic native-sustain route, use the updated World Scripter. For CHIMERA choose Native MPE + Helpers instead.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -21,6 +21,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     private var world: WorldKeyboardMPE?
     public var usesWorldMPE: Bool { world != nil }
     public var usesNativeLogicSustain: Bool { world?.nativeLogicSustain == true }
+    public var usesNativeMPEPerformance: Bool { world?.nativeMPEPerformance == true }
+    public var usesWorldPerformanceControls: Bool { world?.performanceEnabled == true }
     public private(set) var retired=false
     private var held=Set<Int>()
     private var pedal=false
@@ -60,8 +62,9 @@ public struct PhysicalKeyboardScaleLock: Sendable {
 
     public init?(world preset: WorldTuningPreset, root: Int, channel: Int, mode: PracticeKeyMode,
                  keyPermissions: [Int: Bool] = [:], centOverrides: [Int: Double], includeFiniteSpan: Bool = false,
-                 nativeLogicSustain: Bool = false) {
-        guard (0...15).contains(channel), (0...127).contains(root) else { return nil }
+                 nativeLogicSustain: Bool = false, nativeMPEPerformance: Bool = false) {
+        guard (0...15).contains(channel), (0...127).contains(root),
+              !(nativeLogicSustain && nativeMPEPerformance) else { return nil }
         if mode != .locked {
             self.init(intervals: Array(0...11), root: root, channel: channel, allowOutsideScale: true)
             self.mode = mode
@@ -73,7 +76,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             guard let tuning = Self.worldKeyBase(map, note: note, allowOutside: true),
                   tuning.editableRange.contains(cents) else { return nil }
         }
-        self.init(worldMap: map, channel: channel, nativeLogicSustain: nativeLogicSustain)
+        self.init(worldMap: map, channel: channel, nativeLogicSustain: nativeLogicSustain,
+                  nativeMPEPerformance: nativeMPEPerformance)
         self.centOverrides = centOverrides
         self.keyPermissions = keyPermissions
     }
@@ -83,7 +87,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     mutating func updateWorldMap(_ next: Self) -> Bool {
         guard !retired, usesWorldMPE, next.usesWorldMPE, next.isIdle,
               channel == next.channel, usesNativeLogicSustain == next.usesNativeLogicSustain,
-              !next.retired else { return false }
+              usesNativeMPEPerformance == next.usesNativeMPEPerformance, !next.retired else { return false }
         let sounding = world
         self = next
         world = sounding
@@ -94,13 +98,14 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         values.count <= 128 && values.keys.allSatisfy { (0...127).contains($0) }
     }
 
-    private init(worldMap: PhysicalKeyboardScaleMap, channel: Int, nativeLogicSustain: Bool) {
+    private init(worldMap: PhysicalKeyboardScaleMap, channel: Int, nativeLogicSustain: Bool,
+                 nativeMPEPerformance: Bool) {
         self.channel = channel
         map = worldMap
         guideMap = worldMap
         mode = .locked
         practice = nil
-        world = WorldKeyboardMPE(nativeLogicSustain: nativeLogicSustain)
+        world = WorldKeyboardMPE(nativeLogicSustain: nativeLogicSustain, nativeMPEPerformance: nativeMPEPerformance)
     }
     /// The guide describes the frozen routing policy, independent of held keys.
     public func guideDisposition(_ note: Int) -> PracticeKeyDisposition {
@@ -244,7 +249,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         return .delivered
     }
 
-    /// Master performance controls exist only on the dedicated Logic route.
+    /// Master performance controls exist only on explicitly selected World performance routes.
     public mutating func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
         values: [SensorDestination: LegacyContinuousOwners.Value], permits: () -> Bool = { true },
         send: (SensorCommand) -> Bool) -> Result {

@@ -1,6 +1,6 @@
 /// Performance commands for the dedicated World Logic receiver. Member
 /// channel pitch bends remain tuning metadata and never enter this ledger.
-public enum WorldLogicPerformanceOwner: Sendable {
+public enum WorldLogicPerformanceOwner: Hashable, Sendable {
     case keyboard, helper, touchBar, gamepad
 
     fileprivate var continuousOwner: LegacyContinuousOwners.Owner {

@@ -255,3 +255,69 @@ import Testing
     let clean = filter.stop { wire.append($0); return true }
     #expect(clean && wire == [.init(wheel,value:8192)])
 }
+
+@Test func nativeMPEPerformanceKeepsMemberTuningAndCombinesLocalPedals() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 0, mode: .locked,
+        keyPermissions: [60: true, 64: true], centOverrides: [60: 25, 64: -37.5], nativeMPEPerformance: true))
+    #expect(filter.usesWorldPerformanceControls && filter.usesNativeMPEPerformance && !filter.usesNativeLogicSustain)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let first = filter.note(60, velocity: 100, send: output)
+    let second = filter.note(64, velocity: 90, send: output)
+    #expect(first == .delivered && second == .delivered)
+    let notes = wire.filter { $0.destination.kind == .note }
+    #expect(notes.count == 2 && Set(notes.map { $0.destination.channel }).count == 2)
+    wire.removeAll()
+    let wheel = SensorDestination(.pitchBend)
+    _ = filter.replaceWorldLogicControls(.gamepad, values: [wheel:.init(10000, neutral:8192)], send:output)
+    _ = filter.keyboardWorldLogicControl(wheel, value:14000, send:output)
+    _ = filter.keyboardWorldLogicControl(wheel, value:8192, send:output)
+    _ = filter.replaceWorldLogicControls(.gamepad, values:[:], send:output)
+    #expect(wire == [10000,14000,10000,8192].map { .init(wheel,value:$0) })
+    wire.removeAll()
+    _ = filter.sustain(127, send:output)
+    _ = filter.setWorldLogicPedal(.gamepad, value:127, send:output)
+    _ = filter.setWorldLogicPedal(.helper, value:127, send:output)
+    _ = filter.note(60, velocity:0, send:output)
+    _ = filter.note(64, velocity:0, send:output)
+    _ = filter.sustain(0, send:output)
+    _ = filter.setWorldLogicPedal(.gamepad, value:0, send:output)
+    #expect(wire.isEmpty)
+    _ = filter.setWorldLogicPedal(.helper, value:0, send:output)
+    #expect(wire == notes.map { .init($0.destination,value:0) })
+    #expect(filter.isIdle)
+}
+
+@Test func nativeMPEPerformanceReceiverCannotChangeWhileArmedAndLegacyStillIgnoresMaster() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    #expect(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:],
+        nativeLogicSustain:true,nativeMPEPerformance:true) == nil)
+    var active = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:],
+        nativeMPEPerformance:true))
+    var legacy = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:]))
+    let logic = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,centOverrides:[:],nativeLogicSustain:true))
+    #expect(!active.updateWorldMap(legacy))
+    #expect(!active.updateWorldMap(logic))
+    var wire: [SensorCommand] = []
+    let ignored = legacy.keyboardWorldLogicControl(.init(.pitchBend),value:10000,send:{wire.append($0);return true})
+    #expect(ignored == .ignored && wire.isEmpty)
+}
+
+@Test func nativeMPEPerformanceFailedFinalPedalReleaseRetainsOriginalMemberDebt() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world:rast,root:60,channel:0,mode:.locked,
+        centOverrides:[60:25],nativeMPEPerformance:true))
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    _ = filter.note(60,velocity:100,send:output)
+    let note = try #require(wire.last)
+    _ = filter.setWorldLogicPedal(.gamepad,value:127,send:output)
+    _ = filter.note(60,velocity:0,send:output)
+    let failed = filter.setWorldLogicPedal(.gamepad,value:0,send:{_ in false})
+    #expect(failed == .failed && filter.retired && filter.pendingCleanup)
+    wire.removeAll()
+    let clean = filter.stop(send:output)
+    #expect(clean && wire.contains(.init(note.destination,value:0)))
+    #expect(wire.allSatisfy { $0.destination.kind != .sustain })
+}
