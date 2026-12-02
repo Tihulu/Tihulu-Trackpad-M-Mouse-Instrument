@@ -60,3 +60,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#501 integrated Preview receipt](2026-12-02/android-native-transport/session.md#verified-integrated-preview) — exact product and retrieval results, independent downloads, installer and fallback.
 
 - [Two concurrent World receiver instances](2026-12-02/world-receiver-pair/session.md) — opposite tuning, alternating resets and surviving chord releases.
+
+- [Browser camera reacquisition](2026-12-02/browser-camera-reacquisition/session.md) — retired callbacks, three-lane restart and pending/acknowledged track loss.
