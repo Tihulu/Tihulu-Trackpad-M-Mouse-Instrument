@@ -22,3 +22,7 @@ The historical record is not a request to merge or install anything. Preserve pr
 ## Logic Tools / CHIMERA Haptic Voice supplement
 
 - [2026-12-02 Logic Tools and CHIMERA](2026-12-02/logic-tools-chimera/README.md) — technical conversation chronology, exact V1/V2 plan snapshots, interactive UI gallery (Logic channel, device assignments, installer, pitch composition, multiplayer Jam, Touch Bar, Air Drums, CHIMERA), editable routing diagrams, CI failures and acceptance evidence. The previous SVG design board remains unchanged. This is a separate public-safe supplement, not a raw transcript.
+
+## Native window audit follow-up
+
+- [2026-12-02 native window audit](2026-12-02/native-window-audit-followup.md) — retained 16/48 result, exact screen-capacity diagnosis, native frame and title-bar verification plan, new regression and CI references, editable diagram and remaining physical gates.
