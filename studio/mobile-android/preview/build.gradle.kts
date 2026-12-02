@@ -4,6 +4,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.tihulu.mobile.preview"
+        testInstrumentationRunner = "com.tihulu.mobile.preview.TransportGeometryAudit"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

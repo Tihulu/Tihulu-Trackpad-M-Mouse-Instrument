@@ -367,6 +367,15 @@ class AirPreviewActivity: ComponentActivity() {
         stopButton=findViewById<Button>(R.id.air_stop).apply {
             text="Stop / release";setOnClickListener{end("Stopped")}
         }
+        val screen = resources.configuration
+        if (screen.fontScale >= 1.5f && screen.screenWidthDp < 600 &&
+            screen.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            (start.parent as LinearLayout).orientation = LinearLayout.VERTICAL
+            for (button in listOf(start, stopButton)) {
+                button.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+        }
         cameraPick.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:AdapterView<*>?) {range=null;controls()}
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
