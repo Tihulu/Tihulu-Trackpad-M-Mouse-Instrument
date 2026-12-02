@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from build import CASES, build, read_member
+from expression_midi import build_expression_midi
 
 
 # GitHub artifact ZIP digests for the two successful H5 runs at 1ccc9f47.
@@ -40,6 +41,7 @@ def build_kit(vocals, preview, output, *, au=None):
             files["Logic/PROVENANCE.txt"] = read_member(source, "PROVENANCE.txt", 4096)
         root = Path(__file__).resolve().parent
         example = root.parent / "examples" / "held-members"
+        files["Logic/CHIMERA-Master-Expression.mid"] = build_expression_midi()
         files[f"Logic/{MIDI}"] = (example / MIDI).read_bytes()
         files["Logic/README.md"] = (example / "README.md").read_bytes()
         guide += (root / "logic_guide.html").read_text(encoding="utf-8")

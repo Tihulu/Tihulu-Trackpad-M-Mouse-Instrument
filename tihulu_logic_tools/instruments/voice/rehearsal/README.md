@@ -84,3 +84,8 @@ For an audible cue, play or seek in **Listen to source**, choose **Set start her
 Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes a bilingual four-bar MIDI rehearsal with the original component archive and MIDI file under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.
 
 Pakette START-HERE içinden **Logic’te iki tuşun mikrotonal perdesini dene** bölümünü aç. CHIMERA Preview yazılım enstrümanı izine MIDI dosyasını doğrudan aktar ve iki farklı tuş bırakma sırasını karşılaştır.
+
+
+**Basılı notada ifade / Held-note expression.** START-HERE içindeki bu MIDI provasını tek başına çal. İlk üç ölçüde sırasıyla master perde tekerini, CC1 vibratoyu ve CC11 ifadeyi dinle. Dördüncü ölçüde −25 sentlik son notanın bırakılmasını kontrol et. Fiziksel pedal ve klavye için ayrıca canlı prova gerekir.
+
+The optional Logic kit generates a second four-bar region, `Logic/CHIMERA-Master-Expression.mid`. It isolates master pitch, modulation and expression across three held notes before checking a different member channel. Play the whole region with the AU configured as above. The file sends no sustain events.
