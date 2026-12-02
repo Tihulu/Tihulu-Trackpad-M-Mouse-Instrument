@@ -1,4 +1,4 @@
-"""Validate one physical CHIMERA session receipt against its source H5 artifact."""
+"""Validate a physical CHIMERA clip or session receipt against its source H5 artifact."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ import zipfile
 from build import CASES, MAX_SESSION_BYTES, build, read_member
 
 
-ROOT_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"}
+SOURCE_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit"}
 REQUIRED_FIELDS = {"clip", "wavSHA256", "output", "profile"}
 OPTIONAL_FIELDS = {"studioBuild", "heard", "felt", "afterStop"}
 OBSERVATION_FIELDS = {"heard", "felt", "afterStop"}
@@ -38,11 +38,17 @@ def validate_session(artifact, session):
     with zipfile.ZipFile(artifact) as archive:
         report = json.loads(read_member(archive, "report.json", 256 * 1024))
 
-    if not isinstance(session, dict) or set(session) != ROOT_FIELDS:
+    if not isinstance(session, dict) or not SOURCE_FIELDS <= set(session):
         raise ValueError("session: unexpected or missing fields")
     if type(session["schemaVersion"]) is not int or session["schemaVersion"] != 1:
         raise ValueError("session: unsupported schema version")
-    if session["evidence"] != "physical-trackpad-session-user-observation":
+    if session["evidence"] == "physical-trackpad-user-observation":
+        observations = [{key: value for key, value in session.items() if key not in SOURCE_FIELDS}]
+    elif session["evidence"] == "physical-trackpad-session-user-observation":
+        if set(session) != SOURCE_FIELDS | {"observations"}:
+            raise ValueError("session: unexpected or missing fields")
+        observations = session["observations"]
+    else:
         raise ValueError("session: unexpected evidence type")
     for key in ("tihuluCommit", "upstreamCommit"):
         if session[key] != report[key]:
@@ -54,7 +60,6 @@ def validate_session(artifact, session):
         for case in report["cases"]
         if (case.get("language"), case.get("mode")) == (language, mode)
     }
-    observations = session["observations"]
     if not isinstance(observations, list) or not 1 <= len(observations) <= len(expected):
         raise ValueError("session: expected one to four observations")
 
@@ -98,7 +103,7 @@ def validate_session(artifact, session):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path, help="CHIMERA bilingual H5 source ZIP")
-    parser.add_argument("session", type=Path, help="Downloaded chimera-trackpad-session.json")
+    parser.add_argument("session", type=Path, help="Downloaded physical clip or session JSON")
     args = parser.parse_args()
     try:
         result = validate_session(args.artifact, load_session(args.session))

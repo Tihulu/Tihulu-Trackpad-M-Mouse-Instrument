@@ -6,7 +6,7 @@ Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebil
 
 1. Oluşturulan HTML dosyasını tarayıcında aç. Dört kayıt dosyanın içindedir.
 2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkıda ilk iki heceyi karşılaştırıp duyduğun perde yönünü işaretleyebilirsin. Ayırt edemediysen bunu da seçebilirsin.
-3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları saklamak için sayfayı kapatmadan indir.
+3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları sayfayı kapatmadan indir. Sonraki provada **Dinleme notlarını aç** ile aynı WAV kayıtlarına dön. Dosyada yer almayan kartlardaki yanıtlar ve fiziksel prova alanları korunur.
 
 Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
 
@@ -14,17 +14,18 @@ Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmes
 
 Provayı sürdürmek için **Fiziksel oturum veya klip notunu aç** ile indirdiğin JSON dosyasını seç. Tek kliplik not yalnızca kendi kartındaki fiziksel prova alanlarını geri yükler. Diğer kartlardaki yarım kalmış notlar korunur. Birleşik oturum dört formun tamamını geri yükler ve dosyada bulunmayan kartların fiziksel alanlarını boşaltır. Sayfa, değişiklik yapmadan önce dosya boyutunu (en fazla 160 KiB), kaynak sürümlerini, klip kimliklerini, WAV özetlerini, alanları ve yinelenen kayıtları denetler.
 
-İndirilen birleşik oturumu, sayfayı oluşturan aynı H5 ZIP dosyasına karşı doğrula:
+İndirilen fiziksel klip notunu veya birleşik oturumu, sayfayı oluşturan aynı H5 ZIP dosyasına karşı doğrula:
 
 ```sh
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip chimera-trackpad-session.json
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip tr-song-trackpad-note.json
 ```
 
 Doğrulayıcı kaynak sürümlerini, klip kimliklerini, WAV özetlerini, yinelenen kayıtları, alan sınırlarını ve gerçek bir gözlem alanının bulunmasını denetler. `PASS`, dosyanın doğru kaynağa bağlı ve yapısal olarak geçerli olduğunu gösterir. Duyma, titreşim veya Logic kabulünü kendi başına kanıtlamaz.
 
 ## English
 
-Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
+Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. Next time, choose **Open listening notes** to restore the saved answers for the same recordings. Other cards and physical rehearsal fields keep their current values. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
 
 These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
 
@@ -34,10 +35,11 @@ To compare the same take on a physical trackpad, use **Download WAV** on its car
 
 To continue later, choose your downloaded JSON with **Open physical session or clip note**. A clip note restores the physical fields on its own card and keeps unfinished notes on the others. A combined session restores all four forms, clearing physical fields on cards absent from the file. Before changing any form, the page checks the file size (up to 160 KiB), source revisions, clip IDs, WAV digests, fields and duplicates.
 
-Validate the combined download against the same H5 ZIP that built the page:
+Validate a physical clip note or a combined session against the H5 ZIP that built the page.
 
 ```sh
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip chimera-trackpad-session.json
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip tr-song-trackpad-note.json
 ```
 
 The validator checks source revisions, clip identities, WAV digests, duplicates, field bounds and the presence of an actual observation. `PASS` means the file is structurally valid and bound to the right source. It does not by itself establish listening, vibration or live Logic acceptance.

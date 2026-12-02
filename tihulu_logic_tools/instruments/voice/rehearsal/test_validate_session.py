@@ -41,6 +41,29 @@ class PhysicalSessionTests(unittest.TestCase):
                                  ("PASS", len(clips), 4))
                 self.assertEqual(result["clips"], list(clips))
 
+    def test_validates_downloaded_clip_for_each_language_and_mode(self):
+        artifact = fixture()
+        for clip in ("tr-speech", "tr-song", "en-speech", "en-song"):
+            with self.subTest(clip=clip):
+                single = receipt(artifact, (clip,))
+                single.update(single.pop("observations")[0])
+                single["evidence"] = "physical-trackpad-user-observation"
+                result = validate_session(artifact, single)
+                self.assertEqual(result["evidence"], single["evidence"])
+                self.assertEqual((result["clips"], result["observed"], result["available"]),
+                                 ([clip], 1, 4))
+
+    def test_single_clip_rejects_mixed_shapes_and_invalid_evidence(self):
+        artifact = fixture()
+        single = receipt(artifact)
+        observation = single.pop("observations")[0]
+        single.update(observation, evidence="physical-trackpad-user-observation")
+        for update in ({"observations": [observation]}, {"upstreamCommit": "0" * 40},
+                       {"wavSHA256": "0" * 64}, {"felt": ""}, {"output": ""},
+                       {"evidence": "dry-wav-listener-observation"}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_session(artifact, {**single, **update})
+
     def test_rejects_source_or_wav_mismatch(self):
         for mutate, message in (
             (lambda value: value.update(tihuluCommit="c" * 40), "tihuluCommit"),

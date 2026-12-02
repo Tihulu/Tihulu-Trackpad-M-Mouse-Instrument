@@ -70,9 +70,12 @@
       <span id="physical-progress" aria-live="polite"><span data-ui="tr">Fiziksel prova: 0 / 4</span><span lang="en" data-ui="en">Physical rehearsal: 0 / 4</span></span>
       <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
+      <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
+      <span id="listening-status" role="status"></span>
       <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
       <span id="physical-status" role="status" aria-live="polite"></span>
     </div>
+    <p id="listening-load-help"><span data-ui="tr">Dinleme notlarını açınca dosyadaki kartların yanıtları geri yüklenir. Diğer kartlardaki yanıtlar ve fiziksel prova alanları korunur.</span><span lang="en" data-ui="en">Opening listening notes restores the answers on the cards in the file. Other cards’ answers and physical rehearsal fields are kept.</span></p>
     <p id="physical-load-help"><span data-ui="tr">Klip notunu açınca yalnızca o klibin fiziksel prova formu güncellenir. Oturum dosyasını açınca kayıtlı kartlar geri yüklenir, dosyada bulunmayan kartların fiziksel prova alanları temizlenir.</span><span lang="en" data-ui="en">Opening a clip note updates only that clip’s physical rehearsal form. Opening a session restores its saved cards and clears physical fields on cards missing from the file.</span></p>
   </footer>
 </main>
@@ -106,6 +109,9 @@
   }
   language.addEventListener("change", updateLanguage);
   updateLanguage();
+  const listeningLoad = document.querySelector("#listening-load");
+  const listeningStatus = document.querySelector("#listening-status");
+  let listeningRequest = null;
   let pendingImport = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
@@ -138,8 +144,10 @@
         if (other !== card) other.querySelector("audio").pause();
       }
     });
+    card.querySelector("textarea[id]").addEventListener("input", cancelListeningImport);
     const choices = card.querySelectorAll("[data-pitch]");
     for (const choice of choices) choice.addEventListener("change", () => {
+      cancelListeningImport();
       for (const other of choices) other.value = choice.value;
       updateSave();
     });
@@ -306,6 +314,65 @@
   });
   window.addEventListener("pageshow", updatePhysicalSaves);
   updatePhysicalSaves();
+  function cancelListeningImport() {
+    if (!listeningRequest) return;
+    listeningRequest = null;
+    listeningLoad.value = "";
+    listeningStatus.innerHTML = '<span data-ui="tr">Yeni yanıtın korundu. İçe aktarma durduruldu.</span><span lang="en" data-ui="en">Your edit was kept. Import stopped.</span>';
+  }
+  function parseListeningNotes(record) {
+    const source = document.querySelector("main").dataset;
+    const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
+    if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
+        record.evidence !== "dry-wav-listener-observation" || record.tihuluCommit !== source.engine ||
+        record.upstreamCommit !== source.synth || !Array.isArray(record.observations) ||
+        !record.observations.length || record.observations.length > cards.length) throw new Error("invalid notes");
+    const seen = new Set();
+    return record.observations.map(row => {
+      const fields = new Set(["clip", "wavSHA256", "note", "sourceTextOpened"]);
+      const hasPitch = Object.hasOwn(row, "firstToSecondPitch");
+      if (hasPitch) fields.add("firstToSecondPitch");
+      if (!hasOnlyFields(row, fields)) throw new Error("invalid fields");
+      const card = cards.find(card => card.dataset.clip === row.clip);
+      if (!card || card.dataset.sha !== row.wavSHA256 || seen.has(card)) throw new Error("wrong clip");
+      seen.add(card);
+      if (typeof row.sourceTextOpened !== "boolean" || (row.sourceTextOpened && !card.querySelector(".reference")) ||
+          typeof row.note !== "string" || row.note !== row.note.trim() || row.note.length > 2000 ||
+          row.note.includes("\0") || (!row.note && !hasPitch)) throw new Error("invalid observation");
+      const choices = card.querySelectorAll("[data-pitch]");
+      if (hasPitch && (!row.firstToSecondPitch || !choices.length ||
+          !Array.from(choices[0].options).some(option => option.value === row.firstToSecondPitch))) {
+        throw new Error("invalid pitch");
+      }
+      return { card, choices, row };
+    });
+  }
+  listeningLoad.addEventListener("change", async () => {
+    const file = listeningLoad.files[0];
+    const request = {};
+    listeningRequest = file ? request : null;
+    if (!file) return;
+    try {
+      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
+      const payload = await file.text();
+      if (listeningRequest !== request) return;
+      const records = parseListeningNotes(JSON.parse(payload));
+      for (const { card, choices, row } of records) {
+        card.querySelector("textarea[id]").value = row.note;
+        for (const select of choices) select.value = row.firstToSecondPitch || "";
+        if (row.sourceTextOpened) card.dataset.revealed = "true";
+      }
+      updateSave();
+      listeningStatus.innerHTML = `<span data-ui="tr">${records.length} dinleme notu yüklendi.</span><span lang="en" data-ui="en">Loaded listening notes: ${records.length}.</span>`;
+    } catch (_) {
+      if (listeningRequest === request) listeningStatus.innerHTML = '<span data-ui="tr">Dosya bu dinleme provası ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this listening rehearsal.</span>';
+    } finally {
+      if (listeningRequest === request) {
+        listeningRequest = null;
+        listeningLoad.value = "";
+      }
+    }
+  });
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";
   }
