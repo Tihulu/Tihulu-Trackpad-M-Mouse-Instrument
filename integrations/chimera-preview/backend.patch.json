@@ -78,6 +78,46 @@
         {
           "before": "        if self.mode == Mode::Beatbox && self.mic_on {\n            self.close_mic.process(out);\n        }\n    }\n\n    /// End of a block",
           "after": "        if self.mode == Mode::Beatbox && self.mic_on {\n            self.close_mic.process(out);\n        }\n        // Gain is applied at the event-split render boundary, not once per host block.\n        let target = self.master_volume * self.master_expression;\n        if target != 1.0 || self.master_gain_now != 1.0 {\n            for sample in out.iter_mut() {\n                let diff = target - self.master_gain_now;\n                if diff.abs() < 0.00001 { self.master_gain_now = target; }\n                else { self.master_gain_now += diff * self.master_gain_coef; }\n                *sample *= self.master_gain_now;\n            }\n        }\n    }\n\n    /// End of a block"
+        },
+        {
+          "before": "/// A held key humming.",
+          "after": "#[derive(Clone, Copy, PartialEq, Eq)]\nenum KeySource {\n    Host(u8),\n    Editor,\n}\n\nimpl KeySource {\n    fn channel(self) -> u8 {\n        match self { Self::Host(channel) => channel, Self::Editor => 0 }\n    }\n}\n\n#[derive(Clone, Copy)]\nstruct HeldKey {\n    midi: u8,\n    source: KeySource,\n    pressure: f32,\n}\n\n/// A held key humming."
+        },
+        {
+          "before": "    NoteOff { midi: u8 },",
+          "after": "    NoteOff { midi: u8 },\n    HostNoteOff { midi: u8, channel: u8 },\n    HostKeyPressure { midi: u8, channel: u8, value: f32 },"
+        },
+        {
+          "before": "    host_keys: u128,",
+          "after": "    host_keys: u128,\n    /// Ordered presses for World Sing/Play. The last entry drives the monophonic voice.\n    world_keys: Vec<HeldKey>,"
+        },
+        {
+          "before": "            host_keys: 0,",
+          "after": "            host_keys: 0,\n            world_keys: Vec::with_capacity(128 * (16 + 1)),"
+        },
+        {
+          "before": "        self.host_keys = 0;",
+          "after": "        self.world_keys.clear();\n        self.host_keys = 0;"
+        },
+        {
+          "before": "    fn lift_ui_keys(&mut self) {",
+          "after": "    // Finish a held phrase with the ownership model it started with.\n    fn uses_world_keys(&self) -> bool {\n        !self.world_keys.is_empty() || (self.world_master_enabled()\n            && matches!(self.mode, Mode::Sing | Mode::Play)\n            && self.host_keys == 0 && self.ui_keys == 0)\n    }\n\n    fn world_press(&mut self, midi: u8, source: KeySource, velocity: f64) {\n        let existing = self.world_keys.iter().position(|k| k.midi == midi && k.source == source);\n        let shared = self.world_keys.iter().rposition(|k| k.midi == midi\n            && ((source == KeySource::Editor) != (k.source == KeySource::Editor)));\n        let key = HeldKey { midi, source, pressure: 0.0 };\n        if let Some(index) = shared {\n            // The editor and host share this attack. Preserve its place and syllable.\n            if existing.is_none() {\n                self.world_keys.insert(index, key);\n            }\n            return;\n        }\n        if let Some(index) = existing {\n            self.world_keys.remove(index);\n        }\n        self.world_keys.push(key);\n        self.note_started(midi, source.channel());\n        self.press(midi, velocity);\n        self.follow_expression();\n    }\n\n    fn world_release(&mut self, midi: u8, source: KeySource) {\n        let Some(index) = self.world_keys.iter().position(|k| k.midi == midi && k.source == source)\n            else { return };\n        self.world_keys.remove(index);\n        let still_held = self.world_keys.iter().any(|k| k.midi == midi);\n        let next = self.world_keys.last().copied();\n        match self.mode {\n            Mode::Sing => self.singer.release_owned(&mut self.engine, midi, still_held, next.map(|k| k.midi)),\n            Mode::Play => {\n                let previous = self.play_keys.last().copied();\n                if !still_held {\n                    self.play_keys.retain(|&k| k != midi);\n                }\n                if let Some(k) = next && previous != Some(k.midi) {\n                    self.play_keys.retain(|&pitch| pitch != k.midi);\n                    self.play_keys.push(k.midi);\n                    self.engine.set_source(&SourcePatch::f0(midi_to_hz(k.midi as f64)));\n                }\n                self.update_gate();\n            }\n            _ => unreachable!(),\n        }\n        if let Some(key) = next {\n            self.note_channel[key.midi as usize] = key.source.channel();\n            self.key_pressure[key.midi as usize] = key.pressure;\n        }\n        self.follow_expression();\n    }\n\n    fn lift_ui_keys(&mut self) {\n        if !self.world_keys.is_empty() {\n            while let Some(key) = self.world_keys.iter().find(|k| k.source == KeySource::Editor).copied() {\n                self.world_release(key.midi, key.source);\n            }\n            return;\n        }"
+        },
+        {
+          "before": "        for n in notes.drain(..) {\n            if self.mode",
+          "after": "        for n in notes.drain(..) {\n            if self.uses_world_keys() {\n                if n.on {\n                    self.world_press(n.midi & 127, KeySource::Editor, n.velocity);\n                } else {\n                    self.world_release(n.midi & 127, KeySource::Editor);\n                }\n                continue;\n            }\n            if self.mode"
+        },
+        {
+          "before": "            Event::NoteOn { midi, velocity, channel } => {",
+          "after": "            Event::NoteOn { midi, velocity, channel } if self.uses_world_keys() => {\n                self.world_press(midi & 127, KeySource::Host(channel & 15), velocity);\n            }\n            Event::HostNoteOff { midi, channel } if self.uses_world_keys() => {\n                self.world_release(midi & 127, KeySource::Host(channel & 15));\n            }\n            Event::NoteOff { midi } if self.uses_world_keys() => {\n                // Older direct Core clients omit the channel. Release their newest host press.\n                if let Some(key) = self.world_keys.iter().rev().find(|k|\n                    k.midi == (midi & 127) && k.source != KeySource::Editor).copied() {\n                    self.world_release(key.midi, key.source);\n                }\n            }\n            Event::NoteOn { midi, velocity, channel } => {"
+        },
+        {
+          "before": "            Event::NoteOff { midi } => {",
+          "after": "            Event::NoteOff { midi } | Event::HostNoteOff { midi, .. } => {"
+        },
+        {
+          "before": "            Event::KeyPressure { midi, value } => {",
+          "after": "            Event::HostKeyPressure { midi, channel, value } if self.uses_world_keys() => {\n                let midi = midi & 127;\n                let source = KeySource::Host(channel & 15);\n                if let Some(key) = self.world_keys.iter_mut().find(|k| k.midi == midi && k.source == source) {\n                    key.pressure = value;\n                    if self.world_keys.last().is_some_and(|k| k.midi == midi && k.source == source) {\n                        self.key_pressure[midi as usize] = value;\n                        self.glide_expression();\n                    }\n                }\n            }\n            Event::KeyPressure { midi, value } | Event::HostKeyPressure { midi, value, .. } => {"
         }
       ]
     },
@@ -168,6 +208,14 @@
         {
           "before": "        NoteEvent::MidiCC { channel, cc: 74, value, .. } => Event::Slide { channel, value },",
           "after": "        NoteEvent::MidiCC { channel, cc: cc @ (1 | 7 | 11), value, .. } => Event::MasterCC { channel, cc, value },\n        NoteEvent::MidiCC { channel, cc: 74, value, .. } => Event::Slide { channel, value },"
+        },
+        {
+          "before": "NoteEvent::NoteOff { note, .. } => Event::NoteOff { midi: note },",
+          "after": "NoteEvent::NoteOff { note, channel, .. } => Event::HostNoteOff { midi: note, channel },"
+        },
+        {
+          "before": "NoteEvent::PolyPressure { note, pressure, .. } => Event::KeyPressure { midi: note, value: pressure },",
+          "after": "NoteEvent::PolyPressure { note, channel, pressure, .. } => Event::HostKeyPressure { midi: note, channel, value: pressure },"
         }
       ]
     },
@@ -184,6 +232,9 @@
         },
         {
           "append": "\n#[test]\nfn tihulu_master_modulation_and_filter_affect_held_voice_without_replacing_bend() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let events = [(0,bend(2,0.5625)), (1,on_ch(60,2)), (2,Event::MasterCC { channel:0,cc:1,value:0.75 }),\n                  (3,Event::Slide { channel:0,value:0.8 })];\n    run_with(&mut c,&shared,&p,&events,8192,|_|256);\n    let expected = 2f64.powf(0.25/12.0);\n    assert!(close(c.engine().voice().bend,expected));\n    assert!((c.engine().voice().glottis.live_vibrato()-45.0).abs()<0.1);\n    assert!((c.engine().voice().source.brightness-0.65).abs()<0.01);\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:2,cc:1,value:0.0}),\n        (1,Event::MasterCC {channel:0,cc:1,value:f32::NAN})],8192,|_|128);\n    assert!((c.engine().voice().glottis.live_vibrato()-45.0).abs()<0.1);\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:0,cc:1,value:0.0}),\n        (1,Event::Slide {channel:0,value:0.0})],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()<0.1);\n    assert!((c.engine().voice().source.brightness-0.25).abs()<0.01);\n    assert!(close(c.engine().voice().bend,expected));\n}\n\n#[test]\nfn tihulu_master_gain_multiplies_volume_and_expression_and_is_block_invariant() {\n    let p = VoiceParams { tihulu_range: true, ..params() };\n    let events = [(0,on_ch(57,2)), (8192,Event::MasterCC {channel:0,cc:7,value:0.5}),\n        (8193,Event::MasterCC {channel:0,cc:11,value:0.5})];\n    let sa=Shared::default(); let sb=Shared::default(); let sc=Shared::default();\n    let a=run_with(&mut core(&sa),&sa,&p,&events,32768,|_|64);\n    let b=run_with(&mut core(&sb),&sb,&p,&events,32768,|_|257);\n    let plain=run_with(&mut core(&sc),&sc,&p,&[(0,on_ch(57,2))],32768,|_|64);\n    assert_eq!(a,b,\"control response depends on host block size\");\n    let clean=peak(&plain[24576..]); assert!(clean>0.001);\n    let adjusted=peak(&a[24576..]);\n    assert!((adjusted/clean-0.25).abs()<0.01,\"gain ratio {}\",adjusted/clean);\n}\n\n#[test]\nfn standard_mpe_ignores_opt_in_master_controls_and_reset_clears_them() {\n    let shared=Shared::default(); let mut c=core(&shared);\n    run(&mut c,&shared,&[(0,on_ch(60,2)),(1,Event::MasterCC {channel:0,cc:1,value:1.0})],8192,|_|256);\n    assert_eq!(c.engine().voice().glottis.live_vibrato(),0.0);\n    let p=VoiceParams {tihulu_range:true,..params()};\n    run_with(&mut c,&shared,&p,&[(0,Event::MasterCC {channel:0,cc:1,value:1.0})],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()>59.0);\n    c.reset();\n    run_with(&mut c,&shared,&p,&[],8192,|_|256);\n    assert!(c.engine().voice().glottis.live_vibrato()<0.1);\n}\n"
+        },
+        {
+          "append": "\nfn member_off(midi: u8, channel: u8) -> Event {\n    Event::HostNoteOff { midi, channel }\n}\n\n#[test]\nfn same_anchor_members_release_independently_in_sing_and_play() {\n    for mode in [Mode::Sing, Mode::Play] {\n        for first_off in [2, 3] {\n            let shared = Shared::default();\n            let mut c = core_with(&Settings { mode, ..Settings::default() }, &shared);\n            let world = VoiceParams { tihulu_range: true, ..params() };\n            c.begin_block(&world, Transport::default(), &shared);\n            c.event(bend(2, 0.5625)); // +25 cents\n            c.event(bend(3, 0.4375)); // -25 cents\n            c.event(bend(0, 0.625));  // shared +50 cents\n            c.event(on_ch(60, 2));\n            c.event(on_ch(60, 3));\n            c.event(member_off(60, 9));\n            assert!((1200.0 * c.engine().voice().bend.log2() - 25.0).abs() < 0.001);\n            c.event(member_off(60, first_off));\n            c.event(member_off(60, first_off));\n            c.end_block(0, &shared);\n            assert_eq!(shared.note.load(Ordering::Relaxed), 60);\n            let expected = if first_off == 3 { 75.0 } else { 25.0 };\n            assert!((1200.0 * c.engine().voice().bend.log2() - expected).abs() < 0.001);\n            assert_eq!(shared.note_serial.load(Ordering::Relaxed), 2);\n            c.event(member_off(60, 5 - first_off));\n            c.end_block(0, &shared);\n            assert_eq!(shared.note.load(Ordering::Relaxed), -1);\n            assert!(!c.singer().any_key_down());\n        }\n    }\n}\n\n#[test]\nfn releasing_a_repeated_anchor_restores_the_last_surviving_press() {\n    for mode in [Mode::Sing, Mode::Play] {\n        let shared = Shared::default();\n        let mut c = core_with(&Settings { mode, ..Settings::default() }, &shared);\n        let world = VoiceParams { tihulu_range: true, ..params() };\n        c.begin_block(&world, Transport::default(), &shared);\n        c.event(bend(2, 0.5625));\n        c.event(on_ch(60, 2));\n        c.event(on_ch(64, 3));\n        c.event(on_ch(60, 4));\n        c.event(member_off(60, 4));\n        c.end_block(0, &shared);\n        assert_eq!(shared.note.load(Ordering::Relaxed), 64);\n        c.event(member_off(64, 3));\n        c.end_block(0, &shared);\n        assert_eq!(shared.note.load(Ordering::Relaxed), 60);\n        assert_eq!(shared.note_serial.load(Ordering::Relaxed), 3);\n        assert!((1200.0 * c.engine().voice().bend.log2() - 25.0).abs() < 0.001);\n        c.event(Event::AllOff);\n        c.event(on_ch(60, 4));\n        c.event(member_off(60, 2)); // stale release from before Stop\n        c.end_block(0, &shared);\n        assert_eq!(shared.note.load(Ordering::Relaxed), 60);\n        c.reset();\n        c.end_block(0, &shared);\n        assert_eq!(shared.note.load(Ordering::Relaxed), -1);\n    }\n}\n\n#[test]\nfn editor_cleanup_and_range_changes_preserve_held_members() {\n    let shared = Shared::default();\n    let mut c = core(&shared);\n    let world = VoiceParams { tihulu_range: true, ..params() };\n    c.begin_block(&world, Transport::default(), &shared);\n    c.event(on_ch(60, 2));\n    shared.ui_note(UiNote { midi: 60, velocity: 96.0, on: true });\n    shared.ui_note(UiNote { midi: 64, velocity: 96.0, on: true });\n    c.begin_block(&world, Transport::default(), &shared);\n    c.end_block(0, &shared);\n    assert_eq!(shared.note_serial.load(Ordering::Relaxed), 2);\n    shared.clear_ui_keys();\n    c.begin_block(&world, Transport::default(), &shared);\n    assert_eq!(c.singer().sounding_note(), Some(60));\n    c.event(on_ch(60, 3));\n    c.begin_block(&params(), Transport::default(), &shared);\n    c.event(member_off(60, 2));\n    assert_eq!(c.singer().sounding_note(), Some(60));\n    c.event(member_off(60, 3));\n    assert_eq!(c.singer().sounding_note(), None);\n}\n"
         }
       ]
     },
@@ -198,6 +249,10 @@
         {
           "before": "    // the very first block after `initialize` counts too\n    measured(&mut c, &params(), t, &mut buf, &[]);",
           "after": "    // the very first block after `initialize` counts too\n    measured(&mut c, &params(), t, &mut buf, &[]);\n    let world = VoiceParams { tihulu_range: true, ..params() };\n    measured(&mut c, &world, t, &mut buf, &[Event::NoteOn {midi:60,velocity:96.0,channel:2},\n        Event::MasterCC {channel:0,cc:1,value:0.8}, Event::MasterCC {channel:0,cc:7,value:0.5},\n        Event::MasterCC {channel:0,cc:11,value:0.6}, Event::Slide {channel:0,value:0.7}]);\n    measured(&mut c, &world, t, &mut buf, &[Event::AllOff]);\n    c.reset();"
+        },
+        {
+          "before": "    measured(&mut c, &world, t, &mut buf, &[Event::AllOff]);",
+          "after": "    measured(&mut c, &world, t, &mut buf, &[\n        Event::NoteOn { midi: 60, velocity: 80.0, channel: 3 },\n        Event::HostKeyPressure { midi: 60, channel: 2, value: 0.7 },\n        Event::HostNoteOff { midi: 60, channel: 3 },\n        Event::HostNoteOff { midi: 60, channel: 2 },\n        Event::AllOff,\n    ]);"
         }
       ]
     },
@@ -234,6 +289,16 @@
         {
           "before": "            let cents = p.vibrato_depth * sin(TAU * self.vib_phase) + p.drift * self.drift_value;",
           "after": "            let diff = self.live_vibrato_target - self.live_vibrato_cents;\n            if diff.abs() < 0.0001 {\n                self.live_vibrato_cents = self.live_vibrato_target;\n            } else {\n                self.live_vibrato_cents += diff * self.live_vibrato_coef;\n            }\n            // Preserve the exact upstream expression when performance modulation is neutral.\n            let depth = if self.live_vibrato_cents == 0.0 { p.vibrato_depth } else { p.vibrato_depth + self.live_vibrato_cents };\n            let cents = depth * sin(TAU * self.vib_phase) + p.drift * self.drift_value;"
+        }
+      ]
+    },
+    {
+      "path": "crates/chimera/src/control/singer.rs",
+      "blob": "1631c892d5c4e2f14b10a2dc78ef1c70ea814fa7",
+      "edits": [
+        {
+          "before": "        let Some(s) = self.sounding else { return };\n        if s.midi != midi {\n            return;\n        }\n        if let Some(&k) = self.keys.last() {\n            self.glide(e, k);",
+          "after": "        self.release_to(e, midi, self.keys.last().copied());\n    }\n\n    /// The plugin tracks separate MPE members and supplies the last key still held.\n    /// Keep a shared pitch in the singer until its final owner releases it.\n    pub fn release_owned(&mut self, e: &mut Engine, midi: u8, still_held: bool, next: Option<u8>) {\n        if !still_held {\n            self.keys.retain(|&key| key != midi);\n        }\n        self.release_to(e, midi, next);\n    }\n\n    fn release_to(&mut self, e: &mut Engine, midi: u8, next: Option<u8>) {\n        let Some(s) = self.sounding else { return };\n        if s.midi != midi {\n            return;\n        }\n        if let Some(k) = next {\n            if k != midi {\n                self.glide(e, k);\n            }"
         }
       ]
     }
