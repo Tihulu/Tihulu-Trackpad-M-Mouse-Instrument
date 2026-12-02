@@ -46,7 +46,8 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private var ingress: PhysicalKeyboardIngress?
     private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
-    private var helperTermination: (session: UUID, notify: (UUID) -> Void)?
+    private var terminations: [WorldLogicPerformanceOwner: (session: UUID, notify: (UUID) -> Void)] = [:]
+    private var touchBarValues: [SensorDestination: LegacyContinuousOwners.Value] = [:]
     private convenience init() {
         let output = ChordMIDIOutput(name: Self.outputName)
         self.init(output: output, disposeInputPort: MIDIPortDispose, releaseOutput: output.send)
@@ -211,7 +212,9 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         guard performanceRoute?.session == session else { return false }
         let result = ingress?.replaceAttachedControls(owner, values: values, permits: permits, send: output.send)
         if result == .failed { finish("Keyboard control delivery failed."); return false }
-        return result == .delivered || result == .ignored
+        guard result == .delivered || result == .ignored else { return false }
+        if owner == .touchBar { touchBarValues = values }
+        return true
     }
 
     @discardableResult
@@ -228,6 +231,26 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         return result == .delivered || result == .ignored
     }
 
+    /// Both the physical and on-screen strips submit to the exact keyboard
+    /// generation. A spring or a return to neutral relinquishes only its strip.
+    public func setTouchBarControl(_ zone: TouchBarZone, position: Double, session: UUID) -> Bool {
+        guard performanceRoute?.session == session, let command = zone.keyboardControl(at: position),
+              let neutral = WorldLogicControlPolicy.neutral(for: command.destination) else { return false }
+        let value: LegacyContinuousOwners.Value? = command.value == neutral ? nil : .init(command.value, neutral: neutral)
+        if touchBarValues[command.destination] == value { return true }
+        var next = touchBarValues
+        next[command.destination] = value
+        return replaceAttachedControls(.touchBar, values: next, session: session)
+    }
+
+    /// The physical pedal, a surface Helper and the gamepad retain their owners.
+    public func releaseTouchBarControls(session: UUID) -> Bool {
+        guard performanceRoute?.session == session,
+              setAttachedPedal(.touchBar, value: 0, session: session),
+              replaceAttachedControls(.touchBar, values: [:], session: session) else { return false }
+        return true
+    }
+
     /// One explicitly attached Helper, notified once when the keyboard retires.
     public func observeWorldHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
         guard activeWorldPerformanceSessionID == session else { return false }
@@ -235,8 +258,14 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     }
 
     public func observeHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
-        guard performanceRoute?.session == session, helperTermination == nil else { return false }
-        helperTermination = (session, notify)
+        observeTermination(of: .helper, session: session, notify: notify)
+    }
+
+    public func observeTermination(of owner: WorldLogicPerformanceOwner, session: UUID,
+                                   notify: @escaping (UUID) -> Void) -> Bool {
+        guard owner == .helper || owner == .touchBar,
+              performanceRoute?.session == session, terminations[owner] == nil else { return false }
+        terminations[owner] = (session, notify)
         return true
     }
 
@@ -246,7 +275,11 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     }
 
     public func removeHelperTermination(session: UUID) {
-        if helperTermination?.session == session { helperTermination = nil }
+        removeTermination(of: .helper, session: session)
+    }
+
+    public func removeTermination(of owner: WorldLogicPerformanceOwner, session: UUID) {
+        if terminations[owner]?.session == session { terminations.removeValue(forKey: owner) }
     }
 
     /// A Stop action from an earlier presentation cannot retire a replacement session.
@@ -258,9 +291,10 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public func stop() { if occupied { finish("Stopped") } }
 
     private func finish(_ message: String) {
-        let termination = helperTermination
-        helperTermination = nil
-        defer { if let termination { termination.notify(termination.session) } }
+        let observers = terminations
+        terminations.removeAll()
+        touchBarValues.removeAll()
+        defer { for observer in observers.values { observer.notify(observer.session) } }
         worker?.cancel()
         worker = nil
         inbox?.retire()

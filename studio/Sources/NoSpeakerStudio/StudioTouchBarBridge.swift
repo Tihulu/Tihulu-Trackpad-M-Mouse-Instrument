@@ -10,6 +10,7 @@ import NoSpeakerCore
 final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     weak var controller: StudioController?
     private var profile = TouchBarProfile()
+    private var keyboardControls = false
     private var profileEpoch = TouchBarGestureEpoch()
     private let profileControls = NSHashTable<NSControl>.weakObjects()
     private weak var installedBar: NSTouchBar?
@@ -24,9 +25,9 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
     private func synthID(_ id:UUID)->NSTouchBarItem.Identifier {.init(synthPrefix+id.uuidString)}
     private var builderID: NSTouchBarItem.Identifier { .init(prefix + "builderRibbon") }
 
-    func install(profile: TouchBarProfile, builderToken: UUID? = nil, force: Bool = false) {
+    func install(profile: TouchBarProfile, builderToken: UUID? = nil, keyboardControls: Bool = false, force: Bool = false) {
         let normalized = profile.normalized()
-        if !force, installedBar != nil, normalized == self.profile, builderToken == self.builderToken {
+        if !force, installedBar != nil, normalized == self.profile, builderToken == self.builderToken, keyboardControls == self.keyboardControls {
             attachToKeyWindow()
             return
         }
@@ -36,6 +37,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
             controller?.releaseTouchBarPerformance()
         }
         self.builderToken = builderToken
+        self.keyboardControls = keyboardControls
         profileEpoch.invalidate()
         profileControls.removeAllObjects()
         self.profile = normalized
@@ -49,9 +51,9 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         attachedWindow = nil
         let bar = NSTouchBar()
         bar.delegate = self
-        bar.customizationIdentifier = NSTouchBar.CustomizationIdentifier(prefix + "layout")
+        bar.customizationIdentifier = NSTouchBar.CustomizationIdentifier(prefix + (keyboardControls ? "keyboardControls" : "layout"))
         bar.defaultItemIdentifiers = self.profile.zones.map(identifier)
-        bar.customizationAllowedItemIdentifiers = TouchBarZone.allCases.map(identifier)
+        bar.customizationAllowedItemIdentifiers = (keyboardControls ? self.profile.zones : TouchBarZone.allCases).map(identifier)
         let customIDs=self.profile.effectiveSynthBank.controls.map{synthID($0.id)}
         bar.defaultItemIdentifiers.append(contentsOf:customIDs)
         bar.customizationAllowedItemIdentifiers.append(contentsOf:customIDs)
@@ -134,7 +136,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
             }
             return item
         }
-        guard let zone = zone(for: identifier) else { return nil }
+        guard let zone = zone(for: identifier), !keyboardControls || profile.zones.contains(zone) else { return nil }
         switch zone {
         case .keys:
             let item = NSCustomTouchBarItem(identifier: identifier)
@@ -171,7 +173,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
                 var gesture: UInt64?
                 strip.onBegin = { [weak self] in
                     guard let self, self.profileEpoch.accepts(profileStamp),
-                          let controller = self.controller, NSApplication.shared.isActive,
+                          let controller = self.controller, controller.touchBarAcceptsGestures, NSApplication.shared.isActive,
                           gesture == nil else { return false }
                     controller.recordNativeTouchBarInput()
                     let revision = controller.touchBarGestureEpoch.revision
@@ -207,7 +209,7 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
             let note = profile.baseNote
             strip.onBegin = { [weak self] in
                 guard let self, self.profileEpoch.accepts(profileStamp),
-                      let controller = self.controller, NSApplication.shared.isActive,
+                      let controller = self.controller, controller.touchBarAcceptsGestures, NSApplication.shared.isActive,
                       gesture == nil else { return false }
                 gesture = controller.touchBarGestureEpoch.revision
                 controller.recordNativeTouchBarInput()
