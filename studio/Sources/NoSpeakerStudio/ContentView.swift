@@ -214,7 +214,7 @@ struct ContentView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 205, ideal: 235, max: 280)
-            .navigationTitle("TIHULU Instrument")
+            // The scene owns the window title; avoid a second title in the sidebar.
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment:.leading,spacing:6) {
                     Picker("Interface", selection:$interfaceDensity) {
@@ -229,6 +229,8 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 transport
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 if let notice = studio.touchRecoveryNotice {
                     HStack(alignment: .firstTextBaseline) {
                         Label(notice, systemImage: "exclamationmark.triangle")
