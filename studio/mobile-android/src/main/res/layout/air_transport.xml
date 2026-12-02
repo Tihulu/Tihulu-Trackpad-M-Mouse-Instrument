@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+    <Button android:id="@+id/air_start" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:minHeight="48dp" />
+    <Button android:id="@+id/air_stop" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:minHeight="48dp" />
+</LinearLayout>
