@@ -355,7 +355,7 @@ public enum HelperPerformancePolicy {
                 vibratoCC:vibratoCC,expressionCC:expressionCC) else { return nil }
         var result:[SensorDestination:LegacyContinuousOwners.Value] = [:]
         if assignments.pitchBend {
-            let bend = Int((8192+(x-0.5)*2*8191).rounded())
+            let bend = MIDIPitchBend.value(for: 2 * x - 1)
             result[.init(.pitchBend,channel:channel)] = .init(bend,neutral:8192,
                 bendRange:configureReceiverBendRange ? max(1,min(24,bendRange)) : nil)
         }

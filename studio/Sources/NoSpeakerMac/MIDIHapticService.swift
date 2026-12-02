@@ -466,8 +466,7 @@ public final class MIDIHapticService: @unchecked Sendable {
             HelperPerformancePolicy.validContact(x:$0.x,y:$0.y,size:$0.pressure) &&
             configuration.surfaceSelection.accepts($0.surface) && configuration.output(for: $0.surface).sendsMIDI &&
             (!configuration.instrument(for:$0.surface).isStringSurface || stringRouteAllowed) &&
-            (configuration.instrument(for:$0.surface) != .melodic || melodicRouteAllowed) &&
-            (configuration.instrument(for:$0.surface) != .fretlessStrings || configuration.strings(for:$0.surface).continuousCell(x:$0.x,y:$0.y) != nil)
+            (configuration.instrument(for:$0.surface) != .melodic || melodicRouteAllowed)
         }
         func key(for state:TouchPerformanceState) -> TouchKey {
             TouchKey(surface:state.surface,id:state.contactID)
@@ -631,9 +630,9 @@ public final class MIDIHapticService: @unchecked Sendable {
             if isFretlessMelody {
                 let bendRange = expressivePitch?.bendRange ?? stringCell?.bendRange ?? tunedMelody?.bendRange ?? max(1, min(24, Int(ceil(configuration.pitchSpanSemitones / 2.0))))
 
-                let delta = max(-Double(bendRange),
-                    min(Double(bendRange), state.continuousMIDI - Double(anchor)))
-                let bend = expressivePitch?.bend ?? stringCell?.bend ?? tunedMelody?.bend ?? Int((8192.0 + (delta / Double(bendRange)) * 8191.0).rounded())
+                let delta = state.continuousMIDI - Double(anchor)
+                let bend = expressivePitch?.bend ?? stringCell?.bend ?? tunedMelody?.bend ??
+                    MIDIPitchBend.value(for: delta / Double(bendRange))
                 let target = SensorDestination(.pitchBend,channel:channel)
                 let value = LegacyContinuousOwners.Value(max(0,min(16383,bend)),neutral:8192,bendRange:bendRange)
                 frameControls[target] = value
@@ -1153,8 +1152,7 @@ public final class MIDIHapticService: @unchecked Sendable {
 
         if fretless {
             let centerNote = max(0, min(127, rootMIDI + 12))
-            let deltaSemitones = max(-12.0, min(12.0, continuousMIDI - Double(centerNote)))
-            let bend = Int((8192.0 + (deltaSemitones / 12.0) * 8191.0).rounded())
+            let bend = MIDIPitchBend.value(for: (continuousMIDI - Double(centerNote)) / 12)
             let target = SensorDestination(.pitchBend,channel:safeChannel)
             let value = LegacyContinuousOwners.Value(max(0,min(16383,bend)),neutral:8192,bendRange:12)
             if touchOutputNote != centerNote || !touchOutputFretless || touchOutputChannel != safeChannel {
@@ -1229,7 +1227,7 @@ public final class MIDIHapticService: @unchecked Sendable {
 
             let bend14 = bends[key.channel] ?? 8192
             let bendRange = bendRanges[key.channel]?.range ?? 2.0
-            let bendNormalized = (Double(bend14) - 8192.0) / 8192.0
+            let bendNormalized = MIDIPitchBend.displacement(for: bend14)
             let bendSemitones = bendNormalized * bendRange
 
             let modValue = Double(modulation[key.channel] ?? 0) / 127.0

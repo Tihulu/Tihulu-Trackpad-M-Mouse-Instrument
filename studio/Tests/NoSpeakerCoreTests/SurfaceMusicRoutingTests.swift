@@ -281,6 +281,33 @@ import Testing
     #expect(tuned.continuousCell(x:0.25,y:0.5) == normal.continuousCell(x:0.25,y:0.5))
 }
 
+@Test func denseCustomFretsRespectEdgesForAllEightFingers() throws {
+    let rows = [76, 69, 62, 55, 48, 41, 34, 27]
+    let cents = (0..<107).map { $0 * 22 }
+    let layout = StringSurfaceLayout(frets: 24, customOpenNotes: rows, customFretCents: cents)
+    let plain = StringSurfaceLayout(frets: 24, customOpenNotes: rows)
+    for (row, open) in rows.enumerated() {
+        let y = 1 - (Double(row) + 0.5) / Double(rows.count)
+        for x in [0.0, 0.5, 1.0] {
+            let contact = try #require(TouchSampleDomain.normalize(x: x, y: y, pressure: 1))
+            let cell = try #require(layout.cell(x: contact.x, y: contact.y))
+            let free = try #require(layout.continuousCell(x: contact.x, y: contact.y))
+            let tuned = try #require(layout.microtonalCell(x: contact.x, y: contact.y))
+            let fret = min(cents.count - 1, Int(x * Double(cents.count)))
+            #expect(cell.fret == fret && cell.string == row && tuned.string == row)
+            #expect(tuned.pitch == Double(open) + Double(cents[fret]) / 100)
+            #expect(cell.note == tuned.anchor)
+            #expect(free == plain.continuousCell(x: x, y: y))
+            #expect(free.pitch == Double(open) + 24 * x)
+        }
+    }
+    var invalid = layout
+    invalid.customFretCents?[106] = 0
+    #expect(invalid.cell(x: 0.5, y: 1) == nil)
+    #expect(invalid.microtonalCell(x: 0.5, y: 1) == nil)
+    #expect(invalid.continuousCell(x: 0.5, y: 1) == nil)
+}
+
 @Test func customFretCentsAreExactBoundedAndBackwardCompatible() throws {
     let layout = StringSurfaceLayout(frets:12,customOpenNotes:[62,57,50],customFretCents:[0,181,355,498,702,1200])
     #expect(layout.isValid && layout.rows == 3 && layout.columns == 6)

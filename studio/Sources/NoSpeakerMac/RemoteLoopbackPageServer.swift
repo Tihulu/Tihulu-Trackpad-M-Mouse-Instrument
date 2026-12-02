@@ -1390,19 +1390,36 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if(kitEditing&&kitIdle()){kitPart=i;syncStick();}
       else chooseStrikePad(i);
     });
+    function boardPoint(event){
+      const rect=get("kitBoard").getBoundingClientRect();
+      if(![rect.left,rect.top,rect.width,rect.height,event.clientX,event.clientY].every(Number.isFinite)||
+         rect.width<=0||rect.height<=0)return null;
+      return {x:100*(event.clientX-rect.left)/rect.width,y:100*(event.clientY-rect.top)/rect.height};
+    }
     b.addEventListener("pointerdown",e=>{
       if(kitDrag||!kitEditing||!kitIdle()||!has("drums",i)||!kit[i].visible||e.button!==0)return;
+      const point=boardPoint(e);
+      if(!point)return;
       e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{return;}
-      kitPart=i;kitDrag={id:e.pointerId,i};syncStick();
+      kitPart=i;
+      kitDrag={id:e.pointerId,i,offsetX:kit[i].x-point.x,offsetY:kit[i].y-point.y};
+      syncStick();
     });
-    b.addEventListener("pointermove",e=>{
-      if(!kitEditing||!kitIdle()||kitDrag?.id!==e.pointerId||kitDrag.i!==i)return;
-      const r=get("kitBoard").getBoundingClientRect();
-      if(![r.left,r.top,r.width,r.height,e.clientX,e.clientY].every(Number.isFinite)||r.width<=0||r.height<=0)return;
-      kit[i].x=Math.round(Math.max(12,Math.min(88,100*(e.clientX-r.left)/r.width)));
-      kit[i].y=Math.round(Math.max(15,Math.min(85,100*(e.clientY-r.top)/r.height)));syncStick();
-    });
-    for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{if(kitDrag?.id===e.pointerId&&kitDrag.i===i)kitDrag=null;});
+    function movePart(e){
+      if(kitDrag?.id!==e.pointerId||kitDrag.i!==i||!kitEditing||!kitIdle()||kitPart!==i||!kit[i].visible)return;
+      const point=boardPoint(e);
+      if(!point)return;
+      const x=Math.round(Math.max(12,Math.min(88,point.x+kitDrag.offsetX)));
+      const y=Math.round(Math.max(15,Math.min(85,point.y+kitDrag.offsetY)));
+      if(x===kit[i].x&&y===kit[i].y)return;
+      kit[i].x=x;kit[i].y=y;syncStick();
+    }
+    function endDrag(e){
+      if(kitDrag?.id===e.pointerId&&kitDrag.i===i)kitDrag=null;
+    }
+    b.addEventListener("pointermove",movePart);
+    b.addEventListener("pointerup",e=>{movePart(e);endDrag(e);});
+    for(const event of ["pointercancel","lostpointercapture"])b.addEventListener(event,endDrag);
     return b;
   });
   function kitIdle(){return currentView==="play"&&playMode==="stick"&&admitted&&stickState==="idle"&&!releasingAll&&!drumBusy();}
@@ -1446,6 +1463,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   }
   function editKit(action){
     if(!kitIdle()||!kitEditing)return;
+    if(action!=="save")kitDrag=null;
     if(action==="reset"){kit=kitDefault();}
     else if(action==="save"){try{window.localStorage.setItem(kitKey,JSON.stringify(kit));get("kitStatus").textContent="Layout saved. No assignments stored.";}catch{get("kitStatus").textContent="Storage unavailable.";}}
     else if(has("drums",kitPart)){
@@ -2168,16 +2186,21 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       try{dial.setPointerCapture(e.pointerId);}catch{return;}
       dialDrags.set(i,{id:e.pointerId,y:e.clientY,value:pedalPositions[i]});
     });
-    dial.addEventListener("pointermove",e=>{
+    function moveDial(e){
       const drag=dialDrags.get(i);
       if(!drag||drag.id!==e.pointerId||!synthOpen||!pedalAdmitted(i)||
          !(pedalMask&(1<<i))||!Number.isFinite(e.clientY))return;
-      pedalSliders[i].value=String(Math.round(Math.max(0,Math.min(100,drag.value+drag.y-e.clientY))));
+      const value=Math.round(Math.max(0,Math.min(100,drag.value+drag.y-e.clientY)));
+      if(value===pedalPositions[i])return;
+      pedalSliders[i].value=String(value);
       pedalMove(i);
-    });
-    for(const event of ["pointerup","pointercancel","lostpointercapture"])dial.addEventListener(event,e=>{
+    }
+    function endDrag(e){
       if(dialDrags.get(i)?.id===e.pointerId)dialDrags.delete(i);
-    });
+    }
+    dial.addEventListener("pointermove",moveDial);
+    dial.addEventListener("pointerup",e=>{moveDial(e);endDrag(e);});
+    for(const event of ["pointercancel","lostpointercapture"])dial.addEventListener(event,endDrag);
   });
   workloadMode.addEventListener("click",()=>{
     if(currentView!=="setup"||releasingAll||!admitted||!caps||workloadMask()!==0||pending)return;

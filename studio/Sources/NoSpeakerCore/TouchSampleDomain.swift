@@ -5,7 +5,7 @@ public enum TouchSampleDomain {
     }
     public static func normalize(x: Double,y: Double,pressure: Double) -> Sample? {
         guard x.isFinite,y.isFinite,pressure.isFinite else { return nil }
-        return .init(x:min(0.9999,max(0,x)),y:min(1,max(0,y)),pressure:min(1,max(0,pressure)))
+        return .init(x:min(1,max(0,x)),y:min(1,max(0,y)),pressure:min(1,max(0,pressure)))
     }
     public static func validConfiguration(root: Int,width: Double,span: Double,
                                           threshold: Double,level: Double) -> Bool {

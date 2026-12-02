@@ -286,10 +286,14 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
         return true
     }
     public var rows: Int { isValid ? openNotes.count : 0 }
-    public var columns: Int { isValid ? (customFretCents?.count ?? (frets * effectiveDivision.rawValue / 12 + 1)) : 0 }
+    private var fretCount: Int { customFretCents?.count ?? (frets * effectiveDivision.rawValue / 12 + 1) }
+    public var columns: Int { isValid ? fretCount : 0 }
     /// Only complete EDO steps inside the requested span; no out-of-range extra fret.
     public func semitoneOffset(at step:Int) -> Double? {
-        guard isValid, (0..<columns).contains(step) else { return nil }
+        guard isValid, (0..<fretCount).contains(step) else { return nil }
+        return offset(forValidStep: step)
+    }
+    private func offset(forValidStep step: Int) -> Double {
         if let cents = customFretCents { return Double(cents[step])/100 }
         return Double(step) * 12 / Double(effectiveDivision.rawValue)
     }
@@ -298,12 +302,20 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
         public let fret: Int
         public let note: Int
     }
+    private func stringIndex(x: Double, y: Double) -> Int? {
+        guard (0...1).contains(x), (0...1).contains(y), isValid else { return nil }
+        let count = openNotes.count
+        return min(count - 1, Int((1 - y) * Double(count)))
+    }
+    private func frettedPitch(x: Double, y: Double) -> (string: Int, fret: Int, pitch: Double)? {
+        guard let string = stringIndex(x: x, y: y) else { return nil }
+        let count = fretCount
+        let fret = min(count - 1, Int(x * Double(count)))
+        return (string, fret, Double(openNotes[string]) + offset(forValidStep: fret))
+    }
     public func cell(x:Double,y:Double) -> Cell? {
-        guard isValid, x.isFinite,y.isFinite,(0...1).contains(x),(0...1).contains(y) else { return nil }
-        let string = min(rows-1,Int((1-y)*Double(rows)))
-        let fret = min(columns-1,Int(x*Double(columns)))
-        guard let offset = semitoneOffset(at:fret) else { return nil }
-        return .init(string:string,fret:fret,note:Int((Double(openNotes[string])+offset).rounded()))
+        guard let position = frettedPitch(x: x, y: y) else { return nil }
+        return .init(string: position.string, fret: position.fret, note: Int(position.pitch.rounded()))
     }
 
     public struct ContinuousCell: Equatable, Sendable {
@@ -317,28 +329,25 @@ public struct StringSurfaceLayout: Codable, Equatable, Sendable {
     /// Same physical extent and string rows as fretted mode. X traverses
     /// the configured semitone span continuously, including both endpoints.
     public func continuousCell(x: Double, y: Double) -> ContinuousCell? {
-        guard let cell = cell(x:x,y:y) else { return nil }
-        let open = openNotes[cell.string]
+        guard let string = stringIndex(x: x, y: y) else { return nil }
+        let open = openNotes[string]
         let pitch = Double(open) + x * Double(frets)
         let anchor = open + (frets + 1) / 2
         let range = (frets + 1) / 2
         let delta = (pitch - Double(anchor)) / Double(range)
-        let bend = Int((8192 + delta * (delta < 0 ? 8192 : 8191)).rounded())
-        return .init(string:cell.string,pitch:pitch,anchor:anchor,bendRange:range,
-                     bend:min(16383,max(0,bend)))
+        return .init(string: string, pitch: pitch, anchor: anchor, bendRange: range,
+                     bend: MIDIPitchBend.value(for: delta))
     }
 
     /// Discrete microtonal fret pitch, represented by a nearby MIDI note
     /// plus a bounded per-member bend. No equal-tempered approximation.
     public func microtonalCell(x:Double,y:Double) -> ContinuousCell? {
-        guard isMicrotonal, let cell = cell(x:x,y:y),
-              let offset = semitoneOffset(at:cell.fret) else { return nil }
-        let pitch = Double(openNotes[cell.string])+offset
-        let anchor = cell.note
+        guard isMicrotonal, let position = frettedPitch(x: x, y: y) else { return nil }
+        let pitch = position.pitch
+        let anchor = Int(pitch.rounded())
         let delta = (pitch-Double(anchor))/2
-        let bend = Int((8192+delta*(delta < 0 ? 8192 : 8191)).rounded())
-        return .init(string:cell.string,pitch:pitch,anchor:anchor,bendRange:2,
-                     bend:min(16383,max(0,bend)))
+        return .init(string: position.string, pitch: pitch, anchor: anchor, bendRange: 2,
+                     bend: MIDIPitchBend.value(for: delta))
     }
 
     /// Parse a bounded, explicit cents list; no silent sorting or clipping.
