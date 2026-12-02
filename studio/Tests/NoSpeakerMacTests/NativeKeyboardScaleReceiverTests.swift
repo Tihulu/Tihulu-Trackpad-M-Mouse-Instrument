@@ -40,8 +40,8 @@ import NoSpeakerCore
         try #require(MIDISourceCreate(client, name as CFString, &handle) == noErr)
         return handle
     }
-    func receive(_ source: MIDIEndpointRef) throws -> PlaybackFixtureTrace {
-        let trace = PlaybackFixtureTrace()
+    func receive(_ source: MIDIEndpointRef, capacity: Int = 16) throws -> PlaybackFixtureTrace {
+        let trace = PlaybackFixtureTrace(capacity: capacity)
         var port = MIDIPortRef()
         try #require(makePlaybackFixturePort(client, &port, trace: trace, allowBatch: true) == noErr)
         try #require(MIDIPortConnectSource(port, source, nil) == noErr)
@@ -56,10 +56,10 @@ import NoSpeakerCore
         try #require(added)
         try #require(MIDIReceived(source, &list) == noErr)
     }
-    func waitFor(_ predicate: () -> Bool) async throws {
+    func waitFor(line: Int = #line, _ predicate: () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while !predicate(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        try #require(predicate())
+        try #require(predicate(), "Timed out waiting for the keyboard receiver at line \(line)")
     }
     let other = try source()
     let independent = try receive(other)
@@ -259,5 +259,42 @@ import NoSpeakerCore
         0x20813d00, 0x20823f00, 0x20e20040
     ])
     #expect(!host.occupied && standardTrace.snapshot().isEmpty)
+
+    // Two keyboard zones share a CoreMIDI endpoint. Watch the actual Logic
+    // port while a surface wheel and a gamepad pedal are attached.
+    let logicFilter = try #require(PhysicalKeyboardScaleLock(world: hicaz, root: 60, channel: 5, mode: .locked,
+        keyPermissions: [60: true, 64: true], centOverrides: [60: 25, 64: -25], nativeLogicSustain: true))
+    host.prepareWorldOutput(nativeLogicSustain: true)
+    let logicPort = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.worldLogicOutputName)
+    let logicTrace = try receive(logicPort, capacity: 32)
+    let oldWorldCount = worldTrace.snapshot().count
+    host.start(source: selected, filter: logicFilter, confirmedReleased: true, scaleDescription: "CH 6 World Logic split")
+    let logicSession = try #require(host.activeWorldLogicSessionID)
+    defer { host.stop(session: logicSession) }
+    // Other channel's wheel and pedal, selected channel's pressure and unassigned CC.
+    let extra: [UInt8] = [0xe4, 0, 100, 0xb4, 64, 127, 0xa5, 60, 63, 0xb5, 16, 80]
+    let split = Array(repeating: extra, count: 8).flatMap { $0 }
+    try inject(input, split + [0x95, 60, 99, 0x95, 64, 88])
+    try await waitFor { logicTrace.snapshot().last?.word == 0x20924058 }
+    try #require(host.replaceAttachedControls(.helper, values: [wheel: .init(11264, neutral: 8192)], session: logicSession))
+    try inject(input, split + [0xe5, 0, 100, 0xb5, 1, 71, 0xb5, 64, 95])
+    try await waitFor { logicTrace.snapshot().last?.word == 0x20b0405f }
+    try #require(host.setAttachedPedal(.gamepad, value: 127, session: logicSession))
+    try inject(input, split + [0xe5, 0, 64, 0xb5, 64, 0, 0x85, 64, 0])
+    try await waitFor { logicTrace.snapshot().last?.word == 0x20824000 }
+    #expect(host.activeFilter?.heldInputNotes == [60])
+    try #require(host.setAttachedPedal(.gamepad, value: 0, session: logicSession))
+    try #require(host.replaceAttachedControls(.helper, values: [:], session: logicSession))
+    try inject(input, split + [0xb5, 1, 0, 0x85, 60, 0])
+    try await waitFor { logicTrace.snapshot().last?.word == 0x20813c00 }
+    host.stop(session: logicSession)
+    try await waitFor { logicTrace.snapshot().last?.word == 0x20e20040 }
+    #expect(logicTrace.snapshot().map(\.word) == [
+        0x20e10048, 0x20913c63, 0x20e20038, 0x20924058,
+        0x20e00058, 0x20e00064, 0x20b00147, 0x20b0405f,
+        0x20b0407f, 0x20e00058, 0x20824000, 0x20b04000,
+        0x20e00040, 0x20b00100, 0x20813c00, 0x20e10040, 0x20e20040
+    ])
+    #expect(!host.occupied && standardTrace.snapshot().isEmpty && worldTrace.snapshot().count == oldWorldCount)
 }
 #endif

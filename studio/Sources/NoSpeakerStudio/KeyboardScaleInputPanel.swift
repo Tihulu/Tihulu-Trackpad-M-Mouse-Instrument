@@ -50,6 +50,7 @@ private struct KeyboardScaleSessionControls: View {
     let tonic: Int
     let scaleName: String
     @ObservedObject private var host: NativeKeyboardScaleHost
+    @Environment(\.openKeyboardMIDIHelper) private var openMIDIHelper
     @StateObject private var audition = WorldAuditionPlayer()
     @State private var sources: [NativeKeyboardScaleHost.Source] = []
     @State private var selected: NativeKeyboardScaleHost.Source?
@@ -228,10 +229,6 @@ private struct KeyboardScaleSessionControls: View {
                 runningSession(session)
             } else if host.inputUnavailable {
                 Text(host.status)
-                if let route = host.performanceRoute, route.target == .standard {
-                    Text("For trackpad or mouse controls, open MIDI Helper and choose Use active Standard keyboard. For a controller, choose Standard keyboard under Helper output in Gamepad setup.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             if host.sessionID == nil || !editableWorldSession {
                 KeyboardFamilyPicker(settings: family, audition: audition)
@@ -257,6 +254,16 @@ private struct KeyboardScaleSessionControls: View {
                 Text(host.status)
                 Button(host.outputCleanupPending ? "Retry Stop" : "Stop keyboard") {
                     host.stop(session: session)
+                }
+                if let route = host.performanceRoute {
+                    if let openMIDIHelper {
+                        Button("Open MIDI Helper") { openMIDIHelper() }
+                            .accessibilityIdentifier("keyboard-open-midi-helper")
+                    }
+                    Text(route.target == .world
+                         ? "Choose Use active World keyboard if offered, then start MIDI Helper. The DAW track receives all channels on the World port."
+                         : "Choose Use active Standard keyboard if offered, then start MIDI Helper. The DAW track receives channel \(route.channel + 1) on the keyboard port.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if !host.outputCleanupPending && !host.inputUnavailable {
                     Text(editableWorldSession
@@ -304,6 +311,7 @@ private struct KeyboardScaleSessionControls: View {
                         if !sources.contains(where: { $0 == selected }) { selected = nil }
                         released = false
                     }
+                    .background(StudioLayoutMarker("keyboard-source"))
                     if !sources.isEmpty {
                         Picker("Keyboard input", selection: $selected) {
                             Text("Choose your keyboard").tag(nil as NativeKeyboardScaleHost.Source?)
@@ -321,6 +329,9 @@ private struct KeyboardScaleSessionControls: View {
                 } else if selected == nil {
                     Text("Choose the input that carries your keyboard notes.").font(.caption)
                 }
+                Stepper("Keyboard input channel \(channel)", value: $channel, in: 1...16)
+                    .accessibilityHint("Choose the transmit channel of the keyboard zone you want to play.")
+                    .background(StudioLayoutMarker("keyboard-channel"))
                 if playingMode == .locked && keyPermissions == nil {
                     Text("The saved key edits for this scale and tonic could not be read.")
                     Button("Reset this scale’s key edits") {
@@ -357,23 +368,17 @@ private struct KeyboardScaleSessionControls: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selected == nil || !released || filter == nil || (worldLock && !mpeReady))
+                .background(StudioLayoutMarker("keyboard-start"))
 
                 if host.status != "Stopped" { Text(host.status).font(.caption) }
                 if !logicSetStatus.isEmpty { Text(logicSetStatus).font(.caption) }
 
                 if let filter { scaleKeys(filter, editable: playingMode == .locked) }
-                DisclosureGroup("MIDI channel & key mapping") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Stepper("Keyboard input channel \(channel)", value: $channel, in: 1...16)
-                        if playingMode == .locked && family.family == .chordBank {
-                            Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
-                                .disabled(filter == nil)
-                        }
-                        if !worldLock {
-                            Text("On the receiving track, select only Tihulu Keyboard Scale Out, channel \(channel).")
-                                .font(.caption)
-                        }
-                    }.padding(.top, 4)
+                if playingMode == .locked && family.family == .chordBank {
+                    DisclosureGroup("Scale key mapping") {
+                        Toggle("Use matching Scale workspace unlocks", isOn: $useWorkspaceUnlocks)
+                            .disabled(filter == nil)
+                    }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
         }

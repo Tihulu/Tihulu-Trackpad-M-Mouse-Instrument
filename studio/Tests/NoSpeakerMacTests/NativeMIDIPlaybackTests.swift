@@ -69,10 +69,14 @@ final class PlaybackFixtureTrace: @unchecked Sendable {
         let time:UInt64
     }
     private let lock=NSLock()
+    private let capacity: Int
     private var samples:[Sample]=[]
+    init(capacity: Int = 16) {
+        self.capacity = capacity
+    }
     func record(_ word:UInt32) {
         lock.lock();defer { lock.unlock() }
-        if samples.count<16 { samples.append(.init(word:word,time:DispatchTime.now().uptimeNanoseconds)) }
+        if samples.count < capacity { samples.append(.init(word:word,time:DispatchTime.now().uptimeNanoseconds)) }
     }
     func snapshot()->[Sample] {
         lock.lock();defer { lock.unlock() }

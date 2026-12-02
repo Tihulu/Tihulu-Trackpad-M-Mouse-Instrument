@@ -10,10 +10,17 @@ import NoSpeakerMac
 private struct StudioInterfaceDensityKey: EnvironmentKey {
     static let defaultValue: StudioInterfaceDensity = .basic
 }
+private struct OpenKeyboardMIDIHelperKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+}
 extension EnvironmentValues {
     var studioInterfaceDensity: StudioInterfaceDensity {
         get { self[StudioInterfaceDensityKey.self] }
         set { self[StudioInterfaceDensityKey.self] = newValue }
+    }
+    var openKeyboardMIDIHelper: (@MainActor @Sendable () -> Void)? {
+        get { self[OpenKeyboardMIDIHelperKey.self] }
+        set { self[OpenKeyboardMIDIHelperKey.self] = newValue }
     }
 }
 
@@ -342,6 +349,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .environment(\.studioInterfaceDensity, interfaceDensity)
+        .environment(\.openKeyboardMIDIHelper, { mode = .midiHelper })
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .onChange(of: mode) { destination in
             if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil }
@@ -509,6 +517,22 @@ struct ContentView: View {
             window.styleMask = originalStyle
             window.titlebarAppearsTransparent = originalTransparency
             window.setFrame(originalFrame, display: true, animate: false)
+            mode = .theory
+            for density in [StudioInterfaceDensity.basic, .pro] {
+                interfaceDensity = density
+                try? await Task.sleep(for: .milliseconds(350))
+                window.contentView?.layoutSubtreeIfNeeded()
+                let frames = StudioLayoutGeometry.frames(in: window)
+                if let source = frames["keyboard-source"], let channel = frames["keyboard-channel"],
+                   let start = frames["keyboard-start"], source.height > 0, channel.height > 0,
+                   start.height > 0, source.minY >= channel.maxY, channel.minY >= start.maxY {
+                    report.append("KEYBOARD_SETUP_ORDER \(density.rawValue) PASS source=\(source.midY) channel=\(channel.midY) start=\(start.midY)")
+                } else {
+                    failures += 1
+                    report.append("KEYBOARD_SETUP_ORDER \(density.rawValue) FAIL")
+                    report += StudioLayoutGeometry.report(window: window)
+                }
+            }
         } else {
             failures += 1
             report.append("FAIL: no visible Studio window or screen")
@@ -2638,6 +2662,19 @@ private struct MIDIHelperView: View {
                     .frame(maxWidth: 300, alignment: .leading)
                     .disabled(keyboardConfigurationFrozen)
 
+                    if let route = keyboard.performanceRoute {
+                        if !studio.midiHelperRunning,
+                           keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
+                            Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
+                                keyboardTarget = route.target
+                                configureKeyboardOutput()
+                            }.buttonStyle(.bordered)
+                        }
+                        if route.target == keyboardTarget {
+                            Text("DAW input: " + route.dawInputDescription)
+                                .font(.subheadline).textSelection(.enabled)
+                        }
+                    }
                     Button(studio.midiHelperRunning ? "Stop MIDI Helper" : "Start MIDI Helper") {
                         if studio.midiHelperRunning {
                             studio.stopMIDIHelper()
@@ -2656,18 +2693,6 @@ private struct MIDIHelperView: View {
                     Label(reason, systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if let route = keyboard.performanceRoute, !studio.midiHelperRunning,
-                   keyboardTarget != route.target || !sendToDAW || localSound || configureReceiverBendRange == true {
-                    Button(route.target == .standard ? "Use active Standard keyboard" : "Use active World keyboard") {
-                        keyboardTarget = route.target
-                        configureKeyboardOutput()
-                    }.buttonStyle(.borderedProminent)
-                }
-                if let route = keyboard.performanceRoute, route.target == keyboardTarget {
-                    Text("DAW input: " + route.dawInputDescription)
-                        .font(.subheadline).textSelection(.enabled)
-                }
-
                 GroupBox("Expression Mapping") {
                     VStack(alignment: .leading, spacing: 10) {
                       LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 12)], alignment: .leading, spacing: 8) {

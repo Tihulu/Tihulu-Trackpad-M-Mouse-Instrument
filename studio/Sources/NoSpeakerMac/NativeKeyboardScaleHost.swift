@@ -80,9 +80,13 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private nonisolated static func makePort(client: MIDIClientRef, port: inout MIDIPortRef,
                                               inbox: PhysicalKeyboardInbox, wake: DispatchSourceUserDataAdd) -> OSStatus {
         MIDIInputPortCreateWithProtocol(client, "Keyboard scale input" as CFString, ._1_0, &port) { @Sendable list, _ in
-            defer { wake.add(data: 1) }
-            guard let words = LegacyMIDIEventReader.boundedMIDI1(in: list) else { inbox.retire(); return }
-            _ = inbox.offer(words, from: inbox.binding, at: DispatchTime.now().uptimeNanoseconds)
+            guard let words = LegacyMIDIEventReader.boundedMIDI1(in: list) else {
+                inbox.retire()
+                wake.add(data: 1)
+                return
+            }
+            let result = inbox.offer(words, from: inbox.binding, at: DispatchTime.now().uptimeNanoseconds)
+            if result != .ignored { wake.add(data: 1) }
         }
     }
 
@@ -117,7 +121,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
                                                             group: 0, channel: filter.channel),
               let next = PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: confirmedReleased)
         else { status = "Select an available source and release the keys and pedal."; return }
-        let queue = PhysicalKeyboardInbox(binding: binding)
+        let queue = PhysicalKeyboardInbox(ingress: next)
         worldSession = filter.usesWorldMPE
         nativeLogicSession = filter.usesNativeLogicSustain
         inbox = queue
