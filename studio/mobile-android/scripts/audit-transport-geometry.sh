@@ -3,14 +3,26 @@ set -euo pipefail
 
 image="system-images;android-35;google_apis;x86_64"
 sdkmanager "emulator" "$image"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/air-avds"
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd --force --name air-geometry --package "$image"
+# A hosted runner needs only enough device storage for the two test APKs.
+sed -i '/^disk.dataPartition.size=/d' "$ANDROID_AVD_HOME/air-geometry.avd/config.ini"
+echo 'disk.dataPartition.size=2048M' >>"$ANDROID_AVD_HOME/air-geometry.avd/config.ini"
+df -h "$HOME/.android" "$ANDROID_HOME"
+adb start-server
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 "$ANDROID_HOME/emulator/emulator" -avd air-geometry -no-window -no-snapshot -no-boot-anim \
-    -noaudio -gpu swiftshader_indirect -camera-back none -camera-front none >"$RUNNER_TEMP/air-emulator.log" 2>&1 &
+    -port 5554 -memory 2048 -cores 2 -noaudio -gpu software -camera-back none -camera-front none >"$RUNNER_TEMP/air-emulator.log" 2>&1 &
 emulator_pid=$!
-trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+trap 'rc=$?; if [[ $rc != 0 ]]; then tail -100 "$RUNNER_TEMP/air-emulator.log"; fi; kill "$emulator_pid" 2>/dev/null || true' EXIT
 export ANDROID_SERIAL=emulator-5554
-timeout 240 adb wait-for-device
+for attempt in {1..120}; do
+    kill -0 "$emulator_pid" || exit 1
+    if adb devices | grep -q '^emulator-5554[[:space:]]device'; then break; fi
+    sleep 2
+done
+timeout 15 adb wait-for-device
 for attempt in {1..120}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
     sleep 2
