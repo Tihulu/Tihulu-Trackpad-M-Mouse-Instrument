@@ -86,3 +86,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#513 overnight Preview and Android recovery](2026-12-02/helper-preview-cadence/verification.md) — final exact-head CI, independently downloaded primary and fallback, and pinned installers.
 
 - [Mobile synth dial and drum placement](2026-12-03/mobile-controls/session.md) — quick-drag regressions, outgoing expression values and a replay for phone and tablet viewports.
+
+- [Mapped note labels on the paired piano](2026-12-03/mobile-piano-note-labels/session.md) — all 128 MIDI note numbers, two keyboard pages and three touchscreen viewport replays.
