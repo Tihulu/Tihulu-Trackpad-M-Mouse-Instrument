@@ -416,14 +416,26 @@ struct ContentView: View {
                 window.titlebarAppearsTransparent = fullSize
                 let visible = screen.visibleFrame
                 let usable = visible.insetBy(dx: 4, dy: 4)
+                await Task.yield()
+                window.contentView?.layoutSubtreeIfNeeded()
+                // A full-size content view extends under the title bar. Measure
+                // the unobscured content that the scene's minimum actually needs.
+                let safe = window.contentLayoutRect
+                let chrome = NSSize(width: window.frame.width - safe.width,
+                                    height: window.frame.height - safe.height)
+                guard safe.width > 0, safe.height > 0, chrome.width >= 0, chrome.height >= 0 else {
+                    failures += 1
+                    report.append("FAIL: invalid native frame/content layout measurement")
+                    continue
+                }
                 let preferredFrames = StudioWindowAuditPlan.preferredContentSizes.map { size in
-                    let frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0,
-                        width: CGFloat(size.width), height: CGFloat(size.height)))
-                    return StudioWindowAuditSize(width: Int(ceil(frame.width)), height: Int(ceil(frame.height)))
+                    StudioWindowAuditSize(width: size.width + Int(ceil(chrome.width)),
+                                          height: size.height + Int(ceil(chrome.height)))
                 }
                 let maximum = StudioWindowAuditSize(width: Int(floor(usable.width)), height: Int(floor(usable.height)))
                 let styleName = fullSize ? "full-size" : "titled"
-                report.append("SCREEN " + styleName + " visible=" + NSStringFromRect(visible))
+                report.append("SCREEN " + styleName + " visible=" + NSStringFromRect(visible) +
+                              " frame minus unobscured content=" + NSStringFromSize(chrome))
                 guard let sizes = StudioWindowAuditPlan.frameSizes(preferred: preferredFrames, maximum: maximum) else {
                     failures += 1
                     report.append("FAIL: screen cannot exercise three distinct native window sizes")
@@ -461,6 +473,11 @@ struct ContentView: View {
                             let actual = window.frame
                             if abs(actual.width - requestedFrame.width) > 2 || abs(actual.height - requestedFrame.height) > 2 {
                                 issues.append("requested native frame size was not exercised")
+                            }
+                            let content = window.contentLayoutRect
+                            if abs(content.width - (requestedFrame.width - chrome.width)) > 2 ||
+                                abs(content.height - (requestedFrame.height - chrome.height)) > 2 {
+                                issues.append("planned unobscured content size was not exercised")
                             }
                             if !StudioLayoutGeometry.contains(visible, actual) {
                                 issues.append("window frame outside actual visible screen")
