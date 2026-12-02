@@ -364,7 +364,7 @@ jobs:
         run: python3 ../../tools/android_gradle_ci.py
       - name: Compile library and run local tests
         working-directory: studio/mobile-android
-        run: gradle --no-daemon :assembleDebug :testDebugUnitTest :preview:assembleDebug :paired:assembleDebug
+        run: gradle --no-daemon :assembleDebug :testDebugUnitTest :preview:assembleDebug :preview:assembleDebugAndroidTest :paired:assembleDebug
       - name: Report hosted JVM depth allocation measurement
         working-directory: studio/mobile-android
         run: |
@@ -376,6 +376,15 @@ jobs:
           print(next((line for line in output.splitlines() if line.startswith("DEPTH_ALLOCATION ")),
                      "Depth allocation counters unavailable on this JVM"))
           PY
+      - name: Measure native Android transport on phone and tablet viewports
+        working-directory: studio/mobile-android
+        timeout-minutes: 20
+        run: bash scripts/audit-transport-geometry.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TIHULU-Android-native-transport-geometry
+          path: ${{ runner.temp }}/android-air-geometry.txt
+          if-no-files-found: error
       - name: Record debug APK provenance
         working-directory: studio/mobile-android/preview/build/outputs/apk/debug
         run: |
