@@ -39,6 +39,7 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     private var ingress: PhysicalKeyboardIngress?
     private var wake: DispatchSourceUserDataAdd?
     private var worker: Task<Void, Never>?
+    private var worldHelperTermination: (session: UUID, notify: (UUID) -> Void)?
     private convenience init() {
         let output = ChordMIDIOutput(name: Self.outputName)
         self.init(output: output, disposeInputPort: MIDIPortDispose, releaseOutput: output.send)
@@ -176,6 +177,17 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         return result == .delivered || result == .ignored
     }
 
+    /// One explicitly attached Helper, notified once when the keyboard retires.
+    public func observeWorldHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
+        guard activeWorldLogicSessionID == session, worldHelperTermination == nil else { return false }
+        worldHelperTermination = (session, notify)
+        return true
+    }
+
+    public func removeWorldHelperTermination(session: UUID) {
+        if worldHelperTermination?.session == session { worldHelperTermination = nil }
+    }
+
     /// A Stop action from an earlier presentation cannot retire a replacement session.
     public func stop(session: UUID) {
         guard session == sessionID else { return }
@@ -185,6 +197,9 @@ public final class NativeKeyboardScaleHost: ObservableObject {
     public func stop() { if occupied { finish("Stopped") } }
 
     private func finish(_ message: String) {
+        let termination = worldHelperTermination
+        worldHelperTermination = nil
+        defer { if let termination { termination.notify(termination.session) } }
         worker?.cancel()
         worker = nil
         inbox?.retire()
