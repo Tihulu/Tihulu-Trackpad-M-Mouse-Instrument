@@ -2358,6 +2358,28 @@ private struct MIDIHelperView: View {
     private var assignments: MIDIHelperAssignments {
         .init(vibrato: vibratoEnabled, pitchBend: pitchBendEnabled, expression: expressionEnabled)
     }
+    private var selectedPedals: MIDIHelperSustainSettings {
+        .init(trackpadEnabled: sustainEnabled && trackpadSustainEnabled,
+              magicMouseEnabled: sustainEnabled && magicMouseSustainEnabled)
+            .restricted(trackpad: surfaceSelection.accepts(.trackpad),
+                        magicMouse: surfaceSelection.accepts(.magicMouse))
+    }
+    private var effectsBlocked: Bool {
+        assignments.hasEffects && !HelperPerformancePolicy.hasExpressiveSurface(
+            trackpadSelected: surfaceSelection.accepts(.trackpad),
+            magicMouseSelected: surfaceSelection.accepts(.magicMouse),
+            settings: selectedPedals, sharePedalSurface: sharePedalSurface ?? false)
+    }
+    private var startBlocker: String? {
+        if worldLogic == true && worldKeyboard.activeWorldLogicSessionID == nil {
+            return "Start World with the Logic native sustain receiver before starting this Helper."
+        }
+        let pedal = selectedPedals.trackpadEnabled || selectedPedals.magicMouseEnabled
+        if !localSound && (!sendToDAW || (!pedal && !assignments.hasEffects)) {
+            return "Choose at least one active output and control, or use the input preview."
+        }
+        return nil
+    }
 
     var body: some View {
         ScrollView {
@@ -2385,15 +2407,30 @@ private struct MIDIHelperView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!studio.midiHelperRunning && startBlocker != nil)
+                }
+                if let reason = startBlocker, !studio.midiHelperRunning {
+                    Label(reason, systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if worldKeyboard.activeWorldLogicSessionID != nil && worldLogic != true && !studio.midiHelperRunning {
+                    Button("Use active World keyboard") {
+                        worldLogic = true
+                        sendToDAW = true
+                        localSound = false
+                        configureReceiverBendRange = false
+                    }.buttonStyle(.borderedProminent)
                 }
 
                 GroupBox("Expression Mapping") {
-                    HStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 10) {
+                      HStack(spacing: 14) {
                         Toggle("Vibrato", isOn: $vibratoEnabled)
                         Toggle("Pitch Bend", isOn: $pitchBendEnabled)
                         Toggle("Expression", isOn: $expressionEnabled)
                         Toggle("Sustain CC64", isOn: $sustainEnabled)
-                        Spacer()
+                      }
+                      HStack {
                         Button("Keyboard Sustain Only") {
                             vibratoEnabled = false
                             pitchBendEnabled = false
@@ -2408,12 +2445,24 @@ private struct MIDIHelperView: View {
                             vibratoEnabled = true
                             pitchBendEnabled = true
                             expressionEnabled = true
+                            // Hybrid is explicit consent to share the pedal surface.
+                            sharePedalSurface = true
+                            vibratoCC = 1
+                            expressionCC = 11
                         }
+                      }
+                      if effectsBlocked {
+                          Text("The selected surfaces are assigned to sustain only. Enable shared controls to use bend, vibrato or expression.")
+                              .font(.caption).foregroundStyle(.orange)
+                          Button("Enable shared controls") { sharePedalSurface = true }
+                      }
                     }
                     .padding(8)
+                    .disabled(studio.midiHelperRunning && worldLogic == true)
                 }
 
-                HStack(alignment: .top, spacing: 16) {
+                // Keep the preview and route panels within the available width.
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 14) {
                         GroupBox("Device mapping") {
                             VStack(spacing: 12) {
@@ -2441,6 +2490,7 @@ private struct MIDIHelperView: View {
                         GroupBox("Routing") {
                             VStack(alignment: .leading, spacing: 11) {
                                 Toggle("Send Helper to DAW (MIDI Out)", isOn: $sendToDAW)
+                                    .disabled(worldLogic == true)
                                 Toggle("Control World Logic keyboard", isOn: Binding(
                                     get: { worldLogic ?? false },
                                     set: { selected in
@@ -2467,7 +2517,7 @@ private struct MIDIHelperView: View {
                                 if worldLogic != true, let target = studio.activeTouchControlChannel {
                                     Button("Use active Touch MIDI channel \(target + 1)") { targetChannel = target + 1 }
                                         .disabled(studio.midiHelperRunning)
-                                } else if studio.touchRunning {
+                                } else if worldLogic != true && studio.touchRunning {
                                     Text("No standard melodic MIDI target. MPE, drums and haptic-only output require different routing.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -2481,7 +2531,7 @@ private struct MIDIHelperView: View {
                                 Text("Use MIDI Learn in your DAW to assign CC4 to wah. For fretted pitch bend, turn off other bend controls on that channel. The preset keeps your fret, fretless and MPE routing.")
                                     .font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged"))
+                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (worldLogic == true ? "World Logic master" : (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged")))
                                     .font(.caption).foregroundStyle(.secondary)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
                                     Text("RPN is enabled and changes the receiving MIDI channel's bend sensitivity.")
@@ -2608,7 +2658,7 @@ private struct MIDIHelperView: View {
                             .padding(6)
                         }
                     }
-                    .frame(width: 410)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Text("Preview never sends MIDI. Start the Helper before playing. Esc is the emergency stop while Studio has keyboard access; a global Esc requires macOS Accessibility permission.")
