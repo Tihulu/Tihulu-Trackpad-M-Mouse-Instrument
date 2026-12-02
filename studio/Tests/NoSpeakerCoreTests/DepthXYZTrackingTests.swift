@@ -27,6 +27,20 @@ private let palm = DepthXYZPoint(x: 0.4, y: 0.5, meters: 0.4, confidence: 0.8)
     }
 }
 
+@Test func depthXYZPairingRequiresAPlayableLocalSetup() {
+    let volume = DepthXYZVolume()
+    for axes: Int? in [nil, 1, 5, 7] {
+        #expect(DepthXYZTracking.canPrepare(volume: volume, hasRearDepth: true, controlAxes: axes))
+        #expect(!DepthXYZTracking.canPrepare(volume: volume, hasRearDepth: false, controlAxes: axes))
+        for invalid in [DepthXYZVolume(left: 0.7, right: 0.4), .init(nearMeters: 0.8, farMeters: 0.85)] {
+            #expect(!DepthXYZTracking.canPrepare(volume: invalid, hasRearDepth: true, controlAxes: axes))
+        }
+    }
+    for axes in [0, -1, 8] {
+        #expect(!DepthXYZTracking.canPrepare(volume: volume, hasRearDepth: true, controlAxes: axes))
+    }
+}
+
 @Test func depthXYZRequiresReacquisitionAndNeverReplaysBufferedSamples() throws {
     var tracker = try #require(DepthXYZTracking())
     #expect(tracker.observe(palm, at: 0, now: 0) == nil)

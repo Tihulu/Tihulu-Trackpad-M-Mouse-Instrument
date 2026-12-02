@@ -62,6 +62,10 @@ private struct XYZSceneProbe: UIViewRepresentable {
     let done: () -> Void
 
     private var locked: Bool { sensor != nil || retiring != nil || socket != nil || requesting }
+    private var canPrepare: Bool {
+        DepthXYZTracking.canPrepare(volume: volume, hasRearDepth: MobileAirSensorSource.hasLiDAR,
+                                    controlAxes: usesControls ? axes : nil)
+    }
     private var library: DepthXYZCalibrationProfiles? {
         if stored.isEmpty { return .init() }
         return try? JSONDecoder().decode(DepthXYZCalibrationProfiles.self, from: stored)
@@ -86,8 +90,7 @@ private struct XYZSceneProbe: UIViewRepresentable {
                 HStack {
                     if sensor == nil {
                         Button("Start", action: start)
-                            .disabled(scene != .active || !MobileAirSensorSource.hasLiDAR || !volume.isValid ||
-                                      (usesControls && axes == 0) || retiring != nil || requesting || (paired && !ready))
+                            .disabled(scene != .active || !canPrepare || retiring != nil || requesting || (paired && !ready))
                     }
                     Button("Stop") { stop("Stopped · outputs released") }.disabled(!locked)
                     Button("Panic", role: .destructive) { stop("Panic · this device disconnected") }.disabled(!locked)
@@ -199,7 +202,10 @@ private struct XYZSceneProbe: UIViewRepresentable {
                     }
                 } else { Text("Saved calibration data could not be read.") }
             }.disabled(locked)
-            if !volume.isValid || (usesControls && axes == 0) { Text("Enable an axis and set ordered bounds with sufficient spacing.") }
+            if !volume.isValid {
+                Text("Open Playing volume and profiles. Keep Left and Right, and Bottom and Top, at least 0.05 apart in increasing order. Set Far at least 0.10 m beyond Near.")
+            }
+            if usesControls && axes == 0 { Text("Enable at least one control axis.") }
             Toggle("Send to paired Mac", isOn: $paired).disabled(locked)
             if paired {
                 Text(axesDescription)
@@ -207,7 +213,7 @@ private struct XYZSceneProbe: UIViewRepresentable {
                 TextField("Mac controller address", text: $address).textInputAutocapitalization(.never)
                     .autocorrectionDisabled().keyboardType(.URL).disabled(locked)
                 SecureField("One-time invitation", text: $invitation).privacySensitive().disabled(locked)
-                Button("Connect", action: connect).disabled(locked || scene != .active || (usesControls && axes == 0) ||
+                Button("Connect", action: connect).disabled(locked || scene != .active || !canPrepare ||
                     MobileLANEndpoint(pageAddress: address) == nil || MobileLANEndpoint.invitationBytes(invitation) == nil)
             }
         }
@@ -224,7 +230,7 @@ private struct XYZSceneProbe: UIViewRepresentable {
         } catch { status = "Choose a unique calibration name and valid volume (up to 32 profiles)." }
     }
     private func connect() {
-        guard !locked, scene == .active, (!usesControls || (1...7).contains(axes)),
+        guard !locked, scene == .active, canPrepare,
               let endpoint = MobileLANEndpoint(pageAddress: address) else { return }
         let selection: MobileLANSession.Selection
         switch role {
@@ -239,9 +245,9 @@ private struct XYZSceneProbe: UIViewRepresentable {
         socket = client; status = "Pairing"
     }
     private func start() {
-        guard sensor == nil, retiring == nil, !requesting, scene == .active, MobileAirSensorSource.hasLiDAR,
+        guard sensor == nil, retiring == nil, !requesting, scene == .active, canPrepare,
               let pose = window.orientation, let tracker = DepthXYZTracking(volume: volume),
-              (!usesControls || (1...7).contains(axes)), !paired || assigned(socket?.status().assignment) else { return }
+              !paired || assigned(socket?.status().assignment) else { return }
         guard MobileAirSensorSource.authorization == .authorized else {
             if MobileAirSensorSource.authorization == .notDetermined {
                 requesting = true
