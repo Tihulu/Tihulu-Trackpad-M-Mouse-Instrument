@@ -246,7 +246,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         if usesWorldMPE {
             return replaceWorldLogicControls(owner, values: values, permits: permits, send: send)
         }
-        guard owner == .helper || owner == .gamepad else { return .invalid }
+        guard owner == .helper || owner == .touchBar || owner == .gamepad else { return .invalid }
         let result = standardPerformance.replace(owner, values: values, permits: permits, send: send)
         return result == .failed ? fail(send: send) : result
     }
@@ -255,7 +255,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         send: (SensorCommand) -> Bool) -> Result {
         guard !retired else { return .retired }
         if usesWorldMPE { return setWorldLogicPedal(owner, value: value, send: send) }
-        guard owner == .helper || owner == .gamepad, (0...127).contains(value) else { return .invalid }
+        guard owner == .helper || owner == .touchBar || owner == .gamepad, (0...127).contains(value) else { return .invalid }
         let result = standardPerformance.pedal(owner, value: value >= 64 ? 127 : 0, send: send)
         return result == .failed ? fail(send: send) : result
     }

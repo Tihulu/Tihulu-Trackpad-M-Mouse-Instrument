@@ -389,3 +389,49 @@ func worldPerformanceFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputCha
     #expect(clean && wire.contains(.init(note.destination,value:0)))
     #expect(wire.allSatisfy { $0.destination.kind != .sustain })
 }
+
+@Test func touchBarControlsReachAllThreeKeyboardReceiversOnEveryInputChannel() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    for channel in 0..<16 {
+        let standard = try #require(PhysicalKeyboardScaleLock(intervals: [0, 4, 7], root: 60, channel: channel))
+        let logic = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: channel,
+            mode: .locked, centOverrides: [60: 25], nativeLogicSustain: true))
+        let mpe = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: channel,
+            mode: .locked, centOverrides: [60: 25], nativeMPEPerformance: true))
+        let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 1, group: 0, channel: channel))
+        for filter in [standard, logic, mpe] {
+            var input = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+            var sent: [SensorCommand] = []
+            func send(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+            func word(_ status: Int, _ key: Int, _ value: Int) -> UInt32 {
+                UInt32(0x20000000 | ((status + channel) << 16) | (key << 8) | value)
+            }
+            let master = filter.usesWorldMPE ? 0 : channel
+            #expect(input.receive(word: word(0x90, 60, 99), from: binding, send: send) == .delivered)
+            for zone in TouchBarProfile.liftConfigurableZones {
+                let cmd = try #require(zone.keyboardControl(at: 0.75))
+                let neutral = try #require(WorldLogicControlPolicy.neutral(for: cmd.destination))
+                let values = [cmd.destination: LegacyContinuousOwners.Value(cmd.value, neutral: neutral)]
+                let result = input.replaceAttachedControls(.touchBar, values: values, send: send)
+                #expect(result == .delivered)
+                #expect(sent.last == .init(.init(cmd.destination.kind, channel: master, number: cmd.destination.number), value: cmd.value))
+                #expect(input.replaceAttachedControls(.touchBar, values: values, send: send) == .ignored)
+                #expect(input.replaceAttachedControls(.touchBar, values: [:], send: send) == .delivered)
+            }
+            _ = input.receive(word: word(0xb0, 64, 93), from: binding, send: send)
+            #expect(input.setAttachedPedal(.touchBar, value: 127, send: send) == .delivered)
+            _ = input.receive(word: word(0x80, 60, 0), from: binding, send: send)
+            let afterKeyUp = sent.count
+            #expect(input.setAttachedPedal(.touchBar, value: 0, send: send) == .delivered)
+            if filter.usesNativeMPEPerformance || !filter.usesWorldMPE {
+                #expect(sent.count == afterKeyUp)
+            } else {
+                #expect(sent.last == .init(.init(.sustain, channel: master), value: 93))
+            }
+            _ = input.receive(word: word(0xb0, 64, 0), from: binding, send: send)
+            #expect(input.stop(send: send))
+            #expect(sent.filter { $0.destination.kind == .note && $0.value > 0 }.count == 1)
+            #expect(sent.filter { $0.destination.kind == .note && $0.value == 0 }.count == 1)
+        }
+    }
+}
