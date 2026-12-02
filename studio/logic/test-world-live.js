@@ -222,3 +222,37 @@ assert.deepEqual(output[61], { channel: 1, pitch: 57, type: "NoteOff" });
 probe.Reset();
 assert.equal(output.length, 62);
 console.log("World held-pitch probe: independent physical input, fixed offsets and scoped reset passed");
+
+function replayTraceBurst(enabled) {
+    host.Reset();
+    host.ParameterChanged(0, enabled ? 1 : 0);
+    output.length = 0;
+    traces.length = 0;
+    vm.runInContext("formatCalls = 0", host);
+    for (let i = 0; i < 128; i++) {
+        const channel = 2 + i % 15;
+        send(PitchBend, channel, { value: i % 2 ? 3072 : -2048 });
+        send(NoteOn, channel, { pitch: 60, velocity: 91 });
+        send(NoteOff, channel, { pitch: 60, velocity: 42 });
+    }
+    return { events: output.slice(), details: traces.slice(), formats: host.formatCalls };
+}
+// Count decimal formatting inside the isolated script host, not in Node's own realm.
+vm.runInContext(`
+    const originalToFixed = Number.prototype.toFixed;
+    Number.prototype.toFixed = function(digits) {
+        formatCalls++;
+        return originalToFixed.call(this, digits);
+    };
+`, host);
+const quietBurst = replayTraceBurst(false);
+const tracedBurst = replayTraceBurst(true);
+assert.deepEqual(quietBurst.events, tracedBurst.events);
+assert.equal(quietBurst.events.length, 256);
+assert.equal(quietBurst.details.length, 0);
+assert.equal(tracedBurst.details.length, 25); // 24 detail messages plus the limit notice
+const tracedAttacks = tracedBurst.details.filter(message => message.startsWith("TIHULU World: note ch "));
+assert.equal(tracedAttacks.length, 8);
+assert.equal(quietBurst.formats, 0);
+assert.equal(tracedBurst.formats, tracedAttacks.length);
+console.log("World live adapter: tracing formats cents only for printed attacks");

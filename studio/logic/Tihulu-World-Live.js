@@ -146,7 +146,9 @@ function HandleMIDI(event) {
         var detune = (target - pitch) * 100;
         event.detune = detune;
         event.send();
-        traceDetail("note ch " + channel + " input " + voices[channel].input + " -> " + pitch + " + " + detune.toFixed(3) + " cents");
+        if (traceRouting && traceBudget > 0) {
+            traceDetail("note ch " + channel + " input " + voices[channel].input + " -> " + pitch + " + " + detune.toFixed(3) + " cents");
+        }
     } else if (event instanceof NoteOff || event instanceof NoteOn) {
         var voice = voices[channel];
         if (voice && voice.input === event.pitch) {
