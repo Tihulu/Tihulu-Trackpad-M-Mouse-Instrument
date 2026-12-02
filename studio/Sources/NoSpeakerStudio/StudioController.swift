@@ -5522,7 +5522,8 @@ final class StudioController: ObservableObject {
             guard let values = HelperPerformancePolicy.controls(x: x, y: y, size: pressure,
                 assignments: helperAssignments, channel: 0, bendRange: helperPitchBendRange,
                 vibratoCC: helperVibratoCC, expressionCC: helperExpressionCC),
-                  NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: values, session: session) else {
+                  NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: values, session: session,
+                    permits: admitOnset ?? { true }) else {
                 stopMIDIHelper()
                 lastError = "World Helper control delivery stopped. Check the World keyboard."
                 return
