@@ -43,3 +43,25 @@ The local environment initially had a Chromium launcher without its browser bina
 At the start of this checkpoint the verified installer was [#501](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7355467191). This session independently downloaded its 9,816,318-byte ZIP and checked archive CRCs, source and checkout, Git tree, workflow and the 9,950,917-byte DMG. The inner SHA-256 is `5c397c7357a7e6fb32415b34364599652faf350145ff94b5a570af2b4f1c7b81`.
 
 The local keyboard sink and browser camera fixture cannot establish an audible pitch or measure USB, camera-to-sound, LiDAR or end-to-end delay. The physical rehearsal pairs a held chord with the wheel, CC1, Helper bend and both pedal owners, then checks the release tail in Logic. A second player can use the existing Xbox drums and the mobile presets for the independent-device rehearsal. Direct Touch Bar attachment to the active World keyboard remains an integration item. The Mac webcam Air Theremin and supported native rear-depth XYZ paths have separate sensor checks.
+
+## Joined keyboard and receiver rehearsal
+
+The Swift fixture runs the product’s physical-keyboard ingress and the attached Helper on each of the 16 selectable input channels. It holds a three-note chord with three distinct cent offsets, plays 128 right-hand notes, and alternates the physical pitch wheel, CC1 and a half pedal with the Helper. The second fixture delivers that exact stream to the bundled Logic Scripter code in a simulated host.
+
+There were 2,096 note attacks, 2,096 matching releases and 3,360 receiver-side controller messages. The greatest difference from the requested tuning at attack was 0.01038 cents. Every held note kept its assigned voice until release. In all 16 runs the physical wheel and CC1 returned control to the still-active Helper, the pedal remained down until the last owner lifted, and two consecutive stops left zero active notes and zero receiver warnings. This tests program output. It does not audition or time a physical synthesizer.
+
+To reproduce, build the shared core of #506 with Swift 6.2.1 or later and run these commands from its root. Set `record` to the directory containing the rehearsal files.
+
+```sh
+swift build --package-path studio
+bin=$(swift build --package-path studio --show-bin-path)
+work=$(mktemp -d)
+swiftc -I "$bin/Modules" "$record/world-keyboard-joined.swift" "$bin"/NoSpeakerCore.build/*.o -o "$work/keyboard"
+"$work/keyboard" > "$work/keyboard.json"
+node "$record/world-keyboard-joined.cjs" "$work/keyboard.json" studio/logic/Tihulu-World-Live.js
+```
+
+## Native Touch Bar lift and Android build follow-ups
+
+- [#508](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/508) at `17fa98fd8bdead5576cecccfa118d694b1cfbdf0` keeps a new finger position in the final AppKit event when the profile uses **Keep Last Value**. A quick slide can end between move callbacks. Return on Lift sends the neutral and slide-lock uses the final pedal geometry. Both MIDI pitch paths now use the full 0–16383 range. The portable contact replay executes the checked-out native handlers with synthetic contacts. It passed 6/11 scenarios on #506 and 11/11 on #508. Actual Touch Bar feel and latency remain open. Run `python3 "$record/replay-touchbar-lift.py" .` from either checkout with Swift on the path.
+- [#507](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/507) at `1f3b5913a400419d9381bb4c4f8278d8c32c4468` handles a temporary build dependency failure. The [#506 Android job](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46963505888/job/143757852194) stopped before compilation. Its final exception contained 94 downloads and one metadata request that were all rate-limited by Maven Central. The previous classifier rejected that exact exception. The corrected classifier recognized it, and all ten retry-policy tests passed. The preflight keeps its three-attempt maximum. The later [product run](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46965474825) provides the hosted build outcome.
