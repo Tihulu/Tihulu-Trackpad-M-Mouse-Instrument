@@ -60,3 +60,11 @@ import Testing
     #expect(phone.routes.filter { $0.destination.kind == .note }.map { $0.destination.number } == [48,50,52,53,55,57,59,60])
     #expect(tablet.routes.contains { $0.destination.kind == .sustain })
 }
+
+@Test func controllerDrumQuickStartRequiresOnlyOneControllerAndGMDrumChannel() throws {
+    let patch = try #require(MusicianQuickStart.controllerDrums.patch())
+    #expect(Set(patch.routes.map(\.source)) == [.gamepad1])
+    #expect(Set(patch.routes.map { $0.destination.channel }) == [9])
+    #expect(patch.routes.count == 8)
+    #expect(patch.routes.allSatisfy { $0.destination.kind == .note })
+}

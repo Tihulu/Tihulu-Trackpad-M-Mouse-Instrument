@@ -315,11 +315,11 @@ private struct KeyboardScaleSessionControls: View {
                 } else if worldLock {
                     worldReceiver
                 } else if selected != nil {
-                    Text("DAW input: Tihulu Keyboard Scale Out · channel \(channel)").font(.caption)
+                    Text("DAW input: Tihulu Keyboard Scale Out · channel \(channel). Pitch wheel and CC1/4/7/11/74 pass through this isolated port.").font(.caption)
                 }
 
                 if selected != nil {
-                    Toggle("All keys and the sustain pedal are released", isOn: $released)
+                    Toggle("All keys and the sustain pedal are released; pitch wheel is centered", isOn: $released)
                         .disabled(filter == nil)
                 }
                 Button("Start keyboard") {
@@ -407,8 +407,8 @@ private struct KeyboardScaleSessionControls: View {
     private var worldReceiver: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("World receiver", selection: $nativeLogicSustain) {
-                Text("MPE / existing receiver").tag(false)
-                Text("Logic Scripter + native sustain (Preview)").tag(true)
+                Text("Native MPE / legacy receiver").tag(false)
+                Text("Logic Scripter + keyboard controls & native sustain (Preview)").tag(true)
             }
             let port = nativeLogicSustain ? NativeKeyboardScaleHost.worldLogicOutputName : NativeKeyboardScaleHost.worldOutputName
             Button("Show World MIDI port in DAW") { host.prepareWorldOutput(nativeLogicSustain: nativeLogicSustain) }
@@ -431,10 +431,10 @@ private struct KeyboardScaleSessionControls: View {
             }
             Text("Set up the receiver once. Choose your World tuning and key edits here. Changes to the scale or applied cents take effect on the next strike.").font(.caption)
             if nativeLogicSustain {
-                Text("Use the updated Scripter before a polyphonic instrument that supports note detune. Leave instrument MPE off for this route. The pedal sends its original CC64 values; the instrument controls sustain and release tails. Up to 15 physically held notes; extra held notes are muted, not retuned. Audition three distinct offsets and the pedal before performing.")
+                Text("Use the updated Scripter before a polyphonic instrument that supports note detune. Leave instrument MPE off for this route. The pedal sends its original CC64 values; the instrument controls sustain and release tails. The physical pitch wheel and CC1/4/7/11/74 pass through this port. In MIDI Helper, choose Use active World keyboard, then Start MIDI Helper. Up to 15 physically held notes; extra held notes are muted, not retuned. Audition three distinct offsets, the wheel and pedal before performing.")
                     .font(.caption)
             } else {
-                Text("For native MPE, use an instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain.")
+                Text("For native MPE, use an instrument such as Sampler or Retro Synth. Set MIDI Mono Mode to Common Base Channel 1 and Mono Mode Bend Range to 2. At 15 voices, a new strike replaces the oldest note held only by sustain. The legacy route does not forward the physical wheel or World Helper master controls; choose the Logic Scripter receiver for those.")
                     .font(.caption)
             }
         }

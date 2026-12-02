@@ -57,6 +57,16 @@ public struct GamepadFrame: Sendable {
 /// controllers or overwrite a valid existing assignment. Only the sole
 /// missing required slot and sole unused available controller can match.
 public enum GamepadQuickAssignment {
+    /// Every required slot must resolve to a distinct currently paired device.
+    /// Ignore stale selections for slots that are not in the current patch.
+    public static func ready(required: Set<SensorSource>, selected: [SensorSource: UUID],
+                             available: Set<UUID>) -> Bool {
+        guard !required.isEmpty, required.isSubset(of: GamepadFrame.sources) else { return false }
+        let bindings = required.compactMap { selected[$0] }
+        return bindings.count == required.count && Set(bindings).count == bindings.count &&
+            Set(bindings).isSubset(of: available)
+    }
+
     public static func suggest(required:Set<SensorSource>,selected:[SensorSource:UUID],
                                available:Set<UUID>) -> [SensorSource:UUID]? {
         guard !required.isEmpty,required.isSubset(of:GamepadFrame.sources) else { return nil }

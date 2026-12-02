@@ -45,12 +45,10 @@ public struct PhysicalKeyboardIngress: Sendable {
         case 8: return filter.note(first, velocity: 0, send: send)
         case 9: return filter.note(first, velocity: second, send: send)
         case 11 where first == 64: return filter.sustain(second, send: send)
-        case 11 where filter.usesNativeLogicSustain && WorldLogicControlPolicy.permitsCC(first):
-            return filter.keyboardWorldLogicControl(.init(.controlChange, channel: 0, number: first),
-                                                    value: second, send: send)
-        case 14 where filter.usesNativeLogicSustain:
-            return filter.keyboardWorldLogicControl(.init(.pitchBend, channel: 0),
-                                                    value: first | (second << 7), send: send)
+        case 11 where WorldLogicControlPolicy.permitsCC(first):
+            return filter.keyboardPerformanceControl(.controlChange, number: first, value: second, send: send)
+        case 14:
+            return filter.keyboardPerformanceControl(.pitchBend, value: first | (second << 7), send: send)
         default: return .ignored
         }
     }

@@ -695,3 +695,15 @@ import Testing
     #expect(PhysicalClickAttribution.resolve(surfaces,snapshotRevision:7,currentRevision:7,
         receivedAt:10.01,now:10.05,clickReceipt:10.04,notBefore:boundary)=="mouse")
 }
+
+@Test func helperExpressiveSurfaceGuidanceMatchesPedalSharingAdmission() {
+    let pedal = MIDIHelperSustainSettings(trackpadEnabled: true)
+    #expect(!HelperPerformancePolicy.hasExpressiveSurface(trackpadSelected: true, magicMouseSelected: false,
+        settings: pedal, sharePedalSurface: false))
+    #expect(HelperPerformancePolicy.hasExpressiveSurface(trackpadSelected: true, magicMouseSelected: false,
+        settings: pedal, sharePedalSurface: true))
+    #expect(HelperPerformancePolicy.hasExpressiveSurface(trackpadSelected: true, magicMouseSelected: true,
+        settings: pedal, sharePedalSurface: false))
+    #expect(!HelperPerformancePolicy.hasExpressiveSurface(trackpadSelected: false, magicMouseSelected: false,
+        settings: pedal, sharePedalSurface: true))
+}

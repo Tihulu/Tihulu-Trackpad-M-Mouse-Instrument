@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NoSpeakerCore
 
@@ -78,4 +79,19 @@ private func fourSlotPatch() -> InstrumentPatch {
     #expect(runtime.reservedGamepadSessions == 2)
     #expect(runtime.remoteSessionLimit == 9)
     #expect(GamepadOutputPlan(patch:patch,selection:selection) != nil)
+}
+
+@Test func simpleGamepadStartRequiresDistinctAvailableBindingsOnlyForMappedSlots() {
+    let a = UUID(), b = UUID(), c = UUID()
+    let slots: Set<SensorSource> = [.gamepad1, .gamepad3]
+    #expect(GamepadQuickAssignment.ready(required: slots,
+        selected: [.gamepad1:a, .gamepad3:b, .gamepad4:c], available: [a,b]))
+    #expect(!GamepadQuickAssignment.ready(required: slots,
+        selected: [.gamepad1:a, .gamepad3:a], available: [a,b]))
+    #expect(!GamepadQuickAssignment.ready(required: slots,
+        selected: [.gamepad1:a, .gamepad3:b], available: [a]))
+    #expect(!GamepadQuickAssignment.ready(required: slots,
+        selected: [.gamepad1:a], available: [a,b]))
+    #expect(!GamepadQuickAssignment.ready(required: [.trackpad],
+        selected: [.trackpad:a], available: [a]))
 }

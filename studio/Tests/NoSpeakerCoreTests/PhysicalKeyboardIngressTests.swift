@@ -66,3 +66,44 @@ private func keyWord(_ status: UInt32, _ first: UInt32, _ second: UInt32,
         }
     }
 }
+
+@Test func standardKeyboardIngressPreservesWheelModulationAndScopedCleanup() throws {
+    let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 7, group: 2, channel: 4))
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,7,9], root: 60, channel: 8))
+    var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+    let wheel = SensorDestination(.pitchBend, channel: 8)
+    let mod = SensorDestination(.controlChange, channel: 8, number: 1)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let attack = ingress.receive(word: keyWord(9,60,90), from: binding, send: output)
+    let bend = ingress.receive(word: keyWord(14,0,80), from: binding, send: output)
+    let vibrato = ingress.receive(word: keyWord(11,1,71), from: binding, send: output)
+    let reserved = ingress.receive(word: keyWord(11,101,0), from: binding, send: output)
+    let foreign = ingress.receive(word: keyWord(14,0,64,channel: 3), from: binding, send: output)
+    #expect(attack == .delivered && bend == .delivered && vibrato == .delivered)
+    #expect(reserved == .ignored && foreign == .ignored)
+    #expect(wire == [.init(.init(.note,channel:8,number:60),value:90),
+                     .init(wheel,value:10240), .init(mod,value:71)])
+    let failed = ingress.stop(send: { _ in false })
+    #expect(!failed && ingress.filter.pendingCleanup)
+    wire.removeAll()
+    let cleaned = ingress.stop(send: output)
+    #expect(cleaned)
+    #expect(wire.count == 3)
+    #expect(wire.contains(.init(wheel,value:8192)))
+    #expect(wire.contains(.init(mod,value:0)))
+    #expect(wire.contains(.init(.init(.note,channel:8,number:60),value:0)))
+}
+
+@Test func standardKeyboardFailedNeutralRemainsOwnedUntilRetry() throws {
+    let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 7, group: 2, channel: 4))
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,7,9], root: 60))
+    var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+    let bend = ingress.receive(word: keyWord(14,0,80), from: binding, send: { _ in true })
+    #expect(bend == .delivered)
+    let failed = ingress.receive(word: keyWord(14,0,64), from: binding, send: { _ in false })
+    #expect(failed == .failed && ingress.filter.pendingCleanup)
+    var cleanup: [SensorCommand] = []
+    let clean = ingress.stop(send: { cleanup.append($0); return true })
+    #expect(clean && cleanup == [.init(.init(.pitchBend),value:8192)])
+}
