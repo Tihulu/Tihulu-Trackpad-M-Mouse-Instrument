@@ -1910,3 +1910,44 @@ test("reported stale capture timestamp closes before motion activation",async()=
   await a.elements.webCameraStart.emit("click");a.step(200);a.video(255,1,{captureTime:0});
   assert.equal(a.socket.closed,true);assert.equal(c.track.stops,1);assert.equal(a.socket.frames.filter(f=>f.kind==="pedalboard"&&f.mask).length,0);
 });
+
+test("synth dial sends the owner's final lift position and ignores cancelled lifts",()=>{
+  const a=setup("granted",{...touchOnly,touch:false,piano:1,pedals:1},false);
+  const e=a.elements, dial=e.pedalValue0;
+  e.playMode.value="piano";e.playMode.emit("change");
+  e.pianoSynth.emit("click");e.pedalEnable.emit("click");e.pedalToggle0.emit("click");
+  a.step(25);a.ack();
+  assert.equal(e.pedalLevel0.value,"100");
+  dial.emit("pointerdown",xyEvent(1,0,20));
+  dial.emit("pointerup",xyEvent(2,0,35));
+  assert.equal(e.pedalLevel0.value,"100");
+  dial.emit("pointerup",xyEvent(1,0,55));
+  assert.equal(e.pedalLevel0.value,"65");
+  a.step(50);
+  assert.deepEqual(a.socket.frames.at(-1).levels,[.65,0,0,0,0,0]);a.ack();
+  for(const end of ["pointercancel","lostpointercapture"]){
+    dial.emit("pointerdown",xyEvent(3,0,20));
+    dial.emit(end,xyEvent(3,0,40));
+    dial.emit("pointerup",xyEvent(3,0,80));
+    assert.equal(e.pedalLevel0.value,"65");
+  }
+});
+
+test("kit drag preserves the grab offset through lift and ignores cancelled contacts",()=>{
+  const stored=new Map(),a=setup("granted",{...touchOnly,touch:false,drums:130},false,true,false,stored);
+  const e=a.elements, ride=e.kitBoard.children[7];
+  e.playMode.value="stick";e.playMode.emit("change");e.kitEdit.emit("click");
+  ride.emit("pointerdown",xyEvent(1,70,20));ride.emit("pointerup",xyEvent(1,70,20));
+  assert.deepEqual([e.kitX.value,e.kitY.value],["77","15"]);
+  ride.emit("pointerdown",xyEvent(1,70,20));ride.emit("pointerup",xyEvent(2,30,70));
+  ride.emit("pointerup",xyEvent(1,60,45));
+  assert.deepEqual([e.kitX.value,e.kitY.value],["67","40"]);
+  ride.emit("pointerdown",xyEvent(4,67,40));ride.emit("pointermove",xyEvent(4,62,50));
+  ride.emit("pointercancel",xyEvent(4,10,20));ride.emit("pointerup",xyEvent(4,10,20));
+  ride.emit("pointerdown",xyEvent(5,62,50));ride.emit("lostpointercapture",xyEvent(5,85,80));
+  ride.emit("pointerup",xyEvent(5,80,80));
+  e.kitSave.emit("click");
+  const kit=JSON.parse(stored.get("tihulu.remote.drum-kit.v1"));
+  assert.deepEqual([kit[7].x,kit[7].y],[62,50]);
+  assert.equal(a.socket.frames.length,0);
+});
