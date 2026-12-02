@@ -39,3 +39,12 @@ Next physical action: open a prepared vocal excerpt in Studio, choose the speech
 Run `python3 -m unittest discover` and `node --test test_excerpt.cjs` in the rehearsal directory. All 18 Python and 10 Node cases passed. Four new tests cover endpoint quantization and stereo ordering, odd-length mono cuts, validation and cross-block cancellation. In Qt WebEngine, the extracted kit entry opened the excerpt form. All four original H5 recordings were losslessly represented as float32 test inputs; each 125 ms download starting at 500 ms matched the expected PCM24 bytes. All eight kit manifest checks and three remote source blob checks passed. Package SHA-256 `7f4aff4aac610b95de9f45983ea4dea2f9439aebfd5925cef4e86e0a1978711d`. GitHub listed no Actions run for this revision at verification.
 
 Physical Force Touch playback, Stop and live Logic remain open. No listener or hardware result was submitted. Ledger 17/44 accepted, 27/44 open.
+
+
+## Cue a phrase by ear
+
+[Product revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/6f16846c92ba2ffb4f50941b104ae3e4ed147014). From START-HERE open the personal vocal excerpt page and choose a WAV. Play or seek in the source player. Mark the beginning and end of the phrase, then prepare the selection using the existing excerpt renderer. The marks use millisecond precision. An invalid end leaves the current selection intact. Manual entry remains available if a browser cannot preview the original file. The two players pause each other and preparing an excerpt pauses the source.
+
+All 18 Python and 13 Node tests passed with the documented commands. Qt WebEngine navigated from the actual kit entry point, loaded each of the four original TR/EN files, marked 0.500–0.625 s, and checked each exported WAV against the exact source samples. Switching between source and output paused the other player in both directions. All eight kit manifest checks and three remote source blob checks passed. Package SHA-256 `ab8164b47c8388249f24ac5ff81a136bfde161fe1d29daae8ee18d79010e38ae`. GitHub listed no Actions run for this revision at verification.
+
+Physical Force Touch playback, Stop and live Logic remain open. No new listener or hardware result was submitted. Product ledger 17/44 accepted, 27/44 open.
