@@ -365,6 +365,17 @@ jobs:
       - name: Compile library and run local tests
         working-directory: studio/mobile-android
         run: gradle --no-daemon :assembleDebug :testDebugUnitTest :preview:assembleDebug :paired:assembleDebug
+      - name: Report hosted JVM depth allocation measurement
+        working-directory: studio/mobile-android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          report = Path("build/test-results/testDebugUnitTest/TEST-com.tihulu.mobile.air.MeasuredDepthXYZTest.xml")
+          output = ET.parse(report).findtext("system-out") or ""
+          print(next((line for line in output.splitlines() if line.startswith("DEPTH_ALLOCATION ")),
+                     "Depth allocation counters unavailable on this JVM"))
+          PY
       - name: Record debug APK provenance
         working-directory: studio/mobile-android/preview/build/outputs/apk/debug
         run: |
