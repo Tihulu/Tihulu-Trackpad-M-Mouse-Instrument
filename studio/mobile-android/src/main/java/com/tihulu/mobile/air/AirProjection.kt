@@ -47,11 +47,11 @@ class AirProjection(private val mode:AirMode, private val authorized:Int,
         require(mode!=AirMode.CHORDS||role!=HandRole.SINGLE)
         require(mode!=AirMode.STRINGS||keyList.size>=3)
         require(mode!=AirMode.CHORDS||shapes.any { shape->shape.all {it in keyList} })
-        require(near.isFinite()&&far.isFinite()&&near>=.1&&far<=3&&far-near>=.1)
+        require(XYZVolume(near=near, far=far).valid)
     }
     private var last:Long?=null
     private var lastAcquisition:Long?=null
-    private var tracked=0
+    private val tracking = AirAcquisitionWindow()
     private var prior:Hand?=null
     private var armed=false
     private var pinched=false
@@ -68,12 +68,11 @@ class AirProjection(private val mode:AirMode, private val authorized:Int,
     val stringDeadlines: Map<Int,Long> get() = ringing.toMap()
     private fun ringingOutput()=AirOutput(keys=ringing.keys.fold(0){m,k->m or (1 shl k)})
     private fun reset() {
-        tracked=0;prior=null;armed=false;pinched=false;latched=false;held=null
+        prior=null;armed=false;pinched=false;latched=false;held=null
         chordArmed=false;chord=null;pendingChord=null;beamZone=null;ringing.clear();stringSides.fill(0)
     }
     fun expire(now:Long):AirOutput? {
-        val t=last ?: return AirOutput()
-        if (now<t||now-t>=150_000_000L) {reset();return AirOutput()}
+        if (tracking.expire(now)) {reset();return AirOutput()}
         if(mode==AirMode.STRINGS && ringing.entries.removeAll {now>=it.value}) return ringingOutput()
         return null
     }
@@ -99,24 +98,29 @@ class AirProjection(private val mode:AirMode, private val authorized:Int,
     fun receive(frame:Frame,now:Long,depth:AlignedDepth?=null):AirOutput {
         val t=frame.timeNs;val old=last
         val acquisition=frame.acquisitionNs;val previousAcquisition=lastAcquisition
-        if(t<0||now<t||now-t>=150_000_000L||(old!=null&&t<=old)||acquisition<0||
-            (previousAcquisition!=null&&acquisition<=previousAcquisition)) {reset();return AirOutput()}
+        if(t<0||now<t||now-t>=AirSendGate.FRESH_NS||(old!=null&&t<=old)||acquisition<0||
+            (previousAcquisition!=null&&acquisition<=previousAcquisition)) {
+            tracking.observe(t,now,false)
+            reset()
+            return AirOutput()
+        }
         lastAcquisition=acquisition
-        if(old!=null&&t-old>=150_000_000L) reset()
         last=t
-        val observation=hand(frame,role) ?: run {reset();return AirOutput()}
+        val observation=hand(frame,role)
         val selected=if(mode==AirMode.CHORDS) hand(frame,if(role==HandRole.LEFT)HandRole.RIGHT else HandRole.LEFT) else null
-        if(mode==AirMode.CHORDS && (selected?.fingers ?: -1) !in 0..5) {reset();return AirOutput()}
         val measured=if(beam) depth?.takeIf {
             it.role==role&&it.rgbNs==frame.acquisitionNs&&DepthPolicy.sameAcquisition(it.rgbNs,it.depthNs)&&
             it.meters.isFinite()&&it.meters in near..far&&
             (it.provenance==DepthProvenance.CAMERA2_DEPTH16||
              (allowEstimatedDepth&&it.provenance==DepthProvenance.ARCORE_ESTIMATED_OR_FUSED))
         }?.meters else null
-        if(beam&&measured==null) {reset();return AirOutput()}
+        val validSelector = mode != AirMode.CHORDS || (selected?.fingers ?: -1) in 0..5
+        val usable = observation != null && validSelector && (!beam || measured != null)
+        if (!tracking.observe(t,now,usable) || observation == null) {
+            reset()
+            return AirOutput()
+        }
         val h=transform(observation.hand)
-        tracked=min(2,tracked+1)
-        if(tracked<2) return AirOutput()
         val previous=prior;prior=h
         if(mode==AirMode.CHORDS) {
             val count=selected!!.fingers!!
