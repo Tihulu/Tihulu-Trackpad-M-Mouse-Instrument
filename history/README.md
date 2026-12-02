@@ -90,3 +90,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Mapped note labels on the paired piano](2026-12-03/mobile-piano-note-labels/session.md) — all 128 MIDI note numbers, two keyboard pages and three touchscreen viewport replays.
 
 - [Fretless bend, mobile drum releases and first play](2026-12-03/fretless-preview/session.md) · [Türkçe çalım rehberi](2026-12-03/fretless-preview/calim.md) · [mobile UI before and after](2026-12-03/fretless-preview/session.md#first-playable-control-after-mobile-setup).
+
+- [First playable key, visible note and shared-note ownership](2026-12-03/mobile-piano-note-labels/integration.md) — integrated #517/#518 Chromium and portable host replays.
