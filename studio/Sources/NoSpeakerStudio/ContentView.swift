@@ -3533,6 +3533,7 @@ private struct TouchBarModeView: View {
 private struct TouchBarSlideSustainPad:View {
     @EnvironmentObject private var studio:StudioController
     @State private var revision:UInt64?
+    @State private var gestureID: UUID?
     @State private var lockTarget=false
     @GestureState private var tracking=false
     private var locked:Bool {studio.touchBarSustainOwners.phase(.screen) == .locked}
@@ -3569,20 +3570,21 @@ private struct TouchBarSlideSustainPad:View {
                 .onChanged{value in
                     if revision == nil {
                         revision=studio.touchBarGestureEpoch.revision
+                        gestureID = UUID()
                         if let revision {studio.touchBarSustainGesture(.begin,owner:.screen,revision:revision)}
                     }
-                    lockTarget=value.startLocation.x < geo.size.width-36 &&
-                        value.translation.width >= 24 && value.location.x >= geo.size.width-36 &&
-                        value.location.x <= geo.size.width && (0...34).contains(value.location.y)
+                    lockTarget = SustainSlideGeometry.shouldLock(startX: Double(value.startLocation.x),
+                        endX: Double(value.location.x), width: Double(geo.size.width),
+                        inside: (0...34).contains(value.location.y))
                 }
                 .onEnded{value in
                     if let revision {
-                        let latch=value.startLocation.x < geo.size.width-36 && value.translation.width>=24 &&
-                            value.location.x>=geo.size.width-36 && value.location.x<=geo.size.width &&
-                            (0...34).contains(value.location.y)
+                        let latch = SustainSlideGeometry.shouldLock(startX: Double(value.startLocation.x),
+                            endX: Double(value.location.x), width: Double(geo.size.width),
+                            inside: (0...34).contains(value.location.y))
                         studio.touchBarSustainGesture(.end(lock:latch),owner:.screen,revision:revision)
                     }
-                    revision=nil;lockTarget=false
+                    revision=nil;gestureID=nil;lockTarget=false
                 })
         }.frame(width:146,height:34)
         .accessibilityLabel("Sustain")
@@ -3590,12 +3592,17 @@ private struct TouchBarSlideSustainPad:View {
         .accessibilityHint("Hold to sustain; slide right into the lock and lift to latch. Press again to unlock.")
         .accessibilityAction(named:Text("Release sustain")){
             studio.touchBarSustainGesture(.cancel,owner:.screen,revision:studio.touchBarGestureEpoch.revision)
-            revision=nil;lockTarget=false
+            revision=nil;gestureID=nil;lockTarget=false
         }
         .onChange(of:tracking){active in
-            if !active,let revision {
+            // GestureState may reset before onEnded. Delay cancellation and
+            // fence it with the gesture ID, not just the performance epoch.
+            guard !active, let revision, let capturedID = gestureID else { return }
+            Task { @MainActor in
+                await Task.yield()
+                guard gestureID == capturedID, self.revision == revision, !tracking else { return }
                 studio.touchBarSustainGesture(.cancel,owner:.screen,revision:revision)
-                self.revision=nil;lockTarget=false
+                self.revision=nil;gestureID=nil;lockTarget=false
             }
         }
     }
@@ -3603,6 +3610,7 @@ private struct TouchBarSlideSustainPad:View {
     private func cancel() {
         studio.touchBarSustainGesture(.cancel, owner: .screen, revision: studio.touchBarGestureEpoch.revision)
         revision = nil
+        gestureID = nil
         lockTarget = false
     }
 }
