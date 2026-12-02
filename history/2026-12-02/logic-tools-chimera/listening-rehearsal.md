@@ -19,3 +19,13 @@ All five changed paths in #491 were read back from `f86889d0a162116cd62b3df13323
 | Last audited overall product acceptance | 17/44 | 38.6% | 27/44 (61.4%) | 0 percentage points |
 
 The next open observations are a listener's independent Turkish and English transcriptions and the sound and feel of the same fixtures through a physical Force Touch trackpad. Track-specific Logic routing and choir operation also remain open. The owner's ongoing Logic Tools implementation belongs under `tihulu_logic_tools/`; the conversation, decisions and evidence continue in this history directory. [Product acceptance ledger](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7337215671)
+
+## Pitch direction rehearsal, 2 December 2026
+
+[Draft #491 revision d410b750](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/d410b7500721098c52c528817df8abd277a2d388) lets a listener compare the first two syllables of each verified song without the page stating the expected direction. The two speech clips retain their word-transcription flow.
+
+Build the page using the existing instructions and H5 ZIP above. In either interface language, play a song, choose rose, stayed level, fell, or could not tell, then download the notes. Leave a choice empty to skip it. The optional JSON field `firstToSecondPitch` belongs to the individual WAV observation. Run this for both songs before comparing answers to the measured pitches. Only real listener responses belong in acceptance evidence.
+
+The generated HTML SHA-256 was `5050e3329357e8d1edaf84dd0be473a3c43d8c16affe1421a04df41a55c2dd81`. Six builder tests passed. The five browser checks covered song-only controls and initial state, enabling export with a direction alone, preserving selection across language changes, separate hash-bound responses for both songs, and clearing all responses. The previous playback, text-note, transcript and three-width layout regression also passed with test autoplay enabled. All three source blobs on the draft matched the tested files.
+
+Local pitch response checks 5/5, 100% complete, 0% remaining. The previous completed listening-page batch was 4/4 (100%), a difference of 0 percentage points in batch completion. No human observations arrived in this run. Overall acceptance stays 17/44, with 27/44 (61.4%) remaining. Next collect independent TR/EN transcriptions and pitch-direction observations for these WAVs. Physical Force Touch and track-specific Logic checks remain open.
