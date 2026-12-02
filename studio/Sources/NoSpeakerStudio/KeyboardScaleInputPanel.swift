@@ -399,7 +399,7 @@ private struct KeyboardScaleSessionControls: View {
         }
         do {
             let source = try String(contentsOf: url, encoding: .utf8)
-            let data = try LogicScripterPreset.encode(script: source)
+            let data = try LogicScripterPreset.encode(script: source, parameterDefaults: [0])
             saveScripterFile(data, name: "Tihulu-World-Live", presetFile: true)
         } catch { logicSetStatus = error.localizedDescription }
     }
@@ -416,7 +416,9 @@ private struct KeyboardScaleSessionControls: View {
                    ? "My Logic track uses the updated Tihulu World Live script on the dedicated Logic port."
                    : "My track uses Tihulu World Live or an MPE instrument set to ±2 semitones.", isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All. Select only this input to avoid doubled notes.")
+            Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All (not Round Robin). Select only this input to avoid doubled notes.")
+                .font(.caption)
+            Text("For a diagnostic take, use a polyphonic Apple instrument and Equal Tempered project tuning with no Hermode Tuning or other pitch processors. Tihulu still applies each note’s cent offset. The updated Scripter offers Trace routing to identify missing tuning bends, wrong channels and occupied members.")
                 .font(.caption)
             Button("Save Logic receiver preset (.pst)…") { saveLogicReceiverPreset() }
             Button("Copy Logic receiver script") {
