@@ -29,6 +29,7 @@
     .timeline figcaption { font-size: .88rem; color: #334940 }
     .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
     .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
+    .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
     article label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
     details { margin-top: .6rem }
@@ -71,6 +72,19 @@
   updateLanguage();
   for (const card of cards) {
     const audio = card.querySelector("audio");
+    const download = document.createElement("a");
+    download.className = "wav-download";
+    download.href = audio.src;
+    download.download = card.dataset.clip + ".wav";
+    for (const [lang, label] of [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]]) {
+      const caption = document.createElement("span");
+      caption.lang = lang;
+      caption.dataset.ui = lang;
+      caption.textContent = label;
+      download.append(caption);
+    }
+    download.setAttribute("aria-describedby", card.dataset.clip);
+    audio.after(download);
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
       function followPlayback() {
