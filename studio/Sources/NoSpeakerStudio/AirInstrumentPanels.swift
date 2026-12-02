@@ -11,6 +11,7 @@ struct AirInstrumentPresetPanel: View {
 
     var body: some View {
         DisclosureGroup("Add air instrument") {
+            let conflict = preset.conflictingRoute(in: patch, channel: channel - 1, note: note)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Picker("Instrument", selection: $preset) {
@@ -24,12 +25,27 @@ struct AirInstrumentPresetPanel: View {
                 Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
                 Text("Experimental single-hand camera mapping. Start with MIDI disabled to calibrate; then route the dedicated Builder MIDI input in your DAW.")
                     .font(.caption).foregroundStyle(.secondary)
+                if let conflict {
+                    if preset == .theremin && conflict.destination.kind == .note && conflict.source != .camera {
+                        Text("Channel \(channel) already plays note \(conflict.destination.number). The camera would bend that note too.")
+                    } else {
+                        Text("This MIDI target is already mapped on channel \(channel).")
+                    }
+                    if let available = AirInstrumentPreset.unusedMelodicChannel(in: patch) {
+                        Button("Use free channel \(available + 1)") {
+                            channel = available + 1
+                            message = ""
+                        }
+                    } else {
+                        Text("Choose a compatible channel or edit the existing mapping.").font(.caption)
+                    }
+                }
                 Button("Add to instrument") {
                     do {
                         patch = try preset.appending(to: patch, channel: channel - 1, note: note)
                         message = "Added editable routes. Save or test explicitly."
                     } catch { message = error.localizedDescription }
-                }.disabled(!patch.isValid)
+                }.disabled(!patch.isValid || conflict != nil)
                 if !message.isEmpty { Text(message).font(.caption) }
             }.padding(.vertical, 6)
         }
