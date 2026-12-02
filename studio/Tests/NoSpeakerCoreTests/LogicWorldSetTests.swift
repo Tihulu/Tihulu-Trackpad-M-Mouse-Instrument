@@ -124,8 +124,8 @@ import Testing
         let pitch = try #require(filter.worldKeyTuning(note))
         #expect(filter.note(note, velocity: 90, send: output) == .delivered)
         let attack = try #require(sent.last)
-        #expect(sent[sent.count - 2] == .init(.init(.pitchBend, channel: attack.destination.channel),
-            value: try #require(PhysicalKeyboardScaleMap.pitchBend(cents: pitch.cents, rangeSemitones: 2))))
+        let expectedBend = try #require(PhysicalKeyboardScaleMap.pitchBend(cents: pitch.cents, rangeSemitones: 2))
+        #expect(sent[sent.count - 2] == .init(.init(.pitchBend, channel: attack.destination.channel), value: expectedBend))
         #expect(attack.destination == .init(.note, channel: index + 1, number: pitch.anchor))
         attacks.append(attack)
     }
