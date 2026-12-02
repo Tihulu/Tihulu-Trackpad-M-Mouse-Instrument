@@ -190,6 +190,14 @@ test("cancelled drum contacts preserve completed taps and independent owners of 
     assert.deepEqual(drainDrumMasks(a), expectHit ? [1, 3, 1, 0] : [1, 0]);
   }
 });
+test("three quick drum taps release their sounded pads before the remaining edges expire", () => {
+  const a = setup();
+  a.elements.drumEnable.emit("click");
+  for (const index of [0, 1, 2]) a.elements["drum" + index].emit("pointerdown", drumEvent(index));
+  for (const index of [1, 2, 0]) a.elements["drum" + index].emit("pointerup", drumEvent(index));
+  // The host ACK uses 13 ms and the delayed browser tick adds another 25 ms.
+  assert.deepEqual(drainDrumMasks(a), [1, 3, 7, 0]);
+});
 test("late capture loss on a previous pad cannot release a reused pointer on a new pad", () => {
   const a = setup();
   a.elements.drumEnable.emit("click");

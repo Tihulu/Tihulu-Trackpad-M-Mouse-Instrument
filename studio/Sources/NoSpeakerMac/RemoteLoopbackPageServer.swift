@@ -1358,6 +1358,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   }
   const drumButtons=Array.from({length:8},(_,i)=>get("drum"+i));
   const drumEnable=get("drumEnable"),drumRelease=get("drumRelease"),drumStatus=get("drumStatus");
+  const drumFrameMS=25,drumMaxAgeMS=150;
   let drumEnabled=false,drumOwners=new Map(),drumQueue=[],drumDesired=0,drumSent=0,lastDrumSend=-Infinity,drumEmergency=false;
   let stickState="idle",stickEpoch=0,stickPad=0,stickKey="",stickAt=0,stickReady=false,stickPulseAt=null,stickLast=-Infinity;
   const kitKey="tihulu.remote.drum-kit.v1";
@@ -1577,6 +1578,23 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     syncDrums();tick();
   }
   function sendDrum(mask){send("drumPads",{mask});}
+  function sendQueuedDrums(now){
+    const first=drumQueue.shift();
+    let mask=first.mask;
+    if((mask&~drumSent)===0){
+      // When separate releases can no longer meet their deadlines, a single
+      // pad mask can release these already-sounded notes. Never skip an attack.
+      let previous=mask,combine=0;
+      for(let i=0;i<drumQueue.length;i++){
+        const edge=drumQueue[i];
+        if((edge.mask&~previous)!==0)break;
+        previous=edge.mask;
+        if(now+(i+1)*drumFrameMS-edge.at>=drumMaxAgeMS)combine=i+1;
+      }
+      if(combine){mask=drumQueue[combine-1].mask;drumQueue.splice(0,combine);}
+    }
+    sendDrum(mask);
+  }
   const pianoButtons=Array.from({length:13},(_,i)=>get("piano"+i));
   const pianoPedal=get("pianoSustain"),pianoEnable=get("pianoEnable"),pianoRelease=get("pianoRelease"),pianoStatus=get("pianoStatus");
   const octaveDown=get("octaveDown"),octaveUp=get("octaveUp"),octaveLabel=get("octaveLabel"),pianoScale=get("pianoScale"),pianoRoot=get("pianoRoot");
@@ -1970,7 +1988,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if((s.mode==="arming"||s.mode==="active")&&now-s.at>=250){close(s.kind+" stopped. Reconnect explicitly.");return;}
     }
     if(touchQueue.length&&now-touchQueue[0].at>=150){close("Touch input delayed. Reconnect explicitly.");return;}
-    if(drumQueue.length&&now-drumQueue[0].at>=150){close("Drum input delayed. Reconnect explicitly.");return;}
+    if(drumQueue.length&&now-drumQueue[0].at>=drumMaxAgeMS){close("Drum input delayed. Reconnect explicitly.");return;}
     if(pianoQueue.length&&now-pianoQueue[0].at>=150){close("Piano input delayed. Reconnect explicitly.");return;}
     if(pedalQueue.length&&now-pedalQueue[0].at>=150){close("Pedal input delayed. Reconnect explicitly.");return;}
     if(!advancePhrase(now))return;
@@ -1993,7 +2011,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     else if(!pedalQueue.length&&pedalMask!==0&&now-lastPedalSend>=50&&(!cameraHelper||cameraQuiet===0))ready.push({last:lastPedalSend,run:()=>{pedalDirty=false;sendPedals(pedalSnapshot());}});
     if(pianoQueue.length&&now-lastPianoSend>=25)ready.push({last:lastPianoSend,edge:pianoQueue[0].at,run:()=>sendPiano(pianoQueue.shift().mask)});
     else if(pianoSent!==0&&!pianoQueue.length&&now-lastPianoSend>=50)ready.push({last:lastPianoSend,run:()=>sendPiano(pianoSent)});
-    if(drumQueue.length&&now-lastDrumSend>=25)ready.push({last:lastDrumSend,edge:drumQueue[0].at,run:()=>sendDrum(drumQueue.shift().mask)});
+    if(drumQueue.length&&now-lastDrumSend>=drumFrameMS)ready.push({last:lastDrumSend,edge:drumQueue[0].at,run:()=>sendQueuedDrums(now)});
     else if(drumSent!==0&&!drumQueue.length&&now-lastDrumSend>=50)ready.push({last:lastDrumSend,run:()=>sendDrum(drumSent)});
     if(touchQueue.length)ready.push({last:lastTouchSend,edge:touchQueue[0].at,run:sendTouchEdge});
     else if(pointer!==null&&position&&touchSent&&now-lastTouchSend>=50)ready.push({last:lastTouchSend,run:()=>send("touch",position)});
