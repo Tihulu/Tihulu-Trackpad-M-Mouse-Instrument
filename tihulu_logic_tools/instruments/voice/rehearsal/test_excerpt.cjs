@@ -78,4 +78,18 @@ test('end cue accepts 30 seconds and rejects empty, reversed and overlong cuts',
 test('start cue rejects missing metadata and end-of-file', ()=>{
   for (const pos of [NaN,-1,4,4.01]) assert.throws(()=>cueValue(pos,4,0,false));
   assert.throws(()=>cueValue(1,Infinity,0,false));
+  assert.throws(()=>cueValue(1.0004,1.0004,0,false));
+});
+
+const recuedStart = new Function(source.match(/<script>([\s\S]*?)<\/script>/)[1] + ';return recuedStart')();
+test('refining the start keeps an explicitly marked end', ()=>{
+  assert.deepEqual(recuedStart(0.75,3.7,1.5),{start:0.75,length:0.75});
+  assert.deepEqual(recuedStart(0.25,3.7,1.5),{start:0.25,length:1.25});
+});
+test('refining a marked range rejects crossing, zero duration or exceeding 30 seconds', ()=>{
+  for (const point of [32.001,32,1.999]) assert.throws(()=>recuedStart(point,40,32));
+  assert.deepEqual(recuedStart(2,40,32),{start:2,length:30});
+});
+test('a start cue with no explicit end leaves the manual length alone', ()=>{
+  assert.deepEqual(recuedStart(0.75,3.7,null),{start:0.75,length:null});
 });

@@ -31,13 +31,19 @@ function cueValue(position, duration, start, markingEnd) {
     throw new Error("Kayıttan bir konum seç / Choose a position in the recording");
   const point = Math.round(position * 1000);
   if (!markingEnd) {
-    if (point / 1000 >= duration) throw new Error("Dosya sonundan önce başlat / Choose a start before the end");
+    if (position >= duration || point / 1000 >= duration) throw new Error("Dosya sonundan önce başlat / Choose a start before the end");
     return point / 1000;
   }
   const span = point - Math.round(start * 1000);
   if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
     throw new Error("Bitişi başlangıçtan en fazla 30 sn sonrasına koy / Set the end within 30 s after the start");
   return span / 1000;
+}
+
+function recuedStart(position, duration, markedEnd) {
+  const start = cueValue(position, duration, 0, false);
+  const length = markedEnd === null ? null : cueValue(markedEnd, duration, start, true);
+  return {start, length};
 }
 
 async function floatToPCM24(selection, isCurrent) {
@@ -142,7 +148,9 @@ const source = document.querySelector("#source"), cue = document.querySelector("
 const fileInput = form.querySelector("#file"), start = form.querySelector("#start"), lengthField = form.querySelector("#length");
 const markStart = form.querySelector("#mark-start"), markEnd = form.querySelector("#mark-end");
 let sourceURL;
+let markedEnd = null;
 fileInput.addEventListener("change", () => {
+  markedEnd = null;
   source.pause();
   source.removeAttribute("src");
   if (sourceURL) URL.revokeObjectURL(sourceURL);
@@ -167,17 +175,29 @@ source.addEventListener("play", () => player.pause());
 player.addEventListener("play", () => source.pause());
 function mark(markingEnd) {
   try {
-    const value = cueValue(source.currentTime, source.duration, start.valueAsNumber, markingEnd);
+    const position = source.currentTime;
+    if (markingEnd) {
+      const length = cueValue(position, source.duration, start.valueAsNumber, true);
+      markedEnd = position;
+      lengthField.value = String(length);
+    } else {
+      const next = recuedStart(position, source.duration, markedEnd);
+      start.value = String(next.start);
+      if (next.length !== null) lengthField.value = String(next.length);
+    }
     clearResult();
-    (markingEnd ? lengthField : start).value = String(value);
   } catch (error) {
     message.textContent = error.message;
   }
 }
 markStart.addEventListener("click", () => mark(false));
 markEnd.addEventListener("click", () => mark(true));
-form.addEventListener("input", clearResult);
-form.addEventListener("change", clearResult);
+function selectionEdited(event) {
+  if (event.target === start || event.target === lengthField) markedEnd = null;
+  clearResult();
+}
+form.addEventListener("input", selectionEdited);
+form.addEventListener("change", selectionEdited);
 form.addEventListener("submit", async event => {
   event.preventDefault();
   source.pause();

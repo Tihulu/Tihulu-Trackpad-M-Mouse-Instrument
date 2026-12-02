@@ -13,6 +13,11 @@ import zipfile
 from pathlib import Path
 
 
+# Four cards × (3 × 2000 + 3 × 160) UTF-16 units × 6 escaped JSON bytes,
+# plus the source identifiers, field names and pretty-print whitespace.
+MAX_SESSION_BYTES = 160 * 1024
+
+
 CASES = (
     ("tr", "speech", "Türkçe konuşma", "Turkish speech"),
     ("en", "speech", "İngilizce konuşma", "English speech"),
@@ -140,7 +145,8 @@ def build(artifact, *, studio_guide=""):
         cards = [clip_card(archive, by_key[(language, mode)], language, mode, turkish, english)
                  for language, mode, turkish, english in CASES]
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")
-    return (template.replace("{{TIHULU_COMMIT}}", revisions[0])
+    return (template.replace("{{MAX_SESSION_BYTES}}", str(MAX_SESSION_BYTES))
+            .replace("{{TIHULU_COMMIT}}", revisions[0])
             .replace("{{STUDIO_GUIDE}}", studio_guide)
             .replace("{{UPSTREAM_COMMIT}}", revisions[1]).replace("{{CLIPS}}", "\n".join(cards)))
 

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from build import build
 from test_build import fixture
 from validate_session import MAX_SESSION_BYTES, load_session, validate_session
 
@@ -99,6 +100,24 @@ class PhysicalSessionTests(unittest.TestCase):
             mutate(session)
             with self.subTest(session=session), self.assertRaises(ValueError):
                 validate_session(artifact, session)
+
+    def test_maximum_escaped_four_card_export_can_be_resumed(self):
+        artifact = fixture()
+        clips = ("tr-speech", "tr-song", "en-speech", "en-song")
+        session = receipt(artifact, clips)
+        for observation in session["observations"]:
+            for name in ("output", "profile", "studioBuild"):
+                observation[name] = "\x01" * 160
+            for name in ("heard", "felt", "afterStop"):
+                observation[name] = "\x01" * 2000
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            self.assertGreater(path.stat().st_size, 64 * 1024)
+            self.assertEqual(validate_session(artifact, load_session(path))["observed"], 4)
+
+    def test_generated_import_uses_validator_byte_limit(self):
+        self.assertIn(f"file.size > {MAX_SESSION_BYTES}", build(fixture()))
 
     def test_session_file_has_a_bounded_size(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -57,6 +57,16 @@ class RehearsalKitTests(unittest.TestCase):
             self.assertEqual(self.output.read_bytes(), b"previous")
             path.write_bytes(original)
 
+    def test_excerpt_opens_in_a_separate_tab_from_unsaved_observations(self):
+        build_kit(self.vocals, self.preview, self.output)
+        with zipfile.ZipFile(self.output) as kit:
+            page = kit.read("START-HERE.html").decode()
+            anchor = re.search(r'<a [^>]*href="Vocal-Excerpt.html"[^>]*>', page)
+            self.assertIsNotNone(anchor)
+            self.assertIn('target="_blank"', anchor.group())
+            self.assertIn('rel="noopener"', anchor.group())
+            self.assertIn("Vocal-Excerpt.html", kit.namelist())
+
     def test_refuses_input_as_destination(self):
         for path in (self.vocals, self.preview):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "separate"):

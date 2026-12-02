@@ -5,10 +5,9 @@ import json
 from pathlib import Path
 import zipfile
 
-from build import CASES, build, read_member
+from build import CASES, MAX_SESSION_BYTES, build, read_member
 
 
-MAX_SESSION_BYTES = 64 * 1024
 ROOT_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"}
 REQUIRED_FIELDS = {"clip", "wavSHA256", "output", "profile"}
 OPTIONAL_FIELDS = {"studioBuild", "heard", "felt", "afterStop"}

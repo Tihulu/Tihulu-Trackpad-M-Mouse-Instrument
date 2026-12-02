@@ -105,6 +105,7 @@
   }
   language.addEventListener("change", updateLanguage);
   updateLanguage();
+  let pendingImport = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
     const download = document.createElement("a");
@@ -149,7 +150,14 @@
     card.append(document.querySelector("#physical-form").content.cloneNode(true));
     const form = card.querySelector(".physical form");
     physicalForms.push({ card, form });
-    form.addEventListener("input", updatePhysicalSaves);
+    form.addEventListener("input", () => {
+      if (pendingImport) {
+        pendingImport = null;
+        physicalLoad.value = "";
+        physicalStatus.innerHTML = '<span data-ui="tr">Yeni notun korundu. İçe aktarma durduruldu.</span><span lang="en" data-ui="en">Your edit was kept. Import stopped.</span>';
+      }
+      updatePhysicalSaves();
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
       const observation = physicalRecord(card, form);
@@ -261,10 +269,14 @@
   }
   physicalLoad.addEventListener("change", async () => {
     const file = physicalLoad.files && physicalLoad.files[0];
+    const request = {};
+    pendingImport = file ? request : null;
     if (!file) return;
     try {
-      if (file.size > 64 * 1024) throw new Error("file too large");
-      const records = parsePhysicalSession(JSON.parse(await file.text()));
+      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
+      const payload = await file.text();
+      if (pendingImport !== request) return;
+      const records = parsePhysicalSession(JSON.parse(payload));
       for (const { form } of physicalForms) {
         for (const field of form.querySelectorAll("input, textarea")) field.value = "";
       }
@@ -275,9 +287,12 @@
       updatePhysicalSaves();
       physicalStatusMessage(true, records.length);
     } catch (_) {
-      physicalStatusMessage(false);
+      if (pendingImport === request) physicalStatusMessage(false);
     } finally {
-      physicalLoad.value = "";
+      if (pendingImport === request) {
+        pendingImport = null;
+        physicalLoad.value = "";
+      }
     }
   });
   window.addEventListener("pageshow", updatePhysicalSaves);
@@ -319,6 +334,9 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
+  document.getElementById("open-excerpt")?.addEventListener("click", () => {
+    for (const card of cards) card.querySelector("audio").pause();
+  });
 </script>
 </body>
 </html>
