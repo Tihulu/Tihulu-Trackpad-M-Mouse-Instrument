@@ -211,7 +211,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #layoutDragList button[data-target=true]{border-color:#e5a33b;background:#4c3820}
 </style></head>
 <body><h1>Tihulu Instrument Remote</h1>
-<div id="remoteBar"><nav aria-label="Controller views"><button id="navPlay" aria-pressed="false" disabled>Play</button><button id="navSetup" aria-pressed="false" disabled>Setup</button><button id="navConnection" aria-pressed="true">Connection</button></nav><button id="releaseAll" disabled>Release my controls</button><button id="disconnect" disabled>Disconnect</button></div>
+<div id="remoteBar"><nav aria-label="Controller views"><button id="navPlay" aria-pressed="false" disabled>Play</button><button id="navSetup" aria-pressed="false" disabled>Setup</button><button id="navConnection" aria-pressed="true">Connection</button></nav><button id="releaseAll" aria-label="Release my controls" disabled>Release controls</button><button id="disconnect" disabled>Disconnect</button></div>
 <div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><label for="secret">One-time invitation (64 hexadecimal characters)</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
