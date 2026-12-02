@@ -76,3 +76,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Overnight keyboard and camera rehearsal](history/2026-12-02/overnight-keyboard-camera/session.md) — #506 first controller recovery, measured camera analysis, six mobile viewport checks and the 03:00 Preview handoff.
 
 - [Direct Touch Bar keyboard rehearsal](2026-12-02/touch-bar-keyboard/session.md) · [Turkish playing guide](2026-12-02/overnight-keyboard-camera/calim-rehberi.md) · [keyboard and camera baseline](2026-12-02/overnight-keyboard-camera/session.md).
+
+- [Rear LiDAR pairing and calibrated release](2026-12-02/xyz-pairing-recovery/session.md) — exact Connect action comparison, six volume faces, reacquisition and tablet isolation.
