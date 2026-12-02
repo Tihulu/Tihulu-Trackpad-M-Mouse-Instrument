@@ -772,13 +772,16 @@ public final class TouchInstrumentService: @unchecked Sendable {
             var stringPitch: Double? = nil
             var chordSlot: Int? = nil
             if instrument == .fretlessStrings {
-                guard let cell = config.strings(for:frame.surface).continuousCell(x:x,y:mappingY) else { return nil }
+                guard let cell = stringLayout.continuousCell(x:x,y:mappingY) else { return nil }
                 stringPitch = cell.pitch
                 quantized = Int(cell.pitch.rounded())
+            } else if instrument == .guitar && stringLayout.isMicrotonal {
+                guard let cell = stringLayout.microtonalCell(x:x,y:mappingY) else { return nil }
+                quantized = cell.anchor
+                stringPitch = cell.pitch
             } else if instrument == .guitar {
-                guard let cell = config.strings(for:frame.surface).cell(x:x,y:mappingY) else { return nil }
+                guard let cell = stringLayout.cell(x:x,y:mappingY) else { return nil }
                 quantized = cell.note
-                if let tuned = config.strings(for:frame.surface).microtonalCell(x:x,y:mappingY) { stringPitch = tuned.pitch }
             } else if instrument == .chords {
                 guard let slot = PhysicalChordGrid.slot(x:x,y:y),
                       let pad = config.physicalChordBank?.pad(at:slot), let first = pad.notes.first else { return nil }

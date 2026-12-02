@@ -269,6 +269,22 @@ import Testing
     #expect(owners.replace(.helper,values:explicit) == [.init(target,value:16383,bendRange:12)])
 }
 
+@Test func physicalContactToAbsoluteHelperReachesBothBendStops() throws {
+    let assignments = MIDIHelperAssignments(vibrato: true, pitchBend: true, expression: true)
+    let bend = SensorDestination(.pitchBend, channel: 3)
+    let modulation = SensorDestination(.controlChange, channel: 3, number: 1)
+    let expression = SensorDestination(.controlChange, channel: 3, number: 11)
+    for (x, expected) in [(0.0, 0), (0.125, 2048), (0.25, 4096), (0.5, 8192), (0.75, 12288), (1.0, 16383)] {
+        let contact = try #require(TouchSampleDomain.normalize(x: x, y: 1, pressure: 0.5))
+        let controls = try #require(HelperPerformancePolicy.controls(x: contact.x, y: contact.y,
+            size: contact.pressure, assignments: assignments, channel: 3, bendRange: 12,
+            vibratoCC: 1, expressionCC: 11))
+        #expect(controls[bend]?.value == expected)
+        #expect(controls[bend]?.bendRange == nil)
+        #expect(controls[modulation]?.value == 127 && controls[expression]?.value == 64)
+    }
+}
+
 @Test func helperMappingChangeRequiresIdleFrameBeforeNewOnset() {
     var gate = HelperRearmGate()
     let allowed1 = gate.permits(touching:true,clicking:false)

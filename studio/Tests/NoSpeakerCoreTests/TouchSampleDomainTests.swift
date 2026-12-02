@@ -8,7 +8,19 @@ import Testing
         #expect(TouchSampleDomain.normalize(x:0.5,y:0.5,pressure:invalid) == nil)
     }
     let clamped = TouchSampleDomain.normalize(x:2,y:-1,pressure:2)
-    #expect(clamped?.x == 0.9999 && clamped?.y == 0 && clamped?.pressure == 1)
+    #expect(clamped?.x == 1 && clamped?.y == 0 && clamped?.pressure == 1)
+}
+
+@Test func pitchBendRoundTripsAllWireValuesAndBothStops() {
+    #expect(MIDIPitchBend.displacement(for: 0) == -1)
+    #expect(MIDIPitchBend.displacement(for: 8192) == 0)
+    #expect(MIDIPitchBend.displacement(for: 16383) == 1)
+    for wire in 0...16383 {
+        let fraction = MIDIPitchBend.displacement(for: wire)
+        #expect(MIDIPitchBend.value(for: fraction) == wire)
+    }
+    #expect(MIDIPitchBend.value(for: .nan) == 8192)
+    #expect(MIDIPitchBend.value(for: -2) == 0 && MIDIPitchBend.value(for: 2) == 16383)
 }
 @Test func touchSampleDomainRejectsInvalidConfigWithoutArithmetic() {
     #expect(TouchSampleDomain.validConfiguration(root:60,width:1,span:24,threshold:0.5,level:0.8))
