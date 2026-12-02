@@ -70,3 +70,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Quartet rejoin and World trace formatting](2026-12-02/quartet-and-world-trace/session.md) — four host cases, Android rotation startup, measured Logic diagnostic work.
 
 - [Android recovery and exact-head quartet/World evidence](2026-12-02/quartet-and-world-trace/session.md#exact-revision-recovery) — eight viewport results, four rejoin cases and unchanged Scripter event/trace hashes.
+
+- [Android package checksums and final-head World stress replay](2026-12-02/quartet-and-world-trace/session.md#downloaded-android-artifacts-and-exact-head-stress-replay).
