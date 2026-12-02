@@ -152,35 +152,45 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         return true
     }
 
-    /// A helper must bind this exact running Logic session, never a later
-    /// replacement keyboard or the legacy native MPE port.
+    /// The original Scripter route remains distinguishable from native MPE.
     public var activeWorldLogicSessionID: UUID? {
-        guard nativeLogicSession, occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
+        nativeLogicSession ? activeWorldPerformanceSessionID : nil
+    }
+
+    /// A Helper binds this exact explicitly armed World performance session,
+    /// never a later keyboard or the unchanged legacy receiver.
+    public var activeWorldPerformanceSessionID: UUID? {
+        guard occupied, wake != nil, !inputUnavailable, !outputCleanupPending,
+              ingress?.filter.usesWorldPerformanceControls == true,
               ingress?.filter.retired == false else { return nil }
         return sessionID
+    }
+
+    public var activeWorldPerformancePortName: String? {
+        activeWorldPerformanceSessionID == nil ? nil : worldPortName
     }
 
     @discardableResult
     public func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
         values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID,
         permits: () -> Bool = { true }) -> Bool {
-        guard activeWorldLogicSessionID == session else { return false }
-        let result = ingress?.replaceWorldLogicControls(owner, values: values, permits: permits, send: worldLogicOutput.send)
+        guard activeWorldPerformanceSessionID == session else { return false }
+        let result = ingress?.replaceWorldLogicControls(owner, values: values, permits: permits, send: output.send)
         if result == .failed { finish("World performance control delivery failed."); return false }
         return result == .delivered || result == .ignored
     }
 
     @discardableResult
     public func setWorldLogicPedal(_ owner: WorldLogicPerformanceOwner, value: Int, session: UUID) -> Bool {
-        guard activeWorldLogicSessionID == session else { return false }
-        let result = ingress?.setWorldLogicPedal(owner, value: value, send: worldLogicOutput.send)
+        guard activeWorldPerformanceSessionID == session else { return false }
+        let result = ingress?.setWorldLogicPedal(owner, value: value, send: output.send)
         if result == .failed { finish("World performance pedal delivery failed."); return false }
         return result == .delivered || result == .ignored
     }
 
     /// One explicitly attached Helper, notified once when the keyboard retires.
     public func observeWorldHelperTermination(session: UUID, notify: @escaping (UUID) -> Void) -> Bool {
-        guard activeWorldLogicSessionID == session, worldHelperTermination == nil else { return false }
+        guard activeWorldPerformanceSessionID == session, worldHelperTermination == nil else { return false }
         worldHelperTermination = (session, notify)
         return true
     }

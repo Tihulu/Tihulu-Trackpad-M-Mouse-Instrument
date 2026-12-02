@@ -23,10 +23,14 @@ struct WorldKeyboardMPE: Sendable {
     private var refused: Set<Int> = []
     private var pedal = false
     let nativeLogicSustain: Bool
+    let nativeMPEPerformance: Bool
+    var performanceEnabled: Bool { nativeLogicSustain || nativeMPEPerformance }
     private var logicPerformance = WorldLogicPerformance()
+    private var localPedalOwners: Set<WorldLogicPerformanceOwner> = []
 
-    init(nativeLogicSustain: Bool = false) {
+    init(nativeLogicSustain: Bool = false, nativeMPEPerformance: Bool = false) {
         self.nativeLogicSustain = nativeLogicSustain
+        self.nativeMPEPerformance = nativeMPEPerformance
     }
     private(set) var retired = false
     var idle: Bool { voices.isEmpty && !pedal && !logicPerformance.pedalActive && !logicPerformance.hasCleanup && !retired }
@@ -73,11 +77,17 @@ struct WorldKeyboardMPE: Sendable {
     mutating func sustain(_ value: Int, send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
         guard (0...127).contains(value) else { return .invalid }
-        if nativeLogicSustain {
+        if performanceEnabled {
             return performancePedal(.keyboard, value: value, send: send)
         }
-        guard (value >= 64) != pedal else { return .ignored }
-        pedal = value >= 64
+        return setLocalPedal(value >= 64, send: send)
+    }
+
+    /// MPE instruments receive ordinary note-offs only when the last local
+    /// pedal owner releases. Member channels remain reserved until then.
+    private mutating func setLocalPedal(_ down: Bool, send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        guard down != pedal else { return .ignored }
+        pedal = down
         if !pedal {
             for member in voices.keys.sorted() where voices[member]?.released == true {
                 if !release(member, send: send) { return failed(send) }
@@ -89,7 +99,16 @@ struct WorldKeyboardMPE: Sendable {
     mutating func performancePedal(_ owner: WorldLogicPerformanceOwner, value: Int,
                                    send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
-        guard nativeLogicSustain else { return .ignored }
+        guard performanceEnabled else { return .ignored }
+        guard (0...127).contains(value) else { return .invalid }
+        if nativeMPEPerformance {
+            let wasOwned = localPedalOwners.contains(owner)
+            let owns = value >= 64
+            guard wasOwned != owns else { return .ignored }
+            if owns { localPedalOwners.insert(owner) } else { localPedalOwners.remove(owner) }
+            let result = setLocalPedal(!localPedalOwners.isEmpty, send: send)
+            return result == .ignored ? .delivered : result
+        }
         let result = logicPerformance.pedal(owner, value: value, send: send)
         return result == .failed ? failed(send) : result
     }
@@ -99,7 +118,7 @@ struct WorldKeyboardMPE: Sendable {
                                      permits: () -> Bool,
                                      send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
-        guard nativeLogicSustain else { return .ignored }
+        guard performanceEnabled else { return .ignored }
         let result = logicPerformance.replace(owner, values: values, permits: permits, send: send)
         return result == .failed ? failed(send) : result
     }
@@ -107,7 +126,7 @@ struct WorldKeyboardMPE: Sendable {
     mutating func keyboardPerformanceControl(_ target: SensorDestination, value: Int,
                                              send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
         guard !retired else { return .retired }
-        guard nativeLogicSustain else { return .ignored }
+        guard performanceEnabled else { return .ignored }
         let result = logicPerformance.keyboardControl(target, value: value, send: send)
         return result == .failed ? failed(send) : result
     }
@@ -138,6 +157,7 @@ struct WorldKeyboardMPE: Sendable {
     mutating func stop(send: (SensorCommand) -> Bool) -> Bool {
         retired = true
         pedal = false
+        localPedalOwners.removeAll()
         refused.removeAll()
         for member in voices.keys.sorted() { _ = release(member, send: send) }
         _ = logicPerformance.stop(send: send)

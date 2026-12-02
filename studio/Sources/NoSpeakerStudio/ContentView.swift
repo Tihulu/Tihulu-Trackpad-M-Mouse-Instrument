@@ -2404,8 +2404,8 @@ private struct MIDIHelperView: View {
             settings: selectedPedals, sharePedalSurface: sharePedalSurface ?? false)
     }
     private var startBlocker: String? {
-        if worldLogic == true && worldKeyboard.activeWorldLogicSessionID == nil {
-            return "Start World with the Logic native sustain receiver before starting this Helper."
+        if worldLogic == true && worldKeyboard.activeWorldPerformanceSessionID == nil {
+            return "Start World with the Logic native sustain or Native MPE + Helpers receiver before starting this Helper."
         }
         if worldLogic == true && (!sendToDAW || localSound || configureReceiverBendRange == true) {
             return "World Helper requires MIDI Out, without local input sound or automatic RPN. Select the World route again."
@@ -2469,7 +2469,7 @@ private struct MIDIHelperView: View {
                     Label(reason, systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if worldKeyboard.activeWorldLogicSessionID != nil && !studio.midiHelperRunning &&
+                if worldKeyboard.activeWorldPerformanceSessionID != nil && !studio.midiHelperRunning &&
                     (worldLogic != true || !sendToDAW || localSound || configureReceiverBendRange == true) {
                     Button("Use active World keyboard") {
                         worldLogic = true
@@ -2548,7 +2548,7 @@ private struct MIDIHelperView: View {
                             VStack(alignment: .leading, spacing: 11) {
                                 Toggle("Send Helper to DAW (MIDI Out)", isOn: $sendToDAW)
                                     .disabled(worldLogic == true)
-                                Toggle("Control World Logic keyboard", isOn: Binding(
+                                Toggle("Control active World keyboard", isOn: Binding(
                                     get: { worldLogic ?? false },
                                     set: { selected in
                                         worldLogic = selected
@@ -2560,9 +2560,8 @@ private struct MIDIHelperView: View {
                                     }))
                                     .disabled(studio.midiHelperRunning)
                                 if worldLogic == true {
-                                    Text(worldKeyboard.activeWorldLogicSessionID != nil
-                                         ? "World Logic keyboard ready. Use the updated Scripter receiver; Helper bend is separate from note tuning."
-                                         : "Start Scales & Tuning → World with the Logic native sustain receiver first.")
+                                    Text(worldKeyboard.activeWorldPerformancePortName.map { "World keyboard ready: " + $0 + ". Helper bend is separate from note tuning." }
+                                         ?? "Start Scales & Tuning → World with Logic native sustain or Native MPE + Helpers first.")
                                         .font(.caption).foregroundStyle(.secondary)
                                     Text("Absolute control · CC1/4/7/11/74 · receiver bend range set in Logic. Settings changes require Stop and Start.")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -2588,7 +2587,7 @@ private struct MIDIHelperView: View {
                                 Text("Use MIDI Learn in your DAW to assign CC4 to wah. For fretted pitch bend, turn off other bend controls on that channel. The preset keeps your fret, fretless and MPE routing.")
                                     .font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (worldLogic == true ? "World Logic master" : (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged")))
+                                Text("Active settings: Y CC \(vibratoCC) · Expression CC \(expressionCC) · " + (worldLogic == true ? "World performance master" : (configureReceiverBendRange == true && pitchBendEnabled ? "receiver bend range ±\(pitchBendRange)" : "receiver bend range unchanged")))
                                     .font(.caption).foregroundStyle(.secondary)
                                 if configureReceiverBendRange == true && pitchBendEnabled {
                                     Text("RPN is enabled and changes the receiving MIDI channel's bend sensitivity.")
@@ -2682,7 +2681,7 @@ private struct MIDIHelperView: View {
                             }.padding(6)
                         }
                         } else {
-                            Text("The legacy output audit does not observe the dedicated World Logic port. Use the Logic MIDI monitor or Scripter trace for World.")
+                            Text("The legacy output audit does not observe the dedicated World port. Use the DAW MIDI monitor; use Scripter trace only with the Scripter receiver.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
 
@@ -2869,7 +2868,7 @@ private struct RelativeUIFragment: View {
                     .padding(.top, 6)
                 }
                 if studio.helperTargetsWorldLogic {
-                    Text("Relative is not yet available for the World Logic route. Use Absolute control.")
+                    Text("Relative is not yet available for World performance routes. Use Absolute control.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let failure = preflightFailure {
