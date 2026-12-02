@@ -25,6 +25,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public var usesWorldPerformanceControls: Bool { world?.performanceEnabled == true }
     public private(set) var retired=false
     private var held=Set<Int>()
+    /// Accepted physical keys still down. A sustained release tail is no longer a held key.
+    public var heldInputNotes: [Int] { world?.heldInputNotes ?? held.sorted() }
     private var standardPerformance = KeyboardPerformanceLedger()
     public var performanceTarget: KeyboardPerformanceTarget? {
         if !usesWorldMPE { return .standard }

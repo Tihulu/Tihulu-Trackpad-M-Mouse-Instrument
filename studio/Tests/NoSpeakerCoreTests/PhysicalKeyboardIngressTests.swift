@@ -205,3 +205,27 @@ private func keyWord(_ status: UInt32, _ first: UInt32, _ second: UInt32,
     #expect(clean && wire == [.init(.init(.controlChange, channel: 5, number: 11), value: 45),
                               .init(.init(.controlChange, channel: 5, number: 11), value: 127)])
 }
+
+@Test func heldKeysFollowTheSelectedKeyboardAndExcludeMutedKeysAndPedalTails() throws {
+    let standard = try #require(PhysicalKeyboardScaleLock(intervals: [0,1,7], root: 60, channel: 5))
+    let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
+    let world = try #require(PhysicalKeyboardScaleLock(world: hicaz, root: 60, channel: 5,
+        mode: .locked, centOverrides: [:], nativeMPEPerformance: true))
+    for initial in [standard, world] {
+        var keyboard = initial
+        var output: [SensorCommand] = []
+        func send(_ command: SensorCommand) -> Bool { output.append(command); return true }
+        _ = keyboard.note(61, velocity: 90, send: send)
+        _ = keyboard.note(60, velocity: 80, send: send)
+        _ = keyboard.note(62, velocity: 70, send: send)
+        #expect(keyboard.heldInputNotes == [60,61])
+        _ = keyboard.sustain(127, send: send)
+        _ = keyboard.note(61, velocity: 0, send: send)
+        #expect(keyboard.heldInputNotes == [60])
+        _ = keyboard.note(60, velocity: 0, send: send)
+        #expect(keyboard.heldInputNotes.isEmpty)
+        let before = output.count
+        _ = keyboard.sustain(0, send: send)
+        #expect(output.count > before && keyboard.heldInputNotes.isEmpty)
+    }
+}

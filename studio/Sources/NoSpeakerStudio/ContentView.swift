@@ -2727,8 +2727,16 @@ private struct MIDIHelperView: View {
                             }.padding(6)
                         }
 
-                        GroupBox("Incoming Notes / Chord") {
-                            IncomingMIDIMonitorView(compact: false)
+                        if let keyboardTarget {
+                            if let route = keyboard.performanceRoute, route.target == keyboardTarget {
+                                GroupBox("Held keyboard keys") {
+                                    KeyboardHeldNotesView(keyboard: keyboard, session: route.session)
+                                }
+                            }
+                        } else {
+                            GroupBox("Incoming Notes / Chord") {
+                                IncomingMIDIMonitorView(compact: false)
+                            }
                         }
                     }
 
