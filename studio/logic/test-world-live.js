@@ -169,6 +169,35 @@ send(NoteOff, 2, { pitch: 57, velocity: 0 });
 assert.deepEqual(output[257], {channel: 2, pitch: leftAttack.pitch, velocity: 0, type: "NoteOff"});
 console.log("World live adapter: held left-hand pitch and right-hand channel reuse passed");
 
+// A receiver or saved instrument can start with old wheel, pedal or gain
+// values. An explicitly received neutral must reach every member once.
+host.Reset();
+output.length = 0;
+const members = Array.from({ length: 15 }, (_, i) => i + 2);
+const neutralControls = [
+    [PitchBend, { value: 0 }],
+    [ControlChange, { number: 64, value: 0 }],
+    ...[1, 4, 7, 11, 74].map(number => [
+        ControlChange, { number, value: number === 7 || number === 11 ? 127 : 0 }
+    ])
+];
+for (let session = 0; session < 2; session++) {
+    for (const [Type, fields] of neutralControls) {
+        const before = output.length;
+        send(Type, 1, fields);
+        assert.deepEqual(output.slice(before), members.map(channel => ({
+            channel, ...fields, type: Type.name
+        })));
+        send(Type, 1, fields);
+        assert.equal(output.length, before + members.length);
+    }
+    const beforeReset = output.length;
+    host.Reset();
+    host.Reset();
+    assert.equal(output.length, beforeReset);
+}
+console.log("World live adapter: first explicit expression, bend and pedal recover every member once per session");
+
 output.length = 0;
 const probe = { NoteOn, NoteOff, PitchBend, ControlChange };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "Tihulu-World-HeldPitch-Probe.js"), "utf8"), probe);
