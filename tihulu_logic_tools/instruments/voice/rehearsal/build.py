@@ -30,6 +30,19 @@ REFERENCES = {
 }
 
 
+# Verified H5 dry WAV checksum -> matching shared-engine plan checksum.
+PLAN_FOR_WAV = {
+    "3fb388072845247f03bad77890c08bd10967d6d122a916c9de8aeb74bae29074":
+        "e1075cd8c83bc69a60e547d8e1aba385bae7da99beda097dd7c6247cc792059a",
+    "59d9225cef61236abead15ebc43f2ea731d72c6808c8955a112067a502e1a529":
+        "3d90a15fa73f282ae42d2cf59ee70b34be2554fa483701dd0880c9b43b4755f9",
+    "e9993f96f86a3d89ac3f2a589c7a1ddce1e0f6099489a4600f933bcd1d5b7858":
+        "56610ae242284cd46ccbd33d26b8bb8496dcdf76d1b478c1eadd6874b38ccd20",
+    "56e66977a928f520e45ec93daf85cdcee09c1b8236cdaf8076530d73bd357dcb":
+        "ce1b0c3ea6d66bafaec6c47b5827fcad3716fd6b54279ee31d8e053e32272b12",
+}
+
+
 def read_member(archive, name, byte_limit):
     matches = [entry for entry in archive.infolist() if entry.filename == name]
     if len(matches) != 1 or matches[0].file_size > byte_limit:
@@ -40,6 +53,29 @@ def read_member(archive, name, byte_limit):
 def translated(turkish, english):
     return (f'<span lang="tr" data-ui="tr">{html.escape(turkish)}</span>'
             f'<span lang="en" data-ui="en">{html.escape(english)}</span>')
+
+
+def haptic_timeline(archive, clip_id, mode, digest, duration):
+    profile = "singing" if mode == "song" else "speech"
+    name = f"{clip_id}-{profile}-haptics.json"
+    if digest not in PLAN_FOR_WAV or name not in archive.namelist():
+        return ""
+    payload = read_member(archive, name, 512 * 1024)
+    if hashlib.sha256(payload).hexdigest() != PLAN_FOR_WAV[digest]:
+        # A newer or unmatched plan must not prevent ordinary listening.
+        return ""
+    events = json.loads(payload)["events"]
+    bars = []
+    for event in events:
+        frame = event["frame"]
+        start_ms = 1000 * event["time"]
+        height = 100 * frame["level"]
+        bars.append(f'<rect x="{start_ms:.2f}" y="{100-height:.2f}" '
+                    f'width="{frame["durationMS"]:.4f}" height="{height:.2f}"/>')
+    caption = translated(f"Titreşim planı · {len(events)} darbe", f"Haptic plan · {len(events)} pulses")
+    return (f'<figure class="timeline"><figcaption>{caption}</figcaption>'
+            f'<svg aria-hidden="true" viewBox="0 0 {1000*duration:.3f} 100" preserveAspectRatio="none">'
+            + "".join(bars) + '<line x1="0%" x2="0%" y1="0" y2="100"/></svg></figure>')
 
 
 def clip_card(archive, case, language, mode, turkish, english):
@@ -77,6 +113,7 @@ def clip_card(archive, case, language, mode, turkish, english):
     return f'''<article data-clip="{clip_id}" data-sha="{digest}">
   <div class="clip-title"><h2 id="{clip_id}">{translated(turkish, english)}</h2><span class="time">{duration_label}</span></div>
   <audio controls preload="metadata" aria-labelledby="{clip_id}" src="data:audio/wav;base64,{media}"></audio>
+  {haptic_timeline(archive, clip_id, mode, digest, duration)}
   <label for="{clip_id}-note">{translated("Ne duydun?", "What did you hear?")}</label>
   <textarea id="{clip_id}-note" rows="2" maxlength="2000"></textarea>
   {pitch}

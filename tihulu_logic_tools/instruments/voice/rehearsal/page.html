@@ -25,6 +25,10 @@
     h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
     .time { font-variant-numeric: tabular-nums }
     audio { display: block; width: 100%; margin: .8rem 0; min-height: 42px }
+    .timeline { margin: .6rem 0 1rem }
+    .timeline figcaption { font-size: .88rem; color: #334940 }
+    .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
+    .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
     article label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
     details { margin-top: .6rem }
@@ -67,6 +71,17 @@
   updateLanguage();
   for (const card of cards) {
     const audio = card.querySelector("audio");
+    const cursor = card.querySelector(".timeline line");
+    if (cursor) {
+      function followPlayback() {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const position = (100 * audio.currentTime / audio.duration) + "%";
+        cursor.setAttribute("x1", position);
+        cursor.setAttribute("x2", position);
+      }
+      audio.addEventListener("timeupdate", followPlayback);
+      audio.addEventListener("seeked", followPlayback);
+    }
     audio.addEventListener("play", () => {
       for (const other of cards) {
         if (other !== card) other.querySelector("audio").pause();

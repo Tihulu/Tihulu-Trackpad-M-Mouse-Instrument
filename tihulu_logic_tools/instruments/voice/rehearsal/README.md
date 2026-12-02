@@ -8,11 +8,15 @@ Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebil
 2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkıda ilk iki heceyi karşılaştırıp duyduğun perde yönünü işaretleyebilirsin. Ayırt edemediysen bunu da seçebilirsin.
 3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları saklamak için sayfayı kapatmadan indir.
 
+Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
+
 ## English
 
 Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
 
 These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
+
+For the verified H5 recordings, a playhead follows the shared engine’s haptic plan. Each bar starts at the planned pulse time. Width shows duration and height shows level. Playing or seeking moves the cursor. The page uses speaker or headphone output only.
 
 ## Rebuild the page
 

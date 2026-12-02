@@ -2,11 +2,12 @@ import hashlib
 import io
 import json
 import unittest
+from unittest.mock import patch
 import warnings
 import wave
 import zipfile
 
-from build import CASES, build
+from build import CASES, PLAN_FOR_WAV, build
 
 
 def pcm(rate=48000):
@@ -43,6 +44,21 @@ class ListeningPageTests(unittest.TestCase):
         self.assertNotIn("{{", page)
         for language, mode, _, _ in CASES:
             self.assertIn(f'data-clip="{language}-{mode}"', page)
+
+    def test_timeline_uses_only_the_matching_plan(self):
+        plan = json.dumps({"events": [
+            {"time": 0.01, "frame": {"level": 0.75, "durationMS": 6}},
+        ]}).encode()
+        wav_hash = hashlib.sha256(pcm()).hexdigest()
+        with patch.dict(PLAN_FOR_WAV, {wav_hash: hashlib.sha256(plan).hexdigest()}):
+            for payload, expected in ((plan, 1), (plan + b" ", 0)):
+                with self.subTest(expected=expected):
+                    page = build(fixture(lambda _, files: files.append(
+                        ("tr-song-singing-haptics.json", payload))))
+                    self.assertEqual(page.count('<figure class="timeline">'), expected)
+                    self.assertEqual(page.count('<rect x="10.00" y="25.00" '
+                                                'width="6.0000" height="75.00"/>'), expected)
+                    self.assertEqual(page.count('<audio controls'), 4)
 
     def test_rejects_modified_wav(self):
         with self.assertRaisesRegex(ValueError, "checksum"):
