@@ -53,8 +53,8 @@ struct InstrumentBuilderView: View {
     @State private var draft = InstrumentPatch()
     @State private var sendMIDI = false
     @State private var sendHaptics = false
-    @State private var useWorldGamepad = false
-    @ObservedObject private var worldGamepadKeyboard = NativeKeyboardScaleHost.shared
+    @State private var gamepadKeyboardTarget: KeyboardPerformanceTarget?
+    @ObservedObject private var keyboardHost = NativeKeyboardScaleHost.shared
     @State private var splitGamepadOutputs = false
     @State private var gamepadOutputSelection = GamepadOutputSelection()
     @State private var physical = false
@@ -441,8 +441,8 @@ struct InstrumentBuilderView: View {
                             Button("View gamepad assignments") { proxy.scrollTo("builder-gamepad-map", anchor: .top) }
                         }
                         gamepadOutputPanel
-                        if studio.patchRunning ? studio.patchWorldGamepadSession != nil : useWorldGamepad {
-                            worldGamepadSummary(studio.patchRunning ? studio.instrumentPatch : draft)
+                        if studio.patchRunning ? studio.patchKeyboardGamepadSession != nil : (gamepadKeyboardTarget != nil) {
+                            gamepadKeyboardSummary(studio.patchRunning ? studio.instrumentPatch : draft)
                         } else {
                             dawRoutingPanel
                         }
@@ -647,7 +647,7 @@ struct InstrumentBuilderView: View {
                 physical = studio.patchPhysical; sendMIDI = studio.patchMIDIEnabled
                 sendHaptics = studio.patchHapticEnabled; syntheticSource = studio.patchHybridSource
                 tunedAir = studio.patchTunedAirActive
-                useWorldGamepad = studio.patchWorldGamepadSession != nil
+                gamepadKeyboardTarget = attachedGamepadRoute?.target
                 splitGamepadOutputs = studio.patchGamepadOutputSelection != nil
                 if let selection = studio.patchGamepadOutputSelection { gamepadOutputSelection = selection }
             }
@@ -737,7 +737,7 @@ struct InstrumentBuilderView: View {
                         .font(.caption.weight(.semibold))
                 }
             }
-            if !studio.patchRunning { worldGamepadOutputChoice }
+            if !studio.patchRunning { gamepadKeyboardOutputChoice }
             if gamepadHapticAvailable {
                 SharedNoteOutputSetting().disabled(studio.patchRunning)
                 Text("Trackpad renders up to six folded tones in total; sustain, pitch bend (±2 semitones), CC7 and CC11 are supported. Other CCs are DAW controls, not local effects. Shared mode allows Chord Pads and Touch Bar; other haptic engines remain exclusive.")
@@ -907,8 +907,8 @@ struct InstrumentBuilderView: View {
                 Button("Stop / Release All") { studio.stopInstrumentPatch() }
                 Text("Running mapping: " + studio.instrumentPatch.name).font(.subheadline.bold())
                 gamepadQuickMap(studio.instrumentPatch)
-                if studio.patchWorldGamepadSession != nil {
-                    worldGamepadSummary(studio.instrumentPatch)
+                if studio.patchKeyboardGamepadSession != nil {
+                    gamepadKeyboardSummary(studio.instrumentPatch)
                 } else if studio.patchMIDIEnabled {
                     Text("DAW input: TIHULU Instrument Builder").font(.caption).textSelection(.enabled)
                 }
@@ -919,8 +919,8 @@ struct InstrumentBuilderView: View {
                     }
                 }
             } else {
-                if studio.patchWorldGamepadSession != nil {
-                    Text("Previous World Gamepad cleanup is unresolved. Stop the original World keyboard if necessary, then retry Builder Stop.")
+                if studio.patchKeyboardGamepadSession != nil {
+                    Text("The previous Gamepad Helper still has controls to release. Retry Stop on its original keyboard and then in Builder.")
                         .font(.caption).foregroundStyle(.orange)
                     Button("Retry Stop / Release All") { studio.stopInstrumentPatch() }
                 }
@@ -997,17 +997,17 @@ struct InstrumentBuilderView: View {
                             Toggle("Trackpad sound", isOn: $sendHaptics)
                         }
                     }
-                    worldGamepadOutputChoice
+                    gamepadKeyboardOutputChoice
                     if !draft.routes.contains(where: { $0.destination.kind == .note }) {
                         Text("Helper mapping sends controls, not notes. Play a separate instrument; choose MIDI to DAW.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if !useWorldGamepad && draft.routes.contains(where: { $0.destination.kind != .note }) && sendMIDI {
-                        Text("Helper controls leave through TIHULU Instrument Builder. Route that port to the intended DAW track and channel. A track listening only to a World keyboard port does not receive this Helper.")
+                    if gamepadKeyboardTarget == nil && draft.routes.contains(where: { $0.destination.kind != .note }) && sendMIDI {
+                        Text("Helper controls leave through TIHULU Instrument Builder. Route that port to the intended DAW track and channel. For a track listening to a keyboard port, select that keyboard under Helper output.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if useWorldGamepad {
-                        worldGamepadSummary(draft)
+                    if gamepadKeyboardTarget != nil {
+                        gamepadKeyboardSummary(draft)
                     } else if sendMIDI && !splitGamepadOutputs {
                         let projection = DAWSetupProjection(patch: draft, sendMIDI: true)
                         Text("DAW input: " + (projection.port ?? "Unavailable") + " · channel(s) " + projection.channels.map { String($0.number) }.joined(separator: ", "))
@@ -1040,48 +1040,72 @@ struct InstrumentBuilderView: View {
         .disabled(studio.groupGamepadsRunning)
     }
 
-    private var worldGamepadBlocker: String? {
-        guard useWorldGamepad else { return nil }
+    private var gamepadKeyboardBlocker: String? {
+        guard let gamepadKeyboardTarget else { return nil }
         guard physical, sendMIDI, !sendHaptics, syntheticSource == nil, !tunedAir, !splitGamepadOutputs else {
             return "Choose native inputs and MIDI only; turn off Trackpad sound, split output and simulation."
         }
-        guard WorldGamepadRouting(patch: draft) != nil else {
-            return "Prepare one Gamepad Helper or drums + Helper with channel 1 controls and optional channel 10 drums. Custom release and toggle mappings are not supported here."
+        guard WorldGamepadRouting(patch: draft, target: gamepadKeyboardTarget) != nil else {
+            return gamepadKeyboardTarget == .world
+                ? "Prepare Gamepad Helper or Drums + Helper with Helper channel 1 for World."
+                : "Prepare one Gamepad Helper or Drums + Helper with a single Helper channel."
         }
-        guard !studio.ensembleRecordNext else { return "Disarm take recording before using the World attachment." }
-        guard worldGamepadKeyboard.activeWorldPerformanceSessionID != nil else {
-            return "Start a keyboard with Logic native sustain or Native MPE + Helpers first."
+        guard !studio.ensembleRecordNext else { return "Disarm take recording before attaching the Helper." }
+        guard keyboardHost.performanceRoute?.target == gamepadKeyboardTarget else {
+            return gamepadKeyboardTarget == .standard
+                ? "Start a Standard keyboard in Scales & Tuning."
+                : "Start a World keyboard with Logic native sustain or Native MPE + Helpers."
         }
         return nil
     }
 
-    @ViewBuilder private var worldGamepadOutputChoice: some View {
-        if useWorldGamepad || WorldGamepadRouting(patch: draft) != nil {
-            Toggle("Attach Gamepad Helper to active World keyboard (Preview)", isOn: $useWorldGamepad)
-                .disabled(studio.patchRunning)
-            if let reason = worldGamepadBlocker {
+    @ViewBuilder private var gamepadKeyboardOutputChoice: some View {
+        if gamepadKeyboardTarget != nil || WorldGamepadRouting(patch: draft, target: .standard) != nil {
+            Picker("Helper output", selection: $gamepadKeyboardTarget) {
+                Text("Instrument Builder").tag(nil as KeyboardPerformanceTarget?)
+                Text("Standard keyboard").tag(Optional(KeyboardPerformanceTarget.standard))
+                Text("World keyboard").tag(Optional(KeyboardPerformanceTarget.world))
+            }
+            .disabled(studio.patchRunning)
+            .onChange(of: gamepadKeyboardTarget) { target in
+                if target != nil && !studio.patchRunning {
+                    sendMIDI = true
+                    sendHaptics = false
+                }
+            }
+            if let reason = gamepadKeyboardBlocker {
                 Text(reason).font(.caption).foregroundStyle(.orange)
-            } else if useWorldGamepad {
-                Text("Ready to attach to the current session. Start explicitly; there is no fallback to another MIDI port.")
+            } else if gamepadKeyboardTarget != nil {
+                Text("Start current mapping to attach to this keyboard session.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
-    private func worldGamepadSummary(_ patch: InstrumentPatch) -> some View {
+    private var attachedGamepadRoute: NativeKeyboardScaleHost.PerformanceRoute? {
+        guard let route = keyboardHost.performanceRoute else { return nil }
+        if studio.patchRunning { return studio.patchKeyboardGamepadSession == route.session ? route : nil }
+        return route.target == gamepadKeyboardTarget ? route : nil
+    }
+
+    private func gamepadKeyboardSummary(_ patch: InstrumentPatch) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("World Helper → " + (worldGamepadKeyboard.activeWorldPerformancePortName ?? "No active World performance port") + " · CH 1")
-                .font(.caption.weight(.medium)).textSelection(.enabled)
+            if let route = attachedGamepadRoute {
+                Text("DAW input: " + route.dawInputDescription)
+                    .font(.caption.weight(.medium)).textSelection(.enabled)
+            }
             Text("The keyboard wheel and existing surface Helper retain priority. The pedal remains independently owned.")
                 .font(.caption).foregroundStyle(.secondary)
-            if WorldGamepadRouting(patch: patch)?.hasDrums == true {
+            if patch.routes.contains(where: { $0.destination.kind == .note && $0.destination.channel == 9 }) {
                 Text("Drum track → TIHULU Instrument Builder · CH 10")
                     .font(.caption.weight(.medium)).textSelection(.enabled)
             }
-            Text(worldGamepadKeyboard.activeFilter?.usesNativeMPEPerformance == true
-                 ? "Native MPE: use ±2 master/member bend ranges and no Scripter. Sustain is managed by Tihulu; the receiving instrument determines its CC response."
-                 : "For the Logic native-sustain route, use the updated World Scripter. For CHIMERA choose Native MPE + Helpers instead.")
-                .font(.caption).foregroundStyle(.secondary)
+            if attachedGamepadRoute?.target == .world {
+                Text(keyboardHost.activeFilter?.usesNativeMPEPerformance == true
+                     ? "Native MPE uses ±2 master and member bend ranges. Tihulu handles sustain."
+                     : "Load the World Scripter on the receiving Logic track.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -1091,7 +1115,9 @@ struct InstrumentBuilderView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(GamepadMappingEditor.label(route.signal)).font(.headline)
                     Text(GamepadQuickPerformance.label(for: route.destination)).font(.caption)
-                    Text(GamepadFrame.slotLabel(route.source) + " · CH " + String(route.destination.channel + 1))
+                    let channel = route.destination.kind == .note ? route.destination.channel :
+                        (attachedGamepadRoute?.channel ?? route.destination.channel)
+                    Text(GamepadFrame.slotLabel(route.source) + " · CH " + String(channel + 1))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1103,7 +1129,7 @@ struct InstrumentBuilderView: View {
 
     private var canStartPreparedPatch: Bool {
         !studio.patchRunning && !studio.groupGamepadsRunning && draft.isValid &&
-        !draft.routes.isEmpty && splitGamepadValid && worldGamepadBlocker == nil &&
+        !draft.routes.isEmpty && splitGamepadValid && gamepadKeyboardBlocker == nil &&
         (!physical || (syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft, synthetic: $0) } ??
                       PhysicalPatchRuntime.supports(draft))) &&
         (!physical || gamepadRequired.isEmpty || gamepadBindingsReady)
@@ -1122,7 +1148,7 @@ struct InstrumentBuilderView: View {
             synthetic: physical ? syntheticSource : nil, tunedAir: tunedAir,
             sendHaptics: gamepadHapticAvailable && sendHaptics,
             gamepadOutputSelection: splitGamepadOutputs ? gamepadOutputSelection : nil,
-            worldGamepad: useWorldGamepad)
+            gamepadKeyboardTarget: gamepadKeyboardTarget)
     }
 
     private func selectPairingSource(_ source: SensorSource) {
@@ -1337,7 +1363,7 @@ struct InstrumentBuilderView: View {
         syntheticSource = nil
         sendMIDI = false
         sendHaptics = false
-        useWorldGamepad = false
+        gamepadKeyboardTarget = nil
         splitGamepadOutputs = false
         tunedAir = false
         message = "MIDI and Trackpad outputs are off. Connect the selected device and check its input."
@@ -1355,7 +1381,7 @@ struct InstrumentBuilderView: View {
 
     private func applyReplacement(_ replacement: InstrumentPatch) {
         draft = replacement
-        useWorldGamepad = false
+        gamepadKeyboardTarget = nil
         tunedAir = false
         expandedRoutes.removeAll()
         routeSource = nil

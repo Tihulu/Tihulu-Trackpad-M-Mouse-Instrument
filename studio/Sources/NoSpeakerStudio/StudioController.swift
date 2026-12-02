@@ -62,7 +62,7 @@ final class StudioController: ObservableObject {
     var workspaceRecoveryBlocked: Bool {
         customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0 ||
         (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty) ||
-        (!patchRunning && patchWorldGamepadSession != nil)
+        (!patchRunning && patchKeyboardGamepadSession != nil)
     }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
@@ -74,8 +74,8 @@ final class StudioController: ObservableObject {
     private var debugCameraRunToken:UUID?
     var patchDebugCameraRunID:UUID? { patchRunning ? debugCameraRunToken : nil }
     private var patchLedger = PatchOutputLedger()
-    @Published private(set) var patchWorldGamepadSession: UUID?
-    private var patchWorldGamepadRouting: WorldGamepadRouting?
+    @Published private(set) var patchKeyboardGamepadSession: UUID?
+    private var patchKeyboardGamepadRouting: WorldGamepadRouting?
     private var ensembleTake:EnsembleTake?
     private var ensembleTakeTimeout:Task<Void,Never>?
     private var ensembleTakeToken:UUID?
@@ -989,28 +989,28 @@ final class StudioController: ObservableObject {
         })
         let selectors = airTunedSelectors.releaseAll(send:{ airTunedMIDI.send($0) })
         if notes && selectors { airTunedPlan = nil }
-        let world = releaseWorldGamepadOutput()
-        return notes && selectors && world
+        let keyboard = releaseKeyboardGamepadOutput()
+        return notes && selectors && keyboard
     }
 
-    /// Release only the Gamepad owner on the original World session. A
+    /// Release only the Gamepad owner on the original keyboard session. A
     /// retired keyboard retains its own ambiguous delivery debt until Stop.
-    private func releaseWorldGamepadOutput() -> Bool {
-        guard let session = patchWorldGamepadSession else { return true }
+    private func releaseKeyboardGamepadOutput() -> Bool {
+        guard let session = patchKeyboardGamepadSession else { return true }
         let host = NativeKeyboardScaleHost.shared
-        if host.activeWorldPerformanceSessionID == session {
-            let pedal = host.setWorldLogicPedal(.gamepad, value: 0, session: session)
-            let effects = host.replaceWorldLogicControls(.gamepad, values: [:], session: session)
+        if host.performanceRoute?.session == session {
+            let pedal = host.setAttachedPedal(.gamepad, value: 0, session: session)
+            let effects = host.replaceAttachedControls(.gamepad, values: [:], session: session)
             if !pedal || !effects {
-                lastError = "World Gamepad cleanup failed. Check the original World keyboard and retry Stop if necessary."
+                lastError = "Gamepad Helper cleanup failed. Check the original keyboard and retry Stop if necessary."
                 if host.sessionID == session { return false }
             }
         } else if host.sessionID == session {
             return false
         }
         // A different generation cannot inherit or receive old cleanup.
-        patchWorldGamepadRouting = nil
-        patchWorldGamepadSession = nil
+        patchKeyboardGamepadRouting = nil
+        patchKeyboardGamepadSession = nil
         return true
     }
     private let ensembleClockMIDI = ChordMIDIOutput(name:"TIHULU Ensemble Clock")
@@ -1422,8 +1422,8 @@ final class StudioController: ObservableObject {
     /// Pedal settings stay intact; only the expressive owner is retired.
     @discardableResult
     func enableRelativeMIDIHelper(settings: NativeHelperRelativeManualSettings) -> Bool {
-        guard helperWorldSession == nil else {
-            lastError = "World performance Helper currently supports Absolute control only."
+        guard helperKeyboardSession == nil else {
+            lastError = "Use Absolute control for the attached keyboard."
             return false
         }
         guard relativeHelperToken == nil, relativeHelperLifetime.phase == .idle,
@@ -1579,8 +1579,8 @@ final class StudioController: ObservableObject {
     private var helperSharePedalSurface = false
     private var helperSendToDAW = true
     private var helperTargetChannel = 0
-    private var helperWorldSession: UUID?
-    var helperTargetsWorldLogic: Bool { helperWorldSession != nil }
+    private var helperKeyboardSession: UUID?
+    var helperTargetsKeyboard: Bool { helperKeyboardSession != nil }
     private var helperPitchBendRange = 12
     private var helperConfigureReceiverBendRange = false
     private var helperVibratoCC = 1
@@ -1660,7 +1660,7 @@ final class StudioController: ObservableObject {
                               remoteDraft: InstrumentPatch? = nil,
                               synthetic:SensorSource? = nil,tunedAir:Bool = false, sendHaptics:Bool = false,
                               gamepadOutputSelection:GamepadOutputSelection? = nil,
-                              worldGamepad: Bool = false) {
+                              gamepadKeyboardTarget: KeyboardPerformanceTarget? = nil) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
             return
@@ -1673,19 +1673,19 @@ final class StudioController: ObservableObject {
         }
         // Validate and configure this exact request without replacing the saved instrument.
         let instrumentPatch = remoteDraft ?? savedInstrumentPatch
-        var requestedWorldGamepad: WorldGamepadRouting?
-        var requestedWorldSession: UUID?
-        if worldGamepad {
+        var requestedKeyboardGamepad: WorldGamepadRouting?
+        var requestedKeyboardSession: UUID?
+        if let gamepadKeyboardTarget {
             guard physical, sendMIDI, !sendHaptics, synthetic == nil, !tunedAir,
                   remoteTransport == nil, remotePage == nil, remoteDraft == nil,
                   gamepadOutputSelection == nil, !ensembleRecordNext,
-                  let routing = WorldGamepadRouting(patch: instrumentPatch),
-                  let session = NativeKeyboardScaleHost.shared.activeWorldPerformanceSessionID else {
-                patchStatus = "World Gamepad requires an active World performance keyboard, a single native gamepad with Helper channel 1, optional channel 10 drums, MIDI only, and no armed take recording."
+                  let routing = WorldGamepadRouting(patch: instrumentPatch, target: gamepadKeyboardTarget),
+                  let route = NativeKeyboardScaleHost.shared.performanceRoute, route.target == gamepadKeyboardTarget else {
+                patchStatus = "Start the selected keyboard route and bind one Gamepad Helper or Drums + Helper. Choose MIDI output and disarm take recording."
                 return
             }
-            requestedWorldGamepad = routing
-            requestedWorldSession = session
+            requestedKeyboardGamepad = routing
+            requestedKeyboardSession = route.session
         }
         var requestedPlan: GamepadOutputPlan?
         if let selection = gamepadOutputSelection {
@@ -1775,9 +1775,9 @@ final class StudioController: ObservableObject {
             patchStatus = builderCleanup.notice(reason:"Builder restart refused.")
             return
         }
-        if let requestedWorldSession,
-           NativeKeyboardScaleHost.shared.activeWorldPerformanceSessionID != requestedWorldSession {
-            patchStatus = "The selected World keyboard ended during recovery. Start it again explicitly."
+        if let requestedKeyboardSession,
+           NativeKeyboardScaleHost.shared.performanceRoute?.session != requestedKeyboardSession {
+            patchStatus = "The selected keyboard ended during recovery. Start it again explicitly."
             return
         }
         do {
@@ -1793,7 +1793,7 @@ final class StudioController: ObservableObject {
                     stopInstrumentPatch(reason:"Tuned Air MPE setup failed. Check DAW and retry Stop.")
                     return
                 }
-            } else if sendMIDI && (requestedWorldGamepad?.hasDrums ?? true) { try patchMIDI.open() }
+            } else if sendMIDI && (requestedKeyboardGamepad?.hasDrums ?? true) { try patchMIDI.open() }
             if physical {
                 let configure = {
                     try self.patchPhysicalRuntime.configure(instrumentPatch, allowRemote: remoteTransport != nil, synthetic: synthetic)
@@ -1844,8 +1844,8 @@ final class StudioController: ObservableObject {
                 }
             }
             gamepadOutputPlan = requestedPlan
-            patchWorldGamepadRouting = requestedWorldGamepad
-            patchWorldGamepadSession = requestedWorldSession
+            patchKeyboardGamepadRouting = requestedKeyboardGamepad
+            patchKeyboardGamepadSession = requestedKeyboardSession
             patchGamepadOutputSelection = gamepadOutputSelection
             patchHapticEnabled = sendHaptics
             patchMIDIEnabled = sendMIDI
@@ -2233,9 +2233,9 @@ final class StudioController: ObservableObject {
 
     private func drainPhysicalPatch(_ mailbox: PatchSurfaceMailbox) {
         let tickStart = ProcessInfo.processInfo.systemUptime
-        if let session = patchWorldGamepadSession,
-           NativeKeyboardScaleHost.shared.activeWorldPerformanceSessionID != session {
-            stopInstrumentPatch(reason: "World keyboard ended. Gamepad stopped; no fallback MIDI output.")
+        if let session = patchKeyboardGamepadSession,
+           NativeKeyboardScaleHost.shared.performanceRoute?.session != session {
+            stopInstrumentPatch(reason: "Keyboard ended. Gamepad stopped; no fallback MIDI output.")
             return
         }
         let batch = mailbox.drain()
@@ -2523,34 +2523,34 @@ final class StudioController: ObservableObject {
             now:{ ProcessInfo.processInfo.systemUptime }) { command in
             attempted.append(command)
             let plan = airTunedPlan
-            var worldHandled = false
-            if let session = patchWorldGamepadSession {
+            var keyboardHandled = false
+            if let session = patchKeyboardGamepadSession {
                 let host = NativeKeyboardScaleHost.shared
                 let permits = {
                     receipt.map { MonotonicReceiptAdmission.permits(receipt: $0,
                         now: ProcessInfo.processInfo.systemUptime, maximumAge: maximumAge) } ?? true
                 }
-                guard host.activeWorldPerformanceSessionID == session, permits(),
-                      var routing = patchWorldGamepadRouting,
+                guard host.performanceRoute?.session == session, permits(),
+                      var routing = patchKeyboardGamepadRouting,
                       let action = routing.project(command) else { midiFailures += 1; return false }
                 switch action {
                 case .drum: break
                 case .pedal(let value):
-                    worldHandled = true
+                    keyboardHandled = true
                     midiAttempts += 1
-                    guard permits(), host.setWorldLogicPedal(.gamepad, value: value, session: session) else {
+                    guard permits(), host.setAttachedPedal(.gamepad, value: value, session: session) else {
                         midiFailures += 1; return false
                     }
                 case .controls(let values):
-                    worldHandled = true
+                    keyboardHandled = true
                     midiAttempts += 1
-                    guard host.replaceWorldLogicControls(.gamepad, values: values, session: session, permits: permits) else {
+                    guard host.replaceAttachedControls(.gamepad, values: values, session: session, permits: permits) else {
                         midiFailures += 1; return false
                     }
                 }
-                patchWorldGamepadRouting = routing
+                patchKeyboardGamepadRouting = routing
             }
-            if !worldHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
+            if !keyboardHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
                 !patchLedger.deliver(command, send: { command in
                 midiAttempts += 1
                 if let plan {
@@ -3727,7 +3727,7 @@ final class StudioController: ObservableObject {
         instrumentPreviewRequested = false
         helperPreviewRequested = false
         midiHelperRunning = false
-        helperWorldSession = nil
+        helperKeyboardSession = nil
         helperSustainState.reset()
         helperPedalPublicationFence.reset()
         helperEffectsPublicationFence.reset()
@@ -4176,13 +4176,15 @@ final class StudioController: ObservableObject {
 
     var helperSessionSummary: String {
         guard midiHelperRunning else { return "Pitch bend, vibrato, expression and sustain" }
-        if helperWorldSession != nil { return helperSurfaceSelection.rawValue + " · World performance" }
+        if let session = helperKeyboardSession, let route = NativeKeyboardScaleHost.shared.performanceRoute, route.session == session {
+            return helperSurfaceSelection.rawValue + " → " + route.portName + " · CH " + String(route.channel + 1)
+        }
         return helperSurfaceSelection.rawValue + " · MIDI channel " + String(helperTargetChannel + 1)
     }
 
     func setMagicMouseOrientation(_ newOrientation: SurfaceOrientation) {
         guard magicMouseOrientation != newOrientation else { return }
-        if relativeHelperRun != nil || (helperWorldSession != nil && helperSurfaceSelection.accepts(.magicMouse)) {
+        if relativeHelperRun != nil || (helperKeyboardSession != nil && helperSurfaceSelection.accepts(.magicMouse)) {
             stopMIDIHelper()
         }
         // Coordinates are transformed at Helper admission. Do not apply a
@@ -4213,7 +4215,7 @@ final class StudioController: ObservableObject {
             !chordArmed && !touchBarOutputArmed && !isPlaying && !speakerBusy && !liveHingeEnabled
         let inputIdle = !captureArmed && !captureHotkeyArmed && !pointerCaptured && !keyboardAuditRunning
         let groupClean = groupRegisteredIDs.isEmpty && groupCleanupIDs.isEmpty && groupDisposalCount == 0
-        let outputClean = patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchWorldGamepadSession == nil &&
+        let outputClean = patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchKeyboardGamepadSession == nil &&
             !ensembleClockStopDebt && sequenceLedger.outstanding.isEmpty && sequenceSelectors.isEmpty &&
             chordOutstanding.isEmpty && chordMPESelectors.isEmpty && touchBarOutputLedger.isEmpty
         return producersIdle && inputIdle && groupClean && outputClean
@@ -5152,7 +5154,7 @@ final class StudioController: ObservableObject {
                     self.midi?.stop()
                     // Stop only producers on the shared legacy source.
                     if self.touchRunning && self.touchMIDIOutEnabled { self.stopTouch() }
-                    if self.midiHelperRunning && !self.helperTargetsWorldLogic { self.stopMIDIHelper() }
+                    if self.midiHelperRunning && !self.helperTargetsKeyboard { self.stopMIDIHelper() }
                     self.stopMIDI()
                     self.lastError = self.midi?.requiresManualDAWReset == true
                         ? message + " Reset the DAW controllers, then quit and relaunch this app."
@@ -5190,7 +5192,7 @@ final class StudioController: ObservableObject {
     var midiBridgeStopDependencies: [String] {
         var sessions: [String] = []
         if touchRunning && touchMIDIOutEnabled { sessions.append("Touch Instrument") }
-        if midiHelperRunning && !helperTargetsWorldLogic { sessions.append("MIDI Helper") }
+        if midiHelperRunning && !helperTargetsKeyboard { sessions.append("MIDI Helper") }
         return sessions
     }
 
@@ -5223,7 +5225,7 @@ final class StudioController: ObservableObject {
             touchSustainRearmGate.reset()
             touchInstrumentSustainActive = false
         }
-        if !helperTargetsWorldLogic {
+        if !helperTargetsKeyboard {
             helperSustainState.reset()
             midiHelperSustainActive = false
             midiHelperTrackpadSustainActive = false
@@ -5233,7 +5235,7 @@ final class StudioController: ObservableObject {
         midiRunning = false
         bridgeInputHaptics = false
         stopCaptureMonitorIfIdle()
-        engineStatus = helperTargetsWorldLogic ? "World Helper active · legacy MIDI bridge stopped" :
+        engineStatus = helperTargetsKeyboard ? "Keyboard Helper active · legacy MIDI bridge stopped" :
             (touchRunning ? "Touch Instrument active · MIDI bridge stopped" :
                 (engineReady ? "Force Touch trackpad ready" : engineStatus))
         if midi?.hasUnconfirmedOutgoingCleanup == true {
@@ -5262,7 +5264,7 @@ final class StudioController: ObservableObject {
     }
 
     func updateMIDIHelperSurface(_ surfaceSelection: TouchSurfaceSelection) {
-        if (relativeHelperRun != nil || helperWorldSession != nil) && surfaceSelection != helperSurfaceSelection {
+        if (relativeHelperRun != nil || helperKeyboardSession != nil) && surfaceSelection != helperSurfaceSelection {
             stopMIDIHelper()
             helperSurfaceSelection = surfaceSelection
             refreshSharedSurfaceMonitoring()
@@ -5315,27 +5317,27 @@ final class StudioController: ObservableObject {
         magicMouseTapThreshold: Double = 0,
         sharePedalSurface:Bool = false,
         configureReceiverBendRange:Bool = false,
-        worldLogic: Bool = false
+        keyboardTarget: KeyboardPerformanceTarget? = nil
     ) {
         guard allowLivePerformance() else { return }
         guard !relativeHelperArming, !relativeHelperClosing else { return }
         // This receiver choice and its controls are frozen until Stop.
-        if midiHelperRunning && (worldLogic || helperWorldSession != nil) {
+        if midiHelperRunning && (keyboardTarget != nil || helperKeyboardSession != nil) {
             stopMIDIHelper()
-            lastError = "World Helper settings changed. Restart Helper explicitly."
+            lastError = "Keyboard Helper settings changed. Restart Helper explicitly."
             return
         }
-        let worldHost = NativeKeyboardScaleHost.shared
-        var worldSession: UUID?
-        if worldLogic {
+        let keyboardHost = NativeKeyboardScaleHost.shared
+        var keyboardSession: UUID?
+        if let keyboardTarget {
             guard sendToDAW, !localSound, !configureReceiverBendRange,
                   !assignments.vibrato || WorldLogicControlPolicy.permitsCC(vibratoCC),
                   !assignments.expression || WorldLogicControlPolicy.permitsCC(expressionCC),
-                  let session = worldHost.activeWorldPerformanceSessionID else {
-                lastError = "Start a World keyboard with Logic native sustain or Native MPE + Helpers first. World Helper uses MIDI only, no automatic RPN, and CC1/4/7/11/74."
+                  let route = keyboardHost.performanceRoute, route.target == keyboardTarget else {
+                lastError = "Start the selected keyboard route, then choose its port in MIDI Helper. It supports Absolute controls on CC1/4/7/11/74 and the pitch wheel."
                 return
             }
-            worldSession = session
+            keyboardSession = route.session
         }
         if relativeHelperRun != nil {
             stopMIDIHelper()
@@ -5440,17 +5442,17 @@ final class StudioController: ObservableObject {
             return
         }
 
-        if let session = worldSession {
-            // World already owns its native MIDI output. Do not start a
+        if let session = keyboardSession {
+            // The keyboard already owns its native MIDI output. Do not start a
             // second legacy bridge or route to it if this attachment fails.
-            guard worldHost.observeWorldHelperTermination(session: session, notify: { [weak self] ended in
+            guard keyboardHost.observeHelperTermination(session: session, notify: { [weak self] ended in
                 Task { @MainActor in
-                    guard let self, self.helperWorldSession == ended else { return }
+                    guard let self, self.helperKeyboardSession == ended else { return }
                     self.stopMIDIHelper()
-                    self.lastError = "World keyboard stopped. Restart World and Helper explicitly."
+                    self.lastError = "Keyboard stopped. Restart the keyboard and Helper."
                 }
             }) else {
-                lastError = "World keyboard session changed. Restart Helper explicitly."
+                lastError = "Keyboard session changed. Restart Helper explicitly."
                 return
             }
         } else {
@@ -5461,10 +5463,10 @@ final class StudioController: ObservableObject {
             midi?.setInputHapticsEnabled(bridgeInputHaptics || localSound)
         }
         discardIdleTouchPreviewBeforeStart()
-        helperWorldSession = worldSession
+        helperKeyboardSession = keyboardSession
         midiHelperRunning = true
         startPerformanceEventMonitor()
-        engineStatus = worldSession != nil ? "MIDI Helper active · World performance" :
+        engineStatus = keyboardSession != nil ? "MIDI Helper active · keyboard output" :
             (assignments.hasEffects ? "MIDI Helper active · expressive CC mapping" : "MIDI Helper active · sustain-only CC64")
     }
 
@@ -5479,15 +5481,15 @@ final class StudioController: ObservableObject {
         helperPedalPublicationFence.begin(after:sequence)
         helperEffectsPublicationFence.begin(after:sequence)
         liveHelperStates = []
-        let worldSession = helperWorldSession
-        helperWorldSession = nil
-        if let session = worldSession {
+        let keyboardSession = helperKeyboardSession
+        helperKeyboardSession = nil
+        if let session = keyboardSession {
             let host = NativeKeyboardScaleHost.shared
-            host.removeWorldHelperTermination(session: session)
-            if host.activeWorldPerformanceSessionID == session {
-                let pedal = host.setWorldLogicPedal(.helper, value: 0, session: session)
-                let effects = host.replaceWorldLogicControls(.helper, values: [:], session: session)
-                if !pedal || !effects { lastError = "World Helper cleanup failed. Check World keyboard recovery." }
+            host.removeHelperTermination(session: session)
+            if host.performanceRoute?.session == session {
+                let pedal = host.setAttachedPedal(.helper, value: 0, session: session)
+                let effects = host.replaceAttachedControls(.helper, values: [:], session: session)
+                if !pedal || !effects { lastError = "Keyboard Helper cleanup failed. Check keyboard recovery." }
             }
         } else {
             midi?.releaseHelperSustain()
@@ -5498,7 +5500,7 @@ final class StudioController: ObservableObject {
         midiHelperSustainActive = false
         midiHelperTrackpadSustainActive = false
         midiHelperMagicMouseSustainActive = false
-        if worldSession == nil && helperSendToDAW && !wasRelative && relativeClean {
+        if keyboardSession == nil && helperSendToDAW && !wasRelative && relativeClean {
             midi?.resetHelperControls(
                 assignments: helperAssignments,
                 channel: helperTargetChannel,
@@ -5506,7 +5508,7 @@ final class StudioController: ObservableObject {
                 expressionCC: helperExpressionCC
             )
         }
-        if worldSession == nil { midi?.setInputHapticsEnabled(bridgeInputHaptics) }
+        if keyboardSession == nil { midi?.setInputHapticsEnabled(bridgeInputHaptics) }
         midiHelperRunning = false
         if !helperPreviewRequested { helperDisplay.value = [] }
         refreshSharedSurfaceMonitoring()
@@ -5579,10 +5581,10 @@ final class StudioController: ObservableObject {
             HelperPerformancePolicy.permitsEffects(isTrackpad:$0.surface == .trackpad,settings:helperSustainSettings,sharePedalSurface:helperSharePedalSurface)
         }
         guard !expressive.isEmpty else {
-            if let session = helperWorldSession {
-                if !NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: [:], session: session) {
+            if let session = helperKeyboardSession {
+                if !NativeKeyboardScaleHost.shared.replaceAttachedControls(.helper, values: [:], session: session) {
                     stopMIDIHelper()
-                    lastError = "World Helper lost its output. Restart explicitly."
+                    lastError = "Keyboard Helper lost its output. Restart explicitly."
                 }
             } else {
                 midi?.idleHelperControls()
@@ -5596,15 +5598,15 @@ final class StudioController: ObservableObject {
         let y = expressive.map(\.y).max() ?? 0
         let pressure = expressive.map(\.pressure).max() ?? 0
 
-        if let session = helperWorldSession {
+        if let session = helperKeyboardSession {
             guard admitOnset?() != false else { return }
             guard let values = HelperPerformancePolicy.controls(x: x, y: y, size: pressure,
                 assignments: helperAssignments, channel: 0, bendRange: helperPitchBendRange,
                 vibratoCC: helperVibratoCC, expressionCC: helperExpressionCC),
-                  NativeKeyboardScaleHost.shared.replaceWorldLogicControls(.helper, values: values, session: session,
+                  NativeKeyboardScaleHost.shared.replaceAttachedControls(.helper, values: values, session: session,
                     permits: admitOnset ?? { true }) else {
                 stopMIDIHelper()
-                lastError = "World Helper control delivery stopped. Check the World keyboard."
+                lastError = "Keyboard Helper control delivery stopped. Check the keyboard."
                 return
             }
             return
@@ -6020,15 +6022,15 @@ final class StudioController: ObservableObject {
         let helperPedal = midiHelperRunning ? helperStates.flatMap { evaluateHelperSustain($0,freshFrame:freshFrame) } : nil
         let midiTouch = touchMIDIOutEnabled ? touchPedal : nil
         var legacyHelperPedal = helperPedal
-        if let session = helperWorldSession {
+        if let session = helperKeyboardSession {
             // Keep the keyboard's pedal and the helper's pedal independent.
             // A helper lift must not release a physically held keyboard pedal.
             legacyHelperPedal = nil
             if let helperPedal, !helperPedal || admitOnset?() != false {
-                if !NativeKeyboardScaleHost.shared.setWorldLogicPedal(.helper,
+                if !NativeKeyboardScaleHost.shared.setAttachedPedal(.helper,
                     value: helperPedal ? 127 : 0, session: session) {
                     stopMIDIHelper()
-                    lastError = "World Helper pedal delivery stopped. Check the World keyboard."
+                    lastError = "Keyboard Helper pedal delivery stopped. Check the keyboard."
                 }
             }
         }

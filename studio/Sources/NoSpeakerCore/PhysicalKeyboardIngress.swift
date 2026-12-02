@@ -64,6 +64,17 @@ public struct PhysicalKeyboardIngress: Sendable {
         filter.setWorldLogicPedal(owner, value: value, send: send)
     }
 
+    public mutating func replaceAttachedControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], permits: () -> Bool = { true },
+        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        filter.replaceAttachedControls(owner, values: values, permits: permits, send: send)
+    }
+
+    public mutating func setAttachedPedal(_ owner: WorldLogicPerformanceOwner, value: Int,
+        send: (SensorCommand) -> Bool) -> PhysicalKeyboardScaleLock.Result {
+        filter.setAttachedPedal(owner, value: value, send: send)
+    }
+
     /// Source loss, panic, mapping change and manual stop use the same
     /// scoped cleanup. Failed delivery stays in the retired filter for retry.
     @discardableResult public mutating func stop(send: (SensorCommand) -> Bool) -> Bool {

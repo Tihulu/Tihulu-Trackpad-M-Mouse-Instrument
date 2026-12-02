@@ -47,4 +47,33 @@ struct IncomingMIDIMonitorView: View {
         }
     }
 }
+
+/// Poll only while this panel is visible. No additional MIDI subscription
+/// or publishing work runs on the input callback.
+struct KeyboardHeldNotesView: View {
+    let keyboard: NativeKeyboardScaleHost
+    let session: UUID
+    @State private var keys: [Int] = []
+
+    var body: some View {
+        Text(label)
+            .font(.subheadline.monospacedDigit())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: session) {
+                keys = []
+                while !Task.isCancelled, keyboard.performanceRoute?.session == session {
+                    let next = keyboard.activeFilter?.heldInputNotes ?? []
+                    if keys != next { keys = next }
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
+    }
+
+    private var label: String {
+        guard !keys.isEmpty else { return "No accepted keys held" }
+        let visible = keys.prefix(12).map { (try? MusicTheory.noteName(midi: $0)) ?? String($0) }
+        let remaining = keys.count - visible.count
+        return visible.joined(separator: " · ") + (remaining > 0 ? "  +\(remaining)" : "")
+    }
+}
 #endif

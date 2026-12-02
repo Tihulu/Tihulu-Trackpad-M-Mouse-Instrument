@@ -5,6 +5,15 @@ import UniformTypeIdentifiers
 import NoSpeakerCore
 import NoSpeakerMac
 
+extension NativeKeyboardScaleHost.PerformanceRoute {
+    var dawInputDescription: String {
+        switch target {
+        case .standard: return portName + " · CH " + String(channel + 1)
+        case .world: return portName + " · receive all channels (Helper on CH 1)"
+        }
+    }
+}
+
 struct KeyboardScaleInputPanel: View {
     let scale: CustomScale
     let tonic: Int
@@ -219,6 +228,10 @@ private struct KeyboardScaleSessionControls: View {
                 runningSession(session)
             } else if host.inputUnavailable {
                 Text(host.status)
+                if let route = host.performanceRoute, route.target == .standard {
+                    Text("For trackpad or mouse controls, open MIDI Helper and choose Use active Standard keyboard. For a controller, choose Standard keyboard under Helper output in Gamepad setup.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             if host.sessionID == nil || !editableWorldSession {
                 KeyboardFamilyPicker(settings: family, audition: audition)
@@ -327,7 +340,9 @@ private struct KeyboardScaleSessionControls: View {
                 } else if worldLock {
                     worldReceiver
                 } else if selected != nil {
-                    Text("DAW input: Tihulu Keyboard Scale Out · channel \(channel). Pitch wheel and CC1/4/7/11/74 pass through this isolated port.").font(.caption)
+                    Button("Show keyboard MIDI port in DAW") { host.prepareStandardOutput() }
+                    Text("DAW input: Tihulu Keyboard Scale Out · channel \(channel). This port carries the keyboard notes, wheel, modulation, pedal and attached Helpers.")
+                        .font(.caption).textSelection(.enabled)
                 }
 
                 if selected != nil {

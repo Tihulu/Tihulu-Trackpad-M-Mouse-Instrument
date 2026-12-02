@@ -25,19 +25,21 @@ public struct PhysicalKeyboardScaleLock: Sendable {
     public var usesWorldPerformanceControls: Bool { world?.performanceEnabled == true }
     public private(set) var retired=false
     private var held=Set<Int>()
-    private var pedal=false
-    // Standard keyboard output is isolated. Own only the controllers that
-    // actually arrived from the selected physical keyboard.
-    private var standardControls: [SensorDestination: Int] = [:]
-    // Distinguish an unobserved receiver from a successfully sent neutral.
-    private var standardObservedControls: Set<SensorDestination> = []
-    public var isIdle: Bool { world?.idle ?? (held.isEmpty && !pedal && standardControls.isEmpty) }
-    public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || pedal || !standardControls.isEmpty)) }
+    /// Accepted physical keys still down. A sustained release tail is no longer a held key.
+    public var heldInputNotes: [Int] { world?.heldInputNotes ?? held.sorted() }
+    private var standardPerformance = KeyboardPerformanceLedger()
+    public var performanceTarget: KeyboardPerformanceTarget? {
+        if !usesWorldMPE { return .standard }
+        return usesWorldPerformanceControls ? .world : nil
+    }
+    public var isIdle: Bool { world?.idle ?? (held.isEmpty && !standardPerformance.hasCleanup) }
+    public var pendingCleanup:Bool { world?.pendingCleanup ?? (retired && (!held.isEmpty || standardPerformance.hasCleanup)) }
     public init?(intervals:[Int],root:Int,channel:Int=0,allowOutsideScale:Bool=false,overrideToken:String=""){
         guard (0...15).contains(channel),
               let map=PhysicalKeyboardScaleMap.standardLock(intervals:intervals,root:root,allowOutsideScale:allowOutsideScale),
               let practice=PracticeKeyPolicy(intervals:intervals,root:root,mode:allowOutsideScale ? .free : .locked,overrideToken:overrideToken) else{return nil}
         self.map=map;self.channel=channel;self.practice=practice
+        standardPerformance = KeyboardPerformanceLedger(standardChannel: channel)
         guideMap = map
         mode = allowOutsideScale ? .free : .locked
     }
@@ -218,12 +220,8 @@ public struct PhysicalKeyboardScaleLock: Sendable {
             if result == .failed { retired = true }
             return result
         }
-        let down=value>=64
-        guard down != pedal else{return .ignored}
-        if down {pedal=true}
-        guard send(.init(.init(.sustain,channel:channel),value:down ? 127:0)) else{return fail(send:send)}
-        pedal=down
-        return .delivered
+        let result = standardPerformance.pedal(.keyboard, value: value >= 64 ? 127 : 0, send: send)
+        return result == .failed ? fail(send: send) : result
     }
     /// Physical wheel and named expressive CCs on the standard route.
     /// No bank/program/RPN or other channel-mode traffic is admitted.
@@ -231,22 +229,35 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         value: Int, send: (SensorCommand) -> Bool) -> Result {
         guard !retired else { return .retired }
         let master = SensorDestination(kind, channel: 0, number: number)
-        guard let neutral = WorldLogicControlPolicy.neutral(for: master), kind != .sustain,
+        guard kind != .sustain, WorldLogicControlPolicy.neutral(for: master) != nil,
               (kind == .pitchBend ? (0...16383).contains(value) : (0...127).contains(value))
         else { return .invalid }
         if usesWorldMPE {
             return keyboardWorldLogicControl(master, value: value, send: send)
         }
-        let target = SensorDestination(kind, channel: channel, number: number)
-        guard !standardObservedControls.contains(target) || standardControls[target, default: neutral] != value
-        else { return .ignored }
-        // A failed send may have reached the instrument. Retain its cleanup
-        // obligation even for an attempted neutral value until acknowledged.
-        standardControls[target] = value
-        guard send(.init(target, value: value)) else { return fail(send: send) }
-        standardObservedControls.insert(target)
-        if value == neutral { standardControls.removeValue(forKey: target) }
-        return .delivered
+        let result = standardPerformance.keyboardControl(master, value: value, send: send)
+        return result == .failed ? fail(send: send) : result
+    }
+
+    mutating func replaceAttachedControls(_ owner: WorldLogicPerformanceOwner,
+        values: [SensorDestination: LegacyContinuousOwners.Value], permits: () -> Bool,
+        send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        if usesWorldMPE {
+            return replaceWorldLogicControls(owner, values: values, permits: permits, send: send)
+        }
+        guard owner == .helper || owner == .gamepad else { return .invalid }
+        let result = standardPerformance.replace(owner, values: values, permits: permits, send: send)
+        return result == .failed ? fail(send: send) : result
+    }
+
+    mutating func setAttachedPedal(_ owner: WorldLogicPerformanceOwner, value: Int,
+        send: (SensorCommand) -> Bool) -> Result {
+        guard !retired else { return .retired }
+        if usesWorldMPE { return setWorldLogicPedal(owner, value: value, send: send) }
+        guard owner == .helper || owner == .gamepad, (0...127).contains(value) else { return .invalid }
+        let result = standardPerformance.pedal(owner, value: value >= 64 ? 127 : 0, send: send)
+        return result == .failed ? fail(send: send) : result
     }
 
     /// Master performance controls exist only on explicitly selected World performance routes.
@@ -284,17 +295,7 @@ public struct PhysicalKeyboardScaleLock: Sendable {
         for note in held.sorted(){
             if send(.init(.init(.note,channel:channel,number:note),value:0)){held.remove(note)}
         }
-        if pedal,send(.init(.init(.sustain,channel:channel),value:0)){pedal=false}
-        for target in standardControls.keys.sorted(by: {
-            if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
-            return $0.number < $1.number
-        }) {
-            let master = SensorDestination(target.kind, channel: 0, number: target.number)
-            if let neutral = WorldLogicControlPolicy.neutral(for: master),
-               send(.init(target, value: neutral)) {
-                standardControls.removeValue(forKey: target)
-            }
-        }
+        _ = standardPerformance.stop(send: send)
         return !pendingCleanup
     }
 }

@@ -176,6 +176,46 @@ import NoSpeakerCore
         #expect(modeTrace.snapshot().map(\.word) == expected)
     }
 
+    // Select the DAW port before arming. Receive the actual CoreMIDI stream
+    // while a physical-keyboard fixture, surface and gamepad share CH 6.
+    host.prepareStandardOutput()
+    let standardPort = try NativeMIDIMonitor.resolve(name: NativeKeyboardScaleHost.outputName)
+    let controlsTrace = try receive(standardPort)
+    #expect(host.sessionID == nil && host.performanceRoute == nil)
+    let standard = try #require(PhysicalKeyboardScaleLock(intervals: intervals, root: 60, channel: 5))
+    host.start(source: selected, filter: standard, confirmedReleased: true, scaleDescription: "CH 6 controls")
+    let route = try #require(host.performanceRoute)
+    defer { host.stop(session: route.session) }
+    #expect(route.target == .standard && route.channel == 5 && route.portName == NativeKeyboardScaleHost.outputName)
+    #expect(host.activeWorldPerformanceSessionID == nil)
+    let wheel = SensorDestination(.pitchBend)
+    let stale = host.replaceAttachedControls(.helper, values: [wheel: .init(9500, neutral: 8192)], session: session)
+    #expect(!stale)
+    try inject(input, [0x95, 60, 90])
+    try await waitFor { controlsTrace.snapshot().last?.word == 0x20953c5a }
+    try #require(host.replaceAttachedControls(.gamepad, values: [wheel: .init(9216, neutral: 8192)], session: route.session))
+    try #require(host.replaceAttachedControls(.helper, values: [wheel: .init(11264, neutral: 8192)], session: route.session))
+    try inject(input, [0xe5, 0, 100])
+    try inject(input, [0xb5, 1, 71])
+    try await waitFor { controlsTrace.snapshot().last?.word == 0x20b50147 }
+    try inject(input, [0xe5, 0, 64])
+    try await waitFor { controlsTrace.snapshot().count >= 6 }
+    try #require(host.replaceAttachedControls(.helper, values: [:], session: route.session))
+    try #require(host.replaceAttachedControls(.gamepad, values: [:], session: route.session))
+    try inject(input, [0xb5, 64, 127])
+    try await waitFor { controlsTrace.snapshot().last?.word == 0x20b5407f }
+    try #require(host.setAttachedPedal(.helper, value: 127, session: route.session))
+    try inject(input, [0xb5, 64, 0])
+    try inject(input, [0x85, 60, 0])
+    try await waitFor { controlsTrace.snapshot().last?.word == 0x20853c00 }
+    try #require(host.setAttachedPedal(.helper, value: 0, session: route.session))
+    host.stop(session: route.session)
+    try await waitFor { controlsTrace.snapshot().last?.word == 0x20b50100 }
+    #expect(controlsTrace.snapshot().map(\.word) == [
+        0x20953c5a, 0x20e50048, 0x20e50058, 0x20e50064, 0x20b50147, 0x20e50058,
+        0x20e50048, 0x20e50040, 0x20b5407f, 0x20853c00, 0x20b54000, 0x20b50100
+    ])
+
     let hicaz = try #require(WorldTuningLibrary.preset(id: "tr.hicaz-a"))
     let world = try #require(PhysicalKeyboardScaleLock(world: hicaz, root: 60, channel: 0, mode: .locked))
     host.prepareWorldOutput()
@@ -185,6 +225,9 @@ import NoSpeakerCore
     host.start(source: selected, filter: world, confirmedReleased: true, scaleDescription: "World Hicaz")
     let worldSession = try #require(host.sessionID)
     defer { host.stop(session: worldSession) }
+    #expect(host.performanceRoute == nil)
+    let stalePedal = host.setAttachedPedal(.helper, value: 127, session: route.session)
+    #expect(!stalePedal)
     let standardTrace = try receive(output)
     try inject(input, [0x90, 62, 80]) // outside Hicaz
     try inject(input, [0x90, 61, 93]) // +13.2075 cents on member channel 2

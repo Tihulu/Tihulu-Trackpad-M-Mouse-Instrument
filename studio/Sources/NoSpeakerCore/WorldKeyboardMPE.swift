@@ -25,7 +25,7 @@ struct WorldKeyboardMPE: Sendable {
     let nativeLogicSustain: Bool
     let nativeMPEPerformance: Bool
     var performanceEnabled: Bool { nativeLogicSustain || nativeMPEPerformance }
-    private var logicPerformance = WorldLogicPerformance()
+    private var logicPerformance = KeyboardPerformanceLedger()
     private var localPedalOwners: Set<WorldLogicPerformanceOwner> = []
 
     init(nativeLogicSustain: Bool = false, nativeMPEPerformance: Bool = false) {
@@ -33,6 +33,9 @@ struct WorldKeyboardMPE: Sendable {
         self.nativeMPEPerformance = nativeMPEPerformance
     }
     private(set) var retired = false
+    var heldInputNotes: [Int] {
+        voices.values.compactMap { $0.released ? nil : $0.input }.sorted()
+    }
     var idle: Bool { voices.isEmpty && !pedal && !logicPerformance.pedalActive && !logicPerformance.hasCleanup && !retired }
     var pendingCleanup: Bool { retired && (!voices.isEmpty || !bent.isEmpty || logicPerformance.hasCleanup) }
 
