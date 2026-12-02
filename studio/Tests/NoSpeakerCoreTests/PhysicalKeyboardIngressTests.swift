@@ -136,6 +136,37 @@ private func keyWord(_ status: UInt32, _ first: UInt32, _ second: UInt32,
     #expect(clean && wire == [.init(.init(.controlChange,channel:8,number:7),value:127)])
 }
 
+@Test func standardFirstPedalUpClearsTheSelectedOutputOnceAndProtectsAHelperPedal() throws {
+    let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 7, group: 2, channel: 4))
+    let filter = try #require(PhysicalKeyboardScaleLock(intervals: [0,2,4,7,9], root: 60, channel: 8))
+    let fresh = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
+    let up = keyWord(11, 64, 0)
+    let pedal = SensorDestination(.sustain, channel: 8)
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+
+    var solo = fresh
+    let idleHelper = solo.setAttachedPedal(.helper, value: 0, send: output)
+    let first = solo.receive(word: up, from: binding, send: output)
+    let duplicate = solo.receive(word: up, from: binding, send: output)
+    #expect(idleHelper == .ignored && first == .delivered && duplicate == .ignored)
+    #expect(solo.filter.isIdle && wire == [.init(pedal, value: 0)])
+
+    var shared = fresh
+    wire.removeAll()
+    _ = shared.setAttachedPedal(.helper, value: 127, send: output)
+    let protected = shared.receive(word: up, from: binding, send: output)
+    _ = shared.setAttachedPedal(.helper, value: 0, send: output)
+    #expect(protected == .ignored && wire == [.init(pedal, value: 127), .init(pedal, value: 0)])
+
+    var failed = fresh
+    let result = failed.receive(word: up, from: binding, send: { _ in false })
+    #expect(result == .failed && failed.filter.pendingCleanup)
+    wire.removeAll()
+    let clean = failed.stop(send: output)
+    #expect(clean && wire == [.init(pedal, value: 0)])
+}
+
 @Test func standardKeyboardAndHelpersShareTheFrozenOutputOnEveryChannel() throws {
     let patch = try #require(MusicianQuickStart.controllerDrumsHelper.patch(helperChannel: 3))
     var gamepad = try #require(WorldGamepadRouting(patch: patch, target: .standard))

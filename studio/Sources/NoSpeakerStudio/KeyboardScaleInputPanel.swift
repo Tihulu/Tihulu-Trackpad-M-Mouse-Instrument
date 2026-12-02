@@ -256,14 +256,19 @@ private struct KeyboardScaleSessionControls: View {
                     host.stop(session: session)
                 }
                 if let route = host.performanceRoute {
+                    Text("DAW input: " + route.dawInputDescription)
+                        .font(.caption).textSelection(.enabled)
                     if let openMIDIHelper {
                         Button("Open MIDI Helper") { openMIDIHelper() }
                             .accessibilityIdentifier("keyboard-open-midi-helper")
                     }
                     Text(route.target == .world
-                         ? "Choose Use active World keyboard if offered, then start MIDI Helper. The DAW track receives all channels on the World port."
-                         : "Choose Use active Standard keyboard if offered, then start MIDI Helper. The DAW track receives channel \(route.channel + 1) on the keyboard port.")
+                         ? "In MIDI Helper, use the active World keyboard and choose Start MIDI Helper."
+                         : "In MIDI Helper, use the active Standard keyboard and choose Start MIDI Helper.")
                         .font(.caption).foregroundStyle(.secondary)
+                } else if editableWorldSession && host.activeFilter?.usesWorldPerformanceControls == false {
+                    Text("For the keyboard wheel, vibrato and MIDI Helper, stop the keyboard and choose Logic Scripter + native sustain or Native MPE + Helpers under World receiver.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 if !host.outputCleanupPending && !host.inputUnavailable {
                     Text(editableWorldSession
@@ -439,7 +444,7 @@ private struct KeyboardScaleSessionControls: View {
     private var worldReceiver: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("World receiver", selection: receiverChoice) {
-                Text("Native MPE / legacy receiver").tag(0)
+                Text("Legacy MPE · tuning and sustain only").tag(0)
                 Text("Logic Scripter + native sustain (Preview)").tag(1)
                 Text("Native MPE + Helpers · CHIMERA / MPE (Preview)").tag(2)
             }

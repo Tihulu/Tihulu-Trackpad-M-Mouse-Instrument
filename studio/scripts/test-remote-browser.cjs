@@ -1595,6 +1595,32 @@ test("paired camera motion helper uses only mapped pedal lane and releases on st
   a.elements.webCameraStop.emit("click");
   assert.equal(c.track.stops,1);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
 });
+test("stationary camera frames update the player label once and still expose attack and release",async()=>{
+  const c=mockCamera();
+  const a=setup("granted",fullManifest,true,true,false,new Map(),false,{getUserMedia:async()=>c.stream});
+  const e=a.elements;
+  e.playMode.value="camera";e.playMode.emit("change");
+  await e.webCameraStart.emit("click");
+  const writes=[];
+  let label=e.webCameraMotionStatus.textContent;
+  Object.defineProperty(e.webCameraMotionStatus,"textContent",{
+    get(){return label;},
+    set(value){writes.push(value);label=value;}
+  });
+  function frame(pixel,time){
+    const sent=a.socket.frames.length;
+    a.step(20);a.video(pixel,time);
+    if(a.socket.frames.length>sent)a.ack(4);
+  }
+  for(let i=1;i<=64;i++)frame(40,i);
+  assert.deepEqual(writes,["Expression: 0% · neutral"]);
+  frame(200,65);
+  assert.equal(label,"Expression: 100% · helper active");
+  frame(200,66);frame(200,67);
+  assert.equal(label,"Expression: 0% · neutral");
+  assert.deepEqual(a.socket.frames.filter(f=>f.kind==="pedalboard").map(f=>f.mask),[1,0]);
+  assert.equal(a.socket.closed,undefined);
+});
 test("stale camera frames fail closed without refreshing active helper",async()=>{
   const c=mockCamera();
   const a=setup("granted",fullManifest,true,true,false,new Map(),false,{getUserMedia:async()=>c.stream});

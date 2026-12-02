@@ -195,23 +195,27 @@ import Testing
     #expect(clean && wire == [.init(gain,value:127)])
 }
 
-@Test func worldLogicFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputChannel() throws {
+@Test(arguments: [false, true])
+func worldPerformanceFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputChannel(logic: Bool) throws {
     let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
     let wheel = SensorDestination(.pitchBend)
     let pedal = SensorDestination(.sustain)
     for channel in 0..<16 {
         let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: channel,
-            mode: .locked, centOverrides: [:], nativeLogicSustain: true))
+            mode: .locked, centOverrides: [:], nativeLogicSustain: logic, nativeMPEPerformance: !logic))
         let binding = try #require(PhysicalKeyboardIngress.Binding(generation: UUID(), sourceID: 1,
             group: 0, channel: channel))
         var ingress = try #require(PhysicalKeyboardIngress(binding: binding, filter: filter, confirmedReleased: true))
         var wire: [SensorCommand] = []
         func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
         let channelBits = UInt32(channel) << 16
-        var inputs: [(UInt32, SensorCommand)] = [
-            (0x20e00040, .init(wheel, value: 8192)),
-            (0x20b04000, .init(pedal, value: 0))
-        ]
+        var inputs: [(UInt32, SensorCommand)] = [(0x20e00040, .init(wheel, value: 8192))]
+        if logic {
+            inputs.append((0x20b04000, .init(pedal, value: 0)))
+        } else {
+            let up = ingress.receive(word: 0x20b04000 | channelBits, from: binding, send: output)
+            #expect(up == .ignored && wire.isEmpty)
+        }
         for cc in WorldLogicControlPolicy.controlChanges {
             let value = cc == 7 || cc == 11 ? 127 : 0
             let word = UInt32(0x20b00000) | UInt32(cc) << 8 | UInt32(value)
