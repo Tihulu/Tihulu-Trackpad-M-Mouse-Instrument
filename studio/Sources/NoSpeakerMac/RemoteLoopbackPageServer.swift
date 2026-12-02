@@ -1358,6 +1358,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   }
   const drumButtons=Array.from({length:8},(_,i)=>get("drum"+i));
   const drumEnable=get("drumEnable"),drumRelease=get("drumRelease"),drumStatus=get("drumStatus");
+  const drumFrameMS=25,drumMaxAgeMS=150;
   let drumEnabled=false,drumOwners=new Map(),drumQueue=[],drumDesired=0,drumSent=0,lastDrumSend=-Infinity,drumEmergency=false;
   let stickState="idle",stickEpoch=0,stickPad=0,stickKey="",stickAt=0,stickReady=false,stickPulseAt=null,stickLast=-Infinity;
   const kitKey="tihulu.remote.drum-kit.v1";
@@ -1533,12 +1534,14 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     drumEnable.hidden=playMode==="stick";syncStick();
   }
   function resetDrums(){resetStick();drumEnabled=false;drumOwners.clear();drumQueue=[];drumDesired=0;drumSent=0;lastDrumSend=-Infinity;drumEmergency=false;drumStatus.textContent="Off.";syncDrums();}
-  function drumChanged(){
-    let mask=0;for(const index of drumOwners.values())mask|=1<<index;
+  function drumChanged(newHit){
+    let mask=0;for(const hit of drumOwners.values())mask|=1<<hit.index;
     if(mask===drumDesired)return;
     drumDesired=mask;
     if(drumQueue.length>=8){close("Drum input backlog. Reconnect explicitly.");return;}
-    drumQueue.push({mask,at:performance.now()});syncDrums();tick();
+    const edge={mask,at:performance.now()};
+    if(newHit)newHit.onset=edge;
+    drumQueue.push(edge);syncDrums();tick();
   }
   function releaseDrums(){
     if(stickState!=="idle"){resetStick();drumEnabled=false;}
@@ -1548,10 +1551,50 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function drumDown(owner,index){
     if(!admitted||!drumEnabled||!has("drums",index)||drumEmergency||drumOwners.has(owner)||(playMode==="stick")!==(owner==="air-stick"))return;
     if(drumOwners.size>=16){close("Too many drum contacts. Reconnect explicitly.");return;}
-    drumOwners.set(owner,index);drumChanged();
+    let hit;
+    for(const held of drumOwners.values())if(held.index===index){hit=held;break;}
+    if(!hit)hit={index,onset:null,completed:false};
+    drumOwners.set(owner,hit);drumChanged(hit);
   }
-  function drumUp(owner){if(drumOwners.delete(owner))drumChanged();}
+  function drumUp(owner,cancelled=false,index){
+    const hit=drumOwners.get(owner);
+    if(!hit||(index!==undefined&&hit.index!==index))return;
+    drumOwners.delete(owner);
+    if(!cancelled)hit.completed=true;
+    for(const held of drumOwners.values())if(held===hit)return;
+    const start=cancelled&&!hit.completed?drumQueue.indexOf(hit.onset):-1;
+    if(start<0){drumChanged();return;}
+    // The Mac has not seen this hit. Remove only this pad from its queued
+    // lifetime, retaining earlier taps and every other pad's transitions.
+    const bit=1<<hit.index;
+    drumDesired&=~bit;
+    let previous=start===0?drumSent:drumQueue[start-1].mask;
+    for(let i=start;i<drumQueue.length;){
+      const edge=drumQueue[i];
+      edge.mask&=~bit;
+      if(edge.mask===previous)drumQueue.splice(i,1);
+      else{previous=edge.mask;i++;}
+    }
+    syncDrums();tick();
+  }
   function sendDrum(mask){send("drumPads",{mask});}
+  function sendQueuedDrums(now){
+    const first=drumQueue.shift();
+    let mask=first.mask;
+    if((mask&~drumSent)===0){
+      // When separate releases can no longer meet their deadlines, a single
+      // pad mask can release these already-sounded notes. Never skip an attack.
+      let previous=mask,combine=0;
+      for(let i=0;i<drumQueue.length;i++){
+        const edge=drumQueue[i];
+        if((edge.mask&~previous)!==0)break;
+        previous=edge.mask;
+        if(now+(i+1)*drumFrameMS-edge.at>=drumMaxAgeMS)combine=i+1;
+      }
+      if(combine){mask=drumQueue[combine-1].mask;drumQueue.splice(0,combine);}
+    }
+    sendDrum(mask);
+  }
   const pianoButtons=Array.from({length:13},(_,i)=>get("piano"+i));
   const pianoPedal=get("pianoSustain"),pianoEnable=get("pianoEnable"),pianoRelease=get("pianoRelease"),pianoStatus=get("pianoStatus");
   const octaveDown=get("octaveDown"),octaveUp=get("octaveUp"),octaveLabel=get("octaveLabel"),pianoScale=get("pianoScale"),pianoRoot=get("pianoRoot");
@@ -1945,7 +1988,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if((s.mode==="arming"||s.mode==="active")&&now-s.at>=250){close(s.kind+" stopped. Reconnect explicitly.");return;}
     }
     if(touchQueue.length&&now-touchQueue[0].at>=150){close("Touch input delayed. Reconnect explicitly.");return;}
-    if(drumQueue.length&&now-drumQueue[0].at>=150){close("Drum input delayed. Reconnect explicitly.");return;}
+    if(drumQueue.length&&now-drumQueue[0].at>=drumMaxAgeMS){close("Drum input delayed. Reconnect explicitly.");return;}
     if(pianoQueue.length&&now-pianoQueue[0].at>=150){close("Piano input delayed. Reconnect explicitly.");return;}
     if(pedalQueue.length&&now-pedalQueue[0].at>=150){close("Pedal input delayed. Reconnect explicitly.");return;}
     if(!advancePhrase(now))return;
@@ -1968,7 +2011,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     else if(!pedalQueue.length&&pedalMask!==0&&now-lastPedalSend>=50&&(!cameraHelper||cameraQuiet===0))ready.push({last:lastPedalSend,run:()=>{pedalDirty=false;sendPedals(pedalSnapshot());}});
     if(pianoQueue.length&&now-lastPianoSend>=25)ready.push({last:lastPianoSend,edge:pianoQueue[0].at,run:()=>sendPiano(pianoQueue.shift().mask)});
     else if(pianoSent!==0&&!pianoQueue.length&&now-lastPianoSend>=50)ready.push({last:lastPianoSend,run:()=>sendPiano(pianoSent)});
-    if(drumQueue.length&&now-lastDrumSend>=25)ready.push({last:lastDrumSend,edge:drumQueue[0].at,run:()=>sendDrum(drumQueue.shift().mask)});
+    if(drumQueue.length&&now-lastDrumSend>=drumFrameMS)ready.push({last:lastDrumSend,edge:drumQueue[0].at,run:()=>sendQueuedDrums(now)});
     else if(drumSent!==0&&!drumQueue.length&&now-lastDrumSend>=50)ready.push({last:lastDrumSend,run:()=>sendDrum(drumSent)});
     if(touchQueue.length)ready.push({last:lastTouchSend,edge:touchQueue[0].at,run:sendTouchEdge});
     else if(pointer!==null&&position&&touchSent&&now-lastTouchSend>=50)ready.push({last:lastTouchSend,run:()=>send("touch",position)});
@@ -2090,7 +2133,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{close("Drum pointer capture failed.");return;}
       drumDown("p"+e.pointerId,index);
     });
-    for(const name of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(name,e=>drumUp("p"+e.pointerId));
+    b.addEventListener("pointerup",e=>drumUp("p"+e.pointerId,false,index));
+    for(const name of ["pointercancel","lostpointercapture"])b.addEventListener(name,e=>drumUp("p"+e.pointerId,true,index));
     b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)drumDown("k"+index,index);}});
     b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();drumUp("k"+index);}});
     b.addEventListener("blur",()=>drumUp("k"+index));
