@@ -1,0 +1,95 @@
+// Run with Playwright and its Chromium installed: CHIMERA_BROWSER_TESTS=1 node --test test_receipt_resume.cjs
+// CHIMERA_REHEARSAL_PAGE can point to an extracted kit's START-HERE.html.
+const { before, after, beforeEach, afterEach, describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const os = require('node:os');
+const { pathToFileURL } = require('node:url');
+
+const enabled = process.env.CHIMERA_BROWSER_TESTS === '1' || Boolean(process.env.CHIMERA_CHROMIUM || process.env.CHIMERA_REHEARSAL_PAGE);
+describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_BROWSER_TESTS=1 to run Playwright' }, () => {
+  let browser, directory, entry, page, forms, receipt;
+
+  before(async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chimera-receipt-'));
+    entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
+    if (!process.env.CHIMERA_REHEARSAL_PAGE) {
+      const html = execFileSync('python3', ['-c', 'from test_build import build, fixture; print(build(fixture()))'], { cwd: __dirname });
+      await fs.writeFile(entry, html);
+    }
+    browser = await require('playwright').chromium.launch({ executablePath: process.env.CHIMERA_CHROMIUM });
+  });
+
+  after(async () => {
+    await browser?.close();
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+  });
+
+  async function download(button) {
+    const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+    return JSON.parse(await fs.readFile(await file.path(), 'utf8'));
+  }
+
+  async function resume(record) {
+    const file = page.locator('#physical-load');
+    await file.setInputFiles({
+      name: 'rehearsal-note.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(record))
+    });
+    // The change handler clears the input once asynchronous validation finishes.
+    await page.waitForFunction(() => document.querySelector('#physical-load').files.length === 0);
+  }
+
+  const field = (form, name) => form.locator('[name="' + name + '"]');
+
+  beforeEach(async () => {
+    page = await browser.newPage();
+    await page.goto(pathToFileURL(path.resolve(entry)).href);
+    await page.locator('#language').selectOption('en');
+    forms = page.locator('.physical form');
+    for (const index of [0, 1]) await page.locator('.physical > summary').nth(index).click();
+    const first = forms.nth(0);
+    await field(first, 'output').fill('Synthetic output');
+    await field(first, 'profile').fill('Voice');
+    await field(first, 'felt').fill('Sentetik kayıt · synthetic note');
+    receipt = await download(first.locator('button[type=submit]'));
+    assert.equal(receipt.evidence, 'physical-trackpad-user-observation');
+    await field(first, 'felt').fill('Edited after export');
+    await field(forms.nth(1), 'heard').fill('Unfinished second card');
+  });
+
+  afterEach(async () => { await page?.close(); });
+
+  test('an exported clip reopens and exports identically while another draft survives', async () => {
+    await resume(receipt);
+    assert.equal(await field(forms.nth(0), 'felt').inputValue(), receipt.felt);
+    assert.equal(await field(forms.nth(1), 'heard').inputValue(), 'Unfinished second card');
+    assert.deepEqual(await download(forms.nth(0).locator('button[type=submit]')), receipt);
+  });
+
+  for (const [label, change] of [
+    ['foreign revision', note => { note.tihuluCommit = '0'.repeat(40); }],
+    ['different WAV', note => { note.wavSHA256 = '0'.repeat(64); }],
+    ['nested observation', note => { note.felt = { felt: 'invalid' }; }],
+    ['unknown field', note => { note.unexpected = 1; }]
+  ]) {
+    test('invalid clip preserves both cards: ' + label, async () => {
+      change(receipt);
+      await resume(receipt);
+      assert.match(await page.locator('#physical-status').innerText(), /does not match/i);
+      assert.equal(await field(forms.nth(0), 'felt').inputValue(), 'Edited after export');
+      assert.equal(await field(forms.nth(1), 'heard').inputValue(), 'Unfinished second card');
+    });
+  }
+
+  test('resuming a full session restores its observations and clears omitted drafts', async () => {
+    const session = await download(page.locator('#physical-save'));
+    assert.equal(session.observations.length, 1);
+    await field(forms.nth(0), 'felt').fill('Another edit');
+    await resume(session);
+    assert.equal(await field(forms.nth(0), 'felt').inputValue(), 'Edited after export');
+    assert.equal(await field(forms.nth(1), 'heard').inputValue(), '');
+  });
+});

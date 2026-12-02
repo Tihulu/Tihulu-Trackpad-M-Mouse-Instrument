@@ -68,11 +68,12 @@
     <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
     <div class="footer-actions">
       <span id="physical-progress" aria-live="polite"><span data-ui="tr">Fiziksel prova: 0 / 4</span><span lang="en" data-ui="en">Physical rehearsal: 0 / 4</span></span>
-      <label class="file-action"><span data-ui="tr">Fiziksel oturuma devam et</span><span lang="en" data-ui="en">Resume physical session</span><input id="physical-load" type="file" accept=".json,application/json"></label>
+      <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
       <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
       <span id="physical-status" role="status" aria-live="polite"></span>
     </div>
+    <p id="physical-load-help"><span data-ui="tr">Klip notunu açınca yalnızca o klibin fiziksel prova formu güncellenir. Oturum dosyasını açınca kayıtlı kartlar geri yüklenir, dosyada bulunmayan kartların fiziksel prova alanları temizlenir.</span><span lang="en" data-ui="en">Opening a clip note updates only that clip’s physical rehearsal form. Opening a session restores its saved cards and clears physical fields on cards missing from the file.</span></p>
   </footer>
 </main>
 <template id="physical-form">
@@ -225,9 +226,14 @@
     return value;
   }
   function parsePhysicalSession(record) {
+    const singleClip = record?.evidence === "physical-trackpad-user-observation";
+    if (singleClip) {
+      const { schemaVersion, evidence, tihuluCommit, upstreamCommit, ...observation } = record;
+      record = { schemaVersion, evidence, tihuluCommit, upstreamCommit, observations: [observation] };
+    }
     const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
     if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
-        record.evidence !== "physical-trackpad-session-user-observation") {
+        (!singleClip && record.evidence !== "physical-trackpad-session-user-observation")) {
       throw new Error("invalid session");
     }
     const source = document.querySelector("main").dataset;
@@ -239,7 +245,7 @@
     const allowed = new Set(["clip", "wavSHA256", "output", "profile", "studioBuild", "heard", "felt", "afterStop"]);
     const required = new Set(["clip", "wavSHA256", "output", "profile"]);
     const seen = new Set();
-    return record.observations.map(observation => {
+    const records = record.observations.map(observation => {
       if (!observation || typeof observation !== "object" || Array.isArray(observation) ||
           !Object.keys(observation).every(field => allowed.has(field)) ||
           ![...required].every(field => field in observation)) {
@@ -261,10 +267,11 @@
       if (!(values.heard || values.felt || values.afterStop)) throw new Error("missing observation");
       return { entry, values };
     });
+    return { records, singleClip };
   }
   function physicalStatusMessage(ok, count = 0) {
     physicalStatus.innerHTML = ok
-      ? `<span data-ui="tr">${count} fiziksel kayıt yüklendi.</span><span lang="en" data-ui="en">${count} physical records loaded.</span>`
+      ? `<span data-ui="tr">${count} fiziksel kayıt yüklendi.</span><span lang="en" data-ui="en">${count} physical ${count === 1 ? "record" : "records"} loaded.</span>`
       : '<span data-ui="tr">Dosya bu prova ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this rehearsal.</span>';
   }
   physicalLoad.addEventListener("change", async () => {
@@ -276,9 +283,11 @@
       if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
       const payload = await file.text();
       if (pendingImport !== request) return;
-      const records = parsePhysicalSession(JSON.parse(payload));
-      for (const { form } of physicalForms) {
-        for (const field of form.querySelectorAll("input, textarea")) field.value = "";
+      const { records, singleClip } = parsePhysicalSession(JSON.parse(payload));
+      if (!singleClip) {
+        for (const { form } of physicalForms) {
+          for (const field of form.querySelectorAll("input, textarea")) field.value = "";
+        }
       }
       for (const { entry, values } of records) {
         for (const [field, value] of Object.entries(values)) entry.form.querySelector(`[name="${field}"]`).value = value;

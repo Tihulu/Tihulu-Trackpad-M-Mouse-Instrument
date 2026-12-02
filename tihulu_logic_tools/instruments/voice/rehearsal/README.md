@@ -12,7 +12,7 @@ Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her
 
 Fiziksel karşılaştırma için aynı kartta **WAV dosyasını indir** düğmesini kullan. Studio’da **Audio File** ile dosyayı seç. Konuşma için **Voice**, şarkı için **Singing Voice** profilini kullan. Her dosyada profil, çıkış aygıtı, duyduğun ses, hissettiğin titreşim ve Stop sonrası sonucu ayrı ayrı kaydet. Karttaki **Fiziksel trackpad prova notu** bölümünden tek kaydın sonucunu indirebilirsin. Alt kısımdaki sayaç tamamlanmış kayıtları gösterir. **Fiziksel oturumu indir** geçerli kayıtların tamamını, ilgili WAV özetleri ve kaynak sürümleriyle tek JSON dosyasında saklar. Eksik veya hiç denenmemiş kartlar bu oturuma eklenmez.
 
-Provayı daha sonra sürdürmek için aynı sayfayı açıp **Fiziksel oturuma devam et** ile önceki birleşik JSON dosyasını seç. Sayfa en fazla 160 KiB olan dosyanın kaynak sürümlerini, kliplerini, WAV özetlerini, alanlarını ve yinelenen kayıtlarını doldurmadan önce denetler. Geçerli dosya ilgili kartları açıp alanları geri yükler. Farklı veya bozuk dosya mevcut form değerlerini değiştirmez.
+Provayı sürdürmek için **Fiziksel oturum veya klip notunu aç** ile indirdiğin JSON dosyasını seç. Tek kliplik not yalnızca kendi kartındaki fiziksel prova alanlarını geri yükler. Diğer kartlardaki yarım kalmış notlar korunur. Birleşik oturum dört formun tamamını geri yükler ve dosyada bulunmayan kartların fiziksel alanlarını boşaltır. Sayfa, değişiklik yapmadan önce dosya boyutunu (en fazla 160 KiB), kaynak sürümlerini, klip kimliklerini, WAV özetlerini, alanları ve yinelenen kayıtları denetler.
 
 İndirilen birleşik oturumu, sayfayı oluşturan aynı H5 ZIP dosyasına karşı doğrula:
 
@@ -32,7 +32,7 @@ For the verified H5 recordings, a playhead follows the shared engine’s haptic 
 
 To compare the same take on a physical trackpad, use **Download WAV** on its card. In Studio, select the file in **Audio File** and use **Voice** for speech or **Singing Voice** for a song. For each file, record the profile, output device, words or notes heard, vibration felt, and what happens after Stop. Open **Physical trackpad rehearsal note** on that card to download one result. The footer count shows completed records. **Download physical session** stores every valid record in one JSON file with its WAV digest and source revisions. Incomplete or untested cards are omitted.
 
-To continue later, open the same page and choose the previous combined JSON with **Resume physical session**. Before filling any form, the page checks the file’s 160 KiB limit, source revisions, clips, WAV digests, fields and duplicates. A valid file restores and opens the corresponding cards. A different or malformed file leaves the current form values unchanged.
+To continue later, choose your downloaded JSON with **Open physical session or clip note**. A clip note restores the physical fields on its own card and keeps unfinished notes on the others. A combined session restores all four forms, clearing physical fields on cards absent from the file. Before changing any form, the page checks the file size (up to 160 KiB), source revisions, clip IDs, WAV digests, fields and duplicates.
 
 Validate the combined download against the same H5 ZIP that built the page:
 
