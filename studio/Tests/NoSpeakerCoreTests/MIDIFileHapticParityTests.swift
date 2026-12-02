@@ -44,3 +44,13 @@ func midiFileMelodicChannelsDoNotUseDrumProfiles(channel: Int, pitch: Int) throw
     #expect(events.map(\.time) == [0, 1, 2])
     #expect(midi.notes == notes)
 }
+
+@Test func midiReplacementRequiresAtLeastOnePlayableHapticEvent() {
+    let unsupported = parityNote(pitch: 0)
+    let tooLate = parityNote(channel: 0, start: 1e8)
+    for notes in [[], [unsupported], [tooLate]] {
+        #expect(MIDIFileParser.playableHapticEvents(from: .init(notes: notes, durationSeconds: 1)) == nil)
+    }
+    let mixed = ParsedMIDIFile(notes: [unsupported, parityNote(channel: 0)], durationSeconds: 2)
+    #expect(MIDIFileParser.playableHapticEvents(from: mixed) == MIDIFileParser.hapticEvents(from: mixed))
+}

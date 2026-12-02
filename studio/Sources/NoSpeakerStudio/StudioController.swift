@@ -6078,16 +6078,21 @@ final class StudioController: ObservableObject {
 
     func playMIDIFile(_ url: URL) {
         guard allowRenderedPerformance() else { return }
-        cancelStartupGreeting()
-        guard requireEngine() else { return }
-        let token = beginPlaybackRequest()
         do {
             let data = try Data(contentsOf: url)
             let midi = try MIDIFileParser.parse(data)
+            guard let events = MIDIFileParser.playableHapticEvents(from: midi) else {
+                lastError = "This MIDI file has no playable haptic notes. Choose a file with pitched notes or supported drum hits."
+                return
+            }
+            guard requireEngine() else { return }
+            cancelStartupGreeting()
+            let token = beginPlaybackRequest()
             currentFileName = url.lastPathComponent
-            playRendered(MIDIFileParser.hapticEvents(from: midi), token: token,
-                         duration: midi.durationSeconds)
-        } catch { fail(error, renderRequest: token) }
+            playRendered(events, token: token, duration: midi.durationSeconds)
+        } catch {
+            lastError = "Could not open \(url.lastPathComponent): \(error.localizedDescription)"
+        }
     }
 
     func playAudioFile(_ url: URL, profile: AudioHapticProfile? = nil) {
