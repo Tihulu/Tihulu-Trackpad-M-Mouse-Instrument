@@ -162,9 +162,10 @@ public final class NativeKeyboardScaleHost: ObservableObject {
 
     @discardableResult
     public func replaceWorldLogicControls(_ owner: WorldLogicPerformanceOwner,
-        values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID) -> Bool {
+        values: [SensorDestination: LegacyContinuousOwners.Value], session: UUID,
+        permits: () -> Bool = { true }) -> Bool {
         guard activeWorldLogicSessionID == session else { return false }
-        let result = ingress?.replaceWorldLogicControls(owner, values: values, send: worldLogicOutput.send)
+        let result = ingress?.replaceWorldLogicControls(owner, values: values, permits: permits, send: worldLogicOutput.send)
         if result == .failed { finish("World performance control delivery failed."); return false }
         return result == .delivered || result == .ignored
     }
