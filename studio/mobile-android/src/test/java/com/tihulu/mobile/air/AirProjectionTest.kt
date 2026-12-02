@@ -4,6 +4,16 @@ import org.junit.Test
 
 class AirProjectionTest {
     private fun h(open:Boolean=true,side:String="right",fingers:Int?=null)=Observation(Hand(.25,.5,if(open).6 else .1),side,1f,fingers)
+    @Test fun retainedBeamRangeOnlyBlocksDepthInstruments() {
+        for (mode in AirMode.entries) {
+            val result = runCatching { AirProjection(mode, (1 shl 25)-1, HandRole.LEFT, near=.8, far=.4) }
+            assertEquals(mode.name, mode == AirMode.BEAM_KEYS || mode == AirMode.BEAM_HELPER, result.isFailure)
+        }
+        val helper = AirProjection(AirMode.HORIZONTAL, 0, near=.8, far=.4)
+        assertNull(helper.receive(Frame(listOf(h()), 1), 1).level)
+        assertEquals(.25, helper.receive(Frame(listOf(h()), 50_000_001), 50_000_001).level!!, .0001)
+        assertNull(helper.receive(Frame(emptyList(), 100_000_001), 100_000_001).level)
+    }
     @Test fun releaseAndRearm() {
         val p=AirProjection(AirMode.PINCH_KEYS,17)
         var t=0L

@@ -47,7 +47,7 @@ class AirProjection(private val mode:AirMode, private val authorized:Int,
         require(mode!=AirMode.CHORDS||role!=HandRole.SINGLE)
         require(mode!=AirMode.STRINGS||keyList.size>=3)
         require(mode!=AirMode.CHORDS||shapes.any { shape->shape.all {it in keyList} })
-        require(XYZVolume(near=near, far=far).valid)
+        require(!beam || XYZVolume(near=near, far=far).valid)
     }
     private var last:Long?=null
     private var lastAcquisition:Long?=null

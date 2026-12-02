@@ -15,6 +15,10 @@ public enum MobileAirMode: String, CaseIterable, Identifiable, Sendable {
     case depthControl = "Beam helper"
     public var id: Self { self }
     public var usesDepth: Bool { self == .depthKeys || self == .depthControl }
+    public func acceptsDepthRange(near: Double, far: Double) -> Bool {
+        !usesDepth || DepthXYZVolume(nearMeters: near, farMeters: far).isValid
+    }
+
     public var isHelper: Bool {
         switch self {
         case .horizontal, .vertical, .aperture, .speed, .pinchHelper, .toggleHelper, .depthControl: true
@@ -58,7 +62,7 @@ public struct MobileAirInstrument: Sendable {
 
     public init?(mode: MobileAirMode, keys mask: Int, near: Double = 0.25, far: Double = 0.85) {
         guard (0..<(1<<25)).contains(mask), mode.isHelper || mask != 0,
-              DepthXYZVolume(nearMeters: near, farMeters: far).isValid else { return nil }
+              mode.acceptsDepthRange(near: near, far: far) else { return nil }
         let keys = (0..<25).filter { mask & (1 << $0) != 0 }
         if mode == .strings && keys.count < 3 { return nil }
         if mode == .chords && !Self.chordOffsets.contains(where: { notes in notes.allSatisfy { keys.contains($0) } }) { return nil }

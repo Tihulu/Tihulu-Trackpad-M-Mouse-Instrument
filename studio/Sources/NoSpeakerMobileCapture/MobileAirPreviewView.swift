@@ -61,12 +61,25 @@ import NoSpeakerCore
         cameraID=cameras.first?.id ?? ""
         zoom=selectedCamera?.zoom.defaultFactor ?? 1
     }
-    private var valid:Bool {
-        (backend == .lidar || selectedCamera?.zoom.contains(zoom) == true) &&
-        (!mode.usesDepth || backend == .lidar) &&
-        (backend != .lidar || MobileAirSensorSource.hasLiDAR) &&
-        (mode != .chords || role != .single) && DepthXYZVolume(nearMeters: near, farMeters: far).isValid
+    private var setupIssue: String? {
+        if mode.usesDepth && backend != .lidar {
+            return MobileAirSensorSource.hasLiDAR
+                ? "Choose Rear camera + LiDAR for Beam, or choose a camera instrument."
+                : "Beam needs rear LiDAR. Choose Pinch keys or a camera helper on this device."
+        }
+        if backend == .lidar {
+            if !MobileAirSensorSource.hasLiDAR { return "Rear LiDAR is unavailable. Choose a camera sensor." }
+        } else {
+            guard let selectedCamera else { return "No camera is available for this sensor. Choose another sensor or open the local touch piano preview." }
+            if !selectedCamera.zoom.contains(zoom) { return "Reset the zoom in Lens and orientation." }
+        }
+        if mode == .chords && role == .single { return "For two-hand chords, choose Left or Right as the performing hand." }
+        if !mode.acceptsDepthRange(near: near, far: far) {
+            return "Set Far at least 0.10 m beyond Near to start Beam."
+        }
+        return nil
     }
+    private var valid: Bool { setupIssue == nil }
 
     public var body: some View {
         GeometryReader { viewport in
@@ -187,8 +200,8 @@ import NoSpeakerCore
                     }
                 }
             }.disabled(instrumentLocked || (useMac && touchOnlyPairing))
-            if !valid && !(useMac && touchOnlyPairing) {
-                Text("Select a supported sensor, valid range and a distinct performing hand for chords.").foregroundStyle(.orange)
+            if !(useMac && touchOnlyPairing), let setupIssue {
+                Text(setupIssue).foregroundStyle(.orange)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
