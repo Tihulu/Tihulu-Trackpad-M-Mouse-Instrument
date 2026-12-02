@@ -80,6 +80,7 @@ final class StudioViewportController: NSViewController {
 
     override func loadView() {
         let viewport = StudioViewportContainer(frame: .zero)
+        viewport.identifier = NSUserInterfaceItemIdentifier("studio.layout.viewport")
         view = viewport
         addChild(hosted)
         viewport.install(hosted.view)
@@ -138,17 +139,34 @@ enum StudioLayoutGeometry {
     static func report(window: NSWindow) -> [String] {
         let safe = window.contentLayoutRect
         let actual = frames(in: window)
-        return actual.keys.sorted().map { key in
+        var lines = actual.keys.sorted().map { key in
             let rect = actual[key] ?? .zero
-            return key + ": " + NSStringFromRect(rect) + (contains(safe, rect) ? " inside" : " OUTSIDE")
+            let state = key == "viewport" ? " native outer" : (contains(safe, rect) ? " inside" : " OUTSIDE")
+            return key + ": " + NSStringFromRect(rect) + state
         }
+        for (name, type) in titleButtons {
+            if let button = window.standardWindowButton(type), !button.isHiddenOrHasHiddenAncestor {
+                lines.append("titlebar-" + name + ": " + NSStringFromRect(button.convert(button.bounds, to: nil)))
+            }
+        }
+        return lines
+    }
+
+    private static let titleButtons: [(String, NSWindow.ButtonType)] = [
+        ("close", .closeButton), ("minimize", .miniaturizeButton), ("zoom", .zoomButton)
+    ]
+
+    private static func sameRect(_ lhs: NSRect, _ rhs: NSRect) -> Bool {
+        !lhs.isNull && !rhs.isNull &&
+            abs(lhs.minX - rhs.minX) <= 1 && abs(lhs.minY - rhs.minY) <= 1 &&
+            abs(lhs.width - rhs.width) <= 1 && abs(lhs.height - rhs.height) <= 1
     }
 
     /// Check actual native marker positions, not just proposed SwiftUI sizes.
     static func issues(window: NSWindow, page: String, expectChord: Bool) -> [String] {
         let safe = window.contentLayoutRect
         let f = frames(in: window)
-        let required = ["host", "home", "density", "transport", "stop", "panic", "page", "page-" + page] +
+        let required = ["host", "home", "density", "transport", "transport-details", "stop", "panic", "page", "page-" + page] +
             (expectChord ? ["chords"] : [])
         var issues: [String] = []
         for name in required {
@@ -158,6 +176,28 @@ enum StudioLayoutGeometry {
         if let host = f["host"] {
             for name in required where name != "host" {
                 if let rect = f[name], !contains(host, rect) { issues.append("outside native host: " + name) }
+            }
+            if let viewport = f["viewport"] {
+                if !sameRect(viewport.intersection(safe), host) {
+                    issues.append("host does not fill native viewport/safe-area intersection")
+                }
+            } else {
+                issues.append("missing native viewport marker")
+            }
+            for (name, type) in titleButtons {
+                guard let button = window.standardWindowButton(type), !button.isHiddenOrHasHiddenAncestor else {
+                    if name == "close" { issues.append("native close-button geometry unavailable") }
+                    continue
+                }
+                let rect = button.convert(button.bounds, to: nil)
+                if rect.width <= 0 || rect.height <= 0 {
+                    issues.append("empty native title-bar button: " + name)
+                } else {
+                    let overlap = host.intersection(rect)
+                    if !overlap.isNull && overlap.width > 1 && overlap.height > 1 {
+                        issues.append("native host overlaps title-bar button: " + name)
+                    }
+                }
             }
         }
         if let pageRect = f["page"], pageRect.height < 120 { issues.append("page viewport below 120 pt") }

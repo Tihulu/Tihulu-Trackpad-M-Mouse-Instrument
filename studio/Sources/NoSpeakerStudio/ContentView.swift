@@ -399,53 +399,94 @@ struct ContentView: View {
             if target != nil { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        if let window = target {
+        if let window = target, let screen = window.screen ?? NSScreen.main {
             let pages: [StudioMode] = [.performance, .midiHelper, .mapping, .drums]
             let originalStyle = window.styleMask
             let originalTransparency = window.titlebarAppearsTransparent
-            // Explicitly exercise the under-title-bar case as well as an ordinary titled window.
+            let originalFrame = window.frame
+            var underlapSamples = 0
+            // Fit to the real runner screen rather than allowing AppKit to
+            // silently clamp 760/900-point requests to the same short window.
+            // Retain every preferred size that the screen can actually fit.
             for fullSize in [false, true] {
-            var style = originalStyle
-            if fullSize { style.insert(.fullSizeContentView) }
-            else { style.remove(.fullSizeContentView) }
-            window.styleMask = style
-            window.titlebarAppearsTransparent = fullSize
-            for size in [NSSize(width: 900, height: 560), NSSize(width: 1120, height: 760), NSSize(width: 1320, height: 900)] {
-                window.setContentSize(size)
-                for density in [StudioInterfaceDensity.basic, .pro] {
-                    interfaceDensity = density
-                    for page in pages {
-                        mode = page
-                        captureControlsOverride = density == .pro
-                        showChordStrip = density == .pro && page == .midiHelper
-                        // Allow the real SwiftUI and AppKit hierarchies to settle.
-                        try? await Task.sleep(for: .milliseconds(250))
-                        window.contentView?.layoutSubtreeIfNeeded()
-                        try? await Task.sleep(for: .milliseconds(100))
-                        let name = String(describing: page)
-                        var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
-                        if window.styleMask.contains(.fullSizeContentView) != fullSize {
-                            issues.append("requested native window style was not exercised")
+                var style = originalStyle
+                if fullSize { style.insert(.fullSizeContentView) }
+                else { style.remove(.fullSizeContentView) }
+                window.styleMask = style
+                window.titlebarAppearsTransparent = fullSize
+                let visible = screen.visibleFrame
+                let usable = visible.insetBy(dx: 4, dy: 4)
+                let preferredFrames = StudioWindowAuditPlan.preferredContentSizes.map { size in
+                    let frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0,
+                        width: CGFloat(size.width), height: CGFloat(size.height)))
+                    return StudioWindowAuditSize(width: Int(ceil(frame.width)), height: Int(ceil(frame.height)))
+                }
+                let maximum = StudioWindowAuditSize(width: Int(floor(usable.width)), height: Int(floor(usable.height)))
+                let styleName = fullSize ? "full-size" : "titled"
+                report.append("SCREEN " + styleName + " visible=" + NSStringFromRect(visible))
+                guard let sizes = StudioWindowAuditPlan.frameSizes(preferred: preferredFrames, maximum: maximum) else {
+                    failures += 1
+                    report.append("FAIL: screen cannot exercise three distinct native window sizes")
+                    continue
+                }
+                for (preferred, planned) in zip(preferredFrames, sizes) {
+                    let requested = "\(preferred.width)x\(preferred.height)"
+                    let chosen = "\(planned.width)x\(planned.height)"
+                    if preferred != planned {
+                        report.append("COVERAGE " + styleName + " preferred frame " + requested +
+                                      " NOT_RUN on this screen; real substitute frame " + chosen)
+                    } else {
+                        report.append("COVERAGE " + styleName + " preferred frame " + requested + " planned")
+                    }
+                }
+                for size in sizes {
+                    let requestedFrame = NSRect(x: usable.minX, y: usable.maxY - CGFloat(size.height),
+                        width: CGFloat(size.width), height: CGFloat(size.height))
+                    window.setFrame(requestedFrame, display: true, animate: false)
+                    for density in [StudioInterfaceDensity.basic, .pro] {
+                        interfaceDensity = density
+                        for page in pages {
+                            mode = page
+                            captureControlsOverride = density == .pro
+                            showChordStrip = density == .pro && page == .midiHelper
+                            // Audit actual AppKit positions after SwiftUI has settled.
+                            try? await Task.sleep(for: .milliseconds(250))
+                            window.contentView?.layoutSubtreeIfNeeded()
+                            try? await Task.sleep(for: .milliseconds(100))
+                            let name = String(describing: page)
+                            var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
+                            if window.styleMask.contains(.fullSizeContentView) != fullSize {
+                                issues.append("requested native window style was not exercised")
+                            }
+                            let actual = window.frame
+                            if abs(actual.width - requestedFrame.width) > 2 || abs(actual.height - requestedFrame.height) > 2 {
+                                issues.append("requested native frame size was not exercised")
+                            }
+                            if !StudioLayoutGeometry.contains(visible, actual) {
+                                issues.append("window frame outside actual visible screen")
+                            }
+                            if fullSize, let outer = StudioLayoutGeometry.frames(in: window)["viewport"],
+                               outer.maxY > window.contentLayoutRect.maxY + 1 {
+                                underlapSamples += 1
+                            }
+                            let label = "\(styleName) \(size.width)x\(size.height) \(density.rawValue) \(name)"
+                            count += 1
+                            if !issues.isEmpty { failures += 1 }
+                            report.append(label + (issues.isEmpty ? " PASS" : " FAIL: " + issues.joined(separator: "; ")))
+                            report.append("  actual frame: " + NSStringFromRect(actual))
+                            report.append("  content: " + NSStringFromRect(window.contentLayoutRect))
+                            report += StudioLayoutGeometry.report(window: window).map { "  " + $0 }
                         }
-                        if let actual = window.contentView?.bounds.size,
-                           abs(actual.width - size.width) > 2 || abs(actual.height - size.height) > 60 {
-                            issues.append("requested window size was not exercised")
-                        }
-                        let label = "\(fullSize ? "full-size" : "titled") \(Int(size.width))x\(Int(size.height)) \(density.rawValue) \(name)"
-                        count += 1
-                        if !issues.isEmpty { failures += 1 }
-                        report.append(label + (issues.isEmpty ? " PASS" : " FAIL: " + issues.joined(separator: "; ")))
-                        report.append("  content: " + NSStringFromRect(window.contentLayoutRect))
-                        report += StudioLayoutGeometry.report(window: window).map { "  " + $0 }
                     }
                 }
             }
-            }
+            report.append("FULL_SIZE_VIEWPORT_TOP_UNDERLAP samples=\(underlapSamples)/24")
             window.styleMask = originalStyle
             window.titlebarAppearsTransparent = originalTransparency
+            window.setFrame(originalFrame, display: true, animate: false)
         } else {
             failures += 1
-            report.append("FAIL: no visible Studio window")
+            report.append("FAIL: no visible Studio window or screen")
         }
         report.append("LAYOUT_AUDIT scenarios=\(count) failures=\(failures)")
         do { try (report.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8) }
