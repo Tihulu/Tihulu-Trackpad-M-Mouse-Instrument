@@ -137,8 +137,12 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
           assert.equal(Object.hasOwn(legacy, 'mode'), false);
           for (const mode of ['Sing', 'Play']) {
             await selector.selectOption(mode);
+            if (mode === 'Sing') {
+              assert.equal(await form.locator('[name=observation]').inputValue(), legacy.observation);
+            }
+            await form.locator('[name=observation]').fill('Synthetic ' + mode + ' trial');
             const note = await downloadNote(page, form, basename + '-' + mode + '-logic-note.json');
-            assert.deepEqual(note, { ...legacy, mode });
+            assert.deepEqual(note, { ...legacy, mode, observation: 'Synthetic ' + mode + ' trial' });
             await loadNote(page, legacy);
             assert.equal(await selector.inputValue(), '');
             await page.locator('#logic-undo').click();
@@ -151,6 +155,70 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       } finally { await page.close(); }
     });
   }
+
+  for (const language of ['tr', 'en']) {
+    test(language + ' keeps the trials separate even after a detour through unspecified mode', async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.locator('#language').selectOption(language);
+        for (const [i, midi] of regions.entries()) {
+          const form = regionForm(page, midi);
+          await openNote(form);
+          const selector = form.locator('[name=mode]');
+          const observation = form.locator('[name=observation]');
+          const submit = form.locator('button[type=submit]');
+          const first = i === 0 ? 'Sing' : 'Play';
+          const second = i === 0 ? 'Play' : 'Sing';
+          await selector.selectOption(first);
+          await form.locator('[name=hostVersion]').fill('Synthetic host');
+          const firstDraft = '  Synthetic ' + first + ' response: ' + midi + '  ';
+          await observation.fill(firstDraft);
+          await selector.selectOption(second);
+          assert.equal(await observation.inputValue(), '');
+          assert.equal(await submit.isDisabled(), true);
+          const secondDraft = 'Synthetic ' + second + ' response: ' + midi;
+          await observation.fill(secondDraft);
+          const receipt = await downloadNote(page, form);
+          assert.equal(receipt.mode, second);
+          assert.equal(receipt.observation, secondDraft);
+          await selector.selectOption('');
+          assert.equal(await observation.inputValue(), '');
+          assert.equal(await submit.isDisabled(), true);
+          await selector.selectOption(first);
+          assert.equal(await observation.inputValue(), firstDraft);
+          await selector.selectOption(second);
+          assert.equal(await observation.inputValue(), secondDraft);
+        }
+      } finally { await page.close(); }
+    });
+  }
+
+  test('undoing a cross-mode import restores the active trial and its inactive sibling', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      const form = regionForm(page, regions[0]);
+      await openNote(form);
+      const selector = form.locator('[name=mode]');
+      const observation = form.locator('[name=observation]');
+      await selector.selectOption('Sing');
+      await form.locator('[name=hostVersion]').fill('Synthetic host');
+      await observation.fill('  Unfinished Sing draft  ');
+      await selector.selectOption('Play');
+      await observation.fill('  Earlier Play draft  ');
+      const incoming = { ...await downloadNote(page, form), observation: 'Imported Play result' };
+      await selector.selectOption('Sing');
+      await loadNote(page, incoming);
+      assert.equal(await selector.inputValue(), 'Play');
+      assert.equal(await observation.inputValue(), incoming.observation);
+      await page.locator('#logic-undo').click();
+      assert.equal(await selector.inputValue(), 'Sing');
+      assert.equal(await observation.inputValue(), '  Unfinished Sing draft  ');
+      await selector.selectOption('Play');
+      assert.equal(await observation.inputValue(), '  Earlier Play draft  ');
+    } finally { await page.close(); }
+  });
 
   test('undo restores the target draft without losing a later edit to the other region', async () => {
     const page = await browser.newPage();

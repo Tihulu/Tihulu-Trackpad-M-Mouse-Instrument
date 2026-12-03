@@ -465,6 +465,7 @@
   const logicLoad = document.querySelector("#logic-load");
   const logicUndo = document.querySelector("#logic-undo");
   const logicForms = Array.from(document.querySelectorAll("form.logic-note"));
+  const logicDrafts = new Map();
   let logicRequest = null;
   let previousLogicNote = null;
   function logicMessage(tr, en) {
@@ -487,11 +488,29 @@
   }
   function writeLogicNote(form, values) {
     for (const [field, value] of Object.entries(values)) form.elements[field].value = value;
+    form.dataset.draftMode = values.mode;
     updateLogicSave(form);
   }
   for (const form of logicForms) {
     form.append(document.querySelector("#logic-note-fields").content.cloneNode(true));
     const { hostVersion, observation, output, mode } = form.elements;
+    logicDrafts.set(form, new Map());
+    form.dataset.draftMode = mode.value;
+    mode.addEventListener("input", () => {
+      const oldMode = form.dataset.draftMode;
+      if (mode.value === oldMode) return;
+      const drafts = logicDrafts.get(form);
+      const oldValues = Object.fromEntries(new FormData(form));
+      oldValues.mode = oldMode;
+      // The first choice can label text already entered before selecting a mode.
+      const firstChoice = oldMode === "" && drafts.size === 0;
+      drafts.set(oldMode, oldValues);
+      const next = drafts.get(mode.value) || {
+        mode: mode.value, hostVersion: hostVersion.value, output: output.value,
+        observation: firstChoice ? observation.value : ""
+      };
+      writeLogicNote(form, next);
+    });
     const saveNote = form.querySelector("button");
     const details = form.querySelector("details");
     details.querySelector("summary").addEventListener("click", () => {
@@ -506,7 +525,10 @@
       }
       updateLogicSave(form);
     });
-    window.addEventListener("pageshow", () => updateLogicSave(form));
+    window.addEventListener("pageshow", () => {
+      form.dataset.draftMode = mode.value;
+      updateLogicSave(form);
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
       updateLogicSave(form);
@@ -555,7 +577,9 @@
       if (values.observation.includes("\r")) throw new Error("invalid line ending");
       const previous = Object.fromEntries(new FormData(form));
       if (Object.keys(values).some(key => values[key] !== previous[key])) {
-        setLogicUndo({ form, values: previous });
+        const drafts = logicDrafts.get(form);
+        setLogicUndo({ form, values: previous, drafts: new Map(drafts) });
+        if (previous.mode !== values.mode) drafts.set(previous.mode, previous);
         writeLogicNote(form, values);
       }
       form.closest("details").open = true;
@@ -576,7 +600,8 @@
     if (!previousLogicNote) return;
     logicRequest = null;
     logicLoad.value = "";
-    const { form, values } = previousLogicNote;
+    const { form, values, drafts } = previousLogicNote;
+    logicDrafts.set(form, drafts);
     writeLogicNote(form, values);
     setLogicUndo(null);
     form.closest("details").open = true;
