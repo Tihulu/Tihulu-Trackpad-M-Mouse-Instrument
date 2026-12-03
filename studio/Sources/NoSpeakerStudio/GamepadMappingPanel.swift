@@ -57,26 +57,8 @@ struct GamepadMappingPanel: View {
         case .clear: return []
         }
     }
-    private var assignmentSummaries: [SensorSignal: String] {
-        let routes = Dictionary(grouping: patch.routes.filter { $0.source == slot }, by: \.signal)
-        return routes.mapValues { $0.map(describe).joined(separator: ", ") }
-    }
-
-    private func describe(_ r: SensorMapping) -> String {
-        let d = r.destination
-        let name: String
-        switch d.kind {
-        case .note:
-            if d.channel == GMDrumPads.midiChannel, let drum = GMDrumPads.name(for: d.number) {
-                name = drum
-            } else {
-                name = (try? MusicTheory.noteName(midi:d.number)) ?? String(d.number)
-            }
-        case .controlChange: name = "CC \(d.number)"
-        case .pitchBend: name = "Bend"
-        case .sustain: name = "Sustain"
-        }
-        return "\(name) · Ch \(d.channel+1)" + (r.pedalMode.map { " · " + $0.rawValue } ?? "")
+    private var assignmentSummaries: [SensorSignal: GamepadMapPresentation.Assignment] {
+        GamepadMapPresentation.assignments(in: patch, source: slot)
     }
     private var copyTargets: [SensorSource] { GamepadFrame.orderedSources.filter { $0 != slot } }
     private func repairCopyTarget() {
