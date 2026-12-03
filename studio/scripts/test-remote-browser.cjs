@@ -2100,3 +2100,37 @@ test("a stale move from the previous strip cannot change the new capture's note"
   e.piano0.emit("pointermove",{...drumEvent(7),clientX:99,clientY:50});a.step(25);assert.equal(a.socket.frames.at(-1).mask,16);
   e.piano4.emit("pointerup",drumEvent(7));a.step(25);assert.equal(a.socket.frames.at(-1).mask,0);
 });
+
+for(const lane of [0,1,2]){
+  for(const start of ["pending","acknowledged"]){
+    for(const staleEvent of ["pointermove","pointerup","fresh contact"])test("global release retires synth dial "+lane+" ("+start+", "+staleEvent+")",()=>{
+      const a=setup("granted",{...touchOnly,touch:false,piano:1,pedals:7},false),e=a.elements;
+      const dial=e["pedalValue"+lane], slider=e["pedalLevel"+lane], toggle=e["pedalToggle"+lane];
+      e.playMode.value="piano";e.playMode.emit("change");e.pianoSynth.emit("click");
+      e.pedalEnable.emit("click");toggle.emit("click");a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,1<<lane);
+      const initial=Number(slider.value),delta=initial<=70?15:-15;
+      dial.emit("pointerdown",xyEvent(7,0,50));
+      if(start==="acknowledged")a.ack();
+      e.releaseAll.emit("click");
+      if(start==="pending")a.ack();
+      a.step(25);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+      assert.match(e.status.textContent,/required Mac acknowledgments received/);
+      e.pedalEnable.emit("click");toggle.emit("click");a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,1<<lane);a.ack();
+      if(staleEvent!=="fresh contact"){
+        dial.emit(staleEvent,xyEvent(7,0,50-delta));
+        assert.equal(Number(slider.value),initial,"retired gesture changed the new activation");
+        a.step(50);
+        assert.equal(a.socket.frames.at(-1).levels[lane],initial/100);a.ack();
+      }
+      dial.emit("pointerdown",xyEvent(8,0,50));
+      dial.emit("pointerup",xyEvent(8,0,50-delta));
+      assert.equal(Number(slider.value),initial+delta,"new capture must accept a fresh gesture");
+      a.step(50);assert.equal(a.socket.frames.at(-1).levels[lane],(initial+delta)/100);a.ack();
+      e.releaseAll.emit("click");a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+      assert.notEqual(a.socket.closed,true);
+    });
+  }
+}
