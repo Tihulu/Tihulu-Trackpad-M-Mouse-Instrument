@@ -3,6 +3,7 @@ import Foundation
 /// MIDI timing clock at 24 pulses per quarter note. Absolute host deadlines
 /// avoid accumulating sleep error; a missed deadline stops rather than bursts.
 public struct EnsembleClock: Sendable {
+    public static let stopRecoveryNotice = "MIDI Clock Stop failed. Check the clock destination and retry Stop."
     public enum Message: UInt8, Sendable { case start = 0xFA, clock = 0xF8, stop = 0xFC }
     public enum Tick: Equatable, Sendable { case wait(Double), pulse(beat: Int?), fault }
     public let bpm: Double
@@ -47,8 +48,8 @@ public enum BuilderStopSequence {
         public var complete:Bool { notesReleased && clockReleased }
         public func notice(reason:String? = nil) -> String {
             var parts=[reason ?? "Builder idle"]
-            if !notesReleased { parts.append("MIDI note or selector release failed. Reset DAW and retry Stop.") }
-            if !clockReleased { parts.append("MIDI Clock Stop failed. Reset DAW and retry Stop.") }
+            if !notesReleased { parts.append("Builder MIDI release failed. Check the original MIDI output and retry release.") }
+            if !clockReleased { parts.append(EnsembleClock.stopRecoveryNotice) }
             return parts.joined(separator:" ")
         }
     }
