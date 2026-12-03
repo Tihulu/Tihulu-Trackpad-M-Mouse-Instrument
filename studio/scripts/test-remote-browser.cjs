@@ -2350,3 +2350,27 @@ for(const late of ["resolve","reject"])test("timed-out zoom permits restart and 
   e.webCameraStop.emit("click");assert.equal(second.track.stops,1);
   assert.equal(a.socket.frames.at(-1).mask,0);
 });
+
+for(const region of ["left","right","center"])test("compensated "+region+" camera helper ignores motion outside its region",async()=>{
+  const camera=mockCamera(),a=setup("granted",fullManifest,true,true,false,new Map(),false,{getUserMedia:async()=>camera.stream});
+  const e=a.elements;e.playMode.value="camera";e.playMode.emit("change");
+  e.webCameraRegion.value=region;e.webCameraLight.checked=true;e.webCameraCalibration.value="direct";
+  await e.webCameraStart.emit("click");
+  const frame=(inside,outside,accent=false)=>{
+    const bytes=new Uint8Array(768);
+    for(let i=0;i<192;i++){
+      const x=i%16,y=Math.floor(i/16);
+      const selected=region==="left"?x<8:region==="right"?x>=8:x>=4&&x<12&&y>=3&&y<9;
+      const level=selected?(accent&&x%2===0?255:inside):outside;
+      bytes.fill(level,i*4,i*4+3);
+    }
+    return bytes;
+  };
+  a.video(frame(0,0),1);a.step(25);a.video(frame(0,180),2);
+  assert.equal(a.socket.frames.filter(f=>f.kind==="pedalboard"&&f.mask).length,0);
+  a.step(25);a.video(frame(80,180),3);
+  assert.equal(a.socket.frames.filter(f=>f.kind==="pedalboard"&&f.mask).length,0);
+  a.step(25);a.video(frame(80,180,true),4);
+  assert.equal(a.socket.frames.at(-1).mask,1);a.ack();a.step(25);
+  e.webCameraStop.emit("click");assert.equal(a.socket.frames.at(-1).mask,0);
+});
