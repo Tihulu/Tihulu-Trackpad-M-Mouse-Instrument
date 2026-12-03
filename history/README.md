@@ -168,3 +168,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Basic and Pro home recovery states and 64-case Swift replay](2026-12-03/device-retry-focus/performance-home.md) · 3 December 2026.
 
 - [Native Android transport, downloaded companions and portable verification](2026-12-03/device-retry-focus/mobile-portable.md) · 3 December 2026.
+
+- [Initial Mac focus failure and repaired AppKit fixture](2026-12-03/device-retry-focus/native-failure.md) · 3 December 2026.
