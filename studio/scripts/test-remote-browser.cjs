@@ -13,7 +13,7 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
-  const elements=Object.fromEntries(["webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  const elements=Object.fromEntries(["webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
   let videoCallback=null,videoId=0,pixel=0;
   elements.webCameraCalibration.value="direct";
   elements.webCameraVideo.requestVideoFrameCallback=f=>{videoCallback=f;return ++videoId};elements.webCameraVideo.cancelVideoFrameCallback=()=>{videoCallback=null};
@@ -2134,3 +2134,99 @@ for(const lane of [0,1,2]){
     });
   }
 }
+
+const macKitFixture=()=>({version:1,parts:[
+  [50,79,14,true],[26.5,64,11,true],[13,40,9,true],[80,40,9,false],
+  [78,66,12,true],[44,40,10,true],[22,16,10,true],[76,15,12,false]
+].map(([x,y,radius,visible],slot)=>({slot,x,y,radius,visible}))});
+const macKitStorageKey="tihulu.remote.mac-kit.v1";
+function importFixture(stored, value=macKitFixture()){
+  const a=setup("granted",fullManifest,false,true,false,stored,true);
+  a.elements.kitCode.value=typeof value==="string"?value:JSON.stringify(value);
+  a.elements.kitImport.emit("click");
+  return a;
+}
+function pairedKit(stored,drums=255){
+  const a=setup("granted",{...touchOnly,touch:false,drums},false,true,false,stored);
+  a.elements.playMode.value="stick";a.elements.playMode.emit("change");
+  return a;
+}
+test("Mac kit import preserves exact geometry, separate browser layout, and authorized visible pad choices",async()=>{
+  const legacy=JSON.stringify(Array.from({length:8},()=>({x:32,y:49,size:18,visible:true})));
+  const stored=new Map([["tihulu.remote.drum-kit.v1",legacy]]);
+  const imported=importFixture(stored), e=imported.elements;
+  assert.match(e.kitImportStatus.textContent,/Mac kit imported/);
+  assert.equal(e.kitCode.value,"");assert.equal(imported.getSocket(),undefined);
+  assert.deepEqual(JSON.parse(stored.get(macKitStorageKey)),macKitFixture());
+  const a=pairedKit(stored,130),k=a.elements;
+  assert.equal(k.kitBoard.attributes["data-mac-layout"],"true");
+  assert.equal(k.kitBoard.children[1].style.left,"26.5%");
+  assert.equal(k.kitBoard.children[1].style.top,"64%");
+  assert.equal(k.kitBoard.children[1].style.width,"22%");
+  assert.equal(k.kitBoard.children[7].hidden,true);
+  assert.equal(k.kitBoard.children[0].hidden,true);
+  assert.deepEqual(k.airStickPad.children.map(o=>o.value),["1"]);
+  assert.equal(k.kitEdit.disabled,true);
+  k.airStickPad.value="7";k.airStickPad.emit("change");
+  assert.equal(k.airStickPad.value,"1");
+  assert.equal(a.socket.frames.length,0);
+  await k.airStickStart.emit("click");
+  const motion=x=>a.window.emit("devicemotion",{acceleration:{x,y:0,z:0}});
+  motion(0);motion(10);a.step(25);
+  assert.equal(a.socket.frames.at(-1).mask,2);
+  a.ack();a.step(80);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+  k.airStickStop.emit("click");
+  assert.equal(stored.get("tihulu.remote.drum-kit.v1"),legacy);
+});
+for(const [name,mutate] of [
+  ["version",v=>v.version=2],["extra route",v=>v.parts[0].midi=60],
+  ["duplicate slot",v=>v.parts[1].slot=0],["out of bounds",v=>v.parts[0].x=0],
+  ["invalid radius",v=>v.parts[0].radius=20],["all hidden",v=>v.parts.forEach(p=>p.visible=false)],
+  ["string coordinate",v=>v.parts[0].x="50"],["missing part",v=>v.parts.pop()]
+])test("Mac kit rejects "+name+" without replacing a saved layout",()=>{
+  const original=JSON.stringify(macKitFixture()),stored=new Map([[macKitStorageKey,original]]);
+  const invalid=macKitFixture();mutate(invalid);
+  const a=importFixture(stored,invalid);
+  assert.match(a.elements.kitImportStatus.textContent,/Invalid kit code/);
+  assert.equal(stored.get(macKitStorageKey),original);
+  assert.equal(a.getSocket(),undefined);
+});
+test("Mac kit rejects oversized and malformed JSON",()=>{
+  const stored=new Map();
+  for(const value of ["{not json"," ".repeat(2049)]){
+    const a=importFixture(stored,value);
+    assert.match(a.elements.kitImportStatus.textContent,/Invalid kit code/);
+    assert.equal(stored.has(macKitStorageKey),false);
+  }
+});
+test("hidden-only Mac assignments cannot arm and local layout restores without sending MIDI",async()=>{
+  const stored=new Map([[macKitStorageKey,JSON.stringify(macKitFixture())]]);
+  const a=pairedKit(stored,128),e=a.elements;
+  assert.equal(e.airStickStart.disabled,true);
+  assert.equal(e.airStickPad.disabled,true);
+  assert.match(e.kitMacInfo.textContent,/No visible Mac kit parts/);
+  await e.airStickStart.emit("click");
+  assert.equal(a.window.events.has("devicemotion"),false);
+  e.kitMacUseLocal.emit("click");
+  assert.equal(e.kitBoard.attributes["data-mac-layout"],"false");
+  assert.equal(e.kitBoard.children[7].hidden,false);
+  assert.equal(e.airStickPad.value,"7");assert.equal(e.airStickStart.disabled,false);
+  assert.equal(stored.has(macKitStorageKey),false);assert.equal(a.socket.frames.length,0);
+});
+test("Mac kit cannot be changed while paired or armed",async()=>{
+  const original=JSON.stringify(macKitFixture()),stored=new Map([[macKitStorageKey,original]]);
+  const a=pairedKit(stored,130),e=a.elements;
+  await e.airStickStart.emit("click");
+  assert.equal(e.kitMacUseLocal.disabled,true);assert.equal(e.kitImport.disabled,true);
+  e.kitCode.value=JSON.stringify({...macKitFixture(),version:2});
+  e.kitImport.emit("click");e.kitForget.emit("click");e.kitMacUseLocal.emit("click");
+  assert.equal(stored.get(macKitStorageKey),original);
+  assert.equal(e.kitBoard.attributes["data-mac-layout"],"true");
+  assert.equal(a.socket.frames.length,0);
+});
+test("malformed stored Mac geometry falls back to the original browser kit",()=>{
+  const a=pairedKit(new Map([[macKitStorageKey,"{}"]]),128),e=a.elements;
+  assert.equal(e.kitBoard.attributes["data-mac-layout"],"false");
+  assert.equal(e.kitBoard.children[7].hidden,false);
+  assert.equal(e.airStickPad.value,"7");
+});

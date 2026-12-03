@@ -186,3 +186,45 @@ test('choosing and enabling a paired drum or piano surface reveals a playable co
     assert.deepEqual(failures, []);
   } finally { fs.rmSync(dir, {recursive:true,force:true}); }
 });
+
+function measureMacKit(page,sizes){
+  const frame=document.createElement("iframe");frame.style.border="0";document.body.appendChild(frame);
+  const doc=frame.contentDocument;doc.open();doc.write(page);doc.close();
+  const get=id=>doc.getElementById(id);
+  get("connectionView").hidden=true;get("playView").hidden=false;
+  get("drumSection").hidden=false;get("airStickSection").hidden=false;get("drumGrid").hidden=true;
+  const board=get("kitBoard");board.dataset.macLayout="true";
+  const parts=[[50,79,14],[26.5,64,11],[13,40,9],[78,66,12],[44,40,10],[22,16,10]];
+  for(const [x,y,r] of parts){
+    const b=doc.createElement("button");b.textContent="Drum";b.style.left=x+"%";b.style.top=y+"%";b.style.width=(2*r)+"%";board.appendChild(b);
+  }
+  const rows=sizes.map(([width,height])=>{
+    frame.style.width=width+"px";frame.style.height=height+"px";frame.getBoundingClientRect();
+    const box=board.getBoundingClientRect(),w=board.clientWidth,h=board.clientHeight;
+    return {width,height,square:Math.abs(box.width-box.height)<=1,overflow:doc.documentElement.scrollWidth>doc.documentElement.clientWidth,
+      exact:[...board.children].every((b,i)=>{
+        const rect=b.getBoundingClientRect(),[x,y,r]=parts[i],left=box.left+board.clientLeft,top=box.top+board.clientTop;
+        return Math.abs(rect.width-w*r*2/100)<1.5&&Math.abs(rect.height-rect.width)<1.5&&
+          Math.abs(rect.left+rect.width/2-left-w*x/100)<1.5&&Math.abs(rect.top+rect.height/2-top-h*y/100)<1.5&&
+          rect.left>=left-1&&rect.right<=left+w+1&&rect.top>=top-1&&rect.bottom<=top+h+1;
+      })};
+  });
+  document.body.replaceChildren();document.body.textContent=JSON.stringify(rows);
+}
+test("imported Mac kit renders square bounded geometry across phone and tablet sizes",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"../Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift"),"utf8");
+  const page=source.split('private static let page = #"""')[1].split('"""#')[0].replace('<script src="/control.js" defer></script>',"");
+  const sizes=[[320,568],[390,844],[667,375],[768,1024],[1024,768]];
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-mac-kit-layout-"));
+  try{
+    const file=path.join(dir,"kit.html"),input=JSON.stringify(page).replaceAll("<","\\u003c");
+    fs.writeFileSync(file,'<!doctype html><body><script>('+measureMacKit+')('+input+','+JSON.stringify(sizes)+')</script></body>');
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--no-first-run",
+      "--user-data-dir="+path.join(dir,"profile"),"--dump-dom",pathToFileURL(file).href];
+    if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
+    const output=execFileSync(chromiumExecutable(),args,{encoding:"utf8",timeout:30000,stdio:["ignore","pipe","pipe"]});
+    const rows=JSON.parse(output.match(/<body>(\[.*\])<\/body>/s)?.[1]??"null");
+    assert.equal(rows?.length,sizes.length);
+    for(const row of rows){console.log(JSON.stringify(row));assert.equal(row.square,true);assert.equal(row.overflow,false);assert.equal(row.exact,true);}
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

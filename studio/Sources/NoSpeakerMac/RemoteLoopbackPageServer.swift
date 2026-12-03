@@ -158,6 +158,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #drumGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#drumGrid button{margin:0;min-height:80px;padding:8px;touch-action:none;user-select:none;overflow-wrap:anywhere}#drumGrid button[aria-pressed=true]{background:#286b50;border-color:#79c9a5} @media(max-width:420px){#drumGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #kitBoard{container-type:size;position:relative;height:clamp(250px,48vh,430px);border:1px solid #777;border-radius:12px;background:radial-gradient(#454545 1px,transparent 1px) 0 0/16px 16px;overflow:hidden}
 #kitBoard button{position:absolute;margin:0;transform:translate(-50%,-50%);width:clamp(44px,18%,100px);max-width:min(24cqw,30cqh);box-sizing:border-box;aspect-ratio:1;border-radius:50%;padding:3px;touch-action:none;font-size:clamp(10px,2.4vw,14px);background:#303947;border:2px solid #8e9bad;overflow-wrap:anywhere}
+#kitBoard[data-mac-layout=true]{box-sizing:border-box;container-type:normal;width:min(100%,430px);height:auto;aspect-ratio:1;margin-inline:auto}
+#kitBoard[data-mac-layout=true] button{max-width:none;min-width:0;min-height:0;padding:2px;overflow:hidden}
 #kitBoard button[data-cymbal=true]{background:#66512a;border-color:#d9b65c}
 #kitBoard button[data-selected=true]{outline:3px solid #79c9a5;outline-offset:2px}
 #kitBoard button[data-hit=true]{background:#286b50;border-color:#79c9a5}
@@ -219,7 +221,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><label for="secret">One-time invitation (64 hexadecimal characters)</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
-<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
+<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><details><summary>Import a Mac drum kit (optional)</summary><p>In Air Drums Studio, copy the kit code. Paste it here before pairing. This shares layout only, not MIDI assignments or the invitation.</p><label for="kitCode">Kit code</label><input id="kitCode" type="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="kitImport" type="button">Import kit</button><button id="kitForget" type="button" disabled>Use browser kit instead</button><p id="kitImportStatus" role="status"></p></details><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
 <div id="setupView" hidden>
 <small id="ackLatency">Mac ACK round trip: no sample.</small>
 <section id="mappingSection" hidden><h2>Mapped MIDI destinations</h2><p id="mappingStatus" role="status"></p><pre id="mappingDetails" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
@@ -270,7 +272,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <p id="drumStatus" role="status">Off.</p><div id="drumGrid"><button id="drum0" type="button" aria-pressed="false" disabled>1 · Kick</button><button id="drum1" type="button" aria-pressed="false" disabled>2 · Snare</button><button id="drum2" type="button" aria-pressed="false" disabled>3 · Closed Hi-Hat</button><button id="drum3" type="button" aria-pressed="false" disabled>4 · Open Hi-Hat</button><button id="drum4" type="button" aria-pressed="false" disabled>5 · Low Tom</button><button id="drum5" type="button" aria-pressed="false" disabled>6 · High Tom</button><button id="drum6" type="button" aria-pressed="false" disabled>7 · Crash</button><button id="drum7" type="button" aria-pressed="false" disabled>8 · Ride</button></div>
 <p>Only pads mapped for this paired device are available. Pad numbers identify controls, not assumed MIDI notes. Actual destinations are listed in Setup when shared.</p>
 <small>Multiple fingers supported. Hold a pad to sustain its note; lift to release. Fixed host velocity, no pressure sensing. Release all clears pending hits.</small>
-<div id="airStickSection" hidden><h3>Air stick · Drum kit</h3><div id="kitBoard" aria-label="Editable assigned drum kit"></div>
+<div id="airStickSection" hidden><h3>Air stick · Drum kit</h3><p id="kitMacInfo" role="status" hidden></p><button id="kitMacUseLocal" type="button" hidden>Use browser kit instead</button><div id="kitBoard" aria-label="Assigned drum kit"></div>
 <button id="kitEdit" type="button" aria-pressed="false">Edit kit layout</button><div id="kitEditor" hidden>
 <label for="kitPart">Kit element</label><select id="kitPart"></select><button id="kitAdd" type="button">Add to layout</button><button id="kitRemove" type="button">Remove from layout</button>
 <label for="kitX">Horizontal position</label><input id="kitX" type="range" min="12" max="88" step="1">
@@ -1394,13 +1396,69 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     } catch {}
     return kitDefault();
   }
+  // Geometry-only transfer: never a route or authorization.
+  const macKitKey="tihulu.remote.mac-kit.v1";
+  function readMacKit(raw){
+    if(typeof raw!=="string"||raw.length>2048)return null;
+    try{
+      const data=JSON.parse(raw);
+      if(!data||Object.keys(data).sort().join(",")!=="parts,version"||data.version!==1||
+         !Array.isArray(data.parts)||data.parts.length!==8)return null;
+      const parts=data.parts;
+      if(!parts.every((part,i)=>part&&Object.keys(part).sort().join(",")==="radius,slot,visible,x,y"&&
+          part.slot===i&&typeof part.visible==="boolean"&&
+          [part.x,part.y,part.radius].every(Number.isFinite)&&part.radius>=8&&part.radius<=18&&
+          part.x>=part.radius&&part.x<=100-part.radius&&
+          part.y>=part.radius&&part.y<=100-part.radius)||!parts.some(part=>part.visible))return null;
+      return {version:1,parts:parts.map(({slot,x,y,radius,visible})=>({slot,x,y,radius,visible}))};
+    }catch{return null;}
+  }
+  function loadMacKit(){
+    try{return readMacKit(window.localStorage?.getItem(macKitKey));}catch{return null;}
+  }
+  let macKit=loadMacKit();
   let kit=loadKit(),kitEditing=false,kitPart=0,kitOptionsKey="",kitDrag=null;
+  function shownPart(i){return macKit?macKit.parts[i]:kit[i];}
+  function stickSlots(){
+    return Array.from({length:8},(_,i)=>i).filter(i=>has("drums",i)&&(!macKit||macKit.parts[i].visible));
+  }
+  function syncMacKitControls(){
+    get("kitCode").disabled=Boolean(ws);
+    get("kitImport").disabled=Boolean(ws);
+    get("kitForget").disabled=Boolean(ws)||!macKit;
+    get("kitMacInfo").hidden=!macKit;
+    get("kitMacUseLocal").hidden=!macKit;
+    get("kitMacUseLocal").disabled=!kitIdle();
+    if(macKit)textIfChanged("kitMacInfo",stickSlots().length?
+      "Mac kit · visible assigned pads only. Choose a pad to strike; layout is not spatial tracking.":
+      "No visible Mac kit parts are mapped to this device. Use the browser kit or change the Mac assignments.");
+  }
+  function importMacKit(){
+    if(ws||admitted||currentView!=="connection")return;
+    const candidate=readMacKit(get("kitCode").value);
+    if(!candidate){get("kitImportStatus").textContent="Invalid kit code. The current layout is unchanged.";return;}
+    macKit=candidate;kitEditing=false;kitDrag=null;get("kitCode").value="";
+    try{
+      window.localStorage.setItem(macKitKey,JSON.stringify(candidate));
+      get("kitImportStatus").textContent="Mac kit imported. Pair to see your assigned parts.";
+    }catch{get("kitImportStatus").textContent="Mac kit imported for this session; browser storage is unavailable.";}
+    syncControls();
+  }
+  function forgetMacKit(){
+    if(!macKit||(ws&&!kitIdle()))return;
+    macKit=null;kitEditing=false;kitDrag=null;
+    try{
+      window.localStorage.removeItem(macKitKey);
+      get("kitImportStatus").textContent="Using your separate browser layout.";
+    }catch{get("kitImportStatus").textContent="Using browser layout for this session; stored Mac kit could not be removed.";}
+    syncControls();
+  }
   const kitNodes=kitNames.map((name,i)=>{
     const b=document.createElement("button");b.type="button";b.textContent=name;b.setAttribute("data-cymbal",String([2,3,6,7].includes(i)));
     get("kitBoard").appendChild(b);
     b.addEventListener("click",()=>{
-      if(!has("drums",i)||!kit[i].visible)return;
-      if(kitEditing&&kitIdle()){kitPart=i;syncStick();}
+      if(!has("drums",i)||!shownPart(i).visible)return;
+      if(!macKit&&kitEditing&&kitIdle()){kitPart=i;syncStick();}
       else chooseStrikePad(i);
     });
     function boardPoint(event){
@@ -1441,14 +1499,14 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       stickState!=="requesting"&&stickPulseAt===null&&!drumBusy();
   }
   function chooseStrikePad(index){
-    if(canChooseStrikePad()&&within(index,0,7)&&has("drums",index)&&index!==stickPad){
+    if(canChooseStrikePad()&&within(index,0,7)&&stickSlots().includes(index)&&index!==stickPad){
       stickPad=index;
       if(stickState!=="idle"){
         stickReady=false;
         get("airStickStatus").textContent="New pad selected. Hold still before the next strike.";
       }
     }
-    get("airStickPad").value=String(stickPad);
+    get("airStickPad").value=stickSlots().includes(stickPad)?String(stickPad):"";
     syncKit();
   }
   function syncKit(){
@@ -1458,24 +1516,27 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       get("kitPart").replaceChildren(...assigned.map(i=>{const o=document.createElement("option");o.value=String(i);o.textContent=kitNames[i]+" · "+labelFor(9+i);return o;}));
       kitPart=assigned[0]??0;kitOptionsKey=key;
     }
-    if(!idle){kitEditing=false;kitDrag=null;}
-    get("kitEdit").disabled=!idle;get("kitEdit").setAttribute("aria-pressed",String(kitEditing));
+    if(!idle||macKit){kitEditing=false;kitDrag=null;}
+    get("kitEdit").disabled=!idle||Boolean(macKit);get("kitEdit").setAttribute("aria-pressed",String(kitEditing));
     get("kitEditor").hidden=!kitEditing;get("kitPart").value=String(kitPart);
     for(const id of ["kitPart","kitX","kitY","kitSize","kitAdd","kitRemove","kitSave","kitReset"])get(id).disabled=!kitEditing||!idle;
     get("kitAdd").disabled||=kit[kitPart].visible;get("kitRemove").disabled||=!kit[kitPart].visible;
     get("kitX").value=String(kit[kitPart].x);get("kitY").value=String(kit[kitPart].y);
     get("kitSize").value=String(kit[kitPart].size);
+    get("kitBoard").setAttribute("data-mac-layout",String(Boolean(macKit)));
+    syncMacKitControls();
     kitNodes.forEach((b,i)=>{
-      b.hidden=!has("drums",i)||!kit[i].visible;b.disabled=!canChooseStrikePad();
-      b.style.left=kit[i].x+"%";b.style.top=kit[i].y+"%";
-      b.style.width="clamp(44px, "+kit[i].size+"%, "+Math.round(100*kit[i].size/18)+"px)";
+      const part=shownPart(i);
+      b.hidden=!has("drums",i)||!part.visible;b.disabled=!canChooseStrikePad();
+      b.style.left=part.x+"%";b.style.top=part.y+"%";
+      b.style.width=macKit?(part.radius*2)+"%":"clamp(44px, "+part.size+"%, "+Math.round(100*part.size/18)+"px)";
       b.setAttribute("data-selected",String(i===(kitEditing?kitPart:stickPad)));
       b.setAttribute("data-hit",String(Boolean(drumDesired&(1<<i))));
       b.textContent=mappingLabels.get(9+i)||kitNames[i];b.setAttribute("aria-label",b.textContent+" · "+labelFor(9+i));
     });
   }
   function editKit(action){
-    if(!kitIdle()||!kitEditing)return;
+    if(macKit||!kitIdle()||!kitEditing)return;
     if(action!=="save")kitDrag=null;
     if(action==="reset"){kit=kitDefault();}
     else if(action==="save"){try{window.localStorage.setItem(kitKey,JSON.stringify(kit));get("kitStatus").textContent="Layout saved. No assignments stored.";}catch{get("kitStatus").textContent="Storage unavailable.";}}
@@ -1492,16 +1553,16 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     syncStick();
   }
   function syncStick(){
-    const select=get("airStickPad"),key=String(caps?.drums??0);
+    const select=get("airStickPad"),slots=stickSlots(),key=String(caps?.drums??0)+(macKit?":mac:"+slots.join(","):"");
     if(key!==stickKey){
-      select.replaceChildren(...Array.from({length:8},(_,i)=>i).filter(i=>has("drums",i)).map(i=>{
+      select.replaceChildren(...slots.map(i=>{
         const o=document.createElement("option");o.value=String(i);o.textContent=labelFor(9+i);return o;
       }));
-      stickPad=Array.from({length:8},(_,i)=>i).find(i=>has("drums",i))??0;select.value=String(stickPad);stickKey=key;
+      stickPad=slots[0]??0;select.value=slots.length?String(stickPad):"";stickKey=key;
     }
     get("airStickSection").hidden=playMode!=="stick";
-    select.disabled=!canChooseStrikePad()||!caps?.drums;
-    get("airStickStart").disabled=playMode!=="stick"||!admitted||!caps?.drums||releasingAll||stickState!=="idle"||drumBusy();
+    select.disabled=!canChooseStrikePad()||!slots.length;
+    get("airStickStart").disabled=playMode!=="stick"||!admitted||!slots.length||releasingAll||stickState!=="idle"||drumBusy();
     get("airStickStop").disabled=stickState==="idle";syncKit();
   }
   function resetStick(message="Off."){
@@ -1509,7 +1570,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     get("airStickStatus").textContent=message;syncInertialListener();
   }
   async function startStick(){
-    if(playMode!=="stick"||currentView!=="play"||!admitted||releasingAll||stickState!=="idle"||drumBusy()||!has("drums",stickPad))return;
+    if(playMode!=="stick"||currentView!=="play"||!admitted||releasingAll||stickState!=="idle"||drumBusy()||!stickSlots().includes(stickPad))return;
     if(!window.isSecureContext||typeof window.DeviceMotionEvent==="undefined"){get("airStickStatus").textContent="DeviceMotion unavailable.";return;}
     if(!requestWorkload("drums"))return;
     kitEditing=false;kitDrag=null;const epoch=++stickEpoch;stickState="requesting";drumEnabled=true;syncControls();
@@ -2299,7 +2360,10 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   for(const v of viewNames)get(navId(v)).addEventListener("click",()=>chooseView(v));
   get("playMode").addEventListener("change",choosePlayMode);
   get("airStickPad").addEventListener("change",()=>{const i=Number(get("airStickPad").value);chooseStrikePad(get("airStickPad").value===String(i)?i:-1);});
-  get("kitEdit").addEventListener("click",()=>{if(kitIdle()){kitEditing=!kitEditing;kitDrag=null;syncStick();}});
+  get("kitImport").addEventListener("click",importMacKit);
+  get("kitForget").addEventListener("click",forgetMacKit);
+  get("kitMacUseLocal").addEventListener("click",()=>{if(kitIdle())forgetMacKit();});
+  get("kitEdit").addEventListener("click",()=>{if(!macKit&&kitIdle()){kitEditing=!kitEditing;kitDrag=null;syncStick();}});
   get("kitPart").addEventListener("change",()=>{const i=Number(get("kitPart").value);if(kitIdle()&&kitEditing&&get("kitPart").value===String(i)&&within(i,0,7)&&has("drums",i))kitPart=i;syncStick();});
   for(const [id,action] of [["kitAdd","add"],["kitRemove","remove"],["kitSave","save"],["kitReset","reset"]])get(id).addEventListener("click",()=>editKit(action));
   get("kitSize").addEventListener("input",()=>editKit("size"));

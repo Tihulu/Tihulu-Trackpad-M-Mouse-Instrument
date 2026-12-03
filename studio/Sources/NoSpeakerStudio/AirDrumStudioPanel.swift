@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import AppKit
 import NoSpeakerCore
 
 /// The first Air Drums Studio slice edits the host layout and prepares
@@ -14,6 +15,7 @@ struct AirDrumStudioPanel: View {
     @State private var source: SensorSource = .phone
     @State private var dragOrigin: AirDrumKitLayout.Part?
     @State private var status = ""
+    @State private var shareMessage = ""
     @State private var pendingPreset: AirDrumKitLayout?
 
     init(patch: Binding<InstrumentPatch>, onPrepare: @escaping (SensorSource) -> Void) {
@@ -93,8 +95,12 @@ struct AirDrumStudioPanel: View {
                                 .font(.callout)
                             Text("Prepare pairing adds only missing pads on MIDI channel 10. Existing mappings and hidden-pad routes are kept.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Text("Air Stick plays the selected mapped pad using motion. This Mac layout does not yet sync to the phone or track spatial strikes.")
+                            Text("Air Stick plays the selected mapped pad using motion, not spatial tracking.")
                                 .font(.caption).foregroundStyle(.secondary)
+                            Button("Copy kit code") { copyKitCode() }
+                            Text("Before pairing in the browser, open Import a Mac drum kit and paste the code. Only geometry is copied.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !shareMessage.isEmpty { Text(shareMessage).font(.caption) }
                             if !hasCapacity { Text("Not enough route slots. Free routes in Advanced before preparing.").foregroundStyle(.orange) }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(5)
                     }.disabled(!editable)
@@ -243,6 +249,15 @@ struct AirDrumStudioPanel: View {
             Slider(value: value, in: part.radius...(100-part.radius), step: 1)
             Text(String(format: "%.0f", value.wrappedValue)).monospacedDigit().frame(width: 28)
         }
+    }
+
+    private func copyKitCode() {
+        guard editable, let code = layout.transferCode() else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        shareMessage = pasteboard.setString(code, forType: .string)
+            ? "Kit code copied. Paste on the browser connection screen."
+            : "Could not copy the kit code."
     }
 
     private func applyLayout() {
