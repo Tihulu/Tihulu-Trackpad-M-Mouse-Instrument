@@ -2455,3 +2455,18 @@ for (const cause of ["backlog", "disconnect", "host close", "orientation", "acce
     assert.equal(a.socket.frames.length, count);
   });
 }
+
+for(const capability of ["no setter","no reading","outside range"]) {
+  test("local camera preview remains usable with read-only zoom: "+capability,async()=>{
+    const c=mockCamera();
+    if(capability==="no setter")delete c.track.applyConstraints;
+    else c.track.getSettings=()=>capability==="no reading"?{}:{zoom:8};
+    const a=setup("granted",fullManifest,true,true,false,new Map(),true,{getUserMedia:async()=>c.stream});
+    await a.elements.webCameraStart.emit("click");
+    assert.equal(a.elements.webCameraVideo.srcObject,c.stream);
+    assert.equal(a.elements.webCameraZoom.disabled,true);
+    assert.equal(a.getSocket(),undefined);
+    a.elements.webCameraStop.emit("click");
+    assert.equal(c.track.stops,1);
+  });
+}
