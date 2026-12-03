@@ -1018,7 +1018,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   ];
   function modeAvailable(id){
     const entry=playModes.find(p=>p[0]===id);
-    return Boolean(caps&&entry&&(["chord","arp","seq"].includes(id)?Boolean(caps.piano&33554431):id==="camera"?Boolean(caps.pedals&7):id==="all"||entry[2].some(kind=>Boolean(caps[kind]))));
+    if(id==="chord")return Boolean(caps)&&chordShapes.some((_,i)=>chordAvailable(i));
+    return Boolean(caps&&entry&&(["arp","seq"].includes(id)?Boolean(caps.piano&33554431):id==="camera"?Boolean(caps.pedals&7):id==="all"||entry[2].some(kind=>Boolean(caps[kind]))));
   }
   function modeAllows(kind){
     return playMode==="all"||(kind==="pedals"&&synthOpen&&["piano","arp","chord","seq"].includes(playMode))||Boolean(playModes.find(p=>p[0]===playMode)?.[2].includes(kind));
@@ -1030,7 +1031,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       select.replaceChildren(...playModes.map(([id,label])=>{
         const option=document.createElement("option");option.value=id;
         const available=modeAvailable(id);
-        option.disabled=!available;option.textContent=label+(available?"":" — not assigned");
+        option.disabled=!available;option.textContent=label+(available?"":id==="chord"?" — no complete chord assigned":" — not assigned");
         return option;
       }));
       modeOptionsKey=key;
