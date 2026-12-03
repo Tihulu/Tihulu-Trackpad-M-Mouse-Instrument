@@ -144,3 +144,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Failed final MIDI release and paired camera permission replay](2026-12-03/remote-release-failure/session.md) · 3 December 2026.
 
 - [Final note-off A/B regression and four reconnect screen sizes](2026-12-03/remote-release-failure/reproduction.md) · 3 December 2026.
+
+- [Four players on the same pitch with a failed group release](2026-12-03/remote-release-failure/four-player.md) · 3 December 2026.
