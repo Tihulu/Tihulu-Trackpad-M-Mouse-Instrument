@@ -91,3 +91,8 @@ Pakette START-HERE içinden **Logic’te iki tuşun mikrotonal perdesini dene** 
 **Basılı notada ifade / Held-note expression.** START-HERE içindeki bu MIDI provasını tek başına çal. İlk üç ölçüde sırasıyla master perde tekerini, CC1 vibratoyu ve CC11 ifadeyi dinle. Dördüncü ölçüde −25 sentlik son notanın bırakılmasını kontrol et. Fiziksel pedal ve klavye için ayrıca canlı prova gerekir.
 
 The optional Logic kit generates a second four-bar region, `Logic/CHIMERA-Master-Expression.mid`. It isolates master pitch, modulation and expression across three held notes before checking a different member channel. Play the whole region with the AU configured as above. The file sends no sustain events.
+
+
+**Logic prova notu / Logic rehearsal note.** İki MIDI provasının her birinde **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Çıkış aygıtını da yazabilirsin. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
+
+In each MIDI region's instructions, open **Record this Logic rehearsal**, enter the Logic Pro version and what happened, and download the note before closing the page. Sound and AU loading failures can be recorded. Each note identifies the bundled MIDI file and component archive by filename and SHA-256. The two region forms retain their entries separately while the page is open.

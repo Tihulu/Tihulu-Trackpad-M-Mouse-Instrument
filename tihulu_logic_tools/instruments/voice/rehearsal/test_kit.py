@@ -68,13 +68,16 @@ class RehearsalKitTests(unittest.TestCase):
             self.assertIn('rel="noopener"', anchor.group())
             self.assertIn("Vocal-Excerpt.html", kit.namelist())
 
-    def test_logic_kit_preserves_component_and_reference_midi(self):
+    def build_logic_kit(self):
         au = self.output.with_name("au.zip")
         with zipfile.ZipFile(au, "w") as archive:
             archive.writestr(COMPONENT, b"AU fixture")
             archive.writestr("PROVENANCE.txt", b"fixture revision")
         with patch("build_kit.AU_SHA", hashlib.sha256(au.read_bytes()).hexdigest()):
             build_kit(self.vocals, self.preview, self.output, au=au)
+
+    def test_logic_kit_preserves_component_and_reference_midi(self):
+        self.build_logic_kit()
         with zipfile.ZipFile(self.output) as kit:
             self.assertEqual(kit.read("Logic/" + COMPONENT), b"AU fixture")
             self.assertEqual(hashlib.sha256(kit.read("Logic/" + MIDI)).hexdigest(),

@@ -45,6 +45,7 @@ def build_expression_midi() -> bytes:
     meta(0, 0x06, b"Master wheel above member tuning")
     bend(0, 1, 8192)
     control(0, 1, 0)
+    control(0, 7, 127)  # Make the region playable after an earlier master-volume fade.
     control(0, 11, 127)
     bend(0, 2, 9216)  # +25 cents at the two-semitone member range
     note(0, 2, True)

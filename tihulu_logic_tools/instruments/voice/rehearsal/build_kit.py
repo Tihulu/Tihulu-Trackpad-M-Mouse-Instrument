@@ -44,7 +44,11 @@ def build_kit(vocals, preview, output, *, au=None):
         files["Logic/CHIMERA-Master-Expression.mid"] = build_expression_midi()
         files[f"Logic/{MIDI}"] = (example / MIDI).read_bytes()
         files["Logic/README.md"] = (example / "README.md").read_bytes()
-        guide += (root / "logic_guide.html").read_text(encoding="utf-8")
+        logic_guide = (root / "logic_guide.html").read_text(encoding="utf-8")
+        for marker, name in (("AU", COMPONENT), ("HELD", MIDI), ("EXPRESSION", "CHIMERA-Master-Expression.mid")):
+            digest = hashlib.sha256(files[f"Logic/{name}"]).hexdigest()
+            logic_guide = logic_guide.replace("{{" + marker + "_SHA256}}", digest)
+        guide += logic_guide
     files["START-HERE.html"] = build(audio, studio_guide=guide).encode("utf-8")
     files["Vocal-Excerpt.html"] = Path(__file__).with_name("Vocal-Excerpt.html").read_bytes()
     with zipfile.ZipFile(audio) as source:

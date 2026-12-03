@@ -64,12 +64,24 @@ class ExpressionMidiTests(unittest.TestCase):
     def test_master_controls_change_and_restore_in_separate_phrases(self):
         master = [e for e in self.events if (e[1] & 15) == 0]
         self.assertEqual(master, [
-            (0, 0xE0, 0, 64), (0, 0xB0, 1, 0), (0, 0xB0, 11, 127),
+            (0, 0xE0, 0, 64), (0, 0xB0, 1, 0), (0, 0xB0, 7, 127), (0, 0xB0, 11, 127),
             (1, 0xE0, 0, 80), (2, 0xE0, 0, 64),
             (5, 0xB0, 1, 96), (6, 0xB0, 1, 0),
             (9, 0xB0, 11, 48), (10, 0xB0, 11, 127),
         ])
-        self.assertEqual(self.events[:3], master[:3])
+        self.assertEqual(self.events[:4], master[:4])
+
+    def test_inherited_master_volume_is_reset_before_the_first_attack(self):
+        for initial in (0, 32, 127):
+            with self.subTest(initial=initial):
+                volume = initial
+                at_attacks = []
+                for beat, status, key, value in self.events:
+                    if status == 0xB0 and key == 7:
+                        volume = value
+                    if status >> 4 == 9 and value:
+                        at_attacks.append((beat, volume))
+                self.assertEqual(at_attacks, [(0, 127), (4, 127), (8, 127), (12, 127)])
 
 
 if __name__ == "__main__":

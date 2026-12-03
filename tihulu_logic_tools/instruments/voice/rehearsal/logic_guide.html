@@ -1,4 +1,4 @@
-<section aria-labelledby="logic-mpe">
+<section aria-labelledby="logic-mpe" data-component="Tihulu-CHIMERA-Preview-arm64.zip" data-component-sha256="{{AU_SHA256}}">
   <h2 id="logic-mpe"><span data-ui="tr">Logic’te iki tuşun mikrotonal perdesini dene</span><span lang="en" data-ui="en">Try two held pitches in Logic</span></h2>
   <details><summary><span data-ui="tr">CHIMERA için dört ölçülük MIDI provası</span><span lang="en" data-ui="en">Four-bar MIDI rehearsal for CHIMERA</span></summary>
     <details><summary><span data-ui="tr">İlk kurulum · Apple Silicon Mac</span><span lang="en" data-ui="en">First-time setup · Apple Silicon Mac</span></summary>
@@ -20,12 +20,24 @@
     <p lang="en" data-ui="en">Import the MIDI file directly onto this track. Bypass track MIDI FX and preserve the original event channels. In the first two bars, MIDI 60 plays at +25 and −25 cents on two channels. Releasing the older key should leave −25 cents sounding. Releasing the newer key in the second bar should restore +25 cents. The last two bars add a third pitch. Listen for the release tail after the final key lifts.</p>
     <p data-ui="tr">Canlı klavyeye geçmek için bölgeyi durdur. Logic izinde yalnızca <strong>Tihulu World Keyboard MPE Out</strong> girişini kullan. Bu yolda Tihulu, pedal bırakılana dek nota kapatma mesajlarını bekletir. Perde tekeri, vibrato ve ifade için Instrument’ta <strong>Native MPE + Helpers</strong> desteği gerekir.</p>
     <p lang="en" data-ui="en">For a live keyboard trial, stop the region and select only <strong>Tihulu World Keyboard MPE Out</strong> as the track input. Tihulu holds note-offs until pedal release. Use an Instrument build with <strong>Native MPE + Helpers</strong> for pitch wheel, vibrato and expression.</p>
+    <form class="logic-note" data-midi="CHIMERA-MPE-Rehearsal.mid" data-midi-sha256="{{HELD_SHA256}}"></form>
   </details>
   <details id="master-expression"><summary><span data-ui="tr">Basılı notada perde tekeri, vibrato ve ifade</span><span lang="en" data-ui="en">Pitch wheel, vibrato and expression on a held note</span></summary>
-    <p lang="tr" data-ui="tr">Dosyayı tek bir CHIMERA Preview yazılım enstrümanı izine aktar. Sing veya Play modunda MPE ve ±2 semiton seç, izdeki MIDI FX’i baypas et, özgün kanalları koru. Yeni bir CHIMERA örneğinde TIHULU World ±2 ayarını seç. Temel Vibrato değerini sıfırla, Play modunda Hold breath seçeneğini kapat ve ana kanalda CC7 ses düzeyini 127 yap. Bu provayı tek başına başından sonuna kadar çal. Her ölçü bir kontrolü dinlemek için zaman bırakır.</p>
-    <p lang="en" data-ui="en">Import this region onto one CHIMERA Preview software instrument track. Use Sing or Play, enable MPE at ±2 semitones, bypass track MIDI FX and preserve event channels. On a fresh instance select TIHULU World ±2, set base Vibrato to zero, turn off Hold breath in Play mode, and set master-channel volume (CC7) to 127. Play the region on its own from start to finish.</p>
+    <p lang="tr" data-ui="tr">Dosyayı tek bir CHIMERA Preview yazılım enstrümanı izine aktar. Sing veya Play modunda MPE ve ±2 semiton seç, izdeki MIDI FX’i baypas et, özgün kanalları koru. Yeni bir CHIMERA örneğinde TIHULU World ±2 ayarını seç. Temel Vibrato değerini sıfırla ve Play modunda Hold breath seçeneğini kapat. Bölge ilk notadan önce ana kanaldaki MIDI ses düzeyini (CC7) 127’ye ayarlar. Dinleme düzeyini Logic izinin fader’ıyla ayarlayabilirsin. Bu provayı tek başına başından sonuna kadar çal. Her ölçü bir kontrolü dinlemek için zaman bırakır.</p>
+    <p lang="en" data-ui="en">Import this region onto one CHIMERA Preview software instrument track. Use Sing or Play, enable MPE at ±2 semitones, bypass track MIDI FX and preserve event channels. On a fresh instance select TIHULU World ±2, set base Vibrato to zero and turn off Hold breath in Play mode. The region sets master-channel MIDI volume (CC7) to 127 before its first note. Use the Logic track fader to set your listening level. Play the region on its own from start to finish.</p>
     <p><a href="Logic/CHIMERA-Master-Expression.mid" download><span data-ui="tr">İfade provası · MIDI</span><span lang="en" data-ui="en">Master expression rehearsal · MIDI</span></a></p>
     <ol lang="tr" data-ui="tr"><li>İlk notada +25 sentlik akort sürerken teker +50 sent ekler, ardından merkeze döner.</li><li>İkinci notada CC1 yükselip sıfıra döner. Vibratonun ne zaman duyulduğunu dinle.</li><li>Üçüncü notada CC11 azalır, sonra tam düzeye döner.</li><li>Son nota başka kanalda −25 sentle başlar. Bırakma kuyruğunu dinle.</li></ol>
     <ol lang="en" data-ui="en"><li>The first note holds its +25-cent tuning while the master wheel adds 50 cents and returns to center.</li><li>On the second note CC1 rises and returns to zero. Listen for the change in vibrato.</li><li>On the third note CC11 falls and returns to full expression.</li><li>The final note starts at −25 cents on a different member channel. Listen through its release.</li></ol>
+    <form class="logic-note" data-midi="CHIMERA-Master-Expression.mid" data-midi-sha256="{{EXPRESSION_SHA256}}"></form>
   </details>
+  <template id="logic-note-fields">
+    <details>
+      <summary><span data-ui="tr">Bu Logic provasını kaydet</span><span lang="en" data-ui="en">Record this Logic rehearsal</span></summary>
+      <p><span data-ui="tr">Bölgeyi çalarken ne olduğunu yaz. AU yüklenmediyse veya ses gelmediyse bunu da kaydedebilirsin.</span><span lang="en" data-ui="en">Describe what happened when you tried the region. You can also record that the AU failed to load or that you heard no sound.</span></p>
+      <label><span data-ui="tr">Logic Pro sürümü</span><span lang="en" data-ui="en">Logic Pro version</span><input name="hostVersion" maxlength="160" required></label>
+      <label><span data-ui="tr">Kullanılan çıkış (isteğe bağlı)</span><span lang="en" data-ui="en">Output used (optional)</span><input name="output" maxlength="160"></label>
+      <label><span data-ui="tr">Prova gözlemin</span><span lang="en" data-ui="en">Your rehearsal observation</span><textarea name="observation" maxlength="2000" rows="2" required></textarea></label>
+      <button type="submit" disabled><span data-ui="tr">Logic prova notunu indir</span><span lang="en" data-ui="en">Download Logic rehearsal note</span></button>
+    </details>
+  </template>
 </section>
