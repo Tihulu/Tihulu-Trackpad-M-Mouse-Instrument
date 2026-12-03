@@ -164,3 +164,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #539 Builder recovery Preview and #537 fallback](2026-12-03/builder-device-recovery/verification.md) · 3 December 2026.
 
 - [Native pairing focus and scoped Gamepad release recovery](2026-12-03/device-retry-focus/session.md) · 3 December 2026.
+
+- [Basic and Pro home recovery states and 64-case Swift replay](2026-12-03/device-retry-focus/performance-home.md) · 3 December 2026.
