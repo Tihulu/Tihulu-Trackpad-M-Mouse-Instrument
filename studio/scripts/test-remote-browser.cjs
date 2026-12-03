@@ -2470,3 +2470,31 @@ for(const capability of ["no setter","no reading","outside range"]) {
     assert.equal(c.track.stops,1);
   });
 }
+
+for(const lane of [0,1,2])test("a moving pedal updates only its displayed percentage on lane "+lane,()=>{
+  const a=setup(),other=(lane+1)%3;
+  a.elements.pedalEnable.emit("click");
+  for(const i of [other,lane]){
+    a.elements["pedalToggle"+i].emit("click");a.step(50);a.ack();
+  }
+  const otherLevel=Number(a.elements["pedalLevel"+other].value)/100;
+  const writes=[];
+  for(const [prefix,count] of [["pedalToggle",6],["pedalValue",3]]){
+    for(let i=0;i<count;i++){
+      const id=prefix+i,element=a.elements[id];let current=element.textContent;
+      Object.defineProperty(element,"textContent",{get:()=>current,set:value=>{writes.push(id);current=value;}});
+    }
+  }
+  const slider=a.elements["pedalLevel"+lane];
+  for(const level of [75,75,43]){
+    slider.value=String(level);slider.emit("input");a.step(50);a.ack();
+    const frame=a.socket.frames.at(-1);
+    assert.equal(frame.mask,(1<<lane)|(1<<other));assert.equal(frame.levels[lane],level/100);
+    assert.equal(frame.levels[other],otherLevel);
+  }
+  assert.deepEqual(writes,["pedalValue"+lane,"pedalValue"+lane]);
+  a.elements["pedalToggle"+lane].emit("click");a.step(50);
+  a.ack();a.step(50);
+  assert.equal(a.socket.frames.filter(frame=>frame.kind==="pedalboard").at(-1).mask,1<<other);
+  assert.equal(a.elements["pedalToggle"+lane].textContent,"Activate");
+});
