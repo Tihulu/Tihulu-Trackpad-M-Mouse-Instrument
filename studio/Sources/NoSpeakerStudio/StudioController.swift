@@ -59,10 +59,12 @@ final class StudioController: ObservableObject {
     private var customPadTask: Task<Void, Never>?
     private var customPadHost: NativeCustomSurfaceMIDIHost { .shared }
     private var customPadBlocksOtherStarts: Bool { customPadInbox != nil || customPadGroupInput != nil || customPadRunID != nil || !customPadHost.statuses.isEmpty || customPadHost.groupPhase != .idle }
-    var workspaceRecoveryBlocked: Bool {
+    var customPadOrGroupRecoveryBlocked: Bool {
         customPadBlocksOtherStarts || !groupCleanupIDs.isEmpty || groupDisposalCount != 0 ||
-        (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty) ||
-        (!patchRunning && patchKeyboardGamepadSession != nil)
+        (!groupGamepadsRunning && !groupRegisteredIDs.isEmpty)
+    }
+    var stoppedBuilderKeyboardNeedsRelease: Bool {
+        !patchRunning && patchKeyboardGamepadSession != nil
     }
     @Published private(set) var patchRunning = false
     @Published private(set) var patchInputs: [PatchSimulation.Input] = []
