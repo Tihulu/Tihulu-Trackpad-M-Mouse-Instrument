@@ -116,3 +116,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Combined Xbox and Air Drums patch, installer recovery and editable example](2026-12-03/combined-xbox-air-kit/session.md) · 3 December 2026.
 
 - [Verified #530 combined Preview, #529 fallback and installer receipts](2026-12-03/combined-xbox-air-kit/verification.md) · 3 December 2026.
+
+- [Browser camera restart and three-lane Helper recovery](2026-12-03/browser-camera-restart/session.md) · 3 December 2026.
