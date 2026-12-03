@@ -106,3 +106,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#520 Mac verification and installer](2026-12-03/keyboard-hold-owners/verification.md) — four required jobs passed, two experimental companion jobs skipped.
 
 - [Air Stick rearming and imported pad admission](2026-12-03/air-stick-rearm/session.md) — gesture feedback, 600 quiet samples, 64 kit intersections and independently verified #523 package.
+
+- [Air Stick #525 Preview verification and three-viewport browser replay](2026-12-03/air-stick-rearm/verification.md) · 3 December 2026. Includes the independently checked #524 fallback and companion package receipts.
