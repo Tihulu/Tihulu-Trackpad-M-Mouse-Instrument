@@ -36,7 +36,7 @@
     summary { width: fit-content; cursor: pointer; color: #135c4e; font-weight: 600; font-size: .88rem }
     details p { margin: .4rem 0 0 }
     .physical label, .logic-note label { margin-top: .65rem }
-    .physical input, .logic-note input { display: block; width: 100%; padding: .4rem; font: inherit }
+    .physical input, .logic-note input, .logic-note select { display: block; width: 100%; padding: .4rem; font: inherit }
     .physical button, .logic-note button { margin-top: .65rem }
     footer { margin-top: 1rem }
     footer p { margin: 0; max-width: 36rem }
@@ -491,7 +491,7 @@
   }
   for (const form of logicForms) {
     form.append(document.querySelector("#logic-note-fields").content.cloneNode(true));
-    const { hostVersion, observation, output } = form.elements;
+    const { hostVersion, observation, output, mode } = form.elements;
     const saveNote = form.querySelector("button");
     const details = form.querySelector("details");
     details.querySelector("summary").addEventListener("click", () => {
@@ -513,12 +513,14 @@
       if (saveNote.disabled) return;
       const { component, componentSha256 } = form.closest("[data-component]").dataset;
       const { midi, midiSha256 } = form.dataset;
+      const filename = midi.slice(0, -4) + (mode.value ? "-" + mode.value : "") + "-logic-note.json";
       downloadJSON({
         schemaVersion: 1, evidence: "logic-host-user-observation",
         component, componentSHA256: componentSha256, midi, midiSHA256: midiSha256,
         hostVersion: hostVersion.value.trim(), observation: observation.value.trim(),
-        ...(output.value.trim() ? { output: output.value.trim() } : {})
-      }, midi.replace(/\.mid$/, "-logic-note.json"));
+        ...(output.value.trim() ? { output: output.value.trim() } : {}),
+        ...(mode.value ? { mode: mode.value } : {})
+      }, filename);
     });
   }
   logicLoad?.addEventListener("change", async () => {
@@ -534,13 +536,17 @@
       const fields = new Set(["schemaVersion", "evidence", "component", "componentSHA256",
         "midi", "midiSHA256", "hostVersion", "observation"]);
       if (note && Object.hasOwn(note, "output")) fields.add("output");
+      const hasMode = note && Object.hasOwn(note, "mode");
+      if (hasMode) fields.add("mode");
       if (!hasOnlyFields(note, fields) || note.schemaVersion !== 1 || note.evidence !== "logic-host-user-observation") {
         throw new Error("invalid note");
       }
       const form = logicForms.find(item => item.dataset.midi === note.midi && item.dataset.midiSha256 === note.midiSHA256);
       const kit = form?.closest("[data-component]").dataset;
       if (!kit || note.component !== kit.component || note.componentSHA256 !== kit.componentSha256) throw new Error("wrong kit");
+      if (hasMode && !(note.mode === "Sing" || note.mode === "Play")) throw new Error("invalid mode");
       const values = {
+        mode: hasMode ? note.mode : "",
         hostVersion: importedText(note, "hostVersion", 160, true),
         observation: importedText(note, "observation", 2000, true, true),
         output: importedText(note, "output", 160, false)

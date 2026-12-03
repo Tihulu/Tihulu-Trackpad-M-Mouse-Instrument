@@ -38,6 +38,10 @@
       <summary><span data-ui="tr">Bu Logic provasını kaydet</span><span lang="en" data-ui="en">Record this Logic rehearsal</span></summary>
       <p><span data-ui="tr">Bölgeyi çalarken ne olduğunu yaz. AU yüklenmediyse veya ses gelmediyse bunu da kaydedebilirsin.</span><span lang="en" data-ui="en">Describe what happened when you tried the region. You can also record that the AU failed to load or that you heard no sound.</span></p>
       <label><span data-ui="tr">Logic Pro sürümü</span><span lang="en" data-ui="en">Logic Pro version</span><input name="hostVersion" maxlength="160" required></label>
+      <label><span data-ui="tr">Denenen CHIMERA modu (isteğe bağlı)</span><span lang="en" data-ui="en">CHIMERA mode tried (optional)</span>
+        <select name="mode"><option value="">—</option><option value="Sing">Sing</option><option value="Play">Play</option></select>
+      </label>
+      <p><span data-ui="tr">İki modu karşılaştırmak için aynı bölgeyi Sing modunda çal, gözlemini yaz ve notu indir. Ardından Play modunda bölgeyi baştan çal ve ikinci notu indir. AU yüklenmediyse modu boş bırakabilirsin.</span><span lang="en" data-ui="en">To compare modes, play the region in Sing, record your observation and download the note. Replay the same region from the start in Play and save the second note. If the AU did not load, you can leave the mode blank.</span></p>
       <label><span data-ui="tr">Kullanılan çıkış (isteğe bağlı)</span><span lang="en" data-ui="en">Output used (optional)</span><input name="output" maxlength="160"></label>
       <label><span data-ui="tr">Prova gözlemin</span><span lang="en" data-ui="en">Your rehearsal observation</span><textarea name="observation" maxlength="2000" rows="2" required></textarea></label>
       <button type="submit" disabled><span data-ui="tr">Logic prova notunu indir</span><span lang="en" data-ui="en">Download Logic rehearsal note</span></button>

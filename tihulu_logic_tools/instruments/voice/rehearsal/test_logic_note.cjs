@@ -74,10 +74,12 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     });
     await page.waitForFunction(() => document.querySelector('#logic-load').files.length === 0);
   }
-  async function downloadNote(page, form) {
+  async function downloadNote(page, form, expectedFilename) {
     const download = page.waitForEvent('download');
     await form.locator('button[type=submit]').click();
-    return JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
+    const file = await download;
+    if (expectedFilename) assert.equal(file.suggestedFilename(), expectedFilename);
+    return JSON.parse(await fs.readFile(await file.path(), 'utf8'));
   }
   async function openNote(form) {
     await form.evaluate(el => {
@@ -116,6 +118,40 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       } finally { await page.close(); }
     });
   }
+  for (const language of ['tr', 'en']) {
+    test(language + ' distinguishes Sing and Play for each region without assuming a mode', async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.locator('#language').selectOption(language);
+        for (const midi of regions) {
+          const form = regionForm(page, midi);
+          await openNote(form);
+          const selector = form.locator('select[name=mode]');
+          assert.equal(await selector.count(), 1);
+          assert.equal(await selector.inputValue(), '');
+          await form.locator('[name=hostVersion]').fill('Synthetic host');
+          await form.locator('[name=observation]').fill('Synthetic: could not load AU');
+          const basename = midi.replace(/\.mid$/, '');
+          const legacy = await downloadNote(page, form, basename + '-logic-note.json');
+          assert.equal(Object.hasOwn(legacy, 'mode'), false);
+          for (const mode of ['Sing', 'Play']) {
+            await selector.selectOption(mode);
+            const note = await downloadNote(page, form, basename + '-' + mode + '-logic-note.json');
+            assert.deepEqual(note, { ...legacy, mode });
+            await loadNote(page, legacy);
+            assert.equal(await selector.inputValue(), '');
+            await page.locator('#logic-undo').click();
+            assert.equal(await selector.inputValue(), mode);
+            await selector.selectOption('');
+            await loadNote(page, note);
+            assert.equal(await selector.inputValue(), mode);
+          }
+        }
+      } finally { await page.close(); }
+    });
+  }
+
   test('undo restores the target draft without losing a later edit to the other region', async () => {
     const page = await browser.newPage();
     try {
@@ -176,7 +212,8 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       }
       const note = await downloadNote(page, regionForm(page, regions[0]));
       for (const change of [{ componentSHA256: '0'.repeat(64) }, { midi: regions[1] },
-                            { evidence: 'physical-trackpad-user-observation' }, { extra: 'unexpected' }]) {
+                            { evidence: 'physical-trackpad-user-observation' }, { extra: 'unexpected' },
+                            { mode: 'sing' }, { mode: '' }, { mode: null }]) {
         await loadNote(page, { ...note, observation: 'Wrong trial', ...change });
         for (const midi of regions) {
           assert.equal(await regionForm(page, midi).locator('[name=observation]').inputValue(), midi);

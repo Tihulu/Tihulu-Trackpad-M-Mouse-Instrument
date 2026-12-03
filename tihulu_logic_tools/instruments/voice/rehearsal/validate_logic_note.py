@@ -13,11 +13,12 @@ from validate_session import clean_text, load_session
 
 REQUIRED = {"schemaVersion", "evidence", "component", "componentSHA256",
             "midi", "midiSHA256", "hostVersion", "observation"}
+ALLOWED = REQUIRED | {"output", "mode"}
 REGIONS = (MIDI, "CHIMERA-Master-Expression.mid")
 
 
 def validate_logic_note(kit_path, note):
-    if not isinstance(note, dict) or set(note) not in (REQUIRED, REQUIRED | {"output"}):
+    if not isinstance(note, dict) or not REQUIRED <= note.keys() <= ALLOWED:
         raise ValueError("Logic note: unexpected or missing fields")
     if type(note["schemaVersion"]) not in (int, float) or note["schemaVersion"] != 1:
         raise ValueError("Logic note: unsupported schema version")
@@ -30,6 +31,8 @@ def validate_logic_note(kit_path, note):
     clean_text(note["observation"], "observation", 2000, multiline=True)
     if "\r" in note["observation"]:
         raise ValueError("observation: expected browser line endings")
+    if "mode" in note and note["mode"] not in ("Sing", "Play"):
+        raise ValueError("mode: expected Sing or Play")
     if "output" in note:
         clean_text(note["output"], "output", 160)
 
@@ -39,9 +42,12 @@ def validate_logic_note(kit_path, note):
             if note[field + "SHA256"] != hashlib.sha256(data).hexdigest():
                 raise ValueError(f"{field}: SHA-256 differs from the packaged file")
 
-    return {"status": "PASS", "evidence": note["evidence"], "component": COMPONENT,
-            "componentSHA256": note["componentSHA256"], "midi": note["midi"],
-            "midiSHA256": note["midiSHA256"]}
+    summary = {"status": "PASS", "evidence": note["evidence"], "component": COMPONENT,
+               "componentSHA256": note["componentSHA256"], "midi": note["midi"],
+               "midiSHA256": note["midiSHA256"]}
+    if "mode" in note:
+        summary["mode"] = note["mode"]
+    return summary
 
 
 def main():

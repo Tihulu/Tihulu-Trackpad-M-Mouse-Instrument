@@ -41,6 +41,19 @@ class LogicNoteTests(unittest.TestCase):
                     key: self.note[key] for key in ("component", "componentSHA256", "midi", "midiSHA256", "evidence")
                 } | {"status": "PASS"})
 
+    def test_reports_only_the_explicit_performance_mode(self):
+        for mode in ("Sing", "Play"):
+            for extra in ({}, {"output": "Synthetic output"}):
+                with self.subTest(mode=mode, extra=extra):
+                    note = {**self.note, **extra, "mode": mode}
+                    summary = validate_logic_note(self.kit, note)
+                    self.assertEqual(summary, validate_logic_note(self.kit, self.note) | {"mode": mode})
+
+    def test_rejects_noncanonical_performance_modes(self):
+        for mode in ("sing", "PLAY", "Unknown", "", None, 1, True, [], {}):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "mode"):
+                validate_logic_note(self.kit, {**self.note, "mode": mode})
+
     def test_requires_matching_actual_packaged_bytes(self):
         for changed in ({"midi": b"older region"}, {"component": b"different AU"}):
             self.write_kit(**changed)
