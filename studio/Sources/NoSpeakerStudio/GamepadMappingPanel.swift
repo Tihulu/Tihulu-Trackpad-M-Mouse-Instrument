@@ -263,7 +263,8 @@ struct GamepadMappingPanel: View {
                 }
                 Divider()
                 Text("Edit \(GamepadMappingEditor.label(signal))").font(.headline)
-                Text("Current assignment: \(summaries[signal] ?? "Unmapped")").font(.callout)
+                Text("Current assignment: \(summaries[signal]?.detail ?? "Unmapped")").font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Assignment",selection:$action) {
                     ForEach(allowed) { Text($0.rawValue).tag($0) }
                 }
