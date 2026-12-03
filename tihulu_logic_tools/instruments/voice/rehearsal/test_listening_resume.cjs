@@ -199,6 +199,59 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     });
   }
 
+  async function importTwoSongs(language) {
+    await page.locator('#language').selectOption(language);
+    const turkish = page.locator('article[data-clip=tr-song]');
+    const words = turkish.locator('textarea[id]');
+    const pitch = song.locator('[data-pitch=' + language + ']');
+    const original = '  Earlier draft\nSecond line  ';
+    await words.fill('Saved words');
+    await pitch.selectOption('unsure');
+    await song.locator('.reference summary').click();
+    const saved = await save();
+    await page.reload();
+    await page.locator('#language').selectOption(language);
+    await words.fill(original);
+    await pitch.selectOption('down');
+    await load(saved);
+    return { words, pitch, original };
+  }
+
+  for (const [language, edit] of [['tr', 'words'], ['en', 'pitch']]) {
+    test(language + ' keeps the newer ' + edit + ' while undo restores the other song', async () => {
+      const { words, pitch, original } = await importTwoSongs(language);
+      if (edit === 'words') await words.fill('Later words');
+      else await pitch.selectOption('up');
+      const undo = page.locator('#listening-undo');
+      assert.equal(await undo.isVisible(), true);
+      await undo.click();
+      const direction = edit === 'words' ? 'down' : 'up';
+      assert.equal(await words.inputValue(), edit === 'words' ? 'Later words' : original);
+      for (const ui of ['tr', 'en']) assert.equal(await song.locator('[data-pitch=' + ui + ']').inputValue(), direction);
+      assert.equal(await song.locator('.source-status').isVisible(), true);
+      assert.equal(await song.locator('.reference').getAttribute('open'), null);
+      const exported = await save();
+      assert.deepEqual(exported.observations.map(row => row.clip), ['tr-song', 'en-song']);
+      assert.equal(exported.observations[0].note, edit === 'words' ? 'Later words' : original.trim());
+      const english = exported.observations[1];
+      assert.equal(english.note, '');
+      assert.equal(english.firstToSecondPitch, direction);
+      assert.equal(english.sourceTextOpened, true);
+    });
+  }
+
+  test('editing all changed songs retires the final listening undo step', async () => {
+    const { words, pitch } = await importTwoSongs('tr');
+    const undo = page.locator('#listening-undo');
+    await words.fill('New words');
+    assert.equal(await undo.isVisible(), true);
+    await pitch.selectOption('same');
+    assert.equal(await undo.isVisible(), false);
+    const exported = await save();
+    assert.equal(exported.observations[0].note, 'New words');
+    assert.equal(exported.observations[1].firstToSecondPitch, 'same');
+  });
+
   test('a malformed import preserves the recovery step and an edit to the target retires it', async () => {
     const field = page.locator('#en-song-note');
     await field.fill('Saved response');

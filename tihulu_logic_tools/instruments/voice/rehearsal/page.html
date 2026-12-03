@@ -447,7 +447,13 @@
     listeningUndo.hidden = changes.size === 0;
   }
   function listeningEdited(card) {
-    if (listeningUndoState.has(card)) setListeningUndo(new Map());
+    if (listeningUndoState.delete(card)) {
+      const remaining = listeningUndoState.size;
+      listeningUndo.hidden = remaining === 0;
+      listeningStatus.innerHTML = remaining
+        ? `<span data-ui="tr">Bu karttaki yanıtın korundu. İçe aktarmayı diğer ${remaining} kartta geri alabilirsin.</span><span lang="en" data-ui="en">Your answer on this card is kept. You can still undo the import on ${remaining} other ${remaining === 1 ? "card" : "cards"}.</span>`
+        : '<span data-ui="tr">Bu karttaki yanıtın korundu. Geri alınacak kart kalmadı.</span><span lang="en" data-ui="en">Your answer on this card is kept. No cards remain to undo.</span>';
+    }
     if (!listeningRequest) return;
     listeningRequest = null;
     listeningLoad.value = "";
@@ -539,10 +545,11 @@
     if (!listeningUndoState.size) return;
     listeningRequest = null;
     listeningLoad.value = "";
+    const restored = listeningUndoState.size;
     for (const [card, {note, pitch}] of listeningUndoState) writeListeningAnswer(card, note, pitch);
     setListeningUndo(new Map());
     updateSave();
-    listeningStatus.innerHTML = '<span data-ui="tr">Önceki dinleme yanıtların geri yüklendi.</span><span lang="en" data-ui="en">Previous listening answers restored.</span>';
+    listeningStatus.innerHTML = `<span data-ui="tr">${restored} kartın önceki dinleme yanıtları geri yüklendi.</span><span lang="en" data-ui="en">Previous listening answers restored on ${restored} ${restored === 1 ? "card" : "cards"}.</span>`;
     listeningLoad.focus({ preventScroll: true });
   });
   function pitchAnswer(card) {
