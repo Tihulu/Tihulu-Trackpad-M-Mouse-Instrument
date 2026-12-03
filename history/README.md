@@ -126,3 +126,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #532 Mac Preview and recovered #531 fallback](2026-12-03/camera-zoom-retry/verification.md) · 3 December 2026.
 
 - [Camera Helper region compensation, browser video and numeric replay](2026-12-03/camera-region-compensation/session.md) · 3 December 2026.
+
+- [Verified #533 camera region Preview and #532 fallback](2026-12-03/camera-region-compensation/verification.md) · 3 December 2026.
