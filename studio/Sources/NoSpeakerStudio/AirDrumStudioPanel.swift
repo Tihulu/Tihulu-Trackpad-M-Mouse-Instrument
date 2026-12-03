@@ -11,6 +11,8 @@ struct AirDrumStudioPanel: View {
     @Binding var patch: InstrumentPatch
     let onPrepare: (SensorSource) -> Void
     @State private var layout: AirDrumKitLayout
+    @State private var originalPatch: InstrumentPatch
+    @State private var workingPatch: InstrumentPatch
     @State private var selected = 1
     @State private var source: SensorSource = .phone
     @State private var dragOrigin: AirDrumKitLayout.Part?
@@ -21,27 +23,48 @@ struct AirDrumStudioPanel: View {
     init(patch: Binding<InstrumentPatch>, onPrepare: @escaping (SensorSource) -> Void) {
         _patch = patch
         self.onPrepare = onPrepare
-        let saved = patch.wrappedValue.airDrumKitLayout
+        let base = patch.wrappedValue
+        _originalPatch = State(initialValue: base)
+        _workingPatch = State(initialValue: base)
+        let saved = base.airDrumKitLayout
         let initial = saved.flatMap { $0.isValid ? $0 : nil } ?? .mini
         _layout = State(initialValue: initial)
         _selected = State(initialValue: initial.visibleSlots.first(where: { $0 == 1 }) ?? initial.visibleSlots[0])
     }
 
-    private var editable: Bool { !studio.patchRunning && !studio.groupGamepadsRunning }
+    private var editable: Bool {
+        !studio.patchRunning && !studio.groupGamepadsRunning && patch == originalPatch
+    }
     private var part: AirDrumKitLayout.Part { layout.parts[selected] }
-    private var missing: Int { layout.missingSlots(in: patch, source: source).count }
-    private var hasCapacity: Bool { patch.routes.count + missing <= SensorRouter.maxMappings }
-    private func title(_ slot: Int) -> String { RemoteDrumPads.defaults[slot].label }
+    private var missing: Int { layout.missingSlots(in: workingPatch, source: source).count }
+    private var hasCapacity: Bool { workingPatch.routes.count + missing <= SensorRouter.maxMappings }
+    private var currentNote: Int { routes(selected).first?.destination.number ?? RemoteDrumPads.defaults[selected].note }
+    private var currentChannel: Int { routes(selected).first?.destination.channel ?? GMDrumPads.midiChannel }
+    private var currentVelocity: Int { routes(selected).first?.velocity ?? 100 }
+
+    private func title(_ slot: Int) -> String {
+        AirDrumKitSoundEditor.title(in: workingPatch, source: source, slot: slot)
+    }
 
     private func routes(_ slot: Int) -> [SensorMapping] {
-        patch.routes.filter { $0.source == source && $0.signal == RemoteDrumPads.signals[slot] }
+        AirDrumKitSoundEditor.routes(in: workingPatch, source: source, slot: slot)
     }
 
     private func routeLabel(_ slot: Int) -> String {
         let mapped = routes(slot)
         if mapped.isEmpty { return "Not mapped" }
-        if mapped.count == 1 { return "Note \(mapped[0].destination.number) · Ch \(mapped[0].destination.channel+1)" }
-        return "\(mapped.count) targets"
+        return mapped.map(AirDrumKitSoundEditor.detail).joined(separator: "\n")
+    }
+
+    private func setSound(note: Int, channel: Int, velocity: Int) {
+        guard editable, layout.visibleSlots.contains(selected),
+              let next = AirDrumKitSoundEditor.assigning(in: workingPatch, source: source, slot: selected,
+                                                        note: note, channel: channel, velocity: velocity) else {
+            status = "Cannot edit this part. Check route capacity or layered assignments."
+            return
+        }
+        workingPatch = next
+        status = ""
     }
 
     var body: some View {
@@ -57,6 +80,14 @@ struct AirDrumStudioPanel: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("Editing device", selection: $source) {
+                            Text("Phone").tag(SensorSource.phone)
+                            Text("Tablet").tag(SensorSource.tablet)
+                        }.pickerStyle(.segmented)
+                        Text("Each device has its own sound assignments. The layout is shared.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.disabled(!editable)
                     HStack {
                         Button("Mini kit") { choose(.mini) }
                         Button("Full kit") { choose(.full) }
@@ -87,10 +118,8 @@ struct AirDrumStudioPanel: View {
                     }
                     GroupBox("Connect your device") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Picker("Device", selection: $source) {
-                                Text("Phone").tag(SensorSource.phone)
-                                Text("Tablet").tag(SensorSource.tablet)
-                            }.pickerStyle(.segmented)
+                            Text("Selected device: " + (source == .phone ? "Phone" : "Tablet"))
+                                .font(.headline)
                             Text("\(layout.visibleSlots.count-missing) of \(layout.visibleSlots.count) visible pads already mapped")
                                 .font(.callout)
                             Text("Prepare pairing adds only missing pads on MIDI channel 10. Existing mappings and hidden-pad routes are kept.")
@@ -107,19 +136,22 @@ struct AirDrumStudioPanel: View {
                 }
             }
             if !editable {
-                Text("Stop the active Builder or Instrument Groups session before editing.").font(.caption).foregroundStyle(.orange)
+                Text(patch != originalPatch
+                     ? "The instrument draft changed elsewhere. Close and reopen this editor to keep the newer draft."
+                     : "Stop the active Builder or Instrument Groups session before editing.")
+                    .font(.caption).foregroundStyle(.orange)
             }
             if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.orange) }
             Divider()
             HStack {
-                Button("Apply layout to draft") { applyLayout() }
-                    .disabled(!editable || !patch.isValid || !layout.isValid)
+                Button("Apply changes to draft") { applyLayout() }
+                    .disabled(!editable || !workingPatch.isValid || !layout.isValid)
                 Spacer()
                 Button("Prepare pairing") { prepare() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!editable || !patch.isValid || !layout.isValid || !hasCapacity)
+                    .disabled(!editable || !workingPatch.isValid || !layout.isValid || !hasCapacity)
             }
-            Text("Save the instrument in Play Setup to retain this layout. No MIDI, sensor or network starts here.")
+            Text("Apply or Prepare pairing to keep these edits; closing discards them. Save the instrument in Play Setup to retain them. No MIDI or sensors start here.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(18)
@@ -221,14 +253,14 @@ struct AirDrumStudioPanel: View {
                 }
             }
             Text(routeLabel(selected)).font(.callout)
-            if routes(selected).isEmpty {
-                Text("Default: GM \(RemoteDrumPads.defaults[selected].note) · Ch 10")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+                .fixedSize(horizontal: false, vertical: true)
             if routes(selected).count > 1 {
                 Text("Layered targets are preserved. Edit their individual destinations in Advanced Routes.")
                     .font(.caption).foregroundStyle(.secondary)
+            } else {
+                soundInspector
             }
+            Divider()
             positionSlider("X", value: Binding(get: { part.x }, set: { layout.move(slot: selected, x: $0, y: part.y) }))
             positionSlider("Y", value: Binding(get: { part.y }, set: { layout.move(slot: selected, x: part.x, y: $0) }))
             HStack {
@@ -241,6 +273,54 @@ struct AirDrumStudioPanel: View {
             }.disabled(layout.visibleSlots.count == 1)
             Text("Drag to move. Hide only changes the visual layout, not MIDI assignments.").font(.caption).foregroundStyle(.secondary)
         }.disabled(!editable)
+    }
+
+    private var soundInspector: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sound").font(.headline)
+            Menu(currentChannel == GMDrumPads.midiChannel ? "Choose drum sound" : "Choose GM note") {
+                ForEach(GMDrumPads.standard) { drum in
+                    Button(drum.name) {
+                        setSound(note: drum.midiNote, channel: currentChannel, velocity: currentVelocity)
+                    }
+                }
+            }
+            if currentChannel != GMDrumPads.midiChannel {
+                Text("GM note choices keep your current MIDI channel. The receiver defines the sound.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if routes(selected).isEmpty {
+                Button("Assign default sound") {
+                    setSound(note: RemoteDrumPads.defaults[selected].note,
+                             channel: GMDrumPads.midiChannel, velocity: 100)
+                }
+                Text("Choose a sound or assign the default.").font(.caption).foregroundStyle(.secondary)
+            }
+            Stepper("Velocity \(currentVelocity)", value: Binding(
+                get: { currentVelocity },
+                set: { setSound(note: currentNote, channel: currentChannel, velocity: $0) }
+            ), in: 1...127)
+            DisclosureGroup("MIDI details") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Stepper("Note \(currentNote)", value: Binding(
+                        get: { currentNote },
+                        set: { setSound(note: $0, channel: currentChannel, velocity: currentVelocity) }
+                    ), in: 0...127)
+                    Picker("Channel", selection: Binding(
+                        get: { currentChannel },
+                        set: { setSound(note: currentNote, channel: $0, velocity: currentVelocity) }
+                    )) {
+                        ForEach(0..<16) { channel in
+                            Text(String(channel+1)).tag(channel)
+                        }
+                    }
+                    Text("General MIDI drum names apply on channel 10. Sound choices preserve the selected channel. The receiving instrument determines the sound; velocity is fixed per strike.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(.top, 4)
+            }
+        }
+        .disabled(!workingPatch.isValid ||
+                  (routes(selected).isEmpty && workingPatch.routes.count >= SensorRouter.maxMappings))
     }
 
     private func positionSlider(_ name: String, value: Binding<Double>) -> some View {
@@ -262,7 +342,7 @@ struct AirDrumStudioPanel: View {
 
     private func applyLayout() {
         guard editable, layout.isValid else { return }
-        var next = patch
+        var next = workingPatch
         next.airDrumKitLayout = layout
         guard next.isValid else { status = "Correct the invalid draft before applying."; return }
         patch = next
@@ -270,7 +350,7 @@ struct AirDrumStudioPanel: View {
     }
 
     private func prepare() {
-        guard editable, let next = layout.preparing(patch, source: source) else {
+        guard editable, let next = layout.preparing(workingPatch, source: source) else {
             status = "Cannot prepare this draft. Check route validity, capacity and supported native inputs."
             return
         }
