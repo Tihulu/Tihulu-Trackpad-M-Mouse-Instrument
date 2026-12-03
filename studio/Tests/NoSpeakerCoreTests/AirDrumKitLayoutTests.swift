@@ -11,6 +11,26 @@ struct AirDrumKitLayoutTests {
         #expect(AirDrumKitLayout.full.overlappingSlots.isEmpty)
     }
 
+    @Test func transferContainsOnlyVersionedGeometry() throws {
+        var kit = AirDrumKitLayout.mini
+        let moved = kit.move(slot: 1, x: 38.25, y: 62.5)
+        #expect(moved)
+        let code = try #require(kit.transferCode())
+        let object = try #require(JSONSerialization.jsonObject(with: Data(code.utf8)) as? [String: Any])
+        #expect(Set(object.keys) == Set(["version","parts"]))
+        #expect(object["version"] as? Int == 1)
+        let parts = try #require(object["parts"] as? [[String: Any]])
+        #expect(parts.count == 8)
+        for (index, part) in parts.enumerated() {
+            #expect(Set(part.keys) == Set(["slot","x","y","radius","visible"]))
+            #expect(part["slot"] as? Int == index)
+            #expect(part["visible"] as? Bool == kit.parts[index].visible)
+        }
+        #expect(parts[1]["x"] as? Double == 38.25)
+        #expect(parts[1]["y"] as? Double == 62.5)
+        #expect(code.utf8.count <= 2048)
+    }
+
     @Test func moveAndResizeStayWithinCanvas() {
         var kit = AirDrumKitLayout.mini
         let result1 = kit.move(slot: 1, x: -40, y: 180)
@@ -94,6 +114,7 @@ struct AirDrumKitLayoutTests {
         object["parts"] = parts
         let invalid = try JSONDecoder().decode(AirDrumKitLayout.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(!invalid.isValid)
+        #expect(invalid.transferCode() == nil)
         #expect(invalid.preparing(.starter, source: .phone) == nil)
         var patch = InstrumentPatch.starter
         patch.airDrumKitLayout = invalid

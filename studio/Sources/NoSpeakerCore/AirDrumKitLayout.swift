@@ -47,6 +47,20 @@ public struct AirDrumKitLayout: Codable, Equatable, Sendable {
 
     public var visibleSlots: [Int] { parts.filter(\.visible).map(\.slot) }
 
+    private struct Transfer: Encodable {
+        let version = 1
+        let parts: [Part]
+    }
+
+    /// Explicit local geometry transfer; contains no assignment, device or invitation.
+    public func transferCode() -> String? {
+        guard isValid else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(Transfer(parts: parts)), data.count <= 2048 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// The caller retains the drag's original center and applies translation.
     @discardableResult
     public mutating func move(slot: Int, x: Double, y: Double) -> Bool {
