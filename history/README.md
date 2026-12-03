@@ -152,3 +152,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Builder remote release feedback and enlarged-text reconnect replay](2026-12-03/builder-output-recovery/session.md) · 3 December 2026.
 
 - [Two-player browser release at the send backlog cutoff](2026-12-03/builder-output-recovery/buffer.md) · 3 December 2026.
+
+- [#538 queued Mac build and verified #537/#536 staging receipt](2026-12-03/builder-output-recovery/ci-pickup.md) · 3 December 2026.
