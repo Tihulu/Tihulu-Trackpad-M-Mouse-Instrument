@@ -1766,8 +1766,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     pianoOwners.set(owner,index);pianoChanged();
   }
   function pianoUp(owner){arpContacts.delete(owner);if(pianoOwners.delete(owner))pianoChanged();}
-  function moveStrip(e){
-    const owner="p"+e.pointerId;
+  function moveStrip(e,owner){
     if(!strips||!admitted||!pianoEnabled||pianoEmergency||!pianoOwners.has(owner)||pianoOwners.get(owner)===25)return;
     e.preventDefault();
     const r=pianoBoard.getBoundingClientRect();
@@ -2205,16 +2204,19 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   pianoScale.addEventListener("change",syncPiano);pianoRoot.addEventListener("change",syncPiano);
   [...pianoButtons,pianoPedal].forEach((b,i)=>{
     const index=()=>i===13?25:i+12*pianoOctave;
+    // Capture belongs to the original button, even when a note strip glides.
+    const pointerOwner=e=>"p"+i+":"+e.pointerId;
     b.addEventListener("pointerdown",e=>{
       if(!admitted||!pianoEnabled||!has("piano",index())||e.button!==0)return;
       e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{close("Piano pointer capture failed.");return;}
-      pianoDown("p"+e.pointerId,index());
+      pianoDown(pointerOwner(e),index());
     });
-    if(i!==13)b.addEventListener("pointermove",moveStrip);
-    b.addEventListener("pointerup",e=>pianoUp("p"+e.pointerId));
+    if(i!==13)b.addEventListener("pointermove",e=>moveStrip(e,pointerOwner(e)));
+    b.addEventListener("pointerup",e=>pianoUp(pointerOwner(e)));
     for(const name of ["pointercancel","lostpointercapture"])b.addEventListener(name,e=>{
-      if(strips&&pianoOwners.has("p"+e.pointerId)){close("Note contact cancelled. Reconnect explicitly.");return;}
-      pianoUp("p"+e.pointerId);
+      const owner=pointerOwner(e);
+      if(strips&&pianoOwners.has(owner)){close("Note contact cancelled. Reconnect explicitly.");return;}
+      pianoUp(owner);
     });
     bindPlayingKeys(b,i,owner=>pianoDown(owner,index()),pianoUp);
   });

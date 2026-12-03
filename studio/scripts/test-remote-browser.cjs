@@ -2075,3 +2075,28 @@ for(const surface of ["piano","drum","chord","sustain"]){
     });
   }
 }
+
+for(const layout of ["piano","strips"]){
+  for(const [oldID,newID,mask] of [["piano0","piano4",16],["pianoSustain","piano4",16],["piano0","pianoSustain",1<<25]]){
+    for(const staleEvent of ["pointerup","pointercancel","lostpointercapture"])test(layout+" ignores "+staleEvent+" from "+oldID+" after capture moves to "+newID,()=>{
+      const a=setup(),e=a.elements;
+      e.pianoEnable.emit("click");if(layout==="strips")e.pianoStrips.emit("click");
+      e[oldID].emit("pointerdown",drumEvent(7));a.ack();
+      e[oldID].emit("pointerup",drumEvent(7));a.step(25);a.ack();
+      e[newID].emit("pointerdown",drumEvent(7));a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,mask);a.ack();
+      e[oldID].emit(staleEvent,drumEvent(7));a.step(25);
+      assert.notEqual(a.socket.closed,true);
+      assert.equal(a.socket.frames.at(-1).mask,mask);
+      e[newID].emit("pointerup",drumEvent(7));a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,0);
+    });
+  }
+}
+test("a stale move from the previous strip cannot change the new capture's note",()=>{
+  const a=setup(),e=a.elements;e.pianoEnable.emit("click");e.pianoStrips.emit("click");
+  e.piano0.emit("pointerdown",drumEvent(7));a.ack();e.piano0.emit("pointerup",drumEvent(7));a.step(25);a.ack();
+  e.piano4.emit("pointerdown",drumEvent(7));a.step(25);assert.equal(a.socket.frames.at(-1).mask,16);a.ack();
+  e.piano0.emit("pointermove",{...drumEvent(7),clientX:99,clientY:50});a.step(25);assert.equal(a.socket.frames.at(-1).mask,16);
+  e.piano4.emit("pointerup",drumEvent(7));a.step(25);assert.equal(a.socket.frames.at(-1).mask,0);
+});
