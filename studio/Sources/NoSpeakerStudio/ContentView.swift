@@ -212,7 +212,8 @@ struct ContentView: View {
         if studio.liveHingeEnabled || studio.tiltSimulator.armed { blockers.append("Tilt") }
         if studio.captureArmed || studio.pointerCaptured { blockers.append("Global Capture") }
         if studio.groupGamepadsRunning { blockers.append("Instrument Groups") }
-        if studio.workspaceRecoveryBlocked { blockers.append("Custom Pad / group MIDI recovery") }
+        if studio.customPadOrGroupRecoveryBlocked { blockers.append("Custom Pad / group MIDI recovery") }
+        if studio.stoppedBuilderKeyboardNeedsRelease { blockers.append("Builder keyboard Helper release") }
         if studio.sequenceCleanupPending { blockers.append("Sequencer MIDI recovery") }
         return blockers
     }
@@ -682,7 +683,8 @@ struct ContentView: View {
         case .midi: studio.midiRunning
         case .speaker: studio.systemAudioRunning
         case .touchBar: studio.touchBarKeyboardSession != nil || studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
-        case .mapping: studio.patchRunning || studio.groupGamepadsRunning || studio.workspaceRecoveryBlocked
+        case .mapping: studio.patchRunning || studio.groupGamepadsRunning ||
+            studio.customPadOrGroupRecoveryBlocked || studio.builderDeviceRecoveryNotice != nil
         default: false
         }
     }
@@ -925,8 +927,10 @@ private struct PerformanceOverview: View {
                             session("Tilt Simulator", detail: "Output armed · manual angle control", symbol: "slider.horizontal.3",
                                     active: true, page: .touchBar, stop: { studio.stopTiltSimulator() })
                         }
-                        session("Instrument Builder", detail: studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
-                                active: studio.patchRunning, page: .mapping, stop: { studio.stopInstrumentPatch() })
+                        let builderRecovery = studio.builderDeviceRecoveryNotice
+                        session("Instrument Builder", detail: builderRecovery ?? studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
+                                active: studio.patchRunning, recovery: builderRecovery == nil ? nil : "Release pending",
+                                page: .mapping, stop: builderRecovery == nil ? studio.stopInstrumentPatch : studio.retryStoppedBuilderOutput)
                         session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
                                 active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
                         if studio.sequenceRunning || studio.sequenceCleanupPending {
@@ -936,7 +940,7 @@ private struct PerformanceOverview: View {
                                     recovery: studio.sequenceCleanupPending ? "Cleanup pending" : nil,
                                     page: page, stop: { studio.stopLiveSequence() })
                         }
-                        if studio.workspaceRecoveryBlocked {
+                        if studio.customPadOrGroupRecoveryBlocked {
                             Text("Custom Pad or group MIDI requires attention. Open Instrument Builder and finish stopping or recovery before replacing the workspace.")
                                 .font(.caption).foregroundStyle(.orange)
                         }
