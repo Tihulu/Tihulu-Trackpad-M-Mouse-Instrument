@@ -128,3 +128,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Camera Helper region compensation, browser video and numeric replay](2026-12-03/camera-region-compensation/session.md) · 3 December 2026.
 
 - [Verified #533 camera region Preview and #532 fallback](2026-12-03/camera-region-compensation/verification.md) · 3 December 2026.
+
+- [Playable chord assignments and same-pitch World receiver resets](2026-12-03/mobile-chord-admission/session.md) · 3 December 2026.
