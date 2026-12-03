@@ -130,3 +130,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #533 camera region Preview and #532 fallback](2026-12-03/camera-region-compensation/verification.md) · 3 December 2026.
 
 - [Playable chord assignments and same-pitch World receiver resets](2026-12-03/mobile-chord-admission/session.md) · 3 December 2026.
+
+- [#534 Mac package, #533 fallback and held-note timing in Chromium](2026-12-03/mobile-chord-admission/verification.md) · 3 December 2026.
