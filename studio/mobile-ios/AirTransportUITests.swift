@@ -3,6 +3,27 @@ import UIKit
 
 final class AirTransportUITests: XCTestCase {
     @MainActor
+    func testTouchPairingShowsPianoTransportBeforeConnection() {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        let primary = app.buttons["air-start"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        XCTAssertEqual(primary.label, "Start sensors")
+        app.segmentedControls.buttons["Paired Mac"].tap()
+        app.segmentedControls.buttons["Touch piano"].tap()
+        XCTAssertEqual(primary.label, "Open piano")
+        XCTAssertFalse(primary.isEnabled)
+        XCTAssertFalse(app.staticTexts["All preview keys released"].exists)
+        XCTAssertFalse(app.buttons["air-stop"].isEnabled)
+        app.segmentedControls.buttons["Camera / Air"].tap()
+        XCTAssertEqual(primary.label, "Start playing")
+        XCTAssertFalse(primary.isEnabled)
+        app.segmentedControls.buttons["Local preview"].tap()
+        XCTAssertEqual(primary.label, "Start sensors")
+    }
+
+    @MainActor
     func testTransportAfterRotationAndTextResize() async throws {
         let app = XCUIApplication()
         let device = XCUIDevice.shared

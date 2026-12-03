@@ -48,6 +48,13 @@ import NoSpeakerCore
     private var busy:Bool {liveTouchID != nil || pending || source != nil || retiring != nil}
     private var configurationLocked: Bool { busy || socket != nil || scanning || askingPermission || touchPreview }
     private var instrumentLocked: Bool {busy || scanning || askingPermission || (socket != nil && assignment == nil)}
+    private var touchPianoTransport: Bool {
+        liveTouchID != nil || (useMac && touchOnlyPairing)
+    }
+    private var canOpenTouchPiano: Bool {
+        useMac && socket != nil && (assignment?.piano ?? 0) != 0 &&
+            !busy && !scanning && !askingPermission && scenePhase == .active
+    }
     private var playableAssignment: Bool {
         guard useMac else { return true }
         guard !touchOnlyPairing else { return false }
@@ -151,73 +158,81 @@ import NoSpeakerCore
                 Text("Paired Mac").tag(true)
             }.pickerStyle(.segmented).disabled(configurationLocked)
             if useMac { pairingPanel }
-            if useMac, socket != nil {
+            if useMac, !touchPianoTransport, socket != nil {
                 Button("Pause / change instrument", action: pauseInstrument)
                     .disabled(assignment == nil || (source == nil && !pending))
             }
-            Group {
-                Picker("Sensor",selection:$backend) {
-                    Text("Rear camera").tag(MobileAirSensorSource.Backend.rearCamera)
-                    Text("Front camera").tag(MobileAirSensorSource.Backend.frontCamera)
-                    if MobileAirSensorSource.hasLiDAR {Text("Rear camera + LiDAR").tag(MobileAirSensorSource.Backend.lidar)}
-                }
-                Picker("Instrument / helper",selection:$mode) {
-                    ForEach(MobileAirMode.allCases) {m in Text(m.rawValue).tag(m)}
-                }
-                Picker("Performing hand",selection:$role) {
-                    ForEach(MobileAirHandRole.allCases) {r in Text(r.rawValue.capitalized).tag(r)}
-                }
-                DisclosureGroup("Lens and orientation") {
-                    if backend != .lidar {
-                        Picker("Camera / lens",selection:$cameraID) {
-                            ForEach(cameras) {c in Text(c.name).tag(c.id)}
-                        }
-                        if let range=selectedCamera?.zoom {
-                            Text("Lens-relative zoom: \(zoom,format:.number.precision(.fractionLength(2)))×")
-                            if range.maximum>range.minimum {
-                                Slider(value:$zoom,in:range.minimum...range.maximum)
-                                HStack {
-                                    Button("−") {zoom=max(range.minimum,zoom/1.25)}
-                                    Button("+") {zoom=min(range.maximum,zoom*1.25)}
-                                    Button("Reset") {zoom=range.defaultFactor}
-                                }
-                                if !range.switches.isEmpty {
-                                    Text("Lens switch factors: "+range.switches.map {String(format:"%.2f×",$0)}.joined(separator:", ")).font(.caption)
-                                }
-                            }
-                        }
-                    } else {Text("LiDAR: native calibrated field of view · zoom locked").font(.caption)}
-                    Picker("Sensor image orientation",selection:$sensorOrientation) {
-                        Text("0°").tag(MobileSensorOrientation.up)
-                        Text("90°").tag(MobileSensorOrientation.right)
-                        Text("180°").tag(MobileSensorOrientation.down)
-                        Text("270°").tag(MobileSensorOrientation.left)
-                    }
-                    Picker("Control orientation",selection:$musicalOrientation) {
-                        ForEach(AirControlOrientation.allCases) {o in Text(o.rawValue).tag(o)}
-                    }
-                    Toggle("Mirror control X",isOn:$mirror)
-                }
-                if backend == .lidar {
-                    VStack(alignment:.leading) {
-                        Text("Near: \(near,format:.number.precision(.fractionLength(2))) m")
-                        Slider(value:$near,in:0.1...1.5,step:0.05)
-                        Text("Far: \(far,format:.number.precision(.fractionLength(2))) m")
-                        Slider(value:$far,in:0.2...3,step:0.05)
-                    }
-                }
-            }.disabled(instrumentLocked || (useMac && touchOnlyPairing))
-            if !(useMac && touchOnlyPairing), let setupIssue {
-                Text(setupIssue).foregroundStyle(.orange)
-            }
+            if !touchPianoTransport { sensorSetup }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var sensorSetup: some View {
+        Group {
+            Picker("Sensor",selection:$backend) {
+                Text("Rear camera").tag(MobileAirSensorSource.Backend.rearCamera)
+                Text("Front camera").tag(MobileAirSensorSource.Backend.frontCamera)
+                if MobileAirSensorSource.hasLiDAR {Text("Rear camera + LiDAR").tag(MobileAirSensorSource.Backend.lidar)}
+            }
+            Picker("Instrument / helper",selection:$mode) {
+                ForEach(MobileAirMode.allCases) {m in Text(m.rawValue).tag(m)}
+            }
+            Picker("Performing hand",selection:$role) {
+                ForEach(MobileAirHandRole.allCases) {r in Text(r.rawValue.capitalized).tag(r)}
+            }
+            DisclosureGroup("Lens and orientation") {
+                if backend != .lidar {
+                    Picker("Camera / lens",selection:$cameraID) {
+                        ForEach(cameras) {c in Text(c.name).tag(c.id)}
+                    }
+                    if let range=selectedCamera?.zoom {
+                        Text("Lens-relative zoom: \(zoom,format:.number.precision(.fractionLength(2)))×")
+                        if range.maximum>range.minimum {
+                            Slider(value:$zoom,in:range.minimum...range.maximum)
+                            HStack {
+                                Button("−") {zoom=max(range.minimum,zoom/1.25)}
+                                Button("+") {zoom=min(range.maximum,zoom*1.25)}
+                                Button("Reset") {zoom=range.defaultFactor}
+                            }
+                            if !range.switches.isEmpty {
+                                Text("Lens switch factors: "+range.switches.map {String(format:"%.2f×",$0)}.joined(separator:", ")).font(.caption)
+                            }
+                        }
+                    }
+                } else {Text("LiDAR: native calibrated field of view · zoom locked").font(.caption)}
+                Picker("Sensor image orientation",selection:$sensorOrientation) {
+                    Text("0°").tag(MobileSensorOrientation.up)
+                    Text("90°").tag(MobileSensorOrientation.right)
+                    Text("180°").tag(MobileSensorOrientation.down)
+                    Text("270°").tag(MobileSensorOrientation.left)
+                }
+                Picker("Control orientation",selection:$musicalOrientation) {
+                    ForEach(AirControlOrientation.allCases) {o in Text(o.rawValue).tag(o)}
+                }
+                Toggle("Mirror control X",isOn:$mirror)
+            }
+            if backend == .lidar {
+                VStack(alignment:.leading) {
+                    Text("Near: \(near,format:.number.precision(.fractionLength(2))) m")
+                    Slider(value:$near,in:0.1...1.5,step:0.05)
+                    Text("Far: \(far,format:.number.precision(.fractionLength(2))) m")
+                    Slider(value:$far,in:0.2...3,step:0.05)
+                }
+            }
+        }.disabled(instrumentLocked)
+        if let setupIssue {
+            Text(setupIssue).foregroundStyle(.orange)
+        }
     }
 
     private var performancePanel: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Label(MobileAirSensorSource.hasLiDAR ? "LiDAR available":"Camera only",systemImage:"sensor")
+                if touchPianoTransport {
+                    Label("Touch piano", systemImage: "pianokeys")
+                } else {
+                    Label(MobileAirSensorSource.hasLiDAR ? "LiDAR available":"Camera only",systemImage:"sensor")
+                }
                 Spacer()
                 Text(status).font(.caption).multilineTextAlignment(.trailing)
             }
@@ -230,34 +245,41 @@ import NoSpeakerCore
                 },stopped:{
                     if liveTouchID==id{stop("Touch piano released · disconnected")}
                 }).id(id).frame(height:360)
+            } else if touchPianoTransport {
+                Text(socket == nil ? "Connect to the Mac to receive your assigned keys." :
+                    canOpenTouchPiano ? "Open the piano, then press Arm piano to play." : "Waiting for the Mac to assign keys.")
             } else if useMac,(assignment?.piano ?? 0) != 0 {
-                Button("Open assigned touch piano",action:openTouchPiano).disabled(busy || scanning || askingPermission || scenePhase != .active)
+                Button("Open assigned touch piano",action:openTouchPiano).disabled(!canOpenTouchPiano)
             }
-            GeometryReader {geo in
-                ZStack {
-                    RoundedRectangle(cornerRadius:16).fill(Color.secondary.opacity(0.12))
-                    Path {p in
-                        p.move(to:CGPoint(x:geo.size.width/2,y:0));p.addLine(to:CGPoint(x:geo.size.width/2,y:geo.size.height))
-                        p.move(to:CGPoint(x:0,y:geo.size.height/2));p.addLine(to:CGPoint(x:geo.size.width,y:geo.size.height/2))
-                    }.stroke(.secondary.opacity(0.5),style:StrokeStyle(lineWidth:1,dash:[5,5]))
-                    if let sample {
-                        Circle().fill(.cyan).frame(width:22,height:22)
-                            .position(x:sample.x*geo.size.width,y:(1-sample.y)*geo.size.height)
-                    } else {Text("No reliable hand").foregroundStyle(.secondary)}
-                }
-            }.frame(height:210).accessibilityLabel("Derived hand position; no camera image")
-            if let depth {
-                Text("Measured palm depth: \(depth,format:.number.precision(.fractionLength(2))) m")
-            } else {Text("Depth: unavailable").foregroundStyle(.secondary)}
-            if let level=output.level {
-                ProgressView(value:level).accessibilityLabel("Projected helper level")
-                Text("Helper: \(Int(level*100))%")
-            } else {Text("Helper released").foregroundStyle(.secondary)}
-            let active=(0..<25).filter { output.keys & (1<<$0) != 0 }
-            Text(active.isEmpty ? "All preview keys released":"Logical keys: "+active.map {String($0+1)}.joined(separator:", "))
-            Text(useMac ? "Your hand position and depth are processed on this device. The Mac receives assigned keys or helper levels." : "Preview keys and helper levels on this device.").font(.caption).foregroundStyle(.secondary)
+            if !touchPianoTransport { sensorReadout }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var sensorReadout: some View {
+        GeometryReader {geo in
+            ZStack {
+                RoundedRectangle(cornerRadius:16).fill(Color.secondary.opacity(0.12))
+                Path {p in
+                    p.move(to:CGPoint(x:geo.size.width/2,y:0));p.addLine(to:CGPoint(x:geo.size.width/2,y:geo.size.height))
+                    p.move(to:CGPoint(x:0,y:geo.size.height/2));p.addLine(to:CGPoint(x:geo.size.width,y:geo.size.height/2))
+                }.stroke(.secondary.opacity(0.5),style:StrokeStyle(lineWidth:1,dash:[5,5]))
+                if let sample {
+                    Circle().fill(.cyan).frame(width:22,height:22)
+                        .position(x:sample.x*geo.size.width,y:(1-sample.y)*geo.size.height)
+                } else {Text("No reliable hand").foregroundStyle(.secondary)}
+            }
+        }.frame(height:210).accessibilityLabel("Derived hand position; no camera image")
+        if let depth {
+            Text("Measured palm depth: \(depth,format:.number.precision(.fractionLength(2))) m")
+        } else {Text("Depth: unavailable").foregroundStyle(.secondary)}
+        if let level=output.level {
+            ProgressView(value:level).accessibilityLabel("Projected helper level")
+            Text("Helper: \(Int(level*100))%")
+        } else {Text("Helper released").foregroundStyle(.secondary)}
+        let active=(0..<25).filter { output.keys & (1<<$0) != 0 }
+        Text(active.isEmpty ? "All preview keys released":"Logical keys: "+active.map {String($0+1)}.joined(separator:", "))
+        Text(useMac ? "Your hand position and depth are processed on this device. The Mac receives assigned keys or helper levels." : "Preview keys and helper levels on this device.").font(.caption).foregroundStyle(.secondary)
     }
 
     private var transport: some View {
@@ -265,13 +287,15 @@ import NoSpeakerCore
         let stack = dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
         let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Button(action: start) {
-                Text(useMac ? "Start playing" : "Start sensors")
+            Button(action: touchPianoTransport ? openTouchPiano : start) {
+                Text(touchPianoTransport ? (liveTouchID == nil ? "Open piano" : "Piano open") :
+                    (useMac ? "Start playing" : "Start sensors"))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("air-start")
-            .disabled(busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active)
+            .disabled(touchPianoTransport ? !canOpenTouchPiano :
+                busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active)
             Button { stop("Stopped") } label: {
                 Text("Stop / release").frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -368,10 +392,10 @@ import NoSpeakerCore
     }
 
     private func openTouchPiano(){
-        guard !busy,useMac,scenePhase == .active,let socket,
+        guard canOpenTouchPiano,let socket,
               let mask=socket.status().assignment?.piano,mask != 0 else{return}
         liveTouchMask=mask;liveTouchID=UUID()
-        status="Assigned touch piano · press Arm to play"
+        status="Assigned touch piano"
     }
     private func start() {
         guard !busy, !scanning, !askingPermission, !(useMac && touchOnlyPairing), valid, playableAssignment, scenePhase == .active else {return}
