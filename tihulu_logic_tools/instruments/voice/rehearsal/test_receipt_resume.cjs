@@ -62,6 +62,32 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
 
   afterEach(async () => { await page?.close(); });
 
+  async function counts() {
+    const progress = page.locator('#physical-progress');
+    return Promise.all(['records', 'heard', 'felt', 'afterStop'].map(
+      key => progress.locator('[data-count="' + key + '"]').innerText({ timeout: 2000 })
+    ));
+  }
+
+  test('four heard records leave vibration and Stop available to rehearse', async () => {
+    await field(forms.first(), 'felt').fill('');
+    for (let i = 0; i < 4; i++) {
+      if (i >= 2) await page.locator('.physical > summary').nth(i).click();
+      await field(forms.nth(i), 'heard').fill('Synthetic: silence');
+      await field(forms.nth(i), 'output').fill('Synthetic output');
+      await field(forms.nth(i), 'profile').fill('Synthetic profile');
+    }
+    assert.deepEqual(await counts(), ['4 / 4', '4 / 4', '0 / 4', '0 / 4']);
+    await page.locator('#language').selectOption('tr');
+    await field(forms.last(), 'felt').fill('Sentetik: titreşim yok');
+    await field(forms.first(), 'afterStop').fill('Sentetik: ses sürdü');
+    const saved = await download(page.locator('#physical-save'));
+    await field(forms.last(), 'profile').fill('');
+    assert.deepEqual(await counts(), ['3 / 4', '3 / 4', '0 / 4', '1 / 4']);
+    await resume(saved);
+    assert.deepEqual(await counts(), ['4 / 4', '4 / 4', '1 / 4', '1 / 4']);
+  });
+
   test('an exported clip reopens and exports identically while another draft survives', async () => {
     await resume(receipt);
     assert.equal(await field(forms.nth(0), 'felt').inputValue(), receipt.felt);

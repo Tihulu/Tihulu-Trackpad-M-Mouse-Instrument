@@ -11,7 +11,7 @@ from build import CASES, MAX_SESSION_BYTES, build, read_member
 SOURCE_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit"}
 REQUIRED_FIELDS = {"clip", "wavSHA256", "output", "profile"}
 OPTIONAL_FIELDS = {"studioBuild", "heard", "felt", "afterStop"}
-OBSERVATION_FIELDS = {"heard", "felt", "afterStop"}
+OBSERVATION_FIELDS = ("heard", "felt", "afterStop")
 
 
 def clean_text(value, field, limit, multiline=False):
@@ -94,6 +94,10 @@ def validate_session(artifact, session):
         "evidence": session["evidence"],
         "observed": len(observations),
         "available": len(expected),
+        "recordedByField": {
+            field: sum(field in observation for observation in observations)
+            for field in OBSERVATION_FIELDS
+        },
         "clips": [observation["clip"] for observation in observations],
         "tihuluCommit": session["tihuluCommit"],
         "upstreamCommit": session["upstreamCommit"],

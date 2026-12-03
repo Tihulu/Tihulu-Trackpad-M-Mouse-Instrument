@@ -41,7 +41,8 @@
     footer { margin-top: 1rem }
     footer p { margin: 0; max-width: 36rem }
     .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
-    #physical-progress { color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
+    #physical-progress { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; width: 100%; margin: 0; color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
+    #physical-progress dd { margin: 0; font-weight: 650 }
     #physical-status { flex-basis: 100%; color: #3a514b; font-size: .88rem; text-align: right }
     .file-action { position: relative; overflow: hidden; border: 1px solid #14584f; border-radius: .45rem; padding: .38rem .75rem; color: #14584f; font-weight: 650; cursor: pointer }
     .file-action input { position: absolute; width: 1px; height: 1px; opacity: 0 }
@@ -66,8 +67,13 @@
   </section>
   <footer>
     <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
+    <dl id="physical-progress" aria-live="polite" aria-atomic="true">
+      <div><dt><span data-ui="tr">İndirilebilir fiziksel prova kaydı</span><span lang="en" data-ui="en">Physical records ready to export</span></dt><dd data-count="records">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Ses gözlemi</span><span lang="en" data-ui="en">Sound observations</span></dt><dd data-count="heard">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Titreşim gözlemi</span><span lang="en" data-ui="en">Vibration observations</span></dt><dd data-count="felt">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Stop sonrası gözlem</span><span lang="en" data-ui="en">Observations after Stop</span></dt><dd data-count="afterStop">0 / 4</dd></div>
+    </dl>
     <div class="footer-actions">
-      <span id="physical-progress" aria-live="polite"><span data-ui="tr">Fiziksel prova: 0 / 4</span><span lang="en" data-ui="en">Physical rehearsal: 0 / 4</span></span>
       <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
       <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
@@ -130,6 +136,7 @@
       download.append(caption);
     }
     download.setAttribute("aria-describedby", card.dataset.clip);
+    download.addEventListener("click", pauseReferences);
     audio.after(download);
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
@@ -160,7 +167,11 @@
       if (details.open) card.dataset.revealed = "true";
     });
     card.append(document.querySelector("#physical-form").content.cloneNode(true));
-    const form = card.querySelector(".physical form");
+    const physical = card.querySelector(".physical");
+    physical.querySelector("summary").addEventListener("click", () => {
+      if (!physical.open) pauseReferences();
+    });
+    const form = physical.querySelector("form");
     physicalForms.push({ card, form });
     form.addEventListener("input", () => {
       if (pendingImport) {
@@ -206,9 +217,12 @@
       form.querySelector("button").disabled = !physicalRecord(card, form);
     }
     physicalSave.disabled = observations.length === 0;
-    physicalProgress.innerHTML =
-      `<span data-ui="tr">Fiziksel prova: ${observations.length} / ${cards.length}</span>` +
-      `<span lang="en" data-ui="en">Physical rehearsal: ${observations.length} / ${cards.length}</span>`;
+    for (const counter of physicalProgress.querySelectorAll("[data-count]")) {
+      const field = counter.dataset.count;
+      const count = field === "records" ? observations.length : observations.filter(row => row[field]).length;
+      const text = count + " / " + cards.length;
+      if (counter.textContent !== text) counter.textContent = text;
+    }
   }
   physicalSave.addEventListener("click", () => {
     const observations = physicalRecords();
@@ -413,9 +427,10 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
-  excerptLink?.addEventListener("click", () => {
+  function pauseReferences() {
     for (const card of cards) card.querySelector("audio").pause();
-  });
+  }
+  excerptLink?.addEventListener("click", pauseReferences);
 </script>
 </body>
 </html>

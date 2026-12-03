@@ -72,6 +72,41 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
     });
     await expectPlaying(1);
   });
+  async function startFirstReference() {
+    await page.locator('audio').first().focus();
+    await page.keyboard.press('Space');
+    await expectPlaying(0);
+  }
+  async function assertReferencePaused() {
+    const state = await page.locator('audio').first().evaluate(audio => ({
+      paused: audio.paused, position: audio.currentTime, duration: audio.duration
+    }));
+    assert.equal(state.paused, true);
+    assert.ok(state.position > 0 && state.position < state.duration);
+  }
+  test('downloading another card’s WAV pauses the reference at its current position', async () => {
+    await page.locator('#language').selectOption('en');
+    await startFirstReference();
+    const card = page.locator('article').nth(1);
+    const downloaded = page.waitForEvent('download');
+    await card.getByRole('link', { name: 'Download WAV' }).click();
+    assert.equal((await downloaded).suggestedFilename(), await card.getAttribute('data-clip') + '.wav');
+    await assertReferencePaused();
+  });
+  test('opening a physical note from the keyboard pauses playback; closing it keeps playback going', async () => {
+    await startFirstReference();
+    const details = page.locator('article').nth(1).locator('.physical');
+    const summary = details.locator('summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await details.evaluate(el => el.open), true);
+    await assertReferencePaused();
+    await startFirstReference();
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await details.evaluate(el => el.open), false);
+    await expectPlaying(0);
+  });
   test('keyboard language switching, playback, seeking and stopping', async () => {
     await page.locator('#language').focus();
     await page.keyboard.press('ArrowDown');

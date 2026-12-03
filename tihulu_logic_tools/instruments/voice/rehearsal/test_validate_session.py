@@ -53,6 +53,20 @@ class PhysicalSessionTests(unittest.TestCase):
                 self.assertEqual((result["clips"], result["observed"], result["available"]),
                                  ([clip], 1, 4))
 
+    def test_coverage_counts_documented_fields_even_for_negative_observations(self):
+        artifact = fixture()
+        session = receipt(artifact, ("en-song", "tr-song"))
+        first, second = session["observations"]
+        first.update(heard="Synthetic: silence", felt="Synthetic: no vibration")
+        second.pop("felt")
+        second["afterStop"] = "Synthetic: playback continued"
+        result = validate_session(artifact, session)
+        self.assertEqual(result["recordedByField"], {"heard": 1, "felt": 1, "afterStop": 1})
+        single = {**session, **first, "evidence": "physical-trackpad-user-observation"}
+        del single["observations"]
+        self.assertEqual(validate_session(artifact, single)["recordedByField"],
+                         {"heard": 1, "felt": 1, "afterStop": 0})
+
     def test_single_clip_rejects_mixed_shapes_and_invalid_evidence(self):
         artifact = fixture()
         single = receipt(artifact)
