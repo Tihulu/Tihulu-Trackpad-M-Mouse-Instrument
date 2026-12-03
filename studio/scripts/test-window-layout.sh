@@ -35,3 +35,9 @@ fi
 cat "$evidence/layout.txt"
 grep -Fxq 'LAYOUT_AUDIT scenarios=48 failures=0' "$evidence/layout.txt"
 ! grep -Eq '(^| )FAIL(:|$)' "$evidence/layout.txt"
+
+# Use the shipped pairing control with an isolated, hardware-free failure fixture.
+src="$(cd "$(dirname "$0")/.." && pwd)"
+swiftc -parse-as-library "$src/Sources/NoSpeakerStudio/BuilderPairingAction.swift" \
+    "$src/scripts/test-builder-pairing-focus.swift" -o "$root/pairing-focus"
+"$root/pairing-focus" -AppleKeyboardUIMode 3 | tee "$evidence/pairing-focus.txt"
