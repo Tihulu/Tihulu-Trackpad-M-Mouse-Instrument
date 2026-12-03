@@ -200,3 +200,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native pinned-transport compiler failure and typed action repair](2026-12-03/qr-manual-pairing/native-compile.md) · 3 December 2026.
 
 - [Native QR selection, scanner lifetime and #547 package integrity](2026-12-03/qr-selection/session.md) · 3 December 2026.
+
+- [Native QR selection regression and browser controller receipts](2026-12-03/qr-selection/verification.md)
