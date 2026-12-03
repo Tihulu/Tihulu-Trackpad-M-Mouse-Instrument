@@ -158,3 +158,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#538 cancelled Mac allocation and exact-head retry](2026-12-03/builder-output-recovery/mac-retry.md) · 3 December 2026.
 
 - [Mac Builder output recovery at mobile setup and scoped retry replay](2026-12-03/builder-device-recovery/session.md) · 3 December 2026.
+
+- [Builder Clock Stop status after retry and exact-head test](2026-12-03/builder-device-recovery/clock-status.md) · 3 December 2026.
