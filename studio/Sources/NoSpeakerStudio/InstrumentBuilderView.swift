@@ -967,14 +967,19 @@ struct InstrumentBuilderView: View {
                     replaceDraft(with: next, prepareNative: true, anchor: "builder-gamepad-quick")
                 }
                 .disabled(gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel) == nil)
+                if let proposed = gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel),
+                   !GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) {
+                    Text("Proposed control map · not applied").font(.subheadline.bold())
+                    GamepadPatchMapPreview(patch: proposed)
+                }
                 if gamepadOnlyDraft {
                     Text("Prepared mapping: " + draft.name).font(.subheadline.bold())
                     if !GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) {
                         Text("The selected template is not applied. Prepare it to change the mapping; Start current mapping uses the routes shown below.")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    DisclosureGroup("Button and stick assignments", isExpanded: Binding(
-                        get: { assignmentsExpanded ?? interfaceDensity.expandsAdvancedByDefault },
+                    DisclosureGroup("Prepared button and stick assignments", isExpanded: Binding(
+                        get: { assignmentsExpanded ?? GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) },
                         set: { assignmentsExpanded = $0 }
                     )) {
                         gamepadQuickMap(draft)
@@ -1130,21 +1135,7 @@ struct InstrumentBuilderView: View {
     }
 
     private func gamepadQuickMap(_ patch: InstrumentPatch) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .leading)], spacing: 8) {
-            ForEach(patch.routes.filter { GamepadFrame.sources.contains($0.source) }, id: \.id) { route in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(GamepadMappingEditor.label(route.signal)).font(.headline)
-                    Text(GamepadQuickPerformance.label(for: route.destination)).font(.caption)
-                    let channel = route.destination.kind == .note ? route.destination.channel :
-                        (attachedGamepadRoute?.channel ?? route.destination.channel)
-                    Text(GamepadFrame.slotLabel(route.source) + " · CH " + String(channel + 1))
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-            }
-        }
+        GamepadPatchMapPreview(patch: patch, helperChannel: attachedGamepadRoute?.channel)
     }
 
     private var canStartPreparedPatch: Bool {
