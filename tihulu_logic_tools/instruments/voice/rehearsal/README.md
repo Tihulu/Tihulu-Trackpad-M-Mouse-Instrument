@@ -96,3 +96,15 @@ The optional Logic kit generates a second four-bar region, `Logic/CHIMERA-Master
 **Logic prova notu / Logic rehearsal note.** İki MIDI provasının her birinde **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Çıkış aygıtını da yazabilirsin. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
 
 In each MIDI region's instructions, open **Record this Logic rehearsal**, enter the Logic Pro version and what happened, and download the note before closing the page. Sound and AU loading failures can be recorded. Each note identifies the bundled MIDI file and component archive by filename and SHA-256. The two region forms retain their entries separately while the page is open.
+
+İndirdiğin JSON’u **Logic prova notunu aç** ile seç. Paket, AU arşivini ve MIDI dosyasını adları ve SHA-256 özetleriyle doğrular, ardından ilgili bölgenin notunu açar. **Logic notunu geri al** o bölgenin önceki alanlarını geri yükler. Bölgenin notunu düzenlersen geri alma adımı kapanır.
+
+Choose **Open Logic rehearsal note** to resume a downloaded JSON. The kit checks the AU archive and MIDI filenames and SHA-256 digests, then opens the matching region’s note. **Undo Logic note import** restores the previous fields for that region. Editing its fields clears the undo step.
+
+Komut satırında notu doğrulamak için Logic klasörünü içeren Mac prova paketinin ZIP dosyasını kullan. Doğrulayıcı MIDI ve AU arşivinin özetlerini ZIP içindeki dosyalardan hesaplar. PASS, notun yapısının ve dosya eşleşmesinin doğrulandığını gösterir.
+
+To verify a note from the repository root, supply the Mac kit ZIP containing Logic/. The command verifies the note’s structure and checks the actual MIDI and AU archive bytes. Playback and listening require a host observation.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_logic_note.py path/to/mac-kit.zip path/to/CHIMERA-Master-Expression-logic-note.json
+```

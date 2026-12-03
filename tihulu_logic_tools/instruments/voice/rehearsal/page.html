@@ -462,7 +462,34 @@
   for (const link of document.querySelectorAll("[data-component] a[download]")) {
     link.addEventListener("click", pauseReferences);
   }
-  for (const form of document.querySelectorAll("form.logic-note")) {
+  const logicLoad = document.querySelector("#logic-load");
+  const logicUndo = document.querySelector("#logic-undo");
+  const logicForms = Array.from(document.querySelectorAll("form.logic-note"));
+  let logicRequest = null;
+  let previousLogicNote = null;
+  function logicMessage(tr, en) {
+    const status = document.querySelector("#logic-status");
+    status.replaceChildren();
+    for (const [lang, text] of [["tr", tr], ["en", en]]) {
+      const span = document.createElement("span");
+      span.lang = span.dataset.ui = lang;
+      span.textContent = text;
+      status.append(span);
+    }
+  }
+  function updateLogicSave(form) {
+    const { hostVersion, observation } = form.elements;
+    form.querySelector("button").disabled = !(hostVersion.value.trim() && observation.value.trim());
+  }
+  function setLogicUndo(snapshot) {
+    previousLogicNote = snapshot;
+    logicUndo.hidden = snapshot === null;
+  }
+  function writeLogicNote(form, values) {
+    for (const [field, value] of Object.entries(values)) form.elements[field].value = value;
+    updateLogicSave(form);
+  }
+  for (const form of logicForms) {
     form.append(document.querySelector("#logic-note-fields").content.cloneNode(true));
     const { hostVersion, observation, output } = form.elements;
     const saveNote = form.querySelector("button");
@@ -470,14 +497,19 @@
     details.querySelector("summary").addEventListener("click", () => {
       if (!details.open) pauseReferences();
     });
-    function updateLogicSave() {
-      saveNote.disabled = !(hostVersion.value.trim() && observation.value.trim());
-    }
-    form.addEventListener("input", updateLogicSave);
-    window.addEventListener("pageshow", updateLogicSave);
+    form.addEventListener("input", () => {
+      if (previousLogicNote?.form === form) setLogicUndo(null);
+      if (logicRequest) {
+        logicRequest = null;
+        logicLoad.value = "";
+        logicMessage("Yeni notun korundu. İçe aktarma durduruldu.", "Your edit was kept. Import stopped.");
+      }
+      updateLogicSave(form);
+    });
+    window.addEventListener("pageshow", () => updateLogicSave(form));
     form.addEventListener("submit", event => {
       event.preventDefault();
-      updateLogicSave();
+      updateLogicSave(form);
       if (saveNote.disabled) return;
       const { component, componentSha256 } = form.closest("[data-component]").dataset;
       const { midi, midiSha256 } = form.dataset;
@@ -489,6 +521,63 @@
       }, midi.replace(/\.mid$/, "-logic-note.json"));
     });
   }
+  logicLoad?.addEventListener("change", async () => {
+    const file = logicLoad.files[0];
+    const request = {};
+    logicRequest = file ? request : null;
+    if (!file) return;
+    try {
+      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
+      const text = await file.text();
+      if (logicRequest !== request) return;
+      const note = JSON.parse(text);
+      const fields = new Set(["schemaVersion", "evidence", "component", "componentSHA256",
+        "midi", "midiSHA256", "hostVersion", "observation"]);
+      if (note && Object.hasOwn(note, "output")) fields.add("output");
+      if (!hasOnlyFields(note, fields) || note.schemaVersion !== 1 || note.evidence !== "logic-host-user-observation") {
+        throw new Error("invalid note");
+      }
+      const form = logicForms.find(item => item.dataset.midi === note.midi && item.dataset.midiSha256 === note.midiSHA256);
+      const kit = form?.closest("[data-component]").dataset;
+      if (!kit || note.component !== kit.component || note.componentSHA256 !== kit.componentSha256) throw new Error("wrong kit");
+      const values = {
+        hostVersion: importedText(note, "hostVersion", 160, true),
+        observation: importedText(note, "observation", 2000, true, true),
+        output: importedText(note, "output", 160, false)
+      };
+      // A textarea converts CR to LF on assignment; preserve the exact observation on round-trip.
+      if (values.observation.includes("\r")) throw new Error("invalid line ending");
+      const previous = Object.fromEntries(new FormData(form));
+      if (Object.keys(values).some(key => values[key] !== previous[key])) {
+        setLogicUndo({ form, values: previous });
+        writeLogicNote(form, values);
+      }
+      form.closest("details").open = true;
+      form.querySelector("details").open = true;
+      pauseReferences();
+      form.elements.observation.focus();
+      logicMessage("Logic prova notu açıldı.", "Logic rehearsal note loaded.");
+    } catch (_) {
+      if (logicRequest === request) logicMessage("Dosya bu Logic provasıyla eşleşmiyor.", "File does not match this Logic rehearsal.");
+    } finally {
+      if (logicRequest === request) {
+        logicRequest = null;
+        logicLoad.value = "";
+      }
+    }
+  });
+  logicUndo?.addEventListener("click", () => {
+    if (!previousLogicNote) return;
+    logicRequest = null;
+    logicLoad.value = "";
+    const { form, values } = previousLogicNote;
+    writeLogicNote(form, values);
+    setLogicUndo(null);
+    form.closest("details").open = true;
+    form.querySelector("details").open = true;
+    form.elements.observation.focus();
+    logicMessage("Önceki Logic prova notun geri yüklendi.", "Your previous Logic rehearsal fields were restored.");
+  });
 </script>
 </body>
 </html>

@@ -1,0 +1,60 @@
+"""Check a downloaded Logic rehearsal note against its packaged AU and MIDI files."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+from build import read_member
+from build_kit import COMPONENT, MIDI
+from validate_session import clean_text, load_session
+
+
+REQUIRED = {"schemaVersion", "evidence", "component", "componentSHA256",
+            "midi", "midiSHA256", "hostVersion", "observation"}
+REGIONS = (MIDI, "CHIMERA-Master-Expression.mid")
+
+
+def validate_logic_note(kit_path, note):
+    if not isinstance(note, dict) or set(note) not in (REQUIRED, REQUIRED | {"output"}):
+        raise ValueError("Logic note: unexpected or missing fields")
+    if type(note["schemaVersion"]) not in (int, float) or note["schemaVersion"] != 1:
+        raise ValueError("Logic note: unsupported schema version")
+    if note["evidence"] != "logic-host-user-observation":
+        raise ValueError("Logic note: unexpected evidence type")
+    if note["component"] != COMPONENT or note["midi"] not in REGIONS:
+        raise ValueError("Logic note: unknown component or MIDI region")
+
+    clean_text(note["hostVersion"], "hostVersion", 160)
+    clean_text(note["observation"], "observation", 2000, multiline=True)
+    if "\r" in note["observation"]:
+        raise ValueError("observation: expected browser line endings")
+    if "output" in note:
+        clean_text(note["output"], "output", 160)
+
+    with zipfile.ZipFile(kit_path) as kit:
+        for field, limit in (("component", 5 * 1024 * 1024), ("midi", 1024 * 1024)):
+            data = read_member(kit, "Logic/" + note[field], limit)
+            if note[field + "SHA256"] != hashlib.sha256(data).hexdigest():
+                raise ValueError(f"{field}: SHA-256 differs from the packaged file")
+
+    return {"status": "PASS", "evidence": note["evidence"], "component": COMPONENT,
+            "componentSHA256": note["componentSHA256"], "midi": note["midi"],
+            "midiSHA256": note["midiSHA256"]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kit", type=Path, help="CHIMERA Mac kit ZIP containing Logic/")
+    parser.add_argument("note", type=Path, help="Downloaded Logic rehearsal note JSON")
+    args = parser.parse_args()
+    try:
+        result = validate_logic_note(args.kit, load_session(args.note))
+    except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+        parser.exit(1, f"FAIL: {error}\n")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

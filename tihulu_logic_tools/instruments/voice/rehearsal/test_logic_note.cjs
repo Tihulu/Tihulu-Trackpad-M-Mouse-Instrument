@@ -63,6 +63,128 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     } finally { await page.close(); }
   });
 
+  const regions = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid'];
+  function regionForm(page, midi) {
+    return page.locator('form.logic-note[data-midi="' + midi + '"]');
+  }
+  async function loadNote(page, receipt) {
+    await page.locator('#logic-load').setInputFiles({
+      name: 'rehearsal.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(receipt))
+    });
+    await page.waitForFunction(() => document.querySelector('#logic-load').files.length === 0);
+  }
+  async function downloadNote(page, form) {
+    const download = page.waitForEvent('download');
+    await form.locator('button[type=submit]').click();
+    return JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
+  }
+  async function openNote(form) {
+    await form.evaluate(el => {
+      for (const details of [el.closest('details'), el.querySelector('details')]) {
+        if (!details.open) details.querySelector('summary').click();
+      }
+    });
+  }
+  for (const language of ['tr', 'en']) {
+    test(language + ' reopens both saved regions after reload without disturbing the other draft', async () => {
+      const page = await browser.newPage();
+      try {
+        for (const [index, midi] of regions.entries()) {
+          await page.goto(pathToFileURL(path.resolve(entry)).href);
+          await page.locator('#language').selectOption(language);
+          const target = regionForm(page, midi);
+          await openNote(target);
+          await target.locator('[name=hostVersion]').fill('Synthetic host');
+          await target.locator('[name=observation]').fill('Synthetic: could not load AU');
+          if (index) await target.locator('[name=output]').fill('Synthetic output');
+          const note = await downloadNote(page, target);
+          await page.reload();
+          await page.locator('#language').selectOption(language);
+          const other = regionForm(page, regions[1 - index]);
+          await openNote(other);
+          await other.locator('[name=observation]').fill('Unfinished other trial');
+          assert.equal(await page.locator('#logic-load').count(), 1);
+          await loadNote(page, note);
+          assert.equal(await target.locator('[name=observation]').isVisible(), true);
+          assert.deepEqual(await downloadNote(page, target), note);
+          await target.locator('[name=observation]').fill('Updated synthetic report');
+          assert.deepEqual(await downloadNote(page, target), { ...note, observation: 'Updated synthetic report' });
+          assert.equal(await other.locator('[name=observation]').inputValue(), 'Unfinished other trial');
+          assert.equal(await page.locator('#physical-save').isDisabled(), true);
+        }
+      } finally { await page.close(); }
+    });
+  }
+  test('undo restores the target draft without losing a later edit to the other region', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      const target = regionForm(page, regions[0]);
+      const other = regionForm(page, regions[1]);
+      await openNote(target);
+      await openNote(other);
+      await target.locator('[name=hostVersion]').fill('Synthetic host');
+      await target.locator('[name=observation]').fill('Original report');
+      const saved = await downloadNote(page, target);
+      await target.locator('[name=observation]').fill('  Unfinished draft  ');
+      await loadNote(page, saved);
+      await loadNote(page, saved);
+      await other.locator('[name=output]').fill('Unrelated new routing note');
+      await page.locator('#logic-undo').click();
+      assert.equal(await target.locator('[name=observation]').inputValue(), '  Unfinished draft  ');
+      assert.equal(await other.locator('[name=output]').inputValue(), 'Unrelated new routing note');
+    } finally { await page.close(); }
+  });
+
+  test('a later edit survives a delayed Logic file read', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      const target = regionForm(page, regions[0]);
+      await openNote(target);
+      await target.locator('[name=hostVersion]').fill('Synthetic host');
+      await target.locator('[name=observation]').fill('Earlier report');
+      const saved = await downloadNote(page, target);
+      await page.evaluate(() => {
+        const original = File.prototype.text;
+        File.prototype.text = async function () {
+          const payload = await original.call(this);
+          await new Promise(resolve => { window.finishRead = resolve; });
+          return payload;
+        };
+      });
+      await page.locator('#logic-load').setInputFiles({
+        name: 'delayed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved))
+      });
+      await page.waitForFunction(() => typeof window.finishRead === 'function');
+      await target.locator('[name=observation]').fill('Newer report');
+      await page.evaluate(() => window.finishRead());
+      assert.equal((await downloadNote(page, target)).observation, 'Newer report');
+    } finally { await page.close(); }
+  });
+
+  test('a mismatched Logic receipt preserves both region drafts', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      for (const midi of regions) {
+        const form = regionForm(page, midi);
+        await openNote(form);
+        await form.locator('[name=hostVersion]').fill('Test');
+        await form.locator('[name=observation]').fill(midi);
+      }
+      const note = await downloadNote(page, regionForm(page, regions[0]));
+      for (const change of [{ componentSHA256: '0'.repeat(64) }, { midi: regions[1] },
+                            { evidence: 'physical-trackpad-user-observation' }, { extra: 'unexpected' }]) {
+        await loadNote(page, { ...note, observation: 'Wrong trial', ...change });
+        for (const midi of regions) {
+          assert.equal(await regionForm(page, midi).locator('[name=observation]').inputValue(), midi);
+        }
+      }
+    } finally { await page.close(); }
+  });
+
   for (const language of ['tr', 'en']) {
     test(language + ' exports independent load and playback reports for the packaged files', async () => {
       const page = await browser.newPage();
