@@ -176,3 +176,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Key-window failure, retained native button and delivery handoff](2026-12-03/device-retry-focus/native-button.md) · 3 December 2026.
 
 - [iPhone and iPad transport geometry and unsigned companion receipt](2026-12-03/device-retry-focus/ios-receipt.md) · 3 December 2026.
+
+- [iPhone/iPad Air and measured XYZ idle subscriptions and 16-case replay](2026-12-03/ios-air-idle/session.md) · 3 December 2026.
