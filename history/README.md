@@ -104,3 +104,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Keyboard hold ownership and four-player pedal releases](2026-12-03/keyboard-hold-owners/session.md) — paired browser key lifetimes and 1,152 portable sustain cases.
 
 - [#520 Mac verification and installer](2026-12-03/keyboard-hold-owners/verification.md) — four required jobs passed, two experimental companion jobs skipped.
+
+- [Air Stick rearming and imported pad admission](2026-12-03/air-stick-rearm/session.md) — gesture feedback, 600 quiet samples, 64 kit intersections and independently verified #523 package.
