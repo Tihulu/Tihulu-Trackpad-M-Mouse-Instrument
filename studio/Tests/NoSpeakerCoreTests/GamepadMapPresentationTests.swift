@@ -1,0 +1,82 @@
+import Testing
+@testable import NoSpeakerCore
+
+struct GamepadMapPresentationTests {
+    @Test func factoryKitNamesMatchActualNotes() throws {
+        let patch = try #require(MusicianQuickStart.controllerDrums.patch())
+        let map = GamepadMapPresentation.assignments(in: patch, source: .gamepad1)
+        let expected: [(SensorSignal,String,Int)] = [
+            (.padA,"Kick",36),(.padB,"Snare",38),(.padX,"Closed hi-hat",42),
+            (.padY,"Open hi-hat",46),(.padLB,"Clap",39),(.padRB,"Mid tom",47),
+            (.padUp,"Crash",49),(.padDown,"Ride",51)
+        ]
+        #expect(map.count == 8)
+        for (signal,name,number) in expected {
+            #expect(map[signal]?.compact == name)
+            #expect(map[signal]?.detail == "\(name) · MIDI \(number) · Ch 10")
+        }
+        #expect(map[.padLSX] == nil)
+        #expect(GamepadMapPresentation.assignments(in: patch, source: .gamepad2).isEmpty)
+    }
+
+    @Test func leadAndHelperShowMusicalLabels() throws {
+        let lead = try #require(MusicianQuickStart.controllerLead.patch())
+        let map = GamepadMapPresentation.assignments(in: lead, source: .gamepad1)
+        #expect(map[.padA]?.compact == "C4")
+        #expect(map[.padB]?.compact == "D4")
+        #expect(map[.padX]?.compact == "E4")
+        #expect(map[.padY]?.compact == "G4")
+        #expect(map[.padLSX]?.compact == "Pitch bend")
+        #expect(map[.padRSY]?.detail == "Filter · CC74 · Ch 4")
+        #expect(map[.padRT]?.compact == "Sustain")
+        let helper = try #require(MusicianQuickStart.controllerHelper.patch(helperChannel: 5))
+        let controls = GamepadMapPresentation.assignments(in: helper, source: .gamepad1)
+        #expect(controls[.padLT]?.compact == "Filter")
+        #expect(controls[.padRSY]?.compact == "Modulation")
+        #expect(controls[.padRT]?.detail == "Sustain · CC64 · Ch 6")
+    }
+
+    @Test func effectiveHelperChannelNeverChangesDrumLabelsOrDraft() throws {
+        let patch = try #require(MusicianQuickStart.controllerDrumsHelper.patch(helperChannel: 4))
+        let original = patch
+        let attached = GamepadMapPresentation.assignments(in: patch, source: .gamepad1, helperChannel: 0)
+        #expect(attached[.padA]?.detail == "Kick · MIDI 36 · Ch 10")
+        #expect(attached[.padLSX]?.detail == "Pitch bend · Ch 1")
+        #expect(attached[.padLT]?.detail == "Filter · CC74 · Ch 1")
+        #expect(patch == original)
+        let invalid = GamepadMapPresentation.assignments(in: patch, source: .gamepad1, helperChannel: 16)
+        #expect(invalid[.padLT]?.detail == "Filter · CC74 · Ch 5")
+    }
+
+    @Test func layeredAndCustomAssignmentsKeepFullDetails() throws {
+        let patch = InstrumentPatch(name: "Custom", routes: [
+            .init(id:"a",source:.gamepad1,signal:.padA,destination:.init(.note,channel:0,number:60)),
+            .init(id:"b",source:.gamepad1,signal:.padA,destination:.init(.note,channel:0,number:64)),
+            .init(id:"c",source:.gamepad1,signal:.padB,destination:.init(.note,channel:2,number:36)),
+            .init(id:"d",source:.gamepad1,signal:.padB,destination:.init(.controlChange,channel:2,number:11)),
+            .init(id:"e",source:.gamepad2,signal:.padA,destination:.init(.note,channel:9,number:38))
+        ])
+        #expect(patch.isValid)
+        let map = GamepadMapPresentation.assignments(in: patch, source: .gamepad1)
+        #expect(map[.padA]?.compact == "2 notes")
+        #expect(map[.padA]?.detail == "C4 · MIDI 60 · Ch 1\nE4 · MIDI 64 · Ch 1")
+        #expect(map[.padB]?.compact == "2 targets")
+        #expect(map[.padB]?.detail == "C2 · MIDI 36 · Ch 3\nExpression · CC11 · Ch 3")
+        #expect(GamepadMapPresentation.assignments(in: patch, source: .gamepad2)[.padA]?.compact == "Snare")
+        #expect(GamepadMapPresentation.assignments(in: patch, source: .phone).isEmpty)
+    }
+
+    @Test func customChangeRefreshesOnlySelectedControl() throws {
+        let patch = try #require(MusicianQuickStart.controllerDuo.patch())
+        let before1 = GamepadMapPresentation.assignments(in: patch, source: .gamepad1)
+        let before2 = GamepadMapPresentation.assignments(in: patch, source: .gamepad2)
+        let changed = try GamepadMappingEditor.replace(in: patch, source: .gamepad2, signal: .padA,
+            destinations: [.init(.note,channel:9,number:51)])
+        let after2 = GamepadMapPresentation.assignments(in: changed, source: .gamepad2)
+        #expect(after2[.padA]?.compact == "Ride")
+        #expect(after2[.padB] == before2[.padB])
+        #expect(GamepadMapPresentation.assignments(in: changed, source: .gamepad1) == before1)
+        let cleared = try GamepadMappingEditor.replace(in: changed, source: .gamepad2, signal: .padA, destinations: [])
+        #expect(GamepadMapPresentation.assignments(in: cleared, source: .gamepad2)[.padA] == nil)
+    }
+}
