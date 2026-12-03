@@ -10,7 +10,7 @@ const fullManifest={kind:"capabilities",version:7,touch:true,tilt:true,accelerat
 function setup(permission="granted",manifest=fullManifest,experimental=true,autoMapping=true,groupNeutral=false,stored=new Map(),offline=false,mediaDevices=null){
   let time=1000, ticker, socket, nextTimer=0;const timers=new Map();
   function target(){return {events:new Map(),disabled:false,value:"",style:{},textContent:"",attributes:{},children:[],
-    setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
+    getAttribute(n){return this.attributes[n]??null},setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
   const elements=Object.fromEntries(["webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
@@ -2255,4 +2255,30 @@ test("stationary air stick updates readiness once per transition",async()=>{
   for(let i=0;i<600;i++)a.window.emit("devicemotion",{acceleration:{x:0,y:0,z:0}});
   assert.equal(writes,1);
   assert.equal(a.socket.frames.length,0);
+});
+
+test("choosing an Air Stick pad preserves unchanged visible and accessible names",()=>{
+  const a=setup("granted",{...touchOnly,touch:false,drums:3},false);
+  const e=a.elements;
+  e.playMode.value="stick";e.playMode.emit("change");
+  let textWrites=0,accessibleWrites=0;
+  for(const button of e.kitBoard.children){
+    let label=button.textContent;
+    Object.defineProperty(button,"textContent",{
+      get(){return label;},set(value){textWrites++;label=value;}
+    });
+    const setAttribute=button.setAttribute.bind(button);
+    button.setAttribute=(name,value)=>{
+      if(name==="aria-label")accessibleWrites++;
+      setAttribute(name,value);
+    };
+  }
+  for(let turn=0;turn<64;turn++){
+    const slot=(turn+1)%2;
+    e.kitBoard.children[slot].emit("click");
+    assert.equal(e.airStickPad.value,String(slot));
+    assert.equal(e.kitBoard.children[slot].attributes["data-selected"],"true");
+  }
+  assert.equal(a.socket.frames.length,0);
+  assert.deepEqual({textWrites,accessibleWrites},{textWrites:0,accessibleWrites:0});
 });
