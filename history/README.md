@@ -182,3 +182,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native keyboard recovery passes and Android companion evidence on #544](2026-12-03/device-retry-focus/native-result.md) · 3 December 2026.
 
 - [Verified integrated Preview and fallback for device recovery](2026-12-03/device-retry-focus/verified-preview.md) · 3 December 2026.
+
+- [iOS idle polling runner retry and exact pickup jobs](2026-12-03/ios-air-idle/ci-pickup.md) · 3 December 2026.
