@@ -160,3 +160,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Mac Builder output recovery at mobile setup and scoped retry replay](2026-12-03/builder-device-recovery/session.md) · 3 December 2026.
 
 - [Builder Clock Stop status after retry and exact-head test](2026-12-03/builder-device-recovery/clock-status.md) · 3 December 2026.
+
+- [Verified #539 Builder recovery Preview and #537 fallback](2026-12-03/builder-device-recovery/verification.md) · 3 December 2026.
