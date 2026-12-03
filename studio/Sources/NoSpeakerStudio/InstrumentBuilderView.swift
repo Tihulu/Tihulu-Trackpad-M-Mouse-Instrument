@@ -70,6 +70,8 @@ struct InstrumentBuilderView: View {
     @State private var performanceReport = ""
     @State private var showPatchbay = false
     @State private var showLayout = false
+    @State private var showAirDrumStudio = false
+    @State private var pendingAirDrumPairing: SensorSource?
     @State private var airRange = AirRangeCapture()
     @State private var drumPreset: AirDrumPreset = .snare
     @State private var remoteSource: SensorSource = .phone
@@ -110,6 +112,18 @@ struct InstrumentBuilderView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Play Setup").font(.largeTitle.bold())
+                GroupBox("Air Drums") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Build your drum kit").font(.headline)
+                            Text("Arrange drums and cymbals, then pair a phone or tablet.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Open Air Drums Studio") { showAirDrumStudio = true }
+                            .buttonStyle(.borderedProminent)
+                    }.padding(6)
+                }.disabled(studio.patchRunning || studio.groupGamepadsRunning)
                 deviceConnectionPanel { proxy.scrollTo("builder-groups", anchor: .top) }
                 sharedOutputPanel
                 keyboardSetupPanel
@@ -262,7 +276,7 @@ struct InstrumentBuilderView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8).disabled(studio.patchRunning)
                 }
-                GroupBox("Air Drums · motion percussion") {
+                DisclosureGroup("Advanced Air Drums · direct motion mapping") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Picker("Device", selection: $remoteSource) {
@@ -617,6 +631,16 @@ struct InstrumentBuilderView: View {
         }
         .sheet(isPresented: $showPatchbay) { VisualPatchbayView(patch: $draft) }
         .sheet(isPresented: $showLayout) { PerformanceLayoutEditor(patch: $draft) }
+        .sheet(isPresented: $showAirDrumStudio, onDismiss: {
+            guard let source = pendingAirDrumPairing else { return }
+            pendingAirDrumPairing = nil
+            guard !studio.patchRunning, !studio.groupGamepadsRunning else { return }
+            setupDevice = source == .phone ? .phone : .tablet
+            selectPairingSource(source)
+            prepareNativeInput(anchor: "builder-remote-pairing")
+        }) {
+            AirDrumStudioPanel(patch: $draft) { source in pendingAirDrumPairing = source }
+        }
         .confirmationDialog("Replace unsaved instrument draft?", isPresented: $confirmReplacement, titleVisibility: .visible) {
             Button("Replace draft", role: .destructive) {
                 if !studio.patchRunning, let replacement = pendingReplacement {
