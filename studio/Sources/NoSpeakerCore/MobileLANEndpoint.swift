@@ -13,6 +13,10 @@ public struct MobileLANEndpoint: Equatable, Sendable {
               endpoint.pageURL==pageAddress else {return nil}
         self.endpoint=endpoint
     }
+    /// Unrelated codes leave the native address scanner open for the next observation.
+    public static func firstPageAddress<S: Sequence>(in payloads: S) -> String? where S.Element == String {
+        payloads.first { MobileLANEndpoint(pageAddress: $0) != nil }
+    }
     public var socketURL:String {endpoint.socketURL}
     public var origin:String {endpoint.origin}
     public var subprotocol:String {RemoteHandshakePolicy.subprotocol}

@@ -26,3 +26,12 @@ import Testing
         #expect(MobileLANEndpoint.invitationBytes(bad)==nil)
     }
 }
+
+@Test func mobileScannerKeepsLookingUntilItFindsAControllerAddress() {
+    let mac = "https://192.168.1.25:9444/"
+    let unrelated = ["", "Program notes", "https://example.com/", mac + "?show=1"]
+    #expect(MobileLANEndpoint.firstPageAddress(in: [String]()) == nil)
+    #expect(MobileLANEndpoint.firstPageAddress(in: unrelated) == nil)
+    #expect(MobileLANEndpoint.firstPageAddress(in: unrelated + [mac]) == mac)
+    #expect(MobileLANEndpoint.firstPageAddress(in: [mac] + unrelated) == mac)
+}
