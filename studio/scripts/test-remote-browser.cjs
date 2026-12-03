@@ -2403,3 +2403,25 @@ for(const region of ["left","right","center"])test("compensated "+region+" camer
   assert.equal(a.socket.frames.at(-1).mask,1);a.ack();a.step(25);
   e.webCameraStop.emit("click");assert.equal(a.socket.frames.at(-1).mask,0);
 });
+
+for(const mode of ["arp","seq"])test("empty "+mode+" explains how to prepare the first note",()=>{
+  const a=setup("granted",{...touchOnly,touch:false,piano:17},false),e=a.elements;
+  e.playMode.value=mode;e.playMode.emit("change");e.pianoEnable.emit("click");
+  assert.equal(e.phraseStart.disabled,true);
+  assert.match(e.phraseStatus.textContent,mode==="seq"?/choose a note.*step/i:/tap.*key/i);
+  const select=()=>{
+    if(mode==="seq"){
+      e.phraseStep0.value=e.phraseStep0.value==="-1"?"4":"-1";e.phraseStep0.emit("change");
+    }else{
+      const finger=drumEvent(1);
+      e.piano4.emit("pointerdown",finger);e.piano4.emit("pointerup",finger);
+    }
+  };
+  select();assert.equal(e.phraseStart.disabled,false);assert.match(e.phraseStatus.textContent,/ready/i);
+  select();assert.equal(e.phraseStart.disabled,true);
+  select();assert.equal(a.socket.frames.length,0);
+  e.phraseTempo.value="120";e.phraseStart.emit("click");a.step(25);a.ack();
+  assert.match(e.phraseStatus.textContent,/playing/i);
+  e.phraseStop.emit("click");a.step(25);a.ack();
+  assert.deepEqual(a.socket.frames.map(f=>f.mask),[16,0]);
+});
