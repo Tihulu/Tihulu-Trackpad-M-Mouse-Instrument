@@ -173,3 +173,13 @@ Chromium exercised both languages and all four recordings through the offline en
 Local suite 104/104 (41 Python, 20 excerpt and 43 Chromium), previously 97/97. Reproduce in the rehearsal directory with `python3 -m unittest discover` and `node --test *.cjs` with CHIMERA_CHROMIUM and CHIMERA_REHEARSAL_PAGE pointing to the browser executable and extracted START-HERE.html. All 13 kit manifest entries matched. ZIP SHA-256: 9ec0dbc6c16aeff20aed775cd24b00e09c7cdb4adf5c247401158e7ab93b08a5.
 
 Next listening trial: listen to the Turkish and English songs before opening the source text. Record the words understood and the perceived pitch direction between the first two syllables, or choose “Could not tell”. Download the notes before closing the page. No new human listening, live Logic, physical Force Touch or Stop result arrived. Product ledger 17/44.
+
+### Recognizing a previously revealed transcript
+
+[Draft #503 revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/cfd91ad041ee9f7ee04926e3213fcfe24e42234b). In START-HERE both languages show a short reminder beside the answer when the recording’s source text has previously been opened. Closing the text, reopening a saved response, or undoing an imported answer preserves disclosure. In a 390-pixel Chromium viewport the reminder appeared on the correct card in all eight combinations of interface language and recording.
+
+The previous kit silently substituted a replacement character for malformed UTF-8 in listening notes. Reproduced through all eight language and recording paths. The revised kit rejected the same damaged inputs and preserved both the imported answer and the undo step in all eight. Separate six-path synthetic rehearsal (TR/EN × listening, physical trackpad and Logic forms) checked export, reopening valid UTF-8 with a leading byte order mark, rejection of a damaged Turkish character and undo. The offline validators also accepted the valid files and rejected the damaged files.
+
+Local suite 108/108 (42 Python, 20 excerpt and 46 Chromium), previously 104/104. In the rehearsal directory run `python3 -m unittest discover` and `node --test *.cjs` with CHIMERA_CHROMIUM and CHIMERA_REHEARSAL_PAGE pointing to Chromium and the extracted START-HERE.html. All 13 package manifest entries matched. ZIP SHA-256: adc720ebed5d0782bb104257a0fda8713636c789502d51829d434fbbf631e4f4.
+
+Next listening trial: play the Turkish and English songs before opening their words, record the words understood and the pitch change between the first two syllables (or select “Could not tell”), and download the responses. No new human listening, Force Touch, Stop or live Logic observations arrived. Product ledger 17/44.
