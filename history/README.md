@@ -184,3 +184,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified integrated Preview and fallback for device recovery](2026-12-03/device-retry-focus/verified-preview.md) · 3 December 2026.
 
 - [iOS idle polling runner retry and exact pickup jobs](2026-12-03/ios-air-idle/ci-pickup.md) · 3 December 2026.
+
+- [Native touch piano held labels, four display transitions and 4,101 transport offers](2026-12-03/native-touch-feedback/session.md) · 3 December 2026.
