@@ -102,3 +102,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Updated 03:00 Berlin Preview with the webcam correction](2026-12-03/webcam-hand-frames/verification.md) · [verified #517 fallback](2026-12-03/fretless-preview/verification.md).
 
 - [Keyboard hold ownership and four-player pedal releases](2026-12-03/keyboard-hold-owners/session.md) — paired browser key lifetimes and 1,152 portable sustain cases.
+
+- [#520 Mac verification and installer](2026-12-03/keyboard-hold-owners/verification.md) — four required jobs passed, two experimental companion jobs skipped.
