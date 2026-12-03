@@ -1532,7 +1532,9 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       b.style.width=macKit?(part.radius*2)+"%":"clamp(44px, "+part.size+"%, "+Math.round(100*part.size/18)+"px)";
       b.setAttribute("data-selected",String(i===(kitEditing?kitPart:stickPad)));
       b.setAttribute("data-hit",String(Boolean(drumDesired&(1<<i))));
-      b.textContent=mappingLabels.get(9+i)||kitNames[i];b.setAttribute("aria-label",b.textContent+" · "+labelFor(9+i));
+      const name=mappingLabels.get(9+i)||kitNames[i],accessibleName=name+" · "+labelFor(9+i);
+      if(b.textContent!==name)b.textContent=name;
+      if(b.getAttribute("aria-label")!==accessibleName)b.setAttribute("aria-label",accessibleName);
     });
   }
   function editKit(action){
