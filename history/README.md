@@ -118,3 +118,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #530 combined Preview, #529 fallback and installer receipts](2026-12-03/combined-xbox-air-kit/verification.md) · 3 December 2026.
 
 - [Browser camera restart and three-lane Helper recovery](2026-12-03/browser-camera-restart/session.md) · 3 December 2026.
+
+- [#531 Mac runner pickup and verified #530 fallback](2026-12-03/browser-camera-restart/ci-pickup.md) · 3 December 2026.
