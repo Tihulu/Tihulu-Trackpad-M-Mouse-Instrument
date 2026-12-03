@@ -122,3 +122,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#531 Mac runner pickup and verified #530 fallback](2026-12-03/browser-camera-restart/ci-pickup.md) · 3 December 2026.
 
 - [Camera Helper restart after stalled zoom and three-lane replay](2026-12-03/camera-zoom-retry/session.md) · 3 December 2026.
+
+- [Verified #532 Mac Preview and recovered #531 fallback](2026-12-03/camera-zoom-retry/verification.md) · 3 December 2026.
