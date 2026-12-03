@@ -382,11 +382,12 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     cameraStatus.textContent=message;syncCamera();
   }
   function showCameraChoices(devices){
+    const selected=cameraDevice.value;
     cameraDevices=devices.filter(d=>d.kind==="videoinput"&&typeof d.deviceId==="string"&&d.deviceId.length>0).slice(0,32);
     cameraDevice.replaceChildren();
     const defaultOption=document.createElement("option");defaultOption.value="";defaultOption.textContent="Default for direction";cameraDevice.appendChild(defaultOption);
     cameraDevices.forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=(typeof d.label==="string"&&d.label?d.label:"Camera "+(i+1)).slice(0,120);cameraDevice.appendChild(o);});
-    cameraDevice.value="";
+    cameraDevice.value=cameraDevices.some(d=>d.deviceId===selected)?selected:"";
   }
   cameraFacing.addEventListener("change",()=>{cameraDevice.value="";});
   function stopCameraExplicit(message){if(cameraHelper&&admitted){releaseMyControls();cameraStatus.textContent=message;}else stopCamera(message);}
