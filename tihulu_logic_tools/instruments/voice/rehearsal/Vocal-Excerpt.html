@@ -102,11 +102,20 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   const align = format.getUint16(12,true), bits = format.getUint16(14,true);
   if ((isFloat && bits !== 32) || ![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
       align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) reject();
-  const first = Math.round(start * rate);
+  // Restore exact millisecond cue values before rounding their absolute frame boundaries.
+  // Sub-millisecond selections also work for direct sample-level callers.
+  const frameAt = seconds => {
+    const milliseconds = seconds * 1000;
+    const nearest = Math.round(milliseconds);
+    if (Math.abs(milliseconds - nearest) <= Number.EPSILON * Math.max(1, milliseconds) * 2)
+      return Math.round(nearest * rate / 1000);
+    return Math.round(seconds * rate);
+  };
+  const first = frameAt(start);
   if (!Number.isFinite(start) || start < 0 || first >= data.size / align ||
       !Number.isFinite(duration) || duration <= 0 || duration > 30)
     throw new Error("Başlangıcı ve süreyi denetle / Check start time and duration");
-  const frames = Math.min(Math.round(duration * rate), data.size / align - first);
+  const frames = Math.min(frameAt(start + duration), data.size / align) - first;
   if (!frames) reject();
   const at = data.offset + first * align;
   const selection = file.slice(at, at + frames * align);

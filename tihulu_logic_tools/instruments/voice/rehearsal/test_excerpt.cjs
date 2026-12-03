@@ -93,3 +93,20 @@ test('refining a marked range rejects crossing, zero duration or exceeding 30 se
 test('a start cue with no explicit end leaves the manual length alone', ()=>{
   assert.deepEqual(recuedStart(0.75,3.7,null),{start:0.75,length:null});
 });
+
+test('adjacent 44.1 kHz cues join sample-for-sample, including half-frame ties', async()=>{
+  const rate = 44100, input = wav(24,2,rate,rate);
+  const audio = new Blob([input]);
+  async function cut(startMs, endMs) {
+    const start = cueValue(startMs / 1000,1,0,false);
+    const length = cueValue(endMs / 1000,1,start,true);
+    const take = await excerpt(audio,start,length);
+    return Buffer.from(await take.blob.arrayBuffer()).subarray(44);
+  }
+  for (const [a,b,c] of [[5,10,15],[5,35,40],[3,15,27],[39,145,151]]) {
+    const joined = Buffer.concat([await cut(a,b),await cut(b,c)]);
+    const expected = input.subarray(44+Math.round(a*rate/1000)*6,44+Math.round(c*rate/1000)*6);
+    assert.deepEqual(joined,expected);
+    assert.deepEqual(await cut(a,c),expected);
+  }
+});

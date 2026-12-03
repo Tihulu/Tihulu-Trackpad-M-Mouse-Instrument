@@ -113,6 +113,7 @@
   const listeningStatus = document.querySelector("#listening-status");
   let listeningRequest = null;
   let pendingImport = null;
+  let activeAudio = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
     const download = document.createElement("a");
@@ -140,9 +141,9 @@
       audio.addEventListener("seeked", followPlayback);
     }
     audio.addEventListener("play", () => {
-      for (const other of cards) {
-        if (other !== card) other.querySelector("audio").pause();
-      }
+      // Another card may already have a newer play event queued.
+      if (activeAudio && activeAudio !== audio) activeAudio.pause();
+      activeAudio = audio;
     });
     card.querySelector("textarea[id]").addEventListener("input", cancelListeningImport);
     const choices = card.querySelectorAll("[data-pitch]");
