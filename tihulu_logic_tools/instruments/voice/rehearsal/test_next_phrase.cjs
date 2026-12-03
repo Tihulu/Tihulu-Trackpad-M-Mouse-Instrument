@@ -1,0 +1,137 @@
+// Set CHIMERA_BROWSER_TESTS=1 or CHIMERA_CHROMIUM to exercise the packaged UI.
+const { after, afterEach, before, beforeEach, describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { execFileSync } = require('node:child_process');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const enabled = process.env.CHIMERA_BROWSER_TESTS === '1' || Boolean(process.env.CHIMERA_CHROMIUM || process.env.CHIMERA_REHEARSAL_PAGE);
+describe('next vocal excerpt', { skip: !enabled }, () => {
+  let browser, directory, entry, context, page, samples, vocal;
+  const rate = 44100;
+  before(async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chimera-next-'));
+    entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
+    if (!process.env.CHIMERA_REHEARSAL_PAGE) {
+      execFileSync('python3', ['-c', [
+        'import sys, zipfile',
+        'from test_kit import RehearsalKitTests, build_kit',
+        'kit = RehearsalKitTests()',
+        'kit.setUp()',
+        'try:',
+        '    build_kit(kit.vocals, kit.preview, kit.output)',
+        '    with zipfile.ZipFile(kit.output) as archive: archive.extractall(sys.argv[1])',
+        'finally: kit.doCleanups()'
+      ].join('\n'), directory], { cwd: __dirname });
+    }
+    // A one-second mono ramp lets each downloaded frame identify its source position.
+    vocal = path.join(directory, 'ramp.wav');
+    execFileSync('python3', ['-c', [
+      'import struct, sys, wave',
+      'rate = int(sys.argv[2])',
+      'with wave.open(sys.argv[1], "wb") as wav:',
+      '    wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))',
+      '    wav.writeframes(b"".join(struct.pack("<h", i - 22050) for i in range(rate)))'
+    ].join('\n'), vocal, String(rate)]);
+    samples = (await fs.readFile(vocal)).subarray(44);
+    browser = await require('playwright').chromium.launch({ executablePath: process.env.CHIMERA_CHROMIUM });
+  });
+  after(async () => {
+    await browser?.close();
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+  });
+  beforeEach(async () => { context = await browser.newContext(); });
+  afterEach(async () => { await context?.close(); });
+
+  async function openExcerpt(language = 'tr') {
+    const guide = await context.newPage();
+    await guide.goto(pathToFileURL(path.resolve(entry)).href);
+    await guide.locator('#language').selectOption(language);
+    const opened = context.waitForEvent('page');
+    await guide.locator('#open-excerpt').click();
+    page = await opened;
+    await page.locator('#file').setInputFiles(vocal);
+    await page.waitForFunction(() => !document.querySelector('#mark-end').disabled);
+  }
+
+  async function mark(time, control) {
+    await page.locator('#source').evaluate((audio, position) => new Promise(resolve => {
+      audio.addEventListener('seeked', resolve, { once: true });
+      audio.currentTime = position;
+    }), time);
+    await page.locator(control).click();
+  }
+  async function prepare() {
+    await page.locator('button[type="submit"]').click();
+    await page.locator('#download').waitFor();
+  }
+  async function downloadSamples() {
+    const downloaded = page.waitForEvent('download');
+    await page.locator('#download').click();
+    const wav = await fs.readFile(await (await downloaded).path());
+    return wav.subarray(44, 44 + wav.readUInt32LE(40));
+  }
+
+  test('two marked phrases export adjacent source frames at a half-frame boundary', async () => {
+    await openExcerpt();
+    await mark(0.005, '#mark-start');
+    await mark(0.015, '#mark-end');
+    await prepare();
+    const first = await downloadSamples();
+    await page.locator('#next-phrase').click();
+    assert.equal(await page.locator('#start').inputValue(), '0.015');
+    assert.equal(await page.locator('#length').inputValue(), '0.01');
+    assert.equal(await page.locator('#result').isHidden(), true);
+    assert.equal(await page.locator('#start').evaluate(input => input === document.activeElement), true);
+    // Re-marking the current start is valid only if the previous phrase's end was released.
+    await page.locator('#mark-start').click();
+    assert.equal(await page.locator('#status').textContent(), '');
+    await mark(0.025, '#mark-end');
+    await prepare();
+    const second = await downloadSamples();
+    assert.deepEqual(first, samples.subarray(2 * Math.round(5 * rate / 1000), 2 * Math.round(15 * rate / 1000)));
+    assert.deepEqual(Buffer.concat([first, second]), samples.subarray(2 * Math.round(5 * rate / 1000), 2 * Math.round(25 * rate / 1000)));
+  });
+
+  test('a cut clipped at the end keeps the last WAV available', async () => {
+    await openExcerpt();
+    await page.locator('#start').fill('0.990');
+    await page.locator('#length').fill('0.030');
+    await prepare();
+    assert.equal(await page.locator('#next-phrase').isVisible(), false);
+    assert.deepEqual(await downloadSamples(), samples.subarray(2 * Math.round(0.990 * rate)));
+  });
+
+  test('editing times or replacing the source invalidates the previous next-phrase action', async () => {
+    await openExcerpt();
+    await page.locator('#length').fill('0.01');
+    await prepare();
+    assert.equal(await page.locator('#next-phrase').isVisible(), true);
+    await page.locator('#start').fill('0.200');
+    assert.equal(await page.locator('#next-phrase').isVisible(), false);
+    await prepare();
+    assert.equal(await page.locator('#next-phrase').isVisible(), true);
+    await page.locator('#file').setInputFiles({ name: 'new.wav', mimeType: 'audio/wav', buffer: await fs.readFile(vocal) });
+    assert.equal(await page.locator('#next-phrase').isVisible(), false);
+    assert.equal(await page.locator('#start').inputValue(), '0');
+  });
+
+  for (const [language, nextLabel, rangeError] of [
+    ['tr', 'Sonraki kesite geç', 'Başlangıcı ve süreyi denetle'],
+    ['en', 'Start next excerpt', 'Check start time and duration']
+  ]) {
+    test(language + ' carries through to the next action and range feedback', async () => {
+      await openExcerpt(language);
+      assert.equal(await page.locator('html').getAttribute('lang'), language);
+      await page.locator('#length').fill('0.100');
+      await prepare();
+      assert.equal(await page.getByRole('button', { name: nextLabel, exact: true }).count(), 1);
+      await page.locator('#start').fill('2');
+      await page.locator('button[type="submit"]').click();
+      await page.getByText(rangeError, { exact: true }).waitFor();
+      assert.equal(await page.locator('#result').isHidden(), true);
+    });
+  }
+});

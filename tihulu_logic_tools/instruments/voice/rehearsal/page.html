@@ -103,7 +103,9 @@
   const physicalStatus = document.querySelector("#physical-status");
   const physicalForms = [];
   const language = document.querySelector("#language");
+  const excerptLink = document.getElementById("open-excerpt");
   function updateLanguage() {
+    if (excerptLink) excerptLink.search = "?lang=" + language.value;
     document.documentElement.lang = language.value;
     document.title = language.value === "tr" ? "CHIMERA · Dinleme provası" : "CHIMERA · Listening rehearsal";
   }
@@ -411,7 +413,7 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
-  document.getElementById("open-excerpt")?.addEventListener("click", () => {
+  excerptLink?.addEventListener("click", () => {
     for (const card of cards) card.querySelector("audio").pause();
   });
 </script>

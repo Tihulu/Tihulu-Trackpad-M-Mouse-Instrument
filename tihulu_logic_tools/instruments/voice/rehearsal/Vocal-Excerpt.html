@@ -4,39 +4,48 @@
 <title>CHIMERA · Vokal kesiti / Vocal excerpt</title>
 <style>
 *{box-sizing:border-box}body{max-width:42rem;margin:auto;padding:2rem 1rem;font:1rem/1.5 system-ui;color:#172625;background:#f7f5ef}input,button{font:inherit;max-width:100%}label{display:block;margin:1rem 0}input{display:block}button{padding:.5rem 1rem}audio{display:block;width:100%;margin:1rem 0}[hidden]{display:none}
+html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator { display:none }
 </style>
 <main>
-<h1>Vokal kesiti <small lang="en">/ Vocal excerpt</small></h1>
-<p>Logic’ten tek vokal izini WAV olarak dışa aktar. Başlangıcı ve süreyi seç. Dosya bu cihazda işlenir.</p>
+<h1><span lang="tr">Vokal kesiti</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Vocal excerpt</span></h1>
+<p lang="tr">Logic’ten tek vokal izini WAV olarak dışa aktar. Başlangıcı ve süreyi seç. Dosya bu cihazda işlenir.</p>
 <p lang="en">Bounce one isolated vocal from Logic as a WAV. Select a start time and duration. Your file stays on this device.</p>
 <form>
 <label>WAV · mono/stereo · PCM 16/24/32 bit · float32<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
 <section id="cue" hidden>
-<label for="source">Kaydı dinle / Listen to source</label>
+<label for="source"><span lang="tr">Kaydı dinle</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Listen to source</span></label>
 <audio id="source" controls preload="metadata"></audio>
-<button type="button" id="mark-start" disabled>Buradan başlat / Set start here</button>
-<button type="button" id="mark-end" disabled>Burada bitir / Set end here</button>
+<button type="button" id="mark-start" disabled><span lang="tr">Buradan başlat</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Set start here</span></button>
+<button type="button" id="mark-end" disabled><span lang="tr">Burada bitir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Set end here</span></button>
 </section>
-<label>Başlangıç / Start (s)<input id="start" type="number" min="0" step=".001" value="0" required></label>
-<label>Azami süre / Maximum duration (s)<input id="length" type="number" min=".001" max="30" step=".001" value="30" required></label>
-<button type="submit">Kesiti hazırla / Prepare excerpt</button>
+<label><span lang="tr">Başlangıç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start</span> (s)<input id="start" type="number" min="0" step=".001" value="0" required></label>
+<label><span lang="tr">Azami süre</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Maximum duration</span> (s)<input id="length" type="number" min=".001" max="30" step=".001" value="30" required></label>
+<button type="submit"><span lang="tr">Kesiti hazırla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Prepare excerpt</span></button>
 </form>
 <p id="status" role="status"></p>
-<div id="result" hidden><audio controls></audio><a id="download" download>WAV’ı indir / Download WAV</a>
-<p>Studio → Audio File → Conversion Profile: konuşma / speech → Voice; şarkı / song → Singing Voice. Ardından / then: Open Audio or MIDI File…</p></div>
+<div id="result" hidden><audio controls></audio><a id="download" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
+<button type="button" id="next-phrase" hidden><span lang="tr">Sonraki kesite geç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start next excerpt</span></button>
+<p lang="tr">Studio’da Audio File bölümünde konuşma için Voice, şarkı için Singing Voice profilini seç. Ardından Open Audio or MIDI File… ile WAV’ı aç.</p>
+<p lang="en">In Studio’s Audio File panel, select Voice for speech or Singing Voice for song. Choose Open Audio or MIDI File… to load your WAV.</p></div>
 </main>
 <script>
+const excerptLanguage = globalThis.location && new URLSearchParams(location.search).get("lang");
+function bilingual(tr, en) {
+  if (excerptLanguage === "tr") return tr;
+  if (excerptLanguage === "en") return en;
+  return tr + " / " + en;
+}
 function cueValue(position, duration, start, markingEnd) {
   if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || position > duration)
-    throw new Error("Kayıttan bir konum seç / Choose a position in the recording");
+    throw new Error(bilingual("Kayıttan bir konum seç", "Choose a position in the recording"));
   const point = Math.round(position * 1000);
   if (!markingEnd) {
-    if (position >= duration || point / 1000 >= duration) throw new Error("Dosya sonundan önce başlat / Choose a start before the end");
+    if (position >= duration || point / 1000 >= duration) throw new Error(bilingual("Dosya sonundan önce başlat", "Choose a start before the end"));
     return point / 1000;
   }
   const span = point - Math.round(start * 1000);
   if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
-    throw new Error("Bitişi başlangıçtan en fazla 30 sn sonrasına koy / Set the end within 30 s after the start");
+    throw new Error(bilingual("Bitişi başlangıçtan en fazla 30 sn sonrasına koy", "Set the end within 30 s after the start"));
   return span / 1000;
 }
 
@@ -50,14 +59,14 @@ async function floatToPCM24(selection, isCurrent) {
   const blocks = [];
   for (let at = 0; at < selection.size; at += 262144) {
     const samples = new DataView(await selection.slice(at, at + 262144).arrayBuffer());
-    if (!isCurrent()) throw new Error("İşlem iptal edildi / Selection changed");
+    if (!isCurrent()) throw new Error(bilingual("İşlem iptal edildi", "Selection changed"));
     const pcm = new Uint8Array(samples.byteLength / 4 * 3);
     for (let i = 0, dest = 0; i < samples.byteLength; i += 4, dest += 3) {
       const sample = samples.getFloat32(i, true);
       if (!Number.isFinite(sample))
-        throw new Error("Geçersiz ses örneği / Non-finite audio sample");
+        throw new Error(bilingual("Geçersiz ses örneği", "Non-finite audio sample"));
       if (Math.abs(sample) > 1)
-        throw new Error("Kesit tam ölçeği aşıyor. Kazancı azaltıp dışa aktar. / Excerpt exceeds full scale. Lower the gain and bounce again.");
+        throw new Error(bilingual("Kesit tam ölçeği aşıyor. Kazancı azaltıp dışa aktar.", "Excerpt exceeds full scale. Lower the gain and bounce again."));
       const value = Math.min(8388607, Math.round(sample * 8388608));
       pcm[dest] = value;
       pcm[dest + 1] = value >> 8;
@@ -69,7 +78,7 @@ async function floatToPCM24(selection, isCurrent) {
 }
 
 async function excerpt(file, start, duration, isCurrent = () => true) {
-  function reject() { throw new Error("Desteklenmeyen veya eksik PCM WAV / Unsupported or incomplete PCM WAV"); }
+  function reject() { throw new Error(bilingual("Desteklenmeyen veya eksik PCM WAV", "Unsupported or incomplete PCM WAV")); }
   async function view(at, bytes) {
     return new DataView(await file.slice(at, at + bytes).arrayBuffer());
   }
@@ -125,7 +134,7 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   const first = frameAt(start);
   if (!Number.isFinite(start) || start < 0 || first >= data.size / align ||
       !Number.isFinite(duration) || duration <= 0 || duration > 30)
-    throw new Error("Başlangıcı ve süreyi denetle / Check start time and duration");
+    throw new Error(bilingual("Başlangıcı ve süreyi denetle", "Check start time and duration"));
   const frames = Math.min(frameAt(start + duration), data.size / align) - first;
   if (!frames) reject();
   const at = data.offset + first * align;
@@ -146,15 +155,26 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     header.setUint16(32, channels * 3, true);
     header.setUint16(34, 24, true);
   }
-  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),frames,rate,bits:isFloat ? 24 : bits};
+  const endFrame = first + frames;
+  const nextTime = endFrame < data.size / align ? endFrame / rate : null;
+  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),frames,rate,bits:isFloat ? 24 : bits,nextTime};
 }
 </script>
 <script>
+if (excerptLanguage === "tr" || excerptLanguage === "en") {
+  document.documentElement.lang = excerptLanguage;
+  document.documentElement.dataset.ui = excerptLanguage;
+  document.title = "CHIMERA · " + bilingual("Vokal kesiti", "Vocal excerpt");
+}
 const form = document.querySelector("form"), result = document.querySelector("#result");
 const player = result.querySelector("audio"), link = result.querySelector("a"), message = document.querySelector("#status");
+const nextPhrase = document.querySelector("#next-phrase");
+let nextTime = null;
 let generation = 0, url;
 function clearResult() {
   generation++;
+  nextTime = null;
+  nextPhrase.hidden = true;
   player.pause();
   player.removeAttribute("src");
   player.load();
@@ -189,7 +209,7 @@ source.addEventListener("loadedmetadata", () => {
 source.addEventListener("error", () => {
   if (!source.error || !sourceURL) return;
   markStart.disabled = markEnd.disabled = true;
-  message.textContent = "Önizleme açılamadı. Süreleri elle girebilirsin. / Preview unavailable. Enter times manually.";
+  message.textContent = bilingual("Önizleme açılamadı. Süreleri elle girebilirsin.", "Preview unavailable. Enter times manually.");
 });
 source.addEventListener("play", () => player.pause());
 player.addEventListener("play", () => source.pause());
@@ -212,6 +232,18 @@ function mark(markingEnd) {
 }
 markStart.addEventListener("click", () => mark(false));
 markEnd.addEventListener("click", () => mark(true));
+nextPhrase.addEventListener("click", () => {
+  if (nextTime === null) return;
+  const boundary = nextTime;
+  clearResult();
+  markedEnd = null;
+  // Manual and marked cues use the millisecond grid. Seeking uses the actual sample time.
+  start.value = String(Math.round(boundary * 1000) / 1000);
+  source.pause();
+  if (!markStart.disabled) source.currentTime = boundary;
+  start.focus();
+  message.textContent = bilingual("Sonraki kesitin bitişini işaretle veya kesiti hazırla.", "Set the next end or prepare the excerpt.");
+});
 function selectionEdited(event) {
   if (event.target === start || event.target === lengthField) markedEnd = null;
   clearResult();
@@ -229,6 +261,8 @@ form.addEventListener("submit", async event => {
     url = URL.createObjectURL(take.blob);
     link.href = player.src = url;
     link.download = file.name.replace(/\.wave?$/i,"") + "-excerpt.wav";
+    nextTime = take.nextTime;
+    nextPhrase.hidden = nextTime === null;
     result.hidden = false;
     message.textContent = (take.frames / take.rate).toFixed(3) + " s · " + take.rate + " Hz · PCM" + take.bits;
   } catch (error) {
