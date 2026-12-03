@@ -208,7 +208,13 @@
     const form = physical.querySelector("form");
     physicalForms.push({ card, form });
     form.addEventListener("input", () => {
-      setPhysicalUndo([]);
+      const remaining = physicalUndoState.filter(previous => previous.form !== form);
+      if (remaining.length !== physicalUndoState.length) {
+        setPhysicalUndo(remaining);
+        physicalStatus.innerHTML = remaining.length
+          ? `<span data-ui="tr">Bu karttaki düzenlemen korundu. İçe aktarmayı diğer ${remaining.length} kartta geri alabilirsin.</span><span lang="en" data-ui="en">Your edit on this card is kept. You can still undo the import on ${remaining.length} other ${remaining.length === 1 ? "card" : "cards"}.</span>`
+          : '<span data-ui="tr">Bu karttaki düzenlemen korundu. Geri alınacak kart kalmadı.</span><span lang="en" data-ui="en">Your edit on this card is kept. No cards remain to undo.</span>';
+      }
       if (pendingImport) {
         pendingImport = null;
         physicalLoad.value = "";
@@ -390,10 +396,11 @@
     if (!physicalUndoState.length) return;
     pendingImport = null;
     physicalLoad.value = "";
+    const restored = physicalUndoState.length;
     for (const { form, values, open } of physicalUndoState) writePhysicalForm(form, values, open);
     setPhysicalUndo([]);
     updatePhysicalSaves();
-    physicalStatus.innerHTML = '<span data-ui="tr">İçe aktarma geri alındı. Önceki fiziksel prova alanları geri yüklendi.</span><span lang="en" data-ui="en">Import undone. Previous physical rehearsal fields restored.</span>';
+    physicalStatus.innerHTML = `<span data-ui="tr">${restored} kartın önceki fiziksel prova alanları geri yüklendi.</span><span lang="en" data-ui="en">Previous physical rehearsal fields restored on ${restored} ${restored === 1 ? "card" : "cards"}.</span>`;
     physicalLoad.focus({ preventScroll: true });
   });
   physicalLoad.addEventListener("change", async () => {

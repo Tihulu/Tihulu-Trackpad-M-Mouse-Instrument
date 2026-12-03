@@ -171,9 +171,7 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
     assert.equal((await download(page.locator('#physical-save'))).observations[0].felt, 'Newer physical note');
   });
 
-  test('reopening the same clip keeps undo, and undo cancels an in-flight import', async () => {
-    await resume(receipt);
-    await resume(receipt);
+  async function beginDelayedImport(record) {
     await page.evaluate(() => {
       const original = File.prototype.arrayBuffer;
       File.prototype.arrayBuffer = async function () {
@@ -184,9 +182,62 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
     });
     await page.locator('#physical-load').setInputFiles({
       name: 'delayed.json', mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({ ...receipt, felt: 'Late synthetic note' }))
+      buffer: Buffer.from(JSON.stringify(record))
     });
     await page.waitForFunction(() => typeof window.finishRead === 'function');
+  }
+
+  test('editing another card keeps single-clip recovery while cancelling a delayed import', async () => {
+    await resume(receipt);
+    await beginDelayedImport({ ...receipt, felt: 'Late synthetic note' });
+    await field(forms.nth(1), 'heard').fill('Revised second card');
+    await page.evaluate(() => window.finishRead());
+    assert.equal(await field(forms.first(), 'felt').inputValue(), receipt.felt);
+    assert.equal(await undo().isVisible(), true);
+    await undo().click();
+    assert.equal(await field(forms.first(), 'felt').inputValue(), 'Edited after export');
+    assert.equal(await field(forms.nth(1), 'heard').inputValue(), 'Revised second card');
+  });
+
+  for (const edited of [0, 1]) {
+    test('session undo preserves newer input on ' + (edited ? 'a cleared card' : 'an imported card'), async () => {
+      const session = await download(page.locator('#physical-save'));
+      const originalFirst = '  First draft after export  ';
+      const originalSecond = '  Unfinished second draft  ';
+      await field(forms.first(), 'felt').fill(originalFirst);
+      await field(forms.nth(1), 'heard').fill(originalSecond);
+      // The session has one ready card and leaves the other one empty.
+      await resume(session);
+      assert.equal(await field(forms.nth(1), 'heard').inputValue(), '');
+      const changed = field(forms.nth(edited), edited ? 'heard' : 'felt');
+      await changed.fill('New observation after import');
+      assert.equal(await undo().isVisible(), true);
+      await undo().click();
+      assert.equal(await changed.inputValue(), 'New observation after import');
+      assert.equal(await field(forms.nth(1 - edited), edited ? 'felt' : 'heard').inputValue(),
+        edited ? originalFirst : originalSecond);
+      assert.equal(await undo().isVisible(), false);
+      const exported = await download(page.locator('#physical-save'));
+      assert.deepEqual(exported.observations.map(row => row.clip), [receipt.clip]);
+      assert.equal(exported.observations[0].felt, edited ? originalFirst.trim() : 'New observation after import');
+    });
+  }
+
+  test('editing every card changed by the session retires its recovery step', async () => {
+    const session = await download(page.locator('#physical-save'));
+    await field(forms.first(), 'felt').fill('First draft');
+    await resume(session);
+    await field(forms.nth(1), 'felt').fill('Later second draft');
+    assert.equal(await undo().isVisible(), true);
+    await field(forms.first(), 'felt').fill('Later first draft');
+    assert.equal(await undo().isVisible(), false);
+    assert.equal(await field(forms.nth(1), 'felt').inputValue(), 'Later second draft');
+  });
+
+  test('reopening the same clip keeps undo, and undo cancels an in-flight import', async () => {
+    await resume(receipt);
+    await resume(receipt);
+    await beginDelayedImport({ ...receipt, felt: 'Late synthetic note' });
     await undo().click();
     await page.evaluate(() => window.finishRead());
     assert.equal(await field(forms.first(), 'felt').inputValue(), 'Edited after export');
