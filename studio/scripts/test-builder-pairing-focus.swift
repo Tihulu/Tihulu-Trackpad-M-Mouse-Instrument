@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 // Host the shipped SwiftUI control. Only the two output callbacks are synthetic.
@@ -6,6 +7,7 @@ import SwiftUI
     @Published var notice: String? = "MIDI note release failed"
     var retries = 0
     var pairings = 0
+    @Published var requestFocus = false
     var hasFocus = false
 }
 
@@ -24,49 +26,68 @@ private struct Fixture: View {
             .onChange(of: actionFocused) { probe.hasFocus = $0 }
         }
         .padding()
-        .onAppear { DispatchQueue.main.async { actionFocused = true } }
+        .onChange(of: probe.requestFocus) { actionFocused = $0 }
     }
 }
 
-@main private struct PairingFocusAudit {
-    @MainActor static func main() {
+@main @MainActor private final class PairingFocusAudit: NSObject, NSApplicationDelegate {
+    static func main() {
         let app = NSApplication.shared
+        let audit = PairingFocusAudit()
+        app.delegate = audit
         app.setActivationPolicy(.regular)
+        alarm(35)
+        withExtendedLifetime(audit) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await run() }
+    }
+
+    private func run() async {
         let probe = Probe()
         let window = NSWindow(contentViewController: NSHostingController(rootView: Fixture(probe: probe)))
         window.setContentSize(NSSize(width: 360, height: 160))
         window.makeKeyAndOrderFront(nil)
-        app.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true)
 
-        func settle() {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-            window.contentView?.layoutSubtreeIfNeeded()
+        func waitUntil(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<100 {
+                if condition() { return true }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return condition()
         }
-        func pressSpace() {
+        func pressSpace() async {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                     context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false,
                     keyCode: 49) else { fatalError("Could not construct local key event") }
-                window.sendEvent(event)
+                NSApp.postEvent(event, atStart: false)
             }
-            settle()
+            try? await Task.sleep(for: .milliseconds(300))
         }
         func check(_ condition: Bool, _ label: String) {
             guard condition else {
-                print("FAIL " + label + " retries=\\(probe.retries) pairings=\\(probe.pairings) focused=\\(probe.hasFocus)")
+                print("FAIL", label, "retries", probe.retries, "pairings", probe.pairings,
+                      "focused", probe.hasFocus, "key window", window.isKeyWindow,
+                      "app active", NSApp.isActive, "responder", String(describing: window.firstResponder))
                 exit(1)
             }
             print("PASS " + label)
         }
-        settle()
-        check(window.isKeyWindow && probe.hasFocus, "retry receives keyboard focus")
-        pressSpace()
+        check(await waitUntil { window.isKeyWindow && NSApp.isActive }, "fixture window is active")
+        window.contentView?.layoutSubtreeIfNeeded()
+        probe.requestFocus = true
+        check(await waitUntil { probe.hasFocus }, "retry receives keyboard focus")
+        await pressSpace()
         check(probe.retries == 1 && probe.pairings == 0 && probe.hasFocus, "failed retry keeps focus")
-        pressSpace()
+        await pressSpace()
         check(probe.retries == 2 && probe.notice == nil && probe.pairings == 0 && probe.hasFocus,
               "successful retry keeps focus without starting pairing")
-        pressSpace()
+        await pressSpace()
         check(probe.retries == 2 && probe.pairings == 1, "next Space explicitly sets up pairing")
+        NSApp.terminate(nil)
     }
 }
