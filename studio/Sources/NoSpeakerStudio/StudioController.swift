@@ -1087,6 +1087,7 @@ final class StudioController: ObservableObject {
             return false
         }
         ensembleClockStopDebt = false
+        ensembleClockStatus = "Clock idle"
         return true
     }
 
