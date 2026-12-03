@@ -425,11 +425,12 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       track.addEventListener("mute",()=>{if(epoch===cameraEpoch){if(cameraHelper)close("Camera muted. Reconnect explicitly.");else stopCamera("Camera muted. Start explicitly again.");}});
       if(track.muted===true)throw Error("Camera muted");
       const zoom=typeof track.getCapabilities==="function"?track.getCapabilities().zoom:null;
-      if(zoom&&Number.isFinite(zoom.min)&&Number.isFinite(zoom.max)&&zoom.min>0&&zoom.max>zoom.min){
+      const currentZoom=zoom ? track.getSettings?.().zoom : null;
+      if(zoom&&typeof track.applyConstraints==="function"&&(helper||(Number.isFinite(currentZoom)&&
+         currentZoom>=zoom.min&&currentZoom<=zoom.max))&&Number.isFinite(zoom.min)&&Number.isFinite(zoom.max)&&zoom.min>0&&zoom.max>zoom.min){
         cameraZoomRange={min:zoom.min,max:zoom.max,step:Number.isFinite(zoom.step)&&zoom.step>0?zoom.step:0.1};
         cameraZoom.min=String(zoom.min);cameraZoom.max=String(zoom.max);cameraZoom.step=String(cameraZoomRange.step);
-        const current=typeof track.getSettings==="function"?track.getSettings().zoom:null;
-        cameraZoom.value=String(Number.isFinite(current)?Math.max(zoom.min,Math.min(zoom.max,current)):Math.max(zoom.min,Math.min(zoom.max,1)));
+        if(Number.isFinite(currentZoom))cameraZoom.value=String(currentZoom);
       }
       if(helper&&cameraConfig?.desiredZoom!==null){
         const requested=cameraConfig.desiredZoom;
