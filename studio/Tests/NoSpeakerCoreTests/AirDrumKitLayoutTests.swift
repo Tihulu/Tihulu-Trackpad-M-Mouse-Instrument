@@ -13,32 +13,44 @@ struct AirDrumKitLayoutTests {
 
     @Test func moveAndResizeStayWithinCanvas() {
         var kit = AirDrumKitLayout.mini
-        #expect(kit.move(slot: 1, x: -40, y: 180))
+        let result1 = kit.move(slot: 1, x: -40, y: 180)
+        #expect(result1)
         #expect(kit.parts[1].x == 11)
         #expect(kit.parts[1].y == 89)
-        #expect(kit.resize(slot: 1, radius: 99))
+        let result2 = kit.resize(slot: 1, radius: 99)
+        #expect(result2)
         #expect(kit.parts[1].radius == 18)
         #expect(kit.parts[1].x == 18)
         #expect(kit.parts[1].y == 82)
         #expect(kit.isValid)
         let before = kit
-        #expect(!kit.move(slot: 9, x: 0, y: 0))
-        #expect(!kit.move(slot: 1, x: .nan, y: 0))
-        #expect(!kit.resize(slot: 1, radius: .infinity))
+        let result3 = kit.move(slot: 9, x: 0, y: 0)
+        #expect(!result3)
+        let result4 = kit.move(slot: 1, x: .nan, y: 0)
+        #expect(!result4)
+        let result5 = kit.resize(slot: 1, radius: .infinity)
+        #expect(!result5)
         #expect(kit == before)
     }
 
     @Test func overlapWarningAndVisibilityPreserveLogicalSlots() {
         var kit = AirDrumKitLayout.full
-        #expect(kit.move(slot: 1, x: kit.parts[0].x, y: kit.parts[0].y))
+        let result6 = kit.move(slot: 1, x: kit.parts[0].x, y: kit.parts[0].y)
+        #expect(result6)
         #expect(kit.overlappingSlots.contains(0))
         #expect(kit.overlappingSlots.contains(1))
-        #expect(kit.setVisible(slot: 1, false))
+        let result7 = kit.setVisible(slot: 1, false)
+        #expect(result7)
         #expect(!kit.overlappingSlots.contains(1))
-        for slot in 2..<8 { #expect(kit.setVisible(slot: slot, false)) }
-        #expect(!kit.setVisible(slot: 0, false))
+        for slot in 2..<8 {
+            let hidden = kit.setVisible(slot: slot, false)
+            #expect(hidden)
+        }
+        let result8 = kit.setVisible(slot: 0, false)
+        #expect(!result8)
         #expect(kit.visibleSlots == [0])
-        #expect(kit.setVisible(slot: 7, true))
+        let result9 = kit.setVisible(slot: 7, true)
+        #expect(result9)
         #expect(kit.visibleSlots == [0,7])
         #expect(kit.isValid)
     }
