@@ -413,7 +413,10 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     const epoch=++cameraEpoch;cameraPending=true;cameraInFlight=true;cameraStatus.textContent="Requesting local camera…";syncCamera();
     let stream=null;
     try{
-      stream=await media.getUserMedia({audio:false,video:{...(id?{deviceId:{exact:id}}:{facingMode:{exact:facing}}),width:{ideal:640},height:{ideal:480}}});
+      // Only a pending permission request must block another acquisition.
+      try{
+        stream=await media.getUserMedia({audio:false,video:{...(id?{deviceId:{exact:id}}:{facingMode:{exact:facing}}),width:{ideal:640},height:{ideal:480}}});
+      }finally{cameraInFlight=false;}
       if(epoch!==cameraEpoch||(helper?!cameraMode():!!ws)||document.hidden){disposeCamera(stream);return;}
       const tracks=stream.getVideoTracks();
       if(tracks.length!==1||stream.getTracks().length!==1||tracks[0].readyState==="ended")throw Error("Invalid camera stream");
@@ -432,7 +435,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         const requested=cameraConfig.desiredZoom;
         if(!cameraZoomRange||requested<cameraZoomRange.min||requested>cameraZoomRange.max||typeof track.applyConstraints!=="function")throw Error("Requested zoom unavailable");
         cameraSetupTimer=setTimeout(()=>{if(epoch===cameraEpoch)stopCameraExplicit("Camera zoom setup timed out. Stop and restart explicitly.");},3000);
-        await track.applyConstraints({advanced:[{zoom:requested}]});
+        try{await track.applyConstraints({advanced:[{zoom:requested}]});}
+        catch(error){if(epoch!==cameraEpoch)return;throw error;}
         if(epoch===cameraEpoch)clearCameraSetupTimer();
         if(epoch!==cameraEpoch||!cameraMode()||cameraStream!==stream||document.hidden)return;
         const actual=track.getSettings?.().zoom;
@@ -449,7 +453,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         Promise.resolve().then(()=>media.enumerateDevices()).then(devices=>{if(epoch===cameraEpoch&&cameraStream===stream){showCameraChoices(devices);syncCamera();}}).catch(()=>{});
       }
     }catch{if(epoch===cameraEpoch&&helper){if(cameraStream!==stream)disposeCamera(stream);stopCameraExplicit("Camera or requested zoom unavailable. Check browser permission, HTTPS and zoom range.");}else if(epoch===cameraEpoch&&cameraStream===stream)stopCamera("Camera denied or unavailable. Check browser permission and HTTPS.");else{disposeCamera(stream);if(epoch===cameraEpoch)stopCamera("Camera denied or unavailable. Check browser permission and HTTPS.");}}
-    finally{cameraInFlight=false;syncCamera();}
+    finally{syncCamera();}
   });
   cameraStop.addEventListener("click",()=>stopCameraExplicit("Camera off."));
   function cameraFrame(epoch,callbackTime,metadata){

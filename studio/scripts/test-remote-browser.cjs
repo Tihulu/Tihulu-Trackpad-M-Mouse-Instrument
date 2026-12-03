@@ -2315,3 +2315,38 @@ test("camera inventory preserves the selected lens for an explicit restart",asyn
   assert.ok(requests.every(r=>r.audio===false));
   assert.equal(a.getSocket(),undefined);
 });
+
+for(const late of ["resolve","reject"])test("timed-out zoom permits restart and stale "+late+" respects a new capture request",async()=>{
+  const first=mockCamera(),second=mockCamera();
+  let requests=0,settle,entered,grant;
+  const zoomStarted=new Promise(r=>entered=r);
+  first.track.applyConstraints=()=>new Promise((resolve,reject)=>{
+    settle=late==="resolve"?resolve:()=>reject(Error("retired zoom"));
+    entered();
+  });
+  const a=setup("granted",fullManifest,true,true,false,new Map(),false,{
+    getUserMedia(){return ++requests===1?Promise.resolve(first.stream):new Promise(r=>grant=r);}
+  });
+  const e=a.elements;e.playMode.value="camera";e.playMode.emit("change");
+  e.webCameraDesiredZoom.value="2";
+  const oldStart=e.webCameraStart.emit("click");await zoomStarted;
+  for(let i=0;i<120;i++){
+    const sent=a.socket.frames.length;a.step(25);
+    if(a.socket.frames.length>sent){assert.equal(a.socket.frames.at(-1).kind,"heartbeat");a.ack(0);}
+  }
+  assert.equal(first.track.stops,1);
+  assert.equal(a.socket.closed,undefined);
+  assert.equal(e.webCameraStart.disabled,false);
+  const retry=e.webCameraStart.emit("click");assert.equal(requests,2);
+  settle();await oldStart;
+  await e.webCameraStart.emit("click");assert.equal(requests,2);
+  assert.equal(e.webCameraStart.disabled,true);
+  grant(second.stream);await retry;
+  assert.equal(first.track.stops,1);assert.equal(second.track.stops,0);
+  assert.equal(e.webCameraVideo.srcObject,second.stream);
+  assert.equal(a.socket.frames.filter(f=>f.kind==="pedalboard"&&f.mask).length,0);
+  a.video(0,1);a.step(25);a.video(200,2);
+  assert.equal(a.socket.frames.at(-1).mask,1);a.ack();a.step(25);
+  e.webCameraStop.emit("click");assert.equal(second.track.stops,1);
+  assert.equal(a.socket.frames.at(-1).mask,0);
+});
