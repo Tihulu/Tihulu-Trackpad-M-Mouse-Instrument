@@ -154,8 +154,13 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
             try VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:]).perform([request])
             if helperMode {
                 let hands = request.results ?? []
-                func sample(_ hand: VNHumanHandPoseObservation) -> AirHandSample? {
-                    guard let points = try? hand.recognizedPoints(.all) else { return nil }
+                typealias HandPoints = [VNHumanHandPoseObservation.JointName: VNRecognizedPoint]
+                func pointsForSingleHand(_ hands: [VNHumanHandPoseObservation]) -> HandPoints? {
+                    guard hands.count == 1 else { return nil }
+                    return try? hands[0].recognizedPoints(.all)
+                }
+                func sample(_ points: HandPoints?) -> AirHandSample? {
+                    guard let points else { return nil }
                     func point(_ name:VNHumanHandPoseObservation.JointName) -> AirHandPoint? {
                         guard let p = points[name] else { return nil }
                         return .init(x:Double(p.location.x),y:Double(p.location.y),confidence:Double(p.confidence))
@@ -164,14 +169,12 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
                           let wrist = point(.wrist), let middle = point(.middleMCP) else { return nil }
                     return AirHandSample(thumb:thumb,index:index,wrist:wrist,middleBase:middle)
                 }
-                let left = hands.filter { $0.chirality == .left }
-                let right = hands.filter { $0.chirality == .right }
-                let l = left.count == 1 ? sample(left[0]) : nil
-                let r = right.count == 1 ? sample(right[0]) : nil
+                let leftPoints = pointsForSingleHand(hands.filter { $0.chirality == .left })
+                let rightPoints = pointsForSingleHand(hands.filter { $0.chirality == .right })
+                let leftSample = sample(leftPoints)
+                let rightSample = sample(rightPoints)
                 if dualMode {
-                    let chord = swapRoles ? right : left
-                    let pose = chord.count == 1 ? chord[0] : nil
-                    let points = try? pose?.recognizedPoints(.all)
+                    let points = swapRoles ? rightPoints : leftPoints
                     let chains: [(VNHumanHandPoseObservation.JointName,VNHumanHandPoseObservation.JointName,VNHumanHandPoseObservation.JointName)] = [
                         (.thumbCMC,.thumbMP,.thumbTip),(.indexMCP,.indexPIP,.indexTip),
                         (.middleMCP,.middlePIP,.middleTip),(.ringMCP,.ringPIP,.ringTip),(.littleMCP,.littlePIP,.littleTip)]
@@ -184,8 +187,8 @@ final class BuilderCameraSource: NSObject, AVCaptureVideoDataOutputSampleBufferD
                         return .init(base:a,joint:b,tip:c)
                     }
                     let confidence = fingers.flatMap { [$0.base.confidence,$0.joint.confidence,$0.tip.confidence] }.min() ?? 0
-                    push(.combinedFrame(AirFingerCount.classify(fingers),confidence,l,r,captured))
-                } else { push(.helperFrame(l,r,captured)) }
+                    push(.combinedFrame(AirFingerCount.classify(fingers),confidence, leftSample, rightSample, captured))
+                } else { push(.helperFrame(leftSample, rightSample, captured)) }
                 return
             }
             if dualMode {
