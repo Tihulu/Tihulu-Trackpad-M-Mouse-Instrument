@@ -23,3 +23,17 @@ This directory preserves the project-specific conversation and design work in a 
 Exact product acceptance remains 17/44; physical/DAW 0/12; independently closed UX 0/53. A passing build is not a physical or audible acceptance result.
 
 For a fully exact archive including earlier conversation turns, obtain the original ChatGPT export or copy the raw conversation into a file and supply it. Do not silently substitute this reconstruction for that original.
+
+## Current conversation transcription and portable prototypes
+
+- [Transcript 01 — product overview and #521/#522](transcript-01.md)
+- [Transcript 02 — Play Setup UX, Air Drums, Xbox and spatial design](transcript-02.md)
+- [Transcript 03 — first implementation and kit transfer discussion](transcript-03.md)
+- [Draggable Air Drums Kit Designer](prototypes/air-drums-kit-designer.html)
+- [Play Setup, Xbox, Spatial Drum, mobile, Motion Helper and LiDAR D-Beam concepts](prototypes/studio-concepts.html)
+
+The standalone concepts can be downloaded and opened in a local browser. They send no MIDI and activate no sensor. They preserve the design interaction and labels, but are portable reconstructions rather than the original ChatGPT rendering.
+
+## Work continued after the archive request
+
+[#524 — explicit Mac-to-browser kit transfer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/524), exact head `aa5acc9f3cf0be9b3e0df5b303f943788f44f852`. All 13 new adapted browser scenarios passed (247/248 total versus parent 234/235, same camera scheduling discrepancy in adapted harness). [Product CI](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47057558653) pending at checkpoint; [RAG](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47057558632) job passed. No automatic synchronization, physical first-sound claim, spatial tracking, merge or release. Prior independently verified Preview pins remain unchanged.
