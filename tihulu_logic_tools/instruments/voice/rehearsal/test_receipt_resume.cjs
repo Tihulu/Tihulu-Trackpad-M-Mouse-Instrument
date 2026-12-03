@@ -127,8 +127,8 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
     await resume(receipt);
     await resume(receipt);
     await page.evaluate(() => {
-      const original = File.prototype.text;
-      File.prototype.text = async function () {
+      const original = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = async function () {
         const payload = await original.call(this);
         await new Promise(resolve => { window.finishRead = resolve; });
         return payload;

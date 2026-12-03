@@ -104,7 +104,10 @@ def clip_card(archive, case, language, mode, turkish, english):
     duration = frames / 48000
     phrase = REFERENCES.get((language, mode, digest))
     reference = ""
+    source_status = ""
     if phrase:
+        status = translated("Bu kaydın kaynak metni daha önce açıldı.", "The source text for this recording was previously opened.")
+        source_status = f'<p class="source-status">{status}</p>'
         label = translated("Kaynak metni göster", "Reveal source text")
         reference = f'<details><summary>{label}</summary><p lang="{language}">{html.escape(phrase)}</p></details>'
     pitch = ""
@@ -120,6 +123,7 @@ def clip_card(archive, case, language, mode, turkish, english):
   <div class="clip-title"><h2 id="{clip_id}">{translated(turkish, english)}</h2><span class="time">{duration_label}</span></div>
   <audio controls preload="metadata" aria-labelledby="{clip_id}" src="data:audio/wav;base64,{media}"></audio>
   {haptic_timeline(archive, clip_id, mode, digest, duration)}
+  {source_status}
   <label for="{clip_id}-note">{translated("Ne duydun?", "What did you hear?")}</label>
   <textarea id="{clip_id}-note" rows="2" maxlength="2000"></textarea>
   {pitch}

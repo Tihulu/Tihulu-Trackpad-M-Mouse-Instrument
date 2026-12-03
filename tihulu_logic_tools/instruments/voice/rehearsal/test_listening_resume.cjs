@@ -43,9 +43,35 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
   async function load(record) {
     await page.locator('#listening-load').setInputFiles({
       name: 'chimera-listening-notes.json', mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(record))
+      buffer: Buffer.isBuffer(record) ? record : Buffer.from(JSON.stringify(record))
     });
     await page.waitForFunction(() => !document.querySelector('#listening-load').files.length);
+  }
+  for (const [language, message] of [
+    ['tr', 'Bu kaydın kaynak metni daha önce açıldı.'],
+    ['en', 'The source text for this recording was previously opened.']
+  ]) {
+    test(language + ' shows previous source exposure on the affected recording after import and undo', async () => {
+      await page.locator('#language').selectOption(language);
+      const cue = song.getByText(message, { exact: true });
+      const reference = song.locator('.reference summary');
+      assert.equal(await cue.isVisible(), false);
+      await reference.click();
+      await reference.click();
+      await cue.waitFor({ state: 'visible' });
+      await song.locator('textarea[id]').fill('synthetic');
+      const record = await save();
+
+      await page.reload();
+      await page.locator('#language').selectOption(language);
+      assert.equal(await cue.isVisible(), false);
+      await load(record);
+      assert.equal(await cue.isVisible(), true);
+      assert.equal(await song.locator('.reference').getAttribute('open'), null);
+      await page.locator('#listening-undo').click();
+      assert.equal(await cue.isVisible(), true);
+      assert.equal(await page.locator('.source-status:visible').count(), 1);
+    });
   }
   test('pitch-only answers and revealed source survive reopening across languages', async () => {
     await song.locator('[data-pitch=tr]').selectOption('unsure');
@@ -122,6 +148,24 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     assert.equal((await save()).observations[0].note, 'New local edit');
   });
 
+  test('accepts UTF-8 BOM and rejects a corrupted listening note without losing undo', async () => {
+    const field = page.locator('#en-song-note');
+    await field.fill('Önceki kayıt');
+    const saved = await save();
+    const bytes = Buffer.from(JSON.stringify(saved));
+    await field.fill('Local draft');
+    await load(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]));
+    assert.equal(await field.inputValue(), 'Önceki kayıt');
+    const offset = bytes.indexOf(Buffer.from('Önceki kayıt'));
+    assert.notEqual(offset, -1);
+    bytes[offset] = 0xff;
+    await load(bytes);
+    assert.match(await page.locator('#listening-status').innerText(), /eşleşmiyor/);
+    assert.equal(await field.inputValue(), 'Önceki kayıt');
+    await page.locator('#listening-undo').click();
+    assert.equal(await field.inputValue(), 'Local draft');
+  });
+
   test('invalid records leave every card intact', async () => {
     await page.locator('#en-song-note').fill('current answer');
     const baseline = await save();
@@ -148,10 +192,10 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     await page.locator('#en-song-note').fill('first');
     const record = await save();
     await page.evaluate(() => {
-      const readText = File.prototype.text;
-      File.prototype.text = async function () {
+      const readBytes = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = async function () {
         await new Promise(resolve => { window.completeRead = resolve; });
-        return readText.call(this);
+        return readBytes.call(this);
       };
     });
     await page.locator('#listening-load').setInputFiles({

@@ -251,8 +251,8 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       await target.locator('[name=observation]').fill('Earlier report');
       const saved = await downloadNote(page, target);
       await page.evaluate(() => {
-        const original = File.prototype.text;
-        File.prototype.text = async function () {
+        const original = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = async function () {
           const payload = await original.call(this);
           await new Promise(resolve => { window.finishRead = resolve; });
           return payload;

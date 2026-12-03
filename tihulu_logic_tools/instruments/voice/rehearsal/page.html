@@ -25,6 +25,8 @@
     h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
     .time { font-variant-numeric: tabular-nums }
     audio { display: block; width: 100%; margin: .8rem 0; min-height: 42px }
+    .source-status { margin: .5rem 0; color: #334940; font-size: .88rem }
+    article:not([data-revealed="true"]) .source-status { display: none }
     .timeline { margin: .6rem 0 1rem }
     .timeline figcaption { font-size: .88rem; color: #334940 }
     .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
@@ -245,6 +247,11 @@
       Object.keys(value).every(field => allowed.has(field)) &&
       Object.keys(value).length === allowed.size;
   }
+  async function readReceipt(file) {
+    if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
+    const bytes = await file.arrayBuffer();
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  }
   function importedText(observation, field, limit, required, multiline = false) {
     if (!(field in observation)) {
       if (required) throw new Error("missing field");
@@ -330,10 +337,9 @@
     pendingImport = file ? request : null;
     if (!file) return;
     try {
-      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
-      const payload = await file.text();
+      const payload = await readReceipt(file);
       if (pendingImport !== request) return;
-      const { records, singleClip } = parsePhysicalSession(JSON.parse(payload));
+      const { records, singleClip } = parsePhysicalSession(payload);
       const changes = [];
       for (const entry of physicalForms) {
         const imported = records.find(record => record.entry === entry);
@@ -406,10 +412,9 @@
     listeningRequest = file ? request : null;
     if (!file) return;
     try {
-      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
-      const payload = await file.text();
+      const payload = await readReceipt(file);
       if (listeningRequest !== request) return;
-      const records = parseListeningNotes(JSON.parse(payload));
+      const records = parseListeningNotes(payload);
       const changes = new Map();
       for (const { card, row } of records) {
         const previous = { note: card.querySelector("textarea[id]").value, pitch: pitchAnswer(card) };
@@ -580,10 +585,8 @@
     logicRequest = file ? request : null;
     if (!file) return;
     try {
-      if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
-      const text = await file.text();
+      const note = await readReceipt(file);
       if (logicRequest !== request) return;
-      const note = JSON.parse(text);
       const fields = new Set(["schemaVersion", "evidence", "component", "componentSHA256",
         "midi", "midiSHA256", "hostVersion", "observation"]);
       if (note && Object.hasOwn(note, "output")) fields.add("output");

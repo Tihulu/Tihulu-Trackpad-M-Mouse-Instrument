@@ -35,6 +35,23 @@ class ListeningNoteValidationTests(unittest.TestCase):
                 "recordedByField": {"note": 1, "firstToSecondPitch": 0, "sourceTextOpened": 0},
             })
 
+    def test_cli_accepts_utf8_signature_and_rejects_damaged_transcript(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "h5.zip"
+            path = Path(directory) / "notes.json"
+            archive.write_bytes(fixture().getvalue())
+            self.row["note"] = "Çığ ve şarkı"
+            encoded = json.dumps(self.notes, ensure_ascii=False).encode("utf-8-sig")
+            command = [sys.executable, Path(__file__).with_name("validate_listening_notes.py"), archive, path]
+            path.write_bytes(encoded)
+            checked = subprocess.run(command, check=True, capture_output=True, text=True)
+            self.assertEqual(json.loads(checked.stdout)["clips"], ["en-speech"])
+            path.write_bytes(encoded.replace("ğ".encode(), b"\xff"))
+            failed = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("FAIL", failed.stderr)
+            self.assertEqual(failed.stdout, "")
+
     def test_pitch_only_and_reveal_require_eligible_recording(self):
         key = ("tr", "song", self.digest)
         row = dict(self.row, clip="tr-song", note="", sourceTextOpened=True)

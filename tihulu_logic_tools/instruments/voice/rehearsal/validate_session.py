@@ -33,7 +33,7 @@ def clean_text(value, field, limit, multiline=False):
 def load_session(path):
     if path.stat().st_size > MAX_SESSION_BYTES:
         raise ValueError(f"session: expected at most {MAX_SESSION_BYTES} bytes")
-    with path.open(encoding="utf-8") as source:
+    with path.open(encoding="utf-8-sig") as source:
         return json.load(source)
 
 
