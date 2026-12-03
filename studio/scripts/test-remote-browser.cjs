@@ -2282,3 +2282,36 @@ test("choosing an Air Stick pad preserves unchanged visible and accessible names
   assert.equal(a.socket.frames.length,0);
   assert.deepEqual({textWrites,accessibleWrites},{textWrites:0,accessibleWrites:0});
 });
+
+test("camera inventory preserves the selected lens for an explicit restart",async()=>{
+  const requests=[];
+  const front={kind:"videoinput",deviceId:"front",label:"Front"};
+  const rear={kind:"videoinput",deviceId:"rear",label:"Rear"};
+  let devices=[front,rear];
+  const a=setup("granted",fullManifest,true,true,false,new Map(),true,{
+    async getUserMedia(options){requests.push(options);return mockCamera().stream;},
+    async enumerateDevices(){return devices;}
+  });
+  const e=a.elements;
+  async function capture(){
+    await e.webCameraStart.emit("click");
+    await Promise.resolve();await Promise.resolve();
+    e.webCameraStop.emit("click");
+  }
+  await capture();
+  e.webCameraDevice.value="rear";
+  devices=[rear,front];
+  await capture();await capture();
+  assert.deepEqual(requests.slice(1).map(r=>r.video.deviceId?.exact),["rear","rear"]);
+  devices=[front];
+  await capture();
+  assert.equal(e.webCameraDevice.value,"");
+  await capture();
+  assert.equal(requests.at(-1).video.facingMode.exact,"environment");
+  e.webCameraDevice.value="front";e.webCameraFacing.value="user";e.webCameraFacing.emit("change");
+  await capture();
+  assert.equal(requests.at(-1).video.facingMode.exact,"user");
+  assert.equal(requests.length,6);
+  assert.ok(requests.every(r=>r.audio===false));
+  assert.equal(a.getSocket(),undefined);
+});
