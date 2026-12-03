@@ -2425,3 +2425,33 @@ for(const mode of ["arp","seq"])test("empty "+mode+" explains how to prepare the
   e.phraseStop.emit("click");a.step(25);a.ack();
   assert.deepEqual(a.socket.frames.map(f=>f.mask),[16,0]);
 });
+
+for (const cause of ["backlog", "disconnect", "host close", "orientation", "acceleration"]) {
+  test("paired recovery distinguishes local disconnect from MIDI release: " + cause, async () => {
+    const a = setup();
+    if (cause === "orientation") {
+      await a.elements.motionStart.emit("click");
+      a.orientation(); a.step(); a.ack(); a.step(250);
+    } else if (cause === "acceleration") {
+      await a.elements.accelStart.emit("click");
+      a.window.emit("devicemotion", {acceleration:{x:1,y:0,z:0}}); a.step(); a.ack();
+      a.window.emit("devicemotion", {acceleration:null});
+    } else {
+      a.elements.drumEnable.emit("click");
+      a.elements.drum0.emit("pointerdown", drumEvent(1)); a.ack();
+      if (cause === "host close") a.socket.onclose();
+      else if (cause === "disconnect") a.elements.disconnect.emit("click");
+      else {
+        a.socket.bufferedAmount = 257;
+        a.elements.drum0.emit("pointerup", drumEvent(1)); a.step();
+      }
+    }
+    assert.equal(a.socket.closed, true);
+    assert.match(a.elements.status.textContent, /release unconfirmed/i);
+    assert.match(a.elements.status.textContent, /check.*Mac.*new invitation/i);
+    assert.equal(a.elements.connect.disabled, false);
+    const count = a.socket.frames.length;
+    a.step(500);
+    assert.equal(a.socket.frames.length, count);
+  });
+}

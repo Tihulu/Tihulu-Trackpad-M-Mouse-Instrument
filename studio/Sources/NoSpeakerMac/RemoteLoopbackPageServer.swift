@@ -1964,7 +1964,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       const v=s.kind==="acceleration"?e.acceleration:e.rotationRate;
       const axes=v?(s.kind==="acceleration"?[v.x,v.y,v.z]:[v.alpha,v.beta,v.gamma]):[];
       if(axes.length!==3||!axes.every(v=>Number.isFinite(v)&&Math.abs(v)<=s.limit)){
-        if(s.mode==="active"||s.mode==="arming"){close(s.kind+" unavailable. Host releases controls.");return;}
+        if(s.mode==="active"||s.mode==="arming"){closeForRecovery(s.kind+" unavailable.");return;}
         continue;
       }
       s.sample={x:axes[0],y:axes[1],z:axes[2]};s.at=performance.now();
@@ -2046,10 +2046,13 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     if(old){old.onopen=old.onmessage=old.onclose=old.onerror=null;try{old.close();}catch{}}
     dot.hidden=true;pad.setAttribute("aria-disabled","true");connect.disabled=false;disconnect.disabled=true;status.textContent=message;
   }
+  function closeForRecovery(reason){
+    close(reason+(admitted?" MIDI release unconfirmed. Check the Mac, then request a new invitation.":" Request a new invitation."));
+  }
   function wait(ms){clearDeadline();deadline=setTimeout(()=>close("Connection timed out. Request a new invitation."),ms);}
   function send(kind, axes){
     if(!ws||!admitted||pending||ws.readyState!==WebSocket.OPEN)return;
-    if(ws.bufferedAmount>256){close("Backlog. Controls released by host watchdog.");return;}
+    if(ws.bufferedAmount>256){closeForRecovery("Connection backlog.");return;}
     const motion=kind==="orientationArm"||kind==="orientation"||kind==="motionRelease";
     const inertial=streams.find(s=>kind===s.kind||kind===s.kind+"Arm"||kind===s.kind+"Release");
     const drum=kind==="drumPads",piano=kind==="pianoKeys",pedals=kind==="pedalboard";
@@ -2081,7 +2084,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       stickPulseAt=null;drumOwners.delete("air-stick");drumDesired=0;drumQueue=[];drumEmergency=drumSent!==0;syncControls();
     }
     if(mode==="waiting"&&now-waitingSince>=3000){resetMotion("No valid orientation data. Check permission and device support.");}
-    if((mode==="active"||mode==="arming")&&now-sampleAt>=250){close("Orientation stopped. Host releases tilt; reconnect explicitly.");return;}
+    if((mode==="active"||mode==="arming")&&now-sampleAt>=250){closeForRecovery("Orientation stopped.");return;}
     for(const s of streams){
       if(s.mode==="waiting"&&now-s.waiting>=3000)resetInertial(s,"No valid sensor data. Check device support.");
       if((s.mode==="arming"||s.mode==="active")&&now-s.at>=250){close(s.kind+" stopped. Reconnect explicitly.");return;}
@@ -2187,7 +2190,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       syncControls();if(!finishGlobalRelease())tick();
     };
     socket.onerror=()=>{key.fill(0);if(ws===socket)close("TLS or connection failed. Do not bypass certificate validation.");};
-    socket.onclose=()=>{key.fill(0);if(ws===socket)close("Disconnected. Request a new invitation.");};
+    socket.onclose=()=>{key.fill(0);if(ws===socket)closeForRecovery("Disconnected.");};
   });
   function move(e){
     const rect=pad.getBoundingClientRect();
@@ -2405,7 +2408,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function rotated(){if(ws&&(cameraHelper||stickState!=="idle"||touchBusy()||pedalBusy()||pianoBusy()||drumDesired!==0||drumSent!==0||drumQueue.length||mode!=="idle"||streams.some(s=>s.mode!=="idle")))close("Screen rotated. Reconnect and calibrate again.");}
   window.addEventListener("orientationchange",rotated);
   if(window.screen&&window.screen.orientation&&typeof window.screen.orientation.addEventListener==="function")window.screen.orientation.addEventListener("change",rotated);
-  disconnect.addEventListener("click",()=>close("Disconnected. Host releases owned controls."));
+  disconnect.addEventListener("click",()=>closeForRecovery("Disconnected."));
   window.addEventListener("blur",()=>{if(ws)close("Window lost focus. Reconnect explicitly.");else if(cameraStream)stopCamera("Camera stopped: window lost focus.");});
   window.addEventListener("pagehide",()=>{if(ws)close("Page hidden.");else stopCamera("Page hidden.");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){if(ws)close("Page hidden. Reconnect explicitly.");else stopCamera("Page hidden.");}else syncCamera();});
