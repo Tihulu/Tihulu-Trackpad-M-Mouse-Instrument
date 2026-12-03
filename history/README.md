@@ -188,3 +188,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native touch piano held labels, four display transitions and 4,101 transport offers](2026-12-03/native-touch-feedback/session.md) · 3 December 2026.
 
 - [Assigned piano first-sound transport, grant recheck and paired simulator regression](2026-12-03/assigned-piano-transport/session.md) · 3 December 2026.
+
+- [Paired piano byte comparison, 32 chord passages and Android #545 results](2026-12-03/native-touch-feedback/paired-replay.md) · 3 December 2026.
