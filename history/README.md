@@ -150,3 +150,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #537 Preview and re-downloaded #536 fallback](2026-12-03/remote-release-failure/verification.md) · 3 December 2026.
 
 - [Builder remote release feedback and enlarged-text reconnect replay](2026-12-03/builder-output-recovery/session.md) · 3 December 2026.
+
+- [Two-player browser release at the send backlog cutoff](2026-12-03/builder-output-recovery/buffer.md) · 3 December 2026.
