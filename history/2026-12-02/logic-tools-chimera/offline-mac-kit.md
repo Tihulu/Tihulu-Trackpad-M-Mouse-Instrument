@@ -69,3 +69,13 @@ Two neighboring vocal excerpts could overlap or skip a frame because the old too
 29 Python tests, 17 excerpt tests and 13 Chromium tests passed (59/59; previous 55/55). The full H5 + Studio + AU kit passed all 13 manifest checks. Rebuilt ZIP SHA-256 `e376ec36f720d5ec90ff267f2c6ace411e7d57218c0019a6fb09c33a474a0fed`.
 
 Physical rehearsal: switch between the Turkish and English speech or song cards in START-HERE, then pause the browser. In Studio select Voice for speech or Singing Voice for song before opening that card’s WAV. Press Stop during playback and log only what was heard, felt or continued after Stop. The optional Logic Preview AU load and sound check remains open. No human listening or hardware receipt was received; formal product ledger 17/44.
+
+## Cut an extensible vocal WAV
+
+[Draft #503 revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/2cdf7b2bf358a17a5d0432adb105ddce0a05de9b) accepts full-precision mono and stereo extensible WAV with the PCM or IEEE float subtype and an unspecified or standard mono/stereo speaker mask. The existing cutter retains the source integer samples or converts float32 to PCM24. A personal excerpt stays outside the four H5 reference receipts.
+
+In the extracted Mac kit, open START-HERE, choose Turkish or English, then open the personal vocal excerpt link. Select a 44.1 kHz stereo extensible PCM16 file, prepare 0.300 s starting at 0.200 s, play the result and download it. In Chromium 149 both language paths played the source and prepared excerpt and exported exactly the 13,230 selected frames (52,920 source-identical bytes). The parent rejected preparation in both languages on the same input. Independent encoder fixtures covered FFmpeg mono and stereo PCM24 and libsndfile stereo float32.
+
+29 Python, 20 excerpt and 13 Chromium tests passed (62/62, previous 59/59). To reproduce, run Python unittest discovery in the rehearsal directory, then run node --test *.cjs with CHIMERA_CHROMIUM pointing to Chromium. All 13 manifest entries of the H5 + Studio + AU kit matched. Kit SHA-256: 9c6dafb474ee345cc4d5afd546e21a39b134d15998229d0159c92a10ce824201.
+
+For physical rehearsal open the four H5 WAVs in Studio, choosing Voice for speech and Singing Voice for song before opening the file. Compare hearing, felt vibration and Stop per take and export the completed cards from START-HERE. No human listening, trackpad or live Logic observations arrived. Product ledger remains 17/44.
