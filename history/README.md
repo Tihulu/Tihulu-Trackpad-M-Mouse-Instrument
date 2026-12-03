@@ -196,3 +196,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native piano #545 iOS receipt, #546 controls and exact Apple runner pickup](2026-12-03/assigned-piano-transport/ci-pickup.md) · 3 December 2026.
 
 - [iOS QR denial, manual touch pairing and explicit permission retry](2026-12-03/qr-manual-pairing/session.md) · 3 December 2026.
+
+- [Native pinned-transport compiler failure and typed action repair](2026-12-03/qr-manual-pairing/native-compile.md) · 3 December 2026.
