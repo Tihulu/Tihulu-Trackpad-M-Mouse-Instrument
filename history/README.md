@@ -112,3 +112,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Stable drum labels and rotated World release replay](2026-12-03/kit-label-updates/session.md) · 3 December 2026.
 
 - [Verified #526 Mac Preview, #525 fallback and mapping refresh replay](2026-12-03/kit-label-updates/verification.md) · 3 December 2026.
+
+- [Combined Xbox and Air Drums patch, installer recovery and editable example](2026-12-03/combined-xbox-air-kit/session.md) · 3 December 2026.
