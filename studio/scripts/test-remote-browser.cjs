@@ -2230,3 +2230,29 @@ test("malformed stored Mac geometry falls back to the original browser kit",()=>
   assert.equal(e.kitBoard.children[7].hidden,false);
   assert.equal(e.airStickPad.value,"7");
 });
+
+test("air stick shows when a strike consumes the armed gesture and when it rearms",async()=>{
+  const a=pairedKit(new Map(),2),status=a.elements.airStickStatus;
+  const motion=x=>a.window.emit("devicemotion",{acceleration:{x,y:0,z:0}});
+  await a.elements.airStickStart.emit("click");
+  motion(0);assert.match(status.textContent,/ready|armed/i);
+  motion(10);assert.match(status.textContent,/hold still/i);
+  a.step(25);assert.equal(a.socket.frames.at(-1).mask,2);
+  motion(10);assert.match(status.textContent,/hold still/i);
+  motion(0);motion(10);assert.match(status.textContent,/skipped/i);
+  a.ack();a.step(80);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+  a.step(90);motion(0);assert.match(status.textContent,/ready|armed/i);
+  motion(10);a.step(25);assert.equal(a.socket.frames.at(-1).mask,2);
+  a.ack();a.step(80);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+  a.elements.airStickStop.emit("click");assert.equal(status.textContent,"Off.");
+});
+
+test("stationary air stick updates readiness once per transition",async()=>{
+  const a=pairedKit(new Map(),1),status=a.elements.airStickStatus;
+  await a.elements.airStickStart.emit("click");
+  let value=status.textContent,writes=0;
+  Object.defineProperty(status,"textContent",{get:()=>value,set:text=>{value=text;writes++;}});
+  for(let i=0;i<600;i++)a.window.emit("devicemotion",{acceleration:{x:0,y:0,z:0}});
+  assert.equal(writes,1);
+  assert.equal(a.socket.frames.length,0);
+});
