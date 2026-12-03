@@ -834,3 +834,51 @@ private func groupRemoteFixture(_ source:SensorSource,_ signal:SensorSignal,_ no
         }
     }
 }
+
+@Test func failedRemoteFinalReleaseRejectsOnlyItsPlayerAndRetainsScopedRetry() throws {
+    for immediateCleanupSucceeds in [false, true] {
+        let phone = groupRemoteFixture(.phone, .pianoKey0, 60)
+        let tablet = groupRemoteFixture(.tablet, .pianoKey0, 67)
+        let a = UUID(), b = UUID()
+        var session = try PerformanceGroupGamepadSession(profile: .init(groups: [phone, tablet]), allowRemote: true)
+        var bridge = PerformanceGroupRemoteBridge()
+        var sent: [PerformanceGroupCommand] = []
+        let ok: (PerformanceGroupCommand) -> Bool = { sent.append($0); return true }
+        _ = bridge.process([.ready], now: 1, session: &session, send: ok)
+        for (i, player) in [(SensorSource.phone, a), (.tablet, b)].enumerated() {
+            let time = 1.01 + 0.02 * Double(i)
+            let secret = Data(repeating: UInt8(i+1), count: 32)
+            try bridge.issue(secret: secret, source: player.0, now: time, session: session)
+            _ = bridge.process([.invitation(player.1, secret, time)], now: time, session: &session, send: ok)
+            let neutral = groupRemoteWire("pianoKeys", 5, 1, ",\"mask\":0")
+            _ = bridge.process([.frame(player.1, neutral, time)], now: time, session: &session, send: ok)
+            let held = groupRemoteWire("pianoKeys", 5, 2, ",\"mask\":1")
+            _ = bridge.process([.frame(player.1, held, time+0.01)], now: time+0.01, session: &session, send: ok)
+        }
+        #expect(sent.map(\.groupID) == [phone.id, tablet.id])
+        #expect(sent.allSatisfy { $0.command.value > 0 })
+        let off = groupRemoteWire("pianoKeys", 5, 3, ",\"mask\":0")
+        sent.removeAll()
+        let lift = bridge.process([.frame(a, off, 1.05)], now: 1.05, session: &session) { command in
+            sent.append(command)
+            return immediateCleanupSucceeds && sent.count == 2
+        }
+        #expect(lift.actions == [.acknowledge(a, false)])
+        #expect(bridge.connectionIDs == [b] && session.boundSources == [.tablet])
+        #expect(sent.count == 2 && sent.allSatisfy { $0.groupID == phone.id && $0.command.value == 0 })
+        #expect(lift.reports.contains { $0.failedGroups == [phone.id] })
+        #expect(session.pendingCleanup == (immediateCleanupSucceeds ? [] : [phone.id]))
+
+        sent.removeAll()
+        // The tablet can finish its phrase even while the phone owes an off.
+        let otherLift = bridge.process([.frame(b, off, 1.06)], now: 1.06, session: &session, send: ok)
+        #expect(otherLift.actions == [.acknowledge(b, true)])
+        #expect(sent.count == 1 && sent.first?.groupID == tablet.id && sent.first?.command.value == 0)
+        sent.removeAll()
+        _ = session.retryCleanup(phone.id, send: ok)
+        _ = session.retryCleanup(phone.id, send: ok)
+        #expect(sent.count == (immediateCleanupSucceeds ? 0 : 1))
+        #expect(sent.allSatisfy { $0.groupID == phone.id && $0.command.value == 0 })
+        #expect(session.pendingCleanup.isEmpty && bridge.connectionIDs == [b])
+    }
+}
