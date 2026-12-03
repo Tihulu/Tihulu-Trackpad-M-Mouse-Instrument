@@ -18,7 +18,7 @@ trap 'exit 1' HUP INT TERM
 gh api "repos/$repository/commits/$revision" --jq .sha > "$scratch/commit"
 commit=$(cat "$scratch/commit")
 gh api "repos/$repository/commits/$commit/check-runs?per_page=100" > "$scratch/checks.json"
-gh api "repos/$repository/actions/runs?head_sha=$commit&event=pull_request&status=success&per_page=100" > "$scratch/runs.json"
+gh api "repos/$repository/actions/runs?head_sha=$commit&event=pull_request&per_page=100" > "$scratch/runs.json"
 python3 - "$scratch" <<'PY'
 import json, pathlib, sys
 p=pathlib.Path(sys.argv[1])
@@ -29,7 +29,12 @@ for name in ('Shared core tests','macOS build','Local RAG portable tests and cor
 gate=[c for c in checks if c['name']=='Required CI gate']
 assert gate and max(gate,key=lambda c:c['id'])['conclusion']=='success', 'Required CI gate has not passed.'
 runs=json.loads((p/'runs.json').read_text())['workflow_runs']
-run=max((r for r in runs if r['name']=='TIHULU Trackpad Instrument CI'),key=lambda r:r['id'])
+commit=(p/'commit').read_text().strip()
+matching=[r for r in runs if r['name']=='TIHULU Trackpad Instrument CI' and
+          r['event']=='pull_request' and r['head_sha']==commit and
+          r['status']=='completed' and r['conclusion']=='success']
+if not matching: sys.exit('No successful product CI run found for this Preview revision.')
+run=max(matching,key=lambda r:r['id'])
 (p/'run').write_text(str(run['id']))
 PY
 run=$(cat "$scratch/run")

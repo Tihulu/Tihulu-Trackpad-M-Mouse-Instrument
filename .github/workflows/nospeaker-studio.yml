@@ -103,6 +103,7 @@ jobs:
           python3 ../tools/check_entrypoint_modes.py
           sh -n ../install-studio.sh
           sh -n ../install-preview.sh
+          python3 ../tools/test_preview_run_selection.py
           sh -n scripts/build-app.sh
           sh -n scripts/verify-preview-dmg.sh
       - name: Unit tests
