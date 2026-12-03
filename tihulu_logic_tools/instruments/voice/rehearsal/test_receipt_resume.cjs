@@ -88,6 +88,63 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
     assert.deepEqual(await counts(), ['4 / 4', '4 / 4', '1 / 4', '1 / 4']);
   });
 
+  const undo = () => page.locator('#physical-undo');
+
+  for (const [language, label] of [['tr', 'Fiziksel içe aktarmayı geri al'], ['en', 'Undo physical import']]) {
+    test(language + ' can recover unfinished work after opening a physical session', async () => {
+      await page.locator('#language').selectOption(language);
+      const session = await download(page.locator('#physical-save'));
+      const original = '  Synthetic draft with spacing  ';
+      await field(forms.nth(1), 'heard').fill(original);
+      await page.locator('.physical > summary').first().click();
+      const listening = page.locator('article textarea[id]').first();
+      await listening.fill('Independent listening draft');
+      await resume(session);
+      assert.equal(await field(forms.nth(1), 'heard').inputValue(), '');
+      assert.equal(await page.locator('.physical').first().getAttribute('open'), '');
+      assert.equal(await page.getByRole('button', { name: label, exact: true }).count(), 1);
+      await undo().click();
+      assert.equal(await field(forms.nth(1), 'heard').inputValue(), original);
+      assert.equal(await page.locator('.physical').first().getAttribute('open'), null);
+      assert.equal(await listening.inputValue(), 'Independent listening draft');
+      assert.deepEqual(await counts(), ['1 / 4', '0 / 4', '1 / 4', '0 / 4']);
+      assert.deepEqual(await download(page.locator('#physical-save')), session);
+    });
+  }
+
+  test('invalid imports preserve undo while newer edits retire it', async () => {
+    await resume(receipt);
+    await resume({ ...receipt, wavSHA256: '0'.repeat(64) });
+    await undo().click();
+    assert.equal(await field(forms.first(), 'felt').inputValue(), 'Edited after export');
+    await resume(receipt);
+    await field(forms.first(), 'felt').fill('Newer physical note');
+    assert.equal(await undo().isVisible() && await undo().isEnabled(), false);
+    assert.equal((await download(page.locator('#physical-save'))).observations[0].felt, 'Newer physical note');
+  });
+
+  test('reopening the same clip keeps undo, and undo cancels an in-flight import', async () => {
+    await resume(receipt);
+    await resume(receipt);
+    await page.evaluate(() => {
+      const original = File.prototype.text;
+      File.prototype.text = async function () {
+        const payload = await original.call(this);
+        await new Promise(resolve => { window.finishRead = resolve; });
+        return payload;
+      };
+    });
+    await page.locator('#physical-load').setInputFiles({
+      name: 'delayed.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...receipt, felt: 'Late synthetic note' }))
+    });
+    await page.waitForFunction(() => typeof window.finishRead === 'function');
+    await undo().click();
+    await page.evaluate(() => window.finishRead());
+    assert.equal(await field(forms.first(), 'felt').inputValue(), 'Edited after export');
+    assert.equal(await field(forms.nth(1), 'heard').inputValue(), 'Unfinished second card');
+  });
+
   test('an exported clip reopens and exports identically while another draft survives', async () => {
     await resume(receipt);
     assert.equal(await field(forms.nth(0), 'felt').inputValue(), receipt.felt);

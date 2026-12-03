@@ -125,6 +125,22 @@ class PhysicalSessionTests(unittest.TestCase):
             with self.subTest(session=session), self.assertRaises(ValueError):
                 validate_session(artifact, session)
 
+    def test_text_validation_uses_browser_trim_boundaries(self):
+        artifact = fixture()
+        session = receipt(artifact)
+        note = session["observations"][0]
+        # JS trim preserves NEXT LINE and the four control separators.
+        for edge in ("\u0085", "\x1c", "\x1d", "\x1e", "\x1f"):
+            with self.subTest(preserved=repr(edge)):
+                note["heard"] = edge + "Synthetic note" + edge
+                self.assertEqual(validate_session(artifact, session)["observed"], 1)
+        # JS trim removes a leading/trailing BOM, including on a single-line field.
+        note["heard"] = "Synthetic note"
+        for value in ("\ufeffVoice", "Voice\ufeff"):
+            note["profile"] = value
+            with self.subTest(rejected=repr(value)), self.assertRaisesRegex(ValueError, "trimmed"):
+                validate_session(artifact, session)
+
     def test_emoji_respect_browser_field_lengths(self):
         artifact = fixture()
         for field, limit in (("output", 160), ("heard", 2000)):

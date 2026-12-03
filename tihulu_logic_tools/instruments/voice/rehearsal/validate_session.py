@@ -12,10 +12,15 @@ SOURCE_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit"}
 REQUIRED_FIELDS = {"clip", "wavSHA256", "output", "profile"}
 OPTIONAL_FIELDS = {"studioBuild", "heard", "felt", "afterStop"}
 OBSERVATION_FIELDS = ("heard", "felt", "afterStop")
+# ECMAScript WhiteSpace and LineTerminator code points used by String.prototype.trim().
+BROWSER_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
 
 
 def clean_text(value, field, limit, multiline=False):
-    if not isinstance(value, str) or not value or value != value.strip() or "\0" in value:
+    if not isinstance(value, str) or not value or value != value.strip(BROWSER_WHITESPACE) or "\0" in value:
         raise ValueError(f"{field}: expected nonempty, trimmed text")
     # HTML maxlength and the rehearsal page count UTF-16 code units.
     if len(value.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:

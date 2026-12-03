@@ -75,6 +75,7 @@
     </dl>
     <div class="footer-actions">
       <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
+      <button id="physical-undo" type="button" hidden><span data-ui="tr">Fiziksel içe aktarmayı geri al</span><span lang="en" data-ui="en">Undo physical import</span></button>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
       <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
       <span id="listening-status" role="status"></span>
@@ -105,6 +106,7 @@
   const save = document.querySelector("#save");
   const physicalSave = document.querySelector("#physical-save");
   const physicalLoad = document.querySelector("#physical-load");
+  const physicalUndo = document.querySelector("#physical-undo");
   const physicalProgress = document.querySelector("#physical-progress");
   const physicalStatus = document.querySelector("#physical-status");
   const physicalForms = [];
@@ -121,6 +123,7 @@
   const listeningStatus = document.querySelector("#listening-status");
   let listeningRequest = null;
   let pendingImport = null;
+  let physicalUndoState = [];
   let activeAudio = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
@@ -174,6 +177,7 @@
     const form = physical.querySelector("form");
     physicalForms.push({ card, form });
     form.addEventListener("input", () => {
+      setPhysicalUndo([]);
       if (pendingImport) {
         pendingImport = null;
         physicalLoad.value = "";
@@ -299,6 +303,24 @@
       ? `<span data-ui="tr">${count} fiziksel kayıt yüklendi.</span><span lang="en" data-ui="en">${count} physical ${count === 1 ? "record" : "records"} loaded.</span>`
       : '<span data-ui="tr">Dosya bu prova ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this rehearsal.</span>';
   }
+  function setPhysicalUndo(changes) {
+    physicalUndoState = changes;
+    physicalUndo.hidden = changes.length === 0;
+  }
+  function writePhysicalForm(form, values, open) {
+    for (const field of form.querySelectorAll("input, textarea")) field.value = values[field.name] || "";
+    form.closest(".physical").open = open;
+  }
+  physicalUndo.addEventListener("click", () => {
+    if (!physicalUndoState.length) return;
+    pendingImport = null;
+    physicalLoad.value = "";
+    for (const { form, values, open } of physicalUndoState) writePhysicalForm(form, values, open);
+    setPhysicalUndo([]);
+    updatePhysicalSaves();
+    physicalStatus.innerHTML = '<span data-ui="tr">İçe aktarma geri alındı. Önceki fiziksel prova alanları geri yüklendi.</span><span lang="en" data-ui="en">Import undone. Previous physical rehearsal fields restored.</span>';
+    physicalLoad.focus({ preventScroll: true });
+  });
   physicalLoad.addEventListener("change", async () => {
     const file = physicalLoad.files && physicalLoad.files[0];
     const request = {};
@@ -309,15 +331,21 @@
       const payload = await file.text();
       if (pendingImport !== request) return;
       const { records, singleClip } = parsePhysicalSession(JSON.parse(payload));
-      if (!singleClip) {
-        for (const { form } of physicalForms) {
-          for (const field of form.querySelectorAll("input, textarea")) field.value = "";
-        }
+      const changes = [];
+      for (const entry of physicalForms) {
+        const imported = records.find(record => record.entry === entry);
+        if (!imported && singleClip) continue;
+        const { form } = entry;
+        const details = form.closest(".physical");
+        const values = Object.fromEntries(new FormData(form));
+        const nextValues = imported?.values || {};
+        const open = details.open;
+        const nextOpen = Boolean(imported) || open;
+        if (nextOpen === open && Object.keys(values).every(key => values[key] === (nextValues[key] || ""))) continue;
+        changes.push({ form, open, values });
+        writePhysicalForm(form, nextValues, nextOpen);
       }
-      for (const { entry, values } of records) {
-        for (const [field, value] of Object.entries(values)) entry.form.querySelector(`[name="${field}"]`).value = value;
-        entry.card.querySelector(".physical").open = true;
-      }
+      if (changes.length) setPhysicalUndo(changes);
       updatePhysicalSaves();
       physicalStatusMessage(true, records.length);
     } catch (_) {
