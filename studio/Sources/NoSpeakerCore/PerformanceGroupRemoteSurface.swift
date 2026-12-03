@@ -83,9 +83,14 @@ public enum PerformanceGroupRemoteSurface: String, CaseIterable, Sendable {
                                      mapped:Set<SensorSignal>) -> [SensorSignal:Double]? {
         guard let mask = frame.mask else { return nil }
         var result:[SensorSignal:Double] = [:]
-        for (index,signal) in signals.enumerated() where mask & (1 << index) != 0 {
+        var remaining = mask
+        while remaining != 0 {
+            let index = remaining.trailingZeroBitCount
+            guard index < signals.count else { return nil }
+            let signal = signals[index]
             guard mapped.contains(signal) else { return nil }
             result[signal] = 1
+            remaining &= remaining - 1
         }
         return result
     }
