@@ -146,3 +146,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Final note-off A/B regression and four reconnect screen sizes](2026-12-03/remote-release-failure/reproduction.md) · 3 December 2026.
 
 - [Four players on the same pitch with a failed group release](2026-12-03/remote-release-failure/four-player.md) · 3 December 2026.
+
+- [Verified #537 Preview and re-downloaded #536 fallback](2026-12-03/remote-release-failure/verification.md) · 3 December 2026.
