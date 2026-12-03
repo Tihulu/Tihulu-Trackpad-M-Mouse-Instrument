@@ -48,9 +48,8 @@ import NoSpeakerCore
         releaseButton.addTarget(self,action:#selector(retire),for:.touchUpInside)
         piano.changed={ [weak self] output,armed in
             guard let self else{return}
-            let keys=(0..<25).filter{output.keys & (1<<$0) != 0}
             self.status.text = !armed ? "Stopped. Press Arm to begin." :
-                keys.isEmpty ? "Ready · no held keys" : "Held logical keys: "+keys.map{String($0+1)}.joined(separator:", ")
+                self.piano.mapper?.heldKeyText(mask: output.keys)
             self.armButton.isEnabled = !armed
             self.releaseButton.isEnabled = armed
             if !armed,self.liveMode {self.stopped?()}
@@ -82,8 +81,7 @@ import NoSpeakerCore
 
 @MainActor final class MobileTouchPianoView:UIView {
     private let authorized:Int
-    private let keyList:[Int]
-    private let previewLayout:PianoRangeLayout?
+    fileprivate let mapper:MobileTouchKeys?
     private let live:((MobileTouchLiveLease.Snapshot)->Bool)?
     private var owner:MobileTouchLiveLease?
     private var armedUptime:TimeInterval=0
@@ -93,13 +91,13 @@ import NoSpeakerCore
     var changed:((MobileAirOutput,Bool)->Void)?
     init(authorized:Int,live:((MobileTouchLiveLease.Snapshot)->Bool)?){
         self.authorized=authorized
-        self.previewLayout=live == nil && authorized == MobileTouchKeys.chromaticPreviewMask ? MobileTouchKeys.chromaticPreviewLayout : nil
-        self.keyList=MobileTouchKeys(authorized:authorized)?.keys ?? []
+        let localChromatic = live == nil && authorized == MobileTouchKeys.chromaticPreviewMask
+        self.mapper = MobileTouchKeys(authorized: authorized, chromaticPreview: localChromatic)
         self.live=live
         super.init(frame:.zero)
         isMultipleTouchEnabled=true
         isAccessibilityElement=true
-        accessibilityLabel=previewLayout == nil ? "\(keyList.count) assigned logical piano zones; use multiple fingers." : "Local chromatic piano preview, thirteen keys; use multiple fingers."
+        accessibilityLabel=mapper?.layout == nil ? "\(mapper?.keys.count ?? 0) assigned logical piano zones; use multiple fingers." : "Local chromatic piano preview, thirteen keys; use multiple fingers."
         backgroundColor = .secondarySystemBackground
         contentMode = .redraw
     }
@@ -121,7 +119,7 @@ import NoSpeakerCore
     func arm()->String?{
         guard owner==nil else{return "Already armed."}
         guard ownerActive else{return "Show the whole piano in the active window, then Arm."}
-        guard let lease=MobileTouchLiveLease(authorized:authorized,armedAt:MobileLANSocket.nowNS,chromaticPreview:previewLayout != nil) else{return "Invalid key assignment. Reconnect or reopen."}
+        guard let lease=MobileTouchLiveLease(authorized:authorized,armedAt:MobileLANSocket.nowNS,chromaticPreview:mapper?.layout != nil) else{return "Invalid key assignment. Reconnect or reopen."}
         contacts.removeAll()
         armedUptime=ProcessInfo.processInfo.systemUptime
         owner=lease
@@ -166,10 +164,14 @@ import NoSpeakerCore
             guard point.y>=0,point.y<=bounds.height else{retire();return}
             snapshot.append(.init(id:id,x:Double(point.x/bounds.width),y:Double(point.y/bounds.height)))
         }
+        let previousKeys = current.output.keys
         guard let sample=current.event(change,contacts:snapshot,now:MobileLANSocket.nowNS,ownerActive:ownerActive) else{retire();return}
         owner=current
         if live?(sample)==false{retire();return}
-        if owner != nil {changed?(sample.output,true);setNeedsDisplay()}
+        if owner != nil, sample.output.keys != previousKeys {
+            changed?(sample.output,true)
+            setNeedsDisplay()
+        }
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
         guard owner != nil else{return}
@@ -197,17 +199,18 @@ import NoSpeakerCore
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){retire()}
     override func draw(_ rect:CGRect){
         super.draw(rect)
-        guard !keyList.isEmpty else{return}
+        guard let mapper else{return}
+        let keyList = mapper.keys
         let mask=owner?.output.keys ?? 0
-        if let layout=previewLayout {
-            let names=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","B♭","B"]
+        if let layout=mapper.layout {
             for key in layout.keys {
                 let frame=CGRect(x:CGFloat(key.x)*bounds.width,y:0,width:CGFloat(key.width)*bounds.width,height:CGFloat(key.height)*bounds.height)
                 let active=mask & (1<<key.note) != 0
                 let color:UIColor=active ? .systemBlue : key.isBlack ? UIColor(white:0.17,alpha:1) : UIColor(white:owner == nil ? 0.76 : 0.96,alpha:1)
                 let shape=UIBezierPath(rect:frame)
                 color.setFill();shape.fill();UIColor(white:0.25,alpha:1).setStroke();shape.lineWidth=1;shape.stroke()
-                let label=names[key.note%12] as NSString
+                guard let name = mapper.displayLabel(for: key.note) else { continue }
+                let label = name as NSString
                 let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:min(14,frame.width*0.48)),.foregroundColor:key.isBlack ? UIColor.white : UIColor.black]
                 let size=label.size(withAttributes:attrs)
                 label.draw(at:CGPoint(x:frame.midX-size.width/2,y:frame.maxY-size.height-6),withAttributes:attrs)
@@ -219,7 +222,8 @@ import NoSpeakerCore
             let frame=CGRect(x:CGFloat(index)*cell+1,y:1,width:max(0,cell-2),height:max(0,bounds.height-2))
             let color:UIColor = mask & (1<<key) != 0 ? .systemBlue : owner==nil ? .systemGray3 : .systemGray6
             color.setFill();UIBezierPath(roundedRect:frame,cornerRadius:3).fill()
-            let label=String(key+1) as NSString
+            guard let name = mapper.displayLabel(for: key) else { continue }
+            let label = name as NSString
             let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:min(14,cell*0.55)),.foregroundColor:UIColor.label]
             let size=label.size(withAttributes:attrs)
             label.draw(at:CGPoint(x:frame.midX-size.width/2,y:frame.maxY-size.height-8),withAttributes:attrs)

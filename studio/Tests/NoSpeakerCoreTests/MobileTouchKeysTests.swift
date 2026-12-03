@@ -46,3 +46,22 @@ import Testing
     let contacts=[MobileTouchKeys.Contact(id:0,x:black.x+black.width/2,y:0.2),.init(id:1,x:white.x+white.width/2,y:0.9)]
     #expect(mapper.output(contacts)?.keys == 3)
 }
+
+@Test func localTouchPianoReportsTheSameChromaticNamesAsItsKeyFaces() throws {
+    let local = try #require(MobileTouchKeys(authorized: MobileTouchKeys.chromaticPreviewMask, chromaticPreview: true))
+    let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "B♭", "B", "C"]
+    #expect(local.keys.compactMap { local.displayLabel(for: $0) } == names)
+    #expect(local.heldKeyText(mask: 0) == "Ready · no held keys")
+    #expect(local.heldKeyText(mask: (1 << 0) | (1 << 10) | (1 << 12)) == "Held notes: C, B♭, C")
+    #expect(local.displayLabel(for: 13) == nil)
+}
+
+@Test func pairedTouchPianoReportsMacZoneNumbersEvenForAChromaticSizedAssignment() throws {
+    let full = try #require(MobileTouchKeys(authorized: MobileTouchKeys.chromaticPreviewMask))
+    #expect(full.heldKeyText(mask: (1 << 1) | (1 << 12)) == "Held logical keys: 2, 13")
+    let sparse = try #require(MobileTouchKeys(authorized: (1 << 2) | (1 << 24)))
+    #expect(sparse.heldKeyText(mask: (1 << 2) | (1 << 3) | (1 << 24)) == "Held logical keys: 3, 25")
+    #expect(sparse.heldKeyText(mask: 1) == "Ready · no held keys")
+    #expect(sparse.displayLabel(for: -1) == nil)
+    #expect(sparse.displayLabel(for: 25) == nil)
+}
