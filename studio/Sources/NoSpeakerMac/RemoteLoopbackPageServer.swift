@@ -492,11 +492,17 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         if(hasPrevious){
           // Motion centroid, not hand/pose recognition. Neutral is independent of inversion.
           const cfg=cameraConfig;if(!cfg)throw Error("Missing camera configuration");
-          const shift=cfg.light?diffs.reduce((a,b)=>a+b,0)/192:0;
-          let total=0,weightedX=0,weightedY=0,count=0;
-          for(let i=0;i<192;i++){const x=i%16,y=Math.floor(i/16);
-            if(cfg.region==="center"&&(x<4||x>=12||y<3||y>=9)||cfg.region==="left"&&x>=8||cfg.region==="right"&&x<8)continue;
-            const weight=Math.abs(diffs[i]-shift)/255;total+=weight;weightedX+=weight*(x+.5)/16;weightedY+=weight*(1-(y+.5)/12);count++;
+          const xStart=cfg.region==="right"?8:cfg.region==="center"?4:0;
+          const xEnd=cfg.region==="left"?8:cfg.region==="center"?12:16;
+          const yStart=cfg.region==="center"?3:0,yEnd=cfg.region==="center"?9:12;
+          const count=(xEnd-xStart)*(yEnd-yStart);
+          let shift=0,total=0,weightedX=0,weightedY=0;
+          if(cfg.light){
+            for(let y=yStart;y<yEnd;y++)for(let x=xStart;x<xEnd;x++)shift+=diffs[y*16+x];
+            shift/=count;
+          }
+          for(let y=yStart;y<yEnd;y++)for(let x=xStart;x<xEnd;x++){
+            const weight=Math.abs(diffs[y*16+x]-shift)/255;total+=weight;weightedX+=weight*(x+.5)/16;weightedY+=weight*(1-(y+.5)/12);
           }
           const amount=total/count,threshold=cfg.sensitivity==="fine"?.012:cfg.sensitivity==="low"?.05:.025;
           const span=cfg.sensitivity==="fine"?.10:cfg.sensitivity==="low"?.35:.20;
