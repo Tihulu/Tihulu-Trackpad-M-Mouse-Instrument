@@ -653,7 +653,14 @@ public struct PerformanceGroupGamepadSession: Sendable {
             binding.reset()
             bindings[source] = binding
             if let lease {
-                reports += disconnectWithRestorationFence([lease],refreshNow:refreshNow,send:send)
+                let release = disconnectWithRestorationFence([lease],refreshNow:refreshNow,send:send)
+                reports += release
+                // A failed final send retires its output even when immediate cleanup succeeds.
+                // Only this lift's delivery result determines whether this peer can rearm.
+                if release.contains(where: { !$0.failedGroups.isEmpty }) {
+                    reports += retireSources([source],refreshNow:refreshNow,send:send)
+                    return .init(status:.lost,reports:reports)
+                }
             }
             guard receiptAfterCleanup(source:source,receipt:hostTime,now:now,maximumAge:0.1,
                                       refreshNow:refreshNow,reports:&reports,send:send) != nil else {
