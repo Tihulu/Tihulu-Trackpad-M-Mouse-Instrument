@@ -858,7 +858,17 @@ struct InstrumentBuilderView: View {
                     ForEach(BuilderSetupDevice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
                 if setupDevice == .gamepad {
-                    gamepadQuickSetup
+                    if let notice = studio.builderDeviceRecoveryNotice {
+                        Text(notice).foregroundStyle(.orange)
+                        if studio.patchKeyboardGamepadSession != nil {
+                            Text("If the original keyboard still shows a release failure, retry Stop there first.")
+                                .font(.caption)
+                        }
+                        Button("Retry Builder output release") { studio.retryStoppedBuilderOutput() }
+                            .accessibilityHint(notice)
+                    } else {
+                        gamepadQuickSetup
+                    }
                 } else {
                     Text("For the browser, check the Mac listener and pair on your private network. Try touch before enabling motion.")
                     Button("Native companion · open Instrument Groups", action: openGroups)
@@ -944,11 +954,6 @@ struct InstrumentBuilderView: View {
                     }
                 }
             } else {
-                if studio.patchKeyboardGamepadSession != nil {
-                    Text("The previous Gamepad Helper still has controls to release. Retry Stop on its original keyboard and then in Builder.")
-                        .font(.caption).foregroundStyle(.orange)
-                    Button("Retry Stop / Release All") { studio.stopInstrumentPatch() }
-                }
                 Text("1. Choose how to play").font(.headline)
                 Picker("Play style", selection: $gamepadQuickStyle) {
                     ForEach([MusicianQuickStart.controllerLead, .controllerDrums, .controllerHelper, .controllerDrumsHelper, .controllerDuo]) { preset in
