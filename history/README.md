@@ -172,3 +172,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Initial Mac focus failure and repaired AppKit fixture](2026-12-03/device-retry-focus/native-failure.md) · 3 December 2026.
 
 - [Builder release advice for notes, sustain, bend, CC and Clock Stop](2026-12-03/device-retry-focus/output-advice.md) · 3 December 2026.
+
+- [Key-window failure, retained native button and delivery handoff](2026-12-03/device-retry-focus/native-button.md) · 3 December 2026.
