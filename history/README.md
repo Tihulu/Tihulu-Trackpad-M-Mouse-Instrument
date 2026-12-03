@@ -148,3 +148,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Four players on the same pitch with a failed group release](2026-12-03/remote-release-failure/four-player.md) · 3 December 2026.
 
 - [Verified #537 Preview and re-downloaded #536 fallback](2026-12-03/remote-release-failure/verification.md) · 3 December 2026.
+
+- [Builder remote release feedback and enlarged-text reconnect replay](2026-12-03/builder-output-recovery/session.md) · 3 December 2026.
