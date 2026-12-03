@@ -92,12 +92,15 @@ public enum GamepadQuickAssignment {
 }
 
 public enum GamepadQuickPerformance {
+    static func factoryDrumName(_ number: Int) -> String? {
+        [36:"Kick",38:"Snare",42:"Closed hi-hat",46:"Open hi-hat",39:"Clap",47:"Mid tom",49:"Crash",51:"Ride"][number]
+    }
+
     /// Describes the actual saved/draft MIDI target, without claiming a DAW received it.
     public static func label(for destination: SensorDestination) -> String {
         switch destination.kind {
         case .note:
-            let drums = [36:"Kick",38:"Snare",42:"Closed hi-hat",46:"Open hi-hat",39:"Clap",47:"Mid tom",49:"Crash",51:"Ride"]
-            let name = destination.channel == 9 ? drums[destination.number] : nil
+            let name = destination.channel == 9 ? factoryDrumName(destination.number) : nil
             return (name.map { $0 + " · " } ?? "") + "Note " + String(destination.number)
         case .pitchBend: return "Pitch bend"
         case .sustain: return "Sustain · CC64"
