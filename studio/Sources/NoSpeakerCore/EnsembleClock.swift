@@ -37,6 +37,13 @@ public enum BuilderStopSequence {
     public struct Result:Equatable,Sendable {
         public let notesReleased:Bool
         public let clockReleased:Bool
+        public init(notesReleased:Bool,clockReleased:Bool) {
+            self.notesReleased=notesReleased
+            self.clockReleased=clockReleased
+        }
+        public var pendingRecoveryNotice:String? {
+            complete ? nil : notice(reason:"Builder output needs recovery.")
+        }
         public var complete:Bool { notesReleased && clockReleased }
         public func notice(reason:String? = nil) -> String {
             var parts=[reason ?? "Builder idle"]
