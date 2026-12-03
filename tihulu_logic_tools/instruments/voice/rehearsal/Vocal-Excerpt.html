@@ -4,6 +4,7 @@
 <title>CHIMERA · Vokal kesiti / Vocal excerpt</title>
 <style>
 *{box-sizing:border-box}body{max-width:42rem;margin:auto;padding:2rem 1rem;font:1rem/1.5 system-ui;color:#172625;background:#f7f5ef}input,button{font:inherit;max-width:100%}label{display:block;margin:1rem 0}input{display:block}button{padding:.5rem 1rem}audio{display:block;width:100%;margin:1rem 0}[hidden]{display:none}
+#download-name { display:block; overflow-wrap:anywhere }
 html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator { display:none }
 </style>
 <main>
@@ -23,7 +24,8 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <button type="submit"><span lang="tr">Kesiti hazırla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Prepare excerpt</span></button>
 </form>
 <p id="status" role="status"></p>
-<div id="result" hidden><audio controls></audio><a id="download" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
+<div id="result" hidden><audio controls></audio><a id="download" aria-describedby="download-name" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
+<span id="download-name" dir="auto"></span>
 <button type="button" id="next-phrase" hidden><span lang="tr">Sonraki kesite geç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start next excerpt</span></button>
 <p lang="tr">Studio’da Audio File bölümünde konuşma için Voice, şarkı için Singing Voice profilini seç. Ardından Open Audio or MIDI File… ile WAV’ı aç.</p>
 <p lang="en">In Studio’s Audio File panel, select Voice for speech or Singing Voice for song. Choose Open Audio or MIDI File… to load your WAV.</p></div>
@@ -157,7 +159,7 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   }
   const endFrame = first + frames;
   const nextTime = endFrame < data.size / align ? endFrame / rate : null;
-  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),frames,rate,bits:isFloat ? 24 : bits,nextTime};
+  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),frames,rate,bits:isFloat ? 24 : bits,nextTime,firstFrame:first,endFrame};
 }
 </script>
 <script>
@@ -169,11 +171,25 @@ if (excerptLanguage === "tr" || excerptLanguage === "en") {
 const form = document.querySelector("form"), result = document.querySelector("#result");
 const player = result.querySelector("audio"), link = result.querySelector("a"), message = document.querySelector("#status");
 const nextPhrase = document.querySelector("#next-phrase");
+const downloadName = document.querySelector("#download-name");
 let nextTime = null;
+let firstDownloadRange = null;
+let preparedRange = null;
+
+function cueSeconds(frame, rate) {
+  const seconds = (frame / rate).toFixed(6);
+  // Keep milliseconds visible; show sub-millisecond digits for rounded frame boundaries.
+  return seconds.slice(0, -3) + seconds.slice(-3).replace(/0+$/, "") + "s";
+}
+
+link.addEventListener("click", () => {
+  if (firstDownloadRange === null) firstDownloadRange = preparedRange;
+});
 let generation = 0, url;
 function clearResult() {
   generation++;
   nextTime = null;
+  preparedRange = null;
   nextPhrase.hidden = true;
   player.pause();
   player.removeAttribute("src");
@@ -190,6 +206,7 @@ const markStart = form.querySelector("#mark-start"), markEnd = form.querySelecto
 let sourceURL;
 let markedEnd = null;
 fileInput.addEventListener("change", () => {
+  firstDownloadRange = null;
   markedEnd = null;
   source.pause();
   source.removeAttribute("src");
@@ -260,7 +277,10 @@ form.addEventListener("submit", async event => {
     if (token !== generation) return;
     url = URL.createObjectURL(take.blob);
     link.href = player.src = url;
-    link.download = file.name.replace(/\.wave?$/i,"") + "-excerpt.wav";
+    preparedRange = cueSeconds(take.firstFrame, take.rate) + "-" + cueSeconds(take.endFrame, take.rate);
+    const suffix = firstDownloadRange === null || preparedRange === firstDownloadRange ? "" : "-" + preparedRange;
+    link.download = file.name.replace(/\.wave?$/i, "") + "-excerpt" + suffix + ".wav";
+    downloadName.textContent = link.download;
     nextTime = take.nextTime;
     nextPhrase.hidden = nextTime === null;
     result.hidden = false;

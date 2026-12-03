@@ -67,10 +67,12 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     await page.locator('button[type="submit"]').click();
     await page.locator('#download').waitFor();
   }
-  async function downloadSamples() {
+  async function downloadSamples(expectedName) {
     const downloaded = page.waitForEvent('download');
     await page.locator('#download').click();
-    const wav = await fs.readFile(await (await downloaded).path());
+    const file = await downloaded;
+    if (expectedName) assert.equal(file.suggestedFilename(), expectedName);
+    const wav = await fs.readFile(await file.path());
     return wav.subarray(44, 44 + wav.readUInt32LE(40));
   }
 
@@ -102,6 +104,42 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     await prepare();
     assert.equal(await page.locator('#next-phrase').isVisible(), false);
     assert.deepEqual(await downloadSamples(), samples.subarray(2 * Math.round(0.990 * rate)));
+  });
+
+  test('consecutive downloads identify the actual sample boundaries of the clipped last phrase', async () => {
+    await openExcerpt('en');
+    await page.locator('#start').fill('0.985');
+    await page.locator('#length').fill('0.010');
+    await prepare();
+    assert.deepEqual(await downloadSamples('ramp-excerpt.wav'), samples.subarray(2 * 43439, 2 * 43880));
+    await page.locator('#next-phrase').click();
+    await prepare();
+    const finalName = 'ramp-excerpt-0.995011s-1.000s.wav';
+    assert.deepEqual(await downloadSamples(finalName), samples.subarray(2 * 43880));
+    assert.equal(await page.locator('#next-phrase').isVisible(), false);
+    // A longer requested duration selects precisely the same frames at EOF.
+    await page.locator('#length').fill('0.030');
+    await prepare();
+    assert.deepEqual(await downloadSamples(finalName), samples.subarray(2 * 43880));
+  });
+
+  test('only an exported range reserves the short name for its source', async () => {
+    await openExcerpt('tr');
+    await page.locator('#length').fill('0.100');
+    await prepare();
+    await page.locator('#next-phrase').click();
+    await prepare();
+    assert.deepEqual(await downloadSamples('ramp-excerpt.wav'), samples.subarray(2 * 4410, 2 * 8820));
+    await page.locator('#start').fill('0.000');
+    await prepare();
+    assert.deepEqual(await downloadSamples('ramp-excerpt-0.000s-0.100s.wav'), samples.subarray(0, 2 * 4410));
+    await page.locator('#start').fill('0.100');
+    await prepare();
+    assert.deepEqual(await downloadSamples('ramp-excerpt.wav'), samples.subarray(2 * 4410, 2 * 8820));
+    await page.locator('#file').setInputFiles({ name: 'vokal.WAVE', mimeType: 'audio/wav', buffer: await fs.readFile(vocal) });
+    await page.locator('#length').fill('0.100');
+    await prepare();
+    assert.deepEqual(await downloadSamples('vokal-excerpt.wav'), samples.subarray(0, 2 * 4410));
   });
 
   test('editing times or replacing the source invalidates the previous next-phrase action', async () => {
