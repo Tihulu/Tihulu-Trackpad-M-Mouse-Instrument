@@ -94,3 +94,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [First playable key, visible note and shared-note ownership](2026-12-03/mobile-piano-note-labels/integration.md) — integrated #517/#518 Chromium and portable host replays.
 
 - [03:00 Berlin staged Preview and verified fallback](2026-12-03/fretless-preview/verification.md) · [two simultaneous mobile performers, camera and MIDI rehearsals](2026-12-03/fretless-preview/playing-rehearsal.md).
+
+- [#517 integrated Preview and fallback](2026-12-03/mobile-piano-note-labels/verification.md) — full hosted CI, Mac and mobile package digests, pinned installers and existing physical rehearsal owners.
