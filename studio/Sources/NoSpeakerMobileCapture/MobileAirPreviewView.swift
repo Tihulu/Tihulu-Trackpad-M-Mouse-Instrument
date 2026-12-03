@@ -283,20 +283,32 @@ import NoSpeakerCore
         Text(useMac ? "Your hand position and depth are processed on this device. The Mac receives assigned keys or helper levels." : "Preview keys and helper levels on this device.").font(.caption).foregroundStyle(.secondary)
     }
 
+    private var primaryTransportLabel: String {
+        if touchPianoTransport { return liveTouchID == nil ? "Open piano" : "Piano open" }
+        return useMac ? "Start playing" : "Start sensors"
+    }
+
+    private var primaryTransportDisabled: Bool {
+        if touchPianoTransport { return !canOpenTouchPiano }
+        return busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active
+    }
+
+    private func activatePrimaryTransport() {
+        if touchPianoTransport { openTouchPiano() } else { start() }
+    }
+
     private var transport: some View {
         // Keep the playing surface visible on a shallow landscape phone.
         let stack = dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
         let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Button(action: touchPianoTransport ? openTouchPiano : start) {
-                Text(touchPianoTransport ? (liveTouchID == nil ? "Open piano" : "Piano open") :
-                    (useMac ? "Start playing" : "Start sensors"))
+            Button(action: activatePrimaryTransport) {
+                Text(primaryTransportLabel)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("air-start")
-            .disabled(touchPianoTransport ? !canOpenTouchPiano :
-                busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active)
+            .disabled(primaryTransportDisabled)
             Button { stop("Stopped") } label: {
                 Text("Stop / release").frame(maxWidth: .infinity, minHeight: 44)
             }
