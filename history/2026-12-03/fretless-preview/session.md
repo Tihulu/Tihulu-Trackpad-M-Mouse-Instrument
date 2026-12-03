@@ -63,3 +63,5 @@ node "$record/drum-matrix.cjs" . 31233ada08b38f6ce81ac9d3c80e8ba5431a9b11 --dela
 | UI/UX designer | A quick release now respects the final dial and cymbal positions. Pad cancellation leaves the player's other fingers active. Test both phone orientations, tablet landscape and the actual Touch Bar while devices are playing. |
 
 The original physical freeze and acoustic tuning remain open. The audited baseline is 17/44 (38.6%), leaving 27/44 (61.4%). The independent physical/DAW/first-sound and UX finding ledgers remain 0/12 and 0/53 closed. Product, retrieval and independent package receipts are recorded separately.
+
+[Concurrent phone and tablet playing, rear-depth recovery and the combined note-label replay](playing-rehearsal.md).
