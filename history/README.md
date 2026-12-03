@@ -204,3 +204,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native QR selection regression and browser controller receipts](2026-12-03/qr-selection/verification.md)
 
 - [Browser camera zoom capability and verified #547 rehearsal Preview](2026-12-03/browser-camera-zoom/session.md) · 3 December 2026.
+
+- [Rendered zoom control and single-track stop checks on three viewports](2026-12-03/browser-camera-zoom/rendered.md) · 3 December 2026.
