@@ -106,6 +106,7 @@ import NoSpeakerCore
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { transport }
         .onAppear {if !busy {refreshCameras()}}
+        .onChange(of: touchOnlyPairing) { _, _ in connectionStatus = "" }
         .onChange(of:backend) {_,_ in if !busy {refreshCameras()}}
         .onChange(of:cameraID) {_,_ in if !busy {zoom=selectedCamera?.zoom.defaultFactor ?? 1}}
         .fullScreenCover(isPresented: $xyzStage) {
@@ -282,20 +283,32 @@ import NoSpeakerCore
         Text(useMac ? "Your hand position and depth are processed on this device. The Mac receives assigned keys or helper levels." : "Preview keys and helper levels on this device.").font(.caption).foregroundStyle(.secondary)
     }
 
+    private var primaryTransportLabel: String {
+        if touchPianoTransport { return liveTouchID == nil ? "Open piano" : "Piano open" }
+        return useMac ? "Start playing" : "Start sensors"
+    }
+
+    private var primaryTransportDisabled: Bool {
+        if touchPianoTransport { return !canOpenTouchPiano }
+        return busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active
+    }
+
+    private func activatePrimaryTransport() {
+        if touchPianoTransport { openTouchPiano() } else { start() }
+    }
+
     private var transport: some View {
         // Keep the playing surface visible on a shallow landscape phone.
         let stack = dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
         let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Button(action: touchPianoTransport ? openTouchPiano : start) {
-                Text(touchPianoTransport ? (liveTouchID == nil ? "Open piano" : "Piano open") :
-                    (useMac ? "Start playing" : "Start sensors"))
+            Button(action: activatePrimaryTransport) {
+                Text(primaryTransportLabel)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("air-start")
-            .disabled(touchPianoTransport ? !canOpenTouchPiano :
-                busy || scanning || askingPermission || !valid || !playableAssignment || scenePhase != .active)
+            .disabled(primaryTransportDisabled)
             Button { stop("Stopped") } label: {
                 Text("Stop / release").frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -323,7 +336,7 @@ import NoSpeakerCore
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .textFieldStyle(.roundedBorder).disabled(configurationLocked)
             Button("Scan Mac address QR") {
-                guard cameraPermissionForPairing() else { return }
+                guard cameraPermissionForPairing(scanningAddress: true) else { return }
                 scanning = true
             }.disabled(configurationLocked)
             SecureField("One-time invitation from Mac", text: $invitation)
@@ -357,10 +370,13 @@ import NoSpeakerCore
     }
 
     /// A permission dialog can deactivate the scene. It must never implicitly arm a camera or socket.
-    private func cameraPermissionForPairing() -> Bool {
+    private func cameraPermissionForPairing(scanningAddress: Bool) -> Bool {
         if MobileAirSensorSource.authorization == .authorized { return true }
+        let deniedHint = touchOnlyPairing ?
+            "Camera access is off. Type the Mac controller address and one-time invitation, then tap Connect to Mac." :
+            "Allow camera access in Settings to use Air, or choose Touch piano and enter the Mac address and invitation."
         guard MobileAirSensorSource.authorization == .notDetermined else {
-            connectionStatus = "Allow camera access in Settings to use the Air instrument."
+            connectionStatus = deniedHint
             return false
         }
         guard !askingPermission else { return false }
@@ -368,7 +384,11 @@ import NoSpeakerCore
         Task { @MainActor in
             let granted = await MobileAirSensorSource.requestCameraPermission()
             askingPermission = false
-            connectionStatus = granted ? "Camera permission granted. Continue when ready." : "Camera permission denied."
+            if granted {
+                connectionStatus = scanningAddress ? "Tap Scan Mac address QR again." : "Tap Connect to Mac again."
+            } else {
+                connectionStatus = deniedHint
+            }
         }
         return false
     }
@@ -377,7 +397,7 @@ import NoSpeakerCore
         guard useMac, !configurationLocked, (touchOnlyPairing || valid), scenePhase == .active,
               let endpoint = MobileLANEndpoint(pageAddress: pageAddress),
               MobileLANEndpoint.invitationBytes(invitation) != nil,
-              (touchOnlyPairing || cameraPermissionForPairing()) else { return }
+              (touchOnlyPairing || cameraPermissionForPairing(scanningAddress: false)) else { return }
         let client = MobileLANSocket(endpoint: endpoint, selection: !touchOnlyPairing && mode.isHelper ? .helper(helperIndex) : .keys)
         let secret = invitation
         invitation = ""
