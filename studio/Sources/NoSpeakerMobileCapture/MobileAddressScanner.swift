@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import VisionKit
+import NoSpeakerCore
 
 /// The scanner returns text to the address field. Only the pairing button opens a connection.
 @MainActor struct MobileAddressScanner: UIViewControllerRepresentable {
@@ -43,9 +44,22 @@ import VisionKit
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
                          allItems: [RecognizedItem]) {
-            guard dataScanner === scanner else { return }
-            for case .barcode(let code) in addedItems {
-                if let text = code.payloadStringValue { finish(text); return }
+            consider(addedItems, from: dataScanner)
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, didUpdate updatedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            consider(updatedItems, from: dataScanner)
+        }
+
+        private func consider(_ items: [RecognizedItem], from sender: DataScannerViewController) {
+            guard sender === scanner, onResult != nil else { return }
+            let payloads = items.lazy.compactMap { item -> String? in
+                guard case .barcode(let code) = item else { return nil }
+                return code.payloadStringValue
+            }
+            if let address = MobileLANEndpoint.firstPageAddress(in: payloads) {
+                finish(address)
             }
         }
 
