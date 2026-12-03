@@ -98,7 +98,14 @@ private struct XYZSceneProbe: UIViewRepresentable {
             }.padding().frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(XYZSceneProbe(window: window).allowsHitTesting(false))
-        .onReceive(tick) { _ in poll() }
+        .background {
+            if sensor != nil || socket != nil || retiring != nil {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .onReceive(tick) { _ in poll() }
+            }
+        }
         .onChange(of: scene) { _, phase in if phase != .active { stop("App inactive · restart required") } }
         .onDisappear { stop("Closed"); returnCapture(retiring) }
         .confirmationDialog("Replace saved calibration with current settings?", isPresented: Binding(get: { updateTarget != nil }, set: { if !$0 { updateTarget = nil } }), presenting: updateTarget) { profile in

@@ -128,7 +128,14 @@ import NoSpeakerCore
                 .toolbar { Button("Cancel") { scanning = false } }
             }
         }
-        .onReceive(timer) {_ in poll()}
+        .background {
+            if source != nil || socket != nil || retiring != nil {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .onReceive(timer) { _ in poll() }
+            }
+        }
         .onChange(of:scenePhase) {_,phase in
             if phase != .active { scanning = false; touchPreview=false; stop("App inactive · stopped") }
         }
