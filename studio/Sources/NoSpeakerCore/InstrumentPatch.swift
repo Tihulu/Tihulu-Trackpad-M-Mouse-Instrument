@@ -5,11 +5,13 @@ public struct InstrumentPatch: Codable, Equatable, Sendable {
     public var name: String
     public var routes: [SensorMapping]
     public var performanceLayout: PerformanceLayout?
+    public var airDrumKitLayout: AirDrumKitLayout?
     public init(name: String = "Untitled instrument", routes: [SensorMapping] = [],
-                performanceLayout: PerformanceLayout? = nil) {
+                performanceLayout: PerformanceLayout? = nil, airDrumKitLayout: AirDrumKitLayout? = nil) {
         self.name = name
         self.routes = routes
         self.performanceLayout = performanceLayout
+        self.airDrumKitLayout = airDrumKitLayout
     }
 
     public static func permits(_ route: SensorMapping) -> Bool {
@@ -27,7 +29,7 @@ public struct InstrumentPatch: Codable, Equatable, Sendable {
         Set(routes.map(\.id)).count == routes.count &&
         routes.allSatisfy(Self.permits) && RemotePedalboard.permitsXYZHelpers(in: routes) && AirDualHandPerformance.permitsCombination(routes) && AirHandsHelper.permitsCombination(routes) && ContinuousResponse.releaseValues(for: routes) != nil && GamepadPedalMode.switchTargets(routes) != nil &&
         AirDrumSensitivity.settings(for: routes) != nil &&
-        (performanceLayout?.isValid ?? true)
+        (performanceLayout?.isValid ?? true) && (airDrumKitLayout?.isValid ?? true)
     }
 
     public static var starter: Self {
