@@ -110,3 +110,44 @@ test('adjacent 44.1 kHz cues join sample-for-sample, including half-frame ties',
     assert.deepEqual(await cut(a,c),expected);
   }
 });
+
+function extensibleWav(classic, mask) {
+  const format = Buffer.alloc(40);
+  classic.copy(format, 0, 20, 36);
+  format.writeUInt16LE(0xfffe);
+  format.writeUInt16LE(22, 16);
+  format.writeUInt16LE(classic.readUInt16LE(34), 18);
+  format.writeUInt32LE(mask, 20);
+  Buffer.from('0000000000001000800000aa00389b71', 'hex').copy(format, 24);
+  format.writeUInt32LE(classic.readUInt16LE(20), 24);
+  const bytes = Buffer.concat([classic.subarray(0, 20), format, classic.subarray(36)]);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.writeUInt32LE(format.length, 16);
+  return bytes;
+}
+
+test('extensible PCM cuts match classic WAVs across supported depths and layouts', async () => {
+  for (const [bits, channels, mask] of [[16,1,0],[24,1,4],[32,2,3],[24,2,0]]) {
+    const input = wav(bits, channels, 44100, 256);
+    const expected = await excerpt(new Blob([input]), 0.001, 0.004);
+    const actual = await excerpt(new Blob([extensibleWav(input, mask)]), 0.001, 0.004);
+    assert.deepEqual(Buffer.from(await actual.blob.arrayBuffer()), Buffer.from(await expected.blob.arrayBuffer()));
+  }
+});
+
+test('extensible float uses the shared PCM24 conversion and overload checks', async () => {
+  const legacy = await floatWav([-1,1,-0.5,0.5,0,1.25],2).arrayBuffer();
+  const extended = new Blob([extensibleWav(Buffer.from(legacy), 3)]);
+  const expected = await excerpt(new Blob([legacy]), 0, 2/8000);
+  const actual = await excerpt(extended, 0, 2/8000);
+  assert.deepEqual(Buffer.from(await actual.blob.arrayBuffer()), Buffer.from(await expected.blob.arrayBuffer()));
+  await assert.rejects(excerpt(extended, 0, 1), /full scale/);
+});
+
+test('extensible WAV rejects inconsistent extension, layout and subtype metadata', async () => {
+  for (const [offset, value] of [[36,21],[38,20],[40,4],[44,6],[59,0]]) {
+    const bytes = extensibleWav(wav(24,2,48000,20), 3);
+    bytes[offset] = value;
+    await assert.rejects(excerpt(new Blob([bytes]), 0, 1));
+  }
+});

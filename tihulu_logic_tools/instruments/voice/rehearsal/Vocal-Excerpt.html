@@ -87,7 +87,8 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     if (pos + size + size % 2 > end) reject();
     if (id === "fmt ") {
       if (format || size < 16) reject();
-      format = await view(pos, 16);
+      format = await view(pos, Math.min(size, 40));
+      if (format.getUint16(0, true) === 0xfffe && size !== 40) reject();
     } else if (id === "data") {
       if (data) reject();
       data = {offset:pos, size};
@@ -95,11 +96,21 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     pos += size + size % 2;
   }
   if (!format || !data) reject();
-  const encoding = format.getUint16(0, true);
-  const isFloat = encoding === 3;
-  if (encoding !== 1 && !isFloat) reject();
   const channels = format.getUint16(2,true), rate = format.getUint32(4,true);
   const align = format.getUint16(12,true), bits = format.getUint16(14,true);
+  let encoding = format.getUint16(0, true);
+  if (encoding === 0xfffe) {
+    // Only drop extensible metadata when ordinary mono/stereo PCM preserves its meaning.
+    const speakerMask = format.getUint32(20, true);
+    if (format.getUint16(16, true) !== 22 || format.getUint16(18, true) !== bits ||
+        (speakerMask !== 0 && speakerMask !== (channels === 1 ? 4 : 3))) reject();
+    // PCM and IEEE float share the GUID suffix 0000-0010-8000-00aa00389b71.
+    const guidSuffix = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+    if (!guidSuffix.every((byte, i) => format.getUint8(28 + i) === byte)) reject();
+    encoding = format.getUint32(24, true);
+  }
+  const isFloat = encoding === 3;
+  if (encoding !== 1 && !isFloat) reject();
   if ((isFloat && bits !== 32) || ![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
       align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) reject();
   // Restore exact millisecond cue values before rounding their absolute frame boundaries.
@@ -127,10 +138,10 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     for (let i=0; i<text.length; i++) raw[at+i] = text.charCodeAt(i);
   header.setUint32(4,36+bytes+pad,true);
   header.setUint32(16,16,true);
-  raw.set(new Uint8Array(format.buffer),20);
+  raw.set(new Uint8Array(format.buffer, 0, 16), 20);
+  header.setUint16(20, 1, true);
   header.setUint32(40,bytes,true);
   if (isFloat) {
-    header.setUint16(20, 1, true);
     header.setUint32(28, rate * channels * 3, true);
     header.setUint16(32, channels * 3, true);
     header.setUint16(34, 24, true);
