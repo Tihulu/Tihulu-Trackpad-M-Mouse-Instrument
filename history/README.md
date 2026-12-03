@@ -136,3 +136,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [First playable loop, mobile viewport checks and two-client hold rehearsal](2026-12-03/first-loop/session.md) · 3 December 2026.
 
 - [#535 verified first-loop Preview and #534 fallback](2026-12-03/first-loop/verification.md) · 3 December 2026.
+
+- [Two paired players holding one group note and sparse receiver snapshots](2026-12-03/shared-remote-note/session.md) · 3 December 2026.
