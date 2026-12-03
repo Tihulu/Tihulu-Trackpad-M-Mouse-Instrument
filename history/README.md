@@ -190,3 +190,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Assigned piano first-sound transport, grant recheck and paired simulator regression](2026-12-03/assigned-piano-transport/session.md) · 3 December 2026.
 
 - [Paired piano byte comparison, 32 chord passages and Android #545 results](2026-12-03/native-touch-feedback/paired-replay.md) · 3 December 2026.
+
+- [Verified #544 Preview, iOS evidence and #543 fallback](2026-12-03/ios-air-idle/verified-preview.md) · 3 December 2026.
