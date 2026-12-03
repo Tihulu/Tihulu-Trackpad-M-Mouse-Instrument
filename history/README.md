@@ -208,3 +208,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Rendered zoom control and single-track stop checks on three viewports](2026-12-03/browser-camera-zoom/rendered.md) · 3 December 2026.
 
 - [Live pedal label regression, sustained controller replay and verified #549/#548 pair](2026-12-04/live-pedal-labels/session.md) · 4 December 2026.
+
+- [Rendered pedal text mutations on phone and tablet](2026-12-04/live-pedal-labels/rendered.md) · 4 December 2026.
