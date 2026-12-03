@@ -45,6 +45,7 @@
     footer p { margin: 0; max-width: 36rem }
     .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
     #physical-progress { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; width: 100%; margin: 0; color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
+    #listening-progress { flex-basis: 100%; max-width: none; font-size: .88rem; color: #3a514b }
     #physical-progress dd { margin: 0; font-weight: 650 }
     #physical-status { flex-basis: 100%; color: #3a514b; font-size: .88rem; text-align: right }
     .file-action { position: relative; overflow: hidden; border: 1px solid #14584f; border-radius: .45rem; padding: .38rem .75rem; color: #14584f; font-weight: 650; cursor: pointer }
@@ -80,10 +81,14 @@
       <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
       <button id="physical-undo" type="button" hidden><span data-ui="tr">Fiziksel içe aktarmayı geri al</span><span lang="en" data-ui="en">Undo physical import</span></button>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
+      <p id="listening-progress" aria-live="polite" aria-atomic="true">
+        <span data-ui="tr">İndirilecek dinleme notları</span><span lang="en" data-ui="en">Listening notes to download</span>
+        <strong id="listening-selection">0 / 4</strong>
+      </p>
       <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
       <button id="listening-undo" type="button" hidden><span data-ui="tr">Dinleme notlarını geri al</span><span lang="en" data-ui="en">Undo listening note import</span></button>
       <span id="listening-status" role="status"></span>
-      <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+      <button id="save" type="button" disabled aria-describedby="listening-progress"><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
       <span id="physical-status" role="status" aria-live="polite"></span>
     </div>
     <p id="listening-load-help"><span data-ui="tr">Dinleme notlarını açınca dosyadaki kartların yanıtları geri yüklenir. Diğer kartlardaki yanıtlar ve fiziksel prova alanları korunur.</span><span lang="en" data-ui="en">Opening listening notes restores the answers on the cards in the file. Other cards’ answers and physical rehearsal fields are kept.</span></p>
@@ -396,19 +401,24 @@
   function parseListeningNotes(record) {
     const source = document.querySelector("main").dataset;
     const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
+    if (record && Object.hasOwn(record, "openedSources")) root.add("openedSources");
     if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
         record.evidence !== "dry-wav-listener-observation" || record.tihuluCommit !== source.engine ||
         record.upstreamCommit !== source.synth || !Array.isArray(record.observations) ||
         !record.observations.length || record.observations.length > cards.length) throw new Error("invalid notes");
     const seen = new Set();
-    return record.observations.map(row => {
+    function cardFor(row) {
+      const card = cards.find(card => card.dataset.clip === row.clip);
+      if (!card || card.dataset.sha !== row.wavSHA256 || seen.has(card)) throw new Error("wrong clip");
+      seen.add(card);
+      return card;
+    }
+    const records = record.observations.map(row => {
       const fields = new Set(["clip", "wavSHA256", "note", "sourceTextOpened"]);
       const hasPitch = Object.hasOwn(row, "firstToSecondPitch");
       if (hasPitch) fields.add("firstToSecondPitch");
       if (!hasOnlyFields(row, fields)) throw new Error("invalid fields");
-      const card = cards.find(card => card.dataset.clip === row.clip);
-      if (!card || card.dataset.sha !== row.wavSHA256 || seen.has(card)) throw new Error("wrong clip");
-      seen.add(card);
+      const card = cardFor(row);
       if (typeof row.sourceTextOpened !== "boolean" || (row.sourceTextOpened && !card.querySelector(".reference")) ||
           typeof row.note !== "string" || row.note !== row.note.trim() || row.note.length > 2000 ||
           /[\0\r]/.test(row.note) || (!row.note && !hasPitch)) throw new Error("invalid observation");
@@ -419,6 +429,19 @@
       }
       return { card, row };
     });
+    let openedCards = [];
+    if (root.has("openedSources")) {
+      const sources = record.openedSources;
+      if (!Array.isArray(sources) || !sources.length || sources.length > cards.length - records.length)
+        throw new Error("invalid source disclosures");
+      openedCards = sources.map(row => {
+        if (!hasOnlyFields(row, new Set(["clip", "wavSHA256"]))) throw new Error("invalid source fields");
+        const card = cardFor(row);
+        if (!card.querySelector(".reference")) throw new Error("missing source");
+        return card;
+      });
+    }
+    return { records, openedCards };
   }
   listeningLoad.addEventListener("change", async () => {
     const file = listeningLoad.files[0];
@@ -428,7 +451,7 @@
     try {
       const payload = await readReceipt(file);
       if (listeningRequest !== request) return;
-      const records = parseListeningNotes(payload);
+      const { records, openedCards } = parseListeningNotes(payload);
       const changes = new Map();
       for (const { card, row } of records) {
         const previous = { note: card.querySelector("textarea[id]").value, pitch: pitchAnswer(card) };
@@ -440,6 +463,7 @@
         // Restoring an answer can record exposure to the source, but never erase it.
         if (row.sourceTextOpened) card.dataset.revealed = "true";
       }
+      for (const card of openedCards) card.dataset.revealed = "true";
       if (changes.size) setListeningUndo(changes);
       updateSave();
       listeningStatus.innerHTML = `<span data-ui="tr">${records.length} dinleme notu yüklendi.</span><span lang="en" data-ui="en">Loaded listening notes: ${records.length}.</span>`;
@@ -469,13 +493,10 @@
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";
   }
-  function updateSave() {
-    save.disabled = !cards.some(card => card.querySelector("textarea[id]").value.trim() || pitchAnswer(card));
+  function sourceWasOpened(card) {
+    return card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"));
   }
-  document.addEventListener("input", updateSave);
-  window.addEventListener("pageshow", updateSave);
-  save.addEventListener("click", () => {
-    const source = document.querySelector("main").dataset;
+  function listeningRecords() {
     const observations = [];
     for (const card of cards) {
       const note = card.querySelector("textarea[id]").value.trim();
@@ -483,14 +504,37 @@
       if (note || pitch) observations.push({
         ...(pitch ? { firstToSecondPitch: pitch } : {}),
         clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
-        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"))
+        sourceTextOpened: sourceWasOpened(card)
       });
     }
+    return observations;
+  }
+  function updateSave() {
+    const observations = listeningRecords();
+    save.disabled = observations.length === 0;
+    const names = observations.map(({clip}) =>
+      document.getElementById(clip).querySelector('[data-ui="' + language.value + '"]').textContent
+    );
+    const summary = names.length ? " · " + names.join(", ") : "";
+    const text = observations.length + " / " + cards.length + summary;
+    const selection = document.querySelector("#listening-selection");
+    if (selection.textContent !== text) selection.textContent = text;
+  }
+  language.addEventListener("change", updateSave);
+  document.addEventListener("input", updateSave);
+  window.addEventListener("pageshow", updateSave);
+  save.addEventListener("click", () => {
+    const source = document.querySelector("main").dataset;
+    const observations = listeningRecords();
     if (!observations.length) return;
     const record = {
       schemaVersion: 1, evidence: "dry-wav-listener-observation",
       tihuluCommit: source.engine, upstreamCommit: source.synth, observations
     };
+    const answered = new Set(observations.map(row => row.clip));
+    const openedSources = cards.filter(card => !answered.has(card.dataset.clip) && sourceWasOpened(card))
+      .map(card => ({ clip: card.dataset.clip, wavSHA256: card.dataset.sha }));
+    if (openedSources.length) record.openedSources = openedSources;
     downloadJSON(record, "chimera-listening-notes.json");
   });
   function downloadJSON(record, filename) {

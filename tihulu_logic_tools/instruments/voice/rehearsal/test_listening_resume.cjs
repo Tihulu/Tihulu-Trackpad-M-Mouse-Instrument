@@ -47,6 +47,40 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     });
     await page.waitForFunction(() => !document.querySelector('#listening-load').files.length);
   }
+  test('the listening summary names exactly the exported cards in both languages', async () => {
+    const selection = page.locator('#listening-selection');
+    const words = page.locator('#tr-speech-note');
+    await words.fill('  ');
+    await song.locator('.reference summary').click();
+    await song.locator('.physical summary').click();
+    await song.locator('[name=heard]').fill('Separate physical trial');
+    assert.equal(await selection.textContent(), '0 / 4');
+    assert.equal(await page.locator('#save').isDisabled(), true);
+
+    await song.locator('[data-pitch=tr]').selectOption('unsure');
+    assert.equal(await selection.textContent(), '1 / 4 · İngilizce şarkı');
+    await words.fill('Synthetic words');
+    await song.locator('textarea[id]').fill('Synthetic song');
+    assert.equal(await selection.textContent(), '2 / 4 · Türkçe konuşma, İngilizce şarkı');
+    await page.locator('#language').selectOption('en');
+    assert.equal(await selection.textContent(), '2 / 4 · Turkish speech, English song');
+    assert.deepEqual((await save()).observations.map(row => row.clip), ['tr-speech', 'en-song']);
+  });
+
+  test('the listening selection updates after opening a note, undo and clearing the last answer', async () => {
+    const selection = page.locator('#listening-selection');
+    await song.locator('[data-pitch=tr]').selectOption('unsure');
+    const record = await save();
+    await page.reload();
+    await page.locator('#en-speech-note').fill('Other trial');
+    await load(record);
+    assert.equal(await selection.textContent(), '2 / 4 · İngilizce konuşma, İngilizce şarkı');
+    await page.locator('#listening-undo').click();
+    assert.equal(await selection.textContent(), '1 / 4 · İngilizce konuşma');
+    await page.locator('#en-speech-note').fill('');
+    assert.equal(await selection.textContent(), '0 / 4');
+    assert.equal(await page.locator('#save').isDisabled(), true);
+  });
   for (const [language, message] of [
     ['tr', 'Bu kaydın kaynak metni daha önce açıldı.'],
     ['en', 'The source text for this recording was previously opened.']
@@ -73,6 +107,42 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
       assert.equal(await page.locator('.source-status:visible').count(), 1);
     });
   }
+  test('partial download keeps unanswered source disclosure across import and undo', async () => {
+    const answered = page.locator('#tr-speech-note');
+    const source = song.locator('.reference summary');
+    await source.click();
+    await source.click();
+    assert.equal(await page.locator('#save').isDisabled(), true);
+    await answered.fill('Synthetic observation');
+    const partial = await save();
+    assert.deepEqual(partial.observations.map(row => row.clip), ['tr-speech']);
+    assert.deepEqual(partial.openedSources, [{ clip: 'en-song', wavSHA256: await song.getAttribute('data-sha') }]);
+    await page.reload();
+    await load(partial);
+    assert.deepEqual(await save(), partial);
+    await page.locator('#listening-undo').click();
+    assert.equal(await page.locator('#save').isDisabled(), true);
+    assert.equal(await song.locator('.source-status').isVisible(), true);
+    await song.locator('[data-pitch=tr]').selectOption('unsure');
+    const continued = await save();
+    assert.equal(continued.observations[0].sourceTextOpened, true);
+    assert.equal(Object.hasOwn(continued, 'openedSources'), false);
+  });
+
+  test('invalid unanswered disclosure leaves all responses and source flags untouched', async () => {
+    const answered = page.locator('#tr-speech-note');
+    await answered.fill('Earlier answer');
+    const record = await save();
+    const source = { clip: 'en-song', wavSHA256: await song.getAttribute('data-sha') };
+    await answered.fill('Current draft');
+    for (const openedSources of [[source, source], [{ ...source, wavSHA256: '0'.repeat(64) }],
+      [{ clip: 'tr-speech', wavSHA256: record.observations[0].wavSHA256 }]]) {
+      await load({ ...record, openedSources });
+      assert.equal(await answered.inputValue(), 'Current draft');
+      assert.equal(await song.locator('.source-status').isVisible(), false);
+    }
+  });
+
   test('pitch-only answers and revealed source survive reopening across languages', async () => {
     await song.locator('[data-pitch=tr]').selectOption('unsure');
     await song.locator('.reference summary').click();

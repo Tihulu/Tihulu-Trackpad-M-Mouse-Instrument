@@ -15,7 +15,8 @@ PITCH_ANSWERS = tuple(value for value, _, _ in PITCH_CHOICES if value)
 
 
 def validate_listening_notes(artifact, notes):
-    if not isinstance(notes, dict) or set(notes) != SOURCE_FIELDS | {"observations"}:
+    required = SOURCE_FIELDS | {"observations"}
+    if not isinstance(notes, dict) or set(notes) not in (required, required | {"openedSources"}):
         raise ValueError("listening notes: unexpected or missing fields")
     if type(notes["schemaVersion"]) not in (int, float) or notes["schemaVersion"] != 1:
         raise ValueError("listening notes: unsupported schema version")
@@ -31,18 +32,24 @@ def validate_listening_notes(artifact, notes):
     if not isinstance(rows, list) or not 1 <= len(rows) <= len(clips):
         raise ValueError("listening notes: expected one to four observations")
 
+    seen = set()
+
+    def checked_case(row):
+        clip = row["clip"]
+        if not isinstance(clip, str) or clip not in clips or clip in seen:
+            raise ValueError("listening notes: unknown or duplicate clip")
+        case = clips[clip]
+        if row["wavSHA256"] != case["drySHA256"]:
+            raise ValueError("listening notes: WAV checksum differs from the H5 artifact")
+        seen.add(clip)
+        return case, bool(REFERENCES.get((case["language"], case["mode"], case["drySHA256"])))
+
     counts = {"note": 0, "firstToSecondPitch": 0, "sourceTextOpened": 0}
-    seen = []
+    observed = []
     for row in rows:
         if not isinstance(row, dict) or set(row) not in (ROW_FIELDS, ROW_FIELDS | {"firstToSecondPitch"}):
             raise ValueError("observation: unexpected or missing fields")
-        clip = row["clip"]
-        if not isinstance(clip, str) or clip not in clips or clip in seen:
-            raise ValueError("observation: unknown or duplicate clip")
-        case = clips[clip]
-        if row["wavSHA256"] != case["drySHA256"]:
-            raise ValueError("observation: WAV checksum differs from the H5 artifact")
-        has_source = bool(REFERENCES.get((case["language"], case["mode"], case["drySHA256"])))
+        case, has_source = checked_case(row)
         opened = row["sourceTextOpened"]
         if type(opened) is not bool or (opened and not has_source):
             raise ValueError("sourceTextOpened: invalid for this recording")
@@ -58,12 +65,23 @@ def validate_listening_notes(artifact, notes):
             raise ValueError("observation: expected listener text or pitch direction")
         counts["firstToSecondPitch"] += has_pitch
         counts["sourceTextOpened"] += opened
-        seen.append(clip)
+        observed.append(row["clip"])
+
+    if "openedSources" in notes:
+        sources = notes["openedSources"]
+        if not isinstance(sources, list) or not 1 <= len(sources) <= len(clips) - len(rows):
+            raise ValueError("openedSources: expected unanswered recordings")
+        for row in sources:
+            if not isinstance(row, dict) or set(row) != {"clip", "wavSHA256"}:
+                raise ValueError("openedSources: invalid fields")
+            _, has_source = checked_case(row)
+            if not has_source:
+                raise ValueError("openedSources: no source text for this recording")
 
     return {
         "status": "PASS", "evidence": notes["evidence"],
         "tihuluCommit": report["tihuluCommit"], "upstreamCommit": report["upstreamCommit"],
-        "observed": len(seen), "available": len(clips), "clips": seen, "recordedByField": counts,
+        "observed": len(observed), "available": len(clips), "clips": observed, "recordedByField": counts,
     }
 
 

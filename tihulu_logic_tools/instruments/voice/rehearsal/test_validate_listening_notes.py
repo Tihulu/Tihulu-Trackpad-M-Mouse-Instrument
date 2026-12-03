@@ -52,6 +52,19 @@ class ListeningNoteValidationTests(unittest.TestCase):
             self.assertIn("FAIL", failed.stderr)
             self.assertEqual(failed.stdout, "")
 
+    def test_unanswered_source_disclosure_is_bound_to_the_wav_and_never_counted(self):
+        source = {"clip": "tr-song", "wavSHA256": self.digest}
+        notes = dict(self.notes, openedSources=[source])
+        with self.assertRaisesRegex(ValueError, "no source text"):
+            validate_listening_notes(fixture(), notes)
+        with patch.dict(REFERENCES, {("tr", "song", self.digest): "Sentetik"}):
+            self.assertEqual(validate_listening_notes(fixture(), notes), validate_listening_notes(fixture(), self.notes))
+            for bad in ([], None, [source, source], [dict(source, clip="en-speech")],
+                        [dict(source, wavSHA256="0" * 64)], [dict(source, clip="foreign")],
+                        [dict(source, note="unexpected")]):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    validate_listening_notes(fixture(), dict(notes, openedSources=bad))
+
     def test_pitch_only_and_reveal_require_eligible_recording(self):
         key = ("tr", "song", self.digest)
         row = dict(self.row, clip="tr-song", note="", sourceTextOpened=True)
