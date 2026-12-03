@@ -15,14 +15,32 @@ public struct MobileTouchKeys:Sendable {
     }
     public static let chromaticPreviewMask = (1<<13)-1
     public static let chromaticPreviewLayout = PianoRangeLayout(low:0,count:13)
+    private let authorized: Int
     public let keys:[Int]
-    private let layout:PianoRangeLayout?
+    public let layout:PianoRangeLayout?
+    private static let localKeyLabels = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","B♭","B","C"]
     public init?(authorized:Int,chromaticPreview:Bool=false){
         guard authorized>0,authorized<(1<<25) else{return nil}
         guard !chromaticPreview || (authorized==Self.chromaticPreviewMask && Self.chromaticPreviewLayout != nil) else{return nil}
+        self.authorized = authorized
         layout=chromaticPreview ? Self.chromaticPreviewLayout : nil
         keys=(0..<25).filter{authorized & (1<<$0) != 0}
     }
+    /// Paired zones identify Mac assignments; the local preview shows pitch classes.
+    public func displayLabel(for key: Int) -> String? {
+        guard (0..<25).contains(key), authorized & (1 << key) != 0 else { return nil }
+        return layout == nil ? String(key + 1) : Self.localKeyLabels[key]
+    }
+
+    public func heldKeyText(mask: Int) -> String {
+        let labels = keys.compactMap { key in
+            mask & (1 << key) != 0 ? displayLabel(for: key) : nil
+        }
+        guard !labels.isEmpty else { return "Ready · no held keys" }
+        let prefix = layout == nil ? "Held logical keys: " : "Held notes: "
+        return prefix + labels.joined(separator: ", ")
+    }
+
     public func output(_ contacts:[Contact])->MobileAirOutput? {
         guard contacts.count<=Self.maximumContacts else{return nil}
         var seen=Set<Int>()
