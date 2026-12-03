@@ -108,3 +108,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Air Stick rearming and imported pad admission](2026-12-03/air-stick-rearm/session.md) — gesture feedback, 600 quiet samples, 64 kit intersections and independently verified #523 package.
 
 - [Air Stick #525 Preview verification and three-viewport browser replay](2026-12-03/air-stick-rearm/verification.md) · 3 December 2026. Includes the independently checked #524 fallback and companion package receipts.
+
+- [Stable drum labels and rotated World release replay](2026-12-03/kit-label-updates/session.md) · 3 December 2026.
