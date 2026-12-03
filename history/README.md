@@ -170,3 +170,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Native Android transport, downloaded companions and portable verification](2026-12-03/device-retry-focus/mobile-portable.md) · 3 December 2026.
 
 - [Initial Mac focus failure and repaired AppKit fixture](2026-12-03/device-retry-focus/native-failure.md) · 3 December 2026.
+
+- [Builder release advice for notes, sustain, bend, CC and Clock Stop](2026-12-03/device-retry-focus/output-advice.md) · 3 December 2026.
