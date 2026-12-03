@@ -35,6 +35,34 @@ test('reject truncated input and unknown format',async()=>{
   await assert.rejects(excerpt(new Blob([w.subarray(0,-1)]),0,1));
   w.writeUInt16LE(7,20); await assert.rejects(excerpt(new Blob([w]),0,1));
 });
+test('a complete final unpadded mono PCM24 payload exports every sample and a RIFF pad', async () => {
+  const padded = wav(24, 1, 44100, 44101);
+  const input = padded.subarray(0, -1);
+  input.writeUInt32LE(input.length - 8, 4);
+  const take = await excerpt(new Blob([input]), 0, 30);
+  const output = Buffer.from(await take.blob.arrayBuffer());
+  assert.equal(take.frames, 44101);
+  assert.equal(output.readUInt32LE(40), 44101 * 3);
+  assert.deepEqual(output.subarray(44, -1), input.subarray(44));
+  assert.equal(output.at(-1), 0);
+  assert.equal(output.length, input.length + 1);
+  assert.equal(output.readUInt32LE(4), output.length - 8);
+});
+
+test('missing interior padding and incomplete terminal audio remain invalid', async () => {
+  const padded = wav(24, 1, 8000, 3);
+  const missingPad = padded.subarray(0, -1);
+  const interior = Buffer.concat([missingPad, Buffer.from('JUNK\0\0\0\0')]);
+  interior.writeUInt32LE(interior.length - 8, 4);
+  await assert.rejects(excerpt(new Blob([interior]), 0, 1));
+
+  const partial = missingPad.subarray(0, -1);
+  partial.writeUInt32LE(partial.length - 8, 4);
+  await assert.rejects(excerpt(new Blob([partial]), 0, 1));
+  partial.writeUInt32LE(partial.length - 44, 40);
+  await assert.rejects(excerpt(new Blob([partial]), 0, 1));
+});
+
 function floatWav(values, channels=1) {
   const w = wav(32,channels,8000,values.length/channels);
   w.writeUInt16LE(3,20);

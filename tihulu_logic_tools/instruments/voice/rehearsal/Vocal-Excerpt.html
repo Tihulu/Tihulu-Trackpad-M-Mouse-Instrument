@@ -95,7 +95,10 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     const h = await view(pos, 8);
     const id = tag(h, 0), size = h.getUint32(4, true);
     pos += 8;
-    if (pos + size + size % 2 > end) reject();
+    // Some writers omit the RIFF pad after a complete final audio payload.
+    const payloadEnd = pos + size;
+    const nextChunk = id === "data" && payloadEnd === end ? end : payloadEnd + size % 2;
+    if (nextChunk > end) reject();
     if (id === "fmt ") {
       if (format || size < 16) reject();
       format = await view(pos, Math.min(size, 40));
@@ -104,7 +107,7 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
       if (data) reject();
       data = {offset:pos, size};
     }
-    pos += size + size % 2;
+    pos = nextChunk;
   }
   if (!format || !data) reject();
   const channels = format.getUint16(2,true), rate = format.getUint32(4,true);

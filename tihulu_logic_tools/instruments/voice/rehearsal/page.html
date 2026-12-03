@@ -31,6 +31,7 @@
     .timeline figcaption { font-size: .88rem; color: #334940 }
     .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
     .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
+    .restart-reference { margin: 0 .75rem .8rem 0 }
     .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
     article label, .logic-note label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
@@ -89,6 +90,9 @@
     <p id="physical-load-help"><span data-ui="tr">Klip notunu açınca yalnızca o klibin fiziksel prova formu güncellenir. Oturum dosyasını açınca kayıtlı kartlar geri yüklenir, dosyada bulunmayan kartların fiziksel prova alanları temizlenir.</span><span lang="en" data-ui="en">Opening a clip note updates only that clip’s physical rehearsal form. Opening a session restores its saved cards and clears physical fields on cards missing from the file.</span></p>
   </footer>
 </main>
+<template id="restart-control">
+  <button type="button" class="restart-reference"><span data-ui="tr">Baştan çal</span><span lang="en" data-ui="en">Play from start</span></button>
+</template>
 <template id="physical-form">
   <details class="physical">
     <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
@@ -145,7 +149,16 @@
     }
     download.setAttribute("aria-describedby", card.dataset.clip);
     download.addEventListener("click", pauseReferences);
-    audio.after(download);
+    const restart = document.querySelector("#restart-control").content.firstElementChild.cloneNode(true);
+    restart.setAttribute("aria-describedby", card.dataset.clip);
+    restart.addEventListener("click", () => {
+      pauseReferences();
+      audio.currentTime = 0;
+      audio.play().catch(error => {
+        if (error.name !== "AbortError") audio.focus();
+      });
+    });
+    audio.after(restart, download);
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
       function followPlayback() {
@@ -158,7 +171,8 @@
       audio.addEventListener("seeked", followPlayback);
     }
     audio.addEventListener("play", () => {
-      // Another card may already have a newer play event queued.
+      // A newer transport action may have paused this player before its event arrived.
+      if (audio.paused) return;
       if (activeAudio && activeAudio !== audio) activeAudio.pause();
       activeAudio = audio;
     });

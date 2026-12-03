@@ -72,6 +72,36 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
     });
     await expectPlaying(1);
   });
+  for (const [language, caption] of [['tr', 'Baştan çal'], ['en', 'Play from start']]) {
+    test(language + ' restarts a reference from the keyboard, preserving other cards and answers', async () => {
+      await page.selectOption('#language', language);
+      const target = page.locator('article').last();
+      const audio = target.locator('audio');
+      const draft = target.locator('textarea[id]');
+      await draft.fill('Draft');
+      await audio.evaluate(a => { a.currentTime = a.duration / 2; });
+      await startFirstReference();
+      const first = page.locator('audio').first();
+      const previousTime = await first.evaluate(a => a.currentTime);
+      const restart = target.getByRole('button', {name: caption});
+      await restart.focus();
+      await page.keyboard.press('Enter');
+      await expectPlaying(3);
+      assert.ok(await audio.evaluate(a => a.currentTime < a.duration / 2));
+      assert.ok(await first.evaluate((a, at) => a.paused && a.currentTime >= at, previousTime));
+      assert.equal(await draft.inputValue(), 'Draft');
+      assert.equal(await target.locator('.reference[open]').count(), 0);
+    });
+  }
+  test('rapid restarts leave only the last recording playing', async () => {
+    await startFirstReference();
+    await page.locator('.restart-reference').evaluateAll(([first, second]) => {
+      second.click();
+      first.click();
+      first.click();
+    });
+    await expectPlaying(0);
+  });
   async function startFirstReference() {
     await page.locator('audio').first().focus();
     await page.keyboard.press('Space');
