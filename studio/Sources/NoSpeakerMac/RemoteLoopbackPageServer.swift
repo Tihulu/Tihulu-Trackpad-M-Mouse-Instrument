@@ -1894,13 +1894,13 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       b.disabled=!admitted||!pedalEnabled||!has("pedals",i)||pedalEmergency;
       const hold=isHoldPedal(i);
       const alias=localAlias("p"+i);
-      b.textContent=(alias?alias+" · ":groupNeutralHandshake&&mappingLabels.has(43+i)?mappingLabels.get(43+i)+" · ":"")+(hold?(active?"Held":"Hold to activate"):i<3?(active?"Release":"Activate"):(active?"On":"Off"));
+      textIfChanged("pedalToggle"+i,(alias?alias+" · ":groupNeutralHandshake&&mappingLabels.has(43+i)?mappingLabels.get(43+i)+" · ":"")+(hold?(active?"Held":"Hold to activate"):i<3?(active?"Release":"Activate"):(active?"On":"Off")));
       b.setAttribute("data-hold",String(hold));
       b.setAttribute("aria-pressed",String(active));
     });
     pedalSliders.forEach((b,i)=>{
       b.disabled=!admitted||!pedalEnabled||!has("pedals",i)||pedalEmergency||!(pedalMask&(1<<i));
-      b.value=String(pedalPositions[i]);pedalOutputs[i].textContent=pedalPositions[i]+"%";
+      b.value=String(pedalPositions[i]);textIfChanged("pedalValue"+i,pedalPositions[i]+"%");
       pedalOutputs[i].setAttribute("data-dial","true");pedalOutputs[i].style.setProperty?.("--dial-angle",(pedalPositions[i]*2.7-135)+"deg");
     });
   }
