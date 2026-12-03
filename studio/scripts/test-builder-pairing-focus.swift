@@ -7,13 +7,10 @@ import SwiftUI
     @Published var notice: String? = "MIDI note release failed"
     var retries = 0
     var pairings = 0
-    @Published var requestFocus = false
-    var hasFocus = false
 }
 
 private struct Fixture: View {
     @ObservedObject var probe: Probe
-    @FocusState private var actionFocused: Bool
 
     var body: some View {
         VStack {
@@ -22,11 +19,8 @@ private struct Fixture: View {
                 probe.retries += 1
                 if probe.retries == 2 { probe.notice = nil }
             }, pair: { probe.pairings += 1 })
-            .focused($actionFocused)
-            .onChange(of: actionFocused) { probe.hasFocus = $0 }
         }
         .padding()
-        .onChange(of: probe.requestFocus) { actionFocused = $0 }
     }
 }
 
@@ -71,7 +65,7 @@ private struct Fixture: View {
         func check(_ condition: Bool, _ label: String) {
             guard condition else {
                 print("FAIL", label, "retries", probe.retries, "pairings", probe.pairings,
-                      "focused", probe.hasFocus, "key window", window.isKeyWindow,
+                      "key window", window.isKeyWindow,
                       "app active", NSApp.isActive, "responder", String(describing: window.firstResponder))
                 exit(1)
             }
@@ -79,12 +73,27 @@ private struct Fixture: View {
         }
         check(await waitUntil { window.isKeyWindow && NSApp.isActive }, "fixture window is active")
         window.contentView?.layoutSubtreeIfNeeded()
-        probe.requestFocus = true
-        check(await waitUntil { probe.hasFocus }, "retry receives keyboard focus")
+        func findButton(in view: NSView?, title: String) -> NSButton? {
+            guard let view else { return nil }
+            if let button = view as? NSButton, button.title == title { return button }
+            for child in view.subviews {
+                if let button = findButton(in: child, title: title) { return button }
+            }
+            return nil
+        }
+        let retryTitle = "Retry Builder output release"
+        check(await waitUntil { findButton(in: window.contentView, title: retryTitle) != nil },
+              "retry appears in the native window")
+        guard let button = findButton(in: window.contentView, title: retryTitle) else { exit(1) }
+        let frame = button.convert(button.bounds, to: nil)
+        check(!frame.isEmpty && window.contentLayoutRect.contains(frame) && !button.isHiddenOrHasHiddenAncestor &&
+              button.accessibilityHelp() == probe.notice, "visible retry exposes the actual recovery reason")
+        check(window.makeFirstResponder(button) && window.firstResponder === button, "retry receives keyboard focus")
         await pressSpace()
-        check(probe.retries == 1 && probe.pairings == 0 && probe.hasFocus, "failed retry keeps focus")
+        check(probe.retries == 1 && probe.pairings == 0 && window.firstResponder === button, "failed retry keeps focus")
         await pressSpace()
-        check(probe.retries == 2 && probe.notice == nil && probe.pairings == 0 && probe.hasFocus,
+        check(probe.retries == 2 && probe.notice == nil && probe.pairings == 0 &&
+              button.title == "Set up browser pairing" && window.firstResponder === button,
               "successful retry keeps focus without starting pairing")
         await pressSpace()
         check(probe.retries == 2 && probe.pairings == 1, "next Space explicitly sets up pairing")
