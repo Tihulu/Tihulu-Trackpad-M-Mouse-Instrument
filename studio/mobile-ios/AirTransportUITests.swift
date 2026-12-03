@@ -3,6 +3,35 @@ import UIKit
 
 final class AirTransportUITests: XCTestCase {
     @MainActor
+    func testDeniedQRStillOffersManualTouchPairing() {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .camera)
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        app.segmentedControls.buttons["Paired Mac"].tap()
+        app.segmentedControls.buttons["Touch piano"].tap()
+        let scan = app.buttons["Scan Mac address QR"]
+        scan.tap()
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if alert.waitForExistence(timeout: 3) {
+            let deny = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow"])).firstMatch
+            XCTAssertTrue(deny.exists)
+            deny.tap()
+        }
+        let hint = app.staticTexts["Camera access is off. Type the Mac controller address and one-time invitation, then tap Connect to Mac."]
+        XCTAssertTrue(hint.waitForExistence(timeout: 10))
+        scan.tap()
+        XCTAssertTrue(hint.exists)
+        XCTAssertTrue(app.textFields["Mac controller address"].isEnabled)
+        XCTAssertTrue(app.secureTextFields["One-time invitation from Mac"].isEnabled)
+        XCTAssertFalse(app.buttons["air-stop"].isEnabled)
+        app.segmentedControls.buttons["Camera / Air"].tap()
+        XCTAssertFalse(hint.exists)
+        app.terminate()
+        app.resetAuthorizationStatus(for: .camera)
+    }
+
+    @MainActor
     func testTouchPairingShowsPianoTransportBeforeConnection() {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait

@@ -106,6 +106,7 @@ import NoSpeakerCore
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { transport }
         .onAppear {if !busy {refreshCameras()}}
+        .onChange(of: touchOnlyPairing) { _, _ in connectionStatus = "" }
         .onChange(of:backend) {_,_ in if !busy {refreshCameras()}}
         .onChange(of:cameraID) {_,_ in if !busy {zoom=selectedCamera?.zoom.defaultFactor ?? 1}}
         .fullScreenCover(isPresented: $xyzStage) {
@@ -323,7 +324,7 @@ import NoSpeakerCore
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .textFieldStyle(.roundedBorder).disabled(configurationLocked)
             Button("Scan Mac address QR") {
-                guard cameraPermissionForPairing() else { return }
+                guard cameraPermissionForPairing(scanningAddress: true) else { return }
                 scanning = true
             }.disabled(configurationLocked)
             SecureField("One-time invitation from Mac", text: $invitation)
@@ -357,10 +358,13 @@ import NoSpeakerCore
     }
 
     /// A permission dialog can deactivate the scene. It must never implicitly arm a camera or socket.
-    private func cameraPermissionForPairing() -> Bool {
+    private func cameraPermissionForPairing(scanningAddress: Bool) -> Bool {
         if MobileAirSensorSource.authorization == .authorized { return true }
+        let deniedHint = touchOnlyPairing ?
+            "Camera access is off. Type the Mac controller address and one-time invitation, then tap Connect to Mac." :
+            "Allow camera access in Settings to use Air, or choose Touch piano and enter the Mac address and invitation."
         guard MobileAirSensorSource.authorization == .notDetermined else {
-            connectionStatus = "Allow camera access in Settings to use the Air instrument."
+            connectionStatus = deniedHint
             return false
         }
         guard !askingPermission else { return false }
@@ -368,7 +372,11 @@ import NoSpeakerCore
         Task { @MainActor in
             let granted = await MobileAirSensorSource.requestCameraPermission()
             askingPermission = false
-            connectionStatus = granted ? "Camera permission granted. Continue when ready." : "Camera permission denied."
+            if granted {
+                connectionStatus = scanningAddress ? "Tap Scan Mac address QR again." : "Tap Connect to Mac again."
+            } else {
+                connectionStatus = deniedHint
+            }
         }
         return false
     }
@@ -377,7 +385,7 @@ import NoSpeakerCore
         guard useMac, !configurationLocked, (touchOnlyPairing || valid), scenePhase == .active,
               let endpoint = MobileLANEndpoint(pageAddress: pageAddress),
               MobileLANEndpoint.invitationBytes(invitation) != nil,
-              (touchOnlyPairing || cameraPermissionForPairing()) else { return }
+              (touchOnlyPairing || cameraPermissionForPairing(scanningAddress: false)) else { return }
         let client = MobileLANSocket(endpoint: endpoint, selection: !touchOnlyPairing && mode.isHelper ? .helper(helperIndex) : .keys)
         let secret = invitation
         invitation = ""
