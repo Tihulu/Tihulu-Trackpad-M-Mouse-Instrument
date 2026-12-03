@@ -134,3 +134,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [#534 Mac package, #533 fallback and held-note timing in Chromium](2026-12-03/mobile-chord-admission/verification.md) · 3 December 2026.
 
 - [First playable loop, mobile viewport checks and two-client hold rehearsal](2026-12-03/first-loop/session.md) · 3 December 2026.
+
+- [#535 verified first-loop Preview and #534 fallback](2026-12-03/first-loop/verification.md) · 3 December 2026.
