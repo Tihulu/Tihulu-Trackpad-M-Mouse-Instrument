@@ -1593,10 +1593,14 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     }
     const now=performance.now(),magnitude=Math.hypot(...axes);
     stickAt=now;
-    if(magnitude<=3){stickReady=true;stickState="active";get("airStickStatus").textContent="Ready · make a small controlled strike.";return;}
+    if(magnitude<=3){stickReady=true;stickState="active";textIfChanged("airStickStatus","Motion armed · make a small controlled strike.");return;}
     if(stickState!=="active"||!stickReady||magnitude<8)return;
     stickReady=false;
-    if(now-stickLast<150||pending||drumBusy()||releasingAll)return;
+    if(now-stickLast<150||pending||drumBusy()||releasingAll){
+      textIfChanged("airStickStatus","Strike skipped. Hold still before the next strike.");
+      return;
+    }
+    textIfChanged("airStickStatus","Hold still before the next strike.");
     stickLast=now;stickPulseAt=now;drumDown("air-stick",stickPad);
   }
   function stopStick(){if(playMode!=="stick"||stickState==="idle")return;resetStick();drumEnabled=false;releaseDrums();}
