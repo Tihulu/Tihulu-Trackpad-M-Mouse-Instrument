@@ -774,3 +774,63 @@ private func groupRemoteFixture(_ source:SensorSource,_ signal:SensorSignal,_ no
     #expect(result.actions==[.acknowledge(id,false)])
     #expect(bridge.connectionIDs.isEmpty && session.boundSources.isEmpty)
 }
+@Test func pairedPlayersHoldingOneGroupNoteReleaseOnlyAfterTheLastOwner() throws {
+    for first in [SensorSource.phone, .tablet] {
+        let other: SensorSource = first == .phone ? .tablet : .phone
+        for firstLeaves in [false, true] {
+            for disconnect in [false, true] {
+                var group = groupRemoteFixture(first, .pianoKey0, 60)
+                group.patch.routes.append(.init(id: "other", source: other, signal: .pianoKey0,
+                                                destination: .init(.note, number: 60)))
+                var session = try PerformanceGroupGamepadSession(profile: .init(groups: [group]), allowRemote: true)
+                var bridge = PerformanceGroupRemoteBridge()
+                var sent: [PerformanceGroupCommand] = []
+                let sink: (PerformanceGroupCommand) -> Bool = { sent.append($0); return true }
+                let peers = [UUID(), UUID()]
+                _ = bridge.process([.ready], now: 1, session: &session, send: sink)
+                for (i, source) in [first, other].enumerated() {
+                    let secret = Data(repeating: UInt8(i+1), count: 32)
+                    let time = 1.01 + Double(i) * 0.02
+                    try bridge.issue(secret: secret, source: source, now: time, session: session)
+                    _ = bridge.process([.invitation(peers[i], secret, time)], now: time, session: &session, send: sink)
+                    let neutral = groupRemoteWire("pianoKeys", 5, 1, ",\"mask\":0")
+                    _ = bridge.process([.frame(peers[i], neutral, time+0.01)], now: time+0.01, session: &session, send: sink)
+                }
+                let attack = groupRemoteWire("pianoKeys", 5, 2, ",\"mask\":1")
+                for (i, peer) in peers.enumerated() {
+                    let time = 1.05 + Double(i) * 0.01
+                    let result = bridge.process([.frame(peer, attack, time)], now: time, session: &session, send: sink)
+                    #expect(result.actions == [.acknowledge(peer, true)])
+                }
+                let off = groupRemoteWire("pianoKeys", 5, 3, ",\"mask\":0")
+                let leaving = peers[firstLeaves ? 0 : 1], holding = peers[firstLeaves ? 1 : 0]
+                let event: RemoteHostEvent = disconnect ? .disconnected(leaving) : .frame(leaving, off, 1.07)
+                _ = bridge.process([event], now: 1.07, session: &session, send: sink)
+                #expect(sent.count == 1 && (sent.first?.command.value ?? 0) > 0)
+                _ = bridge.process([.frame(holding, off, 1.08)], now: 1.08, session: &session, send: sink)
+                _ = bridge.stop(session: &session, send: sink)
+                #expect(sent.count == 2 && sent.last?.command.value == 0)
+                #expect(sent.allSatisfy { $0.groupID == group.id && $0.command.destination == .init(.note, number: 60) })
+            }
+        }
+    }
+}
+
+@Test func remoteMaskSnapshotsMatchAssignedSignalsAndRejectUnmappedBits() throws {
+    for family in [PerformanceGroupRemoteSurface.drums, .piano] {
+        let piano = family == .piano
+        let signals = piano ? RemotePiano.signals : RemoteDrumPads.signals
+        let masks = [0, (1 << signals.count) - 1] + signals.indices.flatMap { i in
+            (i..<signals.count).map { j in (1 << i) | (1 << j) }
+        }
+        let all = Set(signals), sparse = Set(signals.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element))
+        for mask in masks {
+            let frame = try RemoteTouchFrame.read(groupRemoteWire(piano ? "pianoKeys" : "drumPads",
+                                                                   piano ? 5 : 4, 1, ",\"mask\":\(mask)"))
+            let active = signals.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element)
+            let expected = Dictionary(uniqueKeysWithValues: active.map { ($0, 1.0) })
+            #expect(family.snapshot(frame, mapped: all) == expected)
+            #expect(family.snapshot(frame, mapped: sparse) == (active.allSatisfy(sparse.contains) ? expected : nil))
+        }
+    }
+}
