@@ -278,12 +278,16 @@ struct AirDrumStudioPanel: View {
     private var soundInspector: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sound").font(.headline)
-            Menu("Choose drum sound") {
+            Menu(currentChannel == GMDrumPads.midiChannel ? "Choose drum sound" : "Choose GM note") {
                 ForEach(GMDrumPads.standard) { drum in
                     Button(drum.name) {
-                        setSound(note: drum.midiNote, channel: GMDrumPads.midiChannel, velocity: currentVelocity)
+                        setSound(note: drum.midiNote, channel: currentChannel, velocity: currentVelocity)
                     }
                 }
+            }
+            if currentChannel != GMDrumPads.midiChannel {
+                Text("GM note choices keep your current MIDI channel. The receiver defines the sound.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if routes(selected).isEmpty {
                 Button("Assign default sound") {
@@ -310,7 +314,7 @@ struct AirDrumStudioPanel: View {
                             Text(String(channel+1)).tag(channel)
                         }
                     }
-                    Text("Drum sound choices use General MIDI channel 10. The receiving instrument determines the actual sound. Velocity is fixed per strike.")
+                    Text("General MIDI drum names apply on channel 10. Sound choices preserve the selected channel. The receiving instrument determines the sound; velocity is fixed per strike.")
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(.top, 4)
             }
