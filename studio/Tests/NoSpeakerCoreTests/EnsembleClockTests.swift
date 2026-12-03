@@ -59,3 +59,15 @@ import Testing
     #expect(calls==["notes","clock"] && !next.complete)
     #expect(next.notice(reason:"Start refused.").contains("Clock Stop failed"))
 }
+
+@Test func stoppedBuilderShowsOnlyOutstandingRecoveryAfterEachRetry() {
+    for notesOK in [false, true] {
+        for clockOK in [false, true] {
+            let state = BuilderStopSequence.release(notes: { notesOK }, clock: { clockOK })
+            let notice = state.pendingRecoveryNotice
+            #expect((notice == nil) == (notesOK && clockOK))
+            #expect((notice?.contains("note or selector") ?? false) == !notesOK)
+            #expect((notice?.contains("Clock Stop failed") ?? false) == !clockOK)
+        }
+    }
+}

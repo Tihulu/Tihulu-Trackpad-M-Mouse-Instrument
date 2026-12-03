@@ -884,6 +884,9 @@ struct InstrumentBuilderView: View {
                     } else {
                         Text("Stop the current Builder session to configure this device.").foregroundStyle(.secondary)
                     }
+                } else if let notice = studio.builderDeviceRecoveryNotice {
+                    Text(notice).foregroundStyle(.orange)
+                    Button("Retry Builder output release") { studio.retryStoppedBuilderOutput() }
                 } else {
                     Text(mapped ? "Use the existing routes in “\(draft.name)”. Setup begins with its outputs off."
                                 : "Prepare the “\(setupDevice.starter.title)” draft for a monitor-only connection check.")

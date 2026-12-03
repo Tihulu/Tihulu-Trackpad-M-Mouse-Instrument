@@ -388,7 +388,7 @@ final class StudioController: ObservableObject {
                 return
             }
         }
-        let builderCleanup=BuilderStopSequence.release(notes:releaseBuilderOutput,clock:clearEnsembleClockDebt)
+        let builderCleanup=retryBuilderOutput()
         guard builderCleanup.complete else {
             groupGamepadStatus = builderCleanup.notice(reason:"Builder MIDI cleanup remains pending. Retry Builder Stop.")
             return
@@ -978,6 +978,24 @@ final class StudioController: ObservableObject {
     private var airTunedPlan:AirTunedOutput?
     private var airTunedSelectors = MIDISelectorCleanup()
     @Published private(set) var patchTunedAirActive = false
+    private var builderOutputState: BuilderStopSequence.Result {
+        .init(notesReleased: patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchKeyboardGamepadSession == nil,
+              clockReleased: !ensembleClockStopDebt)
+    }
+
+    var builderDeviceRecoveryNotice: String? {
+        patchRunning ? nil : builderOutputState.pendingRecoveryNotice
+    }
+
+    private func retryBuilderOutput() -> BuilderStopSequence.Result {
+        BuilderStopSequence.release(notes:releaseBuilderOutput,clock:clearEnsembleClockDebt)
+    }
+
+    func retryStoppedBuilderOutput() {
+        guard builderDeviceRecoveryNotice != nil else { return }
+        patchStatus = retryBuilderOutput().notice()
+    }
+
     private func releaseBuilderOutput() -> Bool {
         let plan = airTunedPlan
         let notes = patchLedger.releaseAll(send:{ command in
@@ -1778,7 +1796,7 @@ final class StudioController: ObservableObject {
                 }
             }
         }
-        let builderCleanup=BuilderStopSequence.release(notes:releaseBuilderOutput,clock:clearEnsembleClockDebt)
+        let builderCleanup=retryBuilderOutput()
         guard builderCleanup.complete else {
             patchStatus = builderCleanup.notice(reason:"Builder restart refused.")
             return
@@ -4292,8 +4310,7 @@ final class StudioController: ObservableObject {
             !chordArmed && !touchBarOutputArmed && !isPlaying && !speakerBusy && !liveHingeEnabled
         let inputIdle = !captureArmed && !captureHotkeyArmed && !pointerCaptured && !keyboardAuditRunning
         let groupClean = groupRegisteredIDs.isEmpty && groupCleanupIDs.isEmpty && groupDisposalCount == 0
-        let outputClean = patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchKeyboardGamepadSession == nil &&
-            !ensembleClockStopDebt && sequenceLedger.outstanding.isEmpty && sequenceSelectors.isEmpty &&
+        let outputClean = builderOutputState.complete && sequenceLedger.outstanding.isEmpty && sequenceSelectors.isEmpty &&
             chordOutstanding.isEmpty && chordMPESelectors.isEmpty && touchBarOutputLedger.isEmpty
         return producersIdle && inputIdle && groupClean && outputClean
     }
