@@ -1356,6 +1356,35 @@ test("air stick permission denial does not send attacks",async()=>{
 });
 
 
+for(const entry of ["mode picker","piano shortcut"])test("incomplete chords preserve a held piano note through the "+entry,()=>{
+  const a=setup("granted",{...touchOnly,touch:false,piano:17},false),e=a.elements;
+  e.playMode.value="piano";e.playMode.emit("change");e.pianoEnable.emit("click");
+  const finger=drumEvent(1);
+  e.piano0.emit("pointerdown",finger);a.step(25);a.ack();
+  if(entry==="mode picker"){e.playMode.value="chord";e.playMode.emit("change");}
+  else e.pianoChord.emit("click");
+  assert.equal(e.playMode.value,"piano");
+  assert.equal(e.pianoChord.disabled,true);
+  const option=id=>e.playMode.children.find(o=>o.value===id);
+  assert.equal(option("chord").disabled,true);
+  assert.match(option("chord").textContent,/complete chord/i);
+  assert.equal(option("arp").disabled,false);assert.equal(option("seq").disabled,false);
+  e.piano0.emit("pointerup",finger);a.step(25);a.ack();
+  assert.deepEqual(a.socket.frames.map(f=>[f.kind,f.mask]),[["pianoKeys",1],["pianoKeys",0]]);
+});
+test("each complete chord admits its own pad and sounds only after explicit play",()=>{
+  for(const [index,keys] of [[0,4,7],[2,5,9],[5,9,12],[7,11,14]].entries()){
+    const mask=keys.reduce((bits,key)=>bits|(1<<key),0);
+    const a=setup("granted",{...touchOnly,touch:false,piano:mask},false),e=a.elements;
+    assert.equal(e.pianoChord.disabled,false);
+    e.pianoChord.emit("click");assert.equal(e.playMode.value,"chord");
+    e.pianoEnable.emit("click");assert.equal(a.socket.frames.length,0);
+    const pad=e["chord"+index],finger=drumEvent(1);
+    pad.emit("pointerdown",finger);a.step(25);a.ack();
+    pad.emit("pointerup",finger);a.step(25);a.ack();
+    assert.deepEqual(a.socket.frames.map(f=>f.mask),[mask,0]);
+  }
+});
 test("chord mode uses only authorized complete logical chord and releases it",()=>{
   const a=setup("granted",{...touchOnly,touch:false,piano:145},false);
   a.elements.playMode.value="chord";a.elements.playMode.emit("change");a.elements.pianoEnable.emit("click");
