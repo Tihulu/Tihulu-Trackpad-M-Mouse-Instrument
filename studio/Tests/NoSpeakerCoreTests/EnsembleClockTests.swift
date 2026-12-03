@@ -41,7 +41,7 @@ import Testing
             #expect(result.complete==(notesOK && clockOK))
             let notice=result.notice(reason:"Input expired.")
             #expect(notice.contains("Input expired."))
-            #expect(notice.contains("note or selector release failed") == !notesOK)
+            #expect(notice.contains("Builder MIDI release failed") == !notesOK)
             #expect(notice.contains("Clock Stop failed") == !clockOK)
         }
     }
@@ -66,8 +66,34 @@ import Testing
             let state = BuilderStopSequence.release(notes: { notesOK }, clock: { clockOK })
             let notice = state.pendingRecoveryNotice
             #expect((notice == nil) == (notesOK && clockOK))
-            #expect((notice?.contains("note or selector") ?? false) == !notesOK)
+            #expect((notice?.contains("Builder MIDI release failed") ?? false) == !notesOK)
             #expect((notice?.contains("Clock Stop failed") ?? false) == !clockOK)
         }
+    }
+}
+
+@Test func builderFailedReleaseDirectsPlayerToOriginalOutput() throws {
+    let targets: [SensorDestination] = [
+        .init(.note, channel: 2, number: 60), .init(.sustain, channel: 4),
+        .init(.pitchBend, channel: 6), .init(.controlChange, channel: 8, number: 1)
+    ]
+    for target in targets {
+        var ledger = PatchOutputLedger()
+        let held = ledger.deliver(SensorCommand(target, value: 100)) { _ in true }
+        #expect(held)
+        let failed = BuilderStopSequence.release(notes: { ledger.releaseAll { _ in false } }, clock: { true })
+        let notice = try #require(failed.pendingRecoveryNotice)
+        #expect(notice.contains("original MIDI output"))
+        #expect(!notice.contains("Clock Stop"))
+        var retried: [SensorCommand] = []
+        let recovered = BuilderStopSequence.release(notes: {
+            ledger.releaseAll { command in
+                retried.append(command)
+                return true
+            }
+        }, clock: { true })
+        let expected = SensorCommand(target, value: PatchOutputLedger.neutral(target))
+        #expect(retried == [expected])
+        #expect(recovered.pendingRecoveryNotice == nil)
     }
 }

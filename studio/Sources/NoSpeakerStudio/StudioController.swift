@@ -1085,7 +1085,7 @@ final class StudioController: ObservableObject {
     private func clearEnsembleClockDebt() -> Bool {
         guard ensembleClockStopDebt else { return true }
         guard ensembleClockMIDI.sendRealtime(.stop) else {
-            ensembleClockStatus = "Clock Stop delivery failed · reset DAW and retry Stop"
+            ensembleClockStatus = EnsembleClock.stopRecoveryNotice
             return false
         }
         ensembleClockStopDebt = false
