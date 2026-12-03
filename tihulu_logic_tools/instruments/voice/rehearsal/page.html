@@ -78,6 +78,7 @@
       <button id="physical-undo" type="button" hidden><span data-ui="tr">Fiziksel içe aktarmayı geri al</span><span lang="en" data-ui="en">Undo physical import</span></button>
       <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
       <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
+      <button id="listening-undo" type="button" hidden><span data-ui="tr">Dinleme notlarını geri al</span><span lang="en" data-ui="en">Undo listening note import</span></button>
       <span id="listening-status" role="status"></span>
       <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
       <span id="physical-status" role="status" aria-live="polite"></span>
@@ -121,6 +122,8 @@
   updateLanguage();
   const listeningLoad = document.querySelector("#listening-load");
   const listeningStatus = document.querySelector("#listening-status");
+  const listeningUndo = document.querySelector("#listening-undo");
+  let listeningUndoState = new Map();
   let listeningRequest = null;
   let pendingImport = null;
   let physicalUndoState = [];
@@ -157,10 +160,10 @@
       if (activeAudio && activeAudio !== audio) activeAudio.pause();
       activeAudio = audio;
     });
-    card.querySelector("textarea[id]").addEventListener("input", cancelListeningImport);
+    card.querySelector("textarea[id]").addEventListener("input", () => listeningEdited(card));
     const choices = card.querySelectorAll("[data-pitch]");
     for (const choice of choices) choice.addEventListener("change", () => {
-      cancelListeningImport();
+      listeningEdited(card);
       for (const other of choices) other.value = choice.value;
       updateSave();
     });
@@ -359,7 +362,12 @@
   });
   window.addEventListener("pageshow", updatePhysicalSaves);
   updatePhysicalSaves();
-  function cancelListeningImport() {
+  function setListeningUndo(changes) {
+    listeningUndoState = changes;
+    listeningUndo.hidden = changes.size === 0;
+  }
+  function listeningEdited(card) {
+    if (listeningUndoState.has(card)) setListeningUndo(new Map());
     if (!listeningRequest) return;
     listeningRequest = null;
     listeningLoad.value = "";
@@ -383,13 +391,13 @@
       seen.add(card);
       if (typeof row.sourceTextOpened !== "boolean" || (row.sourceTextOpened && !card.querySelector(".reference")) ||
           typeof row.note !== "string" || row.note !== row.note.trim() || row.note.length > 2000 ||
-          row.note.includes("\0") || (!row.note && !hasPitch)) throw new Error("invalid observation");
+          /[\0\r]/.test(row.note) || (!row.note && !hasPitch)) throw new Error("invalid observation");
       const choices = card.querySelectorAll("[data-pitch]");
       if (hasPitch && (!row.firstToSecondPitch || !choices.length ||
           !Array.from(choices[0].options).some(option => option.value === row.firstToSecondPitch))) {
         throw new Error("invalid pitch");
       }
-      return { card, choices, row };
+      return { card, row };
     });
   }
   listeningLoad.addEventListener("change", async () => {
@@ -402,11 +410,18 @@
       const payload = await file.text();
       if (listeningRequest !== request) return;
       const records = parseListeningNotes(JSON.parse(payload));
-      for (const { card, choices, row } of records) {
-        card.querySelector("textarea[id]").value = row.note;
-        for (const select of choices) select.value = row.firstToSecondPitch || "";
+      const changes = new Map();
+      for (const { card, row } of records) {
+        const previous = { note: card.querySelector("textarea[id]").value, pitch: pitchAnswer(card) };
+        const pitch = row.firstToSecondPitch || "";
+        if (previous.note !== row.note || previous.pitch !== pitch) {
+          changes.set(card, previous);
+          writeListeningAnswer(card, row.note, pitch);
+        }
+        // Restoring an answer can record exposure to the source, but never erase it.
         if (row.sourceTextOpened) card.dataset.revealed = "true";
       }
+      if (changes.size) setListeningUndo(changes);
       updateSave();
       listeningStatus.innerHTML = `<span data-ui="tr">${records.length} dinleme notu yüklendi.</span><span lang="en" data-ui="en">Loaded listening notes: ${records.length}.</span>`;
     } catch (_) {
@@ -417,6 +432,20 @@
         listeningLoad.value = "";
       }
     }
+  });
+  function writeListeningAnswer(card, note, pitch) {
+    card.querySelector("textarea[id]").value = note;
+    for (const choice of card.querySelectorAll("[data-pitch]")) choice.value = pitch;
+  }
+  listeningUndo.addEventListener("click", () => {
+    if (!listeningUndoState.size) return;
+    listeningRequest = null;
+    listeningLoad.value = "";
+    for (const [card, {note, pitch}] of listeningUndoState) writeListeningAnswer(card, note, pitch);
+    setListeningUndo(new Map());
+    updateSave();
+    listeningStatus.innerHTML = '<span data-ui="tr">Önceki dinleme yanıtların geri yüklendi.</span><span lang="en" data-ui="en">Previous listening answers restored.</span>';
+    listeningLoad.focus({ preventScroll: true });
   });
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";

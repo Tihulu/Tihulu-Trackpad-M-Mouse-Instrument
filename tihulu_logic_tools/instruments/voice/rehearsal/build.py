@@ -25,6 +25,12 @@ CASES = (
     ("en", "song", "İngilizce şarkı", "English song"),
 )
 
+PITCH_CHOICES = (
+    ("", "Seçim yap", "Choose"),
+    ("up", "Yükseldi", "Rose"), ("same", "Aynı kaldı", "Stayed level"),
+    ("down", "Alçaldı", "Fell"), ("unsure", "Ayırt edemedim", "Could not tell"),
+)
+
 # The earlier report format has no transcript field. A changed WAV must never
 # silently inherit a phrase from an older recording.
 REFERENCES = {
@@ -103,14 +109,9 @@ def clip_card(archive, case, language, mode, turkish, english):
         reference = f'<details><summary>{label}</summary><p lang="{language}">{html.escape(phrase)}</p></details>'
     pitch = ""
     if mode == "song" and phrase:
-        choices = [
-            ("", "Seçim yap", "Choose"),
-            ("up", "Yükseldi", "Rose"), ("same", "Aynı kaldı", "Stayed level"),
-            ("down", "Alçaldı", "Fell"), ("unsure", "Ayırt edemedim", "Could not tell"),
-        ]
         for ui, label, index in (("tr", "İlk heceden ikinciye perde nasıl değişti?", 1),
                                  ("en", "How did the pitch change from the first syllable to the second?", 2)):
-            options = "".join(f'<option value="{item[0]}">{item[index]}</option>' for item in choices)
+            options = "".join(f'<option value="{item[0]}">{item[index]}</option>' for item in PITCH_CHOICES)
             pitch += (f'<label data-ui="{ui}" lang="{ui}">{label} '
                       f'<select data-pitch="{ui}">{options}</select></label>')
     media = base64.b64encode(audio).decode("ascii")
@@ -126,7 +127,8 @@ def clip_card(archive, case, language, mode, turkish, english):
 </article>'''
 
 
-def build(artifact, *, studio_guide=""):
+def read_rehearsal(artifact):
+    """Read the report and build cards only after checking their WAVs against it."""
     with zipfile.ZipFile(artifact) as archive:
         report = json.loads(read_member(archive, "report.json", 256 * 1024))
         if not isinstance(report, dict):
@@ -144,11 +146,16 @@ def build(artifact, *, studio_guide=""):
             raise ValueError("Expected one speech and one song recording in each language")
         cards = [clip_card(archive, by_key[(language, mode)], language, mode, turkish, english)
                  for language, mode, turkish, english in CASES]
+    return report, cards
+
+
+def build(artifact, *, studio_guide=""):
+    report, cards = read_rehearsal(artifact)
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")
     return (template.replace("{{MAX_SESSION_BYTES}}", str(MAX_SESSION_BYTES))
-            .replace("{{TIHULU_COMMIT}}", revisions[0])
+            .replace("{{TIHULU_COMMIT}}", report["tihuluCommit"])
             .replace("{{STUDIO_GUIDE}}", studio_guide)
-            .replace("{{UPSTREAM_COMMIT}}", revisions[1]).replace("{{CLIPS}}", "\n".join(cards)))
+            .replace("{{UPSTREAM_COMMIT}}", report["upstreamCommit"]).replace("{{CLIPS}}", "\n".join(cards)))
 
 
 def main():

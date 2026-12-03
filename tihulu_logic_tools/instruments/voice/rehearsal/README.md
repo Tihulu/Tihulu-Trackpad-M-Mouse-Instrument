@@ -6,7 +6,7 @@ Tihulu Instrument'ta trackpad ile nota çalabilir ve MIDI'yi Logic'e gönderebil
 
 1. Oluşturulan HTML dosyasını tarayıcında aç. Dört kayıt dosyanın içindedir.
 2. Bir örneği çal. Anladığın kelimeleri yaz. İstersen ardından **Kaynak metni göster** ile karşılaştır. Şarkıda ilk iki heceyi karşılaştırıp duyduğun perde yönünü işaretleyebilirsin. Ayırt edemediysen bunu da seçebilirsin.
-3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları sayfayı kapatmadan indir. Sonraki provada **Dinleme notlarını aç** ile aynı WAV kayıtlarına dön. Dosyada yer almayan kartlardaki yanıtlar ve fiziksel prova alanları korunur.
+3. **Notları indir (.json)** düğmesi yalnızca doldurduğun gözlemleri kaydeder. Her gözlemde kaydın özeti ve kaynak metni açıp açmadığın bulunur. Notları sayfayı kapatmadan indir. Sonraki provada **Dinleme notlarını aç** ile aynı WAV kayıtlarına dön. Dosyada yer almayan kartlardaki yanıtlar ve fiziksel prova alanları korunur. **Dinleme notlarını geri al** ile son içe aktarmanın değiştirdiği metin ve perde yanıtlarını geri getirebilirsin. Bu kartlardan birinde yeni bir yanıt girersen geri alma adımı kapanır. Kaynak metni daha önce açtığın bilgisi korunur.
 
 Doğrulanmış H5 kayıtlarında oynatma çizgisi titreşim planını izler. Her çubuğun başlangıcı ve genişliği darbenin zamanını ve süresini, yüksekliği planlanan düzeyi gösterir. Sayfa trackpad’i çalıştırmaz.
 
@@ -21,11 +21,17 @@ python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip tr-song-trackpad-note.json
 ```
 
+İndirdiğin dinleme notunu aynı H5 kaydıyla eşleştirmek için şu komutu çalıştır.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_listening_notes.py path/to/rehearsal.zip chimera-listening-notes.json
+```
+
 Doğrulama çıktısında `recordedByField` her gözlem alanını içeren kayıt sayısını gösterir. Doğrulayıcı kaynak sürümlerini, klip kimliklerini, WAV özetlerini, yinelenen kayıtları, alan sınırlarını ve gerçek bir gözlem alanının bulunmasını denetler. `PASS`, dosyanın doğru kaynağa bağlı ve yapısal olarak geçerli olduğunu gösterir. Duyma, titreşim veya Logic kabulünü kendi başına kanıtlamaz.
 
 ## English
 
-Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. Next time, choose **Open listening notes** to restore the saved answers for the same recordings. Other cards and physical rehearsal fields keep their current values. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
+Open the generated HTML file in a browser and play a clip through headphones or speakers. Write what you heard before revealing the source text. Both songs use the same three pitches. Compare the first two syllables and optionally record the direction you hear. You can also choose “Could not tell”. Download the notes before closing the page. Next time, choose **Open listening notes** to restore the saved answers for the same recordings. Other cards and physical rehearsal fields keep their current values. **Undo listening note import** restores the previous text and pitch answers changed by the last import. Editing an affected card ends that undo step. Whether the source text was previously revealed stays recorded. A note or a pitch response is enough to include that recording in the export. Each carries its recording checksum, whether its source text was opened, and the synthesis and analysis revisions.
 
 These are dry recordings from the synthesizer. Force Touch acoustics and live Logic routing each require their own rehearsal. The tool uses browser audio playback and keeps observations on the listener's device.
 
@@ -40,6 +46,12 @@ Validate a physical clip note or a combined session against the H5 ZIP that buil
 ```sh
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip chimera-trackpad-session.json
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py path/to/rehearsal.zip tr-song-trackpad-note.json
+```
+
+To check the downloaded listening notes against the same H5 source, run this command.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_listening_notes.py path/to/rehearsal.zip chimera-listening-notes.json
 ```
 
 The validator reports the number of records containing each observation in `recordedByField`. It checks source revisions, clip identities, WAV digests, duplicates, field bounds and the presence of an actual observation. `PASS` means the file is structurally valid and bound to the right source. It does not by itself establish listening, vibration or live Logic acceptance.

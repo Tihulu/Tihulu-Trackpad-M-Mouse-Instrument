@@ -76,6 +76,52 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     assert.equal(await song.locator('[name=heard]').inputValue(), 'physical draft');
     assert.equal((await save()).observations.find(row => row.clip === 'en-song').sourceTextOpened, true);
   });
+  for (const language of ['tr', 'en']) {
+    test(language + ' recovers the prior transcription and pitch without erasing source exposure', async () => {
+      await page.locator('#language').selectOption(language);
+      const note = page.locator('#en-song-note');
+      const pitch = song.locator('[data-pitch=' + language + ']');
+      await note.fill('Saved response');
+      await pitch.selectOption('unsure');
+      await song.locator('.reference summary').click();
+      const saved = await save();
+      await page.reload();
+      await page.locator('#language').selectOption(language);
+      const original = '  Current draft\nSecond line  ';
+      await note.fill(original);
+      await pitch.selectOption('down');
+      await load(saved);
+      await load(saved);
+      await page.locator('#tr-speech-note').fill('Different unfinished trial');
+      assert.equal(await page.locator('#listening-undo').count(), 1);
+      await page.locator('#listening-undo').click();
+      assert.equal(await note.inputValue(), original);
+      assert.equal(await pitch.inputValue(), 'down');
+      assert.equal(await page.locator('#tr-speech-note').inputValue(), 'Different unfinished trial');
+      const restored = (await save()).observations.find(row => row.clip === 'en-song');
+      assert.equal(restored.sourceTextOpened, true);
+    });
+  }
+
+  test('a malformed import preserves the recovery step and an edit to the target retires it', async () => {
+    const field = page.locator('#en-song-note');
+    await field.fill('Saved response');
+    const saved = await save();
+    await field.fill('Later response');
+    await load(saved);
+    const invalid = structuredClone(saved);
+    invalid.observations[0].note = 'unrepresentable\r\nline ending';
+    await load(invalid);
+    assert.equal(await field.inputValue(), 'Saved response');
+    const undo = page.locator('#listening-undo');
+    await undo.click();
+    assert.equal(await field.inputValue(), 'Later response');
+    await load(saved);
+    await field.fill('New local edit');
+    assert.equal(await undo.isVisible() && await undo.isEnabled(), false);
+    assert.equal((await save()).observations[0].note, 'New local edit');
+  });
+
   test('invalid records leave every card intact', async () => {
     await page.locator('#en-song-note').fill('current answer');
     const baseline = await save();
