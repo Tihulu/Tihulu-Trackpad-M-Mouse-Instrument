@@ -2140,6 +2140,29 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   get("customDrumRelease").addEventListener("click",()=>{
     if(currentView==="play"&&admitted&&!releasingAll&&drumEnabled&&customActive.some(id=>id[0]==="d"))releaseDrums();
   });
+  function bindPlayingKeys(button,index,down,up,enabled=()=>true){
+    const owner=code=>"k"+index+":"+code;
+    function activationCode(e){
+      if(e.key===" ")return "Space";
+      if(e.key==="Enter")return e.code==="NumpadEnter"?"NumpadEnter":"Enter";
+      return null;
+    }
+    button.addEventListener("keydown",e=>{
+      const code=activationCode(e);
+      if(!code||!enabled())return;
+      e.preventDefault();
+      if(!e.repeat)down(owner(code));
+    });
+    button.addEventListener("keyup",e=>{
+      const code=activationCode(e);
+      if(!code||!enabled())return;
+      e.preventDefault();up(owner(code));
+    });
+    button.addEventListener("blur",()=>{
+      for(const code of ["Space","Enter","NumpadEnter"])up(owner(code));
+    });
+  }
+
   drumButtons.forEach((b,index)=>{
     b.addEventListener("pointerdown",e=>{
       if(!admitted||!drumEnabled||!has("drums",index)||e.button!==0)return;
@@ -2148,9 +2171,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     });
     b.addEventListener("pointerup",e=>drumUp("p"+e.pointerId,false,index));
     for(const name of ["pointercancel","lostpointercapture"])b.addEventListener(name,e=>drumUp("p"+e.pointerId,true,index));
-    b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)drumDown("k"+index,index);}});
-    b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();drumUp("k"+index);}});
-    b.addEventListener("blur",()=>drumUp("k"+index));
+    bindPlayingKeys(b,index,owner=>drumDown(owner,index),owner=>drumUp(owner));
   });
   pianoEnable.addEventListener("click",()=>{
     if(currentView!=="play"||releasingAll||!admitted||!caps?.piano)return;
@@ -2173,9 +2194,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     const b=get("chord"+i);
     b.addEventListener("pointerdown",e=>{if(e.button!==0||b.disabled)return;e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{close("Chord pointer capture failed.");return;}chordDown("c"+i+":"+e.pointerId,i);});
     for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>chordUp("c"+i+":"+e.pointerId));
-    b.addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&!e.repeat){e.preventDefault();chordDown("k"+i,i);}});
-    b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();chordUp("k"+i);}});
-    b.addEventListener("blur",()=>chordUp("k"+i));
+    bindPlayingKeys(b,i,owner=>chordDown(owner,i),chordUp);
   }
   pianoStrips.addEventListener("click",()=>{
     if(currentView!=="play"||!admitted||releasingAll||pianoBusy()||!Boolean(caps?.piano&33554431))return;
@@ -2197,9 +2216,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if(strips&&pianoOwners.has("p"+e.pointerId)){close("Note contact cancelled. Reconnect explicitly.");return;}
       pianoUp("p"+e.pointerId);
     });
-    b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)pianoDown("k"+i,index());}});
-    b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();pianoUp("k"+i);}});
-    b.addEventListener("blur",()=>pianoUp("k"+i));
+    bindPlayingKeys(b,i,owner=>pianoDown(owner,index()),pianoUp);
   });
   function togglePedals(){
     if(currentView!=="play"||releasingAll||!admitted||!caps?.pedals||cameraHelper||!modeAllows("pedals"))return;
@@ -2225,15 +2242,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       pedalHoldDown(i,"p"+e.pointerId);
     });
     for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>pedalHoldUp(i,"p"+e.pointerId));
-    b.addEventListener("keydown",e=>{
-      if(isHoldPedal(i)&&(e.key===" "||e.key==="Enter")){
-        e.preventDefault();if(!e.repeat)pedalHoldDown(i,"k"+i);
-      }
-    });
-    b.addEventListener("keyup",e=>{
-      if(isHoldPedal(i)&&(e.key===" "||e.key==="Enter")){e.preventDefault();pedalHoldUp(i,"k"+i);}
-    });
-    b.addEventListener("blur",()=>pedalHoldUp(i,"k"+i));
+    bindPlayingKeys(b,i,owner=>pedalHoldDown(i,owner),owner=>pedalHoldUp(i,owner),()=>isHoldPedal(i));
   });
   pedalSliders.forEach((b,i)=>b.addEventListener("input",()=>pedalMove(i)));
   pedalOutputs.forEach((dial,i)=>{

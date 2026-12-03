@@ -2042,3 +2042,36 @@ test("kit drag preserves the grab offset through lift and ignores cancelled cont
   assert.deepEqual([kit[7].x,kit[7].y],[62,50]);
   assert.equal(a.socket.frames.length,0);
 });
+
+for(const surface of ["piano","drum","chord","sustain"]){
+  for(const first of ["Space","Enter","NumpadEnter"]){
+    for(const finish of ["keyup","blur"])test(surface+" keeps independent keyboard holds after lifting "+first+" until "+finish,()=>{
+      const a=setup("granted",fullManifest,false);
+      const e=a.elements;
+      if(surface==="sustain")setHoldPedal(a,3);
+      else if(surface==="drum")e.drumEnable.emit("click");
+      else{
+        if(surface==="chord"){e.playMode.value="chord";e.playMode.emit("change");}
+        e.pianoEnable.emit("click");
+      }
+      const button={piano:e.piano0,drum:e.drum0,chord:e.chord0,sustain:e.pedalToggle3}[surface];
+      const mask={piano:1,drum:1,chord:145,sustain:8}[surface];
+      const codes=["Space","Enter","NumpadEnter"];
+      const keyEvent=code=>({code,key:code==="Space"?" ":"Enter",preventDefault(){}});
+      for(const code of codes)button.emit("keydown",keyEvent(code));
+      a.step(25);assert.equal(a.socket.frames.at(-1).mask,mask);a.ack();
+      const beforeLift=a.socket.frames.length;
+      button.emit("keyup",keyEvent(first));a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,mask,"first lift cut the remaining holds");
+      if(a.socket.frames.length>beforeLift)a.ack();
+      if(finish==="blur")button.emit("blur");
+      else for(const code of codes.filter(code=>code!==first))button.emit("keyup",keyEvent(code));
+      a.step(25);
+      assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+      for(const code of codes)button.emit("keyup",keyEvent(code));
+      a.step(25);
+      const masks=a.socket.frames.map(frame=>frame.mask);
+      assert.deepEqual(masks.filter((value,i)=>value!==masks[i-1]),[mask,0]);
+    });
+  }
+}
