@@ -96,3 +96,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [03:00 Berlin staged Preview and verified fallback](2026-12-03/fretless-preview/verification.md) · [two simultaneous mobile performers, camera and MIDI rehearsals](2026-12-03/fretless-preview/playing-rehearsal.md).
 
 - [#517 integrated Preview and fallback](2026-12-03/mobile-piano-note-labels/verification.md) — full hosted CI, Mac and mobile package digests, pinned installers and existing physical rehearsal owners.
+
+- [Mac webcam chords and MIDI Helpers sharing one hand snapshot](2026-12-03/webcam-hand-frames/session.md).
