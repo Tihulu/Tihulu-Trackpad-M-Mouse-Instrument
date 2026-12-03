@@ -46,6 +46,9 @@
     .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
     #physical-progress { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; width: 100%; margin: 0; color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
     #listening-progress { flex-basis: 100%; max-width: none; font-size: .88rem; color: #3a514b }
+    #physical-drafts { width: 100% }
+    #physical-drafts ul { margin: .25rem 0 0; padding-inline-start: 1.25rem }
+    #physical-drafts button { background: transparent; padding: .25rem 0; border: 0; color: #135c4e; text-align: start; text-decoration: underline }
     #physical-progress dd { margin: 0; font-weight: 650 }
     #physical-status { flex-basis: 100%; color: #3a514b; font-size: .88rem; text-align: right }
     .file-action { position: relative; overflow: hidden; border: 1px solid #14584f; border-radius: .45rem; padding: .38rem .75rem; color: #14584f; font-weight: 650; cursor: pointer }
@@ -77,6 +80,10 @@
       <div><dt><span data-ui="tr">Titreşim gözlemi</span><span lang="en" data-ui="en">Vibration observations</span></dt><dd data-count="felt">0 / 4</dd></div>
       <div><dt><span data-ui="tr">Stop sonrası gözlem</span><span lang="en" data-ui="en">Observations after Stop</span></dt><dd data-count="afterStop">0 / 4</dd></div>
     </dl>
+    <div id="physical-drafts" hidden>
+      <p><span data-ui="tr">Oturum dosyasına henüz eklenmeyecek fiziksel notlar</span><span lang="en" data-ui="en">Physical notes still missing from the session download</span></p>
+      <ul></ul>
+    </div>
     <div class="footer-actions">
       <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
       <button id="physical-undo" type="button" hidden><span data-ui="tr">Fiziksel içe aktarmayı geri al</span><span lang="en" data-ui="en">Undo physical import</span></button>
@@ -228,9 +235,15 @@
     }
     return values;
   }
+  function firstMissingPhysicalField(values) {
+    if (!values.output) return "output";
+    if (!values.profile) return "profile";
+    if (!(values.heard || values.felt || values.afterStop)) return "heard";
+    return "";
+  }
   function physicalRecord(card, form) {
     const values = physicalObservation(form);
-    if (!(values.output && values.profile && (values.heard || values.felt || values.afterStop))) return null;
+    if (firstMissingPhysicalField(values)) return null;
     return { clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values };
   }
   function physicalRecords() {
@@ -239,11 +252,44 @@
       return observation ? [observation] : [];
     });
   }
+  const physicalDrafts = document.querySelector("#physical-drafts");
+  const repairLabels = {
+    output: { tr: "Çıkış aygıtını gir", en: "Enter the output device" },
+    profile: { tr: "Studio profilini gir", en: "Enter the Studio profile" },
+    heard: { tr: "Ses, titreşim veya Stop sonrası gözlemini gir", en: "Enter a sound, vibration or Stop observation" }
+  };
+  for (const entry of physicalForms) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      const field = firstMissingPhysicalField(physicalObservation(entry.form));
+      if (!field) return;
+      pauseReferences();
+      entry.form.closest("details").open = true;
+      entry.form.elements[field].focus();
+    });
+    item.append(button);
+    physicalDrafts.querySelector("ul").append(item);
+    entry.repairButton = button;
+  }
   function updatePhysicalSaves() {
     const observations = physicalRecords();
-    for (const { card, form } of physicalForms) {
-      form.querySelector("button").disabled = !physicalRecord(card, form);
+    let hasDraft = false;
+    for (const { card, form, repairButton } of physicalForms) {
+      const values = physicalObservation(form);
+      const missing = firstMissingPhysicalField(values);
+      form.querySelector("button").disabled = Boolean(missing);
+      const partial = Boolean(missing && Object.keys(values).length);
+      repairButton.parentElement.hidden = !partial;
+      if (partial) {
+        hasDraft = true;
+        const title = card.querySelector('h2 [data-ui="' + language.value + '"]').textContent;
+        const label = title + " · " + repairLabels[missing][language.value];
+        if (repairButton.textContent !== label) repairButton.textContent = label;
+      }
     }
+    physicalDrafts.hidden = !hasDraft;
     physicalSave.disabled = observations.length === 0;
     for (const counter of physicalProgress.querySelectorAll("[data-count]")) {
       const field = counter.dataset.count;
@@ -278,7 +324,7 @@
     }
     const value = observation[field];
     if (typeof value !== "string" || !value || value !== value.trim() || value.includes("\0") ||
-        value.length > limit || (!multiline && /[\r\n]/.test(value))) {
+        value.length > limit || value.includes("\r") || (!multiline && value.includes("\n"))) {
       throw new Error("invalid text");
     }
     return value;
@@ -359,6 +405,7 @@
       const payload = await readReceipt(file);
       if (pendingImport !== request) return;
       const { records, singleClip } = parsePhysicalSession(payload);
+      pauseReferences();
       const changes = [];
       for (const entry of physicalForms) {
         const imported = records.find(record => record.entry === entry);
@@ -385,6 +432,7 @@
       }
     }
   });
+  language.addEventListener("change", updatePhysicalSaves);
   window.addEventListener("pageshow", updatePhysicalSaves);
   updatePhysicalSaves();
   function setListeningUndo(changes) {
@@ -663,8 +711,6 @@
         observation: importedText(note, "observation", 2000, true, true),
         output: importedText(note, "output", 160, false)
       };
-      // A textarea converts CR to LF on assignment; preserve the exact observation on round-trip.
-      if (values.observation.includes("\r")) throw new Error("invalid line ending");
       const previous = Object.fromEntries(new FormData(form));
       if (Object.keys(values).some(key => values[key] !== previous[key])) {
         const drafts = logicDrafts.get(form);

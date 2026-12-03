@@ -29,8 +29,6 @@ def validate_logic_note(kit_path, note):
 
     clean_text(note["hostVersion"], "hostVersion", 160)
     clean_text(note["observation"], "observation", 2000, multiline=True)
-    if "\r" in note["observation"]:
-        raise ValueError("observation: expected browser line endings")
     if "mode" in note and note["mode"] not in ("Sing", "Play"):
         raise ValueError("mode: expected Sing or Play")
     if "output" in note:

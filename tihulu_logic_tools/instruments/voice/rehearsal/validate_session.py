@@ -25,6 +25,8 @@ def clean_text(value, field, limit, multiline=False):
     # HTML maxlength and the rehearsal page count UTF-16 code units.
     if len(value.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:
         raise ValueError(f"{field}: expected at most {limit} UTF-16 code units")
+    if multiline and "\r" in value:
+        raise ValueError(f"{field}: expected browser line endings")
     if not multiline and ("\n" in value or "\r" in value):
         raise ValueError(f"{field}: expected one line")
     return value

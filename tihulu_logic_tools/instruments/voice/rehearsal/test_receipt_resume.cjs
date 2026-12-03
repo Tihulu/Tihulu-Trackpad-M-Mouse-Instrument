@@ -69,6 +69,54 @@ describe('physical rehearsal receipts', { skip: enabled ? false : 'Set CHIMERA_B
     ));
   }
 
+  for (const [language, title, output, profile, observation] of [
+    ['tr', 'İngilizce konuşma', 'Çıkış aygıtını gir', 'Studio profilini gir', 'Ses, titreşim veya Stop sonrası gözlemini gir'],
+    ['en', 'English speech', 'Enter the output device', 'Enter the Studio profile', 'Enter a sound, vibration or Stop observation']
+  ]) {
+    test(language + ' resumes an incomplete physical note at its missing field', async () => {
+      await page.locator('#language').selectOption(language);
+      const draft = forms.nth(1);
+      const details = page.locator('.physical').nth(1);
+      const footer = page.locator('#physical-drafts');
+      const firstSession = await download(page.locator('#physical-save'));
+      assert.deepEqual(firstSession.observations.map(row => row.clip), [receipt.clip]);
+      await details.locator('summary').click();
+
+      async function repair(caption, name) {
+        const button = footer.getByRole('button', { name: title + ' · ' + caption, exact: true });
+        await button.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await details.evaluate(el => el.open), true);
+        assert.equal(await field(draft, name).evaluate(el => el === document.activeElement), true);
+      }
+      await repair(output, 'output');
+      assert.equal(await field(draft, 'heard').inputValue(), 'Unfinished second card');
+      await field(draft, 'output').fill('Synthetic device');
+      await repair(profile, 'profile');
+      await field(draft, 'heard').fill('   ');
+      await field(draft, 'profile').fill('Voice');
+      await repair(observation, 'heard');
+      await field(draft, 'afterStop').fill('Synthetic Stop response');
+      assert.equal(await footer.isHidden(), true);
+      assert.deepEqual(await counts(), ['2 / 4', '0 / 4', '1 / 4', '1 / 4']);
+      const saved = await download(page.locator('#physical-save'));
+      assert.deepEqual(saved.observations.map(row => row.clip), [receipt.clip, 'en-speech']);
+      assert.equal(saved.observations[1].afterStop, 'Synthetic Stop response');
+    });
+  }
+
+  test('empty and whitespace-only physical notes stay out of unfinished notes', async () => {
+    const draft = forms.nth(1);
+    const footer = page.locator('#physical-drafts');
+    await field(draft, 'heard').fill('   ');
+    assert.equal(await footer.isHidden(), true);
+    await field(draft, 'studioBuild').fill('Synthetic build');
+    assert.equal(await footer.getByRole('button', { name: 'English speech · Enter the output device' }).count(), 1);
+    await page.locator('#language').selectOption('tr');
+    assert.equal(await footer.getByRole('button', { name: 'İngilizce konuşma · Çıkış aygıtını gir' }).count(), 1);
+    assert.deepEqual(await counts(), ['1 / 4', '0 / 4', '1 / 4', '0 / 4']);
+  });
+
   test('four heard records leave vibration and Stop available to rehearse', async () => {
     await field(forms.first(), 'felt').fill('');
     for (let i = 0; i < 4; i++) {

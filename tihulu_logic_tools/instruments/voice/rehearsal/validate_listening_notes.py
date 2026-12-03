@@ -58,8 +58,6 @@ def validate_listening_notes(artifact, notes):
             raise ValueError("firstToSecondPitch: invalid for this recording")
         if row["note"] != "":
             clean_text(row["note"], "note", 2000, multiline=True)
-            if "\r" in row["note"]:
-                raise ValueError("note: expected browser line endings")
             counts["note"] += 1
         elif not has_pitch:
             raise ValueError("observation: expected listener text or pitch direction")

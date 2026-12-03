@@ -137,6 +137,41 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
     assert.equal(await details.evaluate(el => el.open), false);
     await expectPlaying(0);
   });
+  for (const kind of ['clip', 'session']) {
+    test('only a validated physical ' + kind + ' pauses the reference for rehearsal', async () => {
+      const card = page.locator('article').nth(1);
+      const physical = card.locator('.physical');
+      const heard = physical.locator('[name=heard]');
+      await physical.locator('summary').click();
+      await physical.locator('[name=output]').fill('Synthetic output');
+      await physical.locator('[name=profile]').fill('Voice');
+      await heard.fill('First\nSecond');
+      const [file] = await Promise.all([page.waitForEvent('download'), (
+        kind === 'clip' ? physical.locator('button[type=submit]') : page.locator('#physical-save')
+      ).click()]);
+      const record = JSON.parse(await fs.readFile(await file.path(), 'utf8'));
+      await heard.fill('Draft');
+      await physical.locator('summary').click();
+      const row = kind === 'clip' ? record : record.observations[0];
+      async function openReceipt() {
+        await page.locator('#physical-load').setInputFiles({
+          name: 'rehearsal.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(record))
+        });
+        await page.waitForFunction(() => !document.querySelector('#physical-load').files.length);
+      }
+      await startFirstReference();
+      row.heard = 'First\r\nSecond';
+      await openReceipt();
+      assert.equal(await physical.evaluate(el => el.open), false);
+      assert.equal(await heard.inputValue(), 'Draft');
+      await expectPlaying(0);
+      row.heard = 'First\nSecond';
+      await openReceipt();
+      await assertReferencePaused();
+      assert.equal(await physical.evaluate(el => el.open), true);
+      assert.equal(await heard.inputValue(), row.heard);
+    });
+  }
   test('keyboard language switching, playback, seeking and stopping', async () => {
     await page.locator('#language').focus();
     await page.keyboard.press('ArrowDown');

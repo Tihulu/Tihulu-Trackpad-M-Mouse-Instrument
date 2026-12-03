@@ -125,6 +125,17 @@ class PhysicalSessionTests(unittest.TestCase):
             with self.subTest(session=session), self.assertRaises(ValueError):
                 validate_session(artifact, session)
 
+    def test_multiline_fields_preserve_browser_line_endings(self):
+        artifact = fixture()
+        session = receipt(artifact)
+        for field in ("felt", "heard", "afterStop"):
+            for separator in ("\r", "\r\n"):
+                session["observations"][0][field] = "önce" + separator + "after"
+                with self.subTest(field=field, separator=separator), self.assertRaisesRegex(ValueError, "line endings"):
+                    validate_session(artifact, session)
+            session["observations"][0][field] = "önce\nafter"
+            self.assertEqual(validate_session(artifact, session)["observed"], 1)
+
     def test_text_validation_uses_browser_trim_boundaries(self):
         artifact = fixture()
         session = receipt(artifact)
