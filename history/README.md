@@ -226,3 +226,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #554 Preview, #553 fallback and Devices & Presets window audit](2026-12-04/devices-presets/preview.md) · 4 December 2026.
 
 - [Advanced Builder navigation and two-finger Release All rehearsal](2026-12-04/advanced-builder/session.md) · 4 December 2026.
+
+- [Verified #555 Preview, #554 fallback and Advanced Builder geometry](2026-12-04/advanced-builder/preview.md) · 4 December 2026.
