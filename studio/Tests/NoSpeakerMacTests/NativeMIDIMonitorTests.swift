@@ -2,6 +2,7 @@
 import Foundation
 import CoreMIDI
 import Testing
+import NoSpeakerCore
 @testable import NoSpeakerMac
 
 /// This test creates only a uniquely named virtual source on a disposable
@@ -155,5 +156,48 @@ private func makeObserverFixtureClient(_ client:inout MIDIClientRef)->OSStatus {
     #expect(try MIDIProcessClient.shared.acquire()==client)
     let again=try await NativeMIDIMonitor.observe(sourceName:nameA,seconds:1)
     #expect(again.packetCount==0 && again.cleanupConfirmed)
+    try await verifyNamedJamInputs(client: client)
+}
+
+/// Use the same public outputs as the Builder. Observe the actual two sources in the isolated CI process.
+@MainActor private func verifyNamedJamInputs(client: MIDIClientRef) async throws {
+    let patch = try #require(MusicianQuickStart.webcamDuo.patch())
+    let plan = try #require(RemotePlayerMIDIPlan(patch: patch))
+    let outputs = RemotePlayerMIDIOutputs()
+    try outputs.open()
+    let phoneSource = try NativeMIDIMonitor.resolve(name: RemotePlayerMIDIPlan.Port.phone.rawValue)
+    let tabletSource = try NativeMIDIMonitor.resolve(name: RemotePlayerMIDIPlan.Port.tablet.rawValue)
+    try #require(phoneSource != tabletSource)
+    let phone = PlaybackFixtureTrace(capacity: 8), tablet = PlaybackFixtureTrace(capacity: 8)
+    var phoneInput = MIDIPortRef(), tabletInput = MIDIPortRef()
+    try #require(makePlaybackFixturePort(client, &phoneInput, trace: phone, allowBatch: true) == noErr)
+    defer { _ = MIDIPortDispose(phoneInput) }
+    try #require(makePlaybackFixturePort(client, &tabletInput, trace: tablet, allowBatch: true) == noErr)
+    defer { _ = MIDIPortDispose(tabletInput) }
+    try #require(MIDIPortConnectSource(phoneInput, phoneSource, nil) == noErr)
+    try #require(MIDIPortConnectSource(tabletInput, tabletSource, nil) == noErr)
+
+    let first = SensorDestination(.note, channel: 0, number: 60)
+    let second = SensorDestination(.note, channel: 1, number: 60)
+    let wheel = SensorDestination(.pitchBend, channel: 0)
+    try #require(outputs.send(.init(first, value: 91), plan: plan))
+    try #require(outputs.send(.init(second, value: 82), plan: plan))
+    try #require(outputs.send(.init(wheel, value: 12288), plan: plan))
+    try #require(outputs.send(.init(first, value: 0), plan: plan))
+    try #require(outputs.send(.init(wheel, value: 8192), plan: plan))
+    #expect(!outputs.send(.init(.init(.note, channel: 8, number: 60), value: 110), plan: plan))
+    func waitFor(_ predicate: () -> Bool) async throws {
+        let until = ContinuousClock.now.advanced(by: .seconds(2))
+        while !predicate(), ContinuousClock.now < until { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(predicate())
+    }
+    try await waitFor { phone.snapshot().count >= 4 && tablet.snapshot().count >= 1 }
+    #expect(phone.snapshot().map(\.word) == [0x20903c5b, 0x20e00060, 0x20803c00, 0x20e00040])
+    #expect(tablet.snapshot().map(\.word) == [0x20913c52])
+    try #require(outputs.send(.init(second, value: 0), plan: plan))
+    try await waitFor { tablet.snapshot().count >= 2 }
+    #expect(tablet.snapshot().map(\.word) == [0x20913c52, 0x20813c00])
+    #expect(phone.snapshot().count == 4)
+    print("Jam MIDI: 2 distinct named CoreMIDI sources, Phone 4/4 packets and Tablet 2/2 packets")
 }
 #endif
