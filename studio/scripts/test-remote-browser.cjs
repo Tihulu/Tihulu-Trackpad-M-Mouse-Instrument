@@ -2690,3 +2690,24 @@ test("Webcam keyboard wheel and CC1 vibrato follow their channel and leave camer
   api.k2.state="disconnected";api.io.emit("statechange");assert.ok(lfo.stopped);assert.ok(!hand.stopped);
   e.webCameraStop.emit("click");assert.ok(hand.stopped);
 });
+
+for (const event of ["ended","mute"]) {
+  test("Webcam Music camera "+event+" gives route-specific recovery and isolates the second player",async()=>{
+    const solo=webcamPlayer({solo:true}), jam=webcamPlayer(), peer=webcamPlayer();
+    await solo.e.wmFindInput.emit("click");
+    solo.e.wmInput.value="keys-B";
+    await solo.arm("synth");await jam.arm("notes");await peer.arm("notes");
+    for(const player of [solo,jam,peer]){player.frame([4,8]);player.frame([4,8]);}
+    for(const data of [[0x90,60,95],[0xb0,64,127],[0xe0,127,127],[0xb0,1,80],[0x80,60,0]]) {
+      solo.api.k2.emit("midimessage",{data});
+    }
+    const held=peer.socket.frames.at(-1).mask;
+    assert.ok(held>0);assert.ok(solo.api.notes.some(note=>!note.stopped));
+    for(const player of [solo,jam])player.camera.track.events.get(event)();
+    assert.ok(solo.api.contexts[0].closed);assert.ok(solo.api.notes.every(note=>note.stopped));
+    assert.match(solo.e.webCameraStatus.textContent,/Start explicitly again/);
+    assert.equal(solo.e.webCameraStart.disabled,false);
+    assert.match(jam.e.status.textContent,/MIDI release unconfirmed.*new invitation/);
+    assert.equal(peer.camera.track.stops,0);assert.equal(peer.socket.frames.at(-1).mask,held);
+  });
+}
