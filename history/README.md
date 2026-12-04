@@ -222,3 +222,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #553 Preview, #552 fallback and native pad chooser geometry](2026-12-04/pads-chords-home/preview.md) · 4 December 2026.
 
 - [Devices and presets navigation and two-finger piano release](2026-12-04/devices-presets/session.md) · 4 December 2026.
+
+- [Verified #554 Preview, #553 fallback and Devices & Presets window audit](2026-12-04/devices-presets/preview.md) · 4 December 2026.
