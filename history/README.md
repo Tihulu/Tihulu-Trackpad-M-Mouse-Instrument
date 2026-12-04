@@ -260,3 +260,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #562 single-decode Preview and #561 fallback](2026-12-04/remote-frame-decode/preview.md) · 4 December 2026.
 
 - [Sustained World chord and duplicate controller admission](2026-12-04/world-helper-loss/session.md) · 4 December 2026.
+
+- [Party Jam four-controller binding guide](2026-12-04/party-jam-binding/session.md) · 4 December 2026.
