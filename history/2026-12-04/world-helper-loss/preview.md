@@ -1,0 +1,32 @@
+# Verified #563 rehearsal Preview · 4 December 2026, Europe/Berlin
+
+A player holding a World chord on sustain can take pitch wheel and modulation (CC1) back from Helper. In the native MPE and dedicated Logic routing fixtures, removing Helper then emitted zero MIDI commands. Subsequent wheel and CC1 changes went only to master channel 1. Pedal release under native MPE ended the three member notes. Logic received the master's pedal-off. The change skips redundant work when a continuous owner repeats its last values.
+
+| Download | Checked source and tree | Verified ZIP and DMG SHA-256 |
+|---|---|---|
+| [#563 primary](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15829677860) | cccbbb98a382c5dfb8408a1dbea66b87c24ec3f8 / 07de3c87f19560f1005960621e97188bf59015d7 | ZIP 10095569 bytes `ea141875313e2b78b674ab3e5816a16e42a15a934f6c45b09395176d79c96c02` · DMG 10251034 bytes `5dc02873464d2baf146c9993d78d519ba396faad50b6576bddbe677d3472a525` |
+| [#562 fallback](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47306954682/artifacts/15828532360) | 9fa2f3cddb4b3af0b3f789a38e22e88903e25556 / 17cea7c78ef5a81e81d29dd83fc318fa15e9c5af | ZIP 10094980 bytes `e079d994cad290cf27f5211cafad264279972d4007678312900e0ca382f3b7fd` · DMG 10251083 bytes `81c5f3bb76ad228ad6c2b6da1544233ac6a022f47fb924a7dacb66d704cbe001` |
+
+Both artifacts were downloaded in this session. For each, the installer selectors found the successful source-matched run and artifact. ZIP byte count/digest, archive integrity, inner file checksums and source/run manifest matched. The expected source and built checkout matched the packaged Git tree. Both images had a DMG trailer. #563 checkout `cccbbb98a382c5dfb8408a1dbea66b87c24ec3f8`. These checks ran in the cloud.
+
+**Mac installer for the verified draft** (requires an authenticated GitHub CLI)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/cccbbb98a382c5dfb8408a1dbea66b87c24ec3f8/install-preview.sh | TIHULU_PREVIEW_REF=cccbbb98a382c5dfb8408a1dbea66b87c24ec3f8 sh
+```
+
+[Product workflow](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132) and [retrieval workflow](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573156) succeeded on the selected head. 6/6 checks passed. Linux Swift 1571/1571, macOS Swift 1676/1676. Both named regressions passed on Linux and macOS, including both receiver arguments. Hosted browser/layout 280/280. Native MIDI, 48/48 actual app window layouts, iOS simulator and Android checks passed. A separate exact-source local Chromium replay passed all three geometry tests covering mobile release reachability, first-play surface selection and square imported kits. The local World receiver script fixture completed all eight checks. The local four-owner policy comparison matched 24,576/24,576 bounded cases and avoided 6,144 modeled target-set builds. [The exact Logic receiver replay](receiver-replay.cjs) exercised three member attacks and their matching releases. At the Studio output the wheel and CC1 target master channel 1. Inside the shipped Scripter, six changed master messages were broadcast to all 15 member channels and 128 repeated master inputs produced zero extra events. The test host implements MIDI event delivery in Node. The timing and acoustic behavior of physical devices still need rehearsal.
+
+| Supporting download | Verified checksum |
+|---|---|
+| [TIHULU-native-window-layout](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15829545892) | ZIP `sha256:a956d0d09479f593ff377e0653f0fc50145f8c29806a83b5673d93c413b4544d` |
+| [TIHULU-iOS-unsigned-diagnostic-app](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15830506365) | TihuluAirPreview-unsigned.zip `d48a9302e4dc946f53202b37db4d16fbba20b8b65148e83a280f770de2d9dd5f` |
+| [TIHULU-Android-paired-experimental-debug-APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15829900400) | paired-debug.apk `2d09ad56a8306f9cd2baf06ac72a4afc47f08b5f7d5c59efc73c52c5d5c3c583` |
+| [TIHULU-Android-RGB-diagnostic-debug-APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15828353425) | preview-debug.apk `ed6a080ae9a889fecd4c9822c886f08dbeac960456f232da71ac33d2f8649ffd` |
+| [TIHULU-Android-native-transport-geometry](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47311573132/artifacts/15829995171) | ZIP `sha256:818ccb0ea1a3508727075490304d0ba8851759bff837d594399d5c65927f6fda` |
+
+[English source discussion, receiver diagram and independent replay](session.md). First-time player: changing an enabled mobile surface revealed a reachable first control in the local geometry replay. Working musician: explicit pedal and wheel behavior is covered on two software paths. Designer: the separate master and member outcomes are shown in the [editable reconstruction](ownership.html).
+
+**Parallel guide checkpoint.** [#564](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/564), `d961086a3077893239e55bf2961c8e14f756be0e`, was stacked on this head. Its guide now matches the four-slot Builder, its two-controller Party Jam preset and the callback-plus-watchdog input path. [Retrieval 47312996428](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47312996428) passed all 16 portable tests and the corpus check. Its one applicable check passed. The product workflow excludes this guide-only change. [Guide archive](../party-jam-binding/session.md) · [Guide result](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7408302610). The installable candidate selected here is #563.
+
+**Handoff.** Cloud owner: compare coverage for a Touch Bar/gamepad takeover with a failed send or stale source generation in Standard and World. Reuse existing arbitration fixtures and trace actual callers before proposing a change. The existing physical owner retains the pinned Mac/Logic rehearsals including Helper/fretless freezes, audible tuning and release tails, Touch Bar, Xbox, real depth and latency. Overall 17/44 (38.64% complete, 61.36% remaining), physical/DAW/first-sound 0/12 (0% complete, 100% remaining), independent UX 0/53 (0% complete, 100% remaining). All three changes are 0 percentage points.

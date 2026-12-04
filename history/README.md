@@ -262,3 +262,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Sustained World chord and duplicate controller admission](2026-12-04/world-helper-loss/session.md) · 4 December 2026.
 
 - [Party Jam four-controller binding guide](2026-12-04/party-jam-binding/session.md) · 4 December 2026.
+
+- [Verified World Helper chord Preview and receiver replay](2026-12-04/world-helper-loss/preview.md) · 4 December 2026.
