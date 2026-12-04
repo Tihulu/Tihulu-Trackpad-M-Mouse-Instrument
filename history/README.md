@@ -270,3 +270,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Controller fallback CI checkpoint](2026-12-04/attached-controller-fallback/ci-checkpoint.md)
 
 - [4 December · Verified #565 Preview](2026-12-04/attached-controller-fallback/preview.md)
+
+- [4 December · Partial two-control fallback](2026-12-04/partial-controller-handoff/session.md)
