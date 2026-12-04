@@ -241,7 +241,7 @@ test("standalone Webcam Music exposes the player at desktop, phone and tablet si
     const rows=viewports.map(([w,h])=>{
       frame.style.width=w+"px";frame.style.height=h+"px";
       const rect=id=>d.getElementById(id).getBoundingClientRect();
-      return {w,h,ready:rect("wmRole").height>=24 && rect("wmHands").height>=24 && rect("webCameraStart").height>=24,
+      return {w,h,ready:rect("wmRole").height>=44 && rect("wmHands").height>=44 && rect("webCameraStart").height>=44,
         width:d.documentElement.scrollWidth, viewport:d.documentElement.clientWidth, invite:rect("secret").width,
         role:d.getElementById("wmRole").value, source:d.getElementById("webCameraVideo").srcObject===null};
     });
@@ -257,6 +257,6 @@ test("standalone Webcam Music exposes the player at desktop, phone and tablet si
     const html=execFileSync(chromiumExecutable(),args,{encoding:"utf8",timeout:30000});
     const rows=JSON.parse(html.match(/<body>(\[.*\])<\/body>/s)?.[1]??"null");
     assert.equal(rows?.length,3);
-    for(const row of rows){assert.ok(row.ready && row.source && row.width<=row.viewport && row.invite===0 && row.role==="synth",JSON.stringify(row));}
+    for(const row of rows){console.log(JSON.stringify(row));assert.ok(row.ready && row.source && row.width<=row.viewport && row.invite===0 && row.role==="synth",JSON.stringify(row));}
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });

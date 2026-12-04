@@ -13,7 +13,7 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     getAttribute(n){return this.attributes[n]??null},setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
-  const elements=Object.fromEntries(["wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  const elements=Object.fromEntries(["wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
   let videoCallback=null,videoId=0,pixel=0;
   elements.webCameraCalibration.value="direct";
   elements.webCameraVideo.requestVideoFrameCallback=f=>{videoCallback=f;return ++videoId};elements.webCameraVideo.cancelVideoFrameCallback=()=>{videoCallback=null};
@@ -2538,11 +2538,11 @@ function webcamImage(...rects) {
 }
 function musicAPI() {
   const notes=[], contexts=[], messages=[];
-  const param=()=>({value:0,setTargetAtTime(){},cancelScheduledValues(){}});
+  const param=()=>({value:0,setTargetAtTime(v){this.target=v;},cancelScheduledValues(){}});
   class AudioContext {
     constructor(){this.currentTime=0; this.destination={}; contexts.push(this);}
-    createOscillator(){let v={frequency:param(),connect(){},disconnect(){},start(){notes.push(v)},stop(){v.stopped=true}};return v;}
-    createGain(){return {gain:param(),connect(){},disconnect(){}};}
+    createOscillator(){let v={frequency:param(),detune:param(),connect(){},disconnect(){},start(){notes.push(v)},stop(){v.stopped=true}};return v;}
+    createGain(){return {gain:param(),connect(target){if (target) target.source=this;},disconnect(){}};}
     createBiquadFilter(){return {frequency:param(),connect(){},disconnect(){}};}
     async resume(){} async close(){this.closed=true;}
   }
@@ -2552,7 +2552,8 @@ function musicAPI() {
   return {AudioContext,requestMIDIAccess:async()=>io,notes,contexts,messages,io,k1,k2,out1,out2};
 }
 function webcamPlayer({solo=false,manifest=fullManifest,api=musicAPI()}={}) {
-  const camera=mockCamera(), a=setup("granted",manifest,true,true,false,new Map(),solo,{getUserMedia:async()=>camera.stream},{...api,solo});
+  const camera=mockCamera();camera.requests=0;
+  const a=setup("granted",manifest,true,true,false,new Map(),solo,{getUserMedia:async()=>{camera.requests++;return camera.stream}},{...api,solo});
   const e=a.elements;
   if(!solo){e.playMode.value="webcam";e.playMode.emit("change");}
   let clock=0, outstanding=false;
@@ -2657,4 +2658,35 @@ test("Webcam synth listens only to selected MIDI input, honors sustain and relea
   assert.ok(notes[1].stopped);assert.ok(!notes[0].stopped);
   a.step(151);assert.ok(a.api.contexts[0].closed);assert.ok(notes[0].stopped);
   assert.equal(a.getSocket(),undefined);
+});
+
+test("Webcam MIDI synth can accept native hand-pose or keyboard input without acquiring the camera",async()=>{
+  for (const solo of [true,false]) {
+    const a=webcamPlayer({solo});
+    const {e,api}=a;
+    e.wmRole.value="synth";e.wmRole.emit("change");await e.wmFindInput.emit("click");
+    e.wmInput.value="keys-A";e.wmInput.emit("change");e.wmInputPlay.emit("click");
+    assert.equal(a.camera.requests,0);assert.equal(e.webCameraStart.disabled,true);
+    await e.webCameraStart.emit("click");assert.equal(a.camera.requests,0);
+    api.k2.emit("midimessage",{data:[0x90,48,100]});assert.equal(api.notes.length,0);
+    api.k1.emit("midimessage",{data:[0x90,60,100]});assert.equal(api.notes.length,1);
+    api.k1.state="disconnected";api.io.emit("statechange");
+    assert.ok(api.notes[0].stopped);assert.ok(api.contexts[0].closed);assert.equal(a.camera.requests,0);
+    assert.ok((a.socket?.frames||[]).every(f=>f.kind==="heartbeat"));assert.equal(api.messages.length,0);
+  }
+});
+test("Webcam keyboard wheel and CC1 vibrato follow their channel and leave camera voices in tune",async()=>{
+  const a=webcamPlayer({solo:true}), {e,api}=a;
+  await e.wmFindInput.emit("click");e.wmInput.value="keys-B";
+  await a.arm("synth");a.frame([3,5]);a.frame([3,5]);
+  const midi=(...data)=>api.k2.emit("midimessage",{data});
+  midi(0x90,60,90);midi(0x91,64,90);midi(0xe1,127,127);midi(0xb1,1,127);
+  const [hand,first,second,lfo]=api.notes;
+  assert.equal(first.detune.value,0);assert.equal(first.detune.target,undefined);assert.equal(hand.detune.target,undefined);
+  assert.equal(second.detune.target,200);assert.equal(lfo.frequency.value,5.5);assert.equal(second.detune.source.gain.target,45);
+  midi(0x91,65,90);const next=api.notes.at(-1);assert.equal(next.detune.value,200);assert.equal(next.detune.source,second.detune.source);
+  midi(0xe1,0,0);assert.equal(second.detune.target,-200);
+  midi(0xb1,121,0);assert.equal(second.detune.target,0);assert.equal(second.detune.source.gain.target,0);assert.ok(!hand.stopped);
+  api.k2.state="disconnected";api.io.emit("statechange");assert.ok(lfo.stopped);assert.ok(!hand.stopped);
+  e.webCameraStop.emit("click");assert.ok(hand.stopped);
 });
