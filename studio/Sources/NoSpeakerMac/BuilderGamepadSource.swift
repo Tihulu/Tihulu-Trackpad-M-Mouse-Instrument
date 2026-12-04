@@ -34,7 +34,7 @@ import NoSpeakerCore
     }
 
     public func bind(required:Set<SensorSource>,choices:[SensorSource:UUID]) -> Bool {
-        guard bound.isEmpty else { return false }
+        guard bound.isEmpty, eventToken == nil else { return false }
         let connected = GCController.controllers()
         var next:[SensorSource:GCController] = [:]
         for source in required.intersection(GamepadFrame.sources) {
@@ -65,13 +65,16 @@ import NoSpeakerCore
             controller.handlerQueue = .main
             profile.valueChangedHandler = { [weak self] _,_ in
                 MainActor.assumeIsolated {
-                    guard let self, self.eventToken == token else { return }
+                    guard let self, self.eventToken == token, self.isBound(source) else { return }
                     let receipt=ProcessInfo.processInfo.systemUptime
                     onFrame(source,self.read(source),receipt)
                 }
             }
         }
     }
+
+    /// A failed sample can be retried while the original controller is still bound.
+    public func isBound(_ source: SensorSource) -> Bool { bound[source] != nil }
 
     public func read(_ source:SensorSource) -> GamepadFrame? {
         guard let controller = bound[source] else { return nil }

@@ -113,3 +113,33 @@ private func fourSlotPatch() -> InstrumentPatch {
     #expect(other(b, for: .gamepad1) == .gamepad3)
     #expect(other(b, for: .gamepad3) == nil)
 }
+
+@Test func disconnectWithSharedNoteAndPedalKeepsPeerUntilLastOwnerLifts() throws {
+    let shared = SensorDestination(.note, channel: 0, number: 60)
+    let extra = SensorDestination(.note, channel: 0, number: 67)
+    let pedal = SensorDestination(.sustain, channel: 0)
+    var patch = InstrumentPatch(routes: [])
+    for slot in [SensorSource.gamepad1, .gamepad2] {
+        patch = try GamepadMappingEditor.replace(in: patch, source: slot, signal: .padA,
+                                                 destinations: slot == .gamepad1 ? [shared, extra] : [shared])
+        patch = try GamepadMappingEditor.replace(in: patch, source: slot, signal: .padB, destinations: [pedal])
+    }
+    var runtime = PhysicalPatchRuntime()
+    try runtime.configure(patch)
+    let idle = try #require(GamepadFrame(buttons: Array(repeating: 0, count: 12), triggers: [0,0], sticks: [0,0,0,0]))
+    var buttons = Array(repeating: 0.0, count: 12)
+    buttons[0] = 1
+    buttons[1] = 1
+    let held = try #require(GamepadFrame(buttons: buttons, triggers: [0,0], sticks: [0,0,0,0]))
+    for slot in [SensorSource.gamepad1, .gamepad2] {
+        _ = runtime.receiveGamepad(source: slot, frame: idle, now: 1)
+        _ = runtime.receiveGamepad(source: slot, frame: held, now: 1.01)
+    }
+    #expect(runtime.releaseGamepads([.gamepad1], now: 1.02) == [.init(extra, value: 0)])
+    #expect(runtime.receiveGamepad(source: .gamepad1, frame: idle, now: 1.03, hostTime: 1.01).isEmpty)
+    #expect(runtime.receiveGamepad(source: .gamepad1, frame: held, now: 1.04).isEmpty)
+    #expect(runtime.activeSources == [.gamepad2])
+    let lift = runtime.receiveGamepad(source: .gamepad2, frame: idle, now: 1.05)
+    #expect(lift.count == 2 && Set(lift.map(\.destination)) == [shared, pedal])
+    #expect(lift.allSatisfy { $0.value == 0 })
+}

@@ -1152,6 +1152,7 @@ final class StudioController: ObservableObject {
     @Published private(set) var patchCameraHand: AirHandSample?
     var patchCameraCalibrationAvailable: Bool { patchRunning && patchPhysical && !patchMIDIEnabled && patchCameraHand != nil }
     private var patchNativeToken: UUID?
+    @Published private(set) var disconnectedBuilderGamepads: [SensorSource] = []
     private var patchGamepadPollSources: [SensorSource] = []
     @Published private(set) var patchNativeBar = false
     @Published private(set) var patchLidStatus = "Builder lid OFF"
@@ -2234,10 +2235,18 @@ final class StudioController: ObservableObject {
         guard patchRunning,patchPhysical,patchNativeToken==token else { return }
         var snapshots:[(SensorSource,GamepadFrame,Double)] = []
         var departing:Set<SensorSource> = []
+        var detached: [SensorSource] = []
         for source in patchGamepadPollSources {
             let receipt=ProcessInfo.processInfo.systemUptime
             if let frame=builderGamepads.read(source) { snapshots.append((source,frame,receipt)) }
-            else { departing.insert(source) }
+            else {
+                departing.insert(source)
+                if !builderGamepads.isBound(source) { detached.append(source) }
+            }
+        }
+        if !detached.isEmpty {
+            patchGamepadPollSources.removeAll { detached.contains($0) }
+            disconnectedBuilderGamepads.append(contentsOf: detached)
         }
         if !departing.isEmpty {
             recordPatchCommands(patchPhysicalRuntime.releaseGamepads(departing,now:ProcessInfo.processInfo.systemUptime))
@@ -2699,6 +2708,7 @@ final class StudioController: ObservableObject {
         let hadPhysicalInput = patchPhysical
         let hadNativeBar = patchNativeBar
         patchGamepadPollSources = []
+        disconnectedBuilderGamepads = []
         patchNativeBar = false
         patchRemoteProbeToken = nil
         patchRemoteProbeTask?.cancel()

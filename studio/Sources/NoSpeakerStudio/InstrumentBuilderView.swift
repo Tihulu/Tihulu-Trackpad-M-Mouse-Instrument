@@ -846,7 +846,14 @@ struct InstrumentBuilderView: View {
     @ViewBuilder private var builderSessionBar: some View {
         if studio.patchRunning && !studio.groupGamepadsRunning {
             HStack {
-                Text(studio.instrumentPatch.name).font(.headline)
+                VStack(alignment: .leading) {
+                    Text(studio.instrumentPatch.name).font(.headline)
+                    if !studio.disconnectedBuilderGamepads.isEmpty {
+                        let players = studio.disconnectedBuilderGamepads.map { GamepadFrame.slotLabel($0) }.joined(separator: ", ")
+                        Text("Disconnected: \(players). Stop Builder to bind a replacement.")
+                            .font(.callout).foregroundStyle(.orange)
+                    }
+                }
                 Spacer()
                 Button("Stop Builder") {
                     guard studio.patchRunning, !studio.groupGamepadsRunning else { return }
