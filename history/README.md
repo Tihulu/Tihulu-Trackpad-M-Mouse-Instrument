@@ -228,3 +228,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Advanced Builder navigation and two-finger Release All rehearsal](2026-12-04/advanced-builder/session.md) · 4 December 2026.
 
 - [Verified #555 Preview, #554 fallback and Advanced Builder geometry](2026-12-04/advanced-builder/preview.md) · 4 December 2026.
+
+- [Xbox player selection and mobile re-arm with stale contacts](2026-12-04/xbox-slot-editor/session.md) · 4 December 2026.
