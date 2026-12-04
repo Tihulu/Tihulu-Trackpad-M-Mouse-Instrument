@@ -19,7 +19,7 @@ struct AirHandsHelperPanel: View {
     var body: some View {
         GroupBox("Camera MIDI Helper · independent hands") {
             VStack(alignment:.leading,spacing:8) {
-                Text("For a phone or tablet, open the Remote TLS controller address. Pair for Jam, then choose Play → Webcam Music.")
+                Text("These assignments use the camera selected on this Mac. For a mobile camera, choose Play Setup → Webcam Music → Connect one phone or tablet…")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("No chord or note mode needed. Use either or both hands for MIDI controls alongside other Builder sources and your DAW.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -95,12 +95,17 @@ struct WebcamMusicLauncher: View {
 
     var body: some View {
         Menu {
-            Button("Play on this computer", action: openWebcamMusic)
-            Group {
+            Section("This Mac’s camera") {
+                Button("Open Mac camera player", action: openWebcamMusic)
+                    .disabled(openingLocalPlayer)
                 Button(MusicianQuickStart.macWebcamNotes.title) { prepareLogic(.macWebcamNotes) }
+                    .disabled(!canPrepareInstrument)
                 Button(MusicianQuickStart.macWebcamHelper.title) { prepareLogic(.macWebcamHelper) }
-                Button(MusicianQuickStart.webcamSolo.title + "…") { prepareLogic(.webcamSolo) }
-                Button("Set up two Jam players…", action: showDuoSetup)
+                    .disabled(!canPrepareInstrument)
+            }
+            Section("Phone or tablet camera · local network") {
+                Button("Connect one phone or tablet…") { prepareLogic(.webcamSolo) }
+                Button("Connect two Jam players…", action: showDuoSetup)
             }.disabled(!canPrepareInstrument)
         } label: {
             Text("Webcam Music")

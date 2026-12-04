@@ -1,0 +1,21 @@
+Tihulu Instrument Preview · Kamera üzerinde çalım rehberi
+
+ZIP’i Mac’te aç, Tihulu-Mac-Mobil klasöründeki Preview-Derle.command dosyasına çift tıkla.
+Tam kaynak kodu ve el modeli burada. Mac’te Xcode veya Command Line Tools, Swift ve Python 3 gerekir.
+Başlatıcı, paketteki kamera dosyalarını ilk açılışta çıkarır ve doğrular.
+Uygulama simgesi için kullanılan librsvg eksikse derleme betiği Homebrew üzerinden kurmayı dener.
+Başarılı derlemeden sonra Preview açılır. Uygulama Source/studio/dist altında bulunur.
+
+Mac ile telefon veya tablet aynı özel ağda olmalı. Mac'te Play Setup → Webcam Music → Connect one phone or tablet… aç.
+Mac'in verdiği HTTPS davetini veya QR kodunu kullan. İlk kurulumda uygulamanın özel ağ sertifikasına
+bu cihaz üzerinde güvenmen gerekebilir. Adresi, protokolü ve portu davetin içinden aç.
+
+Telefonda veya tablette Open Hand Studio, bu cihazın kamerasını ve hoparlörünü kullanır.
+Kamera izni ver, Melody veya Finger chords seç, Start camera düğmesine dokun.
+Kamera üzerinde hareket rehberi görünür. Yerel parmak akorları için MIDI portu seçmen gerekmez.
+Desteklenen tarayıcılarda Web MIDI çıkışı da seçilebilir.
+Mac üzerinden Logic'e çalmak için eşleşmiş Play → Webcam Music ekranına dön.
+Eşleşmiş Jam rehberi Mac'in bu oyuncuya atadığı tuş ve Helper'ları gösterir.
+11 modun yer aldığı Hand Studio, tarayıcının kendi ses veya MIDI çıkışını kullanır.
+
+Tüm çalım hareketleri Source/studio/Resources/mac-camera-launcher/Yardim.txt dosyasında yazılıdır.

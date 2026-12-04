@@ -62,10 +62,10 @@ struct RemoteLoopbackPanel: View {
             return studio.remoteLoopbackVerified ? "Mac connection check passed" : "Check the connection on this Mac"
         }
         guard let active = studio.patchRemoteEndpoint else { return "This instrument is running without a phone or tablet listener." }
-        if active.isLoopback { return "Mac-only listener" }
+        if active.isLoopback { return "Connection test on this Mac" }
         guard studio.patchRemoteReady && studio.patchRemotePageReady else { return "Starting the private network listener…" }
         let peers = studio.patchRemotePeers.count
-        if peers == 0 { return "Waiting for a browser to pair" }
+        if peers == 0 { return "Ready to connect a phone or tablet" }
         return peers == 1 ? "1 browser paired" : "\(peers) browsers paired"
     }
 
@@ -73,11 +73,15 @@ struct RemoteLoopbackPanel: View {
         GroupBox("Phone & Tablet Connection") {
             VStack(alignment: .leading, spacing: 7) {
                 Text(connectionStatus).font(.headline)
-                Text("Web Remote connects a browser on the same private network to this Mac. The Mac serves the page over HTTPS and receives mapped controls over a secure WebSocket (WSS).")
+                Text("Use the camera or touch controls on your phone or tablet. Keep both devices on the same private network and Tihulu Instrument open on the Mac.")
                     .font(.caption)
-                Picker("Phone or tablet mapping", selection: $source) {
-                    ForEach(sources, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-                }.disabled(studio.patchRemoteProbeRunning)
+                if sources.count == 1, let player = sources.first {
+                    Text("Player mapping: " + player.rawValue.capitalized + ". Either a phone or a tablet can use this invitation.").font(.caption)
+                } else {
+                    Picker("Player for this invitation", selection: $source) {
+                        ForEach(sources, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                    }.disabled(studio.patchRemoteProbeRunning)
+                }
                 if !studio.patchRunning {
                     let blocker = startBlocker
                     Toggle("Send paired controls to the DAW", isOn: $sendMIDI)
@@ -94,11 +98,6 @@ struct RemoteLoopbackPanel: View {
                     }
                     Toggle("Connect over a private LAN", isOn: $lan)
                         .disabled(!studio.remoteLoopbackVerified)
-                        .onChange(of: lan) { _ in
-                            confirmedLAN = false
-                            message = ""
-                            if lan { refreshAddresses() }
-                        }
                     if !studio.remoteLoopbackVerified {
                         Text("Start the Mac-only listener, then run its TLS and pairing check. A successful check unlocks the private LAN listener.").font(.caption)
                     } else if !lan {
@@ -184,55 +183,16 @@ struct RemoteLoopbackPanel: View {
                                 message = ""
                             }.disabled(studio.patchRemoteProbeRunning)
                         }
-                        Text("The address below opens on this Mac only. Stop the diagnostic instrument before starting the private LAN listener.").font(.caption)
+                        Text("Start the private LAN listener to display the QR code for your phone or tablet.").font(.caption)
                     }
-                    Divider()
-                    Text(studio.patchRemotePageReady ? "HTTPS controller ready" : "HTTPS controller not ready").font(.caption)
-                    if studio.patchRemotePageReady, let endpoint = studio.patchRemoteEndpoint {
-                        Text(endpoint.pageURL).font(.caption.monospacedDigit()).textSelection(.enabled)
-                        Button("Copy web address (no secret)") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(endpoint.pageURL, forType: .string)
-                        }
-                        Button("Open browser controller on this Mac") {
-                            if let url = URL(string: endpoint.pageURL) { NSWorkspace.shared.open(url) }
-                        }
-                        if !endpoint.isLoopback {
-                            RemoteAddressCode(address: endpoint.pageURL)
-                            Text("On the phone or tablet, scan the QR code or type the HTTPS address. Create a one-time invitation below and enter it on the page. The address contains no secret.").font(.caption)
-                        }
-                    }
-                    Toggle("Share MIDI destination details with this invitation", isOn: $shareMappingDetails)
-                        .disabled(!invitation.isEmpty || !studio.patchRemoteReady || !studio.patchRemotePageReady || studio.patchRemoteProbeRunning || !sources.contains(source))
-                    Toggle("Also share custom control labels", isOn: $shareMappingLabels)
-                        .disabled(!shareMappingDetails || !invitation.isEmpty)
-                    Text("Custom labels can contain user-entered text. Only share with a trusted paired device.").font(.caption)
-                    Text("Off by default. If enabled, the paired device can read its mapped MIDI channels, notes and controls. Other device mappings and patch names are not shared. Disconnect the peer to withdraw access; already disclosed information cannot be recalled.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Create one-time browser invitation") {
-                        let consent = shareMappingDetails
-                        let labels = consent && shareMappingLabels
-                        clearInvitation()
-                        do {
-                            invitation = try studio.issueBuilderRemoteInvitation(source: source, mappingDetails: consent, mappingLabels: labels)
-                                .map { String(format: "%02x", $0) }.joined()
-                            invitationSource = source
-                            invitationSharesMapping = consent
-                            invitationSharesLabels = labels
-                            clearTask = Task {
-                                do { try await Task.sleep(for: .seconds(60)) } catch { return }
-                                clearInvitation()
+                    if let endpoint = studio.patchRemoteEndpoint {
+                        if endpoint.isLoopback {
+                            DisclosureGroup("Manual browser test on this Mac") {
+                                browserPairing(for: endpoint)
                             }
-                        } catch { message = "Could not create invitation." }
-                    }.disabled(!studio.patchRemoteReady || !studio.patchRemotePageReady || studio.patchRemoteProbeRunning || !sources.contains(source))
-                    if !invitation.isEmpty && invitationSource == source {
-                        Text(invitationSharesMapping ? "This invitation shares MIDI destination details." : "This invitation keeps MIDI destination details hidden.")
-                            .font(.caption)
-                        Text(invitationSharesLabels ? "Custom labels shared." : "Custom labels hidden.").font(.caption)
-                        Text(invitation).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                        Text("Enter into the controller page within 60 seconds. Treat this invitation as a password.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("Cancel invitation") { clearInvitation() }
+                        } else {
+                            browserPairing(for: endpoint)
+                        }
                     }
                     if studio.patchRemoteEndpoint?.isLoopback == false && !studio.patchRemotePeers.isEmpty {
                         Text("On the paired browser, open Play and enable a mapped control. Check its events in the Mac monitor before testing motion or sound.").font(.caption)
@@ -251,6 +211,11 @@ struct RemoteLoopbackPanel: View {
             clearInvitation()
             separatePlayerMIDI = false
         }
+        .onChange(of: lan) { enabled in
+            confirmedLAN = false
+            message = ""
+            if enabled { refreshAddresses() }
+        }
         .onChange(of: studio.patchRunning) { running in if !running { clearInvitation() } }
         .onChange(of: studio.patchRemotePeers) { _ in if !invitation.isEmpty { clearInvitation() } }
         .onChange(of: source) { _ in clearInvitation() }
@@ -259,6 +224,62 @@ struct RemoteLoopbackPanel: View {
             if !sources.contains(source), let first = sources.first { source = first }
         }.onChange(of: sources) { available in
             if !available.contains(source), let first = available.first { source = first }
+        }
+    }
+
+    private func browserPairing(for endpoint: RemoteEndpoint) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(studio.patchRemotePageReady ? "HTTPS controller ready" : "HTTPS controller not ready").font(.caption)
+            if studio.patchRemotePageReady {
+                Text(endpoint.isLoopback ? "Test address for this Mac" : "Scan or open this address on the phone or tablet")
+                    .font(.subheadline.bold())
+                Text(endpoint.pageURL).font(.caption.monospacedDigit()).textSelection(.enabled)
+                if !endpoint.isLoopback {
+                    RemoteAddressCode(address: endpoint.pageURL)
+                    Text("Open the full HTTPS address on your device, including its port. To play through the Mac, create an invitation below and enter it on the device.").font(.caption)
+                }
+                Button("Copy web address (no secret)") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(endpoint.pageURL, forType: .string)
+                }
+                Button(endpoint.isLoopback ? "Open test page on this Mac" : "Test this address on this Mac") {
+                    if let url = URL(string: endpoint.pageURL) { NSWorkspace.shared.open(url) }
+                }
+            }
+            DisclosureGroup(shareMappingDetails ? "Invitation shares mapping details" : "Optional mapping details") {
+                Toggle("Share MIDI destination details with this invitation", isOn: $shareMappingDetails)
+                    .disabled(!invitation.isEmpty || !studio.patchRemoteReady || !studio.patchRemotePageReady || studio.patchRemoteProbeRunning || !sources.contains(source))
+                Toggle("Also share custom control labels", isOn: $shareMappingLabels)
+                    .disabled(!shareMappingDetails || !invitation.isEmpty)
+                Text("Custom labels can contain user-entered text. Only share with a trusted paired device.").font(.caption)
+                Text("Off by default. If enabled, the paired device can read its mapped MIDI channels, notes and controls. Other device mappings and patch names are not shared. Disconnect the peer to withdraw access; already disclosed information cannot be recalled.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Create one-time browser invitation") {
+                let consent = shareMappingDetails
+                let labels = consent && shareMappingLabels
+                clearInvitation()
+                do {
+                    invitation = try studio.issueBuilderRemoteInvitation(source: source, mappingDetails: consent, mappingLabels: labels)
+                        .map { String(format: "%02x", $0) }.joined()
+                    invitationSource = source
+                    invitationSharesMapping = consent
+                    invitationSharesLabels = labels
+                    clearTask = Task {
+                        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                        clearInvitation()
+                    }
+                } catch { message = "Could not create invitation." }
+            }.disabled(!studio.patchRemoteReady || !studio.patchRemotePageReady || studio.patchRemoteProbeRunning || !sources.contains(source))
+            if !invitation.isEmpty && invitationSource == source {
+                Text(invitationSharesMapping ? "This invitation shares MIDI destination details." : "This invitation keeps MIDI destination details hidden.")
+                    .font(.caption)
+                Text(invitationSharesLabels ? "Custom labels shared." : "Custom labels hidden.").font(.caption)
+                Text(invitation).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                Text("Enter into the controller page within 60 seconds. Treat this invitation as a password.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Cancel invitation") { clearInvitation() }
+            }
         }
     }
 

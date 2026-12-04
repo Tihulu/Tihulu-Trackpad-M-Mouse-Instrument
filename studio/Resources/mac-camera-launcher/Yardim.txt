@@ -1,0 +1,67 @@
+Tihulu Instrument · Hand Studio
+
+Finder'da İndirilenler'i aç ve Tihulu-Mac-Kamera-Rehberli.zip dosyasına çift tıkla.
+Çıkan Tihulu-Mac-Kamera klasörünü aç. Mac-Kamera.command dosyasına çift
+tıkla. Finder uzantıları gizliyorsa adı Mac-Kamera olarak görünür. Dosyayı
+yanındaki Player klasörüyle birlikte tut.
+
+Terminal sana bu Mac'e ait bir adres gösterir ve tarayıcıda Hand Studio'yu
+açar. Tarayıcı açılmazsa Terminal'deki http://127.0.0.1 ile başlayan tam
+adresi, sonundaki port numarasıyla birlikte kopyalayıp tarayıcıya yapıştır.
+Çalarken Terminal açık kalmalı. Bitirmek için Terminal'de Control-C'ye bas.
+Bu paket Mac kamerası içindir. Python 3.7 veya daha yeni bir sürüm gerekir.
+Kamera görüntüsü Mac'inde işlenir.
+
+Telefon veya tablet kullanacaksan Tihulu-Mac-Mobil paketindeki Preview'ı
+kullan. Bu Mac'e ait 127.0.0.1 adresi telefonda kendi telefonunu gösterir.
+
+İlk nota: Melody, Major ve This device · synth seç. Test synth sound ile
+çıkışı dinle. Start camera'ya bas, açık avucunu göster. Parmak eklemlerini
+gördüğünde baş ve işaret parmağını birbirine değdir. Parmağını açınca nota
+biter. Elini yukarı kaldırdığında bir oktav içindeki daha yüksek dereceler çalar.
+
+Chords modunda aynı kıstırma hareketi bir akor çalar. Chords + Helper veya
+Melody + Helper ile boşta kalan el sesin rengini değiştirir. Başlangıçta
+çalım eli ekranda solda, Helper sağdadır. Swap seçeneği görevleri değiştirir.
+Two melodies iki bağımsız nota, Two Helpers iki bağımsız efekt içindir.
+Ayar değiştirmek için Stop & release kullan. Kamera önündeki hareketin
+ekranda ters görünüyorsa Mirror view ayarını değiştir.
+
+Helper only MIDI klavyene eşlik eder. Play through altında MIDI'yi seçip
+Use Logic Pro Virtual In'e bas. Logic Pro → Settings → MIDI → Inputs içinde
+bu girişi etkinleştir. Bir Software Instrument izini kayda hazırla.
+Kamera nota çalıyorsa Logic girişini Logic Pro Virtual In seç. Fiziksel
+klavyenle Helper birlikte kullanılacaksa Logic izine iki kaynağın da
+ulaşması için All seç ve kanallarını eşleştir. NoSpeaker Haptic MIDI In
+trackpad titreşimlerini besler.
+
+Mikrotonal ses için önce yerel synth ile dene. Arap Rast 24-EDO ile Türk
+Rast ve Uşşak 53-koma seçenekleri ayrı perde modelleridir. Mikrotonal MIDI
+akorlarda kamera notaları bağımsız kanallarda gider. Alıcı kanalları ayrı
+işlemeli ve pitch bend aralığı ±2 yarım ses olmalı. Chords + Helper içinde
+Camera notes ikinci eli akora, Keyboard on the primary channel ise klavye
+kanalına bağlar. Kamera akorunda bend aralığı ±150 senttir.
+
+Camera settings içindeki Video frames kameradan gelen kareleri, Hand checks
+ise tamamlanan el kontrollerini sayar. Hand detected yazısı ve parmak noktaları
+elin bulunduğunu gösterir. Görüntü veya takip geciktiğinde ses bekler,
+kamera açık kalır. Güncel kare gelince açık avuçla tekrar çalabilirsin.
+
+Kamera üstündeki çalım rehberi
+Melody: avucunu yukarı veya aşağı taşı. Parmağını kapatmadan önce ilgili nota
+şeridinde Ready görünür. Başparmak ve işaret parmağını birleştirince Playing
+görünür ve nota başlar. Açınca nota biter. Chords aynı hareketle akor çalar.
+Finger chords: 1–5 parmak göster. Do majörde 1 C, 2 Dm, 3 Em, 4 F, 5 G.
+Kısa süre sabit tuttuğunda seçilen akor çalar. Yumrukla bırakıp aynı sayıyı
+göstererek akoru tekrar vurabilirsin. Jazz progression seçimi ilk üç sayıya
+Dm7, G7 ve Cmaj7 atar (Do majör). My five chords ile beş atamayı düzenle.
+Dizi, kök ve atamalar değiştiğinde kameradaki rehber de güncellenir.
+Finger chords + expression ile aynı eli yükselterek expression, bileğini
+çevirerek filtre uygula. Finger chords + Helper ile ikinci ele kontrol ata.
+Keyboard · multi-gesture Helper: eli yükseltmek modülasyonu, bileği çevirmek
+filtreyi, baş ve işaret parmaklarını birleştirip yana kaydırmak bend'i değiştirir.
+Yumruk sustain'i basar. Latch sustain açıksa her yeni yumruk pedalı açar/kapatır.
+Pedal ve pitch wheel ile birlikte kullanacaksan fiziksel klavyenin girişini
+burada seç, klavyeyi aynı MIDI kanalına ayarla. Logic'te yalnız bu ortak
+çıkışı dinle. Bu seçim klavyenin iki defa çalınmasını önler. Telefon veya
+tablet Web MIDI çıkışı sunmuyorsa yerel synth veya eşleşmiş Jam yolunu kullan.

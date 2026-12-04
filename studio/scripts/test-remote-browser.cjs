@@ -13,8 +13,10 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     getAttribute(n){return this.attributes[n]??null},setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
-  const elements=Object.fromEntries(["wmMIDITitle","wmTestOutput","wmHandNotes","wmVoiceNotice","wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  const elements=Object.fromEntries(["wmTracking","wmTrackingLabel","wmMIDITitle","wmUseLogic","wmTestOutput","wmHandNotes","wmVoiceNotice","wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  elements.wmTracking.value="hands";
   let videoCallback=null,videoId=0,pixel=0;
+  elements.webCameraVideo.play=async()=>{};
   elements.webCameraCalibration.value="direct";
   elements.webCameraVideo.requestVideoFrameCallback=f=>{videoCallback=f;return ++videoId};elements.webCameraVideo.cancelVideoFrameCallback=()=>{videoCallback=null};
   const document=Object.assign(target(),{hidden:false,getElementById:id=>elements[id],createElement:tag=>tag==="canvas"?{getContext:()=>({drawImage(){},getImageData(){return {data:typeof pixel==="number"?new Uint8Array(768).fill(pixel):pixel}}})}:target()});
@@ -26,14 +28,21 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     send(data){if(typeof data==="string"){this.frames.push(JSON.parse(data));this.sentAt=time;(this.sendTimes??=[]).push(time);}}
     close(){this.closed=true;}
   }
-  vm.runInNewContext(script.replaceAll("__WEBCAM_STANDALONE__",apis.solo?"yes":"no").replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled"),{document,window,navigator:{mediaDevices,requestMIDIAccess:apis.requestMIDIAccess},location:{origin:"https://local.test"},WebSocket:WS,performance:{now:()=>time},
+  // Inject only the opted-in model fixture. The actual player imports same-origin ES modules.
+  let clientScript = script;
+  if (apis.pairedModules) {
+    document.body = {dataset:{handStudio:"true"}};
+    elements.webCameraVideo.videoWidth=640;elements.webCameraVideo.videoHeight=480;
+    clientScript = clientScript.replace('import("/gesture/music.mjs")',"fixtureModules.music");
+  }
+  vm.runInNewContext(clientScript.replaceAll("__WEBCAM_STANDALONE__",apis.solo?"yes":"no").replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled"),{fixtureModules:apis.pairedModules,document,window,navigator:{mediaDevices,requestMIDIAccess:apis.requestMIDIAccess},location:{origin:"https://local.test"},WebSocket:WS,performance:{now:()=>time},
     setTimeout:(f,ms)=>{const id=++nextTimer;timers.set(id,{f,at:time+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:f=>(ticker=f,1),clearInterval(){ticker=null;}});
   function video(v,mediaTime,metadata={}){pixel=v;const cb=videoCallback;videoCallback=null;cb?.(time,{mediaTime,...metadata});}
   if(offline)return {elements,window,document,getSocket:()=>socket,step,video};
   elements.secret.value="aa".repeat(32);elements.connect.emit("click");socket.onopen();socket.onmessage({data:"admitted"});
   const query=socket.frames.shift();
   time+=13;if(manifest!==null)socket.onmessage({data:typeof manifest==="string"?manifest:JSON.stringify(manifest)});
-  function step(ms=25){time+=ms;for(const [id,t] of [...timers])if(t.at<=time&&timers.delete(id))t.f();ticker?.()}
+  function step(ms=25,runTimers=true){time+=ms;if(!runTimers)return;for(const [id,t] of [...timers])if(t.at<=time&&timers.delete(id))t.f();ticker?.()}
   function withheld(){step(50);const q=socket.frames.at(-1);if(q?.kind==="mapping"){socket.frames.pop();time+=13;socket.onmessage({data:JSON.stringify({kind:"mapping",version:8,sequence:q.sequence,page:0,pages:1,total:0,detail:false,rows:[]})});}}
   function withheldLabels(){step(50);const q=socket.frames.at(-1);if(q?.kind==="mappingLabels"){socket.frames.pop();time+=13;socket.onmessage({data:JSON.stringify({kind:"mappingLabels",version:8,sequence:q.sequence,page:0,pages:1,total:0,rows:[]})});}}
   if(autoMapping&&!socket.closed&&manifest!==null){withheld();if(groupNeutral&&!socket.closed)withheldLabels();}
@@ -1641,7 +1650,7 @@ test("unpaired browser local camera uses no microphone and hardware zoom",async(
   a.elements.webCameraFacing.value="environment";
   await a.elements.webCameraStart.emit("click");
   assert.equal(requested.audio,false);assert.equal(requested.video.facingMode.exact,"environment");
-  assert.equal(a.elements.webCameraVideo.srcObject,c.stream);assert.equal(a.elements.webCameraZoom.disabled,false);
+  assert.equal(a.elements.webCameraVideo.srcObject,c.stream);assert.equal(a.elements.webCameraZoom.disabled,false);assert.equal(a.elements.webCameraZoom.hidden,false);
   await Promise.resolve();await Promise.resolve();
   assert.equal(a.elements.webCameraDevice.children.length,2);
   a.elements.webCameraZoom.value="2.5";await a.elements.webCameraZoom.emit("change");
@@ -2640,7 +2649,7 @@ test("Webcam Music local MIDI outputs keep channels and retry only the original 
 test("Local MIDI route test opens no camera and sends one short note only to the selected receiver",async()=>{
   const a=webcamPlayer({solo:true}), {e,api}=a;
   e.wmRole.value="notes";e.wmRole.emit("change");
-  assert.equal(e.wmFindInput.textContent,"Find MIDI outputs");
+  assert.equal(e.wmFindInput.textContent,"Find MIDI destinations");
   assert.equal(e.webCameraStart.disabled,true);
   await e.wmFindInput.emit("click");
   assert.equal(api.messages.length,0);
@@ -2669,6 +2678,153 @@ test("Interrupted route check releases only its original port and blocks a new n
   e.wmTestOutput.emit("click");a.window.emit("blur");a.step(300);
   assert.deepEqual(api.messages.slice(2),[["bus-B",0x90,60,90],["bus-B",0x80,60,0]]);
 });
+for (const name of ["NoSpeaker Haptic MIDI In", "Logic Pro Virtual In", "IAC Driver Bus 1", "External synth"]) {
+  test("Webcam MIDI destination and test feedback follow the selected receiver: " + name, async () => {
+    const api = musicAPI();
+    api.out2.name = name;
+    const player = webcamPlayer({solo:true, api});
+    const e = player.e;
+    e.wmRole.value = "notes";
+    e.wmRole.emit("change");
+    await e.wmFindInput.emit("click");
+    assert.ok(e.wmOutput.children.some(option => option.value === api.out2.id && option.textContent.includes(name)));
+    e.wmOutput.value = api.out2.id;
+    e.wmChannel.value = "7";
+    e.wmOutput.emit("change");
+    if (name === "NoSpeaker Haptic MIDI In") {
+      assert.match(e.wmHint.textContent, /trackpad|vibrat/i);
+    } else if (name === "External synth") {
+      assert.doesNotMatch(e.wmHint.textContent, /Logic|IAC/i);
+    } else {
+      assert.ok(e.wmHint.textContent.includes(name));
+      assert.match(e.wmHint.textContent, /track|instrument/i);
+    }
+    assert.deepEqual(api.messages, []);
+    assert.equal(e.wmTestOutput.disabled, false);
+    e.wmTestOutput.emit("click");
+    assert.ok(e.wmInputStatus.textContent.includes(name));
+    assert.match(e.wmInputStatus.textContent, /channel 7/i);
+    assert.doesNotMatch(e.wmInputStatus.textContent, /listen on the armed Logic track/i);
+    player.step(250);
+    assert.deepEqual(api.messages, [[api.out2.id, 0x96, 60, 90], [api.out2.id, 0x86, 60, 0]]);
+    assert.equal(player.camera.requests, 0);
+    assert.equal(api.contexts.length, 0);
+  });
+}
+
+test("Losing a completed test destination clears its feedback without testing another output", async () => {
+  const player = webcamPlayer({solo:true});
+  const {api, e} = player;
+  e.wmRole.value = "notes";
+  e.wmRole.emit("change");
+  await e.wmFindInput.emit("click");
+  e.wmOutput.value = api.out1.id;
+  e.wmChannel.value = "4";
+  e.wmOutput.emit("change");
+  e.wmTestOutput.emit("click");
+  player.step(250);
+  assert.ok(e.wmInputStatus.textContent.includes(api.out1.name));
+  api.out1.state = "disconnected";
+  api.io.emit("statechange");
+  assert.equal(e.wmOutput.value, "");
+  assert.equal(e.wmTestOutput.disabled, true);
+  assert.ok(!e.wmInputStatus.textContent.includes(api.out1.name));
+  assert.deepEqual(api.messages, [[api.out1.id, 0x93, 60, 90], [api.out1.id, 0x83, 60, 0]]);
+});
+
+test("Rescanning destinations keeps a failed test-note release visible on its original output", async () => {
+  const player = webcamPlayer({solo:true});
+  const {api, e} = player;
+  e.wmRole.value = "notes";
+  e.wmRole.emit("change");
+  await e.wmFindInput.emit("click");
+  e.wmOutput.value = api.out1.id;
+  e.wmChannel.value = "2";
+  e.wmOutput.emit("change");
+  e.wmTestOutput.emit("click");
+  api.out1.fail = true;
+  player.step(250);
+  await e.wmFindInput.emit("click");
+  assert.equal(e.wmRetry.hidden, false);
+  assert.match(e.wmInputStatus.textContent, /release pending/i);
+  assert.deepEqual(api.messages, [[api.out1.id, 0x91, 60, 90]]);
+  e.wmOutput.value = api.out2.id;
+  e.wmOutput.emit("change");
+  api.out1.fail = false;
+  e.wmRetry.emit("click");
+  assert.equal(e.wmRetry.hidden, true);
+  assert.deepEqual(api.messages.at(-1), [api.out1.id, 0x81, 60, 0]);
+});
+
+test("Logic shortcut selects its unique named input and waits for an explicit test or gesture", async () => {
+  const api = musicAPI();
+  api.out1.name = "NoSpeaker Haptic MIDI In";
+  api.out2.name = "  LOGIC PRO VIRTUAL IN  ";
+  const player = webcamPlayer({solo:true, api});
+  const e = player.e;
+  e.wmChannel.value = "1";
+  for (const role of ["helper", "notes"]) {
+    e.wmRole.value = role;
+    e.wmRole.emit("change");
+    await e.wmUseLogic.emit("click");
+    assert.equal(e.wmOutput.value, api.out2.id);
+    assert.equal(e.wmTestOutput.hidden, role === "helper");
+    assert.equal(e.webCameraStart.disabled, false);
+    assert.match(e.wmHint.textContent, role === "helper" ? /All.*same MIDI channel/ : /record-enable.*instrument/i);
+    assert.deepEqual(api.messages, []);
+    assert.equal(player.camera.requests, 0);
+  }
+});
+
+for (const ambiguous of [false, true]) {
+  test("Logic shortcut requires a manual choice when its input is " + (ambiguous ? "ambiguous" : "absent"), async () => {
+    const api = musicAPI();
+    api.out1.name = ambiguous ? "Logic Pro Virtual In" : "NoSpeaker Haptic MIDI In";
+    api.out2.name = ambiguous ? "LOGIC PRO VIRTUAL IN" : "IAC Driver Bus 1";
+    const player = webcamPlayer({solo:true, api});
+    const e = player.e;
+    e.wmRole.value = "notes";
+    e.wmRole.emit("change");
+    await e.wmFindInput.emit("click");
+    e.wmOutput.value = api.out1.id;
+    e.wmOutput.emit("change");
+    await e.wmUseLogic.emit("click");
+    assert.equal(e.wmOutput.value, "");
+    assert.equal(e.webCameraStart.disabled, true);
+    assert.equal(e.wmTestOutput.disabled, true);
+    assert.match(e.wmInputStatus.textContent, ambiguous ? /choose|select/i : /settings.*MIDI.*inputs/i);
+    assert.deepEqual(api.messages, []);
+    assert.equal(player.camera.requests, 0);
+  });
+}
+
+for (const change of ["role", "destination"]) {
+  test("Late Logic shortcut permission preserves the musician's newer " + change, async () => {
+    const api = musicAPI();
+    api.out2.name = "Logic Pro Virtual In";
+    let count = 0, finishPermission;
+    api.requestMIDIAccess = () => ++count === 1 ? Promise.resolve(api.io) : new Promise(resolve => { finishPermission = resolve; });
+    const player = webcamPlayer({solo:true, api});
+    const e = player.e;
+    e.wmRole.value = "notes";
+    e.wmRole.emit("change");
+    await e.wmFindInput.emit("click");
+    const pending = e.wmUseLogic.emit("click");
+    if (change === "destination") {
+      e.wmOutput.value = api.out1.id;
+      e.wmOutput.emit("change");
+    } else {
+      e.wmRole.value = "synth";
+      e.wmRole.emit("change");
+    }
+    finishPermission(api.io);
+    await pending;
+    assert.equal(e.wmOutput.value, change === "destination" ? api.out1.id : "");
+    assert.equal(e.wmRole.value, change === "destination" ? "notes" : "synth");
+    assert.deepEqual(api.messages, []);
+  });
+}
+
 test("Mac players without Web MIDI can discover the native Logic path for each camera role",async()=>{
   const a=webcamPlayer({solo:true,api:{AudioContext:musicAPI().AudioContext}}), {e}=a;
   assert.deepEqual(e.wmRole.children.map(o=>o.value),["synth","notes","helper"]);
@@ -2685,7 +2841,8 @@ test("Solo MIDI scanning distinguishes unavailable outputs from keyboard inputs"
   await e.wmFindInput.emit("click");assert.match(e.wmInputStatus.textContent,/Select the keyboard/);
   e.wmRole.value="helper";e.wmRole.emit("change");await e.wmFindInput.emit("click");
   assert.match(e.wmInputStatus.textContent,/No connected MIDI outputs/);
-  assert.match(e.wmHint.textContent,/Logic Pro Virtual In/);assert.match(e.wmHint.textContent,/All.*same MIDI channel/);
+  assert.match(e.wmInputStatus.textContent,/settings.*MIDI.*inputs/i);
+  assert.match(e.wmHint.textContent,/Use Logic Pro Virtual In/);
   assert.equal(e.wmTestOutput.hidden,true);assert.equal(e.webCameraStart.disabled,true);assert.equal(a.camera.requests,0);
 });
 test("Paired Webcam Helper offers the mapped sustain switch without Web MIDI and releases when the hand lowers",async()=>{
@@ -2731,8 +2888,100 @@ test("Webcam synth listens only to selected MIDI input, honors sustain and relea
   assert.equal(notes.length,2);assert.ok(!notes[1].stopped);
   k2.state="disconnected";io.emit("statechange");
   assert.ok(notes[1].stopped);assert.ok(!notes[0].stopped);
-  a.step(151);assert.ok(a.api.contexts[0].closed);assert.ok(notes[0].stopped);
+  a.step(151);assert.equal(a.camera.track.stops,0);assert.ok(!a.api.contexts[0].closed);assert.ok(notes[0].stopped);
+  a.step(3000);assert.ok(a.api.contexts[0].closed);assert.equal(a.camera.track.stops,1);
   assert.equal(a.getSocket(),undefined);
+});
+
+test("Solo first frame may arrive after three seconds and trigger calibration",async()=>{
+  const a=webcamPlayer({solo:true});
+  await a.e.webCameraStart.emit("click");a.step(4200);
+  assert.equal(a.camera.track.stops,0);
+  for(let i=0;i<7;i++)a.frame();
+  assert.match(a.e.wmStatus.textContent,/Ready/);
+  a.e.webCameraStop.emit("click");assert.equal(a.camera.track.stops,1);
+});
+
+test("Solo camera opening with no frame times out without a competing generic stop message",async()=>{
+  const a=webcamPlayer({solo:true});
+  await a.e.webCameraStart.emit("click");a.step(8000);
+  assert.equal(a.camera.track.stops,1);
+  assert.match(a.e.webCameraStatus.textContent,/sent no video.*Start Webcam Music/);
+  assert.equal(a.e.wmStatus.textContent,"");assert.equal(a.camera.requests,1);
+});
+
+test("A brief solo camera interruption releases hand voices and preserves independent keyboard notes",async()=>{
+  const a=await keyboardCameraSynth({hands:1});
+  a.key(0x90,48,110);a.frame([4,17]);a.frame([4,17]);
+  assert.deepEqual(a.activePitches(),[48,62]);
+  a.step(150);assert.deepEqual(a.activePitches(),[48]);assert.equal(a.camera.track.stops,0);
+  for(let i=0;i<4;i++)a.frame([4,17]);
+  assert.deepEqual(a.activePitches(),[48]);assert.match(a.e.wmStatus.textContent,/Clear the playing area/);
+  a.frame();a.frame();a.frame([4,17]);a.frame([4,17]);
+  assert.deepEqual(a.activePitches(),[48,62]);assert.equal(a.camera.requests,1);
+  a.e.webCameraStop.emit("click");assert.deepEqual(a.activePitches(),[]);
+});
+
+for(const role of ["notes","helper"])test("Late frame ahead of a timer neutralizes only the selected MIDI "+role+" route",async()=>{
+  const a=webcamPlayer({solo:true});
+  await a.e.wmFindInput.emit("click");a.e.wmChannel.value="2";a.e.wmOutput.value="bus-B";
+  a.e.wmLane.value="3";
+  await a.arm(role);a.frame([4,17]);a.frame([4,17]);
+  const held=[...a.api.messages.at(-1)];
+  assert.equal(held[0],"bus-B");assert.equal(held[1],role==="notes"?0x91:0xe1);
+  a.step(160,false);a.video(webcamImage([4,17]),1);
+  const released=role==="notes"?["bus-B",0x81,held[2],0]:["bus-B",0xe1,0,64];
+  assert.deepEqual(a.api.messages.at(-1),released);const count=a.api.messages.length;
+  for(let i=0;i<5;i++){a.step(60);a.video(webcamImage([4,17]),1.1+i/16);}
+  assert.equal(a.api.messages.length,count);assert.equal(a.camera.track.stops,0);
+  for(let i=0;i<30;i++){a.step(100);a.video(webcamImage(),1.35);}
+  assert.equal(a.camera.track.stops,1);assert.equal(a.api.messages.length,count);
+  assert.match(a.e.webCameraStatus.textContent,/stopped sending video.*Start Webcam Music/);
+});
+
+test("Solo interruption keeps a failed MIDI release on its original output until explicit retry",async()=>{
+  const a=webcamPlayer({solo:true}),{e,api}=a;
+  await e.wmFindInput.emit("click");e.wmOutput.value="bus-B";e.wmChannel.value="2";
+  await a.arm("notes");a.frame([4,17]);a.frame([4,17]);
+  assert.deepEqual(api.messages,[["bus-B",0x91,62,90]]);
+  api.out2.fail=true;a.step(150);
+  assert.equal(a.camera.track.stops,1);assert.equal(e.wmRetry.hidden,false);
+  e.wmOutput.value="bus-A";e.wmRetry.emit("click");
+  assert.equal(api.messages.length,1);assert.equal(e.wmRetry.hidden,false);
+  api.out2.fail=false;e.wmRetry.emit("click");
+  assert.deepEqual(api.messages.at(-1),["bus-B",0x81,62,0]);assert.equal(e.wmRetry.hidden,true);
+});
+
+test("Expired capture timestamps cannot retrigger or extend a frozen solo camera",async()=>{
+  const a=await keyboardCameraSynth({hands:1});
+  a.frame([4,17]);a.frame([4,17]);
+  assert.deepEqual(a.activePitches(),[62]);
+  for(let i=0;i<15;i++){a.step(100);a.video(webcamImage([4,17]),1+i/10,{captureTime:0});}
+  assert.equal(a.camera.track.stops,0);assert.deepEqual(a.activePitches(),[]);
+  for(let i=15;i<31;i++){a.step(100);a.video(webcamImage([4,17]),1+i/10,{captureTime:0});}
+  assert.equal(a.camera.track.stops,1);assert.match(a.e.webCameraStatus.textContent,/stopped sending video/);
+});
+
+test("A playback rejection from a stopped capture cannot affect the next camera",async()=>{
+  let rejectPlayback,requests=0;
+  const cameras=[mockCamera(),mockCamera()],api=musicAPI();
+  const a=setup("granted",fullManifest,true,true,false,new Map(),true,
+    {getUserMedia:async()=>cameras[requests++].stream},{...api,solo:true});
+  const e=a.elements;
+  e.webCameraVideo.play=()=>new Promise((_,reject)=>{rejectPlayback=reject;});
+  await e.webCameraStart.emit("click");e.webCameraStop.emit("click");
+  e.webCameraVideo.play=async()=>{};await e.webCameraStart.emit("click");rejectPlayback(Error("old capture"));
+  await Promise.resolve();assert.equal(e.webCameraVideo.srcObject,cameras[1].stream);
+  assert.equal(cameras[1].track.stops,0);a.window.emit("pagehide");assert.equal(cameras[1].track.stops,1);
+});
+
+test("Blocked playback makes the local start action available without a second capture request",async()=>{
+  const a=webcamPlayer({solo:true});
+  a.e.webCameraVideo.play=async()=>{throw Error("blocked");};
+  await a.e.webCameraStart.emit("click");
+  assert.match(a.e.webCameraStatus.textContent,/playback could not start.*Start Webcam Music/);
+  assert.equal(a.e.wmStatus.textContent,"");assert.equal(a.e.webCameraStart.disabled,false);
+  assert.equal(a.camera.track.stops,1);assert.equal(a.camera.requests,1);
 });
 
 test("Webcam MIDI synth can accept native hand-pose or keyboard input without acquiring the camera",async()=>{
@@ -2892,4 +3141,89 @@ test("Webcam polyphony reopens a full keyboard channel only when its own sustain
   assert.equal(a.e.wmVoiceNotice.textContent,"");assert.ok(!a.activePitches().includes(72));
   a.key(0x90,72,95);assert.ok(a.activePitches().includes(72));
   assert.ok(a.activePitches().includes(65));
+});
+
+async function pairedHandsFixture({manifest, load}={}) {
+  const {createPairedGestureMapper}=await import("../Resources/gesture-player/music.mjs");
+  let result={landmarks:[]}, closed=0, count=0, waiting=null;
+  const detector={detect:async()=>{if(waiting)await waiting;return result;},close:()=>{closed++;}};
+  const music={createPairedGestureMapper,createPairedHandDetector(hands){
+    count=hands;detector.ready=load ? Promise.resolve().then(()=>load(detector)) : Promise.resolve();return detector;
+  }};
+  const a=webcamPlayer({manifest,api:{...musicAPI(),pairedModules:{music}}});
+  const frame=async()=>{a.frame();await new Promise(resolve=>setImmediate(resolve));};
+  function show(height,pinched){
+    if(height===null){result={landmarks:[]};return;}
+    const points=Array.from({length:21},()=>({x:.4,y:1-height}));
+    points[0].y+=.08;points[9].y-=.08;
+    points[8].x += (pinched ? .1 : .6) * .24 / (4/3);
+    result={landmarks:[points]};
+  }
+  return {a,show,frame,hold:promise=>{waiting=promise;},closed:()=>closed,count:()=>count};
+}
+test("Paired hand landmarks pinch only authorized sparse keys and release on hand loss",async()=>{
+  const {a,show,frame,closed,count}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
+  await a.arm("notes",1);assert.equal(count(),1);
+  assert.equal(a.e.wmTrackingLabel.hidden,false);
+  show(.8,true);await frame();await frame();assert.equal(a.socket.frames.filter(f=>f.kind==="pianoKeys"&&f.mask).length,0);
+  show(.8,false);await frame();await frame();show(.8,true);await frame();await frame();
+  assert.ok(a.socket.frames.some(f=>f.kind==="pianoKeys"&&f.mask===32));
+  assert.match(a.e.wmStatus.textContent,/1 hand detected/);
+  show(null);await frame();await frame();assert.ok(a.socket.frames.some(f=>f.kind==="pianoKeys"&&f.mask===0));
+  a.e.webCameraStop.emit("click");assert.equal(closed(),1);
+  assert.equal(a.camera.track.stops,1);
+});
+test("Paired landmark Helper drives only its mapped pedal and releases when the hand leaves",async()=>{
+  const {a,show,frame}=await pairedHandsFixture({manifest:{...fullManifest,piano:0,pedals:4}});
+  a.e.wmLane.value="2";await a.arm("helper",1);
+  show(.65,false);await frame();await frame();
+  assert.ok(a.socket.frames.some(f=>f.kind==="pedalboard"&&f.mask===4));
+  show(null);await frame();await frame();assert.ok(a.socket.frames.some(f=>f.kind==="pedalboard"&&f.mask===0));
+});
+test("Stopping while the paired model is loading closes the late detector without acquiring a camera",async()=>{
+  let finish;
+  const started=new Promise(resolve=>{finish=resolve;});
+  let release;
+  const {a,closed}=await pairedHandsFixture({load:detector=>{
+    finish();return new Promise(r=>{release=()=>r(detector);});
+  }});
+  const opening=a.e.webCameraStart.emit("click");
+  await started;a.e.webCameraStop.emit("click");release();await opening;
+  assert.equal(closed(),1);assert.equal(a.camera.requests,0);
+  assert.equal(a.socket.frames.filter(f=>f.kind==="pianoKeys"&&f.mask).length,0);
+});
+test("A failed paired model names the explicit fallback without requesting a camera",async()=>{
+  const {a}=await pairedHandsFixture({load:()=>{throw Error("model unavailable");}});
+  await a.e.webCameraStart.emit("click");
+  assert.equal(a.camera.requests,0);assert.match(a.e.webCameraStatus.textContent,/Background zones/);
+  a.ack();a.step(50);a.ack();
+  a.e.wmTracking.value="zones";a.e.wmTracking.emit("change");await a.arm("notes");
+  assert.equal(a.camera.requests,1);
+});
+
+test("Paused landmark inference releases its last pitch while video and ACKs continue; a held pinch cannot retrigger",async()=>{
+  const {a,show,frame,hold}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
+  await a.arm("notes",1);
+  show(.8,false);await frame();await frame();show(.8,true);await frame();await frame();
+  const playingEdges=()=>a.socket.frames.filter(f=>f.kind==="pianoKeys")
+    .map(f=>f.mask).filter((mask,i,masks)=>mask && (!i || !masks[i-1])).length;
+  assert.equal(playingEdges(),1);
+  let resume;hold(new Promise(resolve=>{resume=resolve;}));
+  for(let i=0;i<7;i++) await frame();
+  assert.equal(a.socket.closed,undefined);
+  assert.equal(a.socket.frames.filter(f=>f.kind==="pianoKeys").at(-1).mask,0);
+  hold(null);resume();await new Promise(resolve=>setImmediate(resolve));
+  await frame();await frame();
+  assert.equal(playingEdges(),1);
+  show(.8,false);await frame();await frame();show(.8,true);await frame();await frame();
+  assert.equal(playingEdges(),2);
+});
+test("Paired landmark synth plays local voices without adding camera notes to the host transport",async()=>{
+  const {a,show,frame,closed}=await pairedHandsFixture();
+  await a.arm("synth",1);
+  show(.5,false);await frame();await frame();show(.5,true);await frame();await frame();
+  assert.ok(a.api.contexts[0]);assert.ok(a.api.notes.some(v=>!v.disconnected));
+  assert.match(a.e.wmHandNotes.textContent,/Hand/);
+  assert.ok(a.socket.frames.every(f=>f.kind==="heartbeat"));
+  a.e.webCameraStop.emit("click");assert.equal(closed(),1);assert.ok(a.api.contexts[0].closed);
 });

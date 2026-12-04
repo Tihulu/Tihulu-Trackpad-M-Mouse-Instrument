@@ -1,0 +1,197 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
+
+function receiver(id="logic") {
+  return {id,name:id,state:"connected",messages:[],send(message){this.messages.push([...message]);}};
+}
+
+test("shared camera pitch has a single scoped note lifecycle; common chord tones survive",async()=>{
+  const port=receiver(), out=await createGestureOutput({mode:"midi",port,channel:3});
+  assert.deepEqual(port.messages,[]);
+  out.update([60,60,64,67]);out.update([60,67]);out.update([60,67]);
+  assert.deepEqual(port.messages,[[0x92,60,90],[0x92,64,90],[0x92,67,90],[0x82,64,0]]);
+  await out.close();await out.close();out.silence();
+  assert.deepEqual(port.messages.slice(-2),[[0x82,60,0],[0x82,67,0]]);
+  assert.throws(()=>out.update([]),/closed/);
+});
+
+test("microtonal triad gets independent bends, neutralizes after note off and retains common voices", async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true});
+  out.update([60,63.5,67]);
+  assert.deepEqual(port.messages,[[0xe1,0,64],[0x91,60,90],[0xe2,0,48],[0x92,64,90],[0xe3,0,64],[0x93,67,90]]);
+  out.update([60,67,69.25]);
+  assert.deepEqual(port.messages.slice(6),[[0x82,64,0],[0xe2,0,64],[0xe2,0,72],[0x92,69,90]]);
+  await out.close();
+  assert.deepEqual(port.messages.slice(-4),[[0x81,60,0],[0x83,67,0],[0x82,69,0],[0xe2,0,64]]);
+});
+
+test("two independent Helpers can release one without centering the other",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,helper:"pitch",secondHelper:"sustain"});
+  out.update([],1,1);out.update([],1,.5);out.update([],null,.5);out.update([],null,.4);
+  assert.deepEqual(port.messages,[[0xe0,127,127],[0xb0,64,127],[0xe0,0,64],[0xb0,64,0]]);
+  await out.close();assert.equal(port.messages.length,4);
+  await assert.rejects(createGestureOutput({mode:"midi",port,helper:"pitch",secondHelper:"pitch"}),/distinct/);
+});
+
+test("split notes skip the drum channel and leave keyboard pitch bend on the selected channel",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:9,splitHelper:true,helper:"pitch"});
+  out.update([60],1);out.update([60],null);
+  assert.deepEqual(port.messages,[[0xe8,127,127],[0x9a,60,90],[0xe8,0,64]]);
+  await out.close();assert.deepEqual(port.messages.at(-1),[0x8a,60,0]);
+});
+
+test("expression and filter return to their original neutral values on release",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:16,helper:"filter",secondHelper:"expression"});
+  out.update([],.2,.25);out.update([],.2,.25);out.silence();out.silence();
+  assert.deepEqual(port.messages,[[0xbf,74,25],[0xbf,11,32],[0xbf,74,64],[0xbf,11,127]]);
+});
+
+test("reject incompatible or malformed pitches and release the playing MIDI notes",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port});
+  out.update([60]);assert.throws(()=>out.update([60.5]),/microtonal/);
+  assert.deepEqual(port.messages,[[0x90,60,90],[0x80,60,0]]);
+  assert.throws(()=>out.update([128]),/range/);
+  assert.throws(()=>out.update([NaN]),/range/);
+  assert.throws(()=>out.update(Array.from({length:13},(_,i)=>i)),/Too many/);
+  assert.throws(()=>out.update([60],NaN),/Invalid helper value/);
+  assert.equal(port.messages.length,2);
+});
+
+test("partial Note Off failure does not release other people's channels; retry requires original port",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true,helper:"pitch"});
+  out.update([60.5,67],.75);
+  const normalSend=port.send;
+  port.send=function(msg){if(msg[0]===0x81)throw Error("lost");normalSend.call(this,msg);};
+  await assert.rejects(out.close(),/Release pending/);
+  assert.deepEqual(port.messages.slice(-2),[[0x82,67,0],[0xe0,0,64]]);
+  const other=receiver("other");assert.throws(()=>out.silence(other),/original MIDI/);assert.deepEqual(other.messages,[]);
+  const same=receiver();await out.close(same);
+  assert.deepEqual(same.messages,[[0x81,61,0],[0xe1,0,64]]);
+});
+
+test("uncertain pitch bend from a failed onset is neutralized even when no note was sent",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true});
+  port.send=function(msg){if(msg[0]===0xe1 && msg[2]!==64)throw Error("lost");this.messages.push(msg);};
+  assert.throws(()=>out.update([60.5]),/lost/);
+  assert.deepEqual(port.messages,[[0xe1,0,64]]);
+});
+
+function audioFixture(){
+  const param=()=>({value:0,setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}});
+  const node=()=>({connect(){},disconnect(){}});
+  const oscillators=[];
+  const ctx={state:"running",currentTime:1,destination:node(),closed:0,
+    createGain:()=>({...node(),gain:param()}),createBiquadFilter:()=>({...node(),frequency:param(),Q:param()}),
+    createOscillator(){const osc={...node(),frequency:param(),detune:param(),starts:0,stops:0,start(){this.starts++;},stop(){this.stops++;}};oscillators.push(osc);return osc;},
+    async close(){this.closed++;this.state="closed";}};
+  return {ctx,oscillators};
+}
+
+test("local oscillator receives exact fractional pitch, scoped release and pitch Helper without MIDI",async()=>{
+  const {ctx,oscillators}=audioFixture();
+  const out=await createGestureOutput({mode:"synth",tone:"sine",helper:"pitch",audioFactory:()=>ctx});
+  assert.equal(oscillators.length,1); // Control-rate vibrato oscillator is never connected to the speakers.
+  out.update([69.5,76],1);
+  assert.equal(oscillators[1].frequency.value,440*2**(.5/12));
+  assert.ok(oscillators[1].detune.value>199);
+  out.update([76],null);assert.equal(oscillators[1].stops,1);assert.equal(oscillators[2].stops,0);
+  assert.equal(oscillators[2].detune.value,0);
+  await out.close();assert.equal(ctx.closed,1);assert.equal(oscillators[2].stops,1);
+});
+
+test("local sustained arpeggio is voice bounded and pedal release frees lifted notes",async()=>{
+  const {ctx,oscillators}=audioFixture();
+  const out=await createGestureOutput({mode:"synth",helper:"sustain",audioFactory:()=>ctx});
+  for(let n=40;n<80;n++)out.update([n],1);
+  assert.equal(oscillators.slice(1).filter(o=>!o.stops).length,12);
+  out.update([79],null);assert.equal(oscillators.slice(1).filter(o=>!o.stops).length,1);
+  await out.close();assert.equal(oscillators.filter(o=>!o.stops).length,0);
+});
+
+test("repeated synth pinch releases and reattacks under sustain reuse their oscillator",async()=>{
+  const {ctx,oscillators}=audioFixture();
+  const out=await createGestureOutput({mode:"synth",helper:"sustain",audioFactory:()=>ctx});
+  for(let i=0;i<512;i++) { out.update([60],1); out.update([],1); }
+  assert.equal(oscillators.length,2);
+  assert.equal(oscillators[1].stops,0);
+  out.update([],null);
+  assert.equal(oscillators[1].stops,1);
+  await out.close();
+});
+
+test("concurrent synth close calls close once and fence new updates",async()=>{
+  const {ctx}=audioFixture(),out=await createGestureOutput({mode:"synth",audioFactory:()=>ctx});
+  const first=out.close(), second=out.close();
+  assert.throws(()=>out.update([60]),/closed/);
+  await Promise.all([first,second]);assert.equal(ctx.closed,1);
+});
+
+test("own pedal holds lifted fractional members while new notes take other members",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:8,microtonal:true,helper:"modulation",secondHelper:"sustain"});
+  out.update([60.25,63.5],null,1);
+  assert.deepEqual(port.messages,[[0xb7,64,127],[0xe8,0,72],[0x98,60,90],[0xea,0,48],[0x9a,64,90]]);
+  port.messages=[];
+  out.update([63.5],null,.5); // Within pedal hysteresis.
+  assert.deepEqual(port.messages,[]);
+  out.update([67.25,63.5],null,1);
+  assert.deepEqual(port.messages,[[0xeb,0,72],[0x9b,67,90]]);
+  port.messages=[];
+  out.update([63.5],null,null);
+  assert.deepEqual(port.messages,[[0xb7,64,0],[0x88,60,0],[0xe8,0,64],[0x8b,67,0],[0xeb,0,64]]);
+  port.messages=[];
+  await out.close();
+  assert.deepEqual(port.messages,[[0x8a,64,0],[0xea,0,64]]);
+});
+
+test("retriggers during microtonal sustain are balanced on the same member without changing its bend", async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true,helper:"sustain"});
+  out.update([60.25,60.375],1);
+  const start=port.messages.length;
+  for(let i=0;i<64;i++) {out.update([60.375],1);out.update([60.25,60.375],1);}
+  const retriggers=port.messages.slice(start);
+  assert.equal(retriggers.length,128);
+  for(let i=0;i<retriggers.length;i+=2) assert.deepEqual(retriggers.slice(i,i+2),[[0x81,60,0],[0x91,60,90]]);
+  port.messages=[];await out.close();
+  assert.deepEqual(port.messages,[[0xb0,64,0],[0x81,60,0],[0xe1,0,64],[0x82,60,0],[0xe2,0,64]]);
+});
+
+test("saturated microtonal sustain waits, keeps held notes and drops withdrawn waiting gestures",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true,helper:"sustain"});
+  const held=30.25,waiting=80.25,withdrawn=81.25;
+  out.update([held],1);
+  // Fourteen available members when the primary channel and drums are excluded.
+  for(let i=0;i<13;i++) assert.equal(out.update([held,40.25+i],1),0);
+  const noteOns=port.messages.filter(m=>(m[0]>>4)===9);
+  assert.equal(new Set(noteOns.map(m=>m[0])).size,14);
+  assert.ok(noteOns.every(m=>m[0]!==0x90 && m[0]!==0x99));
+  port.messages=[];
+  assert.equal(out.update([held,waiting,withdrawn],1),2);
+  assert.equal(out.update([held,waiting],1),1);
+  assert.deepEqual(port.messages,[]);
+  assert.equal(out.update([held,waiting],0),0);
+  assert.deepEqual(port.messages[0],[0xb0,64,0]);
+  assert.ok(!port.messages.some(m=>m[0]===0x81 && m[1]===30));
+  assert.deepEqual(port.messages.filter(m=>(m[0]>>4)===9),[[0x92,80,90]]);
+  await out.close();
+});
+
+test("failed primary pedal release freezes note and bend debt until the original destination confirms pedal-up",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:16,microtonal:true,helper:"sustain",secondHelper:"filter"});
+  out.update([70.25,72.5],1,.3);out.update([],1,.3);
+  port.messages=[];
+  const send=port.send;port.send=function(msg){if(msg[0]===0xbf && msg[1]===64)throw Error("lost pedal");send.call(this,msg);};
+  await assert.rejects(out.close(),/Release pending/);
+  assert.deepEqual(port.messages,[[0xbf,74,64]]);
+  const other=receiver("elsewhere");
+  assert.throws(()=>out.silence(other),/original MIDI destination/);
+  assert.deepEqual(other.messages,[]);
+  const reconnected=receiver();await out.close(reconnected);
+  assert.deepEqual(reconnected.messages,[[0xbf,64,0],[0x80,70,0],[0xe0,0,64],[0x81,73,0],[0xe1,0,64]]);
+});
+
+test("a player that did not send sustain never emits a pedal release on another musician's behalf",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true,helper:"sustain"});
+  out.update([60.25],null);out.update([],null);await out.close();
+  assert.deepEqual(port.messages,[[0xe1,0,72],[0x91,60,90],[0x81,60,0],[0xe1,0,64]]);
+});

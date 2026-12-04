@@ -21,3 +21,20 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     #expect(pageRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:9444") == .incomplete)
     #expect(RemotePageRequest.parse(Data(repeating: 65, count: 8192), authority: "127.0.0.1:9444") == .rejected)
 }
+
+
+@Test func handStudioUsesOnlyItsDeclaredAssetsAndExistingHostBoundary() {
+    let authority = "192.168.4.12:9444"
+    func request(_ path: String, host: String = "192.168.4.12:9444") -> RemotePageRequest {
+        .parse(Data("GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8), authority: authority)
+    }
+    #expect(request("/classic") == .classic)
+    for file in HandStudioAsset.allCases {
+        #expect(request("/gesture/" + file.rawValue) == .gesture(file))
+        #expect(request("/gesture/" + file.rawValue, host: "example.test") == .rejected)
+    }
+    for path in ["/gesture/unknown.js", "/gesture/index.html?profile=abc", "/gesture/../index.html",
+                 "/gesture/%2e%2e/index.html", "/gesture//style.css", "/gesture/vendor/"] {
+        #expect(request(path) == .rejected)
+    }
+}

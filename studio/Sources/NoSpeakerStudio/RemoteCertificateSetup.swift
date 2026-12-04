@@ -31,7 +31,7 @@ struct RemoteCertificateSetup: View {
                         NSWorkspace.shared.activateFileViewerSelecting([files.appendingPathComponent("Camera-Root.cer"), files.appendingPathComponent("Mac-Identity.p12")])
                     }
                 } else {
-                    Text("Choose the Mac address on the same Wi-Fi or Ethernet network as your phone. These files cover this address and the Mac-only connection check.")
+                    Text("Choose the Mac address on the same network as your phone or tablet. After the connection check and LAN startup, the Mac will show the HTTPS address to open on your device.")
                     Picker("Mac address", selection: $choiceID) {
                         Text("Choose an interface").tag(String?.none)
                         ForEach(choices) { choice in
@@ -42,9 +42,9 @@ struct RemoteCertificateSetup: View {
                     if choices.isEmpty {
                         Text("Connect this Mac to a private network, then refresh addresses.").font(.caption)
                     }
-                    SecureField("Password for Mac identity", text: $password)
+                    SecureField("Create a password for this identity", text: $password)
                         .textFieldStyle(.roundedBorder).disabled(working)
-                    Text("Use 12–128 printable ASCII characters. Keep this password for the Keychain import. You will choose which devices trust the public certificate.").font(.caption)
+                    Text("Choose 12–128 printable ASCII characters. You’ll enter this new password again when importing Mac-Identity.p12 on this Mac.").font(.caption)
                     Button(working ? "Preparing certificate files…" : "Create certificate files on this Mac", action: prepare)
                         .disabled(working || choiceID == nil || !validPassword)
                 }

@@ -3,7 +3,7 @@ import Foundation
 /// Fixed assets only. No file access, query parameters, uploads or redirects.
 /// This parser handles one bounded HTTP/1.1 GET request per TLS connection.
 public enum RemotePageRequest: Equatable, Sendable {
-    case incomplete, page, script, rejected
+    case incomplete, page, classic, script, gesture(HandStudioAsset), rejected
     public static let maximumBytes = 8192
     public static func parse(_ bytes: Data, authority: String) -> Self {
         guard bytes.count <= maximumBytes else { return .rejected }
@@ -19,7 +19,14 @@ public enum RemotePageRequest: Equatable, Sendable {
         switch first {
         case "GET / HTTP/1.1": asset = .page
         case "GET /control.js HTTP/1.1": asset = .script
-        default: return .rejected
+        case "GET /classic HTTP/1.1": asset = .classic
+        default:
+            let fields = first.components(separatedBy: " ")
+            guard fields.count == 3, fields[0] == "GET", fields[2] == "HTTP/1.1",
+                  fields[1].hasPrefix("/gesture/"),
+                  let file = HandStudioAsset(rawValue: String(fields[1].dropFirst("/gesture/".count)))
+            else { return .rejected }
+            asset = .gesture(file)
         }
         var hosts: [String] = []
         for line in lines.dropFirst() {
@@ -33,5 +40,36 @@ public enum RemotePageRequest: Equatable, Sendable {
             if ["content-length","transfer-encoding","upgrade","expect"].contains(name) { return .rejected }
         }
         return hosts == [authority] ? asset : .rejected
+    }
+}
+
+/// The complete set of browser assets that may be read from the signed app bundle.
+public enum HandStudioAsset: String, CaseIterable, Sendable {
+    case index = "index.html"
+    case style = "style.css"
+    case player = "player.mjs"
+    case tracker = "hand-tracker.mjs"
+    case playerTracker = "standalone-tracker.mjs"
+    case pairedWorker = "paired-hands-worker.js"
+    case music = "music.mjs"
+    case output = "output.mjs"
+    case legend = "legend.mjs"
+    case keyboardBridge = "keyboard-bridge.mjs"
+    case expressiveHelpers = "expressive-helpers.mjs"
+    case runtime = "vendor/vision_bundle.mjs"
+    case simdLoader = "vendor/wasm/vision_wasm_internal.js"
+    case scalarLoader = "vendor/wasm/vision_wasm_nosimd_internal.js"
+    case simdBinary = "vendor/wasm/vision_wasm_internal.wasm"
+    case scalarBinary = "vendor/wasm/vision_wasm_nosimd_internal.wasm"
+    case model = "vendor/hand_landmarker.task"
+
+    public var contentType: String {
+        switch self {
+        case .index: return "text/html; charset=utf-8"
+        case .style: return "text/css; charset=utf-8"
+        case .simdBinary, .scalarBinary: return "application/wasm"
+        case .model: return "application/octet-stream"
+        default: return "text/javascript; charset=utf-8"
+        }
     }
 }

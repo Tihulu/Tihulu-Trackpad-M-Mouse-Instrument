@@ -289,7 +289,7 @@ function installLayoutCamera(portrait) {
   window.cameraRequests = () => requests;
 }
 
-async function measureLiveWebcam(role, paired) {
+async function measureLiveWebcam(role, paired, mobileSolo) {
   const get = id => document.getElementById(id);
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
   const choose = (id,value) => {
@@ -303,8 +303,26 @@ async function measureLiveWebcam(role, paired) {
     return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 &&
       r.bottom <= innerHeight+1 && r.right <= innerWidth+1;
   };
-  const result = {role,paired, viewport:[innerWidth,innerHeight]};
+  const result = {role,paired,mobileSolo, viewport:[innerWidth,innerHeight]};
   try {
+    if (mobileSolo) {
+      const tools = get("localKeyboardTools");
+      if (tools) {
+        const launch = get("unpairedHandStudio").querySelector("a");
+        const bounds = launch.getBoundingClientRect();
+        result.entry = !tools.open && tools.contains(get("wmSolo")) && inFrame("connect") &&
+          launch.getAttribute("href") === "/gesture/index.html" && bounds.height >= 44 &&
+          bounds.top >= 0 && bounds.bottom <= innerHeight &&
+          document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === launch;
+        tools.querySelector("summary").click();
+      } else {
+        result.entry = inFrame("wmSolo") && inFrame("connect");
+      }
+      get("wmSolo").click();
+      result.soloOnly = rect("secret").height===0 && rect("connect").height===0 &&
+        rect("kitImport").height===0 && rect("remoteBar").height===0 &&
+        inFrame("wmSolo") && get("wmSolo").getAttribute("aria-expanded")==="true";
+    }
     if (paired) {
       get("secret").value="00".repeat(32);
       get("connect").click();
@@ -339,6 +357,20 @@ async function measureLiveWebcam(role, paired) {
     await wait(80);
     result.restored = track?.readyState==="ended" && get("webCameraVideo").hidden &&
       get("webCameraVideo").srcObject===null && !get("wmRole").disabled && rect("wmRole").height>=44;
+    if (mobileSolo) {
+      get("wmSolo").click();
+      result.back = rect("secret").height>0 && rect("connect").height>0 &&
+        rect("wmRole").height===0 && !get("webCameraPanel").open &&
+        get("wmSolo").getAttribute("aria-expanded")==="false";
+      get("secret").value="00".repeat(32);
+      get("connect").click();
+      await wait(350);
+      get("navPlay").click();
+      choose("playMode","webcam");
+      choose("wmRole","notes");
+      result.pairedAfterSolo = get("wmRole").value==="notes" && !get("webCameraStart").disabled &&
+        get("wmPlayHost").contains(get("webcamMusicHost"));
+    }
   } catch(error) { result.error=String(error); }
   parent.document.getElementById("live-webcam-result").textContent=JSON.stringify(result);
 }
@@ -346,6 +378,7 @@ async function measureLiveWebcam(role, paired) {
 test("active Webcam Music shows Stop, video and feedback together and restores setup after Stop",()=>{
   const source=fs.readFileSync(path.join(__dirname,"../Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift"),"utf8");
   const page=source.split('private static let page = #"""')[1].split('"""#')[0].replace('<script src="/control.js" defer></script>',"");
+  const mobileEntry=source.split('private static let mobileHandStudio = #"""')[1].split('"""#')[0];
   const script=source.split('private static let script = #"""')[1].split('"""#')[0]
     .replace('"__REMOTE_ORIGIN__"',"location.origin").replace("__REMOTE_SOCKET__","wss://fixture.invalid").replace("__GROUP_NEUTRAL__","disabled");
   const manifest={kind:"capabilities",version:7,touch:false,tilt:false,acceleration:false,rotation:false,
@@ -354,11 +387,18 @@ test("active Webcam Music shows Stop, video and feedback together and restores s
   const failures=[];
   try {
     const cases=[[320,568,"synth",false,false],[390,844,"synth",true,false],[390,844,"notes",true,true],
-      [390,844,"helper",true,false],[768,1024,"helper",true,true],[768,1024,"notes",true,false],[320,568,"synth",false,true]];
-    for (const [width,height,role,paired,portrait] of cases) {
-      const view=paired ? page : page.replace("<body>",'<body class="localWebcam">');
+      [390,844,"helper",true,false],[768,1024,"helper",true,true],[768,1024,"notes",true,false],[320,568,"synth",false,true],
+      [320,568,"synth",false,true,true],[768,1024,"synth",false,false,true],
+      [320,568,"synth",false,true,true,true],[768,1024,"synth",false,false,true,true]];
+    for (const [width,height,role,paired,portrait,mobileSolo=false,bundled=false] of cases) {
+      let view=paired || mobileSolo ? page : page.replace("<body>",'<body class="localWebcam">');
+      if (bundled) {
+        view=view.replace("<body>",'<body data-hand-studio="true">')
+          .replace("<!-- local-hand-studio -->",mobileEntry)
+          .replace("<!-- end-keyboard-tools -->","</details>");
+      }
       const fixture='<script>('+pairedViewportHost+')('+JSON.stringify(manifest)+');('+installLayoutCamera+')('+portrait+');</script><script>'+
-        script.replace("__WEBCAM_STANDALONE__",paired?"no":"yes")+'</script><script>('+measureLiveWebcam+')('+JSON.stringify(role)+','+paired+');</script>';
+        script.replace("__WEBCAM_STANDALONE__",(paired||mobileSolo)?"no":"yes")+'</script><script>('+measureLiveWebcam+')('+JSON.stringify(role)+','+paired+','+mobileSolo+');</script>';
       fs.writeFileSync(path.join(dir,"player.html"),view.replace("</body>",()=>fixture+"</body>"));
       // Full Chrome may clamp its outer window. Set the actual player viewport in a child frame.
       const file=path.join(dir,"viewport.html");
@@ -371,10 +411,11 @@ test("active Webcam Music shows Stop, video and feedback together and restores s
       const row=JSON.parse(output.match(/<pre id="live-webcam-result">([^<]+)<\/pre>/)?.[1]??"null");
       assert.ok(row,"Missing live camera receipt at "+width+"×"+height);
       assert.deepEqual(row.viewport,[width,height],"Measured viewport must match the requested phone or tablet size");
-      const detail=JSON.stringify({width,height,portrait,...row});
+      const detail=JSON.stringify({width,height,portrait,bundled,...row});
       console.log(detail);
       if (!row.zoneAlignment||!row.ready||!row.stream||!row.settingsHidden||!row.video||!row.feedback||!row.stop||
-          !row.restored||row.captures!==1||row.contentWidth>width) failures.push(detail);
+          !row.restored||row.captures!==1||row.contentWidth>width||
+          mobileSolo&&(!row.entry||!row.soloOnly||!row.back||!row.pairedAfterSolo)) failures.push(detail);
     }
     assert.deepEqual(failures,[]);
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
