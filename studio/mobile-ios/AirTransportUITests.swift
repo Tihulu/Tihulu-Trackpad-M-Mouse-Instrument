@@ -13,11 +13,12 @@ final class AirTransportUITests: XCTestCase {
         let scan = app.buttons["Scan Mac address QR"]
         scan.tap()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        if alert.waitForExistence(timeout: 3) {
-            let deny = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow"])).firstMatch
-            XCTAssertTrue(deny.exists)
-            deny.tap()
+        let deny = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow"])).firstMatch
+        guard deny.waitForExistence(timeout: 30) else {
+            XCTFail("The camera permission prompt never offered a denial action after resetting authorization.")
+            return
         }
+        deny.tap()
         let hint = app.staticTexts["Camera access is off. Type the Mac controller address and one-time invitation, then tap Connect to Mac."]
         XCTAssertTrue(hint.waitForExistence(timeout: 10))
         scan.tap()
