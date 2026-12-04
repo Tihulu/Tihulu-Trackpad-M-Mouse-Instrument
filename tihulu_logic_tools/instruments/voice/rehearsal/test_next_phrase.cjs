@@ -2,6 +2,7 @@
 const { after, afterEach, before, beforeEach, describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
@@ -64,7 +65,7 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     await page.locator(control).click();
   }
   async function prepare() {
-    await page.locator('button[type="submit"]').click();
+    await page.locator('#prepare-excerpt').click();
     await page.locator('#download').waitFor();
   }
   async function downloadSamples(expectedName) {
@@ -74,6 +75,119 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     if (expectedName) assert.equal(file.suggestedFilename(), expectedName);
     const wav = await fs.readFile(await file.path());
     return wav.subarray(44, 44 + wav.readUInt32LE(40));
+  }
+
+  async function openPersonalForm() {
+    const details = page.locator('#personal-trial');
+    if (!await details.evaluate(element => element.open)) await details.locator('summary').click();
+    return page.locator('#personal-note');
+  }
+
+  for (const [language, field, observation] of [
+    ['tr', 'felt', 'Sentetik titreşim gözlemi'],
+    ['en', 'afterStop', 'Synthetic observation after stopping']
+  ]) {
+    test(language + ' binds a personal trial note to the exact downloaded WAV', async () => {
+      await openExcerpt(language);
+      await page.locator('#length').fill('0.100');
+      await prepare();
+      const wavDownload = page.waitForEvent('download');
+      await page.locator('#download').click();
+      const wav = await wavDownload;
+      const wavSHA256 = createHash('sha256').update(await fs.readFile(await wav.path())).digest('hex');
+      const form = await openPersonalForm();
+      const save = form.locator('#personal-save');
+      for (const name of ['output', 'profile', 'heard', 'felt', 'afterStop']) {
+        assert.equal(await form.locator('[name=' + name + ']').inputValue(), '');
+      }
+      await form.locator('[name=output]').fill('Synthetic trackpad');
+      await form.locator('[name=profile]').fill('Singing Voice');
+      await form.locator('[name=' + field + ']').fill('   ');
+      assert.equal(await save.isDisabled(), true);
+      await form.locator('[name=' + field + ']').fill(observation);
+      for (const [name, value] of [['output', 'Synthetic trackpad'], ['profile', 'Singing Voice']]) {
+        await form.locator('[name=' + name + ']').fill('');
+        assert.equal(await save.isDisabled(), true);
+        await form.locator('[name=' + name + ']').fill(value);
+      }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const exported = page.waitForEvent('download');
+        await save.click();
+        const file = await exported;
+        assert.equal(file.suggestedFilename(), 'ramp-excerpt-trackpad-note.json');
+        assert.deepEqual(JSON.parse(await fs.readFile(await file.path(), 'utf8')), {
+          schemaVersion: 1, evidence: 'personal-excerpt-trackpad-user-observation',
+          wavName: wav.suggestedFilename(), wavSHA256,
+          output: 'Synthetic trackpad', profile: 'Singing Voice', [field]: observation
+        });
+        const validated = JSON.parse(execFileSync('python3', [
+          'validate_session.py', await wav.path(), await file.path()
+        ], { cwd: __dirname, encoding: 'utf8' }));
+        assert.equal(validated.status, 'PASS');
+        assert.equal(validated.wavSHA256, wavSHA256);
+        assert.deepEqual(validated.recordedFields, [field]);
+      }
+      await page.locator('#next-phrase').click();
+      await prepare();
+      await openPersonalForm();
+      assert.equal(await form.locator('[name=' + field + ']').inputValue(), '');
+      assert.equal(await save.isDisabled(), true);
+      await page.locator('#start').fill('0');
+      await prepare();
+      await openPersonalForm();
+      assert.equal(await form.locator('[name=' + field + ']').inputValue(), observation);
+      // A replacement may have the same filename and frame count as its predecessor.
+      const replacement = await fs.readFile(vocal);
+      replacement.writeInt16LE(7, 44);
+      await page.locator('#file').setInputFiles({ name: 'ramp.wav', mimeType: 'audio/wav', buffer: replacement });
+      await page.locator('#length').fill('0.100');
+      await prepare();
+      await openPersonalForm();
+      assert.equal(await form.locator('[name=' + field + ']').inputValue(), '');
+      assert.equal(await save.isDisabled(), true);
+    });
+  }
+
+  for (const changed of ['observation', 'excerpt']) {
+    test('changing the ' + changed + ' during hashing cancels an outdated download', async () => {
+      await openExcerpt('en');
+      await page.locator('#length').fill('0.1');
+      await prepare();
+      const form = await openPersonalForm();
+      await form.locator('[name=output]').fill('Synthetic output');
+      await form.locator('[name=profile]').fill('Voice');
+      await form.locator('[name=heard]').fill('Earlier synthetic observation');
+      await page.evaluate(() => {
+        const digest = crypto.subtle.digest.bind(crypto.subtle);
+        crypto.subtle.digest = async (...args) => {
+          const hash = await digest(...args);
+          await new Promise(resolve => { window.completeWavDigest = resolve; });
+          return hash;
+        };
+        // Observe the actual download request without relying on a timeout for absent events.
+        window.noteDownloads = 0;
+        const click = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+          if (this.download.endsWith('.json')) window.noteDownloads++;
+          return click.call(this);
+        };
+      });
+      await form.locator('#personal-save').click();
+      await page.waitForFunction(() => typeof window.completeWavDigest === 'function');
+      if (changed === 'observation') {
+        await form.locator('[name=heard]').fill('Revised synthetic observation');
+      } else {
+        await page.locator('#next-phrase').click();
+        await prepare();
+        await openPersonalForm();
+      }
+      await page.evaluate(async () => {
+        window.completeWavDigest();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.equal(await page.evaluate(() => window.noteDownloads), 0);
+      assert.equal(await form.locator('#personal-save').isEnabled(), changed === 'observation');
+    });
   }
 
   for (const [language, warning] of [['tr', 'ses örnekleri sıfır'], ['en', 'sample in this excerpt is zero']]) {
@@ -209,7 +323,7 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
       await prepare();
       assert.equal(await page.getByRole('button', { name: nextLabel, exact: true }).count(), 1);
       await page.locator('#start').fill('2');
-      await page.locator('button[type="submit"]').click();
+      await page.locator('#prepare-excerpt').click();
       await page.getByText(rangeError, { exact: true }).waitFor();
       assert.equal(await page.locator('#result').isHidden(), true);
     });

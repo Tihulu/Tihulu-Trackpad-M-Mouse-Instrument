@@ -110,7 +110,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         assert.equal(await excerpt.locator('html').getAttribute('lang'), language);
         const wav = await fs.readFile(path.join(path.dirname(entry), 'WAV', language + '-song.wav'));
         await excerpt.locator('#file').setInputFiles({ name: 'Logic-take.wav', mimeType: 'audio/wav', buffer: wav });
-        await excerpt.locator('button[type=submit]').click();
+        await excerpt.locator('#prepare-excerpt').click();
         const download = excerpt.waitForEvent('download');
         await excerpt.locator('#download').click();
         const file = await download;

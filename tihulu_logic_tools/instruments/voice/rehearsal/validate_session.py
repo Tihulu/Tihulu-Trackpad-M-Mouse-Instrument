@@ -1,7 +1,9 @@
-"""Validate a physical CHIMERA clip or session receipt against its source H5 artifact."""
+"""Validate a physical CHIMERA clip or session receipt against its reference kit or personal excerpt WAV."""
 
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
 import wave
 import zipfile
@@ -40,7 +42,51 @@ def load_session(path):
         return json.load(source)
 
 
+def check_trial_fields(note, prefix):
+    for field in ("output", "profile"):
+        clean_text(note[field], f"{prefix} {field}", 160)
+    if not any(field in note for field in OBSERVATION_FIELDS):
+        raise ValueError(f"{prefix}: expected a sound, vibration or Stop observation")
+    for field in OBSERVATION_FIELDS:
+        if field in note:
+            clean_text(note[field], f"{prefix} {field}", 2000, multiline=True)
+
+
+def validate_personal_excerpt(path, note):
+    required = {"schemaVersion", "evidence", "wavName", "wavSHA256", "output", "profile"}
+    if not required <= note.keys() <= required.union(OBSERVATION_FIELDS):
+        raise ValueError("personal excerpt: unexpected or missing fields")
+    if type(note["schemaVersion"]) not in (int, float) or note["schemaVersion"] != 1:
+        raise ValueError("personal excerpt: unsupported schema version")
+    if not isinstance(note["wavName"], str) or not note["wavName"].lower().endswith(".wav"):
+        raise ValueError("personal excerpt: expected the suggested WAV filename")
+    check_trial_fields(note, "personal excerpt")
+    # The excerpt tool produces at most 30 seconds of stereo PCM32 at 192 kHz.
+    with path.open("rb") as source:
+        if os.fstat(source.fileno()).st_size > 44 + 30 * 192000 * 2 * 4:
+            raise ValueError("personal excerpt: WAV exceeds the maximum excerpt size")
+        with wave.open(source, "rb") as audio:
+            frames = audio.getnframes()
+            rate = audio.getframerate()
+            if (not 8000 <= rate <= 192000 or not 0 < frames <= 30 * rate
+                    or audio.getnchannels() not in (1, 2) or audio.getsampwidth() not in (2, 3, 4)):
+                raise ValueError("personal excerpt: expected a complete exported PCM WAV")
+            audio.setpos(frames - 1)
+            if len(audio.readframes(1)) != audio.getnchannels() * audio.getsampwidth():
+                raise ValueError("personal excerpt: incomplete final WAV frame")
+        source.seek(0)
+        digest = hashlib.sha256()
+        for block in iter(lambda: source.read(256 * 1024), b""):
+            digest.update(block)
+        if digest.hexdigest() != note["wavSHA256"]:
+            raise ValueError("personal excerpt: WAV checksum differs from the note")
+    return {"status": "PASS", "evidence": note["evidence"], "wavSHA256": note["wavSHA256"],
+            "recordedFields": [field for field in OBSERVATION_FIELDS if field in note]}
+
+
 def validate_session(artifact, session):
+    if isinstance(session, dict) and session.get("evidence") == "personal-excerpt-trackpad-user-observation":
+        return validate_personal_excerpt(artifact, session)
     report = receipt_report(artifact)
 
     if not isinstance(session, dict) or not SOURCE_FIELDS <= set(session):
@@ -80,16 +126,9 @@ def validate_session(artifact, session):
         if digest != expected[clip]:
             raise ValueError(f"{prefix}: WAV checksum differs from the H5 artifact")
         seen.add(clip)
-        clean_text(observation["output"], f"{prefix} output", 160)
-        clean_text(observation["profile"], f"{prefix} profile", 160)
+        check_trial_fields(observation, prefix)
         if "studioBuild" in observation:
             clean_text(observation["studioBuild"], f"{prefix} studioBuild", 160)
-        present = []
-        for field in OBSERVATION_FIELDS:
-            if field in observation:
-                present.append(clean_text(observation[field], f"{prefix} {field}", 2000, multiline=True))
-        if not present:
-            raise ValueError(f"{prefix}: expected a sound, vibration or Stop observation")
 
     return {
         "status": "PASS",
@@ -108,7 +147,7 @@ def validate_session(artifact, session):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path, help="CHIMERA Mac kit with WAV/report.json, or original H5 source ZIP")
+    parser.add_argument("artifact", type=Path, help="Personal excerpt WAV, CHIMERA Mac kit, or original H5 source ZIP")
     parser.add_argument("session", type=Path, help="Downloaded physical clip or session JSON")
     args = parser.parse_args()
     try:

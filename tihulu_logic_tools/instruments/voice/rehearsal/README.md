@@ -140,3 +140,14 @@ Use the same Mac kit ZIP you rehearsed with. Both commands check all four packag
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_listening_notes.py mac-kit.zip listening-notes.json
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py mac-kit.zip chimera-trackpad-session.json
 ```
+
+
+### Kişisel kesitle Force Touch provası / Force Touch trial with a personal cut
+
+Kesit WAV’ını indir ve Studio’da aç. Denemeden sonra kesit aracında kullandığın çıkışı, profili ve gözlemini gir. Kişisel prova notunu WAV ile birlikte sakla. Notun hangi kesitle eşleştiğini aşağıdaki komutla doğrulayabilirsin.
+
+After the Studio trial, enter the actual output, profile and what you heard, felt or observed after Stop in the excerpt tool. Save the personal note with the exported WAV. The validator matches the WAV bytes even if you rename the file. The personal note is separate from the four reference recordings.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py take-excerpt.wav take-excerpt-trackpad-note.json
+```

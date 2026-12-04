@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from build import build
-from test_build import fixture
+from test_build import fixture, pcm
 from validate_session import MAX_SESSION_BYTES, load_session, validate_session
 
 
@@ -34,6 +34,33 @@ def receipt(artifact, clips=("tr-speech",)):
 
 
 class PhysicalSessionTests(unittest.TestCase):
+    def test_personal_excerpt_checks_bytes_even_if_the_download_was_renamed(self):
+        data = pcm()
+        with tempfile.TemporaryDirectory() as directory:
+            wav = Path(directory) / "renamed.wav"
+            wav.write_bytes(data)
+            note = {"schemaVersion": 1, "evidence": "personal-excerpt-trackpad-user-observation",
+                    "wavName": "sung-excerpt.wav", "wavSHA256": hashlib.sha256(data).hexdigest(),
+                    "output": "test output", "profile": "test profile", "felt": "synthetic input"}
+            result = validate_session(wav, note)
+            self.assertEqual(result["recordedFields"], ["felt"])
+            self.assertNotIn("available", result)
+            changed = bytearray(data)
+            changed[-1] ^= 1
+            wav.write_bytes(changed)
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                validate_session(wav, note)
+            wav.write_bytes(data[:-2])
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                validate_session(wav, {**note, "wavSHA256": hashlib.sha256(data[:-2]).hexdigest()})
+
+    def test_personal_excerpt_requires_an_observation_and_rejects_reference_fields(self):
+        note = {"schemaVersion": 1, "evidence": "personal-excerpt-trackpad-user-observation",
+                "wavName": "take.wav", "wavSHA256": "0"*64, "output": "testing", "profile": "testing"}
+        for extra in ({}, {"heard": "  "}, {"felt": "synthetic", "clip": "tr-song"}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                validate_session(Path("unused.wav"), {**note, **extra})
+
     def test_accepts_a_partial_or_complete_session(self):
         for clips in (("tr-speech",), ("tr-speech", "en-speech", "tr-song", "en-song")):
             with self.subTest(clips=clips):
