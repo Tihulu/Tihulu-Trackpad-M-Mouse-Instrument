@@ -250,3 +250,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Fresh mobile invitation with an old sustain contact](2026-12-04/mobile-send-failure/readmit.md) · 4 December 2026.
 
 - [Verified #560 Mac and mobile packages with #559 fallback](2026-12-04/mobile-send-failure/preview.md) · 4 December 2026.
+
+- [Shared remote piano lease expiry and release retry](2026-12-04/remote-expiry/session.md) · 4 December 2026.
