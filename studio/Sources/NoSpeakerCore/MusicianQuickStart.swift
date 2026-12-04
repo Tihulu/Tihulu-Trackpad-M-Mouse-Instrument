@@ -32,7 +32,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrumsHelper: "One controller: buttons play a drum kit on channel 10; sticks and triggers control a separate melodic instrument on the selected Helper channel."
         case .controllerDuo: "Two paired controllers: melody on channel 4, drums on channel 10."
         case .mobileDuo: "Phone drums on channel 10, tablet piano on channel 2."
-        case .webcamDuo: "Create separate invitations for the Phone (lead, channel 1) and Tablet (bass, channel 2) mappings. Either browser can use either invitation. Choose Webcam Music on each device. Route the Builder MIDI input by channel to two instrument tracks."
+        case .webcamDuo: "Choose Prepare instrument, then create one Phone invitation (lead, channel 1) and one Tablet invitation (bass, channel 2). Each player opens their own invitation and selects Webcam Music. For two DAW tracks, use the shared Builder input by channel, or enable Separate DAW MIDI inputs for these players in Phone & Tablet Connection."
         case .fullParty: "Phone drums, tablet piano, two controllers, Trackpad bass and local helpers. Both controller slots must be bound."
         }
     }

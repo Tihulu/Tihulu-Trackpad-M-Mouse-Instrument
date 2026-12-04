@@ -911,8 +911,13 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       const tracks=stream.getVideoTracks();
       if(tracks.length!==1||stream.getTracks().length!==1||tracks[0].readyState==="ended")throw Error("Invalid camera stream");
       const track=tracks[0];cameraStream=stream;cameraVideo.srcObject=stream;cameraVideo.hidden=false;
-      track.addEventListener("ended",()=>{if(epoch===cameraEpoch){if(cameraHelper)close("Camera ended. Reconnect explicitly.");else stopCamera("Camera ended. Start explicitly again.");}});
-      track.addEventListener("mute",()=>{if(epoch===cameraEpoch){if(cameraHelper)close("Camera muted. Reconnect explicitly.");else stopCamera("Camera muted. Start explicitly again.");}});
+      const cameraLost = reason => {
+        if(epoch!==cameraEpoch)return;
+        if(cameraHelper&&admitted)closeForRecovery(reason);
+        else stopCamera(reason+" Start explicitly again.");
+      };
+      track.addEventListener("ended",()=>cameraLost("Camera ended."));
+      track.addEventListener("mute",()=>cameraLost("Camera muted."));
       if(track.muted===true)throw Error("Camera muted");
       const zoom=typeof track.getCapabilities==="function"?track.getCapabilities().zoom:null;
       const currentZoom=zoom ? track.getSettings?.().zoom : null;

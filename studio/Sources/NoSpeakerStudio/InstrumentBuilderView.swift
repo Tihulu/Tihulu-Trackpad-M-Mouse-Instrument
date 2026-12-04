@@ -887,7 +887,11 @@ struct InstrumentBuilderView: View {
                     keyboardSetupExpanded = true
                     jumpToInstrument("builder-keyboard-setup")
                 }
-                WebcamMusicLauncher()
+                WebcamMusicLauncher(canSetUpDuo: !studio.patchRunning && !studio.groupGamepadsRunning) {
+                    quickStart = .webcamDuo
+                    templatesExpanded = true
+                    jumpToInstrument("builder-templates")
+                }
                 Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
                     .background(StudioLayoutMarker("play-setup-air-motion"))
                 Menu("Pads & Chords") {
