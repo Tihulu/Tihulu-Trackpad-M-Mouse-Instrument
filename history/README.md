@@ -286,3 +286,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Verified separate Webcam Music DAW inputs, #569 Preview and #568 fallback](2026-12-04/webcam-music/jam-preview.md)
 
 - [4 December · Webcam Music chooser and camera-loss recovery](2026-12-04/webcam-play-setup-recovery/session.md)
+
+- [4 December · Verified Webcam Music Play Setup Preview](2026-12-04/webcam-play-setup-recovery/preview.md)
