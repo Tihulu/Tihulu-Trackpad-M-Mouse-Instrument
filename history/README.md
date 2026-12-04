@@ -266,3 +266,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified World Helper chord Preview and receiver replay](2026-12-04/world-helper-loss/preview.md) · 4 December 2026.
 
 - [4 December · Touch Bar lift and gamepad fallback](2026-12-04/attached-controller-fallback/session.md)
+
+- [4 December · Controller fallback CI checkpoint](2026-12-04/attached-controller-fallback/ci-checkpoint.md)
