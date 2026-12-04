@@ -34,10 +34,12 @@ async function rehearse(scenario) {
   let requests = 0, track;
   const midi = [];
   let modelChecks=0,decoded=0,offscreen=false;
+  const portrait = scenario === "portraitGuide";
+  const width = portrait ? 720 : 640, height = portrait ? 1280 : 480;
   const video = get("video");
   Object.defineProperty(performance, "now", {value: () => now});
   Object.defineProperties(video, {
-    srcObject: {writable:true, value:null}, readyState:{value:4}, videoWidth:{value:640}, videoHeight:{value:480},
+    srcObject: {writable:true, value:null}, readyState:{value:4}, videoWidth:{value:width}, videoHeight:{value:height},
     currentTime:{get:() => mediaTime}
   });
   video.getVideoPlaybackQuality=()=>({totalVideoFrames:decoded,droppedVideoFrames:0});
@@ -111,6 +113,37 @@ async function rehearse(scenario) {
       get("hands").textContent.match(/[A-G][♯♭#b]?\d/) && !midi.length,
       "unplugging an unused MIDI destination stopped the camera or sent MIDI");
     get("stop").click();await tick();
+    return;
+  }
+  if (portrait) {
+    const stage = get("stage");
+    stage.style.width = "290px";
+    stage.style.height = "218px";
+    get("layout").value = "expressiveChords";
+    get("layout").dispatchEvent(new Event("change"));
+    const positions = [];
+    for (const mirror of [true, false]) {
+      get("mirror").checked = mirror;
+      get("mirror").dispatchEvent(new Event("change"));
+      get("start").click(); await tick();
+      guidePoints = window.fingerFixture(3, {cx:.43, width, height});
+      frame(); frame(); frame();
+      const pointer = get("guidePointers").querySelector(".palmPointer");
+      check(!pointer.hidden && pointer.textContent.includes("3 fingers · Em") &&
+        pointer.textContent.includes("Expr") && pointer.textContent.includes("Filter"), "Live chord or expression missing");
+      positions.push(parseFloat(pointer.style.left));
+      const readout = pointer.querySelector(".palmReadout").getBoundingClientRect();
+      for (let parent = pointer.parentElement; parent; parent = parent.parentElement) {
+        if (["hidden", "clip", "auto", "scroll"].includes(getComputedStyle(parent).overflowX)) {
+          const bounds = parent.getBoundingClientRect();
+          check(readout.left >= bounds.left - 1 && readout.right <= bounds.right + 1,
+            "Portrait camera clips the live chord readout at " + parent.id);
+        }
+      }
+      get("stop").click(); await tick();
+    }
+    check(positions[0] > 50 && positions[1] < 50 && Math.abs(positions[0]+positions[1]-100)<.01,
+      "Live pointer did not follow the mirrored hand");
     return;
   }
   if(scenario==="fingerGuide") {
@@ -268,6 +301,7 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  portraitGuide:"portrait camera keeps the full live chord and expression label visible with mirroring on and off",
   fingerGuide:"Jazz finger guide, actual MIDI, fist release and same-hand expression agree end to end",
   qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
   framing:"partially visible palm gets a framing hint, neutral release and measurable hand checks",

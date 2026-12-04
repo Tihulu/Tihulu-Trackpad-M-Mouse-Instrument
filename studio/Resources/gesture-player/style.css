@@ -40,9 +40,9 @@ main{max-width:1240px;padding:0 clamp(15px,4vw,60px) 34px;margin:auto}.heading{m
 .stage { isolation:isolate; container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
 .cameraViewport { position:relative; min-width:0; min-height:0; overflow:hidden; }
 .guideField, .fingerLegend { position:absolute; pointer-events:none; }
-.guideField { overflow:hidden; }
+/* Pitch bands stay in the image. Live readouts may use the letterbox beside a portrait feed. */
 #guideLanes, #guidePointers { position:absolute; inset:0; }
-#guideLanes { display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); }
+#guideLanes { overflow:hidden; display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); }
 #guideLanes[data-count="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .guideColumn { position:relative; }
 .guideColumn + .guideColumn { border-left:1px dashed rgb(244 246 235 / .50); }
@@ -103,7 +103,7 @@ main{max-width:1240px;padding:0 clamp(15px,4vw,60px) 34px;margin:auto}.heading{m
 .palmDot { position:absolute; transform:translate(-50%,-50%); width:12px; height:12px; border:2px solid var(--hand-accent); border-radius:50%; background:#122219; box-shadow:0 0 0 1px #1c2a21; }
 .palmPointer[data-state="playing"] .palmDot { background:var(--hand-accent); }
 .palmReadout {
-  position:absolute; top:7px; left:7px; min-width:max-content; display:grid; gap:2px;
+  position:absolute; top:7px; left:7px; width:max-content; max-width:calc(50cqw - 9px); overflow-wrap:anywhere; display:grid; gap:2px;
   border-left:3px solid var(--hand-accent); padding:.25rem .4rem; border-radius:4px;
   color:#fff; background:rgb(9 17 13 / .91); line-height:1.12;
 }
@@ -123,5 +123,5 @@ main{max-width:1240px;padding:0 clamp(15px,4vw,60px) 34px;margin:auto}.heading{m
   .guideHints { padding:.15rem .25rem; }
   .fingerLegend { gap:.15rem; inset:auto .25rem .25rem; }
   .fingerChip { flex-direction:column; gap:.08rem; padding:.18rem .08rem; }
-  .palmReadout { min-width:0; width:max-content; max-width:40cqw; }
+  .palmReadout { max-width:40cqw; }
 }
