@@ -230,3 +230,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #555 Preview, #554 fallback and Advanced Builder geometry](2026-12-04/advanced-builder/preview.md) · 4 December 2026.
 
 - [Xbox player selection and mobile re-arm with stale contacts](2026-12-04/xbox-slot-editor/session.md) · 4 December 2026.
+
+- [Verified #556 Preview, #555 fallback and Xbox player isolation](2026-12-04/xbox-slot-editor/preview.md) · 4 December 2026.
