@@ -252,3 +252,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #560 Mac and mobile packages with #559 fallback](2026-12-04/mobile-send-failure/preview.md) · 4 December 2026.
 
 - [Shared remote piano lease expiry and release retry](2026-12-04/remote-expiry/session.md) · 4 December 2026.
+
+- [Single decode for mobile performance frames and metadata replies](2026-12-04/remote-frame-decode/session.md) · 4 December 2026.
