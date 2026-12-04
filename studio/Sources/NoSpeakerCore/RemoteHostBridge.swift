@@ -79,7 +79,7 @@ public struct RemoteHostBridge: Sendable {
         var result=RemoteHostBatch()
         result.commands=runtime.expire(now:now,removingRemote:[peer])
         result.actions=[.revoke(connection)]
-        let expired=bindings.filter { !runtime.remotePeerIDs.contains($0.value) }.map(\.key)
+        let expired=bindings.filter { !runtime.hasRemotePeer($0.value) }.map(\.key)
         for id in expired.sorted(by:{ $0.uuidString < $1.uuidString }) {
             bindings.removeValue(forKey:id)
             result.actions.append(.revoke(id))
@@ -134,7 +134,7 @@ public struct RemoteHostBridge: Sendable {
         })
         let departures = Set(disconnected.compactMap { bindings.removeValue(forKey:$0) })
         result.commands += runtime.expire(now:now,removingRemote:departures)
-        let expired = Set(bindings.filter { !runtime.remotePeerIDs.contains($0.value) }.map(\.key))
+        let expired = Set(bindings.filter { !runtime.hasRemotePeer($0.value) }.map(\.key))
         var rejected = disconnected.union(expired)
         for id in expired.sorted(by:{ $0.uuidString < $1.uuidString }) {
             bindings.removeValue(forKey: id)

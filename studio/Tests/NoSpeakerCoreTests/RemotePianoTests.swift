@@ -65,3 +65,43 @@ private let pedal = SensorDestination(.sustain)
     #expect(!InstrumentPatch(routes:[route]).isValid)
     #expect(InstrumentPatch(routes: RemotePiano.routes()).isValid)
 }
+
+@Test func remotePianoExpiryPreservesPeerAndFailedFinalPedalCanRetry() throws {
+    let patch = InstrumentPatch(routes: RemotePiano.routes())
+    var runtime = PhysicalPatchRuntime()
+    try runtime.configure(patch, allowRemote: true)
+    var ledger = PatchOutputLedger()
+    try ledger.configure(patch)
+    var bridge = RemoteHostBridge()
+    _ = bridge.process([.ready], now: 1, runtime: &runtime)
+    let phone = UUID(), peer = UUID()
+    for (index, connection) in [phone, peer].enumerated() {
+        let secret = Data(repeating: UInt8(index + 1), count: 32)
+        try bridge.issue(secret: secret, source: .phone, now: 1, runtime: &runtime)
+        let admitted = bridge.process([.invitation(connection, secret, 1)], now: 1, runtime: &runtime)
+        #expect(admitted.actions == [.acknowledge(connection, true)])
+    }
+    let held = RemotePiano.sustainBit | 1
+    let attack = bridge.process([.frame(phone, pianoFrame(1, held), 1.1),
+                                 .frame(peer, pianoFrame(1, held), 1.1)], now: 1.1, runtime: &runtime)
+    #expect(attack.commands == [.init(pedal, value: 127), .init(lowC, value: 100)])
+    for command in attack.commands {
+        let sent = ledger.deliver(command) { _ in true }
+        #expect(sent)
+    }
+    let renewed = bridge.process([.frame(peer, pianoFrame(2, held), 1.33)], now: 1.33, runtime: &runtime)
+    #expect(renewed.commands.isEmpty && renewed.actions == [.acknowledge(peer, true)])
+    let expired = bridge.process([], now: 1.5, runtime: &runtime)
+    #expect(expired.actions == [.revoke(phone)] && expired.commands.isEmpty)
+    #expect(bridge.connectionIDs == [peer])
+    let lift = bridge.process([.frame(peer, pianoFrame(3, 0), 1.52)], now: 1.52, runtime: &runtime)
+    #expect(lift.commands == [.init(lowC, value: 0), .init(pedal, value: 0)])
+    for command in lift.commands {
+        let sent = ledger.deliver(command) { $0.destination != pedal }
+        #expect(sent == (command.destination != pedal))
+    }
+    #expect(ledger.outstanding == [pedal])
+    var retried: [SensorCommand] = []
+    let clean = ledger.releaseAll { retried.append($0); return true }
+    #expect(clean && retried == [.init(pedal, value: 0)] && ledger.outstanding.isEmpty)
+}
