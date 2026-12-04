@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from build import CASES, build, read_member
-from expression_midi import build_expression_midi
+from expression_midi import build_expression_midi, build_reference_melody_midi
 
 
 # GitHub artifact ZIP digests for the two successful H5 runs at 1ccc9f47.
@@ -17,6 +17,8 @@ PREVIEW_SHA = "b7ab387d2fbd47ae5d3d03ce4c8fb3ad86451267ccad080be363845ad4857d37"
 AU_SHA = "dc5021f8296971499410a48119762ad63c3d936a09ca41bb91c1735e61ef2d49"
 COMPONENT = "Tihulu-CHIMERA-Preview-arm64.zip"
 MIDI = "CHIMERA-MPE-Rehearsal.mid"
+EXPRESSION = "CHIMERA-Master-Expression.mid"
+MELODY = "CHIMERA-Reference-Melody.mid"
 DMG_NAME = "Tihulu-0.3.0-preview.dmg"
 
 
@@ -41,11 +43,12 @@ def build_kit(vocals, preview, output, *, au=None):
             files["Logic/PROVENANCE.txt"] = read_member(source, "PROVENANCE.txt", 4096)
         root = Path(__file__).resolve().parent
         example = root.parent / "examples" / "held-members"
-        files["Logic/CHIMERA-Master-Expression.mid"] = build_expression_midi()
+        files[f"Logic/{EXPRESSION}"] = build_expression_midi()
+        files[f"Logic/{MELODY}"] = build_reference_melody_midi()
         files[f"Logic/{MIDI}"] = (example / MIDI).read_bytes()
         files["Logic/README.md"] = (example / "README.md").read_bytes()
         logic_guide = (root / "logic_guide.html").read_text(encoding="utf-8")
-        for marker, name in (("AU", COMPONENT), ("HELD", MIDI), ("EXPRESSION", "CHIMERA-Master-Expression.mid")):
+        for marker, name in (("AU", COMPONENT), ("HELD", MIDI), ("EXPRESSION", EXPRESSION), ("MELODY", MELODY)):
             digest = hashlib.sha256(files[f"Logic/{name}"]).hexdigest()
             logic_guide = logic_guide.replace("{{" + marker + "_SHA256}}", digest)
         guide += logic_guide

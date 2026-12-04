@@ -7,14 +7,14 @@ from pathlib import Path
 import zipfile
 
 from build import read_member
-from build_kit import COMPONENT, MIDI
+from build_kit import COMPONENT, EXPRESSION, MELODY, MIDI
 from validate_session import clean_text, load_session
 
 
 REQUIRED = {"schemaVersion", "evidence", "component", "componentSHA256",
             "midi", "midiSHA256", "hostVersion", "observation"}
 ALLOWED = REQUIRED | {"output", "mode"}
-REGIONS = (MIDI, "CHIMERA-Master-Expression.mid")
+REGIONS = (MIDI, EXPRESSION, MELODY)
 
 
 def validate_logic_note(kit_path, note):

@@ -38,12 +38,12 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     const data = await fs.readFile(path.join(path.dirname(entry), 'Logic', filename));
     return createHash('sha256').update(data).digest('hex');
   }
-  test('the three Logic downloads pause active reference playback and preserve file bytes', async () => {
+  test('the Logic downloads pause active reference playback and preserve file bytes', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(pathToFileURL(path.resolve(entry)).href);
       const links = page.locator('[data-component] a[download]');
-      assert.equal(await links.count(), 3);
+      assert.equal(await links.count(), 1 + regions.length);
       for (const link of await links.all()) {
         const name = path.basename(await link.getAttribute('href'));
         const download = page.waitForEvent('download');
@@ -63,7 +63,8 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     } finally { await page.close(); }
   });
 
-  const regions = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid'];
+  const melody = 'CHIMERA-Reference-Melody.mid';
+  const regions = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid', melody];
   function regionForm(page, midi) {
     return page.locator('form.logic-note[data-midi="' + midi + '"]');
   }
@@ -86,6 +87,50 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       for (const details of [el.closest('details'), el.querySelector('details')]) {
         if (!details.open) details.querySelector('summary').click();
       }
+    });
+  }
+  for (const [language, label] of [['tr', 'H5 referans melodisini Logic’te çal'], ['en', 'Play the H5 reference melody in Logic']]) {
+    test(language + ' keeps the H5 score targets behind a deliberate reveal and exports a matching Logic note', async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.selectOption('#language', language);
+        const region = page.locator('#reference-melody');
+        const target = region.locator('.score-target p[data-ui="' + language + '"]');
+        assert.equal(await target.isVisible(), false);
+        await region.getByText(label, { exact: true }).click();
+        const instructions = region.locator('ol[lang="' + language + '"]');
+        assert.equal(await instructions.isVisible(), true);
+        assert.match(await instructions.innerText(), /120 BPM/);
+        assert.match(await instructions.innerText(), /MPE/);
+        assert.equal(await target.isVisible(), false);
+        assert.doesNotMatch(await region.innerText(), /MIDI 57|MIDI 69|1\/53|22[.,]6|Küçük kuş|Little bird/i);
+        const reveal = region.locator('.score-target summary');
+        await reveal.click();
+        assert.equal(await target.isVisible(), true);
+        assert.match(await target.innerText(), /MIDI 57/);
+        assert.match(await target.innerText(), /MIDI 69/);
+        assert.match(await target.innerText(), /1\/53/);
+        const waiting = page.waitForEvent('download');
+        await region.locator('a[download]').click();
+        const file = await waiting;
+        assert.equal(file.suggestedFilename(), melody);
+        const bytes = await fs.readFile(await file.path());
+        const form = regionForm(page, melody);
+        await openNote(form);
+        await form.locator('[name=mode]').selectOption('Sing');
+        await form.locator('[name=hostVersion]').fill('Synthetic host');
+        await form.locator('[name=observation]').fill('Synthetic ' + language + ' score rehearsal');
+        const note = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Sing-logic-note.json');
+        assert.equal(note.evidence, 'logic-host-user-observation');
+        assert.equal(note.midi, melody);
+        assert.equal(note.midiSHA256, createHash('sha256').update(bytes).digest('hex'));
+        await page.reload();
+        await loadNote(page, note);
+        assert.equal(await target.isVisible(), false);
+        assert.equal(await form.locator('[name=observation]').inputValue(), note.observation);
+        assert.equal(await page.locator('#physical-save').isDisabled(), true);
+      } finally { await page.close(); }
     });
   }
   for (const [language, label] of [['tr', 'Logic WAV’ından kesit hazırla (yeni sekme)'], ['en', 'Prepare an excerpt from the Logic WAV (new tab)']]) {
@@ -124,7 +169,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     });
   }
   for (const language of ['tr', 'en']) {
-    test(language + ' reopens both saved regions after reload without disturbing the other draft', async () => {
+    test(language + ' reopens each saved region after reload without disturbing the other draft', async () => {
       const page = await browser.newPage();
       try {
         for (const [index, midi] of regions.entries()) {
@@ -138,7 +183,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
           const note = await downloadNote(page, target);
           await page.reload();
           await page.locator('#language').selectOption(language);
-          const other = regionForm(page, regions[1 - index]);
+          const other = regionForm(page, regions[(index + 1) % regions.length]);
           await openNote(other);
           await other.locator('[name=observation]').fill('Unfinished other trial');
           assert.equal(await page.locator('#logic-load').count(), 1);
@@ -331,7 +376,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     } finally { await page.close(); }
   });
 
-  test('a mismatched Logic receipt preserves both region drafts', async () => {
+  test('a mismatched Logic receipt preserves all region drafts', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(pathToFileURL(path.resolve(entry)).href);
@@ -360,7 +405,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         await page.goto(pathToFileURL(path.resolve(entry)).href);
         await page.locator('#language').selectOption(language);
         const forms = page.locator('form.logic-note');
-        assert.equal(await forms.count(), 2);
+        assert.equal(await forms.count(), regions.length);
         for (const form of await forms.all()) {
           await form.evaluate(el => {
             const region = el.closest('details');
@@ -369,15 +414,14 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
           await form.locator('summary').click();
           assert.equal(await form.locator('button[type=submit]').isDisabled(), true);
         }
-        const midis = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid'];
-        const observations = ['Synthetic: plug-in did not load', 'Sentetik: bölgeden ses gelmedi'];
-        for (const [i, midi] of midis.entries()) {
+        const observations = ['Synthetic: plug-in did not load', 'Sentetik: bölgeden ses gelmedi', 'Synthetic score trial'];
+        for (const [i, midi] of regions.entries()) {
           const note = page.locator('form.logic-note[data-midi="' + midi + '"]');
           await note.locator('[name=hostVersion]').fill('Synthetic Logic version');
           await note.locator('[name=observation]').fill(observations[i]);
           if (i === 1) await note.locator('[name=output]').fill('Synthetic output');
         }
-        for (const [i, midi] of midis.entries()) {
+        for (const [i, midi] of regions.entries()) {
           const note = page.locator('form.logic-note[data-midi="' + midi + '"]');
           const downloaded = page.waitForEvent('download');
           await note.locator('button[type=submit]').click();

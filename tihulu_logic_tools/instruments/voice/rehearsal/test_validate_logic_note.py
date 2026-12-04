@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
-from build_kit import COMPONENT, MIDI
+from build_kit import COMPONENT, MELODY, MIDI
 from validate_logic_note import validate_logic_note
 
 
@@ -53,6 +53,17 @@ class LogicNoteTests(unittest.TestCase):
         for mode in ("sing", "PLAY", "Unknown", "", None, 1, True, [], {}):
             with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "mode"):
                 validate_logic_note(self.kit, {**self.note, "mode": mode})
+
+    def test_melody_note_requires_the_matching_region_in_the_kit(self):
+        note = {**self.note, "midi": MELODY}
+        with self.assertRaises(ValueError):
+            validate_logic_note(self.kit, note)
+        with zipfile.ZipFile(self.kit, "a") as archive:
+            archive.writestr("Logic/" + MELODY, b"melody region")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            validate_logic_note(self.kit, note)
+        note["midiSHA256"] = hashlib.sha256(b"melody region").hexdigest()
+        self.assertEqual(validate_logic_note(self.kit, note)["midi"], MELODY)
 
     def test_requires_matching_actual_packaged_bytes(self):
         for changed in ({"midi": b"older region"}, {"component": b"different AU"}):

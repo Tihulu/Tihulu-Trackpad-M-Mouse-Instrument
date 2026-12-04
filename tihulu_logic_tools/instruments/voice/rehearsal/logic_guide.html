@@ -1,26 +1,27 @@
 <section aria-labelledby="logic-mpe" data-component="Tihulu-CHIMERA-Preview-arm64.zip" data-component-sha256="{{AU_SHA256}}">
-  <h2 id="logic-mpe"><span data-ui="tr">Logic’te iki tuşun mikrotonal perdesini dene</span><span lang="en" data-ui="en">Try two held pitches in Logic</span></h2>
+  <h2 id="logic-mpe"><span data-ui="tr">CHIMERA’yı Logic’te çal</span><span lang="en" data-ui="en">Play CHIMERA in Logic</span></h2>
   <label class="file-action"><span data-ui="tr">Logic prova notunu aç</span><span lang="en" data-ui="en">Open Logic rehearsal note</span><input id="logic-load" type="file" accept=".json,application/json"></label>
   <button type="button" id="logic-undo" hidden><span data-ui="tr">Logic notunu geri al</span><span lang="en" data-ui="en">Undo Logic note import</span></button>
   <p id="logic-status" role="status"></p>
+  <details><summary><span data-ui="tr">İlk kurulum · Apple Silicon Mac</span><span lang="en" data-ui="en">First-time setup · Apple Silicon Mac</span></summary>
+    <ol lang="tr" data-ui="tr">
+      <li>Logic’i kapat. Paketin Logic klasöründe <code>Tihulu-CHIMERA-Preview-arm64.zip</code> dosyasını çift tıklayarak aç.</li>
+      <li>Finder’da ⇧⌘G tuşlarına basıp <code>~/Library/Audio/Plug-Ins/Components/</code> klasörüne git. <code>Tihulu CHIMERA Preview.component</code> dosyasını buraya kopyala. Aynı adlı bileşen zaten varsa onu koru. Bu paketi denemek için mevcut bileşeni önce ayrı bir klasöre taşı. Provadan sonra Logic kapalıyken geri yükleyebilirsin.</li>
+      <li>Logic’i yeniden aç. Bir yazılım enstrümanı izinde enstrüman yuvasından AU Instruments → Tihulu CHIMERA Preview → Voice seç. Voice görünmüyorsa Logic Pro → Settings → Plug-in Manager içinde CHIMERA’yı ara. Listeleniyorsa doğrulama durumunu kontrol et ve gerekirse Reset & Rescan Selection kullan.</li>
+    </ol>
+    <ol lang="en" data-ui="en">
+      <li>Quit Logic. In the kit’s Logic folder, double-click <code>Tihulu-CHIMERA-Preview-arm64.zip</code> to extract it.</li>
+      <li>In Finder, press ⇧⌘G and go to <code>~/Library/Audio/Plug-Ins/Components/</code>. Copy <code>Tihulu CHIMERA Preview.component</code> there. If a component with that name is already installed, keep it. To try the bundled build, first move the installed component to a separate folder. You can restore it after the rehearsal with Logic closed.</li>
+      <li>Reopen Logic. On a software instrument track, use the instrument slot to choose AU Instruments → Tihulu CHIMERA Preview → Voice. If Voice is missing, search for CHIMERA in Logic Pro → Settings → Plug-in Manager. If it is listed, check its validation status and use Reset & Rescan Selection if needed.</li>
+    </ol>
+    <p><a href="Logic/Tihulu-CHIMERA-Preview-arm64.zip" download>CHIMERA Preview AU · arm64</a></p>
+  </details>
   <details><summary><span data-ui="tr">CHIMERA için dört ölçülük MIDI provası</span><span lang="en" data-ui="en">Four-bar MIDI rehearsal for CHIMERA</span></summary>
-    <details><summary><span data-ui="tr">İlk kurulum · Apple Silicon Mac</span><span lang="en" data-ui="en">First-time setup · Apple Silicon Mac</span></summary>
-      <ol lang="tr" data-ui="tr">
-        <li>Logic’i kapat. Paketin Logic klasöründe <code>Tihulu-CHIMERA-Preview-arm64.zip</code> dosyasını çift tıklayarak aç.</li>
-        <li>Finder’da ⇧⌘G tuşlarına basıp <code>~/Library/Audio/Plug-Ins/Components/</code> klasörüne git. <code>Tihulu CHIMERA Preview.component</code> dosyasını buraya kopyala. Aynı adlı bileşen zaten varsa onu koru. Bu paketi denemek için mevcut bileşeni önce ayrı bir klasöre taşı. Provadan sonra Logic kapalıyken geri yükleyebilirsin.</li>
-        <li>Logic’i yeniden aç. Bir yazılım enstrümanı izinde enstrüman yuvasından AU Instruments → Tihulu CHIMERA Preview → Voice seç. Voice görünmüyorsa Logic Pro → Settings → Plug-in Manager içinde CHIMERA’yı ara. Listeleniyorsa doğrulama durumunu kontrol et ve gerekirse Reset & Rescan Selection kullan.</li>
-      </ol>
-      <ol lang="en" data-ui="en">
-        <li>Quit Logic. In the kit’s Logic folder, double-click <code>Tihulu-CHIMERA-Preview-arm64.zip</code> to extract it.</li>
-        <li>In Finder, press ⇧⌘G and go to <code>~/Library/Audio/Plug-Ins/Components/</code>. Copy <code>Tihulu CHIMERA Preview.component</code> there. If a component with that name is already installed, keep it. To try the bundled build, first move the installed component to a separate folder. You can restore it after the rehearsal with Logic closed.</li>
-        <li>Reopen Logic. On a software instrument track, use the instrument slot to choose AU Instruments → Tihulu CHIMERA Preview → Voice. If Voice is missing, search for CHIMERA in Logic Pro → Settings → Plug-in Manager. If it is listed, check its validation status and use Reset & Rescan Selection if needed.</li>
-      </ol>
-    </details>
     <p lang="tr" data-ui="tr">Apple Silicon Mac için CHIMERA Preview AU bu paketin Logic klasöründe. Logic’te tek bir yazılım enstrümanı izinde CHIMERA Preview’ı aç. Bölge durmuşken <strong>Sing → Voice</strong> bölümünde <strong>MPE</strong>’yi aç. Aralık düğmesi <strong>±48 st</strong> gösteriyorsa <strong>±2 st</strong> görünene kadar bir kez tıkla. Karşılaştırma için vibratoyu sıfırla. Play ile deneyeceksen sonra Play’e geç.</p>
     <p lang="en" data-ui="en">The Logic folder contains the CHIMERA Preview AU for Apple Silicon. Open CHIMERA Preview on one software instrument track. With the region stopped, open <strong>Sing → Voice</strong> and enable <strong>MPE</strong>. If the range button shows <strong>±48 st</strong>, click it once to select <strong>±2 st</strong>. Turn vibrato down for the comparison. Switch to Play afterward for a Play trial.</p>
     <p data-ui="tr">Sing ile sözleri denemek için CHIMERA’nın şarkı sözü alanında Türkçeyi seçip <strong>Mavi deniz</strong> yaz. İngilizceyi denemek için bölgeyi durdur, aynı alanda İngilizceyi seçip <strong>Sing with me now</strong> yaz ve baştan çal.</p>
     <p lang="en" data-ui="en">For a Sing trial, choose English in CHIMERA’s lyrics panel and enter <strong>Sing with me now</strong>. To try Turkish, stop the region, choose Turkish in the same panel, enter <strong>Mavi deniz</strong> and replay from the beginning.</p>
-    <p><a href="Logic/Tihulu-CHIMERA-Preview-arm64.zip" download>CHIMERA Preview AU · arm64</a> · <a href="Logic/CHIMERA-MPE-Rehearsal.mid" download>CHIMERA MPE · MIDI</a></p>
+    <p><a href="Logic/CHIMERA-MPE-Rehearsal.mid" download>CHIMERA MPE · MIDI</a></p>
     <p lang="tr" data-ui="tr">MIDI dosyasını doğrudan bu ize aktar. İzdeki MIDI FX’i baypas et ve olayların özgün kanallarını koru. İlk iki ölçüde MIDI 60 iki kanalda +25 ve −25 sentle çalar. İlk ölçüde eski tuş bırakıldığında −25 sent, ikincide yeni tuş bırakıldığında +25 sent sürmeli. Son iki ölçüde araya üçüncü bir nota girer. Son tuş bırakılınca sesin doğal kuyruğunu dinle.</p>
     <p lang="en" data-ui="en">Import the MIDI file directly onto this track. Bypass track MIDI FX and preserve the original event channels. In the first two bars, MIDI 60 plays at +25 and −25 cents on two channels. Releasing the older key should leave −25 cents sounding. Releasing the newer key in the second bar should restore +25 cents. The last two bars add a third pitch. Listen for the release tail after the final key lifts.</p>
     <p data-ui="tr">Canlı klavyeye geçmek için bölgeyi durdur. Logic izinde yalnızca <strong>Tihulu World Keyboard MPE Out</strong> girişini kullan. Bu yolda Tihulu, pedal bırakılana dek nota kapatma mesajlarını bekletir. Perde tekeri, vibrato ve ifade için Instrument’ta <strong>Native MPE + Helpers</strong> desteği gerekir.</p>
@@ -34,6 +35,26 @@
     <ol lang="tr" data-ui="tr"><li>İlk notada +25 sentlik akort sürerken teker +50 sent ekler, ardından merkeze döner.</li><li>İkinci notada CC1 yükselip sıfıra döner. Vibratonun ne zaman duyulduğunu dinle.</li><li>Üçüncü notada CC11 azalır, sonra tam düzeye döner.</li><li>Son nota başka kanalda −25 sentle başlar. Bırakma kuyruğunu dinle.</li></ol>
     <ol lang="en" data-ui="en"><li>The first note holds its +25-cent tuning while the master wheel adds 50 cents and returns to center.</li><li>On the second note CC1 rises and returns to zero. Listen for the change in vibrato.</li><li>On the third note CC11 falls and returns to full expression.</li><li>The final note starts at −25 cents on a different member channel. Listen through its release.</li></ol>
     <form class="logic-note" data-midi="CHIMERA-Master-Expression.mid" data-midi-sha256="{{EXPRESSION_SHA256}}"></form>
+  </details>
+  <details id="reference-melody"><summary><span data-ui="tr">H5 referans melodisini Logic’te çal</span><span lang="en" data-ui="en">Play the H5 reference melody in Logic</span></summary>
+    <p data-ui="tr">Önce Türkçe ve İngilizce şarkı kartlarını dinle. Duyduğun sözcükleri ve ilk iki hecenin perde ilişkisini kaydet. Sonra MIDI’yi indir veya aşağıdaki hedef notaları aç.</p>
+    <p lang="en" data-ui="en">Listen to the Turkish and English song cards first. Save the words you heard and your pitch comparison for the first two syllables. Then download the MIDI or reveal its target notes below.</p>
+    <ol lang="tr" data-ui="tr">
+      <li>Logic’te tempoyu 120 BPM yap. MIDI dosyasını tek bir CHIMERA Preview yazılım enstrümanı izine sürükle. MIDI FX’i baypas et, özgün kanalları koru ve bölgeyi soloya al.</li>
+      <li>Çalma durmuşken <strong>Sing → Voice</strong> bölümünde MPE’yi aç, perde bükme aralığını <strong>±2 st</strong> yap ve vibratoyu sıfırla. Türkçe şarkı kartındaki kaynak metni aç. CHIMERA’nın şarkı sözü alanında Türkçeyi seçip metni gir ve bölgeyi baştan çal. İngilizce kart ve İngilizce dil seçimiyle tekrarla.</li>
+      <li>MIDI’nin istediği perdeleri duyduğun sesle karşılaştır. Aşağıdaki Logic prova notuna denediğin dili ve duyduğunu yaz. Notu indirip dosya adına denediğin dili ekle.</li>
+    </ol>
+    <ol lang="en" data-ui="en">
+      <li>Set the Logic project to 120 BPM. Drag the MIDI onto one CHIMERA Preview software instrument track. Bypass MIDI FX, preserve event channels and solo the region.</li>
+      <li>With playback stopped, enable MPE in <strong>Sing → Voice</strong>, set the bend range to <strong>±2 st</strong> and turn vibrato down to zero. Reveal the English song card’s source text. Choose English in CHIMERA’s lyrics panel, enter the text and play from the start of the region. Repeat with the Turkish card and Turkish selected.</li>
+      <li>Compare the requested MIDI pitches with what you hear. In the Logic rehearsal note below, record the language tried and what you heard. Download the note and add the language to its filename.</li>
+    </ol>
+    <p><a href="Logic/CHIMERA-Reference-Melody.mid" download><span data-ui="tr">H5 referans melodisini indir · MIDI</span><span lang="en" data-ui="en">Download the H5 reference melody · MIDI</span></a></p>
+    <details class="score-target"><summary><span data-ui="tr">Dinleme notumu kaydettim · hedef notaları göster</span><span lang="en" data-ui="en">I saved my listening notes · show target notes</span></summary>
+      <p data-ui="tr">Bölge başından 0,30 sn sonra La (MIDI 57), 1,30 sn sonra aynı La’nın bir oktavın 1/53’ü kadar üstü (yaklaşık +22,6 sent), 2,30 sn sonra üst oktavdaki La (MIDI 69) başlar. Son nota 3,30 sn’de bırakılır. Bunlar MIDI partisyonundaki hedeflerdir. Üretilen sesteki gerçek perdeyi ses kaydından ölçebilirsin.</p>
+      <p lang="en" data-ui="en">From the region start, A (MIDI 57) begins at 0.30 s, the same A raised by 1/53 of an octave (about +22.6 cents) at 1.30 s, and the A an octave higher (MIDI 69) at 2.30 s. The last note releases at 3.30 s. These are MIDI score targets. You can measure the rendered pitch in the recorded audio.</p>
+    </details>
+    <form class="logic-note" data-midi="CHIMERA-Reference-Melody.mid" data-midi-sha256="{{MELODY_SHA256}}"></form>
   </details>
   <details id="logic-to-trackpad">
     <summary><span data-ui="tr">Logic’teki vokali Force Touch ile dene</span><span lang="en" data-ui="en">Try your Logic vocal on Force Touch</span></summary>

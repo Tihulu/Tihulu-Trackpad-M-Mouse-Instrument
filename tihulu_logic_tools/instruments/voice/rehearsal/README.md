@@ -103,9 +103,9 @@ For an audible cue, play or seek in **Listen to source**, choose **Set start her
 
 ### Logic MPE rehearsal / Logic MPE provası
 
-Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes a bilingual four-bar MIDI rehearsal with the original component archive and MIDI file under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.
+Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes three bilingual MIDI rehearsals with the component archive and MIDI files under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.
 
-Pakette START-HERE içinden **Logic’te iki tuşun mikrotonal perdesini dene** bölümünü aç. CHIMERA Preview yazılım enstrümanı izine MIDI dosyasını doğrudan aktar ve iki farklı tuş bırakma sırasını karşılaştır.
+Pakette START-HERE içinden **CHIMERA’yı Logic’te çal** bölümünü aç. CHIMERA Preview yazılım enstrümanı izine MIDI dosyasını doğrudan aktar ve iki farklı tuş bırakma sırasını karşılaştır.
 
 
 **Basılı notada ifade / Held-note expression.** START-HERE içindeki bu MIDI provasını tek başına çal. İlk üç ölçüde sırasıyla master perde tekerini, CC1 vibratoyu ve CC11 ifadeyi dinle. Dördüncü ölçüde −25 sentlik son notanın bırakılmasını kontrol et. Fiziksel pedal ve klavye için ayrıca canlı prova gerekir.
@@ -113,7 +113,11 @@ Pakette START-HERE içinden **Logic’te iki tuşun mikrotonal perdesini dene** 
 The optional Logic kit generates a second four-bar region, `Logic/CHIMERA-Master-Expression.mid`. It isolates master pitch, modulation and expression across three held notes before checking a different member channel. Play the whole region with the AU configured as above. The file sends no sustain events.
 
 
-**Logic prova notu / Logic rehearsal note.** İki MIDI provasının her birinde **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Dilersen denediğin **Sing** veya **Play** modunu seç ve çıkış aygıtını yaz. Modu seçersen indirilen notun dosya adında ve içeriğinde bu seçim yer alır. Her bölgede Sing ve Play taslakları ayrı tutulur. Modu ilk kez seçmeden yazdığın metni ilk seçiminle etiketleyebilirsin. Diğer moda geçtiğinde kendi gözlemini gir. Önceki moda dönünce taslağın geri gelir. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
+**H5 referans melodisi / H5 reference melody.** Kör dinleme yanıtlarını kaydettikten sonra referans MIDI dosyasını CHIMERA Preview izine aktar. Projeyi 120 BPM’e ayarla. Aynı iki ölçüyü Türkçe ve İngilizce şarkı kartlarıyla ayrı ayrı karşılaştır. Sözcükleri kontrol etmek için ilgili kartın metnini aç.
+
+After saving your blind listening answers, open **Play CHIMERA in Logic**. Import `Logic/CHIMERA-Reference-Melody.mid` onto the CHIMERA Preview track at 120 BPM. Use the same two bars for each language. Open each song card’s text when you are ready to compare lyrics. The MIDI carries pitch and timing. The reference WAV carries the sung words.
+
+**Logic prova notu / Logic rehearsal note.** Her MIDI provasında **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Dilersen denediğin **Sing** veya **Play** modunu seç ve çıkış aygıtını yaz. Modu seçersen indirilen notun dosya adında ve içeriğinde bu seçim yer alır. Her bölgede Sing ve Play taslakları ayrı tutulur. Modu ilk kez seçmeden yazdığın metni ilk seçiminle etiketleyebilirsin. Diğer moda geçtiğinde kendi gözlemini gir. Önceki moda dönünce taslağın geri gelir. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
 
 In each MIDI region's instructions, open **Record this Logic rehearsal**, enter the Logic Pro version and what happened, and download the note before closing the page. Optionally select the **Sing** or **Play** mode you tried. The downloaded filename and JSON then identify that mode. You can leave the mode empty to record a loading failure or an unknown setting. Each note identifies the bundled MIDI file and component archive by filename and SHA-256. Each region keeps separate mode drafts while the page is open. Your first mode selection can label an observation entered before choosing a mode. Switching to the other mode opens its own observation and carries over the setup fields on first use. Switching back restores the previous draft.
 
