@@ -76,6 +76,24 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     return wav.subarray(44, 44 + wav.readUInt32LE(40));
   }
 
+  for (const [language, warning] of [['tr', 'ses örnekleri sıfır'], ['en', 'sample in this excerpt is zero']]) {
+    test(language + ' distinguishes a silent cut from a one-bit signal in the same bounce', async () => {
+      await openExcerpt(language);
+      const bounce = await fs.readFile(vocal);
+      bounce.fill(0, 44);
+      bounce.writeInt16LE(1, bounce.length - 2);
+      await page.locator('#file').setInputFiles({ name: 'quiet.wav', mimeType: 'audio/wav', buffer: bounce });
+      await page.locator('#length').fill('0.5');
+      await prepare();
+      assert.ok((await page.locator('#status').textContent()).includes(warning));
+      assert.deepEqual(await downloadSamples(), bounce.subarray(44, 44 + rate));
+      await page.locator('#next-phrase').click();
+      await prepare();
+      assert.ok(!(await page.locator('#status').textContent()).includes(warning));
+      assert.deepEqual(await downloadSamples(), bounce.subarray(44 + rate));
+    });
+  }
+
   for (const [language, last] of [['tr', '#result audio'], ['en', '#source']]) {
     test(language + ' keeps the last requested player running during a rapid audition switch', async () => {
       await openExcerpt(language);

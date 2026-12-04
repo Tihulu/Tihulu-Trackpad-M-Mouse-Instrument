@@ -192,3 +192,36 @@ test('marking the end of the source includes the last vocal frames', async () =>
   const result = Buffer.from(await take.blob.arrayBuffer());
   assert.deepEqual(result.subarray(44), input.subarray(44));
 });
+
+function pcm24In32(values, channels) {
+  const classic = wav(32, channels, 48000, values.length / channels);
+  values.forEach((value, i) => classic.writeInt32LE(value * 256, 44 + 4 * i));
+  const input = extensibleWav(classic, channels === 1 ? 4 : 3);
+  input.writeUInt16LE(24, 38);
+  return input;
+}
+
+test('24 valid bits in a 32-bit PCM container export exact packed samples in channel order', async () => {
+  const values = [-8388608, 8388607, -1, 0, 1, -32769];
+  for (const channels of [1, 2]) {
+    const input = pcm24In32(values, channels);
+    const take = await excerpt(new Blob([input]), 0, 1);
+    const output = Buffer.from(await take.blob.arrayBuffer());
+    const expected = wav(24, channels, 48000, values.length / channels);
+    values.forEach((value, i) => expected.writeIntLE(value, 44 + 3 * i, 3));
+    assert.deepEqual(output, expected);
+    assert.equal(take.bits, 24);
+  }
+});
+
+test('24-in-32 packing checks only selected samples and rejects mislabeled float data', async () => {
+  const input = pcm24In32([1, 2, 3], 1);
+  input[68] = 0xff; // Nonzero low-order padding in the first sample.
+  await assert.rejects(excerpt(new Blob([input]), 0, 1), /padding/);
+  const take = await excerpt(new Blob([input]), 1 / 48000, 1 / 48000);
+  const output = Buffer.from(await take.blob.arrayBuffer());
+  assert.equal(output.readUInt32LE(40), 3);
+  assert.deepEqual([...output.subarray(44)], [2, 0, 0, 0]);
+  input.writeUInt32LE(3, 44); // IEEE float subtype never has integer padding.
+  await assert.rejects(excerpt(new Blob([input]), 1 / 48000, 1 / 48000));
+});

@@ -88,6 +88,41 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       }
     });
   }
+  for (const [language, label] of [['tr', 'Logic WAV’ından kesit hazırla (yeni sekme)'], ['en', 'Prepare an excerpt from the Logic WAV (new tab)']]) {
+    test(language + ' opens a personal Logic bounce for a haptic trial while retaining the host draft', async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.selectOption('#language', language);
+        const form = regionForm(page, regions[0]);
+        await openNote(form);
+        await form.locator('[name=observation]').fill('Synthetic host draft');
+        const handoff = page.locator('#logic-to-trackpad');
+        await handoff.locator('summary').click();
+        await page.locator('article audio').first().evaluate(async audio => {
+          audio.loop = true;
+          await audio.play();
+        });
+        const popup = page.waitForEvent('popup');
+        await handoff.getByRole('link', { name: label }).click();
+        const excerpt = await popup;
+        assert.equal(await page.locator('article audio').first().evaluate(audio => audio.paused), true);
+        assert.equal(await excerpt.locator('html').getAttribute('lang'), language);
+        const wav = await fs.readFile(path.join(path.dirname(entry), 'WAV', language + '-song.wav'));
+        await excerpt.locator('#file').setInputFiles({ name: 'Logic-take.wav', mimeType: 'audio/wav', buffer: wav });
+        await excerpt.locator('button[type=submit]').click();
+        const download = excerpt.waitForEvent('download');
+        await excerpt.locator('#download').click();
+        const file = await download;
+        assert.equal(file.suggestedFilename(), 'Logic-take-excerpt.wav');
+        const cut = await fs.readFile(await file.path());
+        assert.deepEqual(cut.subarray(cut.indexOf('data') + 8), wav.subarray(wav.indexOf('data') + 8));
+        await excerpt.close();
+        assert.equal(await form.locator('[name=observation]').inputValue(), 'Synthetic host draft');
+        assert.equal(await page.locator('#physical-save').isDisabled(), true);
+      } finally { await page.context().close(); }
+    });
+  }
   for (const language of ['tr', 'en']) {
     test(language + ' reopens both saved regions after reload without disturbing the other draft', async () => {
       const page = await browser.newPage();

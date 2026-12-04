@@ -59,19 +59,30 @@ function recuedStart(position, duration, markedEnd) {
   return {start, length};
 }
 
-async function floatToPCM24(selection, isCurrent) {
+function readFloatAsPCM24(samples, offset) {
+  const sample = samples.getFloat32(offset, true);
+  if (!Number.isFinite(sample))
+    throw new Error(bilingual("Geçersiz ses örneği", "Non-finite audio sample"));
+  if (Math.abs(sample) > 1)
+    throw new Error(bilingual("Kesit tam ölçeği aşıyor. Kazancı azaltıp dışa aktar.", "Excerpt exceeds full scale. Lower the gain and bounce again."));
+  return Math.min(8388607, Math.round(sample * 8388608));
+}
+
+function readPaddedPCM24(samples, offset) {
+  // WAVE_FORMAT_EXTENSIBLE stores the valid bits on the left of the container.
+  if (samples.getUint8(offset) !== 0)
+    throw new Error(bilingual("24 bit PCM örneğinde dolgu baytı sıfır değil.", "Nonzero padding in a 24-bit PCM sample."));
+  return samples.getInt32(offset, true) >> 8;
+}
+
+async function convertToPCM24(selection, isCurrent, readSample) {
   const blocks = [];
   for (let at = 0; at < selection.size; at += 262144) {
     const samples = new DataView(await selection.slice(at, at + 262144).arrayBuffer());
     if (!isCurrent()) throw new Error(bilingual("İşlem iptal edildi", "Selection changed"));
     const pcm = new Uint8Array(samples.byteLength / 4 * 3);
     for (let i = 0, dest = 0; i < samples.byteLength; i += 4, dest += 3) {
-      const sample = samples.getFloat32(i, true);
-      if (!Number.isFinite(sample))
-        throw new Error(bilingual("Geçersiz ses örneği", "Non-finite audio sample"));
-      if (Math.abs(sample) > 1)
-        throw new Error(bilingual("Kesit tam ölçeği aşıyor. Kazancı azaltıp dışa aktar.", "Excerpt exceeds full scale. Lower the gain and bounce again."));
-      const value = Math.min(8388607, Math.round(sample * 8388608));
+      const value = readSample(samples, i);
       pcm[dest] = value;
       pcm[dest + 1] = value >> 8;
       pcm[dest + 2] = value >> 16;
@@ -115,10 +126,12 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   const channels = format.getUint16(2,true), rate = format.getUint32(4,true);
   const align = format.getUint16(12,true), bits = format.getUint16(14,true);
   let encoding = format.getUint16(0, true);
+  let validBits = bits;
   if (encoding === 0xfffe) {
     // Only drop extensible metadata when ordinary mono/stereo PCM preserves its meaning.
     const speakerMask = format.getUint32(20, true);
-    if (format.getUint16(16, true) !== 22 || format.getUint16(18, true) !== bits ||
+    validBits = format.getUint16(18, true);
+    if (format.getUint16(16, true) !== 22 ||
         (speakerMask !== 0 && speakerMask !== (channels === 1 ? 4 : 3))) reject();
     // PCM and IEEE float share the GUID suffix 0000-0010-8000-00aa00389b71.
     const guidSuffix = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
@@ -126,6 +139,8 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     encoding = format.getUint32(24, true);
   }
   const isFloat = encoding === 3;
+  const paddedPCM24 = encoding === 1 && validBits === 24 && bits === 32;
+  if (validBits !== bits && !paddedPCM24) reject();
   if (encoding !== 1 && !isFloat) reject();
   if ((isFloat && bits !== 32) || ![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
       align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) reject();
@@ -146,7 +161,10 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   if (!frames) reject();
   const at = data.offset + first * align;
   const selection = file.slice(at, at + frames * align);
-  const payload = isFloat ? await floatToPCM24(selection, isCurrent) : selection;
+  const repack = isFloat || paddedPCM24;
+  const payload = repack
+    ? await convertToPCM24(selection, isCurrent, isFloat ? readFloatAsPCM24 : readPaddedPCM24)
+    : selection;
   const bytes = payload.size, pad = bytes % 2;
   const header = new DataView(new ArrayBuffer(44));
   const raw = new Uint8Array(header.buffer);
@@ -157,14 +175,14 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
   raw.set(new Uint8Array(format.buffer, 0, 16), 20);
   header.setUint16(20, 1, true);
   header.setUint32(40,bytes,true);
-  if (isFloat) {
+  if (repack) {
     header.setUint32(28, rate * channels * 3, true);
     header.setUint16(32, channels * 3, true);
     header.setUint16(34, 24, true);
   }
   const endFrame = first + frames;
   const nextTime = endFrame < data.size / align ? endFrame / rate : null;
-  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),frames,rate,bits:isFloat ? 24 : bits,nextTime,firstFrame:first,endFrame};
+  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),pcm:payload,frames,rate,bits:repack ? 24 : bits,nextTime,firstFrame:first,endFrame};
 }
 </script>
 <script>
@@ -281,6 +299,15 @@ function selectionEdited(event) {
 }
 form.addEventListener("input", selectionEdited);
 form.addEventListener("change", selectionEdited);
+async function hasSignal(pcm, token) {
+  // All supported export formats use signed PCM. Digital silence is all zero bytes.
+  const blockSize = 256 * 1024;
+  for (let offset = 0; offset < pcm.size && token === generation; offset += blockSize) {
+    const bytes = new Uint8Array(await pcm.slice(offset, offset + blockSize).arrayBuffer());
+    if (bytes.some(byte => byte !== 0)) return true;
+  }
+  return false;
+}
 form.addEventListener("submit", async event => {
   event.preventDefault();
   source.pause();
@@ -288,6 +315,8 @@ form.addEventListener("submit", async event => {
   const token = generation, file = form.querySelector("#file").files[0];
   try {
     const take = await excerpt(file, form.querySelector("#start").valueAsNumber, form.querySelector("#length").valueAsNumber, () => token === generation);
+    if (token !== generation) return;
+    const signal = await hasSignal(take.pcm, token);
     if (token !== generation) return;
     url = URL.createObjectURL(take.blob);
     link.href = player.src = url;
@@ -299,6 +328,10 @@ form.addEventListener("submit", async event => {
     nextPhrase.hidden = nextTime === null;
     result.hidden = false;
     message.textContent = (take.frames / take.rate).toFixed(3) + " s · " + take.rate + " Hz · PCM" + take.bits;
+    if (!signal) message.textContent += " · " + bilingual(
+      "Bu kesitteki tüm ses örnekleri sıfır. Başka bir aralık seçebilir veya Logic çıkışını kontrol edebilirsin.",
+      "Every audio sample in this excerpt is zero. Try another range or check the Logic output."
+    );
   } catch (error) {
     if (token === generation) message.textContent = error.message;
   }
