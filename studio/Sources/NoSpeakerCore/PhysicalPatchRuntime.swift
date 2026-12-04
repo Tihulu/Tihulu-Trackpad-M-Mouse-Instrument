@@ -62,6 +62,7 @@ public struct PhysicalPatchRuntime: Sendable {
         return cost
     }
     public var remotePeerIDs: Set<UUID> { Set(remotePeers.keys) }
+    func hasRemotePeer(_ id: UUID) -> Bool { remotePeers[id] != nil }
 
     public init() {}
     public var activeSources: Set<SensorSource> { Set(sessions.keys) }
