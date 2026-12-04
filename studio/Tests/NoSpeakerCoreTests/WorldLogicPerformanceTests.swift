@@ -436,3 +436,53 @@ func worldPerformanceFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputCha
         }
     }
 }
+
+@Test(arguments: [false, true])
+func sustainedWorldChordKeepsPhysicalWheelAndCC1AcrossHelperLoss(logic: Bool) throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    var filter = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: 4, mode: .locked,
+        keyPermissions: [60: true, 64: true, 67: true], centOverrides: [60: 25, 64: -37.5, 67: 70],
+        nativeLogicSustain: logic, nativeMPEPerformance: !logic))
+    var wire: [SensorCommand] = []
+    func output(_ command: SensorCommand) -> Bool { wire.append(command); return true }
+    let wheel = SensorDestination(.pitchBend)
+    let mod = SensorDestination(.controlChange, number: 1)
+    let notes = [60, 64, 67]
+    for key in notes { _ = filter.note(key, velocity: 100, send: output) }
+    let targets = wire.filter { $0.destination.kind == .note }.map(\.destination)
+    #expect(Set(targets.map(\.channel)) == [1, 2, 3])
+    _ = filter.sustain(100, send: output)
+    for key in notes { _ = filter.note(key, velocity: 0, send: output) }
+    let helper = [wheel: LegacyContinuousOwners.Value(9000, neutral: 8192), mod: .init(72, neutral: 0)]
+    _ = filter.replaceWorldLogicControls(.helper, values: helper, send: output)
+    _ = filter.keyboardWorldLogicControl(wheel, value: 11000, send: output)
+    _ = filter.keyboardWorldLogicControl(mod, value: 88, send: output)
+    wire.removeAll()
+    for _ in 0..<64 {
+        _ = filter.keyboardWorldLogicControl(wheel, value: 11000, send: output)
+        _ = filter.keyboardWorldLogicControl(mod, value: 88, send: output)
+    }
+    _ = filter.replaceWorldLogicControls(.helper, values: [:], send: output)
+    #expect(wire.isEmpty)
+    _ = filter.keyboardWorldLogicControl(wheel, value: 10000, send: output)
+    _ = filter.keyboardWorldLogicControl(mod, value: 92, send: output)
+    #expect(wire == [.init(wheel, value: 10000), .init(mod, value: 92)])
+    wire.removeAll()
+    _ = filter.sustain(0, send: output)
+    if logic {
+        #expect(wire == [.init(.init(.sustain), value: 0)])
+    } else {
+        #expect(wire == targets.map { .init($0, value: 0) })
+    }
+}
+
+@Test func duplicateControllerIntentStillChecksAdmission() {
+    var owners = LegacyContinuousOwners()
+    let values = [SensorDestination(.pitchBend): LegacyContinuousOwners.Value(9300, neutral: 8192)]
+    let first = owners.replaceAdmitted(.helper, values: values, permits: { true }, send: { _ in true })
+    #expect(first)
+    var checks = 0, sends = 0
+    let repeated = owners.replaceAdmitted(.helper, values: values,
+        permits: { checks += 1; return false }, send: { _ in sends += 1; return true })
+    #expect(!repeated && checks == 1 && sends == 0 && owners.values(for: .helper) == values)
+}
