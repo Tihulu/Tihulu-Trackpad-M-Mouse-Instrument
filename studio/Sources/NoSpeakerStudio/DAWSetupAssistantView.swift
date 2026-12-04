@@ -62,15 +62,16 @@ struct DAWSetupAssistantView: View {
         switch projection.status {
         case .invalid: return "Invalid or incomplete output setup. Fix mappings and output choices first."
         case .disabled: return "MIDI output is off. No DAW routes are enabled."
+        case .remotePlayers: return "Choose each player’s MIDI input and channel on a separate instrument track."
         case .standard: return groupPort?.status ?? "Configured MIDI routes, not a receiver confirmation."
         case .tunedAir: return "Dedicated MPE port: receive all zone channels, use an MPE-compatible instrument and verify bend range. Logical patch channels are not wire channels."
         }
     }
     private var report: String {
         let rows = projection.channels.map { row in
-            "CH " + String(row.number) + " | Notes: " + row.notes.joined(separator:", ") + " | Controls: " + row.controls.joined(separator:", ")
+            (row.remotePort.map { $0.rawValue + " | " } ?? "") + "CH " + String(row.number) + " | Notes: " + row.notes.joined(separator:", ") + " | Controls: " + row.controls.joined(separator:", ")
         }
-        return ([daw.rawValue] + (groupPort.map { [$0.name] } ?? []) + [statusText, displayedPort ?? "—"] + rows + instructions).joined(separator:"\n")
+        return ([daw.rawValue] + (groupPort.map { [$0.name] } ?? []) + [statusText] + (displayedPort.map { [$0] } ?? []) + rows + instructions).joined(separator:"\n")
     }
     var body: some View {
         DisclosureGroup(groupPort.map { "DAW Setup: " + $0.name } ?? "DAW Setup Assistant") {
@@ -83,8 +84,11 @@ struct DAWSetupAssistantView: View {
                 Text(statusText).font(.caption).foregroundStyle(.secondary)
                 if let port = displayedPort {
                     Text("MIDI Input: " + port).font(.headline).textSelection(.enabled)
+                }
+                if displayedPort != nil || projection.status == .remotePlayers {
                     ForEach(projection.channels) { row in
                         VStack(alignment:.leading, spacing:3) {
+                            if let port = row.remotePort { Text(port.rawValue).font(.headline) }
                             Text("MIDI Channel " + String(row.number)).font(.headline)
                             Text("Notes: " + (row.notes.isEmpty ? "—" : row.notes.joined(separator:", "))).font(.caption)
                             ForEach(row.controls, id:\.self) { Text($0).font(.caption).textSelection(.enabled) }

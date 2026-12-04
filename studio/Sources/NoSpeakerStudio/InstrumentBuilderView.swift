@@ -54,6 +54,7 @@ struct InstrumentBuilderView: View {
     var initialGamepadStyle: MusicianQuickStart? = nil
     @State private var setupDevice: BuilderSetupDevice = .phone
     @State private var setupAnchor = "builder-test"
+    @State private var separateRemotePlayers = false
     @State private var pairingSource: SensorSource = .phone
     @State private var pendingSetupAnchor: String?
     @State private var setupJump: Int = 0
@@ -490,7 +491,8 @@ struct InstrumentBuilderView: View {
                             if tunedAir {
                                 Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
                             } else {
-                                RemoteLoopbackPanel(patch: draft, sendMIDI: sendMIDI, syntheticSource:syntheticSource,
+                                RemoteLoopbackPanel(patch: draft, sendMIDI: $sendMIDI, syntheticSource:syntheticSource,
+                                                    separatePlayerMIDI: $separateRemotePlayers,
                                                     source: Binding(get: { pairingSource }, set: { selected in selectPairingSource(selected) }))
                                     .id("builder-remote-pairing")
                             }
@@ -719,7 +721,8 @@ struct InstrumentBuilderView: View {
             tunedValid = false
         }
         return DAWSetupAssistantView(projection:.init(patch:patch,sendMIDI:midi,tunedAir:tuned,
-            splitRequested:split,splitSelection:selection,tunedAirValidated:tunedValid))
+            splitRequested:split,splitSelection:selection,tunedAirValidated:tunedValid,
+            separateRemotePlayers: active ? studio.remotePlayerMIDIPlan != nil : (physical && separateRemotePlayers)))
     }
 
     private var gamepadOutputPanel: some View {
