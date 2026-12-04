@@ -42,19 +42,23 @@
     <ol lang="tr" data-ui="tr">
       <li>Logic’te tempoyu 120 BPM yap. MIDI dosyasını tek bir CHIMERA Preview yazılım enstrümanı izine sürükle. MIDI FX’i baypas et, özgün kanalları koru ve bölgeyi soloya al.</li>
       <li>Çalma durmuşken <strong>Sing → Voice</strong> bölümünde MPE’yi aç, perde bükme aralığını <strong>±2 st</strong> yap ve vibratoyu sıfırla. Türkçe şarkı kartındaki kaynak metni aç. CHIMERA’nın şarkı sözü alanında Türkçeyi seçip metni gir ve bölgeyi baştan çal. İngilizce kart ve İngilizce dil seçimiyle tekrarla.</li>
-      <li>MIDI’nin istediği perdeleri duyduğun sesle karşılaştır. Aşağıdaki Logic prova notuna denediğin dili ve duyduğunu yaz. Notu indirip dosya adına denediğin dili ekle.</li>
+      <li>MIDI’nin istediği perdeleri duyduğun sesle karşılaştır. Her denemede aşağıdaki Logic prova notunda söylenen dili seçip duyduğunu yaz. Dil değiştirince o dil ve mod için ayrı bir taslak açılır. Sayfayı kapatmadan her notu indir.</li>
     </ol>
     <ol lang="en" data-ui="en">
       <li>Set the Logic project to 120 BPM. Drag the MIDI onto one CHIMERA Preview software instrument track. Bypass MIDI FX, preserve event channels and solo the region.</li>
       <li>With playback stopped, enable MPE in <strong>Sing → Voice</strong>, set the bend range to <strong>±2 st</strong> and turn vibrato down to zero. Reveal the English song card’s source text. Choose English in CHIMERA’s lyrics panel, enter the text and play from the start of the region. Repeat with the Turkish card and Turkish selected.</li>
-      <li>Compare the requested MIDI pitches with what you hear. In the Logic rehearsal note below, record the language tried and what you heard. Download the note and add the language to its filename.</li>
+      <li>Compare the requested MIDI pitches with what you hear. For each take, choose the sung language in the Logic rehearsal note below and write what you heard. Switching languages opens the draft for that language and mode. Download each note before closing the page.</li>
     </ol>
     <p><a href="Logic/CHIMERA-Reference-Melody.mid" download><span data-ui="tr">H5 referans melodisini indir · MIDI</span><span lang="en" data-ui="en">Download the H5 reference melody · MIDI</span></a></p>
     <details class="score-target"><summary><span data-ui="tr">Dinleme notumu kaydettim · hedef notaları göster</span><span lang="en" data-ui="en">I saved my listening notes · show target notes</span></summary>
       <p data-ui="tr">Bölge başından 0,30 sn sonra La (MIDI 57), 1,30 sn sonra aynı La’nın bir oktavın 1/53’ü kadar üstü (yaklaşık +22,6 sent), 2,30 sn sonra üst oktavdaki La (MIDI 69) başlar. Son nota 3,30 sn’de bırakılır. Bunlar MIDI partisyonundaki hedeflerdir. Üretilen sesteki gerçek perdeyi ses kaydından ölçebilirsin.</p>
       <p lang="en" data-ui="en">From the region start, A (MIDI 57) begins at 0.30 s, the same A raised by 1/53 of an octave (about +22.6 cents) at 1.30 s, and the A an octave higher (MIDI 69) at 2.30 s. The last note releases at 3.30 s. These are MIDI score targets. You can measure the rendered pitch in the recorded audio.</p>
     </details>
-    <form class="logic-note" data-midi="CHIMERA-Reference-Melody.mid" data-midi-sha256="{{MELODY_SHA256}}"></form>
+    <form class="logic-note" data-midi="CHIMERA-Reference-Melody.mid" data-midi-sha256="{{MELODY_SHA256}}">
+      <label><span data-ui="tr">Söylenen dil (isteğe bağlı)</span><span lang="en" data-ui="en">Sung language (optional)</span>
+        <select name="songLanguage"><option value="">—</option><option lang="tr" value="tr">Türkçe</option><option lang="en" value="en">English</option></select>
+      </label>
+    </form>
   </details>
   <details id="logic-to-trackpad">
     <summary><span data-ui="tr">Logic’teki vokali Force Touch ile dene</span><span lang="en" data-ui="en">Try your Logic vocal on Force Touch</span></summary>

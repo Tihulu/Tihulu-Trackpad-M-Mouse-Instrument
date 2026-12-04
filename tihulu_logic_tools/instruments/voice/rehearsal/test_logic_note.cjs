@@ -119,15 +119,20 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         const form = regionForm(page, melody);
         await openNote(form);
         await form.locator('[name=mode]').selectOption('Sing');
+        const songLanguage = form.locator('[name=songLanguage]');
+        assert.equal(await songLanguage.inputValue(), '');
+        await songLanguage.selectOption(language);
         await form.locator('[name=hostVersion]').fill('Synthetic host');
         await form.locator('[name=observation]').fill('Synthetic ' + language + ' score rehearsal');
-        const note = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Sing-logic-note.json');
+        const note = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Sing-' + language + '-logic-note.json');
+        assert.equal(note.songLanguage, language);
         assert.equal(note.evidence, 'logic-host-user-observation');
         assert.equal(note.midi, melody);
         assert.equal(note.midiSHA256, createHash('sha256').update(bytes).digest('hex'));
         await page.reload();
         await loadNote(page, note);
         assert.equal(await target.isVisible(), false);
+        assert.equal(await songLanguage.inputValue(), language);
         assert.equal(await form.locator('[name=observation]').inputValue(), note.observation);
         assert.equal(await page.locator('#physical-save').isDisabled(), true);
       } finally { await page.close(); }
@@ -301,6 +306,101 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
       } finally { await page.close(); }
     });
   }
+
+  test('the melody keeps language and mode drafts independent of the interface language', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      const form = regionForm(page, melody);
+      await openNote(form);
+      const mode = form.locator('[name=mode]');
+      const song = form.locator('[name=songLanguage]');
+      const observation = form.locator('[name=observation]');
+      const submit = form.locator('button[type=submit]');
+      await mode.selectOption('Sing');
+      await song.selectOption('tr');
+      await form.locator('[name=hostVersion]').fill('Synthetic host');
+      await observation.fill('  Synthetic Turkish Sing draft  ');
+      const tr = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Sing-tr-logic-note.json');
+      await page.locator('#language').selectOption('en');
+      assert.equal(await song.inputValue(), 'tr');
+      assert.deepEqual(await downloadNote(page, form), tr);
+
+      await song.selectOption('en');
+      assert.equal(await observation.inputValue(), '');
+      assert.equal(await submit.isDisabled(), true);
+      await observation.fill('Synthetic English Sing draft');
+      const en = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Sing-en-logic-note.json');
+      assert.deepEqual(en, { ...tr, songLanguage: 'en', observation: 'Synthetic English Sing draft' });
+      await mode.selectOption('Play');
+      assert.equal(await song.inputValue(), 'en');
+      assert.equal(await observation.inputValue(), '');
+      assert.equal(await submit.isDisabled(), true);
+      await observation.fill('Synthetic English Play draft');
+      const play = await downloadNote(page, form, 'CHIMERA-Reference-Melody-Play-en-logic-note.json');
+      assert.deepEqual(play, { ...en, mode: 'Play', observation: 'Synthetic English Play draft' });
+
+      await mode.selectOption('Sing');
+      assert.equal(await observation.inputValue(), en.observation);
+      await song.selectOption('tr');
+      assert.equal(await observation.inputValue(), '  Synthetic Turkish Sing draft  ');
+      await loadNote(page, { ...play, observation: 'Incoming English Play note' });
+      assert.equal(await song.inputValue(), 'en');
+      assert.equal(await mode.inputValue(), 'Play');
+      assert.equal(await observation.inputValue(), 'Incoming English Play note');
+      await page.locator('#logic-undo').click();
+      assert.equal(await song.inputValue(), 'tr');
+      assert.equal(await mode.inputValue(), 'Sing');
+      assert.equal(await observation.inputValue(), '  Synthetic Turkish Sing draft  ');
+      await song.selectOption('en');
+      assert.equal(await observation.inputValue(), en.observation);
+      await mode.selectOption('Play');
+      assert.equal(await observation.inputValue(), play.observation);
+      assert.equal(await page.locator('#physical-save').isDisabled(), true);
+    } finally { await page.close(); }
+  });
+
+  test('a legacy H5 note can coexist with a language-only trial and invalid imports preserve both', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(path.resolve(entry)).href);
+      const form = regionForm(page, melody);
+      await openNote(form);
+      const song = form.locator('[name=songLanguage]');
+      const observation = form.locator('[name=observation]');
+      await form.locator('[name=hostVersion]').fill('Synthetic host');
+      await observation.fill('Earlier note with unknown language');
+      const legacy = await downloadNote(page, form, 'CHIMERA-Reference-Melody-logic-note.json');
+      assert.equal(Object.hasOwn(legacy, 'songLanguage'), false);
+      await page.reload();
+      await loadNote(page, legacy);
+      await song.selectOption('en');
+      assert.equal(await observation.inputValue(), '');
+      await observation.fill('My English trial');
+      const english = await downloadNote(page, form, 'CHIMERA-Reference-Melody-en-logic-note.json');
+      assert.deepEqual(english, { ...legacy, songLanguage: 'en', observation: 'My English trial' });
+
+      for (const songLanguage of ['TR', 'de', '', null]) {
+        await loadNote(page, { ...english, songLanguage, observation: 'Invalid language' });
+        assert.equal(await song.inputValue(), 'en');
+        assert.equal(await observation.inputValue(), english.observation);
+      }
+      for (const midi of regions.filter(midi => midi !== melody)) {
+        const other = regionForm(page, midi);
+        await openNote(other);
+        assert.equal(await other.locator('[name=songLanguage]').count(), 0);
+        await other.locator('[name=hostVersion]').fill('Synthetic host');
+        await other.locator('[name=observation]').fill('Other region draft');
+        const otherNote = await downloadNote(page, other);
+        await loadNote(page, { ...otherNote, songLanguage: 'tr', observation: 'Invalid region' });
+        assert.equal(await other.locator('[name=observation]').inputValue(), 'Other region draft');
+        assert.equal(await song.inputValue(), 'en');
+        assert.equal(await observation.inputValue(), english.observation);
+      }
+      await song.selectOption('');
+      assert.deepEqual(await downloadNote(page, form), legacy);
+    } finally { await page.close(); }
+  });
 
   test('undoing a cross-mode import restores the active trial and its inactive sibling', async () => {
     const page = await browser.newPage();

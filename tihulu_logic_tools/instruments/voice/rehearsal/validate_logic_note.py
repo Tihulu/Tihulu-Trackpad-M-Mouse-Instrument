@@ -13,7 +13,7 @@ from validate_session import clean_text, load_session
 
 REQUIRED = {"schemaVersion", "evidence", "component", "componentSHA256",
             "midi", "midiSHA256", "hostVersion", "observation"}
-ALLOWED = REQUIRED | {"output", "mode"}
+ALLOWED = REQUIRED | {"output", "mode", "songLanguage"}
 REGIONS = (MIDI, EXPRESSION, MELODY)
 
 
@@ -31,6 +31,8 @@ def validate_logic_note(kit_path, note):
     clean_text(note["observation"], "observation", 2000, multiline=True)
     if "mode" in note and note["mode"] not in ("Sing", "Play"):
         raise ValueError("mode: expected Sing or Play")
+    if "songLanguage" in note and (note["midi"] != MELODY or note["songLanguage"] not in ("tr", "en")):
+        raise ValueError("songLanguage: expected tr or en for the reference melody")
     if "output" in note:
         clean_text(note["output"], "output", 160)
 
@@ -45,6 +47,8 @@ def validate_logic_note(kit_path, note):
                "midiSHA256": note["midiSHA256"]}
     if "mode" in note:
         summary["mode"] = note["mode"]
+    if "songLanguage" in note:
+        summary["songLanguage"] = note["songLanguage"]
     return summary
 
 

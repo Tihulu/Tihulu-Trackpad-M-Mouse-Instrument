@@ -65,6 +65,23 @@ class LogicNoteTests(unittest.TestCase):
         note["midiSHA256"] = hashlib.sha256(b"melody region").hexdigest()
         self.assertEqual(validate_logic_note(self.kit, note)["midi"], MELODY)
 
+    def test_melody_note_identifies_only_the_explicit_song_language(self):
+        with zipfile.ZipFile(self.kit, "a") as archive:
+            archive.writestr("Logic/" + MELODY, b"held region")
+        note = {**self.note, "midi": MELODY}
+        for mode in ({}, {"mode": "Play"}, {"mode": "Sing"}):
+            legacy = validate_logic_note(self.kit, note | mode)
+            self.assertNotIn("songLanguage", legacy)
+            for lang in ("tr", "en"):
+                with self.subTest(mode=mode, lang=lang):
+                    record = note | mode | {"songLanguage": lang}
+                    self.assertEqual(validate_logic_note(self.kit, record), legacy | {"songLanguage": lang})
+
+    def test_invalid_or_misplaced_song_language_is_rejected(self):
+        for midi, lang in [(MIDI, "tr")] + [(MELODY, value) for value in ("TR", "de", "", None, True, [], {})]:
+            with self.subTest(midi=midi, lang=lang), self.assertRaisesRegex(ValueError, "songLanguage"):
+                validate_logic_note(self.kit, {**self.note, "midi": midi, "songLanguage": lang})
+
     def test_requires_matching_actual_packaged_bytes(self):
         for changed in ({"midi": b"older region"}, {"component": b"different AU"}):
             self.write_kit(**changed)

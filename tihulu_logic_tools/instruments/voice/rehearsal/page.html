@@ -660,31 +660,42 @@
     previousLogicNote = snapshot;
     logicUndo.hidden = snapshot === null;
   }
+  function logicTrialKey(values) {
+    return values.mode + "/" + (values.songLanguage || "");
+  }
+  function rememberLogicTrial(form) {
+    form.dataset.draftMode = form.elements.mode.value;
+    form.dataset.draftSongLanguage = form.elements.songLanguage?.value || "";
+  }
   function writeLogicNote(form, values) {
     for (const [field, value] of Object.entries(values)) form.elements[field].value = value;
-    form.dataset.draftMode = values.mode;
+    rememberLogicTrial(form);
     updateLogicSave(form);
   }
   for (const form of logicForms) {
     form.append(document.querySelector("#logic-note-fields").content.cloneNode(true));
-    const { hostVersion, observation, output, mode } = form.elements;
+    const { hostVersion, observation, output, mode, songLanguage } = form.elements;
+    if (songLanguage) mode.closest("label").after(songLanguage.closest("label"));
     logicDrafts.set(form, new Map());
-    form.dataset.draftMode = mode.value;
-    mode.addEventListener("input", () => {
-      const oldMode = form.dataset.draftMode;
-      if (mode.value === oldMode) return;
+    rememberLogicTrial(form);
+    function switchTrial(event) {
+      const current = Object.fromEntries(new FormData(form));
+      const previous = { ...current, mode: form.dataset.draftMode };
+      if (songLanguage) previous.songLanguage = form.dataset.draftSongLanguage;
+      const previousKey = logicTrialKey(previous);
+      const currentKey = logicTrialKey(current);
+      if (previousKey === currentKey) return;
       const drafts = logicDrafts.get(form);
-      const oldValues = Object.fromEntries(new FormData(form));
-      oldValues.mode = oldMode;
-      // The first choice can label text already entered before selecting a mode.
-      const firstChoice = oldMode === "" && drafts.size === 0;
-      drafts.set(oldMode, oldValues);
-      const next = drafts.get(mode.value) || {
-        mode: mode.value, hostVersion: hostVersion.value, output: output.value,
-        observation: firstChoice ? observation.value : ""
-      };
-      writeLogicNote(form, next);
-    });
+      // A fresh draft may acquire its first label. Imported or revisited
+      // observations stay with their saved trial, even if a label was blank.
+      const firstChoice = !previous[event.target.name] && !drafts.has(previousKey);
+      drafts.set(previousKey, previous);
+      writeLogicNote(form, drafts.get(currentKey) || {
+        ...current, observation: firstChoice ? current.observation : ""
+      });
+    }
+    mode.addEventListener("input", switchTrial);
+    songLanguage?.addEventListener("input", switchTrial);
     const saveNote = form.querySelector("button");
     const details = form.querySelector("details");
     details.querySelector("summary").addEventListener("click", () => {
@@ -700,7 +711,7 @@
       updateLogicSave(form);
     });
     window.addEventListener("pageshow", () => {
-      form.dataset.draftMode = mode.value;
+      rememberLogicTrial(form);
       updateLogicSave(form);
     });
     form.addEventListener("submit", event => {
@@ -709,13 +720,15 @@
       if (saveNote.disabled) return;
       const { component, componentSha256 } = form.closest("[data-component]").dataset;
       const { midi, midiSha256 } = form.dataset;
-      const filename = midi.slice(0, -4) + (mode.value ? "-" + mode.value : "") + "-logic-note.json";
+      const filename = [midi.slice(0, -4), mode.value, songLanguage?.value, "logic-note.json"]
+        .filter(Boolean).join("-");
       downloadJSON({
         schemaVersion: 1, evidence: "logic-host-user-observation",
         component, componentSHA256: componentSha256, midi, midiSHA256: midiSha256,
         hostVersion: hostVersion.value.trim(), observation: observation.value.trim(),
         ...(output.value.trim() ? { output: output.value.trim() } : {}),
-        ...(mode.value ? { mode: mode.value } : {})
+        ...(mode.value ? { mode: mode.value } : {}),
+        ...(songLanguage?.value ? { songLanguage: songLanguage.value } : {})
       }, filename);
     });
   }
@@ -732,6 +745,8 @@
       if (note && Object.hasOwn(note, "output")) fields.add("output");
       const hasMode = note && Object.hasOwn(note, "mode");
       if (hasMode) fields.add("mode");
+      const hasLanguage = note && Object.hasOwn(note, "songLanguage");
+      if (hasLanguage) fields.add("songLanguage");
       if (!hasOnlyFields(note, fields) || note.schemaVersion !== 1 || note.evidence !== "logic-host-user-observation") {
         throw new Error("invalid note");
       }
@@ -739,8 +754,11 @@
       const kit = form?.closest("[data-component]").dataset;
       if (!kit || note.component !== kit.component || note.componentSHA256 !== kit.componentSha256) throw new Error("wrong kit");
       if (hasMode && !(note.mode === "Sing" || note.mode === "Play")) throw new Error("invalid mode");
+      const songLanguage = form.elements.songLanguage;
+      if (hasLanguage && (!songLanguage || !["tr", "en"].includes(note.songLanguage))) throw new Error("invalid sung language");
       const values = {
         mode: hasMode ? note.mode : "",
+        ...(songLanguage ? { songLanguage: hasLanguage ? note.songLanguage : "" } : {}),
         hostVersion: importedText(note, "hostVersion", 160, true),
         observation: importedText(note, "observation", 2000, true, true),
         output: importedText(note, "output", 160, false)
@@ -749,11 +767,11 @@
       const drafts = logicDrafts.get(form);
       if (Object.keys(values).some(key => values[key] !== previous[key])) {
         setLogicUndo({ form, values: previous, drafts: new Map(drafts) });
-        if (previous.mode !== values.mode) drafts.set(previous.mode, previous);
+        if (logicTrialKey(previous) !== logicTrialKey(values)) drafts.set(logicTrialKey(previous), previous);
         writeLogicNote(form, values);
       }
-      // A reopened note already belongs to its recorded mode, including unknown.
-      drafts.set(values.mode, values);
+      // A reopened note belongs to its recorded trial, including blank labels.
+      drafts.set(logicTrialKey(values), values);
       form.closest("details").open = true;
       form.querySelector("details").open = true;
       pauseReferences();
