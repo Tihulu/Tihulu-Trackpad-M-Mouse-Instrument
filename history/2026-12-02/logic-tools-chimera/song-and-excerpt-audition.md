@@ -1,0 +1,11 @@
+# Song selection, excerpt playback and Logic trial identity
+
+[Draft #503 revision bf36014](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/bf36014d6b29db27e04e6e3ccc504e80ba80684b) follows ec476b1. The entry page links directly to the Turkish and English song players above the setup instructions. In Chromium at 390 px, Enter focused the selected native player with the recording paused and source words closed. Space then started playback. Both interface languages and both recording languages passed.
+
+In the personal excerpt tool, rapidly requesting source and preview playback could leave both paused. The parent reproduced the failure. In the revised package the previous player paused and the last requested player's time advanced in both switching directions. No listening judgement was made.
+
+In the Logic note form, reopening a mode-unspecified observation and then selecting an untried mode could immediately export the earlier text as a new Sing or Play observation. Both browser regressions failed on the parent. The fix keeps the original observation under its saved mode. The untried mode starts with setup fields and an empty observation. Returning to the original mode restores its note. These were synthetic form inputs.
+
+Package SHA-256 409472848a5c32e607b561a67137d95e365919f5f2d7d17ace38a90eb3dba14e. Packaging reused the verified parent kit, replicated the parent HTML byte for byte before substituting the revised templates and verified all 13 payloads against the resulting manifest. From the rehearsal directory run python3 -m unittest discover and node --test *.cjs with CHIMERA_CHROMIUM and CHIMERA_REHEARSAL_PAGE pointing to Chromium and the extracted START-HERE.html respectively. Suite 140/140 (46 Python, 23 excerpt and 71 Chromium), 100% complete, 0% remaining. Prior 134/134, delta 0 percentage points.
+
+Product ledger 17/44. Next physical trial: use either song shortcut on START-HERE, play the song before opening the words, record the transcription and the opening pitch change and download the listening note. Open the same WAV in Studio with Singing Voice on a Force Touch Mac, record output and any actual sound, vibration or Stop response, and export the physical note. No new human listening, physical trackpad or Logic host observation arrived.
