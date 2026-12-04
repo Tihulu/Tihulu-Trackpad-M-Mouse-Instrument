@@ -1,13 +1,15 @@
+import base64
 import hashlib
 import io
 import json
+import re
 import unittest
 from unittest.mock import patch
 import warnings
 import wave
 import zipfile
 
-from build import CASES, PLAN_FOR_WAV, build
+from build import CASES, H5_SONG_DIGESTS, PLAN_FOR_WAV, REFERENCES, build
 
 
 def pcm(rate=48000):
@@ -44,6 +46,42 @@ class ListeningPageTests(unittest.TestCase):
         self.assertNotIn("{{", page)
         for language, mode, _, _ in CASES:
             self.assertIn(f'data-clip="{language}-{mode}"', page)
+
+    def test_h5_opening_uses_exact_input_samples_up_to_the_third_attack(self):
+        frames = bytes(range(256)) * 1125  # Three seconds with distinguishable sample bytes.
+        source = io.BytesIO()
+        with wave.open(source, "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+            wav.writeframes(frames)
+        full = source.getvalue()
+        digest = hashlib.sha256(full).hexdigest()
+
+        def use_same_audio(report, members):
+            for case in report["cases"]:
+                case["drySHA256"] = digest
+            members[:] = [(name, full) for name, _ in members]
+
+        with patch.dict(H5_SONG_DIGESTS, {"en": digest}):
+            page = build(fixture(use_same_audio))
+        tags = re.findall(r'<audio [^>]+>', page)
+        self.assertEqual(len(tags), 4)
+        opening_tag, = [tag for tag in tags if 'data-opening-src=' in tag]
+        self.assertIn('aria-labelledby="en-song"', opening_tag)
+        self.assertIn('data-full-duration="3.0"', opening_tag)
+        sources = re.findall(r'(?: src| data-opening-src)="data:audio/wav;base64,([^"]+)"', opening_tag)
+        original, excerpt = [base64.b64decode(value) for value in sources]
+        self.assertEqual(original, full)
+        with wave.open(io.BytesIO(excerpt), "rb") as clip:
+            self.assertEqual((clip.getframerate(), clip.getnchannels(), clip.getsampwidth()), (48000, 1, 2))
+            self.assertEqual(clip.getnframes(), 110400)
+            self.assertEqual(clip.readframes(110401), frames[:220800])
+
+    def test_transcript_match_alone_cannot_enable_timed_opening(self):
+        digest = hashlib.sha256(pcm()).hexdigest()
+        with patch.dict(REFERENCES, {("tr", "song", digest): "Sentetik"}):
+            page = build(fixture())
+        self.assertIn('data-pitch="tr"', page)
+        self.assertNotIn(' data-opening-src=', page)
 
     def test_includes_one_combined_physical_session_export(self):
         page = build(fixture())

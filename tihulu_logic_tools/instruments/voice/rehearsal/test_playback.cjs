@@ -3,6 +3,7 @@
 const { describe, test, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
@@ -19,13 +20,18 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
       const fixture = [
         'import io, wave, hashlib',
         'from test_build import fixture, build',
+        'from build import H5_SONG_DIGESTS, REFERENCES',
         'def longer(report, members):',
         '    out = io.BytesIO()',
         '    with wave.open(out, "wb") as w:',
         '        w.setparams((1,2,48000,0,"NONE","Uncompressed"))',
         '        w.writeframes(bytes(48000 * 2 * 3))',
         '    data = out.getvalue()',
-        '    for row in report["cases"]: row["drySHA256"] = hashlib.sha256(data).hexdigest()',
+        '    digest = hashlib.sha256(data).hexdigest()',
+        '    for row in report["cases"]: row["drySHA256"] = digest',
+        '    for language in ("tr", "en"):',
+        '        H5_SONG_DIGESTS[language] = digest',
+        '        REFERENCES[language, "song", digest] = "Synthetic"',
         '    members[:] = [(name, data) for name, _ in members]',
         'print(build(fixture(longer)))'
       ].join('\n');
@@ -92,6 +98,61 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
       await page.waitForFunction(id => document.getElementById(id).ended, await audio.getAttribute('id'), { timeout: 3000 });
       assert.equal(await note.inputValue(), 'Test draft');
       assert.equal(await card.locator('.reference[open]').count(), 0);
+    });
+  }
+  for (const [ui, focusLabel, loopLabel] of [
+    ['tr', 'Yalnızca ilk iki hece', 'Kaydı tekrarla'],
+    ['en', 'First two syllables only', 'Loop recording']
+  ]) {
+    test(ui + ' auditions the first two syllables, loops their range and downloads the complete WAV', async () => {
+      await page.selectOption('#language', ui);
+      const card = page.locator('article[data-clip="' + ui + '-song"]');
+      const audio = card.locator('audio');
+      const id = await audio.getAttribute('id');
+      const fullDuration = await audio.evaluate(a => a.duration);
+      const focus = card.getByRole('checkbox', { name: focusLabel, exact: true });
+      const loop = card.getByRole('checkbox', { name: loopLabel, exact: true });
+      const note = card.locator('textarea[id]');
+      assert.equal(await page.getByRole('checkbox', { name: focusLabel, exact: true }).count(), 2);
+      assert.equal(await focus.isChecked(), false);
+      assert.ok(fullDuration > 2.3);
+      await note.fill('Synthetic draft');
+      await loop.check();
+      await card.locator('.restart-reference').click();
+      await expectPlaying(ui === 'tr' ? 2 : 3);
+      await focus.check();
+      await page.waitForFunction(id => document.getElementById(id).duration === 2.3, id);
+      assert.equal(await audio.evaluate(a => a.paused && a.currentTime === 0 && a.loop), true);
+      await card.locator('.restart-reference').click();
+      await expectPlaying(ui === 'tr' ? 2 : 3);
+      await audio.evaluate(a => { a.currentTime = a.duration - 0.1; });
+      await page.waitForFunction(id => {
+        const a = document.getElementById(id);
+        return !a.paused && a.currentTime > 0 && a.currentTime < 1;
+      }, id);
+      const [wav] = await Promise.all([page.waitForEvent('download'), card.locator('a[download="' + ui + '-song.wav"]').click()]);
+      assert.equal(wav.suggestedFilename(), ui + '-song.wav');
+      assert.equal(createHash('sha256').update(await fs.readFile(await wav.path())).digest('hex'),
+        await card.getAttribute('data-sha'));
+      const [cut] = await Promise.all([page.waitForEvent('download'), card.locator('.opening-download').click()]);
+      assert.equal(cut.suggestedFilename(), ui + '-song-first-two.wav');
+      const selected = await audio.evaluate(async player => {
+        const response = await fetch(player.src);
+        const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+        return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+      });
+      assert.equal(createHash('sha256').update(await fs.readFile(await cut.path())).digest('hex'), selected);
+      await focus.uncheck();
+      await page.waitForFunction(([id, duration]) => document.getElementById(id).duration === duration, [id, fullDuration]);
+      assert.equal(await audio.evaluate(a => a.paused && a.currentTime === 0 && a.loop), true);
+      const [receipt] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+      const record = JSON.parse(await fs.readFile(await receipt.path(), 'utf8'));
+      assert.deepEqual(record.observations, [{
+        clip: ui + '-song', wavSHA256: await card.getAttribute('data-sha'),
+        note: 'Synthetic draft', sourceTextOpened: false
+      }]);
+      assert.equal(Object.hasOwn(record, 'referenceMidiRequested'), false);
+      assert.equal(Object.hasOwn(record, 'referenceScoreOpened'), false);
     });
   }
   test('native loop changes stay local to the card across language and player switches', async () => {

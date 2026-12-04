@@ -34,8 +34,9 @@
     .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
     .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
     .restart-reference { margin: 0 .75rem .8rem 0 }
-    .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
-    article .loop-control { display: inline-flex; align-items: center; gap: .3rem; margin: 0 .75rem .8rem 0; cursor: pointer }
+    .wav-download, .opening-download { display: inline-block; margin: 0 .75rem .8rem 0; color: #135c4e }
+    .opening-download[hidden] { display: none }
+    article .loop-control, article .opening-control { display: inline-flex; align-items: center; gap: .3rem; margin: 0 .75rem .8rem 0; cursor: pointer }
     article label, .logic-note label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
     details { margin-top: .6rem }
@@ -117,6 +118,13 @@
 <template id="loop-control">
   <label class="loop-control"><input type="checkbox"><span data-ui="tr">Kaydı tekrarla</span><span lang="en" data-ui="en">Loop recording</span></label>
 </template>
+<template id="opening-control">
+  <label class="opening-control"><input type="checkbox"><span data-ui="tr">Yalnızca ilk iki hece</span><span lang="en" data-ui="en">First two syllables only</span></label>
+</template>
+<template id="opening-download">
+  <a class="opening-download" hidden><span data-ui="tr">İlk iki heceyi indir (WAV)</span><span lang="en" data-ui="en">Download first two syllables (WAV)</span></a>
+  <p class="opening-help" hidden><span data-ui="tr">Kesiti Studio’da Singing Voice ile dene. Gözlemini kişisel kesit aracında kaydet. Bu kartın fiziksel prova formu tam kayda aittir.</span><span lang="en" data-ui="en">Try the cut in Studio with Singing Voice. Record your trial in the personal excerpt tool. This card’s physical form is for the full recording.</span></p>
+</template>
 <template id="physical-form">
   <details class="physical">
     <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
@@ -181,7 +189,10 @@
     download.className = "wav-download";
     download.href = audio.src;
     download.download = card.dataset.clip + ".wav";
-    for (const [lang, label] of [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]]) {
+    const downloadLabels = audio.dataset.openingSrc
+      ? [["tr", "Tam kaydı indir (WAV)"], ["en", "Download WAV · full recording"]]
+      : [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]];
+    for (const [lang, label] of downloadLabels) {
       const caption = document.createElement("span");
       caption.lang = lang;
       caption.dataset.ui = lang;
@@ -209,16 +220,46 @@
       attributes: true, attributeFilter: ["loop"]
     });
     audio.after(restart, loopControl, download);
+    if (audio.dataset.openingSrc) {
+      const openingControl = document.querySelector("#opening-control").content.firstElementChild.cloneNode(true);
+      const opening = openingControl.querySelector("input");
+      const downloads = document.querySelector("#opening-download").content.cloneNode(true);
+      const openingDownload = downloads.querySelector("a");
+      const openingHelp = downloads.querySelector("p");
+      openingDownload.href = audio.dataset.openingSrc;
+      openingDownload.download = card.dataset.clip + "-first-two.wav";
+      openingDownload.setAttribute("aria-describedby", card.dataset.clip);
+      openingDownload.addEventListener("click", pauseReferences);
+      download.after(downloads);
+      opening.setAttribute("aria-controls", audio.id);
+      opening.setAttribute("aria-describedby", card.dataset.clip);
+      opening.addEventListener("change", () => {
+        audio.pause();
+        audio.src = opening.checked ? audio.dataset.openingSrc : download.href;
+        audio.load();
+        openingDownload.hidden = !opening.checked;
+        openingHelp.hidden = !opening.checked || !excerptLinks.length;
+      });
+      audio.addEventListener("loadedmetadata", () => {
+        if (!Number.isFinite(audio.duration)) return;
+        const seconds = audio.duration.toFixed(2);
+        card.querySelector('.time [data-ui="tr"]').textContent = seconds.replace(".", ",") + " sn";
+        card.querySelector('.time [data-ui="en"]').textContent = seconds + " s";
+      });
+      loopControl.before(openingControl);
+    }
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
       function followPlayback() {
-        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-        const position = (100 * audio.currentTime / audio.duration) + "%";
+        const duration = Number(audio.dataset.fullDuration) || audio.duration;
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        const position = (100 * audio.currentTime / duration) + "%";
         cursor.setAttribute("x1", position);
         cursor.setAttribute("x2", position);
       }
       audio.addEventListener("timeupdate", followPlayback);
       audio.addEventListener("seeked", followPlayback);
+      audio.addEventListener("loadedmetadata", followPlayback);
     }
     audio.addEventListener("play", () => {
       // A newer transport action may have paused this player before its event arrived.
