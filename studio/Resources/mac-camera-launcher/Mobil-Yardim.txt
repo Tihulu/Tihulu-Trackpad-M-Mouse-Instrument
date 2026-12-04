@@ -2,6 +2,7 @@ Tihulu Instrument Preview · Kamera üzerinde çalım rehberi
 
 ZIP’i Mac’te aç, Tihulu-Mac-Mobil klasöründeki Preview-Derle.command dosyasına çift tıkla.
 Tam kaynak kodu ve el modeli burada. Mac’te Xcode veya Command Line Tools, Swift ve Python 3 gerekir.
+Başlatıcı, paketteki kamera dosyalarını ilk açılışta çıkarır ve doğrular.
 Uygulama simgesi için kullanılan librsvg eksikse derleme betiği Homebrew üzerinden kurmayı dener.
 Başarılı derlemeden sonra Preview açılır. Uygulama Source/studio/dist altında bulunur.
 
