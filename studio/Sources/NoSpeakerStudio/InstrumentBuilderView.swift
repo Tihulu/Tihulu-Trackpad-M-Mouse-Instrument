@@ -215,7 +215,8 @@ struct InstrumentBuilderView: View {
                     }.padding(8)
                 }.disabled(studio.patchRunning).id("builder-jam-setup")
                 ExpressivePresetPanel(patch: $draft).disabled(studio.patchRunning)
-                AirHandsHelperPanel(patch: $draft, physical: $physical).disabled(studio.patchRunning)
+                AirHandsHelperPanel(patch: $draft, physical: $physical)
+                    .disabled(studio.patchRunning).id("builder-air-motion")
                 AirInstrumentPresetPanel(patch: $draft).disabled(studio.patchRunning)
                 GroupBox("Dual Hand · camera chords") {
                     VStack(alignment: .leading, spacing: 6) {
@@ -501,7 +502,6 @@ struct InstrumentBuilderView: View {
                             Button("Start test") { startPreparedPatch() }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!canStartPreparedPatch)
-                            Button("Stop / Release All") { studio.stopInstrumentPatch() }
                             Spacer()
                             Text(studio.patchStatus).font(.caption)
                         }
@@ -616,6 +616,7 @@ struct InstrumentBuilderView: View {
                 Text(message).font(.caption).foregroundStyle(.secondary)
             }.padding(24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { builderSessionBar }
         .onChange(of: setupJump) { _ in
             proxy.scrollTo(setupAnchor, anchor: .top)
         }
@@ -833,6 +834,29 @@ struct InstrumentBuilderView: View {
         }
     }
 
+    @ViewBuilder private var builderSessionBar: some View {
+        if studio.patchRunning && !studio.groupGamepadsRunning {
+            HStack {
+                Text(studio.instrumentPatch.name).font(.headline)
+                Spacer()
+                Button("Stop Builder") {
+                    guard studio.patchRunning, !studio.groupGamepadsRunning else { return }
+                    studio.stopInstrumentPatch()
+                }
+            }
+            .padding(10)
+            .background(.regularMaterial)
+        } else if let notice = studio.builderDeviceRecoveryNotice {
+            HStack {
+                Text(notice).font(.callout).foregroundStyle(.orange)
+                Spacer()
+                Button("Retry Builder output release") { studio.retryStoppedBuilderOutput() }
+            }
+            .padding(10)
+            .background(.regularMaterial)
+        }
+    }
+
     private var instrumentChooser: some View {
         GroupBox("What do you want to play?") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), alignment: .leading)],
@@ -847,6 +871,8 @@ struct InstrumentBuilderView: View {
                     keyboardSetupExpanded = true
                     jumpToInstrument("builder-keyboard-setup")
                 }
+                Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
+                    .background(StudioLayoutMarker("play-setup-air-motion"))
                 Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
             }
             .controlSize(.large)
@@ -956,7 +982,6 @@ struct InstrumentBuilderView: View {
         VStack(alignment: .leading, spacing: 10) {
             if studio.patchRunning {
                 Text(studio.patchStatus).font(.headline)
-                Button("Stop / Release All") { studio.stopInstrumentPatch() }
                 Text("Running mapping: " + studio.instrumentPatch.name).font(.subheadline.bold())
                 gamepadQuickMap(studio.instrumentPatch)
                 if studio.patchKeyboardGamepadSession != nil {
@@ -1242,7 +1267,6 @@ struct InstrumentBuilderView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if studio.patchRunning {
                     Text(studio.patchStatus).font(.headline)
-                    Button("Stop / Release All") { studio.stopInstrumentPatch() }
                 } else {
                     Picker("Play style", selection: $quickStart) {
                         ForEach(MusicianQuickStart.allCases) { preset in
