@@ -20,10 +20,8 @@ struct GamepadMappingPanel: View {
     @State private var noteText = "C4"
     @State private var drumNumber = 38
     @State private var chord = "C4,E4,G4"
-    @State private var confirmCopy = false
     @State private var copyTarget: SensorSource = .gamepad2
-    @State private var copyBase: InstrumentPatch?
-    @State private var pendingCopy: InstrumentPatch?
+    @State private var pendingCopy: GamepadMappingEditor.CopyPreview?
     @State private var presetChannel = 0
     @State private var confirmPreset = false
     @State private var presetBase: InstrumentPatch?
@@ -113,19 +111,24 @@ struct GamepadMappingPanel: View {
     }
     private func prepareCopy() {
         do {
-            let occupied = patch.routes.contains { $0.source == copyTarget }
-            let next = try GamepadMappingEditor.copy(in:patch,from:slot,to:copyTarget,
-                    channel:remapCopyChannel ? copyChannel : nil,replaceExisting:occupied)
-            if occupied {
-                copyBase = patch
-                pendingCopy = next
-                confirmCopy = true
+            let preview = try GamepadMappingEditor.CopyPreview(in: patch, from: slot, to: copyTarget,
+                                                               channel: remapCopyChannel ? copyChannel : nil)
+            if preview.replacedRouteCount > 0 {
+                pendingCopy = preview
             } else {
-                patch = next
-                physical = true
-                message = "Controller map copied. Original preserved."
+                applyCopy(preview)
             }
         } catch { message = "Copy refused: invalid routing or route capacity." }
+    }
+
+    private func applyCopy(_ preview: GamepadMappingEditor.CopyPreview) {
+        guard let next = preview.result(for: patch) else {
+            message = "Draft changed. Review and try again."
+            return
+        }
+        patch = next
+        physical = true
+        message = "Copied from \(GamepadFrame.slotLabel(preview.source)) to \(GamepadFrame.slotLabel(preview.target))."
     }
 
     private func preparePedalboard() {
@@ -357,18 +360,17 @@ struct GamepadMappingPanel: View {
         }
         .onChange(of:slot) { _ in repairCopyTarget(); loadSelection() }
         .onChange(of:patch) { _ in loadSelection() }
-        .confirmationDialog("Replace the other controller map?",isPresented:$confirmCopy,titleVisibility:.visible) {
-            Button("Replace destination map",role:.destructive) {
-                if let base = copyBase, let next = pendingCopy, patch == base {
-                    patch = next
-                    physical = true
-                    message = "Controller map copied. Original preserved."
-                } else { message = "Draft changed. Review and try again." }
-                copyBase = nil; pendingCopy = nil
+        .confirmationDialog("Replace controller assignments?", isPresented: Binding(
+            get: { pendingCopy != nil }, set: { if !$0 { pendingCopy = nil } }
+        ), titleVisibility: .visible, presenting: pendingCopy) { preview in
+            Button("Replace \(GamepadFrame.slotLabel(preview.target)) map", role: .destructive) {
+                applyCopy(preview)
+                pendingCopy = nil
             }
-            Button("Cancel",role:.cancel) { copyBase = nil; pendingCopy = nil }
-        } message: {
-            Text("Only the destination controller's mappings will be replaced. The original and other devices stay unchanged.")
+            Button("Cancel", role: .cancel) { pendingCopy = nil }
+        } message: { preview in
+            let channel = preview.channel.map { "Use MIDI channel \($0 + 1)." } ?? "Keep the source MIDI channels."
+            Text("Copy from \(GamepadFrame.slotLabel(preview.source)) to \(GamepadFrame.slotLabel(preview.target)). Existing destination routes to replace: \(preview.replacedRouteCount). \(channel)")
         }
     }
 }
