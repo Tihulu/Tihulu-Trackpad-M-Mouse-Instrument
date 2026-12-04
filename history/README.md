@@ -240,3 +240,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Builder Xbox disconnect and two-client mobile sustain](2026-12-04/xbox-disconnect/session.md) · 4 December 2026.
 
 - [Mobile socket-error and missing release acknowledgement](2026-12-04/mobile-release-warning/session.md) · 4 December 2026.
+
+- [Verified #558 Xbox disconnect Preview and #557 fallback](2026-12-04/xbox-disconnect/preview.md) · 4 December 2026.
