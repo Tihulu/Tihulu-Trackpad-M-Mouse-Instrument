@@ -288,3 +288,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Webcam Music chooser and camera-loss recovery](2026-12-04/webcam-play-setup-recovery/session.md)
 
 - [4 December · Verified Webcam Music Play Setup Preview](2026-12-04/webcam-play-setup-recovery/preview.md)
+
+- [4 December · From paired controls to the first DAW note](2026-12-04/paired-first-note/session.md)
