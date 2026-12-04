@@ -181,10 +181,15 @@ public struct LegacyContinuousOwners: Sendable {
             guard permits() else { return false }
             var next=self.values(for:owner)
             next[target]=values[target]
-            var candidate=self
-            let updates=candidate.replaceRaw(owner,values:next)
-            for update in updates {
-                guard permits(),send(update) else { return false }
+            let previous = winner(target)
+            var candidate = self
+            if next.isEmpty {
+                candidate.owners.removeValue(forKey: owner)
+            } else {
+                candidate.owners[owner] = next
+            }
+            if let update = Self.transition(target, from: previous, to: candidate.winner(target)) {
+                guard permits(), send(update) else { return false }
             }
             self=candidate
         }
