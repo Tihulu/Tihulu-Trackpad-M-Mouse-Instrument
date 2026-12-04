@@ -91,6 +91,7 @@ command -v iconutil >/dev/null 2>&1 || {
 
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
+cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
 cp logic/Tihulu-World-Live.js "$RESOURCES/Tihulu-World-Live.js"
 render_app_icon "$ICON_SOURCE" "$RESOURCES/TihuluInstrument.icns"
 [ -s "$RESOURCES/TihuluInstrument.icns" ] || {
@@ -115,6 +116,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>NoSpeakerBuildSHA</key><string>$BUILD_SHA</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>Connect your paired phone or tablet to the instrument on your private network and receive its musical controls.</string>
     <key>NSCameraUsageDescription</key><string>Use the camera only when you start an Air Instrument mapping. Hand motion is processed locally without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
     <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>

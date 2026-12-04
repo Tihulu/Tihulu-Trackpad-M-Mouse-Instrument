@@ -91,6 +91,7 @@ struct InstrumentBuilderView: View {
     @State private var pendingReplacement: InstrumentPatch?
     @State private var confirmReplacement = false
     @State private var pendingNativePreparation = false
+    @State private var pendingDAWPreparation = false
     @State private var quickStart: MusicianQuickStart = .phoneExpression
     @State private var gamepadQuickStyle: MusicianQuickStart = .controllerLead
     @State private var gamepadHelperChannel = 0
@@ -507,6 +508,10 @@ struct InstrumentBuilderView: View {
                         if studio.groupGamepadsRunning {
                             Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
                         }
+                        if let cameraPreset = [MusicianQuickStart.macWebcamNotes, .macWebcamHelper].first(where: { $0.title == draft.name }),
+                           draft.routes.allSatisfy({ $0.source == .camera }) {
+                            Text(cameraPreset.instructions).font(.callout).id("builder-webcam-start")
+                        }
                         HStack {
                             Button("Start test") { startPreparedPatch() }
                                 .buttonStyle(.borderedProminent)
@@ -647,15 +652,17 @@ struct InstrumentBuilderView: View {
             Button("Replace draft", role: .destructive) {
                 if !studio.patchRunning, let replacement = pendingReplacement {
                     applyReplacement(replacement)
-                    if pendingNativePreparation { prepareNativeInput(anchor: pendingSetupAnchor) }
+                    if pendingNativePreparation { prepareNativeInput(anchor: pendingSetupAnchor, forDAW: pendingDAWPreparation) }
                 }
                 pendingReplacement = nil
                 pendingNativePreparation = false
+                pendingDAWPreparation = false
                 pendingSetupAnchor = nil
             }
             Button("Cancel", role: .cancel) {
                 pendingReplacement = nil
                 pendingNativePreparation = false
+                pendingDAWPreparation = false
                 pendingSetupAnchor = nil
             }
         } message: {
@@ -890,7 +897,10 @@ struct InstrumentBuilderView: View {
                     keyboardSetupExpanded = true
                     jumpToInstrument("builder-keyboard-setup")
                 }
-                WebcamMusicLauncher(canSetUpDuo: !studio.patchRunning && !studio.groupGamepadsRunning) {
+                WebcamMusicLauncher(canPrepareInstrument: !studio.patchRunning && !studio.groupGamepadsRunning, prepareLogic: { preset in
+                    guard let patch = preset.patch() else { return }
+                    replaceDraft(with: patch, prepareNative: true, anchor: preset == .webcamSolo ? "builder-remote-pairing" : "builder-webcam-start", forDAW: true)
+                }) {
                     quickStart = .webcamDuo
                     templatesExpanded = true
                     jumpToInstrument("builder-templates")
@@ -1463,32 +1473,39 @@ struct InstrumentBuilderView: View {
         }
     }
 
-    private func replaceDraft(with replacement: InstrumentPatch, prepareNative: Bool = false, anchor: String? = nil) {
+    private func replaceDraft(with replacement: InstrumentPatch, prepareNative: Bool = false, anchor: String? = nil, forDAW: Bool = false) {
         guard !studio.patchRunning else { return }
         if draft == replacement {
-            if prepareNative { prepareNativeInput(anchor: anchor) }
+            if prepareNative { prepareNativeInput(anchor: anchor, forDAW: forDAW) }
             return
         }
         if dirty {
             pendingReplacement = replacement
             pendingNativePreparation = prepareNative
+            pendingDAWPreparation = forDAW
             pendingSetupAnchor = anchor
             confirmReplacement = true
         } else {
             applyReplacement(replacement)
-            if prepareNative { prepareNativeInput(anchor: anchor) }
+            if prepareNative { prepareNativeInput(anchor: anchor, forDAW: forDAW) }
         }
     }
 
-    private func prepareNativeInput(anchor: String?) {
+    private func prepareNativeInput(anchor: String?, forDAW: Bool = false) {
         physical = true
         syntheticSource = nil
-        sendMIDI = false
+        sendMIDI = forDAW
         sendHaptics = false
         gamepadKeyboardTarget = nil
         splitGamepadOutputs = false
         tunedAir = false
-        message = "MIDI and Trackpad outputs are off. Connect the selected device and check its input."
+        if forDAW {
+            separateRemotePlayers = false
+            if BuilderSetupDevice.phone.hasRoutes(in: draft) { selectPairingSource(.phone) }
+            message = "MIDI output selected. Start this instrument to create TIHULU Instrument Builder in your DAW."
+        } else {
+            message = "MIDI and Trackpad outputs are off. Connect the selected device and check its input."
+        }
         if let anchor {
             setupAnchor = anchor
         } else if BuilderSetupDevice.phone.hasRoutes(in: draft) || BuilderSetupDevice.tablet.hasRoutes(in: draft) {

@@ -129,6 +129,34 @@ import Testing
         let controls = routes.filter { RemotePedalboard.signals.contains($0.signal) }
         #expect(controls.map(\.destination) == [.init(.controlChange, channel: channel, number: 1),
                                               .init(.pitchBend, channel: channel),
-                                              .init(.controlChange, channel: channel, number: 74)])
+                                              .init(.controlChange, channel: channel, number: 74),
+                                              .init(.sustain, channel: channel)])
     }
+}
+
+@Test func webcamSoloUsesOneInvitationForNotesAndKeyboardEffects() throws {
+    let patch = try #require(MusicianQuickStart.webcamSolo.patch())
+    #expect(Set(patch.routes.map(\.source)) == [.phone])
+    #expect(Set(patch.routes.map { $0.destination.channel }) == [0])
+    #expect(patch.routes.filter { $0.destination.kind == .note }.count == 8)
+    #expect(patch.routes.contains { $0.signal == .pedalSustain && $0.destination == .init(.sustain) })
+    #expect(DAWSetupProjection(patch: patch, sendMIDI: true).port == "TIHULU Instrument Builder")
+    #expect(RemotePlayerMIDIPlan(patch: patch) == nil)
+}
+
+@Test func nativeWebcamRoutesReachOneInstrumentWithIndependentReleases() throws {
+    let instrument = try #require(MusicianQuickStart.macWebcamNotes.patch())
+    let helper = try #require(MusicianQuickStart.macWebcamHelper.patch())
+    #expect(PhysicalPatchRuntime.supports(instrument) && PhysicalPatchRuntime.supports(helper))
+    #expect(instrument.routes.contains { $0.destination == .init(.note, channel: 0, number: 60) })
+    #expect(helper.routes.count == 2 && helper.routes.allSatisfy { $0.source == .camera && $0.destination.channel == 0 })
+    var runtime = PhysicalPatchRuntime()
+    try runtime.configure(helper)
+    let hand = AirHandSample.debugSample(x: 0.8, y: 0.7, aperture: 0.8)
+    _ = runtime.receiveHelperHands(left: hand, right: hand, hostTime: 0, now: 0)
+    let controls = runtime.receiveHelperHands(left: hand, right: hand, hostTime: 0.07, now: 0.07)
+    #expect(controls.contains { $0.destination == .init(.pitchBend) && $0.value > 8192 })
+    #expect(controls.contains { $0.destination == .init(.controlChange, number: 1) && $0.value > 0 })
+    #expect(runtime.receiveHelperHands(left: nil, right: hand, hostTime: 0.14, now: 0.14) == [.init(.init(.pitchBend), value: 8192)])
+    #expect(runtime.releaseCamera() == [.init(.init(.controlChange, number: 1), value: 0)])
 }

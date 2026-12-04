@@ -50,6 +50,8 @@ plutil -lint "$PLIST"
 [ "$(plist NoSpeakerBuildSHA)" = "$EXPECTED_SHA" ] || fail "wrong checkout commit"
 [ "$(plist CFBundleDisplayName)" = "Tihulu Instrument Preview" ] || fail "wrong display name"
 [ -x "$APP/Contents/MacOS/NoSpeakerStudio" ] || fail "missing executable"
+[ -s "$APP/Contents/Resources/prepare-webcam-lan.sh" ] || fail "missing private LAN certificate setup"
+[ -n "$(plist NSLocalNetworkUsageDescription)" ] || fail "missing local network usage description"
 [ -s "$APP/Contents/Resources/TihuluInstrument.icns" ] || fail "missing icon"
 codesign --verify --deep --strict --verbose=2 "$APP"
 # Successful inspection still requires a successful detach.

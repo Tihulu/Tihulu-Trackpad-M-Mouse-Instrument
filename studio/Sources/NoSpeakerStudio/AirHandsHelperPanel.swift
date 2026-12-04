@@ -87,46 +87,45 @@ struct AirHandsHelperPanel: View {
 }
 
 struct WebcamMusicLauncher: View {
-    let canSetUpDuo: Bool
+    let canPrepareInstrument: Bool
+    let prepareLogic: (MusicianQuickStart) -> Void
     let showDuoSetup: () -> Void
     @State private var errorMessage: String?
+    @State private var openingLocalPlayer = false
 
     var body: some View {
         Menu {
             Button("Play on this computer", action: openWebcamMusic)
-            Button("Set up two Jam players…", action: showDuoSetup)
-                .disabled(!canSetUpDuo)
+            Group {
+                Button(MusicianQuickStart.macWebcamNotes.title) { prepareLogic(.macWebcamNotes) }
+                Button(MusicianQuickStart.macWebcamHelper.title) { prepareLogic(.macWebcamHelper) }
+                Button(MusicianQuickStart.webcamSolo.title + "…") { prepareLogic(.webcamSolo) }
+                Button("Set up two Jam players…", action: showDuoSetup)
+            }.disabled(!canPrepareInstrument)
         } label: {
             Text("Webcam Music")
         } primaryAction: {
             openWebcamMusic()
         }
-            .help("Open the browser player, or use the menu to set up two Jam players.")
+            .help("Play in the browser, send Mac camera gestures to Logic, or pair a phone or tablet.")
             .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
     }
 
     private func openWebcamMusic() {
-        do {
-            let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
-                                                     appropriateFor: nil, create: true)
-            let directory = cache.appendingPathComponent("com.tihulu.trackpadmmouseinstrument/WebcamMusic", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let page = directory.appendingPathComponent("Webcam-Music.html")
-            try RemoteLoopbackPageServer.standaloneWebcamMusicPage.write(to: page, atomically: true, encoding: .utf8)
-            guard let scheme = URL(string: "https://localhost"),
-                  let browser = NSWorkspace.shared.urlForApplication(toOpen: scheme) else {
-                errorMessage = "Could not find a web browser."
-                return
-            }
-            NSWorkspace.shared.open([page], withApplicationAt: browser, configuration: .init()) { _, error in
-                if let error {
-                    let description = error.localizedDescription
-                    Task { @MainActor in errorMessage = description }
+        guard !openingLocalPlayer else { return }
+        openingLocalPlayer = true
+        Task { @MainActor in
+            defer { openingLocalPlayer = false }
+            do {
+                let page = try await RemoteLoopbackPageServer.localWebcamMusicURL()
+                guard NSWorkspace.shared.open(page) else {
+                    errorMessage = "Could not open Webcam Music in the default browser."
+                    return
                 }
-            }
-        } catch { errorMessage = "Could not prepare Webcam Music: " + error.localizedDescription }
+            } catch { errorMessage = "Could not open the local Webcam Music page: " + error.localizedDescription }
+        }
     }
 }
 #endif

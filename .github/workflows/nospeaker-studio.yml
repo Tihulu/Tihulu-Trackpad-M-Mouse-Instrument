@@ -106,6 +106,8 @@ jobs:
           python3 ../tools/test_preview_run_selection.py
           sh -n scripts/build-app.sh
           sh -n scripts/verify-preview-dmg.sh
+      - name: Test camera LAN certificate setup with system OpenSSL
+        run: sh scripts/test-webcam-lan-certificates.sh
       - name: Unit tests
         run: swift test
       - name: Isolated native MIDI observer and playback fixtures

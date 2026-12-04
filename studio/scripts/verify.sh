@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 echo "==> Disk image retry policy tests (no disk image operations)"
 sh scripts/test-diskimage-retry.sh
 
+echo "==> Testing camera LAN certificate setup"
+sh scripts/test-webcam-lan-certificates.sh
+
 echo "==> Testing Logic World live tuning adapter"
 node logic/test-world-live.js
 

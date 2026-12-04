@@ -268,3 +268,114 @@ test("standalone Webcam Music exposes the player at desktop, phone and tablet si
     for(const row of rows){console.log(JSON.stringify(row));assert.ok(row.idle && row.fits && row.ready && row.source && row.width<=row.viewport && row.invite===0 && row.role==="synth",JSON.stringify(row));}
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
+
+function installLayoutCamera(portrait) {
+  const canvas = document.createElement("canvas");
+  canvas.width = portrait ? 360 : 640;
+  canvas.height = portrait ? 640 : 480;
+  const ctx = canvas.getContext("2d");
+  let requests = 0;
+  Object.defineProperty(navigator,"mediaDevices",{value:{
+    async getUserMedia(constraints) {
+      requests++;
+      if (constraints.audio !== false) throw Error("unexpected audio request");
+      const stream = canvas.captureStream(0);
+      ctx.fillStyle = "#607070";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      stream.getVideoTracks()[0].requestFrame();
+      return stream;
+    }
+  }});
+  window.cameraRequests = () => requests;
+}
+
+async function measureLiveWebcam(role, paired) {
+  const get = id => document.getElementById(id);
+  const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+  const choose = (id,value) => {
+    const select = get(id);
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+  };
+  const rect = id => get(id).getBoundingClientRect();
+  const inFrame = id => {
+    const r=rect(id);
+    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 &&
+      r.bottom <= innerHeight+1 && r.right <= innerWidth+1;
+  };
+  const result = {role,paired};
+  try {
+    if (paired) {
+      get("secret").value="00".repeat(32);
+      get("connect").click();
+      await wait(350);
+      get("navPlay").click();
+      choose("playMode","webcam");
+    }
+    choose("wmRole",role);
+    choose("wmHands","2");
+    result.ready = !get("webCameraStart").disabled && get("wmRole").value===role && rect("wmHands").height>=44;
+    // Rehearse tapping Start at its actual position below the setup controls.
+    get("webCameraStart").scrollIntoView({block:"center"});
+    get("webCameraStart").click();
+    await wait(22);
+    result.captures = window.cameraRequests();
+    result.stream = get("webCameraVideo").srcObject instanceof MediaStream;
+    result.settingsHidden = rect("wmRole").height===0;
+    const video=get("webCameraVideo"), stage=rect("wmVideoStage"), picture=rect("webCameraVideo");
+    const dimensions=video.srcObject?.getVideoTracks()[0].getSettings();
+    result.videoSize=[video.videoWidth,video.videoHeight];
+    result.zoneAlignment = dimensions && Math.abs(picture.width/picture.height - dimensions.width/dimensions.height)<0.02 &&
+      Math.abs(stage.width-picture.width)<2 && Math.abs(stage.height-picture.height)<2;
+    result.video = inFrame("webCameraVideo");
+    result.feedback = inFrame("wmStatus");
+    const stop = rect("webCameraStop");
+    result.stop = inFrame("webCameraStop") && stop.height>=44 && !get("webCameraStop").disabled &&
+      document.elementFromPoint(stop.x+stop.width/2,stop.y+stop.height/2)===get("webCameraStop");
+    result.bounds = ["webCameraStop","webCameraVideo","wmStatus"].map(id=>[Math.round(rect(id).top),Math.round(rect(id).bottom)]);
+    result.contentWidth = document.documentElement.scrollWidth;
+    const track=get("webCameraVideo").srcObject?.getVideoTracks()[0];
+    get("webCameraStop").click();
+    await wait(80);
+    result.restored = track?.readyState==="ended" && get("webCameraVideo").hidden &&
+      get("webCameraVideo").srcObject===null && !get("wmRole").disabled && rect("wmRole").height>=44;
+  } catch(error) { result.error=String(error); }
+  const receipt = document.createElement("pre");
+  receipt.id="live-webcam-result";
+  receipt.textContent=JSON.stringify(result);
+  document.body.appendChild(receipt);
+}
+
+test("active Webcam Music shows Stop, video and feedback together and restores setup after Stop",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"../Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift"),"utf8");
+  const page=source.split('private static let page = #"""')[1].split('"""#')[0].replace('<script src="/control.js" defer></script>',"");
+  const script=source.split('private static let script = #"""')[1].split('"""#')[0]
+    .replace('"__REMOTE_ORIGIN__"',"location.origin").replace("__REMOTE_SOCKET__","wss://fixture.invalid").replace("__GROUP_NEUTRAL__","disabled");
+  const manifest={kind:"capabilities",version:7,touch:false,tilt:false,acceleration:false,rotation:false,
+    airDrums:false,drums:0,piano:255,pedals:7};
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-webcam-performance-"));
+  const failures=[];
+  try {
+    const cases=[[320,568,"synth",false,false],[390,844,"synth",true,false],[390,844,"notes",true,true],
+      [390,844,"helper",true,false],[768,1024,"helper",true,true],[768,1024,"notes",true,false],[320,568,"synth",false,true]];
+    for (const [width,height,role,paired,portrait] of cases) {
+      const view=paired ? page : page.replace("<body>",'<body class="localWebcam">');
+      const fixture='<script>('+pairedViewportHost+')('+JSON.stringify(manifest)+');('+installLayoutCamera+')('+portrait+');</script><script>'+
+        script.replace("__WEBCAM_STANDALONE__",paired?"no":"yes")+'</script><script>('+measureLiveWebcam+')('+JSON.stringify(role)+','+paired+');</script>';
+      const file=path.join(dir,"player.html");
+      fs.writeFileSync(file,view.replace("</body>",()=>fixture+"</body>"));
+      const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--no-first-run",
+        "--autoplay-policy=no-user-gesture-required","--hide-scrollbars","--user-data-dir="+path.join(dir,"profile"),
+        "--virtual-time-budget=1100","--window-size="+width+","+height,"--force-device-scale-factor=1","--dump-dom",pathToFileURL(file).href];
+      if (process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
+      const output=execFileSync(chromiumExecutable(),args,{encoding:"utf8",timeout:30000,stdio:["ignore","pipe","pipe"]});
+      const row=JSON.parse(output.match(/<pre id="live-webcam-result">([^<]+)<\/pre>/)?.[1]??"null");
+      assert.ok(row,"Missing live camera receipt at "+width+"×"+height);
+      const detail=JSON.stringify({width,height,portrait,...row});
+      console.log(detail);
+      if (!row.zoneAlignment||!row.ready||!row.stream||!row.settingsHidden||!row.video||!row.feedback||!row.stop||
+          !row.restored||row.captures!==1||row.contentWidth>width) failures.push(detail);
+    }
+    assert.deepEqual(failures,[]);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});

@@ -2,7 +2,7 @@ import Foundation
 
 /// Ready-to-edit host patches, not connection or output permissions.
 public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
-    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDrumsHelper, controllerDuo, mobileDuo, webcamDuo, fullParty
+    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDrumsHelper, controllerDuo, mobileDuo, macWebcamNotes, macWebcamHelper, webcamSolo, webcamDuo, fullParty
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -16,6 +16,9 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrumsHelper: "Gamepad drums + Helper"
         case .controllerDuo: "Two-controller jam"
         case .mobileDuo: "Phone and tablet duo"
+        case .macWebcamNotes: "Mac camera → Logic notes"
+        case .macWebcamHelper: "Mac camera → Logic keyboard Helper"
+        case .webcamSolo: "Phone or tablet → Logic over LAN"
         case .webcamDuo: "Webcam Music Duo"
         case .fullParty: "Full Party Jam"
         }
@@ -32,6 +35,9 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrumsHelper: "One controller: buttons play a drum kit on channel 10; sticks and triggers control a separate melodic instrument on the selected Helper channel."
         case .controllerDuo: "Two paired controllers: melody on channel 4, drums on channel 10."
         case .mobileDuo: "Phone drums on channel 10, tablet piano on channel 2."
+        case .macWebcamNotes: "Pinch to play MIDI note 60, open to release. Move sideways for pitch bend and vertically for expression. In Logic, arm a software instrument on TIHULU Instrument Builder, channel 1."
+        case .macWebcamHelper: "Play your keyboard on channel 1. Move your right hand vertically for modulation (CC1) or your left hand sideways for pitch bend. Arm one Logic software instrument with MIDI In Port set to All so it receives both sources."
+        case .webcamSolo: "Pair one browser using the Phone invitation, including when playing on a tablet. Choose Play → Webcam Music for notes or keyboard Helper on MIDI channel 1."
         case .webcamDuo: "Choose Prepare instrument, then create one Phone invitation (lead, channel 1) and one Tablet invitation (bass, channel 2). Each player opens their own invitation and selects Webcam Music. For two DAW tracks, use the shared Builder input by channel, or enable Separate DAW MIDI inputs for these players in Phone & Tablet Connection."
         case .fullParty: "Phone drums, tablet piano, two controllers, Trackpad bass and local helpers. Both controller slots must be bound."
         }
@@ -76,21 +82,30 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
                 route.destination.channel = 1
                 return route
             }
-        case .webcamDuo:
-            guard let lead = try? MobileExpressionPreset.major.appending(
-                to: InstrumentPatch(name: title), source: .phone, channel: 0, root: 60
-            ), var duo = try? MobileExpressionPreset.major.appending(
-                to: lead, source: .tablet, channel: 1, root: 36
-            ) else { return nil }
-            for (source, channel) in [(SensorSource.phone, 0), (.tablet, 1)] {
-                let targets: [SensorDestination] = [.init(.controlChange, channel: channel, number: 1),
-                                                    .init(.pitchBend, channel: channel),
-                                                    .init(.controlChange, channel: channel, number: 74)]
-                duo.routes += zip(RemotePedalboard.signals.prefix(3), targets).map { signal, target in
-                    SensorMapping(id: UUID().uuidString, source: source, signal: signal, destination: target)
+        case .macWebcamNotes:
+            return try? AirInstrumentPreset.theremin.appending(to: InstrumentPatch(name: title), channel: 0)
+        case .macWebcamHelper:
+            guard let modulation = AirHandsHelper.route(hand: .right, axis: .y, effect: .modulation),
+                  let bend = AirHandsHelper.route(hand: .left, axis: .x, effect: .pitchBend) else { return nil }
+            routes = [modulation, bend]
+        case .webcamSolo, .webcamDuo:
+            let players: [(source: SensorSource, channel: Int, root: Int)] = self == .webcamSolo
+                ? [(.phone, 0, 60)] : [(.phone, 0, 60), (.tablet, 1, 36)]
+            var patch = InstrumentPatch(name: title)
+            for player in players {
+                guard let notes = try? MobileExpressionPreset.major.appending(
+                    to: patch, source: player.source, channel: player.channel, root: player.root
+                ) else { return nil }
+                patch = notes
+                let targets: [SensorDestination] = [.init(.controlChange, channel: player.channel, number: 1),
+                                                    .init(.pitchBend, channel: player.channel),
+                                                    .init(.controlChange, channel: player.channel, number: 74),
+                                                    .init(.sustain, channel: player.channel)]
+                patch.routes += zip(RemotePedalboard.signals, targets).map { signal, target in
+                    SensorMapping(id: UUID().uuidString, source: player.source, signal: signal, destination: target)
                 }
             }
-            routes = duo.routes
+            routes = patch.routes
         case .fullParty:
             return PartyJamPreset.patch()
         }
