@@ -1,0 +1,11 @@
+flowchart TD
+    Player["Computer, phone or tablet"] --> Zones["One zone or left/right zones"]
+    Zones --> Notes["Notes only"]
+    Zones --> Helper["Helper only"]
+    Zones --> Synth["Local synth"]
+    Notes --> Host["Assigned Jam slot or local MIDI output"]
+    Helper --> Host
+    Keyboard["Selected physical or native MIDI input"] --> Synth
+    Independent["Keyboard performing in DAW"] --> Track["Instrument track and channel"]
+    Host --> Track
+    Synth --> Audio["Device audio"]

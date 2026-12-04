@@ -1,0 +1,10 @@
+{"commit": "de27e7e3c6dc015cc002c66a243c47410b35a5ab", "viewport": [390, 844], "control": "dial", "result": 100}
+{"commit": "de27e7e3c6dc015cc002c66a243c47410b35a5ab", "viewport": [390, 844], "control": "kit", "result": [77, 15]}
+{"commit": "de27e7e3c6dc015cc002c66a243c47410b35a5ab", "viewport": [1024, 768], "control": "dial", "result": 100}
+{"commit": "de27e7e3c6dc015cc002c66a243c47410b35a5ab", "viewport": [1024, 768], "control": "kit", "result": [77, 15]}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [390, 844], "control": "dial", "result": 75}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [390, 844], "control": "kit", "result": [71, 21]}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [1024, 768], "control": "dial", "result": 75}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [1024, 768], "control": "kit", "result": [73, 22]}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [390, 844], "control": "chord-and-dial", "held_mask": 5, "expression": 0.78, "released_mask": 0}
+{"commit": "cc7f4903ec6c23556ec6d133c684b877feca75e7", "viewport": [1024, 768], "control": "chord-and-dial", "held_mask": 5, "expression": 0.78, "released_mask": 0}

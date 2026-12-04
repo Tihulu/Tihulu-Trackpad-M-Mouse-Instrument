@@ -1,0 +1,12 @@
+# Paired piano packet replay and Android control measurements
+
+3 December 2026, Europe/Berlin. Follow-up to the [display replay](session.md). The first replay recorded callback offers. This follow-up additionally decodes the actual serialized packets from MobileAirSendGate. [Reproduce](verify-piano-wire.py) with the revision of the native publish body as its argument after building the Swift package. Both runs linked the same core from #546, isolating the view change. The input used a controlled clock, direct contact coordinates and immediate synthetic ACKs. It sent no LAN traffic and did not connect to CoreMIDI.
+
+| Native publish body | Offered contact snapshots | Encoded version-5 packets | Logical key attacks / releases | Final mask | Display requests |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| #544 `6478fe2aeb4f182af583aa08db49028913b5866d` | 4,256 | 193 | 64 / 64 | 0 | 4,256 |
+| #546 `498566e3847db1f5286e0f786016460820b60df8` (inherits #545) | 4,256 | 193 | 64 / 64 | 0 | 128 |
+
+The 32 performances each contained a sustained key with 128 within-zone moves, a second finger on the same zone, a split chord, partial release and final release. Both streams matched byte for byte: SHA-256 `6322805af5c473ba67035bdad17b41d461cd12bebb58e0030da958795a08bd4d` over the newline-delimited payloads. The 193 packets include the initial neutral, held refreshes and release frames. Timing on a real link and audible output remain separate.
+
+The [#545 Android job](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47184596419/job/144532939003) also passed. All three archived ZIPs were downloaded and their reported SHA-256 and CRCs validated. Embedded APK source/trees and run IDs match #545 `b0056125b05ee2c83050026aa331d5b251d0ca62`, tree `2a0d61af54dcc552190875b6de1aa8b915cb3a33`. [Paired APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47184596419/artifacts/15764924529) 21,564,268 bytes SHA-256 `3e8db0e8ea8a161b99e8280fc66e9d2a87e2350beaf53dd56becd7f4d45957a1`; [RGB diagnostic APK](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47184596419/artifacts/15764634848) 21,564,188 bytes SHA-256 `9e8afe9fa66e76b1a1ca09099c916dce6dbf8998ea806a4c256e258de4712c3d`. [API 35 native measurements](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47184596419/artifacts/15764649910) covered eight distinct phone/tablet, orientation and font-scale combinations, 16 in-bounds controls and 48–55 dp heights. The new piano interaction runs on iOS.

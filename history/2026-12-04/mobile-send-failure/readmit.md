@@ -1,0 +1,5 @@
+# Fresh invitation with an old sustain contact · 4 December 2026
+
+Follow-up to the [send-exception test](session.md) on #560 `91de2f0958bcb8855e557ef1514cd80454f1b25d`. [Independent rehearsal claim](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7406037570). The two-client Chromium fixture now leaves the old sustain finger down across a fresh simulated invitation. A new finger plays the same piano note. Lifting the stale sustain finger must not interrupt that note, and the fresh finger's lift must send neutral.
+
+[Runnable second revision](readmit.py). Passed on all three paired viewports (390×844, 768×1024, 1024×768). After the new admission the only distinct note masks were **1 → 0**. The second player independently produced **2 → 33554434 → 2 → 0**. No new attack came from the surviving contact. Tests used the actual client script, browser touch input and mock Mac responses. Physical device re-pairing, MIDI wire and sound require the existing Mac rehearsal. This rehearsal required no additional product edit. The three acceptance counts remain 17/44, 0/12 and 0/53.

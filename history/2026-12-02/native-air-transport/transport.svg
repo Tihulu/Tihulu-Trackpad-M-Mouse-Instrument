@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="465" viewBox="0 0 900 465" role="img" aria-labelledby="title description">
+  <title id="title">Air transport at accessibility text sizes</title>
+  <desc id="description">Editable reconstruction of the native Air screen. Portrait stacks Start and Stop. A compact-height landscape phone keeps them side by side beneath the scrolling content.</desc>
+  <style>text{font-family:system-ui,sans-serif;fill:#162c37}.heading{font-weight:bold;font-size:21px}.caption{font-size:15px}.button{font-weight:bold;font-size:18px}.frame{fill:#fff;stroke:#718792;stroke-width:2}.start{fill:#d7eee6;stroke:#246b59}.stop{fill:#e2edf2;stroke:#526b77}</style>
+  <rect width="900" height="465" fill="#f3f6f7"/>
+  <text x="32" y="40" class="heading">Air transport · larger text</text>
+  <text x="32" y="68" class="caption">Editable reconstruction from #495. Illustrative geometry in points.</text>
+  <g transform="translate(32 98)">
+    <text y="20" class="heading">Portrait</text>
+    <rect y="36" width="245" height="275" rx="16" class="frame"/>
+    <text x="16" y="70" class="caption">Scrollable setup and stage</text>
+    <path d="M1 168h243" stroke="#718792"/>
+    <rect x="14" y="180" width="217" height="51" rx="9" class="start"/>
+    <text x="122" y="212" text-anchor="middle" class="button">Start sensors</text>
+    <rect x="14" y="238" width="217" height="51" rx="9" class="stop"/>
+    <text x="122" y="270" text-anchor="middle" class="button">Stop / release</text>
+  </g>
+  <g transform="translate(330 98)">
+    <text y="20" class="heading">Compact-height landscape phone</text>
+    <rect y="36" width="535" height="185" rx="16" class="frame"/>
+    <text x="16" y="70" class="caption">Scrollable setup and stage</text>
+    <path d="M1 136h533" stroke="#718792"/>
+    <rect x="14" y="149" width="248" height="53" rx="9" class="start"/>
+    <rect x="273" y="149" width="248" height="53" rx="9" class="stop"/>
+    <text x="138" y="182" text-anchor="middle" class="button">Start sensors</text>
+    <text x="397" y="182" text-anchor="middle" class="button">Stop / release</text>
+    <text y="259" class="caption">The same Start and Stop actions serve both arrangements.</text>
+    <text y="283" class="caption">Camera access, pairing and readiness still govern enablement.</text>
+  </g>
+</svg>
