@@ -502,7 +502,8 @@ struct ContentView: View {
                                 let frames = StudioLayoutGeometry.frames(in: window)
                                 for (marker, entry) in [("play-setup-air-motion", "AIR_MOTION_ENTRY"),
                                                         ("play-setup-pads-chords", "PADS_CHORDS_ENTRY"),
-                                                        ("play-setup-devices-presets", "DEVICES_PRESETS_ENTRY")] {
+                                                        ("play-setup-devices-presets", "DEVICES_PRESETS_ENTRY"),
+                                                        ("play-setup-advanced-builder", "ADVANCED_BUILDER_ENTRY")] {
                                     if let frame = frames[marker], StudioLayoutGeometry.contains(window.contentLayoutRect, frame) {
                                         report.append("\(entry) \(density.rawValue) " + NSStringFromRect(frame))
                                     } else {

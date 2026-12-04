@@ -45,6 +45,7 @@ struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let openChordPads: () -> Void
+    @State private var performanceDiagnosticsExpanded = false
     @State private var templatesExpanded = false
     @State private var customPadsExpanded = false
     @State private var keyboardSetupExpanded = false
@@ -599,7 +600,7 @@ struct InstrumentBuilderView: View {
                             Text(item.element).font(.system(.caption, design: .monospaced))
                         }
                         if studio.patchMessages.isEmpty { Text("Move an input after starting the test.").foregroundStyle(.secondary) }
-                        DisclosureGroup("Performance diagnostics · manual snapshot") {
+                        DisclosureGroup("Performance diagnostics · manual snapshot", isExpanded: $performanceDiagnosticsExpanded) {
                             HStack {
                                 Button("Reset timing") {
                                     studio.resetBuilderPerformanceMetrics()
@@ -617,6 +618,7 @@ struct InstrumentBuilderView: View {
                             Text("Timing resets on Start. Refresh after playing; no live timing UI or background timer is added.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        .id("builder-performance-diagnostics")
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
                 Text(message).font(.caption).foregroundStyle(.secondary)
@@ -897,6 +899,14 @@ struct InstrumentBuilderView: View {
                 }
                 .background(StudioLayoutMarker("play-setup-devices-presets"))
                 Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
+                Menu("Advanced Builder") {
+                    Button("Edit routes") { jumpToInstrument("builder-route-editor") }
+                    Button("Performance diagnostics") {
+                        performanceDiagnosticsExpanded = true
+                        jumpToInstrument("builder-performance-diagnostics")
+                    }
+                }
+                .background(StudioLayoutMarker("play-setup-advanced-builder"))
             }
             .controlSize(.large)
             .padding(6)
