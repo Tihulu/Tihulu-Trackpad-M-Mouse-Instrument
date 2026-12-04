@@ -134,3 +134,23 @@ import Testing
     let final = runtime.releaseGamepad(.gamepad1)
     #expect(final.isEmpty)
 }
+
+@Test func reviewedXboxCopyRejectsChangedDraftAndMatchesTheDisplayedChannelPolicy() throws {
+    let source = SensorMapping(id: "source", source: .gamepad2, signal: .padA, destination: .init(.note, channel: 1, number: 72))
+    let target = SensorMapping(id: "target", source: .gamepad4, signal: .padA, destination: .init(.note, channel: 3, number: 60))
+    let patch = InstrumentPatch(routes: [source, target])
+    for channel: Int? in [nil, 7] {
+        let preview = try GamepadMappingEditor.CopyPreview(in: patch, from: .gamepad2, to: .gamepad4, channel: channel)
+        #expect(preview.source == .gamepad2 && preview.target == .gamepad4)
+        #expect(preview.replacedRouteCount == 1 && preview.channel == channel)
+        var changed = patch
+        changed.name += " edited"
+        #expect(preview.result(for: changed) == nil)
+        let result = try #require(preview.result(for: patch))
+        #expect(result.routes.contains(source) && !result.routes.contains(target))
+        #expect(result.routes.first { $0.source == .gamepad4 }?.destination.channel == (channel ?? 1))
+    }
+    let emptyTarget = try GamepadMappingEditor.CopyPreview(in: patch, from: .gamepad2, to: .gamepad3)
+    #expect(emptyTarget.replacedRouteCount == 0)
+    #expect(patch.routes == [source, target])
+}

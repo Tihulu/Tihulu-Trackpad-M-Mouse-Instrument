@@ -1,6 +1,31 @@
 import Foundation
 
 public enum GamepadMappingEditor {
+    /// One reviewed draft copy. Its result is valid only for the patch used to prepare it.
+    public struct CopyPreview {
+        public let source: SensorSource
+        public let target: SensorSource
+        public let channel: Int?
+        public let replacedRouteCount: Int
+        private let original: InstrumentPatch
+        private let copied: InstrumentPatch
+
+        public init(in patch: InstrumentPatch, from source: SensorSource, to target: SensorSource,
+                    channel: Int? = nil) throws {
+            self.source = source
+            self.target = target
+            self.channel = channel
+            replacedRouteCount = patch.routes.filter { $0.source == target }.count
+            original = patch
+            copied = try GamepadMappingEditor.copy(in: patch, from: source, to: target,
+                                                  channel: channel, replaceExisting: replacedRouteCount > 0)
+        }
+
+        public func result(for current: InstrumentPatch) -> InstrumentPatch? {
+            current == original ? copied : nil
+        }
+    }
+
     public static func label(_ signal: SensorSignal) -> String {
         switch signal {
         case .padA: "A"
