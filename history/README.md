@@ -210,3 +210,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Live pedal label regression, sustained controller replay and verified #549/#548 pair](2026-12-04/live-pedal-labels/session.md) · 4 December 2026.
 
 - [Rendered pedal text mutations on phone and tablet](2026-12-04/live-pedal-labels/rendered.md) · 4 December 2026.
+
+- [Instrument-first Play Setup home, six design workstreams and verified #550 Preview](2026-12-04/play-setup-home/session.md) · 4 December 2026.
