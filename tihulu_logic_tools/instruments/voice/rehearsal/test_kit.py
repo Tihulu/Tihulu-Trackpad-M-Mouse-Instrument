@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from build import CASES, build
+from build import CASES, build, receipt_report
 from build_kit import COMPONENT, DMG_NAME, MIDI, build_kit
 from expression_midi import build_expression_midi
 from test_build import fixture
@@ -47,6 +47,26 @@ class RehearsalKitTests(unittest.TestCase):
             for line in manifest:
                 digest, name = line.split("  ")
                 self.assertEqual(digest, hashlib.sha256(kit.read(name)).hexdigest())
+
+    def test_packaged_reference_report_matches_the_original_four_wavs(self):
+        build_kit(self.vocals, self.preview, self.output)
+        with zipfile.ZipFile(self.vocals) as source:
+            pin = hashlib.sha256(source.read("report.json")).hexdigest()
+        with patch("build.KIT_REPORT_SHA256", pin):
+            self.assertEqual(receipt_report(self.output), receipt_report(self.vocals))
+
+    def test_packaged_note_validation_rejects_changed_wav_or_report(self):
+        build_kit(self.vocals, self.preview, self.output)
+        with zipfile.ZipFile(self.output) as source:
+            files = {name: source.read(name) for name in source.namelist()}
+        pin = hashlib.sha256(files["WAV/report.json"]).hexdigest()
+        damaged = self.output.with_name("damaged.zip")
+        for changed in ("WAV/tr-song.wav", "WAV/report.json"):
+            with self.subTest(changed=changed), zipfile.ZipFile(damaged, "w") as archive:
+                for name, value in files.items():
+                    archive.writestr(name, value + b" " if name == changed else value)
+            with patch("build.KIT_REPORT_SHA256", pin), self.assertRaises(ValueError):
+                receipt_report(damaged)
 
     def test_rejects_wrong_artifact_before_replacing_a_previous_kit(self):
         self.output.write_bytes(b"previous")

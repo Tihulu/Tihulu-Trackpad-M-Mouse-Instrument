@@ -128,3 +128,15 @@ To verify a note from the repository root, supply the Mac kit ZIP containing Log
 ```sh
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_logic_note.py path/to/mac-kit.zip path/to/CHIMERA-Master-Expression-logic-note.json
 ```
+
+
+### Prova notlarını pakete göre doğrula / Check notes against the Mac kit
+
+Bu sürümde dinleme ve fiziksel prova notlarını doğrulamak için elindeki Mac paketi yeterli. Proje kökünden aşağıdaki komutlarda kendi ZIP ve JSON dosya adlarını kullan. Eski paketlerde WAV/report.json yoksa H5 kaynak ZIP dosyasını kullan.
+
+Use the same Mac kit ZIP you rehearsed with. Both commands check all four packaged WAVs against the pinned H5 report before validating a note. For older kits without WAV/report.json, use the original H5 ZIP.
+
+```sh
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_listening_notes.py mac-kit.zip listening-notes.json
+python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py mac-kit.zip chimera-trackpad-session.json
+```

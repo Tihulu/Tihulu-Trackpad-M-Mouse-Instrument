@@ -6,7 +6,7 @@ from pathlib import Path
 import wave
 import zipfile
 
-from build import PITCH_CHOICES, REFERENCES, read_rehearsal
+from build import PITCH_CHOICES, REFERENCES, receipt_report
 from validate_session import SOURCE_FIELDS, clean_text, load_session
 
 
@@ -23,7 +23,7 @@ def validate_listening_notes(artifact, notes):
     if notes["evidence"] != "dry-wav-listener-observation":
         raise ValueError("listening notes: unexpected evidence type")
 
-    report, _ = read_rehearsal(artifact)
+    report = receipt_report(artifact)
     for field in ("tihuluCommit", "upstreamCommit"):
         if notes[field] != report[field]:
             raise ValueError(f"{field}: differs from the H5 artifact")
@@ -85,7 +85,7 @@ def validate_listening_notes(artifact, notes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path, help="CHIMERA bilingual H5 source ZIP")
+    parser.add_argument("artifact", type=Path, help="CHIMERA Mac kit with WAV/report.json, or original H5 source ZIP")
     parser.add_argument("notes", type=Path, help="Downloaded listening notes JSON")
     args = parser.parse_args()
     try:

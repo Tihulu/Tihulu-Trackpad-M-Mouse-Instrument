@@ -35,6 +35,7 @@
     .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
     .restart-reference { margin: 0 .75rem .8rem 0 }
     .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
+    article .loop-control { display: inline-flex; align-items: center; gap: .3rem; margin: 0 .75rem .8rem 0; cursor: pointer }
     article label, .logic-note label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
     details { margin-top: .6rem }
@@ -111,6 +112,9 @@
 <template id="restart-control">
   <button type="button" class="restart-reference"><span data-ui="tr">Baştan çal</span><span lang="en" data-ui="en">Play from start</span></button>
 </template>
+<template id="loop-control">
+  <label class="loop-control"><input type="checkbox"><span data-ui="tr">Kaydı tekrarla</span><span lang="en" data-ui="en">Loop recording</span></label>
+</template>
 <template id="physical-form">
   <details class="physical">
     <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
@@ -177,7 +181,16 @@
         if (error.name !== "AbortError") audio.focus();
       });
     });
-    audio.after(restart, download);
+    const loopControl = document.querySelector("#loop-control").content.firstElementChild.cloneNode(true);
+    const loop = loopControl.querySelector("input");
+    loop.setAttribute("aria-controls", audio.id);
+    loop.setAttribute("aria-describedby", card.dataset.clip);
+    loop.addEventListener("change", () => { audio.loop = loop.checked; });
+    // The browser's native media menu can also change the loop setting.
+    new MutationObserver(() => { loop.checked = audio.loop; }).observe(audio, {
+      attributes: true, attributeFilter: ["loop"]
+    });
+    audio.after(restart, loopControl, download);
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
       function followPlayback() {

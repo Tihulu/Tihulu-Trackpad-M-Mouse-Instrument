@@ -153,6 +153,30 @@ def read_rehearsal(artifact):
     return report, cards
 
 
+# Original report from the same pinned H5 archive used by build_kit.
+KIT_REPORT_SHA256 = "000c43cca940136f1e4ee643b202fffbc13431dae1cc34e76a2271b320809b5f"
+
+
+def receipt_report(artifact):
+    """Match notes to either an H5 source archive or the WAVs shipped in a Mac kit."""
+    with zipfile.ZipFile(artifact) as archive:
+        if "START-HERE.html" in archive.namelist():
+            if "WAV/report.json" not in archive.namelist():
+                raise ValueError("Older Mac kit: supply the original H5 source ZIP")
+            payload = read_member(archive, "WAV/report.json", 256 * 1024)
+            if hashlib.sha256(payload).hexdigest() != KIT_REPORT_SHA256:
+                raise ValueError("Mac kit: expected the original H5 report")
+            report = json.loads(payload)
+            for case in report["cases"]:
+                clip = f'{case["language"]}-{case["mode"]}'
+                audio = read_member(archive, f"WAV/{clip}.wav", 512 * 1024)
+                if hashlib.sha256(audio).hexdigest() != case["drySHA256"]:
+                    raise ValueError(f"{clip}: packaged WAV checksum differs from the H5 report")
+            return report
+    report, _ = read_rehearsal(artifact)
+    return report
+
+
 def build(artifact, *, studio_guide=""):
     report, cards = read_rehearsal(artifact)
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")

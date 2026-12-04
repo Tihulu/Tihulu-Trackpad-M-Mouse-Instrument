@@ -6,7 +6,7 @@ from pathlib import Path
 import wave
 import zipfile
 
-from build import MAX_SESSION_BYTES, read_rehearsal
+from build import MAX_SESSION_BYTES, receipt_report
 
 
 SOURCE_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit"}
@@ -41,7 +41,7 @@ def load_session(path):
 
 
 def validate_session(artifact, session):
-    report, _ = read_rehearsal(artifact)
+    report = receipt_report(artifact)
 
     if not isinstance(session, dict) or not SOURCE_FIELDS <= set(session):
         raise ValueError("session: unexpected or missing fields")
@@ -108,7 +108,7 @@ def validate_session(artifact, session):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path, help="CHIMERA bilingual H5 source ZIP")
+    parser.add_argument("artifact", type=Path, help="CHIMERA Mac kit with WAV/report.json, or original H5 source ZIP")
     parser.add_argument("session", type=Path, help="Downloaded physical clip or session JSON")
     args = parser.parse_args()
     try:

@@ -65,6 +65,50 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
     });
   }
 
+  for (const [ui, label] of [['tr', 'Kaydı tekrarla'], ['en', 'Loop recording']]) {
+    test(ui + ' repeats the selected song and stops at the end after loop is cleared', async () => {
+      await page.selectOption('#language', ui);
+      const card = page.locator('article[data-clip="' + ui + '-song"]');
+      const audio = card.locator('audio');
+      const loop = card.getByRole('checkbox', {name: label});
+      const note = card.locator('textarea[id]');
+      await note.fill('Test draft');
+      assert.equal(await loop.isChecked(), false);
+      await loop.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await audio.evaluate(a => a.loop && a.paused && a.currentTime === 0), true);
+      assert.equal(await page.locator('audio[loop]').count(), 1);
+      await audio.evaluate(a => { a.currentTime = a.duration - 0.1; });
+      await audio.focus();
+      await page.keyboard.press('Space');
+      await page.waitForFunction(id => {
+        const a = document.getElementById(id);
+        return !a.paused && a.currentTime > 0 && a.currentTime < a.duration / 2;
+      }, await audio.getAttribute('id'), { timeout: 3000 });
+      await loop.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await audio.evaluate(a => !a.loop && !a.paused), true);
+      await audio.evaluate(a => { a.currentTime = a.duration - 0.1; });
+      await page.waitForFunction(id => document.getElementById(id).ended, await audio.getAttribute('id'), { timeout: 3000 });
+      assert.equal(await note.inputValue(), 'Test draft');
+      assert.equal(await card.locator('.reference[open]').count(), 0);
+    });
+  }
+  test('native loop changes stay local to the card across language and player switches', async () => {
+    const first = page.locator('article').first();
+    await first.locator('audio').evaluate(a => { a.loop = true; });
+    await page.selectOption('#language', 'en');
+    const loop = first.getByRole('checkbox', {name: 'Loop recording'});
+    assert.equal(await loop.isChecked(), true);
+    await startFirstReference();
+    await page.locator('.restart-reference').nth(1).click();
+    await expectPlaying(1);
+    assert.equal(await first.locator('audio').evaluate(a => a.loop && a.paused), true);
+    assert.equal(await page.locator('article').nth(1).getByRole('checkbox').isChecked(), false);
+    await first.locator('audio').evaluate(a => { a.loop = false; });
+    assert.equal(await loop.isChecked(), false);
+  });
+
   async function expectPlaying(index) {
     await page.waitForFunction(expected => [...document.querySelectorAll('audio')].every(
       (audio, i) => expected === i ? !audio.paused && audio.currentTime > 0 : audio.paused
