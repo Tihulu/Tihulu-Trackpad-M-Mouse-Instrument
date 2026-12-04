@@ -13,6 +13,8 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <h1><span lang="tr">Vokal kesiti</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Vocal excerpt</span></h1>
 <p lang="tr">Logic’ten tek vokal izini WAV olarak dışa aktar. Başlangıcı ve süreyi seç. Dosya bu cihazda işlenir.</p>
 <p lang="en">Bounce one isolated vocal from Logic as a WAV. Select a start time and duration. Your file stays on this device.</p>
+<p lang="tr">Önceki bir provaya dönmek için indirdiğin kesit WAV’ını seç. Başlangıcı 0 ve süreyi 30 saniyede bırakıp kesiti hazırla. Ardından fiziksel prova notu bölümünde kayıtlı JSON dosyanı aç.</p>
+<p lang="en">To resume a trial, choose the WAV excerpt you downloaded. Leave the start at 0 and the duration at 30 seconds, then prepare the excerpt. Open your saved JSON in the physical trial note section.</p>
 <form id="selection">
 <label>WAV · mono/stereo · PCM 16/24/32 bit · float32<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
 <section id="cue" hidden>
@@ -35,6 +37,8 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <summary><span lang="tr">Bu kesit için fiziksel prova notu</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Physical trial note for this excerpt</span></summary>
 <p lang="tr">Studio’da bu kesiti denedikten sonra çıkışı, profili ve en az bir gözlemini yaz. Kaynağı değiştirmeden veya sayfayı kapatmadan önce notunu indir.</p>
 <p lang="en">After trying this excerpt in Studio, enter the output, profile and at least one observation. Download your note before changing the source file or closing the page.</p>
+<label><span lang="tr">Bu kesitin kayıtlı prova notunu aç (.json)</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Open a saved trial note for this excerpt (.json)</span><input id="personal-load" type="file" accept=".json,application/json"></label>
+<button id="personal-undo" type="button" hidden><span lang="tr">Önceki alanları geri getir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Restore previous fields</span></button>
 <form id="personal-note">
 <label><span lang="tr">Kullandığın çıkış</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Output used</span><input name="output" maxlength="160" required></label>
 <label><span lang="tr">Studio’da kullandığın profil</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Profile used in Studio</span><input name="profile" maxlength="160" required></label>
@@ -220,7 +224,10 @@ const personalForm = document.querySelector("#personal-note");
 const personalTrial = document.querySelector("#personal-trial");
 const personalSave = document.querySelector("#personal-save");
 const personalStatus = document.querySelector("#personal-status");
+const personalLoad = document.querySelector("#personal-load");
+const personalUndo = document.querySelector("#personal-undo");
 const personalDrafts = new Map();
+let previousFields = null;
 let personalWav = null;
 let personalHash = null;
 let pendingNote = null;
@@ -240,8 +247,102 @@ function updateNoteButton() {
     (fields.heard || fields.felt || fields.afterStop)) || Object.values(fields).some(value => value.includes("\0"));
 }
 
+function wavDigest() {
+  if (!personalHash) {
+    const wav = personalWav;
+    personalHash = wav.arrayBuffer()
+      .then(bytes => crypto.subtle.digest("SHA-256", bytes))
+      .then(hash => Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""))
+      .catch(error => {
+        if (personalWav === wav) personalHash = null;
+        throw error;
+      });
+  }
+  return personalHash;
+}
+
+function readTrialFields(note) {
+  const keys = ["schemaVersion", "evidence", "wavName", "wavSHA256", "output", "profile", "heard", "felt", "afterStop"];
+  if (!note || note.schemaVersion !== 1 || note.evidence !== "personal-excerpt-trackpad-user-observation" ||
+      typeof note.wavName !== "string" || !note.wavName.toLowerCase().endsWith(".wav") ||
+      typeof note.wavSHA256 !== "string" || !/^[a-f0-9]{64}$/.test(note.wavSHA256) ||
+      Object.keys(note).some(key => !keys.includes(key))) throw new Error("invalid receipt");
+  const fields = {};
+  for (const [name] of new FormData(personalForm)) {
+    const control = personalForm.elements[name];
+    const value = note[name];
+    if (value === undefined && !control.required) {
+      fields[name] = "";
+    } else {
+      if (typeof value !== "string" || !value || value !== value.trim() || value.length > control.maxLength ||
+          value.includes("\0") || value.includes("\r") || (control.tagName === "INPUT" && value.includes("\n"))) {
+        throw new Error("invalid field");
+      }
+      fields[name] = value;
+    }
+  }
+  if (!(fields.heard || fields.felt || fields.afterStop)) throw new Error("missing observation");
+  return fields;
+}
+
+function setUndo(fields) {
+  previousFields = fields;
+  personalUndo.hidden = !fields;
+}
+
+function writeTrialFields(fields) {
+  for (const [name, value] of Object.entries(fields)) personalForm.elements[name].value = value;
+  updateNoteButton();
+}
+
+personalLoad.addEventListener("change", async () => {
+  const file = personalLoad.files[0];
+  personalLoad.value = "";
+  if (!file || !personalWav) return;
+  const request = {};
+  pendingNote = request;
+  updateNoteButton();
+  try {
+    if (file.size > 160 * 1024) throw new Error("oversized note");
+    const text = new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer());
+    if (pendingNote !== request) return;
+    const note = JSON.parse(text);
+    const fields = readTrialFields(note);
+    const hash = await wavDigest();
+    if (pendingNote !== request) return;
+    if (note.wavSHA256 !== hash) {
+      personalStatus.textContent = bilingual("Bu not farklı bir WAV kesitine ait.", "This note belongs to a different WAV excerpt.");
+      return;
+    }
+    const before = Object.fromEntries(new FormData(personalForm));
+    if (Object.entries(fields).some(([name, value]) => before[name] !== value)) {
+      setUndo(before);
+      writeTrialFields(fields);
+    }
+    personalStatus.textContent = bilingual("Kesitin prova notu açıldı.", "Excerpt trial note loaded.");
+  } catch {
+    if (pendingNote === request) personalStatus.textContent = bilingual(
+      "Prova notu açılamadı. Bu kesitin JSON dosyasını seç.", "Could not open the trial note. Choose this excerpt’s JSON file.");
+  } finally {
+    if (pendingNote === request) {
+      pendingNote = null;
+      updateNoteButton();
+    }
+  }
+});
+
+personalUndo.addEventListener("click", () => {
+  if (!previousFields) return;
+  pendingNote = null;
+  writeTrialFields(previousFields);
+  setUndo(null);
+  personalForm.elements.output.focus();
+  personalStatus.textContent = bilingual("Önceki prova alanları geri yüklendi.", "Previous trial fields restored.");
+});
+
 personalForm.addEventListener("input", () => {
   pendingNote = null;
+  setUndo(null);
   personalStatus.textContent = "";
   updateNoteButton();
 });
@@ -255,13 +356,10 @@ personalForm.addEventListener("submit", async event => {
   updateNoteButton();
   try {
     const fields = observationFields();
-    if (!personalHash) {
-      personalHash = personalWav.arrayBuffer().then(bytes => crypto.subtle.digest("SHA-256", bytes));
-    }
-    const hash = new Uint8Array(await personalHash);
+    const hash = await wavDigest();
     if (pendingNote !== request) return;
     const note = {schemaVersion: 1, evidence: "personal-excerpt-trackpad-user-observation",
-      wavName: link.download, wavSHA256: Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join(""),
+      wavName: link.download, wavSHA256: hash,
       ...fields};
     const anchor = document.createElement("a");
     const noteUrl = URL.createObjectURL(new Blob([JSON.stringify(note, null, 2) + "\n"], {type: "application/json"}));
@@ -271,7 +369,6 @@ personalForm.addEventListener("submit", async event => {
     setTimeout(() => URL.revokeObjectURL(noteUrl), 1000);
   } catch {
     if (pendingNote === request) {
-      personalHash = null;
       personalStatus.textContent = bilingual("WAV özeti hesaplanamadı. Notu yeniden indirmeyi dene.",
         "The WAV checksum could not be calculated. Try downloading the note again.");
     }
@@ -300,6 +397,7 @@ function clearResult() {
     else personalDrafts.delete(preparedRange);
   }
   personalForm.reset();
+  setUndo(null);
   personalTrial.open = false;
   personalWav = null;
   personalHash = null;

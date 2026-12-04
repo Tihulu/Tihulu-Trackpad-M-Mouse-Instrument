@@ -148,6 +148,115 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     });
   }
 
+  async function downloadFile(selector) {
+    const download = page.waitForEvent('download');
+    await page.locator(selector).click();
+    return download;
+  }
+
+  async function savedPersonalNote() {
+    const form = await openPersonalForm();
+    await form.locator('[name=output]').fill('Synthetic output');
+    await form.locator('[name=profile]').fill('Singing Voice');
+    await form.locator('[name=heard]').fill('Sentetik kayıt / synthetic take');
+    const file = await downloadFile('#personal-save');
+    return JSON.parse(await fs.readFile(await file.path(), 'utf8'));
+  }
+
+  async function loadPersonal(note) {
+    await page.locator('#personal-load').setInputFiles({
+      name: 'trial.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(note))
+    });
+  }
+
+  for (const ui of ['tr', 'en']) {
+    test(ui + ' reopens an exported trial after closing the page and renaming the WAV', async () => {
+      await openExcerpt(ui);
+      await page.locator('#length').fill('0.100');
+      await prepare();
+      const cut = await downloadFile('#download');
+      const wav = await fs.readFile(await cut.path());
+      const note = await savedPersonalNote();
+      await page.close();
+
+      await openExcerpt(ui);
+      await page.locator('#file').setInputFiles({ name: 'renamed.wav', mimeType: 'audio/wav', buffer: wav });
+      await prepare();
+      const form = await openPersonalForm();
+      await form.locator('[name=felt]').fill('An earlier draft');
+      await loadPersonal(note);
+      await page.locator('#personal-undo').waitFor();
+      assert.equal(await form.locator('[name=felt]').inputValue(), '');
+      const reopened = await downloadFile('#personal-save');
+      const currentName = await page.locator('#download').getAttribute('download');
+      assert.deepEqual(JSON.parse(await fs.readFile(await reopened.path(), 'utf8')), {...note, wavName: currentName});
+      await page.locator('#personal-undo').click();
+      assert.equal(await form.locator('[name=felt]').inputValue(), 'An earlier draft');
+      assert.equal(await form.locator('[name=heard]').inputValue(), '');
+    });
+  }
+
+  test('mismatched and malformed personal trial files leave an unfinished draft intact', async () => {
+    await openExcerpt('en');
+    await page.locator('#length').fill('0.100');
+    await prepare();
+    const note = await savedPersonalNote();
+    await page.locator('#next-phrase').click();
+    await prepare();
+    const form = await openPersonalForm();
+    const felt = form.locator('[name=felt]');
+    const nextWav = await downloadFile('#download');
+    const nextNote = {...note, wavSHA256: createHash('sha256').update(await fs.readFile(await nextWav.path())).digest('hex')};
+    for (const [label, invalid] of [
+      ['wrong WAV', note], ['wrong record type', {...nextNote, evidence: 'physical-trackpad-user-observation'}],
+      ['unknown field', {...nextNote, clip: 'tr-song'}], ['oversized file', {...nextNote, heard: 'a'.repeat(200000)}]
+    ]) {
+      await felt.fill('Unfinished: ' + label);
+      await loadPersonal(invalid);
+      await page.waitForFunction(() => document.querySelector('#personal-status').textContent.trim().length > 0);
+      assert.match(await page.locator('#personal-status').textContent(),
+        label === 'wrong WAV' ? /different WAV/i : /could not open/i);
+      assert.equal(await felt.inputValue(), 'Unfinished: ' + label);
+      assert.equal(await form.locator('[name=output]').inputValue(), '');
+      assert.equal(await form.locator('#personal-save').isDisabled(), true);
+    }
+  });
+
+  for (const change of ['draft', 'cut']) {
+    test('a later ' + change + ' change wins over a delayed personal note import', async () => {
+      await openExcerpt('en');
+      await page.locator('#length').fill('0.100');
+      await prepare();
+      const note = await savedPersonalNote();
+      const form = await openPersonalForm();
+      const heard = form.locator('[name=heard]');
+      await heard.fill('Draft before read');
+      await page.evaluate(() => {
+        const read = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = async function () {
+          const data = await read.call(this);
+          if (this.name === 'trial.json') await new Promise(resolve => { window.finishRead = resolve; });
+          return data;
+        };
+      });
+      await loadPersonal(note);
+      await page.waitForFunction(() => typeof window.finishRead === 'function');
+      if (change === 'draft') {
+        await heard.fill('Later draft');
+      } else {
+        await page.locator('#next-phrase').click();
+        await prepare();
+        await openPersonalForm();
+      }
+      await page.evaluate(async () => {
+        window.finishRead();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.equal(await heard.inputValue(), change === 'draft' ? 'Later draft' : '');
+      assert.equal(await page.locator('#personal-undo').isVisible(), false);
+    });
+  }
+
   for (const changed of ['observation', 'excerpt']) {
     test('changing the ' + changed + ' during hashing cancels an outdated download', async () => {
       await openExcerpt('en');

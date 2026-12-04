@@ -148,6 +148,10 @@ Kesit WAV’ını indir ve Studio’da aç. Denemeden sonra kesit aracında kull
 
 After the Studio trial, enter the actual output, profile and what you heard, felt or observed after Stop in the excerpt tool. Save the personal note with the exported WAV. The validator matches the WAV bytes even if you rename the file. The personal note is separate from the four reference recordings.
 
+Sonraki provada daha önce indirdiğin kesit WAV’ını seç. Başlangıcı 0, azami süreyi 30 saniye bırakıp kesiti hazırla. Fiziksel prova notu bölümünden kaydettiğin JSON’u aç. WAV’ın adı değişmiş olsa da ses dosyasının baytları eşleştiğinde alanlar geri gelir. Yeni gözlemlerini ekledikten sonra güncel notu indir.
+
+To continue a trial later, select the previously downloaded excerpt WAV. Keep the start at zero and the maximum duration at 30 seconds, then prepare the excerpt. Open the saved JSON in the physical trial section. The fields are restored when the WAV bytes match, even if the file was renamed. Download the updated note after adding any new observations.
+
 ```sh
 python3 tihulu_logic_tools/instruments/voice/rehearsal/validate_session.py take-excerpt.wav take-excerpt-trackpad-note.json
 ```
