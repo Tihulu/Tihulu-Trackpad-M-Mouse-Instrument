@@ -76,6 +76,30 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     return wav.subarray(44, 44 + wav.readUInt32LE(40));
   }
 
+  for (const [language, last] of [['tr', '#result audio'], ['en', '#source']]) {
+    test(language + ' keeps the last requested player running during a rapid audition switch', async () => {
+      await openExcerpt(language);
+      await prepare();
+      const state = await page.evaluate(async last => {
+        const source = document.querySelector('#source');
+        const preview = document.querySelector('#result audio');
+        const recent = document.querySelector(last);
+        const first = recent === source ? preview : source;
+        // Two quick requests can precede delivery of the first player's play event.
+        const playing = new Promise(resolve => recent.addEventListener('play', resolve, { once: true }));
+        first.play().catch(() => {});
+        recent.play().catch(() => {});
+        await playing;
+        return [first.paused, recent.paused];
+      }, last);
+      assert.deepEqual(state, [true, false]);
+      await page.waitForFunction(selector => {
+        const audio = document.querySelector(selector);
+        return !audio.paused && audio.currentTime > 0;
+      }, last, { timeout: 1500 });
+    });
+  }
+
   test('two marked phrases export adjacent source frames at a half-frame boundary', async () => {
     await openExcerpt();
     await mark(0.005, '#mark-start');

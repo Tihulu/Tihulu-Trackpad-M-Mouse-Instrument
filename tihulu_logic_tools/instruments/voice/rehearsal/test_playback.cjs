@@ -44,6 +44,27 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
   });
   afterEach(async () => { await page?.close(); });
 
+  for (const [ui, labels] of [
+    ['tr', ['Türkçe şarkıya git', 'İngilizce şarkıya git']],
+    ['en', ['Go to the Turkish song', 'Go to the English song']]
+  ]) {
+    test(ui + ' song shortcuts focus the matching player before a blind listen', async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.selectOption('#language', ui);
+      for (const [index, recording] of ['tr', 'en'].entries()) {
+        const link = page.getByRole('link', { name: labels[index], exact: true });
+        await link.focus();
+        await page.keyboard.press('Enter');
+        const player = page.locator('#' + recording + '-song-player');
+        assert.equal(await player.evaluate(a => document.activeElement === a && a.paused), true);
+        assert.equal(await page.locator('article .reference[open]').count(), 0);
+        await page.keyboard.press('Space');
+        await page.waitForFunction(id => document.getElementById(id).currentTime > 0, await player.getAttribute('id'));
+        await page.keyboard.press('Space');
+      }
+    });
+  }
+
   async function expectPlaying(index) {
     await page.waitForFunction(expected => [...document.querySelectorAll('audio')].every(
       (audio, i) => expected === i ? !audio.paused && audio.currentTime > 0 : audio.paused

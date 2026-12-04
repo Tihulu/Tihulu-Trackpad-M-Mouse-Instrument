@@ -194,6 +194,34 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     });
   }
 
+  for (const [index, language] of ['tr', 'en'].entries()) {
+    test(language + ' starts a fresh trial after reopening a note without a known mode', async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.locator('#language').selectOption(language);
+        const form = regionForm(page, regions[index]);
+        await openNote(form);
+        await form.locator('[name=hostVersion]').fill('Synthetic host');
+        await form.locator('[name=output]').fill('Synthetic output');
+        const observation = form.locator('[name=observation]');
+        await observation.fill('Synthetic: could not load AU');
+        const original = await downloadNote(page, form);
+        await page.reload();
+        await page.locator('#language').selectOption(language);
+        await loadNote(page, original);
+        const mode = index ? 'Play' : 'Sing';
+        await form.locator('[name=mode]').selectOption(mode);
+        assert.equal(await observation.inputValue(), '');
+        assert.equal(await form.locator('button[type=submit]').isDisabled(), true);
+        await observation.fill('Synthetic new trial');
+        assert.deepEqual(await downloadNote(page, form), { ...original, mode, observation: 'Synthetic new trial' });
+        await form.locator('[name=mode]').selectOption('');
+        assert.deepEqual(await downloadNote(page, form), original);
+      } finally { await page.close(); }
+    });
+  }
+
   test('undoing a cross-mode import restores the active trial and its inactive sibling', async () => {
     const page = await browser.newPage();
     try {

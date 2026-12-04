@@ -20,6 +20,8 @@
     select, textarea { border: 1px solid #80968b; background: #fff; color: #172625 }
     h1 { margin: 1.65rem 0 .4rem; font-size: clamp(2.1rem, 6vw, 3.65rem); line-height: 1.02; letter-spacing: -.055em }
     .intro { max-width: 47rem; margin: .7rem 0 1.6rem; color: #334940 }
+    .song-links { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin-bottom: 1.5rem }
+    .song-links a { color: #135c4e }
     .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem }
     article { background: #fffefa; border: 1px solid #c8d1c9; border-radius: .8rem; padding: 1.05rem 1.15rem }
     h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
@@ -69,6 +71,10 @@
   </header>
   <h1><span data-ui="tr">Dinleme provası</span><span lang="en" data-ui="en">Listening rehearsal</span></h1>
   <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hecenin perdesini de karşılaştırabilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In either song, you can also compare the pitch of the first two syllables.</span></p>
+  <div class="song-links">
+    <a href="#tr-song-player"><span data-ui="tr">Türkçe şarkıya git</span><span lang="en" data-ui="en">Go to the Turkish song</span></a>
+    <a href="#en-song-player"><span data-ui="tr">İngilizce şarkıya git</span><span lang="en" data-ui="en">Go to the English song</span></a>
+  </div>
 {{STUDIO_GUIDE}}  <section class="clips">
     {{CLIPS}}
   </section>
@@ -148,6 +154,7 @@
   let activeAudio = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
+    audio.id = card.dataset.clip + "-player";
     const download = document.createElement("a");
     download.className = "wav-download";
     download.href = audio.src;
@@ -726,12 +733,14 @@
         output: importedText(note, "output", 160, false)
       };
       const previous = Object.fromEntries(new FormData(form));
+      const drafts = logicDrafts.get(form);
       if (Object.keys(values).some(key => values[key] !== previous[key])) {
-        const drafts = logicDrafts.get(form);
         setLogicUndo({ form, values: previous, drafts: new Map(drafts) });
         if (previous.mode !== values.mode) drafts.set(previous.mode, previous);
         writeLogicNote(form, values);
       }
+      // A reopened note already belongs to its recorded mode, including unknown.
+      drafts.set(values.mode, values);
       form.closest("details").open = true;
       form.querySelector("details").open = true;
       pauseReferences();

@@ -233,8 +233,17 @@ source.addEventListener("error", () => {
   markStart.disabled = markEnd.disabled = true;
   message.textContent = bilingual("Önizleme açılamadı. Süreleri elle girebilirsin.", "Preview unavailable. Enter times manually.");
 });
-source.addEventListener("play", () => player.pause());
-player.addEventListener("play", () => source.pause());
+let activeAudio = null;
+for (const audio of [source, player]) {
+  audio.addEventListener("play", () => {
+    if (audio.paused) return;
+    if (activeAudio && activeAudio !== audio) activeAudio.pause();
+    activeAudio = audio;
+  });
+  audio.addEventListener("pause", () => {
+    if (activeAudio === audio) activeAudio = null;
+  });
+}
 function mark(markingEnd) {
   try {
     const position = source.currentTime;
