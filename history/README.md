@@ -256,3 +256,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Single decode for mobile performance frames and metadata replies](2026-12-04/remote-frame-decode/session.md) · 4 December 2026.
 
 - [Verified #561 remote expiry Preview and #560 fallback](2026-12-04/remote-expiry/preview.md) · 4 December 2026.
+
+- [Verified #562 single-decode Preview and #561 fallback](2026-12-04/remote-frame-decode/preview.md) · 4 December 2026.
