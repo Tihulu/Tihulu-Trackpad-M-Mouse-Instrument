@@ -106,9 +106,13 @@ public struct LegacyContinuousOwners: Sendable {
     public init() {}
     public func values(for owner: Owner) -> [SensorDestination:Value] { owners[owner] ?? [:] }
 
-    private func winner(_ target: SensorDestination) -> Value? {
+    private func winner(_ target: SensorDestination, replacing changedOwner: Owner? = nil, with replacement: Value? = nil) -> Value? {
         for owner in [Owner.touch,.legacyTouch,.helper,.touchBar,.gamepad] {
-            if let value = owners[owner]?[target] { return value }
+            if owner == changedOwner {
+                if let replacement { return replacement }
+            } else if let value = owners[owner]?[target] {
+                return value
+            }
         }
         return nil
     }
@@ -179,19 +183,14 @@ public struct LegacyContinuousOwners: Sendable {
         let targets=sorted(Set(old.keys).union(values.keys).filter { old[$0] != values[$0] })
         for target in targets {
             guard permits() else { return false }
-            var next=self.values(for:owner)
-            next[target]=values[target]
+            let replacement = values[target]
             let previous = winner(target)
-            var candidate = self
-            if next.isEmpty {
-                candidate.owners.removeValue(forKey: owner)
-            } else {
-                candidate.owners[owner] = next
-            }
-            if let update = Self.transition(target, from: previous, to: candidate.winner(target)) {
+            let proposed = winner(target, replacing: owner, with: replacement)
+            if let update = Self.transition(target, from: previous, to: proposed) {
                 guard permits(), send(update) else { return false }
             }
-            self=candidate
+            owners[owner, default: [:]][target] = replacement
+            if owners[owner]?.isEmpty == true { owners.removeValue(forKey: owner) }
         }
         return permits()
     }

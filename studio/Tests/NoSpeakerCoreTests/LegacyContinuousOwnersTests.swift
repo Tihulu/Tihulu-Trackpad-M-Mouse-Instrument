@@ -129,3 +129,30 @@ import Testing
         $0.target.kind.rawValue < $1.target.kind.rawValue
     })
 }
+
+@Test(arguments: [false, true])
+func admittedTouchBarLiftCommitsOnlyDeliveredFallbackTargets(denySecond: Bool) {
+    var owners = LegacyContinuousOwners()
+    let mod = SensorDestination(.controlChange, channel: 4, number: 1)
+    let cutoff = SensorDestination(.controlChange, channel: 4, number: 74)
+    let gamepad: [SensorDestination: LegacyContinuousOwners.Value] = [
+        mod: .init(32, neutral: 0), cutoff: .init(48, neutral: 0)]
+    let touchBar: [SensorDestination: LegacyContinuousOwners.Value] = [
+        mod: .init(92, neutral: 0), cutoff: .init(111, neutral: 0)]
+    _ = owners.replace(.gamepad, values: gamepad)
+    _ = owners.replace(.touchBar, values: touchBar)
+    var checks = 0
+    var attempted: [SensorDestination] = []
+    let completed = owners.replaceAdmitted(.touchBar, values: [:], permits: {
+        checks += 1
+        return !denySecond || checks != 4
+    }, send: { update in
+        attempted.append(update.target)
+        #expect(update.value == gamepad[update.target]?.value)
+        return update.target == mod
+    })
+    #expect(!completed && checks == 4)
+    #expect(attempted == (denySecond ? [mod] : [mod, cutoff]))
+    #expect(owners.values(for: .touchBar) == [cutoff: .init(111, neutral: 0)])
+    #expect(owners.values(for: .gamepad) == gamepad)
+}
