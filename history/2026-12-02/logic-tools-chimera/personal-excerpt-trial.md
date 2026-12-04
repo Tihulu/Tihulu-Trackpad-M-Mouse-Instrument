@@ -1,0 +1,11 @@
+# Keeping a physical trial note with a personal vocal excerpt
+
+[Draft #503 revision cad7e0f](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/cad7e0fc298cc83a039d70afc9c25d21680eb921) follows c3626ff. Open START-HERE, select a language and prepare a personal vocal excerpt. Download its WAV. After using it in Studio, expand the trial note below the prepared excerpt, enter the actual output and profile, and describe at least one of sound, vibration or Stop response. Download the JSON before closing the page or changing source files. Returning to the same range in the open file restores its draft. An entirely new source starts with empty fields.
+
+The note binds the entire exported WAV by SHA-256. The CLI accepts the excerpt WAV and personal JSON as its two arguments. It checks the PCM, digest, schema and populated observation fields. It accepts a renamed copy. A changed WAV sample or a truncated final frame failed verification. The personal format has its own evidence type and does not add entries to the four reference recordings.
+
+Real-browser tests in both interface languages compared note hashes to downloaded WAV bytes, downloaded the notes twice and validated the actual download paths with the CLI. Setup and at least one observation were required. A new range did not inherit observations; revisiting the original range recovered them. A replacement file with the same name did not inherit any draft. Editing a note or changing the cut while a hash was pending prevented the obsolete download. Browser inputs were synthetic.
+
+Local batch 157/157 (50 Python, 25 excerpt and 82 Chromium), previously 151/151. Both completed 100%, 0% remaining, delta 0 percentage points. All 14 payload checksums verified. ZIP SHA-256 e3a808359c2a67bcd89766891d2036257d3ab742fce46f535ed634fd15f974fe. Studio and AU payloads are from the preceding verified kit.
+
+Next physical dependency: bounce a personal CHIMERA phrase in Logic, prepare its excerpt, pause other playback and open the downloaded WAV with Singing Voice on a Force Touch Mac. Record the observed output and Stop behavior and save the personal note alongside its WAV. Human listening, real Logic output and trackpad behavior await observations. Product ledger 17/44.

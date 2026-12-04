@@ -21,6 +21,8 @@ Public-safe supplement to the existing [session record](../session.md). This rec
 
 - [Offline Mac rehearsal kit](offline-mac-kit.md) puts the matching Studio preview, four vocals and bilingual physical rehearsal in one downloadable package.
 
+- [Personal vocal excerpt trial](personal-excerpt-trial.md) covers saving a hardware observation with the exact WAV produced by the [Logic bounce workflow](logic-bounce-to-trackpad.md).
+
 ## Provenance and boundaries
 
 Existing [archive protocol](../../ARCHIVE_PROTOCOL.md) governs continued updates. The public history keeps English technical paraphrases and preserves versioned source plans. Public-safe original short vocal fixture text is test data. Private messages/attachments, private project links, account information and device-specific personal data are not included. Earlier original chat exports are not accessible in this session; see [private evidence inventory](../private-evidence-index.md). No runtime implementation, branch merge, installer release, hardware activation, or new acceptance credit is part of this history-only update.
