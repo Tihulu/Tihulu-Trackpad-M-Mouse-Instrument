@@ -7,18 +7,18 @@ const source=fs.readFileSync(path.join(__dirname,"../Sources/NoSpeakerMac/Remote
 const script=source.split('private static let script = #"""')[1].split('"""#')[0]
   .replaceAll("__REMOTE_ORIGIN__","https://local.test").replaceAll("__REMOTE_SOCKET__","wss://local.test");
 const fullManifest={kind:"capabilities",version:7,touch:true,tilt:true,acceleration:true,rotation:true,airDrums:true,drums:255,piano:67108863,pedals:63};
-function setup(permission="granted",manifest=fullManifest,experimental=true,autoMapping=true,groupNeutral=false,stored=new Map(),offline=false,mediaDevices=null){
+function setup(permission="granted",manifest=fullManifest,experimental=true,autoMapping=true,groupNeutral=false,stored=new Map(),offline=false,mediaDevices=null,apis={}){
   let time=1000, ticker, socket, nextTimer=0;const timers=new Map();
   function target(){return {events:new Map(),disabled:false,value:"",style:{},textContent:"",attributes:{},children:[],
     getAttribute(n){return this.attributes[n]??null},setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
-  const elements=Object.fromEntries(["webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  const elements=Object.fromEntries(["wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
   let videoCallback=null,videoId=0,pixel=0;
   elements.webCameraCalibration.value="direct";
   elements.webCameraVideo.requestVideoFrameCallback=f=>{videoCallback=f;return ++videoId};elements.webCameraVideo.cancelVideoFrameCallback=()=>{videoCallback=null};
   const document=Object.assign(target(),{hidden:false,getElementById:id=>elements[id],createElement:tag=>tag==="canvas"?{getContext:()=>({drawImage(){},getImageData(){return {data:typeof pixel==="number"?new Uint8Array(768).fill(pixel):pixel}}})}:target()});
-  const window=Object.assign(target(),{isSecureContext:true,DeviceOrientationEvent:{requestPermission:async()=>permission},DeviceMotionEvent:{requestPermission:async()=>permission},screen:{orientation:target()},localStorage:{
+  const window=Object.assign(target(),{AudioContext:apis.AudioContext,isSecureContext:true,DeviceOrientationEvent:{requestPermission:async()=>permission},DeviceMotionEvent:{requestPermission:async()=>permission},screen:{orientation:target()},localStorage:{
     getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)}});
   class WS{
     static OPEN=1;
@@ -26,9 +26,10 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     send(data){if(typeof data==="string"){this.frames.push(JSON.parse(data));this.sentAt=time;(this.sendTimes??=[]).push(time);}}
     close(){this.closed=true;}
   }
-  vm.runInNewContext(script.replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled"),{document,window,navigator:{mediaDevices},location:{origin:"https://local.test"},WebSocket:WS,performance:{now:()=>time},
+  vm.runInNewContext(script.replaceAll("__WEBCAM_STANDALONE__",apis.solo?"yes":"no").replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled"),{document,window,navigator:{mediaDevices,requestMIDIAccess:apis.requestMIDIAccess},location:{origin:"https://local.test"},WebSocket:WS,performance:{now:()=>time},
     setTimeout:(f,ms)=>{const id=++nextTimer;timers.set(id,{f,at:time+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:f=>(ticker=f,1),clearInterval(){ticker=null;}});
-  if(offline)return {elements,window,document,getSocket:()=>socket};
+  function video(v,mediaTime,metadata={}){pixel=v;const cb=videoCallback;videoCallback=null;cb?.(time,{mediaTime,...metadata});}
+  if(offline)return {elements,window,document,getSocket:()=>socket,step,video};
   elements.secret.value="aa".repeat(32);elements.connect.emit("click");socket.onopen();socket.onmessage({data:"admitted"});
   const query=socket.frames.shift();
   time+=13;if(manifest!==null)socket.onmessage({data:typeof manifest==="string"?manifest:JSON.stringify(manifest)});
@@ -37,7 +38,7 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
   function withheldLabels(){step(50);const q=socket.frames.at(-1);if(q?.kind==="mappingLabels"){socket.frames.pop();time+=13;socket.onmessage({data:JSON.stringify({kind:"mappingLabels",version:8,sequence:q.sequence,page:0,pages:1,total:0,rows:[]})});}}
   if(autoMapping&&!socket.closed&&manifest!==null){withheld();if(groupNeutral&&!socket.closed)withheldLabels();}
   if(experimental&&!socket.closed&&manifest!==null){elements.navSetup.emit("click");elements.workloadMode.emit("click");elements.navPlay.emit("click");}
-  return {query,elements,window,document,socket,step,withheld,video(v,mediaTime,metadata={}){pixel=v;const cb=videoCallback;videoCallback=null;cb?.(time,{mediaTime,...metadata});},ack(ms=13){time+=ms;socket.onmessage({data:"accepted"})},
+  return {query,elements,window,document,socket,step,withheld,video,ack(ms=13){time+=ms;socket.onmessage({data:"accepted"})},
     orientation(beta=0){window.emit("deviceorientation",{alpha:0,beta,gamma:0})}};
 }
 test("permission denial never attaches listener or sends motion",async()=>{
@@ -2525,4 +2526,167 @@ test("pairing error retains certificate guidance before any MIDI admission", () 
   assert.match(a.elements.status.textContent, /do not bypass certificate validation/i);
   assert.doesNotMatch(a.elements.status.textContent, /MIDI release unconfirmed/i);
   assert.equal(a.elements.connect.disabled, false);
+});
+
+function webcamImage(...rects) {
+  const bytes=new Uint8Array(32*24*4);
+  for(const [x,y,w=3,h=3] of rects) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
+    const p=(j*32+i)*4;
+    bytes[p]=180; bytes[p+1]=125; bytes[p+2]=92; bytes[p+3]=255;
+  }
+  return bytes;
+}
+function musicAPI() {
+  const notes=[], contexts=[], messages=[];
+  const param=()=>({value:0,setTargetAtTime(v){this.target=v;},cancelScheduledValues(){}});
+  class AudioContext {
+    constructor(){this.currentTime=0; this.destination={}; contexts.push(this);}
+    createOscillator(){let v={frequency:param(),detune:param(),connect(){},disconnect(){},start(){notes.push(v)},stop(){v.stopped=true}};return v;}
+    createGain(){return {gain:param(),connect(target){if (target) target.source=this;},disconnect(){}};}
+    createBiquadFilter(){return {frequency:param(),connect(){},disconnect(){}};}
+    async resume(){} async close(){this.closed=true;}
+  }
+  function port(id) {const listeners=new Map();return {id,name:id,state:"connected",addEventListener:(e,f)=>listeners.set(e,f),removeEventListener:e=>listeners.delete(e),emit:(e,v)=>listeners.get(e)?.(v),async open(){},async close(){},send(v){if(this.fail)throw Error("unavailable");messages.push([id,...v]);}};}
+  const io=port("access"), k1=port("keys-A"),k2=port("keys-B"),out1=port("bus-A"),out2=port("bus-B");
+  io.inputs=new Map([k1,k2].map(p=>[p.id,p]));io.outputs=new Map([out1,out2].map(p=>[p.id,p]));
+  return {AudioContext,requestMIDIAccess:async()=>io,notes,contexts,messages,io,k1,k2,out1,out2};
+}
+function webcamPlayer({solo=false,manifest=fullManifest,api=musicAPI()}={}) {
+  const camera=mockCamera();camera.requests=0;
+  const a=setup("granted",manifest,true,true,false,new Map(),solo,{getUserMedia:async()=>{camera.requests++;return camera.stream}},{...api,solo});
+  const e=a.elements;
+  if(!solo){e.playMode.value="webcam";e.playMode.emit("change");}
+  let clock=0, outstanding=false;
+  if (!solo) {
+    const send=a.socket.send.bind(a.socket), accept=a.ack;
+    a.socket.send = data => {outstanding=true;send(data);};
+    a.ack = () => {if(outstanding){outstanding=false;accept(13);}};
+  }
+  a.frame=(...rects)=>{
+    a.ack?.();a.step(44);a.ack?.();a.video(webcamImage(...rects),++clock/16);
+    a.ack?.();a.step(18);a.ack?.();
+  };
+  a.arm=async(role,hands=1)=>{
+    e.wmRole.value=role;e.wmRole.emit("change");e.wmHands.value=String(hands);e.wmHands.emit("change");
+    await e.webCameraStart.emit("click");
+    for(let i=0;i<7;i++)a.frame();
+  };
+  return Object.assign(a,{api,e,camera});
+}
+for(const count of [1,2]) {
+  test("Webcam Music notes only, "+count+" playing zones and assigned notes",async()=>{
+    const a=webcamPlayer({manifest:{...fullManifest,piano:33,pedals:0}});
+    await a.arm("notes",count);
+    const hands=count===2?[[4,17],[24,3]]:[[4,17]];
+    a.frame(...hands);a.frame(...hands);
+    assert.deepEqual(a.socket.frames.filter(f=>f.kind!=="heartbeat").map(f=>[f.kind,f.mask]),[["pianoKeys",count===2?33:1]]);
+    a.ack(); if(count===2){a.frame(hands[1]);assert.equal(a.socket.frames.at(-1).mask,32);a.ack();}
+    a.frame();assert.equal(a.socket.frames.at(-1).mask,0);
+    assert.equal(a.api.contexts.length,0);
+  });
+  test("Webcam Music helpers only, "+count+" playing zones",async()=>{
+    const a=webcamPlayer({manifest:{...fullManifest,piano:0,pedals:5}});
+    assert.equal(a.e.wmLane.value,"0");assert.equal(a.e.wmSecond.value,"2");
+    await a.arm("helper",count);
+    const hands=count===2?[[4,16],[22,4]]:[[4,16]];
+    a.frame(...hands);a.frame(...hands);const last=a.socket.frames.at(-1);
+    assert.equal(last.kind,"pedalboard");assert.equal(last.mask,count===2?5:1);
+    a.ack(); if(count===2){a.frame(hands[1]);assert.equal(a.socket.frames.at(-1).mask,4);a.ack();}
+    a.frame();assert.equal(a.socket.frames.at(-1).mask,0);
+    assert.ok(a.socket.frames.every(f=>f.kind==="pedalboard"||f.kind==="heartbeat"));assert.equal(a.api.contexts.length,0);
+  });
+  test("Webcam Music local synth, "+count+" playing zones with no Jam MIDI",async()=>{
+    const a=webcamPlayer();
+    await a.arm("synth",count);
+    const hands=count===2?[[4,17],[24,2]]:[[4,17]];
+    a.frame(...hands);a.frame(...hands);
+    assert.equal(a.api.notes.length,count);assert.ok(a.api.notes.every(v=>v.frequency.value>0&&!v.stopped));
+    a.e.webCameraStop.emit("click");
+    assert.ok(a.api.contexts[0].closed);assert.ok(a.api.notes.every(v=>v.stopped));
+    assert.ok(a.socket.frames.every(f=>f.kind==="heartbeat"));assert.equal(a.camera.track.stops,1);
+  });
+}
+test("Webcam Music unison, ambiguity, fresh neutral and other Jam player",async()=>{
+  const a=webcamPlayer(), b=webcamPlayer();
+  await a.arm("notes",2);await b.arm("notes",1);
+  for(const p of [a,b]){p.frame([4,4],...(p===a?[[23,4]]:[]));p.frame([4,4],...(p===a?[[23,4]]:[]));p.ack();}
+  const held=a.socket.frames.at(-1).mask;assert.equal(held,b.socket.frames.at(-1).mask);assert.equal(held&(held-1),0);
+  a.frame([23,4]);assert.equal(a.socket.frames.at(-1).mask,held);
+  if(a.socket.frames.at(-1).kind==="pianoKeys")a.ack();
+  // One connected component crossing both zones cannot play both hands.
+  a.frame([12,4,8,4]);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
+  a.frame([23,4]);a.frame([23,4]);assert.equal(a.socket.frames.filter(f=>f.kind==="pianoKeys").at(-1).mask,0);
+  a.frame();a.frame();a.frame([23,4]);a.frame([23,4]);assert.equal(a.socket.frames.at(-1).mask,held);
+  a.e.webCameraStop.emit("click");assert.equal(b.socket.frames.at(-1).mask,held);assert.equal(b.camera.track.stops,0);
+});
+test("Webcam Music refuses unavailable or repeated Helper assignments",async()=>{
+  const a=webcamPlayer({manifest:{...fullManifest,pedals:1}});
+  await a.arm("helper",2);
+  assert.match(a.e.wmStatus.textContent,/different assigned control/);
+  assert.equal(a.e.webCameraVideo.srcObject,null);assert.ok(a.socket.frames.every(f=>f.kind==="heartbeat"));
+});
+test("Webcam Music local MIDI outputs keep channels and retry only the original port",async()=>{
+  const a=webcamPlayer({solo:true});
+  await a.e.wmFindInput.emit("click");
+  a.e.wmOutput.value="bus-A";a.e.wmChannel.value="5";
+  await a.arm("notes",2);
+  a.frame([4,17],[24,3]);a.frame([4,17],[24,3]);
+  assert.deepEqual(a.api.messages.map(m=>m.slice(0,2)),[["bus-A",0x94],["bus-A",0x94]]);
+  a.api.out1.fail=true;a.e.webCameraStop.emit("click");assert.equal(a.e.wmRetry.hidden,false);
+  a.e.wmOutput.value="bus-B";a.e.wmRetry.emit("click");assert.equal(a.api.messages.length,2);
+  a.api.out1.fail=false;a.e.wmRetry.emit("click");assert.equal(a.e.wmRetry.hidden,true);
+  assert.deepEqual(a.api.messages.slice(2).map(m=>m.slice(0,2)),[["bus-A",0x84],["bus-A",0x84]]);
+});
+test("Webcam Music standalone pitch and sustain Helper releases no keyboard notes",async()=>{
+  const a=webcamPlayer({solo:true});
+  await a.e.wmFindInput.emit("click");a.e.wmChannel.value="2";a.e.wmOutput.value="bus-B";
+  a.e.wmLane.value="3";a.e.wmSecond.value="4";
+  await a.arm("helper",2);a.frame([4,4],[22,3]);a.frame([4,4],[22,3]);
+  assert.ok(a.api.messages.some(m=>m[1]===0xe1));assert.ok(a.api.messages.some(m=>m[1]===0xb1&&m[2]===64&&m[3]===127));
+  a.e.webCameraStop.emit("click");
+  assert.deepEqual(a.api.messages.slice(-2),[["bus-B",0xe1,0,64],["bus-B",0xb1,64,0]]);
+  assert.ok(a.api.messages.every(m=>m[1]===0xe1||m[1]===0xb1));
+});
+test("Webcam synth listens only to selected MIDI input, honors sustain and releases it on unplug",async()=>{
+  const a=webcamPlayer({solo:true});await a.e.wmFindInput.emit("click");a.e.wmInput.value="keys-B";
+  await a.arm("synth");a.frame([4,8]);a.frame([4,8]);
+  const {k1,k2,notes,io}=a.api;
+  k1.emit("midimessage",{data:[0x90,60,95]});assert.equal(notes.length,1);
+  for(const data of [[0x90,64,80],[0xb0,64,127],[0x80,64,0]])k2.emit("midimessage",{data});
+  assert.equal(notes.length,2);assert.ok(!notes[1].stopped);
+  k2.state="disconnected";io.emit("statechange");
+  assert.ok(notes[1].stopped);assert.ok(!notes[0].stopped);
+  a.step(151);assert.ok(a.api.contexts[0].closed);assert.ok(notes[0].stopped);
+  assert.equal(a.getSocket(),undefined);
+});
+
+test("Webcam MIDI synth can accept native hand-pose or keyboard input without acquiring the camera",async()=>{
+  for (const solo of [true,false]) {
+    const a=webcamPlayer({solo});
+    const {e,api}=a;
+    e.wmRole.value="synth";e.wmRole.emit("change");await e.wmFindInput.emit("click");
+    e.wmInput.value="keys-A";e.wmInput.emit("change");e.wmInputPlay.emit("click");
+    assert.equal(a.camera.requests,0);assert.equal(e.webCameraStart.disabled,true);
+    await e.webCameraStart.emit("click");assert.equal(a.camera.requests,0);
+    api.k2.emit("midimessage",{data:[0x90,48,100]});assert.equal(api.notes.length,0);
+    api.k1.emit("midimessage",{data:[0x90,60,100]});assert.equal(api.notes.length,1);
+    api.k1.state="disconnected";api.io.emit("statechange");
+    assert.ok(api.notes[0].stopped);assert.ok(api.contexts[0].closed);assert.equal(a.camera.requests,0);
+    assert.ok((a.socket?.frames||[]).every(f=>f.kind==="heartbeat"));assert.equal(api.messages.length,0);
+  }
+});
+test("Webcam keyboard wheel and CC1 vibrato follow their channel and leave camera voices in tune",async()=>{
+  const a=webcamPlayer({solo:true}), {e,api}=a;
+  await e.wmFindInput.emit("click");e.wmInput.value="keys-B";
+  await a.arm("synth");a.frame([3,5]);a.frame([3,5]);
+  const midi=(...data)=>api.k2.emit("midimessage",{data});
+  midi(0x90,60,90);midi(0x91,64,90);midi(0xe1,127,127);midi(0xb1,1,127);
+  const [hand,first,second,lfo]=api.notes;
+  assert.equal(first.detune.value,0);assert.equal(first.detune.target,undefined);assert.equal(hand.detune.target,undefined);
+  assert.equal(second.detune.target,200);assert.equal(lfo.frequency.value,5.5);assert.equal(second.detune.source.gain.target,45);
+  midi(0x91,65,90);const next=api.notes.at(-1);assert.equal(next.detune.value,200);assert.equal(next.detune.source,second.detune.source);
+  midi(0xe1,0,0);assert.equal(second.detune.target,-200);
+  midi(0xb1,121,0);assert.equal(second.detune.target,0);assert.equal(second.detune.source.gain.target,0);assert.ok(!hand.stopped);
+  api.k2.state="disconnected";api.io.emit("statechange");assert.ok(lfo.stopped);assert.ok(!hand.stopped);
+  e.webCameraStop.emit("click");assert.ok(hand.stopped);
 });

@@ -2,7 +2,7 @@ import Foundation
 
 /// Ready-to-edit host patches, not connection or output permissions.
 public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
-    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDrumsHelper, controllerDuo, mobileDuo, fullParty
+    case phoneDrums, phoneAirDrums, phoneExpression, tabletExpression, controllerLead, controllerDrums, controllerHelper, controllerDrumsHelper, controllerDuo, mobileDuo, webcamDuo, fullParty
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -16,6 +16,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrumsHelper: "Gamepad drums + Helper"
         case .controllerDuo: "Two-controller jam"
         case .mobileDuo: "Phone and tablet duo"
+        case .webcamDuo: "Webcam Music Duo"
         case .fullParty: "Full Party Jam"
         }
     }
@@ -31,6 +32,7 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .controllerDrumsHelper: "One controller: buttons play a drum kit on channel 10; sticks and triggers control a separate melodic instrument on the selected Helper channel."
         case .controllerDuo: "Two paired controllers: melody on channel 4, drums on channel 10."
         case .mobileDuo: "Phone drums on channel 10, tablet piano on channel 2."
+        case .webcamDuo: "Create separate invitations for the Phone (lead, channel 1) and Tablet (bass, channel 2) mappings. Either browser can use either invitation. Choose Webcam Music on each device. Route the Builder MIDI input by channel to two instrument tracks."
         case .fullParty: "Phone drums, tablet piano, two controllers, Trackpad bass and local helpers. Both controller slots must be bound."
         }
     }
@@ -74,6 +76,21 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
                 route.destination.channel = 1
                 return route
             }
+        case .webcamDuo:
+            guard let lead = try? MobileExpressionPreset.major.appending(
+                to: InstrumentPatch(name: title), source: .phone, channel: 0, root: 60
+            ), var duo = try? MobileExpressionPreset.major.appending(
+                to: lead, source: .tablet, channel: 1, root: 36
+            ) else { return nil }
+            for (source, channel) in [(SensorSource.phone, 0), (.tablet, 1)] {
+                let targets: [SensorDestination] = [.init(.controlChange, channel: channel, number: 1),
+                                                    .init(.pitchBend, channel: channel),
+                                                    .init(.controlChange, channel: channel, number: 74)]
+                duo.routes += zip(RemotePedalboard.signals.prefix(3), targets).map { signal, target in
+                    SensorMapping(id: UUID().uuidString, source: source, signal: signal, destination: target)
+                }
+            }
+            routes = duo.routes
         case .fullParty:
             return PartyJamPreset.patch()
         }

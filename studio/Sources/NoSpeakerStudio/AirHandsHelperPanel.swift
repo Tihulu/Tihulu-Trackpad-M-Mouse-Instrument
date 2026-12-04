@@ -1,5 +1,7 @@
 #if os(macOS)
 import SwiftUI
+import AppKit
+import NoSpeakerMac
 import NoSpeakerCore
 
 struct AirHandsHelperPanel: View {
@@ -17,6 +19,8 @@ struct AirHandsHelperPanel: View {
     var body: some View {
         GroupBox("Camera MIDI Helper · independent hands") {
             VStack(alignment:.leading,spacing:8) {
+                Text("For a phone or tablet, open the Remote TLS controller address. Pair for Jam, then choose Play → Webcam Music.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("No chord or note mode needed. Use either or both hands for MIDI controls alongside other Builder sources and your DAW.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -79,6 +83,40 @@ struct AirHandsHelperPanel: View {
                 if !message.isEmpty { Text(message).font(.caption) }
             }.padding(8)
         }
+    }
+}
+
+struct WebcamMusicLauncher: View {
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Button("Webcam Music", action: openWebcamMusic)
+            .help("Play with one or two hands in your browser. Select notes, a MIDI helper or a local synth.")
+            .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
+    }
+
+    private func openWebcamMusic() {
+        do {
+            let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+                                                     appropriateFor: nil, create: true)
+            let directory = cache.appendingPathComponent("com.tihulu.trackpadmmouseinstrument/WebcamMusic", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let page = directory.appendingPathComponent("Webcam-Music.html")
+            try RemoteLoopbackPageServer.standaloneWebcamMusicPage.write(to: page, atomically: true, encoding: .utf8)
+            guard let scheme = URL(string: "https://localhost"),
+                  let browser = NSWorkspace.shared.urlForApplication(toOpen: scheme) else {
+                errorMessage = "Could not find a web browser."
+                return
+            }
+            NSWorkspace.shared.open([page], withApplicationAt: browser, configuration: .init()) { _, error in
+                if let error {
+                    let description = error.localizedDescription
+                    Task { @MainActor in errorMessage = description }
+                }
+            }
+        } catch { errorMessage = "Could not prepare Webcam Music: " + error.localizedDescription }
     }
 }
 #endif

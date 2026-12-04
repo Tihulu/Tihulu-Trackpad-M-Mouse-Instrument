@@ -116,3 +116,19 @@ import Testing
     #expect(runtime.receiveGamepad(source: .gamepad1, frame: idle, now: 1.04).isEmpty)
     #expect(runtime.receiveGamepad(source: .gamepad1, frame: held, now: 1.05).contains(.init(.init(.note, channel: 9, number: 36), value: 100)))
 }
+
+@Test func webcamDuoSeparatesTheTwoInvitedPlayersAndTheirKeyboardHelpers() throws {
+    let patch = try #require(MusicianQuickStart.webcamDuo.patch())
+    #expect(PhysicalPatchRuntime.supports(patch, allowRemote: true))
+    #expect(Set(patch.routes.map(\.source)) == [.phone, .tablet])
+    for (source, channel, root) in [(SensorSource.phone, 0, 60), (.tablet, 1, 36)] {
+        let routes = patch.routes.filter { $0.source == source }
+        #expect(Set(routes.map { $0.destination.channel }) == [channel])
+        #expect(routes.filter { $0.destination.kind == .note }.map { $0.destination.number }
+                == [0,2,4,5,7,9,11,12].map { root + $0 })
+        let controls = routes.filter { RemotePedalboard.signals.contains($0.signal) }
+        #expect(controls.map(\.destination) == [.init(.controlChange, channel: channel, number: 1),
+                                              .init(.pitchBend, channel: channel),
+                                              .init(.controlChange, channel: channel, number: 74)])
+    }
+}
