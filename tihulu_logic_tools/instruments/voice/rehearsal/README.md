@@ -105,6 +105,10 @@ Dinleyerek kesit almak için kaynak oynatıcısında cümlenin başına gel ve *
 
 For an audible cue, play or seek in **Listen to source**, choose **Set start here**, then **Set end here**. The second marker sets the duration in milliseconds, up to 30 seconds. Preparing the cut pauses the source. Manual time entry is also available. Download your cut, then choose **Start next excerpt** to continue from its end. Prepare another cut of the same duration or mark a new end. The control is available while source frames remain. The suggested download name beside the link helps locate the take in Studio. The first downloaded range from a selected source keeps the plain name, such as `Vocal-excerpt.wav`. Other ranges include their actual source times, such as `Vocal-excerpt-0.500s-0.800s.wav`. Preparing the same range again suggests the same name.
 
+Bir heceyi veya cümleyi tekrar dinlemek için kesiti hazırla, **Kesiti tekrarla** seçeneğini işaretle ve kesit oynatıcısında Çal’a bas. Yeni bir kesit hazırladığında tekrar kapalı başlar. WAV’ı indirirken veya kesitin fiziksel prova notuna geçerken tarayıcı iki oynatıcıyı da duraklatır.
+
+To rehearse a syllable or phrase on repeat, prepare the cut, select **Repeat excerpt** and press Play on the excerpt player. Each new cut starts with repeat off. Downloading the WAV or entering its physical trial note pauses both browser players.
+
 ### Logic MPE rehearsal / Logic MPE provası
 
 Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes four bilingual MIDI rehearsals with the component archive and MIDI files under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.

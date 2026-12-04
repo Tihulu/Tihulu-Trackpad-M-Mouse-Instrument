@@ -415,6 +415,71 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     });
   }
 
+  for (const [language, label] of [['tr', 'Kesiti tekrarla'], ['en', 'Repeat excerpt']]) {
+    test(language + ' repeats only the prepared excerpt and leaves the next cut paused', async () => {
+      await openExcerpt(language);
+      await page.locator('#length').fill('0.300');
+      await prepare();
+      const repeat = page.getByRole('checkbox', { name: label, exact: true });
+      const preview = page.locator('#result audio');
+      assert.equal(await repeat.count(), 1);
+      assert.equal(await repeat.isChecked(), false);
+      await repeat.check();
+      assert.deepEqual(await preview.evaluate(a => [a.loop, a.paused]), [true, true]);
+      assert.equal(await page.locator('#source').evaluate(a => a.loop), false);
+      // The browser seeks to the beginning itself when the excerpt reaches its end.
+      await preview.evaluate(async a => {
+        a.addEventListener('seeked', () => { a.dataset.wrapped = 'true'; }, { once: true });
+        await a.play();
+      });
+      await page.waitForFunction(() => {
+        const a = document.querySelector('#result audio');
+        return a.dataset.wrapped === 'true' && !a.paused;
+      });
+      await repeat.uncheck();
+      assert.equal(await preview.evaluate(a => a.loop), false);
+      await repeat.check();
+      await page.locator('#next-phrase').click();
+      await prepare();
+      assert.equal(await repeat.isChecked(), false);
+      assert.deepEqual(await preview.evaluate(a => [a.loop, a.paused]), [false, true]);
+    });
+
+    test(language + ' pauses browser audio at each physical trial handoff', async () => {
+      await openExcerpt(language);
+      await prepare();
+      const preview = page.locator('#result audio');
+      const source = page.locator('#source');
+      async function audition(player) {
+        assert.equal(await player.evaluate(async audio => {
+          audio.playbackRate = 0.25;
+          await audio.play();
+          return audio.paused;
+        }), false);
+      }
+      async function bothPaused() {
+        assert.deepEqual(await page.locator('audio').evaluateAll(players => players.map(a => a.paused)), [true, true]);
+      }
+
+      await audition(preview);
+      assert.deepEqual(await downloadSamples('ramp-excerpt.wav'), samples);
+      await bothPaused();
+
+      await audition(source);
+      const form = await openPersonalForm();
+      await bothPaused();
+      await audition(preview);
+      await form.locator('[name=output]').focus();
+      await bothPaused();
+      assert.equal(await form.locator('#personal-save').isDisabled(), true);
+
+      // A musician can close the notes while continuing an intentional replay.
+      await audition(preview);
+      await page.locator('#personal-trial summary').click();
+      assert.equal(await preview.evaluate(a => a.paused), false);
+    });
+  }
+
   test('two marked phrases export adjacent source frames at a half-frame boundary', async () => {
     await openExcerpt();
     await mark(0.005, '#mark-start');

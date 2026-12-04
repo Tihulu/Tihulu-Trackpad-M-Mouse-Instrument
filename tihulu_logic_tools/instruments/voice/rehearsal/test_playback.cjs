@@ -309,6 +309,28 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
     assert.equal(await details.evaluate(el => el.open), false);
     await expectPlaying(0);
   });
+  for (const [ui, selector, field] of [
+    ['tr', 'article .physical', 'heard'],
+    ['en', '#reference-melody form.logic-note', 'observation']
+  ]) {
+    test(ui + ' returning to an open rehearsal note pauses a loop while the listening answer permits playback', async () => {
+      await page.selectOption('#language', ui);
+      const trial = page.locator(selector).first();
+      const card = page.locator('article').first();
+      if (field === 'observation') await page.locator('#reference-melody > summary').click();
+      await trial.locator('summary').click();
+      await card.locator('.loop-control input').check();
+      await startFirstReference();
+      const answer = card.locator('textarea[id]');
+      await answer.fill('Draft listening response');
+      await expectPlaying(0);
+      await trial.locator('[name=' + field + ']').click();
+      await assertReferencePaused();
+      assert.equal(await card.locator('audio').evaluate(audio => audio.loop), true);
+      assert.equal(await answer.inputValue(), 'Draft listening response');
+      assert.equal(await trial.locator('[name=' + field + ']').inputValue(), '');
+    });
+  }
   for (const kind of ['clip', 'session']) {
     test('only a validated physical ' + kind + ' pauses the reference for rehearsal', async () => {
       const card = page.locator('article').nth(1);

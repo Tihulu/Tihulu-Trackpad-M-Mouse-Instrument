@@ -729,6 +729,11 @@
   function pauseReferences() {
     for (const card of cards) card.querySelector("audio").pause();
   }
+  for (const form of document.querySelectorAll(".physical form, form.logic-note")) {
+    form.addEventListener("focusin", event => {
+      if (event.target.matches("input, select, textarea, button")) pauseReferences();
+    });
+  }
   for (const link of excerptLinks) link.addEventListener("click", pauseReferences);
   for (const link of document.querySelectorAll("[data-component] a[download]")) {
     link.addEventListener("click", pauseReferences);

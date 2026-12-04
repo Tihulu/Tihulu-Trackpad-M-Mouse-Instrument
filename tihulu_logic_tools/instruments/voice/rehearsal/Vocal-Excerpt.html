@@ -7,6 +7,7 @@
 #personal-trial { margin-top:1.5rem }
 #personal-note input,#personal-note textarea { display:block; font:inherit; width:100%; box-sizing:border-box }
 #download-name { display:block; overflow-wrap:anywhere }
+.repeat-control { display:flex; align-items:center; gap:.3rem; width:fit-content; cursor:pointer }
 html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator { display:none }
 </style>
 <main>
@@ -29,7 +30,11 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <button id="prepare-excerpt" type="submit"><span lang="tr">Kesiti hazırla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Prepare excerpt</span></button>
 </form>
 <p id="status" role="status"></p>
-<div id="result" hidden><audio controls></audio><a id="download" aria-describedby="download-name" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
+<div id="result" hidden>
+<div id="excerpt-player-label"><span lang="tr">Kesiti dinle</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Listen to excerpt</span></div>
+<audio id="excerpt-player" aria-labelledby="excerpt-player-label" controls></audio>
+<label class="repeat-control"><input type="checkbox" id="repeat-excerpt" aria-controls="excerpt-player"><span lang="tr">Kesiti tekrarla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Repeat excerpt</span></label>
+<a id="download" aria-describedby="download-name" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
 <span id="download-name" dir="auto"></span>
 <button type="button" id="next-phrase" hidden><span lang="tr">Sonraki kesite geç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start next excerpt</span></button>
 <p lang="tr">Studio’da Audio File bölümünde konuşma için Voice, şarkı için Singing Voice profilini seç. Ardından Open Audio or MIDI File… ile WAV’ı aç.</p>
@@ -218,6 +223,7 @@ const form = document.querySelector("#selection"), result = document.querySelect
 const player = result.querySelector("audio"), link = result.querySelector("a"), message = document.querySelector("#status");
 const nextPhrase = document.querySelector("#next-phrase");
 const downloadName = document.querySelector("#download-name");
+const repeatExcerpt = document.querySelector("#repeat-excerpt");
 let nextTime = null;
 let firstDownloadRange = null;
 let preparedRange = null;
@@ -388,7 +394,21 @@ function cueSeconds(frame, rate) {
   return seconds.slice(0, -3) + seconds.slice(-3).replace(/0+$/, "") + "s";
 }
 
+repeatExcerpt.addEventListener("change", () => { player.loop = repeatExcerpt.checked; });
+
+function pauseAudition() {
+  source.pause();
+  player.pause();
+}
+
+personalTrial.querySelector("summary").addEventListener("click", () => {
+  if (!personalTrial.open) pauseAudition();
+});
+personalTrial.addEventListener("focusin", event => {
+  if (event.target.matches("input, textarea, button")) pauseAudition();
+});
 link.addEventListener("click", () => {
+  pauseAudition();
   if (firstDownloadRange === null) firstDownloadRange = preparedRange;
 });
 let generation = 0, url;
@@ -411,6 +431,7 @@ function clearResult() {
   preparedRange = null;
   nextPhrase.hidden = true;
   player.pause();
+  repeatExcerpt.checked = player.loop = false;
   player.removeAttribute("src");
   player.load();
   if (url) URL.revokeObjectURL(url);
