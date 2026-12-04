@@ -44,6 +44,7 @@ enum BuilderSetupDevice: String, CaseIterable {
 struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @State private var keyboardSetupExpanded = false
     @State private var assignmentsExpanded: Bool?
     var initialDevice: BuilderSetupDevice? = nil
     var initialGamepadStyle: MusicianQuickStart? = nil
@@ -112,21 +113,11 @@ struct InstrumentBuilderView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Play Setup").font(.largeTitle.bold())
-                GroupBox("Air Drums") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Build your drum kit").font(.headline)
-                            Text("Arrange drums and cymbals, then pair a phone or tablet.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Open Air Drums Studio") { showAirDrumStudio = true }
-                            .buttonStyle(.borderedProminent)
-                    }.padding(6)
-                }.disabled(studio.patchRunning || studio.groupGamepadsRunning)
+                instrumentChooser
                 deviceConnectionPanel { proxy.scrollTo("builder-groups", anchor: .top) }
+                    .id("builder-device-setup")
                 sharedOutputPanel
-                keyboardSetupPanel
+                keyboardSetupPanel.id("builder-keyboard-setup")
                 DisclosureGroup("Instrument templates") {
                     quickStartPanel { proxy.scrollTo("builder-test", anchor: .top) }
                 }
@@ -222,7 +213,7 @@ struct InstrumentBuilderView: View {
                         Text("Templates configure host-side routes only. Choose Native inputs, then start Remote TLS explicitly for mobile players. Assign separate DAW tracks to the indicated MIDI channels; no automatic playback or network listener.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
-                }.disabled(studio.patchRunning)
+                }.disabled(studio.patchRunning).id("builder-jam-setup")
                 ExpressivePresetPanel(patch: $draft).disabled(studio.patchRunning)
                 AirHandsHelperPanel(patch: $draft, physical: $physical).disabled(studio.patchRunning)
                 AirInstrumentPresetPanel(patch: $draft).disabled(studio.patchRunning)
@@ -842,8 +833,34 @@ struct InstrumentBuilderView: View {
         }
     }
 
+    private var instrumentChooser: some View {
+        GroupBox("What do you want to play?") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), alignment: .leading)],
+                      alignment: .leading, spacing: 8) {
+                Button("Open Air Drums Studio") { showAirDrumStudio = true }
+                    .disabled(studio.patchRunning || studio.groupGamepadsRunning)
+                Button("Gamepad") {
+                    setupDevice = .gamepad
+                    jumpToInstrument("builder-device-setup")
+                }
+                Button("MIDI Keyboard") {
+                    keyboardSetupExpanded = true
+                    jumpToInstrument("builder-keyboard-setup")
+                }
+                Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
+            }
+            .controlSize(.large)
+            .padding(6)
+        }
+    }
+
+    private func jumpToInstrument(_ anchor: String) {
+        setupAnchor = anchor
+        setupJump &+= 1
+    }
+
     private var keyboardSetupPanel: some View {
-        DisclosureGroup("Set up a MIDI keyboard") {
+        DisclosureGroup("Set up a MIDI keyboard", isExpanded: $keyboardSetupExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
                                         tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
