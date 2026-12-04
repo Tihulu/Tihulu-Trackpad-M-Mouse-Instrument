@@ -508,12 +508,15 @@ struct InstrumentBuilderView: View {
                         if studio.groupGamepadsRunning {
                             Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
                         }
-                        if let cameraPreset = [MusicianQuickStart.macWebcamNotes, .macWebcamHelper].first(where: { $0.title == draft.name }),
-                           draft.routes.allSatisfy({ $0.source == .camera }) {
+                        let cameraPreset = [MusicianQuickStart.macWebcamNotes, .macWebcamHelper].first {
+                            $0.title == draft.name && draft.routes.allSatisfy { $0.source == .camera }
+                        }
+                        if let cameraPreset {
                             Text(cameraPreset.instructions).font(.callout).id("builder-webcam-start")
                         }
                         HStack {
-                            Button("Start test") { startPreparedPatch() }
+                            let usesMacCamera = cameraPreset != nil && physical && syntheticSource == nil
+                            Button(usesMacCamera ? "Start Mac camera" : "Start test") { startPreparedPatch() }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!canStartPreparedPatch)
                             Spacer()

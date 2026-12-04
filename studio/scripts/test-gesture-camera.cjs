@@ -1,0 +1,308 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+// The actual player, mapper and MIDI output run in Chromium. The fixture controls video timestamps,
+// track events and model predictions, including frames a browser could queue just before unmute.
+function landmarks(count, {angle=0, mirror=false, cx=.5, cy=.62, width=640, height=480} = {}) {
+  const p = Array.from({length:21}, () => [0,0]);
+  p[1]=[-.24,-.3];p[2]=[-.47,-.48];
+  p[3]=count===5?[-.67,-.65]:[-.44,-.65];
+  p[4]=count===5?[-.86,-.74]:[-.25,-.76];
+  const knuckles=[[-.4,-.9],[0,-1],[.27,-.94],[.54,-.8]];
+  for(let f=0;f<4;f++) {
+    const [x,y]=knuckles[f], i=5+4*f;
+    p[i]=[x,y];p[i+1]=[x,y-.32];
+    p[i+2]=[x+.025,y-(f<count?.54:.19)];
+    p[i+3]=[x+.02,y-(f<count?.78:.04)];
+  }
+  return p.map(([x,y]) => {
+    const rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);
+    return {x:cx+.13*rx*(mirror?-1:1)*height/width,y:cy+.13*ry};
+  });
+}
+
+async function rehearse(scenario) {
+  const get = id => document.getElementById(id);
+  const check = (value, message) => { if (!value) throw Error(message); };
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  let now = 100, mediaTime = 0, callback = null, pinched = false, permission = false, givePermission;
+  let requests = 0, track;
+  const midi = [];
+  let modelChecks=0,decoded=0,offscreen=false;
+  const video = get("video");
+  Object.defineProperty(performance, "now", {value: () => now});
+  Object.defineProperties(video, {
+    srcObject: {writable:true, value:null}, readyState:{value:4}, videoWidth:{value:640}, videoHeight:{value:480},
+    currentTime:{get:() => mediaTime}
+  });
+  video.getVideoPlaybackQuality=()=>({totalVideoFrames:decoded,droppedVideoFrames:0});
+  video.play = scenario==="startupMute" ? () => new Promise(()=>{}) : async () => {};
+  video.requestVideoFrameCallback = fn => { callback=fn; return 1; };
+  video.cancelVideoFrameCallback = () => { callback=null; };
+  if(scenario==="qualityOnly")video.requestVideoFrameCallback=undefined;
+  const watches = new Map();
+  let timerId = 1;
+  window.setInterval = fn => { watches.set(++timerId,fn); return timerId; };
+  window.clearInterval = id => watches.delete(id);
+  const watch = () => {for(const checkTime of watches.values()) checkTime();};
+  const port = {id:"logic", name:"Logic Pro Virtual In", state:"connected", send: bytes=>midi.push([...bytes])};
+  const access = Object.assign(new EventTarget(), {outputs:new Map([[port.id,port]])});
+  navigator.requestMIDIAccess = async () => access;
+  function unplug(){
+    port.state="disconnected";access.outputs.delete(port.id);
+    access.dispatchEvent(new Event("statechange"));
+  }
+  navigator.mediaDevices.getUserMedia = async () => {
+    ++requests;
+    const ownTrack = Object.assign(new EventTarget(), {
+      label:"Fixture camera", muted:false, readyState:"live", stop(){ this.readyState="ended"; }
+    });
+    const stream = {getTracks:()=>[ownTrack], getVideoTracks:()=>[ownTrack]};
+    track=ownTrack;
+    if(permission) { permission=false; await new Promise(resolve=>{givePermission=resolve;}); }
+    return stream;
+  };
+  navigator.mediaDevices.enumerateDevices = async () => [];
+  let guidePoints;
+  window.fixtureDetection = () => {
+    if(guidePoints) return {landmarks:[guidePoints]};
+    modelChecks++;
+    const points = Array.from({length:21},()=>({x:.5,y:.7}));
+    points[0].y=.78;points[9].y=.62;points[4]={x:.45,y:.55};points[8]={x:pinched?.455:.64,y:.55};
+    if(offscreen)for(const point of points)point.x-=1;
+    return {landmarks:[points],handedness:[[{categoryName:"Left",score:.99}]]};
+  };
+  const events = kind => midi.filter(bytes => (bytes[0]>>4)===kind).length;
+  function frame(age=0){
+    now+=55;mediaTime+=.055;
+    const next=callback;callback=null;
+    if(next)next(now,age===null ? {mediaTime} : {mediaTime,captureTime:now-age});
+  }
+  function mute(value){
+    track.muted=value;
+    track.dispatchEvent(new Event(value ? "mute":"unmute"));
+  }
+  await new Promise(resolve=>{window.beginCameraTest=resolve;});
+  get("output").value="midi";get("output").dispatchEvent(new Event("change"));
+  await get("logic").onclick();
+  check(get("port").value==="logic","fixture MIDI route unavailable");
+
+  if(scenario==="synthUnplug" || scenario==="synthTestUnplug"){
+    get("output").value="synth";get("output").dispatchEvent(new Event("change"));
+    if(scenario==="synthTestUnplug"){
+      get("testSound").click();
+      unplug();await tick();
+      check(!get("stop").disabled && !get("status").textContent.includes("disconnected"),
+        "unplugging a former MIDI destination interrupted the local synth test");
+      get("stop").click();await tick();
+      return;
+    }
+    get("start").click();
+    for(let i=0;i<80 && !callback;i++)await new Promise(resolve=>setTimeout(resolve,10));
+    check(callback && track,"local synth camera did not start");
+    frame();pinched=true;frame();
+    unplug();await tick();frame();
+    check(track.readyState==="live" && !get("stop").disabled && get("port").value==="" &&
+      get("hands").textContent.match(/[A-G][♯♭#b]?\d/) && !midi.length,
+      "unplugging an unused MIDI destination stopped the camera or sent MIDI");
+    get("stop").click();await tick();
+    return;
+  }
+  if(scenario==="fingerGuide") {
+    function choose(id, value){ get(id).value=value; get(id).dispatchEvent(new Event("change")); }
+    choose("layout","expressiveChords");choose("chordBank","jazz");
+    check(get("fingerLegend").children.length===5 && get("fingerLegend").textContent.includes("Cmaj7"),"Missing jazz guide");
+    get("start").click(); await tick();
+    const pose=(count,y=.62,angle=0)=>{
+      guidePoints=window.fingerFixture(count,{cy:y,angle});
+      frame();frame();frame();
+    };
+    pose(1);
+    check(events(9)===4 && get("fingerLegend").querySelector('[data-state="playing"]')?.textContent.includes("Dm7"),"First jazz chord has no matching sound and legend");
+    pose(0);
+    check(events(8)===4 && !get("fingerLegend").querySelector('[data-state="playing"]'),"Fist failed to release the chord and guide");
+    pose(3);
+    const ons=midi.filter(e=>(e[0]>>4)===9).slice(-4).map(e=>e[1]);
+    check(ons.join(",")==="60,64,67,71" && get("hands").textContent.includes("Cmaj7"),"Displayed third chord differs from its MIDI pitches");
+    const attacks=events(9),ccBefore=midi.length;
+    pose(3,.50,.30);
+    const controls=midi.slice(ccBefore).filter(e=>(e[0]>>4)===11).map(e=>e[1]);
+    check(events(9)===attacks && controls.includes(11) && controls.includes(74),"Expression/filter must change without reattacking the chord");
+    get("stop").click();await tick();
+    check(events(9)===events(8),"Released chord left held notes");return;
+  }
+  if(scenario==="helper") {
+    get("layout").value="helper";get("layout").dispatchEvent(new Event("change"));
+  }
+  if(scenario==="cancel") permission=true;
+  get("start").click();await tick();
+  if(scenario==="cancel"){
+    const cancelled=track;
+    get("stop").click();await tick();
+    check(!get("start").disabled,"cancelled camera permission still locks Start");
+    get("start").click();await tick();
+    const current=track;
+    givePermission();await tick();
+    check(requests===2&&cancelled.readyState==="ended"&&current.readyState==="live","old camera stream escaped cancellation");
+    frame();pinched=true;frame();
+    check(events(9)===1&&!get("stop").disabled,"previous request disturbed current player");
+    return;
+  }
+  if(scenario==="startupMute") {
+    mute(true);frame();
+    check(track.readyState==="live","muted startup camera was discarded");
+    now+=9400;watch();await tick();
+    check(track.readyState==="live"&&!get("stop").disabled&&!midi.length,"muted startup closed a live camera or sent music");
+    get("stop").click();await tick();
+    check(track.readyState==="ended"&&!get("start").disabled,"Stop could not cancel waiting camera");
+    return;
+  }
+  if(scenario==="qualityOnly"){
+    watch();now+=70;mediaTime+=.07;decoded++;watch();
+    pinched=true;now+=70;mediaTime+=.07;decoded++;watch();
+    check(events(9)===1,"quality-only browser failed to play advancing frames");
+    const before=modelChecks;now+=9500;mediaTime+=9.5;watch();
+    check(track.readyState==="live"&&modelChecks===before&&events(8)===1,"moving media time replayed a frozen picture");
+    pinched=false;now+=70;mediaTime+=.07;decoded++;watch();
+    pinched=true;now+=70;mediaTime+=.07;decoded++;watch();
+    check(events(9)===2&&requests===1,"quality-only browser failed to recover");
+    return;
+  }
+  frame();pinched=true;frame();
+  if(scenario==="framing"){
+    check(events(9)===1,"playing hand failed to start");
+    offscreen=true;frame();
+    check(events(8)===1&&get("hands").textContent.includes("center")&&get("status").textContent.includes("Hand visible"),
+      "identified partial palm was presented as absent or left a note held");
+    now+=600;watch();check(get("cameraStats").textContent.includes("Hand checks: 3"),"completed recognition missing from camera details");
+    get("stop").click();await tick();
+    check(get("hands").textContent.includes("Camera off"),"stopped camera asked for a hand");
+    return;
+  }
+  if(scenario==="late"){
+    for(let i=0;i<65;i++){frame(450);watch();}
+    check(track.readyState==="live" && !get("stop").disabled && requests===1 && modelChecks>60,"live incoming video closed while the model was delayed");
+    check(events(8)===1 && events(9)===1 && get("status").textContent.includes("delayed"),"delayed poses sounded or were reported as a lost camera");
+    check(get("hands").textContent.includes("Hand detected"),"the recognized hand was reported as missing");
+    pinched=false;frame();pinched=true;frame();check(events(9)===2,"fresh recognition did not recover after late poses");
+    return;
+  }
+  if(scenario==="callbackLoss"){
+    watch();now+=350;mediaTime+=.35;watch();
+    check(events(8)===1&&events(9)===1,"advancing media time replayed a stale hand");
+    const before=modelChecks;mediaTime+=.05;now+=50;watch();
+    check(modelChecks===before,"watch inferred a hand from an unchanged decoded-frame count");
+    pinched=false;decoded++;mediaTime+=.05;now+=50;watch();
+    pinched=true;decoded++;mediaTime+=.05;now+=50;watch();
+    check(modelChecks===before+2&&events(9)===2&&requests===1,"new decoded frames did not rescue stalled callbacks");
+    return;
+  }
+  if(scenario==="helper"){
+    const controls=()=>midi.filter(bytes=>bytes[1]===1&&bytes[0]===176).map(bytes=>bytes[2]);
+    check(controls().at(-1)>0,"Helper failed to engage");
+    mute(true);frame();check(controls().at(-1)===0,"Helper not neutral while camera is muted");
+    mute(false);frame();check(controls().at(-1)>0,"Helper did not resume on a fresh observation");
+    get("stop").click();await tick();
+    check(controls().at(-1)===0&&events(9)===0,"Stop did not release only the Helper");
+    return;
+  }
+  check(events(9)===1,"failed to establish owned camera note");
+  if(scenario==="activeUnplug"){
+    unplug();await tick();
+    check(track.readyState==="ended" && get("stop").textContent.includes("Retry") && !events(8),
+      "lost destination did not stop the camera and retain the outstanding note");
+    port.state="connected";access.outputs.set(port.id,port);access.dispatchEvent(new Event("statechange"));
+    get("stop").click();await tick();
+    check(events(8)===1 && get("stop").disabled,"original MIDI destination did not receive the outstanding release");
+    return;
+  }
+  if(scenario==="ended") {
+    track.readyState="ended";track.dispatchEvent(new Event("ended"));await tick();
+    check(!get("start").disabled&&events(8)===1,"ended track left a pending note or session");
+    return;
+  }
+  if(scenario==="gaps"){
+    now+=170;watch();
+    check(events(8)===1&&track.readyState==="live","short gap failed to release without stopping");
+    frame();check(events(9)===1,"stale held pinch retriggered after gap");
+    pinched=false;frame();pinched=true;frame();check(events(9)===2,"new pinch failed after short gap");
+    now+=3001;watch();await tick();
+    check(track.readyState==="live"&&events(8)===2&&get("status").textContent.includes("Waiting for new video frames"),"starved live camera closed or left a sounding note");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===3&&requests===1,"camera could not resume without reopening");
+    get("stop").click();await tick();check(track.readyState==="ended"&&events(8)===3,"Stop did not end the recovered camera");
+    return;
+  }
+  mute(true);await tick();
+  check(track.readyState==="live"&&!get("stop").disabled,"transient mute closed the camera");
+  check(events(8)===1,"mute did not release the original note immediately");
+  pinched=false;frame();pinched=true;frame();
+  check(events(9)===1,"muted frames retriggered a note");
+  if(scenario==="deadline") {
+    now+=3001;watch();await tick();
+    check(track.readyState==="live"&&!get("stop").disabled,"prolonged mute closed the camera");
+    mute(false);frame();
+    check(requests===1&&events(9)===1,"unmute replayed a held pinch");
+    get("stop").click();await tick();check(track.readyState==="ended","explicit Stop left the camera open");
+    return;
+  }
+  if(scenario==="flapping"){
+    now+=2000;mute(false);mute(true);mute(false);
+    now+=1001;watch();await tick();
+    check(track.readyState==="live"&&requests===1&&events(8)===1&&events(9)===1,"mute changes retriggered notes or reopened the camera");
+    get("stop").click();await tick();check(track.readyState==="ended","explicit Stop did not close the camera");
+    return;
+  }
+  mute(false);pinched=false;
+  if(scenario==="noCapture")frame(null);else frame(110);
+  pinched=true;frame();
+  check(events(9)===1,"a queued pre-unmute open frame armed a held pinch");
+  pinched=false;frame();pinched=true;frame();
+  check(requests===1&&events(9)===2,"fresh open and pinch failed to play on the existing camera");
+  get("stop").click();await tick();check(events(8)===2,"recovered note not released on Stop");
+}
+
+const cases = {
+  fingerGuide:"Jazz finger guide, actual MIDI, fist release and same-hand expression agree end to end",
+  qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
+  framing:"partially visible palm gets a framing hint, neutral release and measurable hand checks",
+  late:"continuous video and delayed hand landmarks keep the preview open, show the hand and hold off musical events",
+  callbackLoss:"a stalled presentation callback can recover through independently advancing decoded frames",
+  synthUnplug:"disconnecting an unused MIDI destination leaves a held local synth voice and camera live",
+  synthTestUnplug:"disconnecting an unused MIDI destination leaves the local synth test running",
+  activeUnplug:"disconnecting the active MIDI destination retains its own release until reconnection",
+  recover:"transient mute recovers on the original camera; stale frames and held pinches stay silent",
+  noCapture:"without capture timestamps the first post-unmute frame establishes a new baseline",
+  flapping:"repeated mute and unmute without fresh video keeps sound neutral on the same camera",
+  deadline:"prolonged mute keeps the preview open with sound released until fresh input",
+  startupMute:"initial mute preserves the camera and allows Stop while waiting for its first frame",
+  helper:"camera mute neutralizes a Helper and fresh observations resume its assignment",
+  cancel:"Stop can cancel pending permission and a late old stream cannot disturb a new player",
+  ended:"ended camera immediately releases the note and makes Start available",
+  gaps:"short and sustained frame gaps release the note without closing a live camera"
+};
+const player=path.join(__dirname,"../Resources/gesture-player");
+for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
+  try{
+    for(const filename of ["player.mjs","music.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs","style.css"])
+      fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
+    fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),'export async function loadPlayerTracker(){return {detect: window.fixtureDetection,close(){}}}');
+    const index=fs.readFileSync(path.join(player,"index.html"),"utf8").replace(/<script type="module" src="\.\/player.mjs"><\/script>/,"");
+    fs.writeFileSync(path.join(directory,"fixture.mjs"),'window.fingerFixture='+landmarks+';window.rehearsal=('+rehearse+')('+JSON.stringify(scenario)+')');
+    const runner='import "./fixture.mjs"; import "./player.mjs"; window.beginCameraTest(); window.rehearsal.then(()=>document.body.dataset.test="pass",e=>document.body.dataset.test=e.message)';
+    fs.writeFileSync(path.join(directory,"case.html"),index.replace("</body>",'<script type="module">'+runner+'</script></body>'));
+    const binary=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(p=>p&&fs.existsSync(p));
+    assert.ok(binary,"Chromium required for real player tests");
+    const args=["--allow-file-access-from-files","--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--autoplay-policy=no-user-gesture-required",
+      "--user-data-dir="+path.join(directory,"profile"),"--virtual-time-budget=2500","--dump-dom",pathToFileURL(path.join(directory,"case.html")).href];
+    if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
+    const dom=execFileSync(binary,args,{encoding:"utf8",timeout:15000,stdio:["ignore","pipe","pipe"]});
+    assert.equal(dom.match(/<body[^>]* data-test="([^"]+)"/)?.[1],"pass");
+  }finally{fs.rmSync(directory,{recursive:true,force:true});}
+});

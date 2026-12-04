@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Package the offline Hand Studio Mac browser player from local, pinned assets."""
+import argparse
+from pathlib import Path
+import runpy
+import tempfile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+STUDIO = Path(__file__).resolve().parents[1]
+PLAYER = STUDIO / "Resources" / "gesture-player"
+LAUNCHER = STUDIO / "Resources" / "mac-camera-launcher"
+GESTURE_ASSETS = (
+    "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
+    "music.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
+)
+NOTICES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
+
+
+def swift_literal(source, name):
+    start = 'private static let ' + name + ' = #"""\n'
+    if source.count(start) != 1:
+        raise ValueError(f"Cannot identify the native {name} template.")
+    value, end, _ = source.split(start, 1)[1].partition('\n"""#')
+    if not end:
+        raise ValueError(f"Incomplete native {name} template.")
+    return value
+
+
+def replace_once(text, original, replacement):
+    if text.count(original) != 1:
+        raise ValueError(f"Standalone player template has changed: {original}")
+    return text.replace(original, replacement)
+
+
+def archive_contents(vendor):
+    dependencies = runpy.run_path(str(STUDIO / "scripts" / "prepare-hand-landmarker.py"))
+    dependencies["verify"](vendor)
+    vendor_names = (*dependencies["FILES"], "hand_landmarker.task", "NOTICE-MediaPipe.txt", "LICENSE-MediaPipe.txt")
+
+    files = {
+        "Mac-Kamera.command": LAUNCHER / "Mac-Kamera.command",
+        "Yardim.txt": LAUNCHER / "Yardim.txt",
+        "Player/serve.py": LAUNCHER / "serve.py",
+    }
+    files.update({"Player/" + name: STUDIO / name for name in NOTICES})
+    files.update({"Player/gesture/" + name: PLAYER / name for name in GESTURE_ASSETS})
+    files.update({"Player/gesture/vendor/" + name: vendor / name for name in vendor_names})
+    contents = {name: path.read_bytes() for name, path in files.items()}
+
+    remote = (STUDIO / "Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift").read_text(encoding="utf-8")
+    local_page = replace_once(
+        swift_literal(remote, "page"),
+        "<body><h1>Tihulu Instrument Remote</h1>",
+        '<body class="localWebcam"><h1>Mac Camera</h1><a href="/">Back to Hand Studio</a>',
+    )
+    local_script = replace_once(swift_literal(remote, "script"), "__WEBCAM_STANDALONE__", "yes")
+    contents["Player/index.html"] = local_page.encode()
+    contents["Player/control.js"] = local_script.encode()
+    return contents
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vendor", type=Path, required=True, help="Verified local MediaPipe model and runtime directory.")
+    parser.add_argument("--output", type=Path, required=True, help="Path for the downloadable Mac ZIP.")
+    args = parser.parse_args()
+    contents = archive_contents(args.vendor)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as stage:
+        build = Path(stage) / "hand-studio.zip"
+        with ZipFile(build, "w") as archive:
+            for name in sorted(contents):
+                # ZipInfo defaults to 1980-01-01, independent of source file timestamps.
+                entry = ZipInfo("Tihulu-Mac-Kamera/" + name)
+                entry.create_system = 3
+                mode = 0o100755 if name == "Mac-Kamera.command" else 0o100644
+                entry.external_attr = mode << 16
+                archive.writestr(entry, contents[name], compress_type=ZIP_DEFLATED, compresslevel=7)
+        build.replace(args.output)
+    print(args.output)
+
+
+if __name__ == "__main__":
+    main()

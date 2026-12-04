@@ -92,6 +92,26 @@ command -v iconutil >/dev/null 2>&1 || {
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
+# The offline player is optional in a plain source checkout. The camera Preview
+# includes vendor/; maintainers can prepare it once with prepare-hand-landmarker.py.
+hand_source="Resources/gesture-player"
+if [ -d "$hand_source/vendor" ]; then
+    python3 scripts/prepare-hand-landmarker.py --verify
+    hand_dest="$RESOURCES/gesture-player"
+    mkdir -p "$hand_dest"
+    for asset in index.html style.css player.mjs output.mjs music.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js; do
+        cp "$hand_source/$asset" "$hand_dest/$asset"
+    done
+    mkdir -p "$hand_dest/vendor/wasm"
+    for asset in vision_bundle.mjs hand_landmarker.task LICENSE-MediaPipe.txt NOTICE-MediaPipe.txt; do
+        cp "$hand_source/vendor/$asset" "$hand_dest/vendor/$asset"
+    done
+    for base in vision_wasm_internal vision_wasm_nosimd_internal; do
+        for suffix in js wasm; do
+            cp "$hand_source/vendor/wasm/$base.$suffix" "$hand_dest/vendor/wasm/$base.$suffix"
+        done
+    done
+fi
 cp logic/Tihulu-World-Live.js "$RESOURCES/Tihulu-World-Live.js"
 render_app_icon "$ICON_SOURCE" "$RESOURCES/TihuluInstrument.icns"
 [ -s "$RESOURCES/TihuluInstrument.icns" ] || {
