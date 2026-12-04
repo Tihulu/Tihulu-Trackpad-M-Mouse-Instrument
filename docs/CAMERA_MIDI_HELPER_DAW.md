@@ -25,3 +25,17 @@ Pitch excursion is symmetric about center; the receiver sets the actual semitone
 - Check neutral pitch, CC11/7 and switch-off after Stop, timeout and DAW disconnect. Verify receiver behavior using a MIDI monitor.
 - Repeat at 15 Hz native capture and synthetic 30 Hz debug, with MIDI output off first.
 - Logic Pro, Ableton Live and other DAW compatibility requires actual receiving-application tests. CI does not constitute physical acceptance.
+
+## Webcam Music on a Mac, phone or tablet
+
+In **Play Setup → Webcam Music**, the Mac opens a local player in the default browser. Choose one hand for the full frame or two hands for the left and right zones. Keep the camera fixed. Start with an empty background and wait for Ready. Bring your hand into a zone, raise it for a higher note or control value, and withdraw it to release. Two hands can hold the same note. Withdrawing one preserves the other. The browser finds foreground shapes against the captured background. An extra object can register as a hand. When shapes cross the central divider, clear the affected zones to rearm them. Native Apple Vision and the native mobile Air companions provide separate hand-pose modes.
+
+| Role | Destination | What the performer controls |
+|---|---|---|
+| Notes only | Host-assigned Jam keys or a selected local MIDI output/channel | Hand height selects a note. With two zones each can hold a note. |
+| Helper only | Assigned Jam controls or a selected local MIDI output/channel | Choose one control per hand. For a hardware MIDI keyboard, route the keyboard and Helper to the same instrument track. The Helper produces no notes. Local options include pitch bend, modulation, expression, filter and sustain. Withdrawal centers bend, releases sustain/modulation, restores expression to 127 and filter to 64. Jam release values come from the host patch. |
+| Synth | This device’s audio output | Choose flute, bass or lead. Optionally select a physical MIDI input to play the same synth alongside the camera. The keyboard sustain pedal retains its own notes. Synth mode sends no Jam notes or controls. |
+
+For a duo, open **Play Setup → Instrument templates → Webcam Music Duo** and prepare the patch. Enable Native inputs and the Builder MIDI output, then start the Remote TLS controller on the private network. Give one guest a Phone invitation and the other a Tablet invitation. These are two logical player assignments. On each device open the trusted HTTPS controller, pair, then select **Play → Webcam Music**. Set two DAW instrument tracks to the Builder input, filtered to channels 1 and 2. The template gives each player eight notes and control slots 1 (modulation), 2 (bend) and 3 (filter). Two invitations for the same mapping share that mapping. A camera can control a third-party keyboard instrument by selecting Helper only and targeting its receiving channel.
+
+The same controller address offers **Webcam Music on this device** before pairing. Local MIDI routing additionally requires Web MIDI support and an explicitly chosen port. Select distinct output ports or channels for independent performers. The input selector applies to the local synth. Paired notes and helpers use the Mac’s assignments. If direct MIDI release fails, reconnect the original output and use **Retry release on original MIDI output**. The browser keeps only its own outstanding notes and control resets for that port. Camera frames remain on each device. Tracking quality, acoustic output and end-to-end delay still require device rehearsal.

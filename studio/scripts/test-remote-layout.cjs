@@ -228,3 +228,35 @@ test("imported Mac kit renders square bounded geometry across phone and tablet s
     for(const row of rows){console.log(JSON.stringify(row));assert.equal(row.square,true);assert.equal(row.overflow,false);assert.equal(row.exact,true);}
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test("standalone Webcam Music exposes the player at desktop, phone and tablet sizes", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../Sources/NoSpeakerMac/RemoteLoopbackPageServer.swift"), "utf8");
+  const script = source.split('private static let script = #"""')[1].split('"""#')[0].replaceAll("__WEBCAM_STANDALONE__", "yes");
+  const page = source.split('private static let page = #"""')[1].split('"""#')[0]
+    .replace("<body>",'<body class="localWebcam">')
+    .replace('<script src="/control.js" defer></script>', () => "<script>"+script+"<"+"/script>");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-webcam-entry-"));
+  function inspect(viewports) {
+    const frame=document.querySelector("iframe"), d=frame.contentDocument;
+    const rows=viewports.map(([w,h])=>{
+      frame.style.width=w+"px";frame.style.height=h+"px";
+      const rect=id=>d.getElementById(id).getBoundingClientRect();
+      return {w,h,ready:rect("wmRole").height>=24 && rect("wmHands").height>=24 && rect("webCameraStart").height>=24,
+        width:d.documentElement.scrollWidth, viewport:d.documentElement.clientWidth, invite:rect("secret").width,
+        role:d.getElementById("wmRole").value, source:d.getElementById("webCameraVideo").srcObject===null};
+    });
+    document.body.textContent=JSON.stringify(rows);
+  }
+  try {
+    fs.writeFileSync(path.join(dir,"player.html"),page);
+    const file=path.join(dir,"fixture.html"), sizes=[[320,568],[768,1024],[1180,800]];
+    fs.writeFileSync(file,'<!doctype html><body><iframe src="player.html"></iframe><script>window.onload=()=>('+inspect+')('+JSON.stringify(sizes)+')</script></body>');
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--allow-file-access-from-files",
+      "--no-first-run","--user-data-dir="+path.join(dir,"profile"),"--dump-dom",pathToFileURL(file).href];
+    if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
+    const html=execFileSync(chromiumExecutable(),args,{encoding:"utf8",timeout:30000});
+    const rows=JSON.parse(html.match(/<body>(\[.*\])<\/body>/s)?.[1]??"null");
+    assert.equal(rows?.length,3);
+    for(const row of rows){assert.ok(row.ready && row.source && row.width<=row.viewport && row.invite===0 && row.role==="synth",JSON.stringify(row));}
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});

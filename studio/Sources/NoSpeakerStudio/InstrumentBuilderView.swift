@@ -887,6 +887,7 @@ struct InstrumentBuilderView: View {
                     keyboardSetupExpanded = true
                     jumpToInstrument("builder-keyboard-setup")
                 }
+                WebcamMusicLauncher()
                 Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
                     .background(StudioLayoutMarker("play-setup-air-motion"))
                 Menu("Pads & Chords") {
