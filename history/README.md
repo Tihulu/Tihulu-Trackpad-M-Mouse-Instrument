@@ -294,3 +294,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Verified paired first-note Preview](2026-12-04/paired-first-note/preview.md)
 
 - [4 December · Webcam Music from local camera or private LAN to Logic, with Turkish playing instructions](2026-12-04/webcam-lan-logic/session.md)
+
+- [4 December · Verified #573 Mac and private LAN Webcam Music Preview, native MIDI receiver and pinned installer](2026-12-04/webcam-lan-logic/preview.md)
