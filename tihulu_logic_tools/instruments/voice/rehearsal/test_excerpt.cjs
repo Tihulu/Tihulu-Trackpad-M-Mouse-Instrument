@@ -179,3 +179,16 @@ test('extensible WAV rejects inconsistent extension, layout and subtype metadata
     await assert.rejects(excerpt(new Blob([bytes]), 0, 1));
   }
 });
+
+test('marking the end of the source includes the last vocal frames', async () => {
+  const rate = 48000;
+  const frames = rate + 12;
+  const duration = frames / rate;
+  const length = cueValue(duration, duration, 0, true);
+  const input = wav(24, 1, rate, frames);
+  const take = await excerpt(new Blob([input]), 0, length);
+  assert.equal(take.endFrame, frames);
+  assert.equal(take.nextTime, null);
+  const result = Buffer.from(await take.blob.arrayBuffer());
+  assert.deepEqual(result.subarray(44), input.subarray(44));
+});

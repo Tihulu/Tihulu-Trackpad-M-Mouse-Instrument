@@ -1,5 +1,8 @@
 import copy
+import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +16,6 @@ SOURCE = {"tihuluCommit": "a" * 40, "upstreamCommit": "b" * 40}
 
 
 def receipt(artifact, clips=("tr-speech",)):
-    import hashlib
     import zipfile
 
     with zipfile.ZipFile(artifact) as archive:
@@ -40,6 +42,34 @@ class PhysicalSessionTests(unittest.TestCase):
                 self.assertEqual((result["status"], result["observed"], result["available"]),
                                  ("PASS", len(clips), 4))
                 self.assertEqual(result["clips"], list(clips))
+
+    def test_physical_receipts_accept_browser_equivalent_numeric_schema(self):
+        artifact = fixture()
+        session = receipt(artifact)
+        for token in ("1", "1.0", "1e0"):
+            with self.subTest(token=token):
+                session["schemaVersion"] = json.loads(token)
+                self.assertEqual(validate_session(artifact, session)["observed"], 1)
+
+    def test_cli_reports_a_bad_wav_as_a_validation_failure(self):
+        def malformed_audio(report, members):
+            audio = b"invalid WAV file"
+            members[0] = (members[0][0], audio)
+            report["cases"][0]["drySHA256"] = hashlib.sha256(audio).hexdigest()
+
+        artifact = fixture(malformed_audio)
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "rehearsal.zip"
+            archive.write_bytes(artifact.getvalue())
+            session = Path(directory) / "physical.json"
+            session.write_text(json.dumps(receipt(artifact)))
+            run = subprocess.run(
+                [sys.executable, Path(__file__).with_name("validate_session.py"), archive, session],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(run.returncode, 1)
+        self.assertTrue(run.stderr.startswith("FAIL:"), run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
 
     def test_validates_downloaded_clip_for_each_language_and_mode(self):
         artifact = fixture()

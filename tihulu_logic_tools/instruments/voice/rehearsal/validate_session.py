@@ -3,9 +3,10 @@
 import argparse
 import json
 from pathlib import Path
+import wave
 import zipfile
 
-from build import CASES, MAX_SESSION_BYTES, build, read_member
+from build import MAX_SESSION_BYTES, read_rehearsal
 
 
 SOURCE_FIELDS = {"schemaVersion", "evidence", "tihuluCommit", "upstreamCommit"}
@@ -40,14 +41,11 @@ def load_session(path):
 
 
 def validate_session(artifact, session):
-    # Reuse the page builder's archive member, WAV, revision and case validation.
-    build(artifact)
-    with zipfile.ZipFile(artifact) as archive:
-        report = json.loads(read_member(archive, "report.json", 256 * 1024))
+    report, _ = read_rehearsal(artifact)
 
     if not isinstance(session, dict) or not SOURCE_FIELDS <= set(session):
         raise ValueError("session: unexpected or missing fields")
-    if type(session["schemaVersion"]) is not int or session["schemaVersion"] != 1:
+    if type(session["schemaVersion"]) not in (int, float) or session["schemaVersion"] != 1:
         raise ValueError("session: unsupported schema version")
     if session["evidence"] == "physical-trackpad-user-observation":
         observations = [{key: value for key, value in session.items() if key not in SOURCE_FIELDS}]
@@ -62,10 +60,7 @@ def validate_session(artifact, session):
             raise ValueError(f"session: {key} differs from the H5 artifact")
 
     expected = {
-        f"{language}-{mode}": case["drySHA256"]
-        for language, mode, _, _ in CASES
-        for case in report["cases"]
-        if (case.get("language"), case.get("mode")) == (language, mode)
+        f'{case["language"]}-{case["mode"]}': case["drySHA256"] for case in report["cases"]
     }
     if not isinstance(observations, list) or not 1 <= len(observations) <= len(expected):
         raise ValueError("session: expected one to four observations")
@@ -118,7 +113,7 @@ def main():
     args = parser.parse_args()
     try:
         result = validate_session(args.artifact, load_session(args.session))
-    except (OSError, EOFError, KeyError, TypeError, ValueError, json.JSONDecodeError, zipfile.BadZipFile) as error:
+    except (OSError, EOFError, ValueError, RuntimeError, wave.Error, zipfile.BadZipFile) as error:
         parser.exit(1, f"FAIL: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

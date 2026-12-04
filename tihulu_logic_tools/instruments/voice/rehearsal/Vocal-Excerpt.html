@@ -45,7 +45,9 @@ function cueValue(position, duration, start, markingEnd) {
     if (position >= duration || point / 1000 >= duration) throw new Error(bilingual("Dosya sonundan önce başlat", "Choose a start before the end"));
     return point / 1000;
   }
-  const span = point - Math.round(start * 1000);
+  // The final cue must cover the last frame even when EOF falls between milliseconds.
+  const end = position === duration && point / 1000 < duration ? point + 1 : point;
+  const span = end - Math.round(start * 1000);
   if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
     throw new Error(bilingual("Bitişi başlangıçtan en fazla 30 sn sonrasına koy", "Set the end within 30 s after the start"));
   return span / 1000;
