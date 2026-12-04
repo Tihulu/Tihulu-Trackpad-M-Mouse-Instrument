@@ -282,3 +282,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Webcam Music Turkish play guide and RGB tracker timing replay](2026-12-04/webcam-music/calim.md)
 
 - [3 December · Berlin 20.00 window, Turkish owner report](2026-12-03/2000-owner-report/rapor-tr.md)
+
+- [4 December · Verified separate Webcam Music DAW inputs, #569 Preview and #568 fallback](2026-12-04/webcam-music/jam-preview.md)
