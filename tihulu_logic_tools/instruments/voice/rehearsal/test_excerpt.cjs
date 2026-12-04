@@ -180,6 +180,27 @@ test('extensible WAV rejects inconsistent extension, layout and subtype metadata
   }
 });
 
+test('a 30-second EOF cue uses source frames even when the browser rounds its duration', async () => {
+  const rate = 44100, start = 0.005, first = 221;
+  const frames = first + 30 * rate;
+  const reportedDuration = 30.005;
+  const info = {frames, rate};
+  const length = cueValue(reportedDuration, reportedDuration, start, true, info);
+  assert.equal(length, 30);
+  assert.deepEqual(recuedStart(start, reportedDuration, reportedDuration, info), {start, length});
+  const take = await excerpt(new Blob([wav(16, 1, rate, frames)]), start, length);
+  assert.equal(take.firstFrame, first);
+  assert.equal(take.frames, 30 * rate);
+  assert.equal(take.nextTime, null);
+});
+
+test('one frame past the 30-second EOF cue is rejected, including when refining the start', () => {
+  const reportedDuration = 30.005;
+  const info = {frames:1323222, rate:44100};
+  assert.throws(() => cueValue(reportedDuration, reportedDuration, 0.005, true, info), /30/);
+  assert.throws(() => recuedStart(0.005, reportedDuration, reportedDuration, info), /30/);
+});
+
 test('marking the end of the source includes the last vocal frames', async () => {
   const rate = 48000;
   const frames = rate + 12;

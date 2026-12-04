@@ -109,6 +109,10 @@ Bir heceyi veya cümleyi tekrar dinlemek için kesiti hazırla, **Kesiti tekrarl
 
 To rehearse a syllable or phrase on repeat, prepare the cut, select **Repeat excerpt** and press Play on the excerpt player. Each new cut starts with repeat off. Downloading the WAV or entering its physical trial note pauses both browser players.
 
+Kesitteki telaffuzu cümlenin devamıyla karşılaştırmak için **Kaynağı kesitin başından çal** düğmesine bas. Kesit duraklar, özgün kayıt kesitin ilk örneğine karşılık gelen konumdan devam eder. Dosyanın sonuna tam 30 saniye kalmışsa **Burada bitir** ile son örneği de alabilirsin.
+
+To hear how the phrase continues, choose **Play source from excerpt start**. The excerpt pauses and the original recording plays from the selected start. When exactly 30 seconds remain, **Set end here** at the end of the recording includes the final sample.
+
 ### Logic MPE rehearsal / Logic MPE provası
 
 Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes four bilingual MIDI rehearsals with the component archive and MIDI files under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.

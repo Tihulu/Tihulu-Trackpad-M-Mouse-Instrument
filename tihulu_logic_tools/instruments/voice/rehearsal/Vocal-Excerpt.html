@@ -34,6 +34,7 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <div id="excerpt-player-label"><span lang="tr">Kesiti dinle</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Listen to excerpt</span></div>
 <audio id="excerpt-player" aria-labelledby="excerpt-player-label" controls></audio>
 <label class="repeat-control"><input type="checkbox" id="repeat-excerpt" aria-controls="excerpt-player"><span lang="tr">Kesiti tekrarla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Repeat excerpt</span></label>
+<button type="button" id="replay-source" aria-controls="source" disabled><span lang="tr">Kaynağı kesitin başından çal</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Play source from excerpt start</span></button>
 <a id="download" aria-describedby="download-name" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
 <span id="download-name" dir="auto"></span>
 <button type="button" id="next-phrase" hidden><span lang="tr">Sonraki kesite geç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start next excerpt</span></button>
@@ -65,7 +66,7 @@ function bilingual(tr, en) {
   if (excerptLanguage === "en") return en;
   return tr + " / " + en;
 }
-function cueValue(position, duration, start, markingEnd) {
+function cueValue(position, duration, start, markingEnd, wav) {
   if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || position > duration)
     throw new Error(bilingual("Kayıttan bir konum seç", "Choose a position in the recording"));
   const point = Math.round(position * 1000);
@@ -74,16 +75,23 @@ function cueValue(position, duration, start, markingEnd) {
     return point / 1000;
   }
   // The final cue must cover the last frame even when EOF falls between milliseconds.
-  const end = position === duration && point / 1000 < duration ? point + 1 : point;
+  let end = point;
+  if (position === duration) {
+    if (wav) {
+      // Browser duration may be rounded. Use the same millisecond-to-frame rounding as the export.
+      end = Math.round(wav.frames * 1000 / wav.rate);
+      if (Math.round(end * wav.rate / 1000) < wav.frames) end++;
+    } else if (point / 1000 < duration) end++;
+  }
   const span = end - Math.round(start * 1000);
   if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
     throw new Error(bilingual("Bitişi başlangıçtan en fazla 30 sn sonrasına koy", "Set the end within 30 s after the start"));
   return span / 1000;
 }
 
-function recuedStart(position, duration, markedEnd) {
+function recuedStart(position, duration, markedEnd, wav) {
   const start = cueValue(position, duration, 0, false);
-  const length = markedEnd === null ? null : cueValue(markedEnd, duration, start, true);
+  const length = markedEnd === null ? null : cueValue(markedEnd, duration, start, true, wav);
   return {start, length};
 }
 
@@ -120,37 +128,39 @@ async function convertToPCM24(selection, isCurrent, readSample) {
   return new Blob(blocks);
 }
 
-async function excerpt(file, start, duration, isCurrent = () => true) {
-  function reject() { throw new Error(bilingual("Desteklenmeyen veya eksik PCM WAV", "Unsupported or incomplete PCM WAV")); }
+function rejectWav() { throw new Error(bilingual("Desteklenmeyen veya eksik PCM WAV", "Unsupported or incomplete PCM WAV")); }
+
+async function readWavInfo(file, isCurrent = () => true) {
   async function view(at, bytes) {
     return new DataView(await file.slice(at, at + bytes).arrayBuffer());
   }
   function tag(v, at) { return String.fromCharCode(...new Uint8Array(v.buffer, at, 4)); }
-  if (file.size < 44) reject();
+  if (file.size < 44) rejectWav();
   const head = await view(0, 12);
   const end = head.getUint32(4, true) + 8;
-  if (tag(head, 0) !== "RIFF" || tag(head, 8) !== "WAVE" || end > file.size) reject();
+  if (tag(head, 0) !== "RIFF" || tag(head, 8) !== "WAVE" || end > file.size) rejectWav();
   let format, data, pos = 12, chunks = 0;
   while (pos < end) {
-    if (++chunks > 4096 || pos + 8 > end) reject();
+    if (!isCurrent()) throw new Error(bilingual("İşlem iptal edildi", "Selection changed"));
+    if (++chunks > 4096 || pos + 8 > end) rejectWav();
     const h = await view(pos, 8);
     const id = tag(h, 0), size = h.getUint32(4, true);
     pos += 8;
     // Some writers omit the RIFF pad after a complete final audio payload.
     const payloadEnd = pos + size;
     const nextChunk = id === "data" && payloadEnd === end ? end : payloadEnd + size % 2;
-    if (nextChunk > end) reject();
+    if (nextChunk > end) rejectWav();
     if (id === "fmt ") {
-      if (format || size < 16) reject();
+      if (format || size < 16) rejectWav();
       format = await view(pos, Math.min(size, 40));
-      if (format.getUint16(0, true) === 0xfffe && size !== 40) reject();
+      if (format.getUint16(0, true) === 0xfffe && size !== 40) rejectWav();
     } else if (id === "data") {
-      if (data) reject();
+      if (data) rejectWav();
       data = {offset:pos, size};
     }
     pos = nextChunk;
   }
-  if (!format || !data) reject();
+  if (!format || !data) rejectWav();
   const channels = format.getUint16(2,true), rate = format.getUint32(4,true);
   const align = format.getUint16(12,true), bits = format.getUint16(14,true);
   let encoding = format.getUint16(0, true);
@@ -160,18 +170,23 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
     const speakerMask = format.getUint32(20, true);
     validBits = format.getUint16(18, true);
     if (format.getUint16(16, true) !== 22 ||
-        (speakerMask !== 0 && speakerMask !== (channels === 1 ? 4 : 3))) reject();
+        (speakerMask !== 0 && speakerMask !== (channels === 1 ? 4 : 3))) rejectWav();
     // PCM and IEEE float share the GUID suffix 0000-0010-8000-00aa00389b71.
     const guidSuffix = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
-    if (!guidSuffix.every((byte, i) => format.getUint8(28 + i) === byte)) reject();
+    if (!guidSuffix.every((byte, i) => format.getUint8(28 + i) === byte)) rejectWav();
     encoding = format.getUint32(24, true);
   }
   const isFloat = encoding === 3;
   const paddedPCM24 = encoding === 1 && validBits === 24 && bits === 32;
-  if (validBits !== bits && !paddedPCM24) reject();
-  if (encoding !== 1 && !isFloat) reject();
+  if (validBits !== bits && !paddedPCM24) rejectWav();
+  if (encoding !== 1 && !isFloat) rejectWav();
   if ((isFloat && bits !== 32) || ![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
-      align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) reject();
+      align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) rejectWav();
+  return {format, data, frames:data.size / align, channels, align, rate, bits, isFloat, paddedPCM24};
+}
+
+async function excerpt(file, start, duration, isCurrent = () => true, knownWav) {
+  const {format, data, channels, align, rate, bits, isFloat, paddedPCM24} = knownWav || await readWavInfo(file, isCurrent);
   // Restore exact millisecond cue values before rounding their absolute frame boundaries.
   // Sub-millisecond selections also work for direct sample-level callers.
   const frameAt = seconds => {
@@ -186,7 +201,7 @@ async function excerpt(file, start, duration, isCurrent = () => true) {
       !Number.isFinite(duration) || duration <= 0 || duration > 30)
     throw new Error(bilingual("Başlangıcı ve süreyi denetle", "Check start time and duration"));
   const frames = Math.min(frameAt(start + duration), data.size / align) - first;
-  if (!frames) reject();
+  if (!frames) rejectWav();
   const at = data.offset + first * align;
   const selection = file.slice(at, at + frames * align);
   const repack = isFloat || paddedPCM24;
@@ -224,6 +239,8 @@ const player = result.querySelector("audio"), link = result.querySelector("a"), 
 const nextPhrase = document.querySelector("#next-phrase");
 const downloadName = document.querySelector("#download-name");
 const repeatExcerpt = document.querySelector("#repeat-excerpt");
+const replaySource = document.querySelector("#replay-source");
+let preparedStart = null;
 let nextTime = null;
 let firstDownloadRange = null;
 let preparedRange = null;
@@ -396,6 +413,24 @@ function cueSeconds(frame, rate) {
 
 repeatExcerpt.addEventListener("change", () => { player.loop = repeatExcerpt.checked; });
 
+function updateSourceReplay() {
+  replaySource.disabled = preparedStart === null || source.currentSrc !== sourceURL ||
+    source.readyState < source.HAVE_METADATA || Boolean(source.error);
+}
+
+replaySource.addEventListener("click", async () => {
+  if (replaySource.disabled) return;
+  const token = generation;
+  player.pause();
+  try {
+    source.currentTime = preparedStart;
+    await source.play();
+  } catch (error) {
+    if (token === generation && error.name !== "AbortError")
+      message.textContent = bilingual("Kaynak çalınamadı.", "The source could not be played.");
+  }
+});
+
 function pauseAudition() {
   source.pause();
   player.pause();
@@ -428,6 +463,8 @@ function clearResult() {
   personalStatus.textContent = "";
   generation++;
   nextTime = null;
+  preparedStart = null;
+  replaySource.disabled = true;
   preparedRange = null;
   nextPhrase.hidden = true;
   player.pause();
@@ -445,7 +482,7 @@ const fileInput = form.querySelector("#file"), start = form.querySelector("#star
 const markStart = form.querySelector("#mark-start"), markEnd = form.querySelector("#mark-end");
 const openingSource = document.querySelector("#opening-source");
 let bundledFile = null;
-let sourceURL;
+let sourceURL, sourceWav;
 let markedEnd = null;
 fileInput.addEventListener("change", () => {
   clearResult();
@@ -457,6 +494,7 @@ fileInput.addEventListener("change", () => {
   if (sourceURL) URL.revokeObjectURL(sourceURL);
   const file = fileInput.files[0];
   openingSource.hidden = file !== bundledFile || !file;
+  sourceWav = null;
   sourceURL = file ? URL.createObjectURL(file) : "";
   cue.hidden = !file;
   markStart.disabled = markEnd.disabled = true;
@@ -465,8 +503,16 @@ fileInput.addEventListener("change", () => {
   if (sourceURL) source.src = sourceURL;
   source.load();
 });
-source.addEventListener("loadedmetadata", () => {
-  markStart.disabled = markEnd.disabled = !(source.currentSrc === sourceURL && Number.isFinite(source.duration));
+source.addEventListener("loadedmetadata", updateSourceReplay);
+source.addEventListener("error", updateSourceReplay);
+source.addEventListener("loadedmetadata", async () => {
+  const current = source.currentSrc;
+  if (current !== sourceURL || !Number.isFinite(source.duration)) return;
+  let info;
+  try { info = await readWavInfo(fileInput.files[0], () => sourceURL === current); } catch { /* The browser may preview other formats. */ }
+  if (sourceURL !== current || source.error) return;
+  sourceWav = info;
+  markStart.disabled = markEnd.disabled = false;
 });
 source.addEventListener("error", () => {
   if (!source.error || !sourceURL) return;
@@ -488,11 +534,11 @@ function mark(markingEnd) {
   try {
     const position = source.currentTime;
     if (markingEnd) {
-      const length = cueValue(position, source.duration, start.valueAsNumber, true);
+      const length = cueValue(position, source.duration, start.valueAsNumber, true, sourceWav);
       markedEnd = position;
       lengthField.value = String(length);
     } else {
-      const next = recuedStart(position, source.duration, markedEnd);
+      const next = recuedStart(position, source.duration, markedEnd, sourceWav);
       start.value = String(next.start);
       if (next.length !== null) lengthField.value = String(next.length);
     }
@@ -535,12 +581,14 @@ async function prepareExcerpt(openTrial = false) {
   clearResult();
   const token = generation, file = form.querySelector("#file").files[0];
   try {
-    const take = await excerpt(file, form.querySelector("#start").valueAsNumber, form.querySelector("#length").valueAsNumber, () => token === generation);
+    const take = await excerpt(file, form.querySelector("#start").valueAsNumber, form.querySelector("#length").valueAsNumber, () => token === generation, sourceWav);
     if (token !== generation) return;
     const signal = await hasSignal(take.pcm, token);
     if (token !== generation) return;
     url = URL.createObjectURL(take.blob);
     link.href = player.src = url;
+    preparedStart = take.firstFrame / take.rate;
+    updateSourceReplay();
     preparedRange = cueSeconds(take.firstFrame, take.rate) + "-" + cueSeconds(take.endFrame, take.rate);
     const suffix = firstDownloadRange === null || preparedRange === firstDownloadRange ? "" : "-" + preparedRange;
     const completeOpening = file === bundledFile && take.firstFrame === 0 && take.nextTime === null;

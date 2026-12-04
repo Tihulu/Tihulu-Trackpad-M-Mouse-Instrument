@@ -98,6 +98,38 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     return page.locator('#personal-note');
   }
 
+  for (const [language, label] of [['tr', 'Kaynağı kesitin başından çal'], ['en', 'Play source from excerpt start']]) {
+    test(language + ' replays the original from the prepared cut and continues beyond it', async () => {
+      await openExcerpt(language);
+      await mark(0.315, '#mark-start');
+      await mark(0.400, '#mark-end');
+      await prepare();
+      const replay = page.getByRole('button', { name: label, exact: true });
+      assert.equal(await replay.count(), 1);
+      const note = await openPersonalForm();
+      await note.locator('[name=profile]').fill('Singing Voice');
+      await page.locator('#repeat-excerpt').check();
+      await page.locator('#excerpt-player').evaluate(audio => audio.play());
+      await page.locator('#source').evaluate(audio => {
+        audio.playbackRate = 0.5;
+        audio.addEventListener('seeking', () => { audio.dataset.replayedAt = audio.currentTime; }, { once: true });
+      });
+      await replay.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => {
+        const audio = document.querySelector('#source');
+        return !audio.paused && audio.currentTime > 0.400;
+      });
+      const expected = Math.round(0.315 * rate) / rate;
+      assert.ok(Math.abs(Number(await page.locator('#source').getAttribute('data-replayed-at')) - expected) < 0.01);
+      assert.equal(await page.locator('#excerpt-player').evaluate(audio => audio.paused), true);
+      assert.equal(await page.locator('#repeat-excerpt').isChecked(), true);
+      assert.equal(await note.locator('[name=profile]').inputValue(), 'Singing Voice');
+      await page.locator('#next-phrase').click();
+      assert.equal(await replay.count(), 0);
+    });
+  }
+
   for (const [language, field, observation] of [
     ['tr', 'felt', 'Sentetik titreşim gözlemi'],
     ['en', 'afterStop', 'Synthetic observation after stopping']
@@ -477,6 +509,44 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
       await audition(preview);
       await page.locator('#personal-trial summary').click();
       assert.equal(await preview.evaluate(a => a.paused), false);
+    });
+  }
+
+  for (const language of ['tr', 'en']) {
+    test(language + ' marks exactly thirty seconds through EOF and rejects one additional frame', async () => {
+      await openExcerpt(language);
+      const header = (await fs.readFile(vocal)).subarray(0, 44);
+      const firstFrame = Math.round(0.005 * rate);
+      const selectedFrames = 30 * rate;
+
+      for (const extra of [1, 0]) {
+        const frames = firstFrame + selectedFrames + extra;
+        const wav = Buffer.alloc(44 + 2 * frames);
+        header.copy(wav);
+        wav.writeUInt32LE(wav.length - 8, 4);
+        wav.writeUInt32LE(frames * 2, 40);
+        for (let frame = 0; frame < frames; frame++) wav.writeUInt16LE(frame % 65536, 44 + 2 * frame);
+        await page.locator('#file').setInputFiles({ name: 'tail.wav', mimeType: 'audio/wav', buffer: wav });
+        await page.waitForFunction(() => document.querySelector('#source').duration > 30 &&
+          !document.querySelector('#mark-end').disabled);
+        await page.locator('#start').fill('0.005');
+        await page.locator('#length').fill('1');
+        const end = await page.locator('#source').evaluate(audio => audio.duration);
+        await mark(end, '#mark-end');
+        await page.waitForFunction(() => document.querySelector('#length').valueAsNumber === 30 ||
+          document.querySelector('#status').textContent.includes('30'));
+        if (extra) {
+          assert.equal(await page.locator('#length').inputValue(), '1');
+          assert.match(await page.locator('#status').textContent(), /30/);
+          continue;
+        }
+        assert.equal(await page.locator('#length').inputValue(), '30');
+        await prepare();
+        const pcm = await downloadSamples('tail-excerpt.wav');
+        assert.equal(pcm.length / 2, selectedFrames);
+        assert.equal(pcm.equals(wav.subarray(44 + 2 * firstFrame)), true);
+        assert.equal(await page.locator('#next-phrase').isVisible(), false);
+      }
     });
   }
 
