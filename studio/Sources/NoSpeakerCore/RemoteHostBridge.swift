@@ -165,10 +165,11 @@ public struct RemoteHostBridge: Sendable {
                     result.actions.append(.acknowledge(connection, false))
                     continue
                 }
-                switch runtime.receiveRemote(peer, bytes: bytes, receipt:time,now:now) {
+                // Decode only after runtime admission. Reuse that frame to select the reply.
+                lazy var frame = try? RemoteTouchFrame.read(bytes)
+                switch runtime.receiveRemote(peer, receipt: time, now: now, decode: { frame }) {
                 case .accepted(let commands):
                     result.appendFrameCommands(commands,receipt:time)
-                    let frame = try? RemoteTouchFrame.read(bytes)
                     if frame?.kind == .capabilities {
                         if let capabilities = runtime.remoteCapabilities(peer) {
                             result.actions.append(.capabilities(connection, capabilities))

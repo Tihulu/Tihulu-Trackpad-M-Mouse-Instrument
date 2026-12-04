@@ -562,11 +562,16 @@ public struct PhysicalPatchRuntime: Sendable {
     // Check expiry at the processing instant, but never renew stream
     // ownership or rate windows using a newer timestamp than receipt.
     mutating func receiveRemote(_ id:UUID,bytes:Data,receipt:Double,now processingTime:Double) -> RemoteTouchResult {
+        receiveRemote(id, receipt: receipt, now: processingTime) { try? RemoteTouchFrame.read(bytes) }
+    }
+
+    mutating func receiveRemote(_ id: UUID, receipt: Double, now processingTime: Double,
+                                decode: () -> RemoteTouchFrame?) -> RemoteTouchResult {
         guard var peer = remotePeers[id], remoteEnabled else { return .close([]) }
         guard MonotonicReceiptAdmission.permits(receipt:receipt,now:processingTime,maximumAge:0.1),
               !peer.expired(now:processingTime) else { return .close(revokeRemote(id,now:processingTime)) }
         let now = receipt
-        guard let frame = try? RemoteTouchFrame.read(bytes), peer.accept(frame, now: now)
+        guard let frame = decode(), peer.accept(frame, now: now)
         else { return .close(revokeRemote(id,now:processingTime)) }
         // Legacy clients may omit v8 entirely. Once metadata begins, only the
         // next mapping page is accepted until that snapshot is complete.
