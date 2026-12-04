@@ -496,6 +496,14 @@ struct ContentView: View {
                             try? await Task.sleep(for: .milliseconds(100))
                             let name = String(describing: page)
                             var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
+                            if page == .mapping {
+                                let target = StudioLayoutGeometry.frames(in: window)["play-setup-air-motion"]
+                                if let target, StudioLayoutGeometry.contains(window.contentLayoutRect, target) {
+                                    report.append("AIR_MOTION_ENTRY \(density.rawValue) " + NSStringFromRect(target))
+                                } else {
+                                    issues.append("Air & Motion entry missing or outside the visible window")
+                                }
+                            }
                             if window.styleMask.contains(.fullSizeContentView) != fullSize {
                                 issues.append("requested native window style was not exercised")
                             }

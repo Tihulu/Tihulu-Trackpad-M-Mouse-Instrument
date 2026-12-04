@@ -872,6 +872,7 @@ struct InstrumentBuilderView: View {
                     jumpToInstrument("builder-keyboard-setup")
                 }
                 Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
+                    .background(StudioLayoutMarker("play-setup-air-motion"))
                 Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
             }
             .controlSize(.large)
