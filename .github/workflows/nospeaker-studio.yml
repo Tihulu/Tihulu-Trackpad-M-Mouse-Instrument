@@ -145,6 +145,7 @@ jobs:
           status=0
           for fixture in \
             nativeKeyboardScaleReceiverVerifiesScopedCleanup \
+            nativeWebcamLogicReceiverObservesNotesAndHelperRelease \
             nativeFretlessReceiverKeepsSustainedPitchBetweenFingers \
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \
             nativeObserverRefusesSuccessAfterIdentityLoss \

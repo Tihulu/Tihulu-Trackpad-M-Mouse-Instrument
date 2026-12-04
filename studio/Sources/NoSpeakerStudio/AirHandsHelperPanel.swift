@@ -104,8 +104,6 @@ struct WebcamMusicLauncher: View {
             }.disabled(!canPrepareInstrument)
         } label: {
             Text("Webcam Music")
-        } primaryAction: {
-            openWebcamMusic()
         }
             .help("Play in the browser, send Mac camera gestures to Logic, or pair a phone or tablet.")
             .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {

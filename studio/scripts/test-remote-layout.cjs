@@ -303,7 +303,7 @@ async function measureLiveWebcam(role, paired) {
     return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 &&
       r.bottom <= innerHeight+1 && r.right <= innerWidth+1;
   };
-  const result = {role,paired};
+  const result = {role,paired, viewport:[innerWidth,innerHeight]};
   try {
     if (paired) {
       get("secret").value="00".repeat(32);
@@ -340,10 +340,7 @@ async function measureLiveWebcam(role, paired) {
     result.restored = track?.readyState==="ended" && get("webCameraVideo").hidden &&
       get("webCameraVideo").srcObject===null && !get("wmRole").disabled && rect("wmRole").height>=44;
   } catch(error) { result.error=String(error); }
-  const receipt = document.createElement("pre");
-  receipt.id="live-webcam-result";
-  receipt.textContent=JSON.stringify(result);
-  document.body.appendChild(receipt);
+  parent.document.getElementById("live-webcam-result").textContent=JSON.stringify(result);
 }
 
 test("active Webcam Music shows Stop, video and feedback together and restores setup after Stop",()=>{
@@ -362,15 +359,18 @@ test("active Webcam Music shows Stop, video and feedback together and restores s
       const view=paired ? page : page.replace("<body>",'<body class="localWebcam">');
       const fixture='<script>('+pairedViewportHost+')('+JSON.stringify(manifest)+');('+installLayoutCamera+')('+portrait+');</script><script>'+
         script.replace("__WEBCAM_STANDALONE__",paired?"no":"yes")+'</script><script>('+measureLiveWebcam+')('+JSON.stringify(role)+','+paired+');</script>';
-      const file=path.join(dir,"player.html");
-      fs.writeFileSync(file,view.replace("</body>",()=>fixture+"</body>"));
+      fs.writeFileSync(path.join(dir,"player.html"),view.replace("</body>",()=>fixture+"</body>"));
+      // Full Chrome may clamp its outer window. Set the actual player viewport in a child frame.
+      const file=path.join(dir,"viewport.html");
+      fs.writeFileSync(file,`<!doctype html><body style="margin:0"><iframe src="player.html" width="${width}" height="${height}" style="display:block;border:0"></iframe><pre id="live-webcam-result"></pre></body>`);
       const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--disable-background-networking","--no-first-run",
         "--autoplay-policy=no-user-gesture-required","--hide-scrollbars","--user-data-dir="+path.join(dir,"profile"),
-        "--virtual-time-budget=1100","--window-size="+width+","+height,"--force-device-scale-factor=1","--dump-dom",pathToFileURL(file).href];
+        "--allow-file-access-from-files","--virtual-time-budget=1100","--window-size=1200,1300","--force-device-scale-factor=1","--dump-dom",pathToFileURL(file).href];
       if (process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
       const output=execFileSync(chromiumExecutable(),args,{encoding:"utf8",timeout:30000,stdio:["ignore","pipe","pipe"]});
       const row=JSON.parse(output.match(/<pre id="live-webcam-result">([^<]+)<\/pre>/)?.[1]??"null");
       assert.ok(row,"Missing live camera receipt at "+width+"×"+height);
+      assert.deepEqual(row.viewport,[width,height],"Measured viewport must match the requested phone or tablet size");
       const detail=JSON.stringify({width,height,portrait,...row});
       console.log(detail);
       if (!row.zoneAlignment||!row.ready||!row.stream||!row.settingsHidden||!row.video||!row.feedback||!row.stop||
