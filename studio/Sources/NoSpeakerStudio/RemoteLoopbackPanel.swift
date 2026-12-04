@@ -16,6 +16,7 @@ struct RemoteLoopbackPanel: View {
     @State private var message = ""
     @State private var invitation = ""
     @State private var invitationSource: SensorSource?
+    @State private var separatePlayerMIDI = false
     @State private var shareMappingDetails = false
     @State private var shareMappingLabels = false
     @State private var invitationSharesLabels = false
@@ -30,6 +31,10 @@ struct RemoteLoopbackPanel: View {
     @State private var clearTask: Task<Void, Never>?
     private var sources: [SensorSource] {
         [.phone,.tablet].filter { kind in patch.routes.contains { $0.source == kind } }
+    }
+
+    private var canSplitPlayers: Bool {
+        sendMIDI && syntheticSource == nil && RemotePlayerMIDIPlan(patch: patch) != nil
     }
 
     private var startBlocker: String? {
@@ -71,6 +76,17 @@ struct RemoteLoopbackPanel: View {
                 }.disabled(studio.patchRemoteProbeRunning)
                 if !studio.patchRunning {
                     let blocker = startBlocker
+                    if sources.count == 2 && sendMIDI {
+                        Toggle("Separate DAW MIDI inputs for these players", isOn: $separatePlayerMIDI)
+                            .disabled(!canSplitPlayers)
+                        if !canSplitPlayers {
+                            Text("Use only Phone and Tablet mappings with distinct MIDI channels for separate DAW inputs.")
+                                .font(.caption)
+                        } else if separatePlayerMIDI {
+                            Text("Choose TIHULU Jam Phone and TIHULU Jam Tablet on two instrument tracks.")
+                                .font(.caption)
+                        }
+                    }
                     Toggle("Connect over a private LAN", isOn: $lan)
                         .disabled(!studio.remoteLoopbackVerified)
                         .onChange(of: lan) { _ in
@@ -121,7 +137,8 @@ struct RemoteLoopbackPanel: View {
                             let transport = try choice.makeLoopbackTransport(endpoint: endpoint)
                             let page = try choice.makeLoopbackPageServer(endpoint: endpoint)
                             studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport,
-                                                        remotePage: page, remoteDraft: patch, synthetic: syntheticSource)
+                                                        remotePage: page, remoteDraft: patch, synthetic: syntheticSource,
+                                                        separateRemoteMIDI: separatePlayerMIDI && canSplitPlayers)
                             message = ""
                         } catch { message = error.localizedDescription }
                     }.disabled(blocker != nil)
@@ -134,6 +151,9 @@ struct RemoteLoopbackPanel: View {
                          "MIDI OFF: mapped diagnostic touch commands appear in the monitor without sending to DAW. Non-XY sources use an idle heartbeat.")
                         .font(.caption)
                 } else {
+                    if studio.remotePlayerMIDIPlan != nil {
+                        Text("DAW inputs · TIHULU Jam Phone and TIHULU Jam Tablet").font(.caption)
+                    }
                     if studio.patchRemoteEndpoint?.isLoopback == true {
                         Button("Run TLS + source diagnostic") {
                             clearInvitation()

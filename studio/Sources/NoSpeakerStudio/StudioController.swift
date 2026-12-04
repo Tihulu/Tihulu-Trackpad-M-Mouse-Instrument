@@ -976,6 +976,8 @@ final class StudioController: ObservableObject {
     }
 
     private let patchMIDI = ChordMIDIOutput(name: "TIHULU Instrument Builder")
+    private let remotePlayerMIDI = RemotePlayerMIDIOutputs()
+    private(set) var remotePlayerMIDIPlan: RemotePlayerMIDIPlan?
     private let airTunedMIDI = ChordMIDIOutput(name:"TIHULU Air Strings MPE")
     private var airTunedPlan:AirTunedOutput?
     private var airTunedSelectors = MIDISelectorCleanup()
@@ -998,17 +1000,22 @@ final class StudioController: ObservableObject {
         patchStatus = retryBuilderOutput().notice()
     }
 
+    private func sendBuilderMIDI(_ command: SensorCommand) -> Bool {
+        if let plan = airTunedPlan {
+            guard let wire = plan.translate(command) else { return false }
+            return airTunedMIDI.send(wire)
+        }
+        if let plan = remotePlayerMIDIPlan { return remotePlayerMIDI.send(command, plan: plan) }
+        return patchMIDI.send(command)
+    }
+
     private func releaseBuilderOutput() -> Bool {
-        let plan = airTunedPlan
-        let notes = patchLedger.releaseAll(send:{ command in
-            if let plan {
-                guard let wire = plan.translate(command) else { return false }
-                return airTunedMIDI.send(wire)
-            }
-            return patchMIDI.send(command)
-        })
+        let notes = patchLedger.releaseAll(send: sendBuilderMIDI)
         let selectors = airTunedSelectors.releaseAll(send:{ airTunedMIDI.send($0) })
-        if notes && selectors { airTunedPlan = nil }
+        if notes && selectors {
+            airTunedPlan = nil
+            remotePlayerMIDIPlan = nil
+        }
         let keyboard = releaseKeyboardGamepadOutput()
         return notes && selectors && keyboard
     }
@@ -1686,7 +1693,8 @@ final class StudioController: ObservableObject {
                               remoteDraft: InstrumentPatch? = nil,
                               synthetic:SensorSource? = nil,tunedAir:Bool = false, sendHaptics:Bool = false,
                               gamepadOutputSelection:GamepadOutputSelection? = nil,
-                              gamepadKeyboardTarget: KeyboardPerformanceTarget? = nil) {
+                              gamepadKeyboardTarget: KeyboardPerformanceTarget? = nil,
+                              separateRemoteMIDI: Bool = false) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
             return
@@ -1699,6 +1707,18 @@ final class StudioController: ObservableObject {
         }
         // Validate and configure this exact request without replacing the saved instrument.
         let instrumentPatch = remoteDraft ?? savedInstrumentPatch
+        let playerPlan: RemotePlayerMIDIPlan?
+        if separateRemoteMIDI {
+            guard physical, sendMIDI, remoteTransport != nil, remotePage != nil, synthetic == nil,
+                  !tunedAir, !sendHaptics, gamepadOutputSelection == nil, gamepadKeyboardTarget == nil,
+                  let plan = RemotePlayerMIDIPlan(patch: instrumentPatch) else {
+                patchStatus = "Separate Jam inputs need a Phone and Tablet patch with distinct MIDI channels and the Remote listener."
+                return
+            }
+            playerPlan = plan
+        } else {
+            playerPlan = nil
+        }
         var requestedKeyboardGamepad: WorldGamepadRouting?
         var requestedKeyboardSession: UUID?
         if let gamepadKeyboardTarget {
@@ -1823,6 +1843,9 @@ final class StudioController: ObservableObject {
                     stopInstrumentPatch(reason:"Tuned Air MPE setup failed. Check DAW and retry Stop.")
                     return
                 }
+            } else if let playerPlan {
+                try remotePlayerMIDI.open()
+                remotePlayerMIDIPlan = playerPlan
             } else if sendMIDI && (requestedKeyboardGamepad?.hasDrums ?? true) { try patchMIDI.open() }
             if physical {
                 let configure = {
@@ -2560,7 +2583,6 @@ final class StudioController: ObservableObject {
         let outcome=PhysicalReceiptCommandBatch.dispatch(commands,fence:&fence,
             now:{ ProcessInfo.processInfo.systemUptime }) { command in
             attempted.append(command)
-            let plan = airTunedPlan
             var keyboardHandled = false
             if let session = patchKeyboardGamepadSession {
                 let host = NativeKeyboardScaleHost.shared
@@ -2591,11 +2613,7 @@ final class StudioController: ObservableObject {
             if !keyboardHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
                 !patchLedger.deliver(command, send: { command in
                 midiAttempts += 1
-                if let plan {
-                    guard let wire = plan.translate(command) else { return false }
-                    return airTunedMIDI.send(wire)
-                }
-                return patchMIDI.send(command)
+                return sendBuilderMIDI(command)
             }) {
                 midiFailures += 1
                 return false
