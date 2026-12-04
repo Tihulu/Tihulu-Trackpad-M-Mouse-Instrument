@@ -87,11 +87,21 @@ struct AirHandsHelperPanel: View {
 }
 
 struct WebcamMusicLauncher: View {
+    let canSetUpDuo: Bool
+    let showDuoSetup: () -> Void
     @State private var errorMessage: String?
 
     var body: some View {
-        Button("Webcam Music", action: openWebcamMusic)
-            .help("Play with one or two hands in your browser. Select notes, a MIDI helper or a local synth.")
+        Menu {
+            Button("Play on this computer", action: openWebcamMusic)
+            Button("Set up two Jam players…", action: showDuoSetup)
+                .disabled(!canSetUpDuo)
+        } label: {
+            Text("Webcam Music")
+        } primaryAction: {
+            openWebcamMusic()
+        }
+            .help("Open the browser player, or use the menu to set up two Jam players.")
             .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
