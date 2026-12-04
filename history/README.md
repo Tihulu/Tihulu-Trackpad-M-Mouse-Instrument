@@ -278,3 +278,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Verified partial controller handoff Preview](2026-12-04/partial-controller-handoff/preview.md)
 
 - [4 December · Verified first Webcam Music Mac Preview and #567 fallback](2026-12-04/webcam-music/first-preview.md)
+
+- [4 December · Webcam Music Turkish play guide and RGB tracker timing replay](2026-12-04/webcam-music/calim.md)
