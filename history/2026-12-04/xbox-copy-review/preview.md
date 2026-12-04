@@ -1,0 +1,20 @@
+## Verified #557 rehearsal Preview · 4 December 2026
+
+Before replacing an occupied Xbox controller map, players can now read the source, destination, number of routes being replaced and whether the copy preserves source MIDI channels or assigns one chosen channel. The destructive button names the destination. Cancel discards the proposal. A changed draft must be reviewed again.
+
+| Selection | Exact source and tree | Independently downloaded package |
+|---|---|---|
+| [#557 primary](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/557) | `4611fc33ac0e928b662f2d0ceffed53ec838e92f`, tree `426011bba923db219778ea2d6d990c273a88718f` | [artifact 15815593679](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47280976427/artifacts/15815593679), DMG 10243513 bytes, SHA-256 `2cdf3cdb87b0f5416a19d477cf933883f5d0b332d1ae4070f8a5b1466a154714`, ZIP SHA-256 `dce97da576a485f60dc709a70427ec49dfecd42a536edb0a0da64199e38bfa1d` |
+| [#556 fallback](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/556) | `7cf2de13f2e4d496f0f7115431ef9bf75395640a`, tree `51a67455b4a7c86db0a7f65ceb8412e65b4aef54` | [artifact 15813052119](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47274149171/artifacts/15813052119), DMG 10241714 bytes, SHA-256 `1ef15bc42f8bc828ebea114a0292cd8f15284e375e388ecaf63f522e31d7ab0c`, ZIP SHA-256 `6b7998df970c92d0a4b15a13968f1b0c6120f8541cb06844932795f45fdd385e` |
+
+Both pinned installers selected the expected run and artifact on replay. The downloaded ZIP sizes, digests and CRC, inner manifests, DMG digests, trailers, checkout and Git trees matched. Physical macOS installation and listening remain separate.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/4611fc33ac0e928b662f2d0ceffed53ec838e92f/install-preview.sh | TIHULU_PREVIEW_REF=4611fc33ac0e928b662f2d0ceffed53ec838e92f sh
+```
+
+[Fallback installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7402694837). [Product attempt 1](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47280976427/attempts/1): Chrome hit ETIMEDOUT at 30.76 seconds in the resize fixture; the Mac build and new Swift copy test passed. The same three unchanged layout fixtures passed locally with a Playwright Chromium DOM-dump adapter. [Product attempt 2](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47280976427/attempts/2) retried the failed jobs on exactly the same head and succeeded. [Retrieval](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47280976467) passed. Four applicable checks passed, two experimental native mobile jobs skipped. The [downloaded general window report](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47280976427/artifacts/15815427686) matched `sha256:af2a8fff8ae9bcb4368f439b3f8549567133d20b18b685219831016b3d97a17a` and recorded 48/48 window scenarios passing. The actual dialog click was not part of that window audit.
+
+[Source regression, editable example, portable test scope and rendered sustain exercise](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/68b633ae412b764cb576ed2253540f0d0e4ee670/history/2026-12-04/xbox-copy-review/session.md). Source checks 0/4 on the parent → 4/4 on the draft. Rendered phone/tablet checks 6/6 with simulated Mac replies. Ledgers 17/44 overall, 0/12 physical/DAW/first sound, 0/53 independent UX, all unchanged.
+
+Cloud pickup after rechecking claims: trace Xbox disconnect and rebind with a second player holding a note and pedal; check for missing scoped releases or stale input before changing the engine. Physical owner retains the existing Mac/Logic rehearsal sequence including physical controller pairing, Helper/fretless freeze, wheel/CC1, pedal and audible releases.

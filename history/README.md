@@ -234,3 +234,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Verified #556 Preview, #555 fallback and Xbox player isolation](2026-12-04/xbox-slot-editor/preview.md) · 4 December 2026.
 
 - [Xbox copy confirmation and mobile sustain re-arm](2026-12-04/xbox-copy-review/session.md) · 4 December 2026.
+
+- [Verified #557 Preview, CI timeout recovery and #556 fallback](2026-12-04/xbox-copy-review/preview.md) · 4 December 2026.
