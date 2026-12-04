@@ -218,3 +218,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Play Setup pad destinations and simultaneous browser input ownership](2026-12-04/pads-chords-home/session.md) · 4 December 2026.
 
 - [Rendered mixed touch and keyboard ownership on phone and tablet](2026-12-04/pads-chords-home/rendered.md) · 4 December 2026.
+
+- [Verified #553 Preview, #552 fallback and native pad chooser geometry](2026-12-04/pads-chords-home/preview.md) · 4 December 2026.
