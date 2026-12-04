@@ -274,3 +274,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Partial two-control fallback](2026-12-04/partial-controller-handoff/session.md)
 
 - [4 December · Webcam Music roles, independent Jam players and rendered synth audio](2026-12-04/webcam-music/session.md)
+
+- [4 December · Verified partial controller handoff Preview](2026-12-04/partial-controller-handoff/preview.md)
