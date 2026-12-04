@@ -1,0 +1,32 @@
+# H5 reference melody in Logic
+
+On December 4, 2026, the Logic Tools continuation added two checkpoints to [draft #503](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/503). Both use the existing optional Apple Silicon AU rehearsal in START-HERE. The original source score and bilingual WAV evidence are recorded in [the H5 report](h5-bilingual-verification.md).
+
+## Play the score
+
+The [reference melody revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/a55be0146701072dafd236dbf86eee09cfa14400) packages a third region. The shared MIDI writer reproduces the previous master expression region byte for byte. The new two-bar file uses the lower MPE zone with member channel 2, neutral master pitch and a two-semitone member bend range. An independent event decoder read attacks at 0.30, 1.30 and 2.30 seconds at 120 BPM. The first and last use MIDI 57 and 69. The middle attack uses MIDI 57 with wheel value 9119, yielding +22.63184 cents against the score target of 1200/53 cents. The last note releases at 3.30 seconds. The second note's figure describes the MIDI request. Acoustic measurements from the earlier WAV renders are in the H5 report.
+
+For a first-time user the bilingual guide places the AU setup before the three rehearsals. The score is in a closed disclosure so the listener can save an initial response first. On 390-pixel Chromium viewports, the Turkish and English guides downloaded the new MIDI, produced matching receipts and kept the target disclosure closed on import.
+
+## Keep one note per sung language
+
+A repeat trial in the first kit reproduced two identical suggested filenames for Turkish and English Sing takes. Switching the interface language retained the preceding observation. A musician comparing the two takes had to rename files and identify the language in free text.
+
+The [language selection revision](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/99461d43d1b2c11d765010fede1dbaf4f8169683) adds an optional sung-language selector to the melody note. Mode and explicitly selected language identify each draft. A user can switch the page language at any time. A note downloaded from the first kit reopened with its language empty. Starting a new language trial preserved that original observation in its own draft. Synthetic Turkish and English trials on opposite-language interfaces exported distinct filenames. Both downloaded JSON files passed the CLI against the final Mac kit. Browser regressions covered restoring drafts and undoing imports.
+
+| Local software batch | Python | JavaScript including Chromium | Total | Complete | Remaining | Change in pass percentage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous personal trial | 50 | 112 | 162/162 | 100% | 0% | — |
+| Reference MIDI | 54 | 114 | 168/168 | 100% | 0% | 0 pp |
+| Sung-language drafts | 56 | 116 | 172/172 | 100% | 0% | 0 pp |
+
+Both production kits were built using the pinned [H5 vocals](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855933077/artifacts/15591102919), [Studio](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46855932774/artifacts/15592149595) and [AU](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267) archives. The browser suites ran through the extracted START-HERE. All 15 payload checksums matched in both kits. First kit SHA-256 `a0f0bbeb64cc44cdf29aae300f01655442d937924dd5d295be5aa262c290c357`. Final kit SHA-256 `0e1c54ecf3981a4a5cd7bfc2ad3d76b5ffab99faafecd45e5e2fb67e8c526417`. The two kits contain the same 131-byte reference MIDI, SHA-256 `de707dd96ee62150a455ac8133dcb6bbbc72436b9eb0e86677acc43ccdfca9f1`. GitHub listed no push or pull request workflow run for the second revision at verification.
+
+## Next Mac rehearsal
+
+1. Open START-HERE and listen to each song card. Save the words and first-to-second pitch direction you heard before opening its source text or the score.
+2. Open **Play CHIMERA in Logic**. On a single CHIMERA Preview instrument track, set the project to 120 BPM, bypass MIDI FX, preserve event channels and import the H5 reference melody. With playback stopped select Sing, enable MPE, choose ±2 semitones and set vibrato to zero.
+3. Enter the Turkish card's lyrics with Turkish selected in the AU, then play from the region start. Repeat with the English card and English lyrics setting. For each attempt select its sung language in the rehearsal note, enter the Logic version and describe what happened. Download both notes.
+4. Bounce each solo vocal and its release tail to a separate WAV. Use the existing [personal excerpt workflow](personal-excerpt-trial.md). On a Force Touch Mac, pause other playback, choose Singing Voice in Studio, open the cut and press Stop during playback. Save the personal note with the exact excerpt used.
+
+Product acceptance remains 17/44 (38.6% accepted, 61.4% remaining). Physical/DAW/first-sound acceptance remains 0/12. These two batches added software observations only. Live AU output, language intelligibility, felt vibration and physical Stop response await an actual trial.
