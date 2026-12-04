@@ -30,3 +30,13 @@ Both production kits were built using the pinned [H5 vocals](https://github.com/
 4. Bounce each solo vocal and its release tail to a separate WAV. Use the existing [personal excerpt workflow](personal-excerpt-trial.md). On a Force Touch Mac, pause other playback, choose Singing Voice in Studio, open the cut and press Stop during playback. Save the personal note with the exact excerpt used.
 
 Product acceptance remains 17/44 (38.6% accepted, 61.4% remaining). Physical/DAW/first-sound acceptance remains 0/12. These two batches added software observations only. Live AU output, language intelligibility, felt vibration and physical Stop response await an actual trial.
+
+## Preserve reference access when comparing the two songs
+
+On December 4, 2026, the [listening-note revision on #503](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/commit/18633aff9dfbcabdc03fd3a1525de52a12e28ebb) addressed a reproducible ambiguity in the preceding package. In both languages, opening the score, closing it, requesting the reference MIDI and answering the pitch question produced the same receipt fields as answering without using either cue. The lyrics disclosure remained closed throughout.
+
+The listening footer and downloaded JSON now distinguish opening the shared score from requesting its MIDI. These optional session-level fields cover both song cards and survive valid imports and undo. A request records no actual playback. A missing field in an earlier receipt gives no evidence that the listener was blind. Using either cue alone does not add an observation or enable the save button.
+
+The focused browser regression went from 1/3 on the previous extracted kit to 3/3 on the updated kit. The combined local suite passed 177/177 (58 Python and 119 JavaScript including Chromium), following 172/172. Both batches completed 100%, with 0% remaining and a difference of 0 percentage points. START-HERE downloads for both languages passed the CLI against the full ZIP. Both also reopened and re-exported identically on the standalone page built with the H5 vocals alone. All test answers were synthetic. All 15 payload hashes matched. Full kit SHA-256: `8ae5c04c031b1af204c68810afb1a156ee5b93de448fd94651bacbffb2d2cf15`.
+
+For the next Mac rehearsal, save the first listening answers before opening either reference cue. After the Logic and Force Touch trials described above, record the sound, felt vibration and Stop response actually observed. No new physical or human listening result arrived. Product ledger 17/44, with 27/44 remaining. Physical/DAW/first sound 0/12.
