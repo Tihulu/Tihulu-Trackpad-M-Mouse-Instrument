@@ -34,7 +34,8 @@ import NoSpeakerCore
     func observe(_ commands: [SensorCommand]) async throws -> [UInt32] {
         let start = trace.snapshot().count
         for command in commands {
-            try #require(ledger.deliver(command, send: output.send))
+            let delivered = ledger.deliver(command, send: output.send)
+            try #require(delivered)
         }
         let end = start + commands.count
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
