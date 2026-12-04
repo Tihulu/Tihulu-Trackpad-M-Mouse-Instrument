@@ -38,6 +38,9 @@ struct RemoteLoopbackPanel: View {
     }
 
     private var startBlocker: String? {
+        if separatePlayerMIDI && !canSplitPlayers {
+            return "Separate inputs need MIDI output and distinct Phone and Tablet channels. Update the routes or turn off separate inputs."
+        }
         guard !studio.groupGamepadsRunning else { return "Stop group MIDI before starting this listener." }
         guard sources.contains(source) else { return "Assign a phone or tablet input in the draft first." }
         let supported = syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(patch, synthetic: $0, allowRemote: true) }
@@ -76,9 +79,9 @@ struct RemoteLoopbackPanel: View {
                 }.disabled(studio.patchRemoteProbeRunning)
                 if !studio.patchRunning {
                     let blocker = startBlocker
-                    if sources.count == 2 && sendMIDI {
+                    if (sources.count == 2 && sendMIDI) || separatePlayerMIDI {
                         Toggle("Separate DAW MIDI inputs for these players", isOn: $separatePlayerMIDI)
-                            .disabled(!canSplitPlayers)
+                            .disabled(!canSplitPlayers && !separatePlayerMIDI)
                         if !canSplitPlayers {
                             Text("Use only Phone and Tablet mappings with distinct MIDI channels for separate DAW inputs.")
                                 .font(.caption)
@@ -138,7 +141,7 @@ struct RemoteLoopbackPanel: View {
                             let page = try choice.makeLoopbackPageServer(endpoint: endpoint)
                             studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport,
                                                         remotePage: page, remoteDraft: patch, synthetic: syntheticSource,
-                                                        separateRemoteMIDI: separatePlayerMIDI && canSplitPlayers)
+                                                        separateRemoteMIDI: separatePlayerMIDI)
                             message = ""
                         } catch { message = error.localizedDescription }
                     }.disabled(blocker != nil)
