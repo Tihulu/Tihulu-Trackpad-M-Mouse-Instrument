@@ -486,3 +486,40 @@ func sustainedWorldChordKeepsPhysicalWheelAndCC1AcrossHelperLoss(logic: Bool) th
         permits: { checks += 1; return false }, send: { _ in sends += 1; return true })
     #expect(!repeated && checks == 1 && sends == 0 && owners.values(for: .helper) == values)
 }
+
+@Test func touchBarReleaseWithFailedGamepadFallbackRetainsOnlyOriginalReceiverDebt() throws {
+    let rast = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let channel = 4
+    let standard = try #require(PhysicalKeyboardScaleLock(intervals: [0, 4, 7], root: 60, channel: channel))
+    let logic = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: channel,
+        mode: .locked, centOverrides: [:], nativeLogicSustain: true))
+    let mpe = try #require(PhysicalKeyboardScaleLock(world: rast, root: 60, channel: channel,
+        mode: .locked, centOverrides: [:], nativeMPEPerformance: true))
+    let wheel = SensorDestination(.pitchBend)
+    for var filter in [standard, logic, mpe] {
+        let wireTarget = SensorDestination(.pitchBend, channel: filter.usesWorldMPE ? 0 : channel)
+        var commands: [SensorCommand] = []
+        func send(_ command: SensorCommand) -> Bool { commands.append(command); return true }
+        _ = filter.replaceAttachedControls(.gamepad, values: [wheel: .init(9500, neutral: 8192)], permits: { true }, send: send)
+        _ = filter.replaceAttachedControls(.touchBar, values: [wheel: .init(12400, neutral: 8192)], permits: { true }, send: send)
+        #expect(commands == [9500, 12400].map { .init(wireTarget, value: $0) })
+        commands.removeAll()
+        let staleLift = filter.replaceAttachedControls(.touchBar, values: [:], permits: { false }, send: send)
+        #expect(staleLift == .invalid && commands.isEmpty)
+        let failedLift = filter.replaceAttachedControls(.touchBar, values: [:], permits: { true }) {
+            commands.append($0)
+            return false
+        }
+        #expect(failedLift == .failed && filter.retired && filter.pendingCleanup)
+        #expect(commands.first == .init(wireTarget, value: 9500))
+        #expect(commands.dropFirst().allSatisfy { $0 == .init(wireTarget, value: 8192) })
+        commands.removeAll()
+        let retired = filter.replaceAttachedControls(.gamepad, values: [:], permits: { true }, send: send)
+        #expect(retired == .retired && commands.isEmpty)
+        let clean = filter.stop(send: send)
+        #expect(clean && commands == [.init(wireTarget, value: 8192)])
+        commands.removeAll()
+        let again = filter.stop(send: send)
+        #expect(again && commands.isEmpty)
+    }
+}
