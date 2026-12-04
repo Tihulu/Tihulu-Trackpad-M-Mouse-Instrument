@@ -230,6 +230,9 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #webcamMusicHost select{display:block;width:100%;max-width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:8px;color:inherit;background:#252525;border:1px solid #777;border-radius:8px}
 #webcamMusicHost label{min-width:0}
 #wmPlayHost{grid-column:1/-1}#wmPlayHost:empty,#wmPlayHost:has(>[hidden]){display:none}
+#wmHandNotes:empty,#wmVoiceNotice:empty{display:none}
+#wmHandNotes{position:absolute;inset:auto 0 0;margin:0;padding:4px 8px;z-index:1;border-radius:0 0 12px 12px;background:#141414e6;color:#fff;text-align:center;font-weight:600;white-space:pre-wrap;pointer-events:none}
+#wmVideoStage:has(video[hidden]) #wmHandNotes{display:none}
 #wmVideoStage{position:relative;max-width:480px}#wmVideoStage video{display:block;width:100%}#wmVideoStage video[hidden]{display:none}
 #wmCameraHost #wmVideoStage[data-zones="2"]:has(video:not([hidden]))::after{content:"";position:absolute;inset:0 47%;border-inline:2px dashed white;background:#2225;pointer-events:none}
 </style></head>
@@ -238,7 +241,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><label for="secret">One-time invitation (64 hexadecimal characters)</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
-<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><details><summary>Import a Mac drum kit (optional)</summary><p>In Air Drums Studio, copy the kit code. Paste it here before pairing. This shares layout only, not MIDI assignments or the invitation.</p><label for="kitCode">Kit code</label><input id="kitCode" type="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="kitImport" type="button">Import kit</button><button id="kitForget" type="button" disabled>Use browser kit instead</button><p id="kitImportStatus" role="status"></p></details><button id="wmSolo" type="button">Webcam Music on this device</button><div id="wmSoloHost"></div><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><div id="wmVideoStage"><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video></div><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
+<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><details><summary>Import a Mac drum kit (optional)</summary><p>In Air Drums Studio, copy the kit code. Paste it here before pairing. This shares layout only, not MIDI assignments or the invitation.</p><label for="kitCode">Kit code</label><input id="kitCode" type="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="kitImport" type="button">Import kit</button><button id="kitForget" type="button" disabled>Use browser kit instead</button><p id="kitImportStatus" role="status"></p></details><button id="wmSolo" type="button">Webcam Music on this device</button><div id="wmSoloHost"></div><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><div id="wmVideoStage"><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><p id="wmHandNotes" aria-live="off"></p></div><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
 <div id="setupView" hidden>
 <small id="ackLatency">Mac ACK round trip: no sample.</small>
 <section id="mappingSection" hidden><h2>Mapped MIDI destinations</h2><p id="mappingStatus" role="status"></p><pre id="mappingDetails" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
@@ -287,7 +290,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <label id="wmLaneLabel">First hand <select id="wmLane"></select></label>
 <label id="wmSecondLabel">Second hand <select id="wmSecond"></select></label>
 </div>
-<p id="wmHint"></p>
+<p id="wmHint"></p><p id="wmVoiceNotice" role="status"></p>
 <details id="wmKeyboard" hidden><summary>MIDI devices</summary>
 <button type="button" id="wmFindInput">Find MIDI devices</button>
 <label id="wmInputLabel">Keyboard input <select id="wmInput"><option value="">Camera only</option></select></label>
@@ -451,22 +454,46 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     return read;
   }
   // This instrument has its own output. It does not open a MIDI output port or send Jam notes.
-  function webcamSynth(tone) {
+  function webcamSynth(tone, handSlots = 2, notifyKeyboardLimit = () => {}) {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) throw Error("Audio is unavailable");
     const context = new Audio();
     const voices = new Map(), sustained = new Set(), lifted = new Set();
     const bend = Array(16).fill(0), modulation = Array(16).fill(0), vibratos = new Map();
+    const maxVoices = 18, keyboardLimit = maxVoices - handSlots;
+    const fading = new Set();
+    let keyboardVoices = 0, limitedChannel = null;
+    function markKeyboardLimit(channel) {
+      const wasLimited = limitedChannel !== null;
+      limitedChannel = channel;
+      if (wasLimited !== (channel !== null)) notifyKeyboardLimit(channel === null ? 0 : keyboardLimit);
+    }
     const patches = {flute: ["sine", 0, 3200], bass: ["triangle", -12, 1100], lead: ["sawtooth", 0, 1900]};
     const [wave, transpose, cutoff] = patches[tone];
     const filter = context.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = cutoff;
     const master = context.createGain(); master.gain.value = 0.15;
     filter.connect(master); master.connect(context.destination);
     let stopped = false;
+    const frequency = note => 440 * 2 ** ((note + transpose - 69) / 12);
+    function disconnectVoice(voice) {
+      if (!fading.delete(voice)) return;
+      voice.osc.onended = null;
+      if (voice.vibrato && vibratos.get(voice.channel) === voice.vibrato) {
+        voice.vibrato.gain.disconnect(voice.osc.detune);
+      }
+      voice.osc.disconnect(); voice.gain.disconnect();
+    }
     function off(owner) {
       const voice = voices.get(owner); if (!voice) return;
       voices.delete(owner); lifted.delete(owner);
+      if (voice.channel !== null) { keyboardVoices--; markKeyboardLimit(null); }
       const now = context.currentTime;
+      // Even if MIDI delivers a burst in one browser turn, only a bounded set can fade.
+      if (fading.size >= maxVoices) {
+        const oldest = fading.values().next().value;
+        oldest.osc.stop(now); disconnectVoice(oldest);
+      }
+      fading.add(voice);
       voice.gain.gain.cancelScheduledValues(now);
       voice.gain.gain.setTargetAtTime(0.0001, now, 0.008);
       voice.osc.stop(now + 0.045);
@@ -489,25 +516,54 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       for (const {osc,gain} of vibratos.values()) {osc.stop(); osc.disconnect(); gain.disconnect();}
       vibratos.clear();
     }
+    function reattack(voice,note,velocity) {
+      const t = context.currentTime, gain = voice.gain.gain;
+      if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(t);
+      else gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(0.0001,t,0.002);
+      if (voice.note !== note) {
+        voice.osc.frequency.cancelScheduledValues(t);
+        voice.osc.frequency.setValueAtTime(frequency(note),t + 0.006);
+      }
+      gain.setTargetAtTime(velocity * 0.35,t + 0.006,0.008);
+      voice.note = note;
+    }
     function on(owner, note, velocity, retrigger = false, channel = null) {
-      if (stopped || (voices.get(owner)?.note === note && !retrigger)) return;
-      off(owner);
-      if (voices.size >= 18) return;
+      if (stopped) return null;
+      const active = voices.get(owner);
+      if (active?.note === note) {
+        if (retrigger) { lifted.delete(owner); reattack(active,note,velocity); }
+        return note + transpose;
+      }
+      if (active) off(owner);
+      if (channel !== null && keyboardVoices >= keyboardLimit) {
+        // A key released under this channel's pedal may yield to a new attack.
+        // Held keys, the other channels and the camera parts keep their voices.
+        for (const oldOwner of lifted) {
+          const old = voices.get(oldOwner);
+          if (old?.channel !== channel) continue;
+          lifted.delete(oldOwner); voices.delete(oldOwner); voices.set(owner,old);
+          reattack(old,note,velocity);
+          if (limitedChannel === channel) markKeyboardLimit(null);
+          return note + transpose;
+        }
+        markKeyboardLimit(channel); return null;
+      }
+      if (voices.size >= maxVoices) return null;
       const osc = context.createOscillator(), gain = context.createGain(), now = context.currentTime;
-      osc.type = wave; osc.frequency.value = 440 * 2 ** ((note + transpose - 69) / 12);
+      osc.type = wave; osc.frequency.value = frequency(note);
       gain.gain.value = 0; gain.gain.setTargetAtTime(velocity * 0.35, now, 0.008);
       osc.connect(gain); gain.connect(filter);
       const voice = {osc,gain,note,channel,vibrato:null};
       if (channel !== null) {
+        keyboardVoices++;
         osc.detune.value = bend[channel];
         voice.vibrato = vibratos.get(channel) || null;
         voice.vibrato?.gain.connect(osc.detune);
       }
-      osc.onended = () => {
-        if (voice.vibrato && vibratos.get(channel) === voice.vibrato) voice.vibrato.gain.disconnect(osc.detune);
-        osc.disconnect(); gain.disconnect();
-      };
+      osc.onended = () => disconnectVoice(voice);
       voices.set(owner,voice); osc.start(now);
+      return note + transpose;
     }
     function midi(data) {
       if (stopped || !data || data.length !== 3) return;
@@ -516,8 +572,10 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       const owner = "m" + channel + "/" + key;
       if (type === 9 && value) on(owner, key, value / 127, true, channel);
       else if (type === 8 || type === 9) {
-        if (sustained.has(channel) && voices.has(owner)) lifted.add(owner);
-        else off(owner);
+        if (sustained.has(channel) && voices.has(owner)) {
+          lifted.add(owner);
+          if (limitedChannel === channel) markKeyboardLimit(null);
+        } else off(owner);
       } else if (type === 14) {
         const delta = ((value << 7) | key) - 8192;
         bend[channel] = 200 * delta / (delta < 0 ? 8192 : 8191);
@@ -548,7 +606,8 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         if (stopped) return;
         stopped = true;
         for (const id of [...voices.keys()]) off(id);
-        disposeVibratos();
+        for (const voice of fading) disconnectVoice(voice);
+        markKeyboardLimit(null); disposeVibratos();
         context.close().catch(() => {});
       }
     };
@@ -719,7 +778,10 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       s.direct=directMusic(port,n-1);
     }
     if (role === "synth") {
-      try { s.synth = webcamSynth(tone); }
+      try {
+        s.synth = webcamSynth(tone,inputOnly ? 0 : hands,count =>
+          textIfChanged("wmVoiceNotice",count ? "All "+count+" keyboard voices are in use. Release a key or sustain pedal, then play the note again." : ""));
+      }
       catch { textIfChanged("wmStatus","Audio could not start on this device."); return false; }
     }
     webcamSession = s;
@@ -747,6 +809,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     detachMusicInput(s); s.synth?.stop();
     if (s.direct && !s.direct.release()) directDebt = s.direct;
     showDirectRecovery();
+    textIfChanged("wmHandNotes",""); textIfChanged("wmVoiceNotice","");
     textIfChanged("wmStatus","Stopped. Clear the playing area before starting again.");
   }
   function musicWatchdog(s,delay) {
@@ -786,6 +849,10 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       pedalDirty = true;
     }
   }
+  function playSynthZone(synth,hand,owner) {
+    if (hand) return synth.on(owner,wmScale[hand.key],0.72);
+    synth.off(owner); return null;
+  }
   function musicFrame(s,now) {
     if (now - s.lastAnalysis < 1000/18) return;
     s.lastAnalysis = now;
@@ -796,10 +863,16 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     if (s.direct) {
       try { s.direct.update(s,hands); }
       catch { stopCameraExplicit("MIDI output unavailable. Check release before restarting."); return; }
-    } else if (s.role === "synth") hands.forEach((h,i) => {
-      if (h) s.synth.on("hand"+i,wmScale[h.key],0.72);
-      else s.synth.off("hand"+i);
-    });
+    } else if (s.role === "synth") {
+      const left = playSynthZone(s.synth,hands[0],"hand0");
+      const right = s.hands === 2 ? playSynthZone(s.synth,hands[1],"hand1") : null;
+      if (s.lastLeft !== left || s.lastRight !== right) {
+        s.lastLeft = left; s.lastRight = right;
+        const label = note => note === null ? "—" : midiNoteName(note);
+        textIfChanged("wmHandNotes",left === null && right === null ? "" : s.hands === 1 ?
+          "Hand · "+label(left) : "Left · "+label(left)+"   Right · "+label(right));
+      }
+    }
     else if (s.role === "notes") musicNotes(hands.reduce((mask,h) => h ? mask | 1<<s.keys[h.key] : mask,0));
     else musicHelpers(s,hands,now);
     if (webcamSession !== s) return;
@@ -2194,6 +2267,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   const pianoPedal=get("pianoSustain"),pianoEnable=get("pianoEnable"),pianoRelease=get("pianoRelease"),pianoStatus=get("pianoStatus");
   const octaveDown=get("octaveDown"),octaveUp=get("octaveUp"),octaveLabel=get("octaveLabel"),pianoScale=get("pianoScale"),pianoRoot=get("pianoRoot");
   const pitchNames=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+  function midiNoteName(note){return pitchNames[note%12]+(Math.floor(note/12)-1);}
   const scaleDegrees={all:[0,1,2,3,4,5,6,7,8,9,10,11],major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],pentatonic:[0,2,4,7,9]};
   const pianoBoard=get("pianoBoard"),pianoStrips=get("pianoStrips"),pianoStripHint=get("pianoStripHint");
   let strips=false;
@@ -2323,7 +2397,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       b.disabled=!admitted||!pianoEnabled||!has("piano",index)||pianoEmergency;
       const rows=targets(17+index);
       const singleNote=rows.length===1&&rows[0][1]===0?rows[0][3]:null;
-      const actual=singleNote===null?null:pitchNames[singleNote%12]+(Math.floor(singleNote/12)-1);
+      const actual=singleNote===null?null:midiNoteName(singleNote);
       const assignedLabel=(groupNeutralHandshake||strips)?mappingLabels.get(17+index):null;
       const label=assignedLabel||actual||(!strips&&scaleAllowed?note:"K"+(index+1));
       b.hidden=strips&&!has("piano",index);
