@@ -254,3 +254,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Shared remote piano lease expiry and release retry](2026-12-04/remote-expiry/session.md) · 4 December 2026.
 
 - [Single decode for mobile performance frames and metadata replies](2026-12-04/remote-frame-decode/session.md) · 4 December 2026.
+
+- [Verified #561 remote expiry Preview and #560 fallback](2026-12-04/remote-expiry/preview.md) · 4 December 2026.
