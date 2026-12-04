@@ -1320,6 +1320,7 @@ private struct GroupControllerMapSheet: View {
     let group: PerformanceInstrumentGroup
     let apply: (InstrumentPatch) -> String?
     @State private var draft: InstrumentPatch
+    @State private var slot: SensorSource
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -1327,13 +1328,14 @@ private struct GroupControllerMapSheet: View {
         self.group = group
         self.apply = apply
         _draft = State(initialValue: group.patch)
+        _slot = State(initialValue: GamepadMapPresentation.initialSlot(in: group.patch))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Controller map · \(group.name)").font(.title2.bold())
             ScrollView {
-                GamepadMappingPanel(patch: $draft, physical: .constant(true))
+                GamepadMappingPanel(patch: $draft, physical: .constant(true), slot: $slot)
                     .padding(3)
             }
             if let error {

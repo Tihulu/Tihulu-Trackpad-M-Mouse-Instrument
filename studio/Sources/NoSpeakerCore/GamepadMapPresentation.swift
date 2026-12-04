@@ -3,6 +3,11 @@ import Foundation
 /// One presentation projection for factory previews, prepared/running maps and
 /// the custom editor. It never writes routes or authorizes a live input.
 public enum GamepadMapPresentation {
+    public static func initialSlot(in patch: InstrumentPatch) -> SensorSource {
+        let mapped = Set(patch.routes.map(\.source))
+        return GamepadFrame.orderedSources.first(where: mapped.contains) ?? .gamepad1
+    }
+
     public struct Assignment: Equatable, Sendable {
         public let compact: String
         public let detail: String
