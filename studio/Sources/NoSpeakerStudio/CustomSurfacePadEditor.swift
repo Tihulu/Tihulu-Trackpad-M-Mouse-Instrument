@@ -6,7 +6,7 @@ import NoSpeakerCore
 struct CustomSurfacePadEditor:View {
     @EnvironmentObject private var studio: StudioController
     typealias Layout=CustomSurfacePadLayout
-    @State private var expanded=false
+    @Binding var expanded: Bool
     @State private var surface:Layout.Surface = .trackpad
     @State private var layouts:[Layout.Surface:Layout]=[:]
     @AppStorage("TIHULU.customSurfaceLayouts.v1") private var storage=Data()

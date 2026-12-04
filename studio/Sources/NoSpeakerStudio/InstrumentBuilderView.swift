@@ -44,6 +44,8 @@ enum BuilderSetupDevice: String, CaseIterable {
 struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    let openChordPads: () -> Void
+    @State private var customPadsExpanded = false
     @State private var keyboardSetupExpanded = false
     @State private var assignmentsExpanded: Bool?
     var initialDevice: BuilderSetupDevice? = nil
@@ -143,7 +145,8 @@ struct InstrumentBuilderView: View {
                         }
                     }.padding(4)
                 }
-                CustomSurfacePadEditor()
+                CustomSurfacePadEditor(expanded: $customPadsExpanded)
+                    .id("builder-custom-pads")
                 GroupBox("Instrument") {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("Instrument name", text: $draft.name)
@@ -873,6 +876,14 @@ struct InstrumentBuilderView: View {
                 }
                 Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
                     .background(StudioLayoutMarker("play-setup-air-motion"))
+                Menu("Pads & Chords") {
+                    Button("Design custom pads") {
+                        customPadsExpanded = true
+                        jumpToInstrument("builder-custom-pads")
+                    }
+                    Button("Show chord pads", action: openChordPads)
+                }
+                .background(StudioLayoutMarker("play-setup-pads-chords"))
                 Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
             }
             .controlSize(.large)

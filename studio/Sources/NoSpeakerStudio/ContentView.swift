@@ -329,7 +329,9 @@ struct ContentView: View {
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
-                    case .mapping: InstrumentBuilderView(initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
+                    case .mapping:
+                        InstrumentBuilderView(openChordPads: { showChordStrip = true },
+                                              initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
                     case .chords: ChordPadPanel(compact: false, openTheory: { mode = .theory })
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
@@ -497,11 +499,14 @@ struct ContentView: View {
                             let name = String(describing: page)
                             var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
                             if page == .mapping {
-                                let target = StudioLayoutGeometry.frames(in: window)["play-setup-air-motion"]
-                                if let target, StudioLayoutGeometry.contains(window.contentLayoutRect, target) {
-                                    report.append("AIR_MOTION_ENTRY \(density.rawValue) " + NSStringFromRect(target))
-                                } else {
-                                    issues.append("Air & Motion entry missing or outside the visible window")
+                                let frames = StudioLayoutGeometry.frames(in: window)
+                                for (marker, entry) in [("play-setup-air-motion", "AIR_MOTION_ENTRY"),
+                                                        ("play-setup-pads-chords", "PADS_CHORDS_ENTRY")] {
+                                    if let frame = frames[marker], StudioLayoutGeometry.contains(window.contentLayoutRect, frame) {
+                                        report.append("\(entry) \(density.rawValue) " + NSStringFromRect(frame))
+                                    } else {
+                                        issues.append("\(entry) missing or outside the visible window")
+                                    }
                                 }
                             }
                             if window.styleMask.contains(.fullSizeContentView) != fullSize {
