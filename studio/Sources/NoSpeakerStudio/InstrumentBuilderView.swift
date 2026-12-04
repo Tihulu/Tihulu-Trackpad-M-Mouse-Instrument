@@ -66,7 +66,7 @@ struct InstrumentBuilderView: View {
     @State private var gamepadOutputSelection = GamepadOutputSelection()
     @State private var physical = false
     @State private var tunedAir = false
-    @State private var gamepadPresetSource:SensorSource = .gamepad1
+    @State private var selectedGamepadSlot:SensorSource = .gamepad1
     @State private var gamepadPresetRole:GamepadFrame.Role = .lead
     @State private var gamepadPresetChannel = 3
     @State private var syntheticSource: SensorSource?
@@ -174,7 +174,7 @@ struct InstrumentBuilderView: View {
                 GroupBox("Game controllers · Xbox / extended gamepad") {
                     VStack(alignment:.leading,spacing:8) {
                         HStack {
-                            Picker("Slot",selection:$gamepadPresetSource) {
+                            Picker("Slot",selection:$selectedGamepadSlot) {
                                 ForEach(GamepadFrame.orderedSources,id:\.self) { source in
                                     Text(GamepadFrame.slotLabel(source)).tag(source)
                                 }
@@ -185,7 +185,7 @@ struct InstrumentBuilderView: View {
                             Stepper("MIDI ch \(gamepadPresetChannel+1)",value:$gamepadPresetChannel,in:0...15)
                             Button("Add mappings") {
                                 var next = draft
-                                next.routes += gamepadPresetRole.routes(source:gamepadPresetSource,channel:gamepadPresetChannel)
+                                next.routes += gamepadPresetRole.routes(source:selectedGamepadSlot,channel:gamepadPresetChannel)
                                 if next.isValid { draft = next; physical = true; message = "Choose the controller in Play Setup, release all controls, then Start." }
                                 else { message = "Cannot add preset: duplicate mappings or route capacity." }
                             }
@@ -194,7 +194,7 @@ struct InstrumentBuilderView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }.disabled(studio.patchRunning)
-                GamepadMappingPanel(patch:$draft,physical:$physical)
+                GamepadMappingPanel(patch: $draft, physical: $physical, slot: $selectedGamepadSlot)
                     .disabled(studio.patchRunning).id("builder-gamepad-map")
                 GroupBox("Orchestra & Jam · ensemble templates") {
                     VStack(alignment:.leading,spacing:8) {
@@ -661,6 +661,7 @@ struct InstrumentBuilderView: View {
         }
         .onAppear {
             draft = studio.resumeBuilderDraft()
+            selectedGamepadSlot = GamepadMapPresentation.initialSlot(in: draft)
             if let initialDevice { setupDevice = initialDevice }
             if let initialGamepadStyle { gamepadQuickStyle = initialGamepadStyle }
             if studio.patchRunning {
@@ -1136,9 +1137,15 @@ struct InstrumentBuilderView: View {
                     Text("Prepare a gamepad-only template for simple setup, or keep the current mixed-device draft and use Outputs & session.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Button("Customize assignments") {
-                    setupAnchor = "builder-gamepad-map"
-                    setupJump &+= 1
+                let mappedSlots = GamepadFrame.orderedSources.filter { gamepadRequired.contains($0) }
+                if mappedSlots.count > 1 {
+                    Menu("Customize assignments") {
+                        ForEach(mappedSlots, id: \.self) { source in
+                            Button(GamepadFrame.slotLabel(source)) { openGamepadAssignments(for: source) }
+                        }
+                    }
+                } else {
+                    Button("Customize assignments") { openGamepadAssignments(for: mappedSlots.first ?? selectedGamepadSlot) }
                 }
                 Button("Outputs & session") {
                     setupAnchor = "builder-test"
@@ -1217,6 +1224,11 @@ struct InstrumentBuilderView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func openGamepadAssignments(for source: SensorSource) {
+        selectedGamepadSlot = source
+        jumpToInstrument("builder-gamepad-map")
     }
 
     private func gamepadQuickMap(_ patch: InstrumentPatch) -> some View {

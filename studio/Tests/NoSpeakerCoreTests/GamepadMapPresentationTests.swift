@@ -2,6 +2,19 @@ import Testing
 @testable import NoSpeakerCore
 
 struct GamepadMapPresentationTests {
+    @Test func inspectorDefaultsToFirstMappedSlotAndEditsOnlyTheChosenPlayer() throws {
+        let second = SensorMapping(id: "second", source: .gamepad2, signal: .padA, destination: .init(.note, channel: 1, number: 72))
+        let fourth = SensorMapping(id: "fourth", source: .gamepad4, signal: .padA, destination: .init(.note, channel: 3, number: 60))
+        let patch = InstrumentPatch(routes: [fourth, second])
+        #expect(GamepadMapPresentation.initialSlot(in: InstrumentPatch(routes: [])) == .gamepad1)
+        #expect(GamepadMapPresentation.initialSlot(in: patch) == .gamepad2)
+        let edited = try GamepadMappingEditor.replace(in: patch, source: .gamepad4, signal: .padA,
+                                                      destinations: [.init(.note, channel: 3, number: 67)])
+        #expect(edited.routes.contains(second))
+        #expect(GamepadMapPresentation.assignments(in: edited, source: .gamepad4)[.padA]?.detail == "G4 · MIDI 67 · Ch 4")
+        #expect(GamepadMapPresentation.assignments(in: edited, source: .gamepad2)[.padA]?.detail == "C5 · MIDI 72 · Ch 2")
+    }
+
     @Test func factoryKitNamesMatchActualNotes() throws {
         let patch = try #require(MusicianQuickStart.controllerDrums.patch())
         let map = GamepadMapPresentation.assignments(in: patch, source: .gamepad1)

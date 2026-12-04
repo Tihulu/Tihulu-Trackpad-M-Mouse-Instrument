@@ -9,7 +9,7 @@ struct GamepadMappingPanel: View {
         case note = "Note", drum = "GM drum", chord = "Chord", sustain = "Sustain", bend = "Pitch bend", cc = "MIDI CC", pedal = "Effect pedal / switch", clear = "Unmapped"
         var id: String { rawValue }
     }
-    @State private var slot: SensorSource = .gamepad1
+    @Binding var slot: SensorSource
     @State private var signal: SensorSignal = .padA
     @State private var action: Action = .note
     @State private var channel = 0
@@ -352,10 +352,7 @@ struct GamepadMappingPanel: View {
             }.padding(8)
         }
         .onAppear {
-            let mapped = Set(patch.routes.map(\.source))
-            if !mapped.contains(slot), let first = GamepadFrame.orderedSources.first(where: mapped.contains) {
-                slot = first
-            }
+            repairCopyTarget()
             loadSelection()
         }
         .onChange(of:slot) { _ in repairCopyTarget(); loadSelection() }
