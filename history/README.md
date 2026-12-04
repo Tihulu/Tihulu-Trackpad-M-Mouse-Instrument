@@ -214,3 +214,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [Instrument-first Play Setup home, six design workstreams and verified #550 Preview](2026-12-04/play-setup-home/session.md) · 4 December 2026.
 
 - [Air & Motion home entry, scoped Builder Stop and verified #551 Preview](2026-12-04/air-motion-session/session.md) · 4 December 2026.
+
+- [Play Setup pad destinations and simultaneous browser input ownership](2026-12-04/pads-chords-home/session.md) · 4 December 2026.
