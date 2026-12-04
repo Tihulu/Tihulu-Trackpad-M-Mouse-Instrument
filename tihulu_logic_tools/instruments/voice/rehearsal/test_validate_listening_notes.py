@@ -65,6 +65,20 @@ class ListeningNoteValidationTests(unittest.TestCase):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     validate_listening_notes(fixture(), dict(notes, openedSources=bad))
 
+    def test_reference_access_is_context_for_both_songs_and_never_counts_as_an_answer(self):
+        baseline = validate_listening_notes(fixture(), self.notes)
+        for access in ({"referenceMidiRequested": True}, {"referenceScoreOpened": True},
+                       {"referenceMidiRequested": True, "referenceScoreOpened": True}):
+            self.assertEqual(validate_listening_notes(fixture(), self.notes | access), baseline | access)
+            with self.assertRaises(ValueError):
+                validate_listening_notes(fixture(), self.notes | access | {"observations": []})
+
+    def test_reference_access_requires_an_explicit_true(self):
+        for field in ("referenceMidiRequested", "referenceScoreOpened"):
+            for value in (1, 0, False, None, "true", [], {}):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "reference access"):
+                    validate_listening_notes(fixture(), self.notes | {field: value})
+
     def test_pitch_only_and_reveal_require_eligible_recording(self):
         key = ("tr", "song", self.digest)
         row = dict(self.row, clip="tr-song", note="", sourceTextOpened=True)

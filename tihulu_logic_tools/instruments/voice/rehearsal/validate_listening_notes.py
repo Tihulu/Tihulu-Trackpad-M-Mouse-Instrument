@@ -16,8 +16,12 @@ PITCH_ANSWERS = tuple(value for value, _, _ in PITCH_CHOICES if value)
 
 def validate_listening_notes(artifact, notes):
     required = SOURCE_FIELDS | {"observations"}
-    if not isinstance(notes, dict) or set(notes) not in (required, required | {"openedSources"}):
+    access_fields = {"referenceScoreOpened", "referenceMidiRequested"}
+    if not isinstance(notes, dict) or not required <= notes.keys() <= required | access_fields | {"openedSources"}:
         raise ValueError("listening notes: unexpected or missing fields")
+    access = {field: notes[field] for field in access_fields if field in notes}
+    if any(value is not True for value in access.values()):
+        raise ValueError("listening notes: reference access must be true when recorded")
     if type(notes["schemaVersion"]) not in (int, float) or notes["schemaVersion"] != 1:
         raise ValueError("listening notes: unsupported schema version")
     if notes["evidence"] != "dry-wav-listener-observation":
@@ -79,7 +83,7 @@ def validate_listening_notes(artifact, notes):
     return {
         "status": "PASS", "evidence": notes["evidence"],
         "tihuluCommit": report["tihuluCommit"], "upstreamCommit": report["upstreamCommit"],
-        "observed": len(observed), "available": len(clips), "clips": observed, "recordedByField": counts,
+        "observed": len(observed), "available": len(clips), "clips": observed, "recordedByField": counts, **access,
     }
 
 

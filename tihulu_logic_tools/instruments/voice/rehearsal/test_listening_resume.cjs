@@ -16,13 +16,20 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
     if (!process.env.CHIMERA_REHEARSAL_PAGE) {
       const fixture = [
-        'from test_build import fixture, pcm, hashlib, build, CASES',
+        'import sys, zipfile',
+        'from test_kit import RehearsalKitTests',
+        'from test_build import pcm, hashlib, CASES',
         'from build import REFERENCES',
         'digest = hashlib.sha256(pcm()).hexdigest()',
         'REFERENCES.update({(lang, mode, digest): "Synthetic" for lang, mode, *_ in CASES})',
-        'print(build(fixture()))'
+        'kit = RehearsalKitTests()',
+        'kit.setUp()',
+        'try:',
+        '    kit.build_logic_kit()',
+        '    with zipfile.ZipFile(kit.output) as archive: archive.extractall(sys.argv[1])',
+        'finally: kit.doCleanups()'
       ].join('\n');
-      await fs.writeFile(entry, execFileSync('python3', ['-c', fixture], { cwd: __dirname }));
+      execFileSync('python3', ['-c', fixture, directory], { cwd: __dirname });
     }
     browser = await require('playwright').chromium.launch({ executablePath: process.env.CHIMERA_CHROMIUM });
   });
@@ -127,6 +134,63 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
     const continued = await save();
     assert.equal(continued.observations[0].sourceTextOpened, true);
     assert.equal(Object.hasOwn(continued, 'openedSources'), false);
+  });
+
+  for (const [ui, field] of [['tr', 'referenceScoreOpened'], ['en', 'referenceMidiRequested']]) {
+    test(ui + ' records ' + field + ' independently of lyrics, answers and undo', async () => {
+      await page.selectOption('#language', ui);
+      const region = page.locator('#reference-melody');
+      const target = region.locator('.score-target');
+      await region.locator(':scope > summary').click();
+      if (field === 'referenceScoreOpened') {
+        await target.locator('summary').click();
+        await target.locator('summary').click();
+      } else {
+        const [file] = await Promise.all([
+          page.waitForEvent('download'), region.locator('a[download]').click()
+        ]);
+        assert.equal(file.suggestedFilename(), 'CHIMERA-Reference-Melody.mid');
+      }
+      assert.equal(await page.locator('#save').isDisabled(), true);
+      assert.equal(await page.locator('#physical-save').isDisabled(), true);
+      const pitch = song.locator('[data-pitch=' + ui + ']');
+      await pitch.selectOption('unsure');
+      const marked = await save();
+      const other = field === 'referenceScoreOpened' ? 'referenceMidiRequested' : 'referenceScoreOpened';
+      assert.equal(marked[field], true);
+      assert.equal(Object.hasOwn(marked, other), false);
+      assert.equal(marked.observations.length, 1);
+      assert.equal(marked.observations[0].sourceTextOpened, false);
+
+      await page.reload();
+      await page.selectOption('#language', ui);
+      await pitch.selectOption('down');
+      const older = await save();
+      assert.equal(Object.hasOwn(older, field), false);
+      await load(marked);
+      assert.equal(await pitch.inputValue(), 'unsure');
+      assert.equal(await target.getAttribute('open'), null);
+      await page.locator('#listening-undo').click();
+      assert.equal(await pitch.inputValue(), 'down');
+      await load(older);
+      assert.deepEqual(await save(), { ...older, [field]: true });
+    });
+  }
+
+  test('invalid cue metadata cannot change listening answers or introduce exposure', async () => {
+    await song.locator('[data-pitch=tr]').selectOption('unsure');
+    const original = await save();
+    for (const fields of [
+      { referenceScoreOpened: false }, { referenceMidiRequested: 'true' },
+      { referenceScoreOpened: true, referenceMidiRequested: 1 },
+      { referenceMidiRequested: true, unknownField: true }
+    ]) {
+      const bad = structuredClone(original);
+      bad.observations[0].firstToSecondPitch = 'up';
+      await load({ ...bad, ...fields });
+      assert.match(await page.locator('#listening-status').innerText(), /eşleşmiyor/);
+      assert.deepEqual(await save(), original);
+    }
   });
 
   test('invalid unanswered disclosure leaves all responses and source flags untouched', async () => {

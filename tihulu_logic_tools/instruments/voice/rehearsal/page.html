@@ -98,6 +98,8 @@
       <p id="listening-progress" aria-live="polite" aria-atomic="true">
         <span data-ui="tr">İndirilecek dinleme notları</span><span lang="en" data-ui="en">Listening notes to download</span>
         <strong id="listening-selection">0 / 4</strong>
+        <span id="referenceScoreOpened" hidden><span data-ui="tr">İki şarkının ortak hedef notaları açıldı.</span><span lang="en" data-ui="en">The target notes shared by both songs were opened.</span></span>
+        <span id="referenceMidiRequested" hidden><span data-ui="tr">İki şarkının ortak referans MIDI dosyası istendi.</span><span lang="en" data-ui="en">The reference MIDI for both songs was requested.</span></span>
       </p>
       <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
       <button id="listening-undo" type="button" hidden><span data-ui="tr">Dinleme notlarını geri al</span><span lang="en" data-ui="en">Undo listening note import</span></button>
@@ -151,6 +153,22 @@
   const listeningLoad = document.querySelector("#listening-load");
   const listeningStatus = document.querySelector("#listening-status");
   const listeningUndo = document.querySelector("#listening-undo");
+  const referenceActions = {};
+  const referenceFields = ["referenceScoreOpened", "referenceMidiRequested"];
+  function rememberReferenceAction(field) {
+    referenceActions[field] = true;
+    document.getElementById(field).hidden = false;
+  }
+  const scoreTarget = document.querySelector("#reference-melody .score-target");
+  if (scoreTarget) {
+    // The open and close events can coalesce. Keep the first opening.
+    new MutationObserver(changes => {
+      if (changes.some(change => change.oldValue === null)) rememberReferenceAction("referenceScoreOpened");
+    }).observe(scoreTarget, { attributes: true, attributeOldValue: true, attributeFilter: ["open"] });
+  }
+  document.querySelector('#reference-melody a[download]')?.addEventListener("click", () => {
+    rememberReferenceAction("referenceMidiRequested");
+  });
   let listeningUndoState = new Map();
   let listeningRequest = null;
   let pendingImport = null;
@@ -483,6 +501,12 @@
     const source = document.querySelector("main").dataset;
     const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
     if (record && Object.hasOwn(record, "openedSources")) root.add("openedSources");
+    for (const field of referenceFields) {
+      if (record && Object.hasOwn(record, field)) {
+        if (record[field] !== true) throw new Error("invalid reference action");
+        root.add(field);
+      }
+    }
     if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
         record.evidence !== "dry-wav-listener-observation" || record.tihuluCommit !== source.engine ||
         record.upstreamCommit !== source.synth || !Array.isArray(record.observations) ||
@@ -533,6 +557,9 @@
       const payload = await readReceipt(file);
       if (listeningRequest !== request) return;
       const { records, openedCards } = parseListeningNotes(payload);
+      for (const field of referenceFields) {
+        if (payload[field] === true) rememberReferenceAction(field);
+      }
       const changes = new Map();
       for (const { card, row } of records) {
         const previous = { note: card.querySelector("textarea[id]").value, pitch: pitchAnswer(card) };
@@ -610,7 +637,7 @@
     const observations = listeningRecords();
     if (!observations.length) return;
     const record = {
-      schemaVersion: 1, evidence: "dry-wav-listener-observation",
+      schemaVersion: 1, evidence: "dry-wav-listener-observation", ...referenceActions,
       tihuluCommit: source.engine, upstreamCommit: source.synth, observations
     };
     const answered = new Set(observations.map(row => row.clip));
