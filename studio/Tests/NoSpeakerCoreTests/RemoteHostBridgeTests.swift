@@ -345,3 +345,20 @@ private func bridgeRuntime() throws -> PhysicalPatchRuntime {
     #expect(result.actions==[.acknowledge(id,false)])
     #expect(result.commands.isEmpty && bridge.connectionIDs.isEmpty && runtime.remotePeerIDs.isEmpty)
 }
+
+@Test func remoteFrameDecoderRunsOnlyForAnAdmittedFreshReceipt() throws {
+    var runtime = try bridgeRuntime()
+    var reads = 0
+    func decode() -> RemoteTouchFrame? {
+        reads += 1
+        return try? RemoteTouchFrame.read(bridgeTouch)
+    }
+    let unknown = runtime.receiveRemote(UUID(), receipt: 1, now: 1, decode: decode)
+    #expect(unknown == .close([]) && reads == 0)
+    try runtime.issueRemotePairing(secret: bridgeSecret, source: .phone, now: 1)
+    let id = try runtime.admitRemote(secret: bridgeSecret, now: 1)
+    let attack = runtime.receiveRemote(id, receipt: 1.02, now: 1.03, decode: decode)
+    #expect(attack == .accepted([.init(bridgeNote, value: 100)]) && reads == 1)
+    let stale = runtime.receiveRemote(id, receipt: 1.04, now: 1.25, decode: decode)
+    #expect(stale == .close([.init(bridgeNote, value: 0)]) && reads == 1)
+}
