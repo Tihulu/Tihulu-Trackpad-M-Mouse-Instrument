@@ -2426,7 +2426,7 @@ for(const mode of ["arp","seq"])test("empty "+mode+" explains how to prepare the
   assert.deepEqual(a.socket.frames.map(f=>f.mask),[16,0]);
 });
 
-for (const cause of ["backlog", "disconnect", "host close", "socket error", "missing release ACK", "orientation", "acceleration"]) {
+for (const cause of ["backlog", "disconnect", "host close", "send exception", "socket error", "missing release ACK", "orientation", "acceleration"]) {
   test("paired recovery distinguishes local disconnect from MIDI release: " + cause, async () => {
     const a = setup();
     if (cause === "orientation") {
@@ -2440,7 +2440,16 @@ for (const cause of ["backlog", "disconnect", "host close", "socket error", "mis
       a.elements.drumEnable.emit("click");
       a.elements.drum0.emit("pointerdown", drumEvent(1)); a.ack();
       if (cause === "host close") a.socket.onclose();
-      else if (cause === "socket error") {
+      else if (cause === "send exception") {
+        const attempted = [];
+        a.socket.send = data => {
+          attempted.push(JSON.parse(data));
+          throw new Error("transport unavailable");
+        };
+        a.elements.drum0.emit("pointerup", drumEvent(1));
+        a.step();
+        assert.deepEqual(attempted.map(f => [f.kind, f.mask]), [["drumPads", 0]]);
+      } else if (cause === "socket error") {
         a.socket.onerror();
         a.socket.onclose?.();
       } else if (cause === "missing release ACK") {
