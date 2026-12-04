@@ -175,6 +175,7 @@ public struct LegacyContinuousOwners: Sendable {
     private mutating func replaceAdmittedRaw(_ owner: Owner, values: [SensorDestination:Value],
                                              permits: () -> Bool, send: (Update) -> Bool) -> Bool {
         let old=self.values(for:owner)
+        guard old != values else { return permits() }
         let targets=sorted(Set(old.keys).union(values.keys).filter { old[$0] != values[$0] })
         for target in targets {
             guard permits() else { return false }
