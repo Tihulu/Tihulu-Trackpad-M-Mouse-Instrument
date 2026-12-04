@@ -45,6 +45,7 @@ struct InstrumentBuilderView: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     let openChordPads: () -> Void
+    @State private var templatesExpanded = false
     @State private var customPadsExpanded = false
     @State private var keyboardSetupExpanded = false
     @State private var assignmentsExpanded: Bool?
@@ -120,9 +121,10 @@ struct InstrumentBuilderView: View {
                     .id("builder-device-setup")
                 sharedOutputPanel
                 keyboardSetupPanel.id("builder-keyboard-setup")
-                DisclosureGroup("Instrument templates") {
+                DisclosureGroup("Instrument templates", isExpanded: $templatesExpanded) {
                     quickStartPanel { proxy.scrollTo("builder-test", anchor: .top) }
                 }
+                .id("builder-templates")
                 HStack {
                     Button("Edit gamepad assignments") { proxy.scrollTo("builder-gamepad-map", anchor: .top) }
                     Button("Outputs & session") { proxy.scrollTo("builder-test", anchor: .top) }
@@ -167,6 +169,7 @@ struct InstrumentBuilderView: View {
                         }
                     }.padding(8).disabled(studio.patchRunning)
                 }
+                .id("builder-saved-instrument")
                 GroupBox("Game controllers · Xbox / extended gamepad") {
                     VStack(alignment:.leading,spacing:8) {
                         HStack {
@@ -884,6 +887,15 @@ struct InstrumentBuilderView: View {
                     Button("Show chord pads", action: openChordPads)
                 }
                 .background(StudioLayoutMarker("play-setup-pads-chords"))
+                Menu("Devices & Presets") {
+                    Button("Connect a device") { jumpToInstrument("builder-device-setup") }
+                    Button("Saved instrument") { jumpToInstrument("builder-saved-instrument") }
+                    Button("Instrument templates") {
+                        templatesExpanded = true
+                        jumpToInstrument("builder-templates")
+                    }
+                }
+                .background(StudioLayoutMarker("play-setup-devices-presets"))
                 Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
             }
             .controlSize(.large)
