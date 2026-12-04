@@ -1,10 +1,22 @@
 # TIHULU Multi-device Party Jam
 
-## First gamepad slice
-Native Mac GameController extended profile, two explicit slots. Compatible Xbox controllers are connected to the Mac using OS pairing; this is not an Xbox console app. Map A/B/X/Y, bumpers, D-pad, stick clicks, analog triggers and both stick axes. Initial presets: drums, lead, helper. Existing Builder route calibration, ownership, release policy and explicit MIDI output apply. Buttons are binary, not pressure-sensitive. Stick center dead zone and trigger rest release; require neutral at start and after stale input. Poll on the existing 20 ms watchdog; short taps may be lost. No automatic replacement or player-index rebinding. Hardware acceptance still needed.
+## Pair and bind controllers in Builder
+
+1. Pair the controllers in macOS Bluetooth settings. The ready-made Party Jam arrangement uses two gamepads. A custom Builder patch can map up to four distinct controllers.
+2. With the patch stopped and physical input selected, open **Bind paired gamepads** and choose **Refresh connected controllers**. Select a different connected controller for every mapped slot.
+3. Release the buttons and triggers and center both sticks before playing. If a controller disconnects, its slot releases. Stop the patch and select the replacement before restarting.
+
+The Mac reads changes from compatible extended-profile controllers through native callbacks. A 20 ms watchdog also checks for disconnects and samples the controls. Drums, Lead and Helper mappings can use A/B/X/Y, bumpers, D-pad and stick clicks. Select the MIDI output for your patch. Buttons report presses and lifts. Triggers and stick axes report position. Rapid physical taps and latency still need a rehearsal with the paired controllers.
 
 ## Capacity and combinations
-Current router has 16 sessions. Keep five existing local reservations; each mapped gamepad slot reserves one additional session, leaving 11/10/9 remote stream sessions with 0/1/2 slots. At most four authenticated remote peers, subject to reserved stream costs. A phone with all streams costs seven sessions, not one. Current multiple phones of the same source kind share routes, not independent player mappings. Phone/tablet roles are independently routed. No protocol change or larger limit without measured stress evidence.
+
+The Builder router has 16 sessions. Five are reserved for local sources. Each mapped gamepad uses one more.
+
+| Mapped gamepads | 0 | 1 | 2 | 3 | 4 |
+|---|---:|---:|---:|---:|---:|
+| Sessions available for mobile streams | 11 | 10 | 9 | 8 | 7 |
+
+At most four authenticated remote peers, subject to reserved stream costs. A phone with all streams costs seven sessions, not one. Current multiple phones of the same source kind share routes, not independent player mappings. Phone/tablet roles are independently routed. No protocol change or larger limit without measured stress evidence.
 
 | Combination | Assignment |
 | --- | --- |
@@ -17,7 +29,7 @@ Current router has 16 sessions. Keep five existing local reservations; each mapp
 ## Next stages
 1. Per-peer player identity/role mapping for multiple phones with different instruments; bounded host-chosen player slots, atomic role edits only while idle, source-scoped consent and metadata. Never let clients claim another player's role.
 2. Mobile custom surface editor using existing XY, piano, drum and pedal transports: sliders, knobs, XY/trackpad, ribbon, pads, hold/toggle controls, layout presets and label editing. Additional simultaneous independent XY surfaces need a versioned stream protocol and budget accounting. No arbitrary client MIDI messages.
-3. Gamepad edge-preserving mailbox, disconnection notification, timestamped capture and bounded coalescing of analog axes. Verify short taps, reconnect, two-controller simultaneous load and latency before acceptance. Browser gamepad on phone is separate future work.
+3. Rehearse rapid taps and rolls, simultaneous controller input and disconnect/rebind. Record any missed edges and measured latency on the actual controllers. The [native callback and watchdog notes](GAMEPAD_FAST_PERFORMANCE.md) and [four-slot mapping guide](FOUR_GAMEPAD_SLOTS.md) describe the implemented Mac paths.
 4. Party coordinator: named player slots, roles, channel conflict warnings, per-player mute/revoke, explicit shared pedal policy, global Panic, common tempo, per-player take export. Keep external MIDI keyboard and Helper channels separate where needed. Avoid MIDI feedback and CC7/11 jumps; do not assign two independent volume/bend owners accidentally.
 5. Stress tests for 4 phones/2 controllers/local inputs, admission denial, overload, neutral rearm, shared note/pedal and transport failure. No promise that every instrument can run full capability concurrently.
 
