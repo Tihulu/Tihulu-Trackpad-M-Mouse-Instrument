@@ -69,3 +69,17 @@ private func setupPatch() -> InstrumentPatch {
     let second = DAWSetupProjection(patch:changed,sendMIDI:true)
     #expect(first == second)
 }
+
+@Test func dawSetupShowsEachRemotePlayersActualPortAndChannel() throws {
+    let patch = try #require(MusicianQuickStart.webcamDuo.patch())
+    let setup = DAWSetupProjection(patch: patch, sendMIDI: true, separateRemotePlayers: true)
+    #expect(setup.status == .remotePlayers)
+    #expect(setup.port == nil)
+    #expect(setup.channels.map(\.number) == [1, 2])
+    #expect(setup.channels.map(\.remotePort) == [.phone, .tablet])
+    let shared = DAWSetupProjection(patch: patch, sendMIDI: true)
+    #expect(shared.port == "TIHULU Instrument Builder")
+    #expect(shared.channels.allSatisfy { $0.remotePort == nil })
+    let blocked = DAWSetupProjection(patch: patch, sendMIDI: false, separateRemotePlayers: true)
+    #expect(blocked.status == .invalid && blocked.channels.isEmpty)
+}

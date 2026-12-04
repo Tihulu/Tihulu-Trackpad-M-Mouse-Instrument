@@ -10,13 +10,13 @@ struct RemoteLoopbackPanel: View {
     let patch: InstrumentPatch
     @Binding var sendMIDI: Bool
     var syntheticSource: SensorSource? = nil
+    @Binding var separatePlayerMIDI: Bool
     @Binding var source: SensorSource
     @State private var identities: [RemoteTLSIdentityChoice] = []
     @State private var selected: UUID?
     @State private var message = ""
     @State private var invitation = ""
     @State private var invitationSource: SensorSource?
-    @State private var separatePlayerMIDI = false
     @State private var shareMappingDetails = false
     @State private var shareMappingLabels = false
     @State private var invitationSharesLabels = false
@@ -244,7 +244,10 @@ struct RemoteLoopbackPanel: View {
                 }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
             }.padding(6)
-        }.onDisappear { clearInvitation() }
+        }.onDisappear {
+            clearInvitation()
+            separatePlayerMIDI = false
+        }
         .onChange(of: studio.patchRunning) { running in if !running { clearInvitation() } }
         .onChange(of: studio.patchRemotePeers) { _ in if !invitation.isEmpty { clearInvitation() } }
         .onChange(of: source) { _ in clearInvitation() }

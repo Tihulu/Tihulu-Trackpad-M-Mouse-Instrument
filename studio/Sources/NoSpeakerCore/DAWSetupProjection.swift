@@ -1,10 +1,11 @@
 /// Read-only projection of Builder output choices. No MIDI or hardware access.
 public struct DAWSetupProjection: Equatable, Sendable {
     public enum Status: Equatable, Sendable {
-        case invalid, disabled, standard, tunedAir
+        case invalid, disabled, standard, tunedAir, remotePlayers
     }
     public struct Channel: Equatable, Sendable, Identifiable {
         public let number: Int
+        public let remotePort: RemotePlayerMIDIPlan.Port?
         public let notes: [String]
         public let controls: [String]
         public var id: Int { number }
@@ -21,10 +22,12 @@ public struct DAWSetupProjection: Equatable, Sendable {
 
     public init(patch: InstrumentPatch, sendMIDI: Bool, tunedAir: Bool = false,
                 splitRequested: Bool = false, splitSelection: GamepadOutputSelection? = nil,
-                tunedAirValidated: Bool = false) {
+                tunedAirValidated: Bool = false, separateRemotePlayers: Bool = false) {
+        let remotePlan = separateRemotePlayers ? RemotePlayerMIDIPlan(patch: patch) : nil
         let splitPlan = splitSelection.flatMap { GamepadOutputPlan(patch: patch, selection: $0) }
         guard patch.isValid, !patch.routes.isEmpty,
               !splitRequested || (splitPlan != nil && !tunedAir),
+              !separateRemotePlayers || (remotePlan != nil && sendMIDI && !splitRequested && !tunedAir),
               !tunedAir || tunedAirValidated else {
             status = .invalid; channels = []; return
         }
@@ -39,7 +42,7 @@ public struct DAWSetupProjection: Equatable, Sendable {
         if tunedAir {
             status = .tunedAir; channels = []; return
         }
-        status = .standard
+        status = separateRemotePlayers ? .remotePlayers : .standard
         let grouped = Dictionary(grouping: routes, by: { $0.destination.channel })
         channels = grouped.keys.sorted().map { key in
             let routes = grouped[key] ?? []
@@ -55,7 +58,8 @@ public struct DAWSetupProjection: Equatable, Sendable {
                 }
                 return route.source.rawValue + " / " + route.signal.rawValue + ": " + label
             })
-            return Channel(number: key + 1, notes: notes.sorted(), controls: controls.sorted())
+            let port = routes.first.flatMap { remotePlan?.port(for: $0.destination) }
+            return Channel(number: key + 1, remotePort: port, notes: notes.sorted(), controls: controls.sorted())
         }
     }
 }
