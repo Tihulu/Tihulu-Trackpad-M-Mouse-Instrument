@@ -15,6 +15,7 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 <p lang="en">Bounce one isolated vocal from Logic as a WAV. Select a start time and duration. Your file stays on this device.</p>
 <p lang="tr">Önceki bir provaya dönmek için indirdiğin kesit WAV’ını seç. Başlangıcı 0 ve süreyi 30 saniyede bırakıp kesiti hazırla. Ardından fiziksel prova notu bölümünde kayıtlı JSON dosyanı aç.</p>
 <p lang="en">To resume a trial, choose the WAV excerpt you downloaded. Leave the start at 0 and the duration at 30 seconds, then prepare the excerpt. Open your saved JSON in the physical trial note section.</p>
+<p id="opening-source" hidden></p>
 <form id="selection">
 <label>WAV · mono/stereo · PCM 16/24/32 bit · float32<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
 <section id="cue" hidden>
@@ -51,6 +52,7 @@ html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator
 </details>
 </div>
 </main>
+<script type="application/json" id="opening-wavs">{}</script>
 <script>
 const excerptLanguage = globalThis.location && new URLSearchParams(location.search).get("lang");
 function bilingual(tr, en) {
@@ -420,6 +422,8 @@ function clearResult() {
 const source = document.querySelector("#source"), cue = document.querySelector("#cue");
 const fileInput = form.querySelector("#file"), start = form.querySelector("#start"), lengthField = form.querySelector("#length");
 const markStart = form.querySelector("#mark-start"), markEnd = form.querySelector("#mark-end");
+const openingSource = document.querySelector("#opening-source");
+let bundledFile = null;
 let sourceURL;
 let markedEnd = null;
 fileInput.addEventListener("change", () => {
@@ -431,6 +435,7 @@ fileInput.addEventListener("change", () => {
   source.removeAttribute("src");
   if (sourceURL) URL.revokeObjectURL(sourceURL);
   const file = fileInput.files[0];
+  openingSource.hidden = file !== bundledFile || !file;
   sourceURL = file ? URL.createObjectURL(file) : "";
   cue.hidden = !file;
   markStart.disabled = markEnd.disabled = true;
@@ -504,8 +509,7 @@ async function hasSignal(pcm, token) {
   }
   return false;
 }
-form.addEventListener("submit", async event => {
-  event.preventDefault();
+async function prepareExcerpt(openTrial = false) {
   source.pause();
   clearResult();
   const token = generation, file = form.querySelector("#file").files[0];
@@ -518,7 +522,8 @@ form.addEventListener("submit", async event => {
     link.href = player.src = url;
     preparedRange = cueSeconds(take.firstFrame, take.rate) + "-" + cueSeconds(take.endFrame, take.rate);
     const suffix = firstDownloadRange === null || preparedRange === firstDownloadRange ? "" : "-" + preparedRange;
-    link.download = file.name.replace(/\.wave?$/i, "") + "-excerpt" + suffix + ".wav";
+    const completeOpening = file === bundledFile && take.firstFrame === 0 && take.nextTime === null;
+    link.download = completeOpening ? file.name : file.name.replace(/\.wave?$/i, "") + "-excerpt" + suffix + ".wav";
     downloadName.textContent = link.download;
     personalWav = take.blob;
     const draft = personalDrafts.get(preparedRange);
@@ -530,6 +535,7 @@ form.addEventListener("submit", async event => {
     nextTime = take.nextTime;
     nextPhrase.hidden = nextTime === null;
     result.hidden = false;
+    if (openTrial) personalTrial.open = true;
     message.textContent = (take.frames / take.rate).toFixed(3) + " s · " + take.rate + " Hz · PCM" + take.bits;
     if (!signal) message.textContent += " · " + bilingual(
       "Bu kesitteki tüm ses örnekleri sıfır. Başka bir aralık seçebilir veya Logic çıkışını kontrol edebilirsin.",
@@ -538,6 +544,32 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     if (token === generation) message.textContent = error.message;
   }
+}
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  prepareExcerpt();
 });
+
+const openingKey = new URLSearchParams(location.search).get("opening");
+if (openingKey === "tr-song" || openingKey === "en-song") {
+  try {
+    const encoded = JSON.parse(document.querySelector("#opening-wavs").textContent)[openingKey];
+    if (typeof encoded !== "string" || !encoded.length) throw new Error();
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    bundledFile = new File([bytes], openingKey + "-first-two.wav", {type: "audio/wav"});
+    const transfer = new DataTransfer();
+    transfer.items.add(bundledFile);
+    fileInput.files = transfer.files;
+    bundledFile = fileInput.files[0];
+    openingSource.textContent = openingKey === "tr-song"
+      ? bilingual("Türkçe şarkı · ilk iki hece", "Turkish song · first two syllables")
+      : bilingual("İngilizce şarkı · ilk iki hece", "English song · first two syllables");
+    fileInput.dispatchEvent(new Event("change", {bubbles: true}));
+    prepareExcerpt(true);
+  } catch {
+    message.textContent = bilingual("Bu pakette kesit açılamadı. İndirdiğin kısa WAV dosyasını seç.",
+      "Could not open the cut in this kit. Choose the short WAV you downloaded.");
+  }
+}
 </script>
 </html>

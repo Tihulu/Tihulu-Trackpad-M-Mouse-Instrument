@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 import re
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from build import CASES, build, receipt_report
+from build import CASES, H5_SONG_DIGESTS, build, receipt_report
 from build_kit import COMPONENT, DMG_NAME, MELODY, MIDI, build_kit
 from expression_midi import build_expression_midi
 from test_build import fixture
@@ -47,6 +48,23 @@ class RehearsalKitTests(unittest.TestCase):
             for line in manifest:
                 digest, name = line.split("  ")
                 self.assertEqual(digest, hashlib.sha256(kit.read(name)).hexdigest())
+
+    def test_excerpt_embeds_only_the_same_verified_openings_as_the_listening_page(self):
+        with zipfile.ZipFile(self.vocals) as vocals:
+            digest = hashlib.sha256(vocals.read("tr-song.wav")).hexdigest()
+        for languages in ([], ["tr"], ["en"], ["tr", "en"]):
+            with self.subTest(languages=languages), patch.dict(H5_SONG_DIGESTS, dict.fromkeys(languages, digest)):
+                build_kit(self.vocals, self.preview, self.output)
+                with zipfile.ZipFile(self.output) as kit:
+                    page = kit.read("START-HERE.html").decode()
+                    excerpt = kit.read("Vocal-Excerpt.html").decode()
+                payload = re.search(r'<script type="application/json" id="opening-wavs">(.*?)</script>', excerpt)
+                openings = json.loads(payload.group(1))
+                self.assertEqual(set(openings), {f"{language}-song" for language in languages})
+                for clip, encoded in openings.items():
+                    audio = re.search(r'<audio [^>]*aria-labelledby="' + clip + r'"[^>]*>', page).group()
+                    self.assertIn(f'data-opening-src="data:audio/wav;base64,{encoded}"', audio)
+                    self.assertTrue(base64.b64decode(encoded, validate=True).startswith(b"RIFF"))
 
     def test_packaged_reference_report_matches_the_original_four_wavs(self):
         build_kit(self.vocals, self.preview, self.output)

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+import json
 import tempfile
 import zipfile
 from pathlib import Path
@@ -52,8 +53,14 @@ def build_kit(vocals, preview, output, *, au=None):
             digest = hashlib.sha256(files[f"Logic/{name}"]).hexdigest()
             logic_guide = logic_guide.replace("{{" + marker + "_SHA256}}", digest)
         guide += logic_guide
-    files["START-HERE.html"] = build(audio, studio_guide=guide).encode("utf-8")
-    files["Vocal-Excerpt.html"] = Path(__file__).with_name("Vocal-Excerpt.html").read_bytes()
+    opening_wavs = {}
+    files["START-HERE.html"] = build(audio, studio_guide=guide, opening_wavs=opening_wavs).encode("utf-8")
+    excerpt = Path(__file__).with_name("Vocal-Excerpt.html").read_text(encoding="utf-8")
+    marker = '<script type="application/json" id="opening-wavs">{}</script>'
+    if excerpt.count(marker) != 1:
+        raise ValueError("Missing or repeated opening WAV data in excerpt template")
+    # Keys are fixed clip IDs and the WAVs are base64, both safe in a JSON script element.
+    files["Vocal-Excerpt.html"] = excerpt.replace(marker, marker.replace("{}", json.dumps(opening_wavs))).encode("utf-8")
     with zipfile.ZipFile(audio) as source:
         files["WAV/report.json"] = read_member(source, "report.json", 256 * 1024)
         for language, mode, _, _ in CASES:

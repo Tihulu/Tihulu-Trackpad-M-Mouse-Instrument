@@ -123,7 +123,7 @@
 </template>
 <template id="opening-download">
   <a class="opening-download" hidden><span data-ui="tr">İlk iki heceyi indir (WAV)</span><span lang="en" data-ui="en">Download first two syllables (WAV)</span></a>
-  <p class="opening-help" hidden><span data-ui="tr">Kesiti Studio’da Singing Voice ile dene. Gözlemini kişisel kesit aracında kaydet. Bu kartın fiziksel prova formu tam kayda aittir.</span><span lang="en" data-ui="en">Try the cut in Studio with Singing Voice. Record your trial in the personal excerpt tool. This card’s physical form is for the full recording.</span></p>
+  <p class="opening-help" hidden><span data-ui="tr">Kesiti Studio’da Singing Voice ile dene. Bu kartın fiziksel prova formu tam kayda aittir.</span><span lang="en" data-ui="en">Try the cut in Studio with Singing Voice. This card’s physical form is for the full recording.</span> <a class="opening-trial-link" href="Vocal-Excerpt.html" target="_blank" rel="noopener"><span data-ui="tr">Kısa kesitin prova notunu aç (yeni sekme)</span><span lang="en" data-ui="en">Open the trial note for this cut (new tab)</span></a></p>
 </template>
 <template id="physical-form">
   <details class="physical">
@@ -150,9 +150,14 @@
   const physicalStatus = document.querySelector("#physical-status");
   const physicalForms = [];
   const language = document.querySelector("#language");
-  const excerptLinks = document.querySelectorAll('a[href="Vocal-Excerpt.html"]');
+  const excerptLinks = Array.from(document.querySelectorAll('a[href="Vocal-Excerpt.html"]'));
+  function setExcerptLanguage(link) {
+    const params = new URLSearchParams({lang: language.value});
+    if (link.dataset.opening) params.set("opening", link.dataset.opening);
+    link.search = params;
+  }
   function updateLanguage() {
-    for (const link of excerptLinks) link.search = "?lang=" + language.value;
+    for (const link of excerptLinks) setExcerptLanguage(link);
     document.documentElement.lang = language.value;
     document.title = language.value === "tr" ? "CHIMERA · Dinleme provası" : "CHIMERA · Listening rehearsal";
   }
@@ -226,6 +231,14 @@
       const downloads = document.querySelector("#opening-download").content.cloneNode(true);
       const openingDownload = downloads.querySelector("a");
       const openingHelp = downloads.querySelector("p");
+      if (excerptLinks.length) {
+        const trial = openingHelp.querySelector(".opening-trial-link");
+        trial.dataset.opening = card.dataset.clip;
+        setExcerptLanguage(trial);
+        excerptLinks.push(trial);
+      } else {
+        openingHelp.remove();
+      }
       openingDownload.href = audio.dataset.openingSrc;
       openingDownload.download = card.dataset.clip + "-first-two.wav";
       openingDownload.setAttribute("aria-describedby", card.dataset.clip);

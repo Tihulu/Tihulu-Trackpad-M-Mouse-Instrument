@@ -17,12 +17,27 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
     entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
     if (!process.env.CHIMERA_REHEARSAL_PAGE) {
       execFileSync('python3', ['-c', [
-        'import sys, zipfile',
+        'import hashlib, io, sys, wave, zipfile',
+        'from unittest.mock import patch',
+        'from build import H5_SONG_DIGESTS',
+        'from test_build import fixture',
         'from test_kit import RehearsalKitTests, build_kit',
         'kit = RehearsalKitTests()',
         'kit.setUp()',
         'try:',
-        '    build_kit(kit.vocals, kit.preview, kit.output)',
+        '    def add_songs(report, members):',
+        '        for i, row in enumerate(report["cases"]):',
+        '            if row["mode"] != "song": continue',
+        '            raw = io.BytesIO()',
+        '            with wave.open(raw, "wb") as w:',
+        '                w.setparams((1, 2, 48000, 0, "NONE", "not compressed"))',
+        '                w.writeframes(bytes([i + 1, 0]) * (3 * 48000))',
+        '            data = raw.getvalue()',
+        '            row["drySHA256"] = H5_SONG_DIGESTS[row["language"]] = hashlib.sha256(data).hexdigest()',
+        '            members[i] = (members[i][0], data)',
+        '    kit.vocals.write_bytes(fixture(add_songs).getvalue())',
+        '    with patch("build_kit.H5_SHA", hashlib.sha256(kit.vocals.read_bytes()).hexdigest()):',
+        '        build_kit(kit.vocals, kit.preview, kit.output)',
         '    with zipfile.ZipFile(kit.output) as archive: archive.extractall(sys.argv[1])',
         'finally: kit.doCleanups()'
       ].join('\n'), directory], { cwd: __dirname });
@@ -168,6 +183,65 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
       name: 'trial.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(note))
     });
   }
+
+  for (const [ui, song] of [['en', 'tr'], ['tr', 'en']]) {
+    test(ui + ' opens the ' + song + ' short WAV directly for a personal trial', async () => {
+      const guide = await context.newPage();
+      await guide.goto(pathToFileURL(path.resolve(entry)).href);
+      await guide.selectOption('#language', ui);
+      const card = guide.locator('article[data-clip="' + song + '-song"]');
+      const draft = card.locator('textarea[id]');
+      await draft.fill('Synthetic listening draft');
+      await card.locator('.opening-control input').check();
+      const cutRequest = guide.waitForEvent('download');
+      await card.locator('.opening-download').click();
+      const cut = await cutRequest;
+      const expected = await fs.readFile(await cut.path());
+      assert.equal(cut.suggestedFilename(), song + '-song-first-two.wav');
+
+      await card.locator('.restart-reference').click();
+      await guide.waitForFunction(id => !document.getElementById(id).paused, song + '-song-player');
+      const popup = guide.waitForEvent('popup');
+      await card.locator('.opening-trial-link').click();
+      page = await popup;
+      await page.locator('#download').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('lang'), ui);
+      assert.equal(await draft.inputValue(), 'Synthetic listening draft');
+      assert.equal(await card.locator('audio').evaluate(a => a.paused), true);
+      assert.equal(await guide.locator('#physical-save').isDisabled(), true);
+      await page.waitForFunction(() => document.querySelector('#result audio').duration === 2.3);
+      assert.equal(await page.locator('audio').evaluateAll(players => players.every(a => a.paused)), true);
+      assert.equal(await page.locator('#personal-save').isDisabled(), true);
+      const file = await downloadFile('#download');
+      assert.equal(file.suggestedFilename(), cut.suggestedFilename());
+      assert.deepEqual(await fs.readFile(await file.path()), expected);
+      const note = await savedPersonalNote();
+      assert.equal(note.evidence, 'personal-excerpt-trackpad-user-observation');
+      assert.equal(note.wavSHA256, createHash('sha256').update(expected).digest('hex'));
+      assert.equal(note.wavName, file.suggestedFilename());
+
+      await page.locator('#file').setInputFiles(vocal);
+      await prepare();
+      const form = await openPersonalForm();
+      assert.equal(await form.locator('[name=heard]').inputValue(), '');
+      assert.equal(await form.locator('#personal-save').isDisabled(), true);
+      const replacement = await downloadFile('#download');
+      assert.deepEqual((await fs.readFile(await replacement.path())).subarray(44), samples);
+    });
+  }
+
+  test('an unknown opening leaves the manual excerpt workflow available', async () => {
+    const target = new URL('Vocal-Excerpt.html', pathToFileURL(path.resolve(entry)));
+    target.searchParams.set('lang', 'en');
+    target.searchParams.set('opening', 'other');
+    page = await context.newPage();
+    await page.goto(target.href);
+    assert.equal(await page.locator('#result').isHidden(), true);
+    assert.equal(await page.locator('#personal-save').isDisabled(), true);
+    await page.locator('#file').setInputFiles(vocal);
+    await prepare();
+    assert.deepEqual(await downloadSamples('ramp-excerpt.wav'), samples);
+  });
 
   for (const ui of ['tr', 'en']) {
     test(ui + ' reopens an exported trial after closing the page and renaming the WAV', async () => {

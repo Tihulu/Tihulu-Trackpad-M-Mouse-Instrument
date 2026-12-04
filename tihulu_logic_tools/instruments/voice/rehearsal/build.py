@@ -96,7 +96,7 @@ def haptic_timeline(archive, clip_id, mode, digest, duration):
             + "".join(bars) + '<line x1="0%" x2="0%" y1="0" y2="100"/></svg></figure>')
 
 
-def clip_card(archive, case, language, mode, turkish, english):
+def clip_card(archive, case, language, mode, turkish, english, *, opening_wavs=None):
     clip_id = f"{language}-{mode}"
     audio = read_member(archive, f"{clip_id}.wav", 512 * 1024)
     digest = hashlib.sha256(audio).hexdigest()
@@ -116,6 +116,8 @@ def clip_card(archive, case, language, mode, turkish, english):
                 target.setparams(wav.getparams())
                 target.writeframes(wav.readframes(H5_OPENING_FRAMES))
             encoded = base64.b64encode(prefix.getvalue()).decode("ascii")
+            if opening_wavs is not None:
+                opening_wavs[clip_id] = encoded
             opening = f' data-opening-src="data:audio/wav;base64,{encoded}" data-full-duration="{frames / 48000}"'
     duration = frames / 48000
     phrase = REFERENCES.get((language, mode, digest))
@@ -147,7 +149,7 @@ def clip_card(archive, case, language, mode, turkish, english):
 </article>'''
 
 
-def read_rehearsal(artifact):
+def read_rehearsal(artifact, *, opening_wavs=None):
     """Read the report and build cards only after checking their WAVs against it."""
     with zipfile.ZipFile(artifact) as archive:
         report = json.loads(read_member(archive, "report.json", 256 * 1024))
@@ -164,7 +166,8 @@ def read_rehearsal(artifact):
         expected = {(language, mode) for language, mode, _, _ in CASES}
         if len(cases) != len(expected) or set(by_key) != expected:
             raise ValueError("Expected one speech and one song recording in each language")
-        cards = [clip_card(archive, by_key[(language, mode)], language, mode, turkish, english)
+        cards = [clip_card(archive, by_key[(language, mode)], language, mode, turkish, english,
+                           opening_wavs=opening_wavs)
                  for language, mode, turkish, english in CASES]
     return report, cards
 
@@ -193,8 +196,9 @@ def receipt_report(artifact):
     return report
 
 
-def build(artifact, *, studio_guide=""):
-    report, cards = read_rehearsal(artifact)
+def build(artifact, *, studio_guide="", opening_wavs=None):
+    """Render the page and optionally collect its verified openings for the offline excerpt tool."""
+    report, cards = read_rehearsal(artifact, opening_wavs=opening_wavs)
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")
     return (template.replace("{{MAX_SESSION_BYTES}}", str(MAX_SESSION_BYTES))
             .replace("{{TIHULU_COMMIT}}", report["tihuluCommit"])
