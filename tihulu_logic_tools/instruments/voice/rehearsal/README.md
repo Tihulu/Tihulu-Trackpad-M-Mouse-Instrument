@@ -125,9 +125,9 @@ Dinleme notu, iki şarkının ortak hedef notalarını açtığını veya refera
 
 Listening notes record when the shared score was revealed and when the reference MIDI download was requested. Both cues apply to both song cards, including a card answered later. A MIDI request does not establish playback. A missing flag gives no assurance that the listener was blind to the score.
 
-**İlk iki heceyi Logic’te karşılaştır / Compare the first two syllables in Logic.** İlk dinleme yanıtını kaydettikten sonra şarkı kartından kısa WAV’ı ve Logic bölümünden ilk iki hecenin MIDI dosyasını indir. İki bölgeyi 120 BPM’de ayrı izlerde aynı başlangıca yerleştir. Her seferinde bir izi soloya alarak karşılaştır.
+**İlk iki heceyi Logic’te karşılaştır / Compare the first two syllables in Logic.** İlk dinleme yanıtını kaydettikten sonra Logic bölümünde şarkının diline ait WAV + MIDI paketini indir. ZIP’i açınca kısa WAV ve ona eşlik eden MIDI aynı klasörde yer alır. İki bölgeyi 120 BPM’de ayrı izlerde aynı başlangıca yerleştir. Her seferinde bir izi soloya alarak karşılaştır.
 
-After saving your listening answer, download the song card’s short WAV and the matching opening MIDI from the Logic section. Align both region starts on separate tracks at 120 BPM. Solo them in turn. Use the short region’s rehearsal note for this comparison.
+After saving your listening answer, download the WAV + MIDI pair for that song language from the Logic section. Unzip it to find the short WAV and its matching MIDI together. Align both region starts on separate tracks at 120 BPM. Solo them in turn. Use the short region’s rehearsal note for this comparison.
 
 **Logic prova notu / Logic rehearsal note.** Her MIDI provasında **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Dilersen denediğin **Sing** veya **Play** modunu seç ve çıkış aygıtını yaz. Modu seçersen indirilen notun dosya adında ve içeriğinde bu seçim yer alır. Her bölgede Sing ve Play taslakları ayrı tutulur. Modu ilk kez seçmeden yazdığın metni ilk seçiminle etiketleyebilirsin. Diğer moda geçtiğinde kendi gözlemini gir. Önceki moda dönünce taslağın geri gelir. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
 

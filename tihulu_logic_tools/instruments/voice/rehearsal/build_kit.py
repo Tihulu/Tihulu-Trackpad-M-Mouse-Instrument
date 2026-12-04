@@ -1,6 +1,7 @@
 """Package the matching H5 macOS preview, dry vocals and offline rehearsal page."""
 
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -32,6 +33,15 @@ def pinned_input(path, digest, limit):
     return io.BytesIO(payload)
 
 
+def write_archive(destination, files):
+    with zipfile.ZipFile(destination, "w") as archive:
+        for name, data in files.items():
+            entry = zipfile.ZipInfo(name)  # fixed timestamp for repeatable builds
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
 def build_kit(vocals, preview, output, *, au=None):
     if any(output.resolve() == path.resolve() for path in (vocals, preview, au) if path is not None):
         raise ValueError("Choose an output separate from the inputs")
@@ -57,7 +67,27 @@ def build_kit(vocals, preview, output, *, au=None):
             logic_guide = logic_guide.replace("{{" + marker + "_SHA256}}", digest)
         guide += logic_guide
     opening_wavs = {}
-    files["START-HERE.html"] = build(audio, studio_guide=guide, opening_wavs=opening_wavs).encode("utf-8")
+    page = build(audio, studio_guide=guide, opening_wavs=opening_wavs)
+    if au is not None:
+        links = []
+        for lang, tr_label, en_label in (("tr", "Türkçe", "Turkish"), ("en", "İngilizce", "English")):
+            clip = f"{lang}-song"
+            if clip not in opening_wavs:
+                continue
+            pair = io.BytesIO()
+            write_archive(pair, {
+                f"{clip}-first-two.wav": base64.b64decode(opening_wavs[clip], validate=True),
+                OPENING: files[f"Logic/{OPENING}"],
+            })
+            name = f"Logic/CHIMERA-Opening-{lang}.zip"
+            files[name] = pair.getvalue()
+            links.append(
+                f'<a class="opening-pair" href="{name}" download>'
+                f'<span data-ui="tr">{tr_label} · kısa WAV + MIDI (.zip)</span>'
+                f'<span lang="en" data-ui="en">{en_label} · short WAV + MIDI (.zip)</span></a>'
+            )
+        page = page.replace("{{OPENING_PAIRS}}", " · ".join(links))
+    files["START-HERE.html"] = page.encode("utf-8")
     excerpt = Path(__file__).with_name("Vocal-Excerpt.html").read_text(encoding="utf-8")
     marker = '<script type="application/json" id="opening-wavs">{}</script>'
     if excerpt.count(marker) != 1:
@@ -77,12 +107,7 @@ def build_kit(vocals, preview, output, *, au=None):
     ).encode("ascii")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         staged = Path(tmp) / "kit.zip"
-        with zipfile.ZipFile(staged, "w") as archive:
-            for name, data in files.items():
-                entry = zipfile.ZipInfo(name)  # fixed timestamp for repeatable builds
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+        write_archive(staged, files)
         staged.replace(output)
 
 

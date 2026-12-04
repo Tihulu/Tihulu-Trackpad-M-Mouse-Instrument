@@ -11,32 +11,45 @@ const { pathToFileURL } = require('node:url');
 const enabled = process.env.CHIMERA_BROWSER_TESTS === '1' || Boolean(process.env.CHIMERA_CHROMIUM || process.env.CHIMERA_REHEARSAL_PAGE);
 
 describe('switching rehearsal audio', { skip: !enabled }, () => {
-  let browser, directory, entry, page;
+  let browser, directory, entry, standalone, page;
   before(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chimera-playback-'));
     entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
-    if (!process.env.CHIMERA_REHEARSAL_PAGE) {
-      // The short metadata fixture ends before the keyboard can pause it.
-      const fixture = [
-        'import io, wave, hashlib',
-        'from test_build import fixture, build',
-        'from build import H5_SONG_DIGESTS, REFERENCES',
-        'def longer(report, members):',
-        '    out = io.BytesIO()',
-        '    with wave.open(out, "wb") as w:',
-        '        w.setparams((1,2,48000,0,"NONE","Uncompressed"))',
-        '        w.writeframes(bytes(48000 * 2 * 3))',
-        '    data = out.getvalue()',
-        '    digest = hashlib.sha256(data).hexdigest()',
-        '    for row in report["cases"]: row["drySHA256"] = digest',
-        '    for language in ("tr", "en"):',
-        '        H5_SONG_DIGESTS[language] = digest',
-        '        REFERENCES[language, "song", digest] = "Synthetic"',
-        '    members[:] = [(name, data) for name, _ in members]',
-        'print(build(fixture(longer)))'
-      ].join('\n');
-      await fs.writeFile(entry, execFileSync('python3', ['-c', fixture], { cwd: __dirname, maxBuffer: 4 * 1024 * 1024 }));
-    }
+    standalone = path.join(directory, 'standalone.html');
+    // Keep a standalone page to exercise the no-Logic path. Use the same
+    // longer fixture to build an AU kit when no packaged page was supplied.
+    const fixture = [
+      'import io, wave, hashlib, sys, zipfile',
+      'from pathlib import Path',
+      'from unittest.mock import patch',
+      'from test_build import fixture, build',
+      'from test_kit import RehearsalKitTests',
+      'from build import H5_SONG_DIGESTS, REFERENCES',
+      'def longer(report, members):',
+      '    out = io.BytesIO()',
+      '    with wave.open(out, "wb") as w:',
+      '        w.setparams((1,2,48000,0,"NONE","Uncompressed"))',
+      '        w.writeframes(bytes(48000 * 2 * 3))',
+      '    data = out.getvalue()',
+      '    digest = hashlib.sha256(data).hexdigest()',
+      '    for row in report["cases"]: row["drySHA256"] = digest',
+      '    for language in ("tr", "en"):',
+      '        H5_SONG_DIGESTS[language] = digest',
+      '        REFERENCES[language, "song", digest] = "Synthetic"',
+      '    members[:] = [(name, data) for name, _ in members]',
+      'vocals = fixture(longer)',
+      'Path(sys.argv[1]).write_text(build(vocals), encoding="utf-8")',
+      'if len(sys.argv) > 2:',
+      '    kit = RehearsalKitTests()',
+      '    kit.setUp()',
+      '    try:',
+      '        kit.vocals.write_bytes(vocals.getvalue())',
+      '        with patch("build_kit.H5_SHA", hashlib.sha256(vocals.getvalue()).hexdigest()): kit.build_logic_kit()',
+      '        with zipfile.ZipFile(kit.output) as archive: archive.extractall(sys.argv[2])',
+      '    finally: kit.doCleanups()'
+    ].join('\n');
+    const inputs = process.env.CHIMERA_REHEARSAL_PAGE ? [standalone] : [standalone, directory];
+    execFileSync('python3', ['-c', fixture, ...inputs], { cwd: __dirname });
     browser = await require('playwright').chromium.launch({ executablePath: process.env.CHIMERA_CHROMIUM });
   });
   after(async () => {
@@ -70,6 +83,39 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
       }
     });
   }
+
+  for (const [ui, song, label] of [
+    ['en', 'tr', 'Compare this cut in Logic'], ['tr', 'en', 'Bu kesiti Logic’te karşılaştır']
+  ]) {
+    test(ui + ' shortcut focuses the ' + song + ' pair without requesting a cue', async () => {
+      await page.selectOption('#language', ui);
+      const card = page.locator('article[data-clip="' + song + '-song"]');
+      const shortcut = card.getByRole('link', {name: label});
+      assert.equal(await shortcut.isVisible(), false);
+      await card.locator('.opening-control input').check();
+      const draft = card.locator('textarea[id]');
+      await draft.fill('Synthetic draft');
+      await card.locator('.restart-reference').click();
+      await page.waitForFunction(id => !document.getElementById(id).paused, song + '-song-player');
+      await shortcut.focus();
+      await page.keyboard.press('Enter');
+      const pair = page.locator('#reference-opening .opening-pair[href$="-' + song + '.zip"]');
+      assert.equal(await pair.evaluate(el => document.activeElement === el), true);
+      assert.equal(await card.locator('audio').evaluate(a => a.paused), true);
+      assert.equal(await draft.inputValue(), 'Synthetic draft');
+      assert.equal(await page.locator('#reference-opening select[name=songLanguage]').inputValue(), '');
+      assert.equal(await page.locator('#referenceMidiRequested').isVisible(), false);
+      assert.equal(await page.locator('#referenceScoreOpened').isVisible(), false);
+      assert.equal(await page.locator('.reference[open]').count(), 0);
+    });
+  }
+  test('short mode in a standalone page has no Logic kit shortcut', async () => {
+    await page.goto(pathToFileURL(standalone).href);
+    const card = page.locator('article[data-clip="tr-song"]');
+    await card.locator('.opening-control input').check();
+    assert.equal(await card.locator('.opening-download').isVisible(), true);
+    assert.equal(await card.locator('.opening-logic-link').count(), 0);
+  });
 
   for (const [ui, label] of [['tr', 'Kaydı tekrarla'], ['en', 'Loop recording']]) {
     test(ui + ' repeats the selected song and stops at the end after loop is cleared', async () => {

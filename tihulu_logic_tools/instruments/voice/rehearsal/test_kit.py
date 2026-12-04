@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import io
 import json
 import re
 import tempfile
@@ -130,6 +131,44 @@ class RehearsalKitTests(unittest.TestCase):
             self.assertNotIn("Logic/" + OPENING, kit.namelist())
             self.assertNotIn("Logic/CHIMERA-Master-Expression.mid", kit.namelist())
             self.assertNotIn(b"CHIMERA-Master-Expression.mid", kit.read("START-HERE.html"))
+
+    def test_logic_opening_pairs_contain_the_exact_audition_wav_and_score(self):
+        with zipfile.ZipFile(self.vocals) as vocals:
+            digest = hashlib.sha256(vocals.read("tr-song.wav")).hexdigest()
+        for languages in ([], ["en"], ["tr"], ["tr", "en"]):
+            with self.subTest(languages=languages), patch.dict(H5_SONG_DIGESTS, dict.fromkeys(languages, digest)):
+                self.build_logic_kit()
+                with zipfile.ZipFile(self.output) as kit:
+                    page = kit.read("START-HERE.html").decode()
+                    self.assertNotIn("{{OPENING_PAIRS}}", page)
+                    pairs = re.findall(r'<a class="opening-pair" href="([^"]+)" download>', page)
+                    self.assertEqual(set(pairs), {f"Logic/CHIMERA-Opening-{lang}.zip" for lang in languages})
+                    self.assertEqual(set(pairs), {name for name in kit.namelist() if name.startswith("Logic/CHIMERA-Opening-")})
+                    for lang in languages:
+                        clip = f"{lang}-song"
+                        audio = re.search(r'<audio [^>]*aria-labelledby="' + clip + r'"[^>]*>', page).group()
+                        wav = re.search(r'data-opening-src="data:audio/wav;base64,([^"]+)"', audio).group(1)
+                        data = kit.read(f"Logic/CHIMERA-Opening-{lang}.zip")
+                        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                            self.assertEqual(archive.namelist(), [f"{clip}-first-two.wav", OPENING])
+                            self.assertEqual(archive.read(f"{clip}-first-two.wav"), base64.b64decode(wav))
+                            self.assertEqual(archive.read(OPENING), kit.read(f"Logic/{OPENING}"))
+
+    def test_opening_pairs_require_a_logic_kit_and_build_reproducibly(self):
+        with zipfile.ZipFile(self.vocals) as vocals:
+            digest = hashlib.sha256(vocals.read("tr-song.wav")).hexdigest()
+        with patch.dict(H5_SONG_DIGESTS, {"tr": digest, "en": digest}):
+            self.build_logic_kit()
+            expected = self.output.read_bytes()
+            # Reuse the same input archive bytes, including ZIP timestamps.
+            au = self.output.with_name("au.zip")
+            with patch("build_kit.AU_SHA", hashlib.sha256(au.read_bytes()).hexdigest()):
+                build_kit(self.vocals, self.preview, self.output, au=au)
+            self.assertEqual(self.output.read_bytes(), expected)
+            build_kit(self.vocals, self.preview, self.output)
+            with zipfile.ZipFile(self.output) as kit:
+                self.assertFalse(any(name.startswith("Logic/CHIMERA-Opening-") for name in kit.namelist()))
+                self.assertNotIn(b'class="opening-pair"', kit.read("START-HERE.html"))
 
     def test_wrong_au_and_output_alias_preserve_inputs_and_previous_kit(self):
         au = self.output.with_name("au.zip")

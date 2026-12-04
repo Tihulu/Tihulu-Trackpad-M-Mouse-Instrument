@@ -123,6 +123,7 @@
 </template>
 <template id="opening-download">
   <a class="opening-download" hidden><span data-ui="tr">İlk iki heceyi indir (WAV)</span><span lang="en" data-ui="en">Download first two syllables (WAV)</span></a>
+  <a class="opening-logic-link" href="#reference-opening" hidden><span data-ui="tr">Bu kesiti Logic’te karşılaştır</span><span lang="en" data-ui="en">Compare this cut in Logic</span></a>
   <p class="opening-help" hidden><span data-ui="tr">Kesiti Studio’da Singing Voice ile dene. Bu kartın fiziksel prova formu tam kayda aittir.</span><span lang="en" data-ui="en">Try the cut in Studio with Singing Voice. This card’s physical form is for the full recording.</span> <a class="opening-trial-link" href="Vocal-Excerpt.html" target="_blank" rel="noopener"><span data-ui="tr">Kısa kesitin prova notunu aç (yeni sekme)</span><span lang="en" data-ui="en">Open the trial note for this cut (new tab)</span></a></p>
 </template>
 <template id="physical-form">
@@ -231,6 +232,20 @@
       const downloads = document.querySelector("#opening-download").content.cloneNode(true);
       const openingDownload = downloads.querySelector("a");
       const openingHelp = downloads.querySelector("p");
+      const logicLink = downloads.querySelector(".opening-logic-link");
+      const songLanguage = card.dataset.clip.split("-")[0];
+      const logicRegion = document.querySelector("#reference-opening");
+      const pair = logicRegion?.querySelector('a.opening-pair[href="Logic/CHIMERA-Opening-' + songLanguage + '.zip"]');
+      if (pair) {
+        logicLink.addEventListener("click", event => {
+          event.preventDefault();
+          pauseReferences();
+          logicRegion.open = true;
+          pair.focus();
+        });
+      } else {
+        logicLink.remove();
+      }
       if (excerptLinks.length) {
         const trial = openingHelp.querySelector(".opening-trial-link");
         trial.dataset.opening = card.dataset.clip;
@@ -251,6 +266,7 @@
         audio.src = opening.checked ? audio.dataset.openingSrc : download.href;
         audio.load();
         openingDownload.hidden = !opening.checked;
+        logicLink.hidden = !opening.checked;
         openingHelp.hidden = !opening.checked || !excerptLinks.length;
       });
       audio.addEventListener("loadedmetadata", () => {

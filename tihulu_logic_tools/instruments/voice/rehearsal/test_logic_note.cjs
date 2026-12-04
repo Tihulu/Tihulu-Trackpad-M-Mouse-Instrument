@@ -17,12 +17,16 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     entry = process.env.CHIMERA_REHEARSAL_PAGE || path.join(directory, 'START-HERE.html');
     if (!process.env.CHIMERA_REHEARSAL_PAGE) {
       execFileSync('python3', ['-c', [
-        'import sys, zipfile',
+        'import hashlib, sys, zipfile',
+        'from unittest.mock import patch',
+        'from build import H5_SONG_DIGESTS',
         'from test_kit import RehearsalKitTests',
         'kit = RehearsalKitTests()',
         'kit.setUp()',
         'try:',
-        '    kit.build_logic_kit()',
+        '    with zipfile.ZipFile(kit.vocals) as vocals:',
+        '        pins = {lang: hashlib.sha256(vocals.read(f"{lang}-song.wav")).hexdigest() for lang in ("tr", "en")}',
+        '    with patch.dict(H5_SONG_DIGESTS, pins): kit.build_logic_kit()',
         '    with zipfile.ZipFile(kit.output) as archive: archive.extractall(sys.argv[1])',
         'finally: kit.doCleanups()'
       ].join('\n'), directory], { cwd: __dirname });
@@ -43,7 +47,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
     try {
       await page.goto(pathToFileURL(path.resolve(entry)).href);
       const links = page.locator('[data-component] a[download]');
-      assert.equal(await links.count(), 1 + regions.length);
+      assert.equal(await links.count(), 1 + regions.length + 2);
       for (const link of await links.all()) {
         const name = path.basename(await link.getAttribute('href'));
         const download = page.waitForEvent('download');
@@ -151,7 +155,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         assert.match(await region.innerText(), /120 BPM/);
         assert.doesNotMatch(await region.innerText(), /MIDI 57|1\/53|22[.,]6|Küçük kuş|Little bird/i);
         const [midi] = await Promise.all([
-          page.waitForEvent('download'), region.locator('a[download]').click()
+          page.waitForEvent('download'), region.locator('a[href="Logic/' + opening + '"]').click()
         ]);
         assert.equal(midi.suggestedFilename(), opening);
         assert.equal(await page.locator('#referenceMidiRequested').isVisible(), true);
@@ -180,6 +184,50 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         await loadNote(page, receipt);
         assert.equal(await form.locator('[name=observation]').inputValue(), receipt.observation);
         assert.equal(await full.locator('[name=observation]').inputValue(), 'Synthetic full take');
+      } finally { await page.close(); }
+    });
+  }
+  for (const [ui, song] of [['en', 'tr'], ['tr', 'en']]) {
+    test(ui + ' downloads the ' + song + ' opening WAV and its MIDI together', async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.selectOption('#language', ui);
+        const card = page.locator('article[data-clip="' + song + '-song"]');
+        await card.locator('.opening-control input').check();
+        const [cut] = await Promise.all([
+          page.waitForEvent('download'), card.locator('.opening-download').click()
+        ]);
+        const region = page.locator('#reference-opening');
+        await region.locator(':scope > summary').click();
+        const form = regionForm(page, opening);
+        await openNote(form);
+        await form.locator('[name=hostVersion]').fill('Synthetic setup');
+        await card.locator('audio').evaluate(async audio => { audio.loop = true; await audio.play(); });
+        const filename = 'CHIMERA-Opening-' + song + '.zip';
+        const link = region.locator('.opening-pair[href="Logic/' + filename + '"]');
+        assert.equal(await region.locator('.opening-pair:visible').count(), 2);
+        const [pair] = await Promise.all([page.waitForEvent('download'), link.click()]);
+        assert.equal(pair.suggestedFilename(), filename);
+        const wavName = song + '-song-first-two.wav';
+        const members = JSON.parse(execFileSync('python3', ['-c', [
+          'import hashlib, json, sys, zipfile',
+          'with zipfile.ZipFile(sys.argv[1]) as archive:',
+          '    print(json.dumps([[name, hashlib.sha256(archive.read(name)).hexdigest()]',
+          '                      for name in sorted(archive.namelist())]))'
+        ].join('\n'), await pair.path()], { encoding: 'utf8' }));
+        assert.deepEqual(members, [
+          [opening, await digest(opening)],
+          [wavName, createHash('sha256').update(await fs.readFile(await cut.path())).digest('hex')]
+        ]);
+        assert.equal(await card.locator('audio').evaluate(audio => audio.paused), true);
+        assert.equal(await page.locator('#referenceMidiRequested').isVisible(), true);
+        assert.equal(await page.locator('#referenceScoreOpened').isVisible(), false);
+        assert.equal(await form.locator('[name=songLanguage]').inputValue(), '');
+        assert.equal(await form.locator('[name=hostVersion]').inputValue(), 'Synthetic setup');
+        assert.equal(await form.locator('button[type=submit]').isDisabled(), true);
+        assert.equal(await page.locator('#save').isDisabled(), true);
+        assert.equal(await page.locator('#physical-save').isDisabled(), true);
       } finally { await page.close(); }
     });
   }
