@@ -2050,7 +2050,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function closeForRecovery(reason){
     close(reason+(admitted?" MIDI release unconfirmed. Check the Mac, then request a new invitation.":" Request a new invitation."));
   }
-  function wait(ms){clearDeadline();deadline=setTimeout(()=>close("Connection timed out. Request a new invitation."),ms);}
+  function wait(ms){clearDeadline();deadline=setTimeout(()=>closeForRecovery("Connection timed out."),ms);}
   function send(kind, axes){
     if(!ws||!admitted||pending||ws.readyState!==WebSocket.OPEN)return;
     if(ws.bufferedAmount>256){closeForRecovery("Connection backlog.");return;}
@@ -2190,7 +2190,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       }
       syncControls();if(!finishGlobalRelease())tick();
     };
-    socket.onerror=()=>{key.fill(0);if(ws===socket)close("TLS or connection failed. Do not bypass certificate validation.");};
+    socket.onerror=()=>{key.fill(0);if(ws===socket)closeForRecovery(admitted?"Connection lost.":"TLS or connection failed. Do not bypass certificate validation.");};
     socket.onclose=()=>{key.fill(0);if(ws===socket)closeForRecovery("Disconnected.");};
   });
   function move(e){

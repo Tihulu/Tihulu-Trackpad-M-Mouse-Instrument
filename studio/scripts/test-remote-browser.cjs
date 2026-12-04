@@ -2426,7 +2426,7 @@ for(const mode of ["arp","seq"])test("empty "+mode+" explains how to prepare the
   assert.deepEqual(a.socket.frames.map(f=>f.mask),[16,0]);
 });
 
-for (const cause of ["backlog", "disconnect", "host close", "orientation", "acceleration"]) {
+for (const cause of ["backlog", "disconnect", "host close", "socket error", "missing release ACK", "orientation", "acceleration"]) {
   test("paired recovery distinguishes local disconnect from MIDI release: " + cause, async () => {
     const a = setup();
     if (cause === "orientation") {
@@ -2440,6 +2440,15 @@ for (const cause of ["backlog", "disconnect", "host close", "orientation", "acce
       a.elements.drumEnable.emit("click");
       a.elements.drum0.emit("pointerdown", drumEvent(1)); a.ack();
       if (cause === "host close") a.socket.onclose();
+      else if (cause === "socket error") {
+        a.socket.onerror();
+        a.socket.onclose?.();
+      } else if (cause === "missing release ACK") {
+        a.elements.drum0.emit("pointerup", drumEvent(1));
+        a.step();
+        assert.equal(a.socket.frames.at(-1).mask, 0);
+        a.step(221);
+      }
       else if (cause === "disconnect") a.elements.disconnect.emit("click");
       else {
         a.socket.bufferedAmount = 257;
@@ -2497,4 +2506,14 @@ for(const lane of [0,1,2])test("a moving pedal updates only its displayed percen
   a.ack();a.step(50);
   assert.equal(a.socket.frames.filter(frame=>frame.kind==="pedalboard").at(-1).mask,1<<other);
   assert.equal(a.elements["pedalToggle"+lane].textContent,"Activate");
+});
+
+test("pairing error retains certificate guidance before any MIDI admission", () => {
+  const a = setup("granted", fullManifest, false, false, false, new Map(), true);
+  a.elements.secret.value = "aa".repeat(32);
+  a.elements.connect.emit("click");
+  a.getSocket().onerror();
+  assert.match(a.elements.status.textContent, /do not bypass certificate validation/i);
+  assert.doesNotMatch(a.elements.status.textContent, /MIDI release unconfirmed/i);
+  assert.equal(a.elements.connect.disabled, false);
 });
