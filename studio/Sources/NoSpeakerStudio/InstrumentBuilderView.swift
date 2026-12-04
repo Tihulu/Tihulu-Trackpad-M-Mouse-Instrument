@@ -490,7 +490,7 @@ struct InstrumentBuilderView: View {
                             if tunedAir {
                                 Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
                             } else {
-                                RemoteLoopbackPanel(patch: draft, sendMIDI: sendMIDI, syntheticSource:syntheticSource,
+                                RemoteLoopbackPanel(patch: draft, sendMIDI: $sendMIDI, syntheticSource:syntheticSource,
                                                     source: Binding(get: { pairingSource }, set: { selected in selectPairingSource(selected) }))
                                     .id("builder-remote-pairing")
                             }

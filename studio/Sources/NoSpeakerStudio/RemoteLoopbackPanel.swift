@@ -8,7 +8,7 @@ import NoSpeakerMac
 struct RemoteLoopbackPanel: View {
     @EnvironmentObject private var studio: StudioController
     let patch: InstrumentPatch
-    let sendMIDI: Bool
+    @Binding var sendMIDI: Bool
     var syntheticSource: SensorSource? = nil
     @Binding var source: SensorSource
     @State private var identities: [RemoteTLSIdentityChoice] = []
@@ -79,6 +79,7 @@ struct RemoteLoopbackPanel: View {
                 }.disabled(studio.patchRemoteProbeRunning)
                 if !studio.patchRunning {
                     let blocker = startBlocker
+                    Toggle("Send paired controls to the DAW", isOn: $sendMIDI)
                     if (sources.count == 2 && sendMIDI) || separatePlayerMIDI {
                         Toggle("Separate DAW MIDI inputs for these players", isOn: $separatePlayerMIDI)
                             .disabled(!canSplitPlayers && !separatePlayerMIDI)
@@ -154,8 +155,17 @@ struct RemoteLoopbackPanel: View {
                          "MIDI OFF: mapped diagnostic touch commands appear in the monitor without sending to DAW. Non-XY sources use an idle heartbeat.")
                         .font(.caption)
                 } else {
-                    if studio.remotePlayerMIDIPlan != nil {
-                        Text("DAW inputs · TIHULU Jam Phone and TIHULU Jam Tablet").font(.caption)
+                    if studio.patchRemoteEndpoint != nil {
+                        if !studio.patchMIDIEnabled {
+                            Text("Monitor only. To hear the paired controls in your DAW, stop this session, turn on Send paired controls to the DAW, then restart and pair again.")
+                                .font(.caption)
+                        } else if studio.remotePlayerMIDIPlan != nil {
+                            Text("Arm two instrument tracks. Choose TIHULU Jam Phone on one and TIHULU Jam Tablet on the other.")
+                                .font(.caption)
+                        } else {
+                            Text("Arm a software instrument track receiving TIHULU Instrument Builder on the mapped MIDI channel.")
+                                .font(.caption)
+                        }
                     }
                     if studio.patchRemoteEndpoint?.isLoopback == true {
                         Button("Run TLS + source diagnostic") {
