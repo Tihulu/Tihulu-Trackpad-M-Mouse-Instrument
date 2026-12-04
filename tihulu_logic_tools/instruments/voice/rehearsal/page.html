@@ -179,9 +179,9 @@
       if (changes.some(change => change.oldValue === null)) rememberReferenceAction("referenceScoreOpened");
     }).observe(scoreTarget, { attributes: true, attributeOldValue: true, attributeFilter: ["open"] });
   }
-  document.querySelector('#reference-melody a[download]')?.addEventListener("click", () => {
-    rememberReferenceAction("referenceMidiRequested");
-  });
+  for (const link of document.querySelectorAll("#reference-melody a[download], #reference-opening a[download]")) {
+    link.addEventListener("click", () => rememberReferenceAction("referenceMidiRequested"));
+  }
   let listeningUndoState = new Map();
   let listeningRequest = null;
   let pendingImport = null;

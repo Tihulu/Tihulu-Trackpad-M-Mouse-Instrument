@@ -64,7 +64,9 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
   });
 
   const melody = 'CHIMERA-Reference-Melody.mid';
-  const regions = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid', melody];
+  const opening = 'CHIMERA-Reference-Opening.mid';
+  const instrumentalRegions = ['CHIMERA-MPE-Rehearsal.mid', 'CHIMERA-Master-Expression.mid'];
+  const regions = [...instrumentalRegions, melody, opening];
   function regionForm(page, midi) {
     return page.locator('form.logic-note[data-midi="' + midi + '"]');
   }
@@ -135,6 +137,49 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         assert.equal(await songLanguage.inputValue(), language);
         assert.equal(await form.locator('[name=observation]').inputValue(), note.observation);
         assert.equal(await page.locator('#physical-save').isDisabled(), true);
+      } finally { await page.close(); }
+    });
+  }
+  for (const [ui, sung] of [['tr', 'en'], ['en', 'tr']]) {
+    test(ui + ' downloads the opening and keeps its sung trial distinct from the full score', async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto(pathToFileURL(path.resolve(entry)).href);
+        await page.selectOption('#language', ui);
+        const region = page.locator('#reference-opening');
+        await region.locator(':scope > summary').click();
+        assert.match(await region.innerText(), /120 BPM/);
+        assert.doesNotMatch(await region.innerText(), /MIDI 57|1\/53|22[.,]6|Küçük kuş|Little bird/i);
+        const [midi] = await Promise.all([
+          page.waitForEvent('download'), region.locator('a[download]').click()
+        ]);
+        assert.equal(midi.suggestedFilename(), opening);
+        assert.equal(await page.locator('#referenceMidiRequested').isVisible(), true);
+        assert.equal(await page.locator('#referenceScoreOpened').isVisible(), false);
+        assert.equal(await page.locator('#save').isDisabled(), true);
+        assert.equal(await page.locator('#physical-save').isDisabled(), true);
+
+        const form = regionForm(page, opening);
+        await openNote(form);
+        await form.locator('[name=mode]').selectOption('Sing');
+        await form.locator('[name=songLanguage]').selectOption(sung);
+        await form.locator('[name=hostVersion]').fill('Synthetic host');
+        await form.locator('[name=observation]').fill('Synthetic short take');
+        const receipt = await downloadNote(page, form, 'CHIMERA-Reference-Opening-Sing-' + sung + '-logic-note.json');
+        assert.equal(receipt.midi, opening);
+        assert.equal(receipt.songLanguage, sung);
+        assert.equal(receipt.midiSHA256, createHash('sha256').update(await fs.readFile(await midi.path())).digest('hex'));
+        assert.notEqual(receipt.midiSHA256, await digest(melody));
+
+        const full = regionForm(page, melody);
+        await openNote(full);
+        await full.locator('[name=observation]').fill('Synthetic full take');
+        await loadNote(page, { ...receipt, midi: melody });
+        assert.equal(await full.locator('[name=observation]').inputValue(), 'Synthetic full take');
+        await form.locator('[name=observation]').fill('Edited short take');
+        await loadNote(page, receipt);
+        assert.equal(await form.locator('[name=observation]').inputValue(), receipt.observation);
+        assert.equal(await full.locator('[name=observation]').inputValue(), 'Synthetic full take');
       } finally { await page.close(); }
     });
   }
@@ -385,7 +430,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
         assert.equal(await song.inputValue(), 'en');
         assert.equal(await observation.inputValue(), english.observation);
       }
-      for (const midi of regions.filter(midi => midi !== melody)) {
+      for (const midi of instrumentalRegions) {
         const other = regionForm(page, midi);
         await openNote(other);
         assert.equal(await other.locator('[name=songLanguage]').count(), 0);
@@ -514,7 +559,7 @@ describe('Logic rehearsal observation', { skip: !enabled }, () => {
           await form.locator('summary').click();
           assert.equal(await form.locator('button[type=submit]').isDisabled(), true);
         }
-        const observations = ['Synthetic: plug-in did not load', 'Sentetik: bölgeden ses gelmedi', 'Synthetic score trial'];
+        const observations = ['Synthetic: plug-in did not load', 'Sentetik: bölgeden ses gelmedi', 'Synthetic score trial', 'Synthetic opening trial'];
         for (const [i, midi] of regions.entries()) {
           const note = page.locator('form.logic-note[data-midi="' + midi + '"]');
           await note.locator('[name=hostVersion]').fill('Synthetic Logic version');

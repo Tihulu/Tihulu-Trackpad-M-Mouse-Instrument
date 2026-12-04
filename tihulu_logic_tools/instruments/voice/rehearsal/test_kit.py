@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from build import CASES, H5_SONG_DIGESTS, build, receipt_report
-from build_kit import COMPONENT, DMG_NAME, MELODY, MIDI, build_kit
+from build_kit import COMPONENT, DMG_NAME, MELODY, MIDI, OPENING, build_kit
 from expression_midi import build_expression_midi
 from test_build import fixture
 
@@ -121,12 +121,13 @@ class RehearsalKitTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(kit.read("Logic/" + MIDI)).hexdigest(),
                              "e42f67eeac409f81f8d312210c80a368b2f287a54ad30e8d612f043d0a56dc11")
             self.assertEqual(kit.read("Logic/CHIMERA-Master-Expression.mid"), build_expression_midi())
-            for name in (COMPONENT, MIDI, "CHIMERA-Master-Expression.mid", MELODY):
+            for name in (COMPONENT, MIDI, "CHIMERA-Master-Expression.mid", MELODY, OPENING):
                 self.assertIn(f'href="Logic/{name}"'.encode(), kit.read("START-HERE.html"))
         build_kit(self.vocals, self.preview, self.output)
         with zipfile.ZipFile(self.output) as kit:
             self.assertNotIn(b'id="logic-mpe"', kit.read("START-HERE.html"))
             self.assertNotIn("Logic/" + MELODY, kit.namelist())
+            self.assertNotIn("Logic/" + OPENING, kit.namelist())
             self.assertNotIn("Logic/CHIMERA-Master-Expression.mid", kit.namelist())
             self.assertNotIn(b"CHIMERA-Master-Expression.mid", kit.read("START-HERE.html"))
 

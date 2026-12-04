@@ -107,7 +107,7 @@ For an audible cue, play or seek in **Listen to source**, choose **Set start her
 
 ### Logic MPE rehearsal / Logic MPE provası
 
-Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes three bilingual MIDI rehearsals with the component archive and MIDI files under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.
+Add `--chimera-au path/to/au-artifact.zip` to the kit build command using the [verified #502 Apple Silicon AU artifact](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/46904312667/artifacts/15617988267). START-HERE then includes four bilingual MIDI rehearsals with the component archive and MIDI files under Logic/. The H5 Studio preview handles audio-file haptics. The separate CHIMERA Preview AU receives the MIDI rehearsal in Logic.
 
 Pakette START-HERE içinden **CHIMERA’yı Logic’te çal** bölümünü aç. CHIMERA Preview yazılım enstrümanı izine MIDI dosyasını doğrudan aktar ve iki farklı tuş bırakma sırasını karşılaştır.
 
@@ -124,6 +124,10 @@ After saving your blind listening answers, open **Play CHIMERA in Logic**. Impor
 Dinleme notu, iki şarkının ortak hedef notalarını açtığını veya referans MIDI bağlantısını kullandığını ayrı ayrı kaydeder. Bu bilgiler, yanıt vermediğin şarkı için de geçerlidir. Eski bir notu açmak veya yanıt değişikliğini geri almak bu bilgileri silmez. Alanı eksik olan bir dosyadan kör dinleme sonucu çıkarılamaz.
 
 Listening notes record when the shared score was revealed and when the reference MIDI download was requested. Both cues apply to both song cards, including a card answered later. A MIDI request does not establish playback. A missing flag gives no assurance that the listener was blind to the score.
+
+**İlk iki heceyi Logic’te karşılaştır / Compare the first two syllables in Logic.** İlk dinleme yanıtını kaydettikten sonra şarkı kartından kısa WAV’ı ve Logic bölümünden ilk iki hecenin MIDI dosyasını indir. İki bölgeyi 120 BPM’de ayrı izlerde aynı başlangıca yerleştir. Her seferinde bir izi soloya alarak karşılaştır.
+
+After saving your listening answer, download the song card’s short WAV and the matching opening MIDI from the Logic section. Align both region starts on separate tracks at 120 BPM. Solo them in turn. Use the short region’s rehearsal note for this comparison.
 
 **Logic prova notu / Logic rehearsal note.** Her MIDI provasında **Bu Logic provasını kaydet** bölümünü aç. Logic Pro sürümünü ve gözlemini girip JSON dosyasını indir. Dilersen denediğin **Sing** veya **Play** modunu seç ve çıkış aygıtını yaz. Modu seçersen indirilen notun dosya adında ve içeriğinde bu seçim yer alır. Her bölgede Sing ve Play taslakları ayrı tutulur. Modu ilk kez seçmeden yazdığın metni ilk seçiminle etiketleyebilirsin. Diğer moda geçtiğinde kendi gözlemini gir. Önceki moda dönünce taslağın geri gelir. AU yüklenmediyse veya ses duymadıysan bu sonucu kendi sözcüklerinle kaydet.
 

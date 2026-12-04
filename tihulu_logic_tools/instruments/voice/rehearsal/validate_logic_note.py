@@ -7,14 +7,14 @@ from pathlib import Path
 import zipfile
 
 from build import read_member
-from build_kit import COMPONENT, EXPRESSION, MELODY, MIDI
+from build_kit import COMPONENT, EXPRESSION, MELODY, MIDI, OPENING
 from validate_session import clean_text, load_session
 
 
 REQUIRED = {"schemaVersion", "evidence", "component", "componentSHA256",
             "midi", "midiSHA256", "hostVersion", "observation"}
 ALLOWED = REQUIRED | {"output", "mode", "songLanguage"}
-REGIONS = (MIDI, EXPRESSION, MELODY)
+REGIONS = (MIDI, EXPRESSION, MELODY, OPENING)
 
 
 def validate_logic_note(kit_path, note):
@@ -31,7 +31,7 @@ def validate_logic_note(kit_path, note):
     clean_text(note["observation"], "observation", 2000, multiline=True)
     if "mode" in note and note["mode"] not in ("Sing", "Play"):
         raise ValueError("mode: expected Sing or Play")
-    if "songLanguage" in note and (note["midi"] != MELODY or note["songLanguage"] not in ("tr", "en")):
+    if "songLanguage" in note and (note["midi"] not in (MELODY, OPENING) or note["songLanguage"] not in ("tr", "en")):
         raise ValueError("songLanguage: expected tr or en for the reference melody")
     if "output" in note:
         clean_text(note["output"], "output", 160)

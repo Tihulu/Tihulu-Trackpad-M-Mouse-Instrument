@@ -60,6 +60,25 @@
       </label>
     </form>
   </details>
+  <details id="reference-opening">
+    <summary><span data-ui="tr">İlk iki heceyi Logic’te karşılaştır</span><span lang="en" data-ui="en">Compare the first two syllables in Logic</span></summary>
+    <ol lang="tr" data-ui="tr">
+      <li>Önce seçtiğin şarkı kartında <strong>Yalnızca ilk iki hece</strong> ile dinle. Perde yanıtını kaydettikten sonra karttan kısa WAV’ı, aşağıdan da MIDI’yi indir.</li>
+      <li>Logic’te projeyi 120 BPM’e ayarla. WAV’ı bir ses izine, MIDI’yi bir CHIMERA Preview yazılım enstrümanı izine koy. İki bölgenin başlangıcını aynı ölçü başına hizala. MIDI FX’i baypas et ve MIDI olaylarının özgün kanallarını koru.</li>
+      <li>Çalma durmuşken <strong>Sing → Voice</strong> altında MPE’yi aç, aralığı <strong>±2 st</strong> yap ve vibratoyu sıfırla. Kartın kaynak metnini aç. CHIMERA’da şarkının dilini seç ve sözleri gir. Aynı noktadan başlayarak önce WAV izini, sonra CHIMERA izini tek başına çal. Aşağıda denediğin dili seçip duyduğunu kaydet.</li>
+    </ol>
+    <ol lang="en" data-ui="en">
+      <li>On either song card, listen with <strong>First two syllables only</strong>. Save your pitch answer, then download the short WAV from the card and the MIDI below.</li>
+      <li>Set the Logic project to 120 BPM. Put the WAV on an audio track and the MIDI on a CHIMERA Preview software instrument track. Align both region starts to the same bar line. Bypass MIDI FX and preserve the original MIDI event channels.</li>
+      <li>With playback stopped, enable MPE in <strong>Sing → Voice</strong>, set the range to <strong>±2 st</strong> and set vibrato to zero. Reveal the card’s source text. In CHIMERA, select the song’s language and enter its lyrics. From the same start, solo the WAV track and play, then solo the CHIMERA track alone and replay. Select the language you tried below and record what you heard.</li>
+    </ol>
+    <p><a href="Logic/CHIMERA-Reference-Opening.mid" download><span data-ui="tr">İlk iki hecenin MIDI dosyasını indir</span><span lang="en" data-ui="en">Download the first two syllables as MIDI</span></a></p>
+    <form class="logic-note" data-midi="CHIMERA-Reference-Opening.mid" data-midi-sha256="{{OPENING_SHA256}}">
+      <label><span data-ui="tr">Söylenen dil (isteğe bağlı)</span><span lang="en" data-ui="en">Sung language (optional)</span>
+        <select name="songLanguage"><option value="">—</option><option lang="tr" value="tr">Türkçe</option><option lang="en" value="en">English</option></select>
+      </label>
+    </form>
+  </details>
   <details id="logic-to-trackpad">
     <summary><span data-ui="tr">Logic’teki vokali Force Touch ile dene</span><span lang="en" data-ui="en">Try your Logic vocal on Force Touch</span></summary>
     <p lang="tr" data-ui="tr">Logic’te CHIMERA izini soloya al. Prova bölgesini ve son notanın sönüşünü kapsayan aralığı PCM WAV olarak dışa aktar. Türkçe ve İngilizce denemeleri ayrı dosyalara kaydet.</p>

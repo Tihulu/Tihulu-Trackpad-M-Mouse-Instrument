@@ -20,6 +20,7 @@ COMPONENT = "Tihulu-CHIMERA-Preview-arm64.zip"
 MIDI = "CHIMERA-MPE-Rehearsal.mid"
 EXPRESSION = "CHIMERA-Master-Expression.mid"
 MELODY = "CHIMERA-Reference-Melody.mid"
+OPENING = "CHIMERA-Reference-Opening.mid"
 DMG_NAME = "Tihulu-0.3.0-preview.dmg"
 
 
@@ -46,10 +47,12 @@ def build_kit(vocals, preview, output, *, au=None):
         example = root.parent / "examples" / "held-members"
         files[f"Logic/{EXPRESSION}"] = build_expression_midi()
         files[f"Logic/{MELODY}"] = build_reference_melody_midi()
+        files[f"Logic/{OPENING}"] = build_reference_melody_midi(opening_only=True)
         files[f"Logic/{MIDI}"] = (example / MIDI).read_bytes()
         files["Logic/README.md"] = (example / "README.md").read_bytes()
         logic_guide = (root / "logic_guide.html").read_text(encoding="utf-8")
-        for marker, name in (("AU", COMPONENT), ("HELD", MIDI), ("EXPRESSION", EXPRESSION), ("MELODY", MELODY)):
+        for marker, name in (("AU", COMPONENT), ("HELD", MIDI), ("EXPRESSION", EXPRESSION), ("MELODY", MELODY),
+                             ("OPENING", OPENING)):
             digest = hashlib.sha256(files[f"Logic/{name}"]).hexdigest()
             logic_guide = logic_guide.replace("{{" + marker + "_SHA256}}", digest)
         guide += logic_guide

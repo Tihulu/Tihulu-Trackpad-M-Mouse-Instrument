@@ -84,9 +84,10 @@ def build_expression_midi() -> bytes:
     return track.finish(16)
 
 
-def build_reference_melody_midi() -> bytes:
+def build_reference_melody_midi(*, opening_only: bool = False) -> bytes:
     """Play the H5 targets on member 2, with a two-semitone host bend range."""
-    track = _MidiTrack(b"CHIMERA - H5 reference melody", 500_000)
+    name = b"CHIMERA - H5 first two syllables" if opening_only else b"CHIMERA - H5 reference melody"
+    track = _MidiTrack(name, 500_000)
     track.bend(0, 1, 8192)
     track.control(0, 1, 0)
     track.control(0, 7, 127)
@@ -102,6 +103,9 @@ def build_reference_melody_midi() -> bytes:
     track.note(2.6, 2, 57, True)
     track.note(4.6 - 12 / 480, 2, 57, False)
     track.bend(4.6 - 6 / 480, 2, 8192)
+    if opening_only:
+        return track.finish(4.6)  # Match the end of the 2.30-second opening WAV.
+
     track.note(4.6, 2, 69, True)
     track.note(6.6, 2, 69, False)
     return track.finish(8)

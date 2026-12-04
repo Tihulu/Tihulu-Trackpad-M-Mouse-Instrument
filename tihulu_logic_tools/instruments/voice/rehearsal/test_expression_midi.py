@@ -99,6 +99,21 @@ class ReferenceMelodyMidiTests(MidiTestCase):
     def setUp(self):
         self.events, self.meta = self.decode(build_reference_melody_midi())
 
+    def test_full_melody_preserves_the_original_region(self):
+        self.assertEqual(hashlib.sha256(build_reference_melody_midi()).hexdigest(),
+                         "de707dd96ee62150a455ac8133dcb6bbbc72436b9eb0e86677acc43ccdfca9f1")
+
+    def test_opening_matches_first_two_notes_and_ends_on_the_cut_boundary(self):
+        events, meta = self.decode(build_reference_melody_midi(opening_only=True))
+        self.assertEqual(events, [event for event in self.events if event[0] < 2208])
+        self.assertEqual(events[-2:], [(2196, 0x81, 57, 0), (2202, 0xE1, 0, 64)])
+        self.assertEqual(meta, [
+            (0, 0x03, b"CHIMERA - H5 first two syllables"),
+            (0, 0x51, (500_000).to_bytes(3, "big")),
+            (0, 0x58, bytes((4, 2, 24, 8))),
+            (2208, 0x2F, b""),
+        ])
+
     def test_score_tempo_attacks_releases_and_two_bar_end(self):
         self.assertIn((0, 0x51, (500_000).to_bytes(3, "big")), self.meta)
         self.assertIn((0, 0x58, bytes((4, 2, 24, 8))), self.meta)
