@@ -14,6 +14,7 @@ struct RemoteLoopbackPanel: View {
     @Binding var source: SensorSource
     @State private var identities: [RemoteTLSIdentityChoice] = []
     @State private var selected: UUID?
+    @State private var showCertificateSetup = false
     @State private var message = ""
     @State private var invitation = ""
     @State private var invitationSource: SensorSource?
@@ -96,6 +97,7 @@ struct RemoteLoopbackPanel: View {
                         .onChange(of: lan) { _ in
                             confirmedLAN = false
                             message = ""
+                            if lan { refreshAddresses() }
                         }
                     if !studio.remoteLoopbackVerified {
                         Text("Start the Mac-only listener, then run its TLS and pairing check. A successful check unlocks the private LAN listener.").font(.caption)
@@ -105,9 +107,7 @@ struct RemoteLoopbackPanel: View {
                     if lan {
                         HStack {
                             Button("Refresh local addresses") {
-                                lanChoices = RemoteLANChoice.available()
-                                selectedLAN = nil
-                                confirmedLAN = false
+                                refreshAddresses()
                             }
                             Picker("Bind address", selection: $selectedLAN) {
                                 Text("Choose interface").tag(String?.none)
@@ -119,12 +119,14 @@ struct RemoteLoopbackPanel: View {
                         Toggle("I trust this network and the phone trusts the matching TLS certificate", isOn: $confirmedLAN)
                         Text("Do not forward ports or ignore certificate warnings. Phone trust must be provisioned separately. Only the selected private IPv4 address is bound.").font(.caption)
                     }
+                    Button("Prepare camera certificates…") { showCertificateSetup = true }
+                    Text("First time on this network? Create the Mac identity and public certificate here, or load an existing trusted identity.").font(.caption)
                     HStack {
                         Button("Load Keychain identities") {
                             do {
                                 identities = try RemoteTLSIdentityChoice.available()
                                 selected = nil
-                                message = identities.isEmpty ? "No TLS identity was found. Install a dedicated trusted server identity in Keychain, then load identities again." : "Select a dedicated local TLS identity that matches this address."
+                                message = identities.isEmpty ? "No TLS identity was found. Choose Prepare camera certificates, follow the import steps, then load identities again." : "Select a dedicated local TLS identity that matches this address."
                             } catch { message = error.localizedDescription }
                         }
                         Picker("TLS identity", selection: $selected) {
@@ -244,7 +246,8 @@ struct RemoteLoopbackPanel: View {
                 }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
             }.padding(6)
-        }.onDisappear {
+        }.sheet(isPresented: $showCertificateSetup) { RemoteCertificateSetup() }
+        .onDisappear {
             clearInvitation()
             separatePlayerMIDI = false
         }
@@ -257,6 +260,14 @@ struct RemoteLoopbackPanel: View {
         }.onChange(of: sources) { available in
             if !available.contains(source), let first = available.first { source = first }
         }
+    }
+
+    private func refreshAddresses() {
+        lanChoices = RemoteLANChoice.available()
+        if !lanChoices.contains(where: { $0.id == selectedLAN }) {
+            selectedLAN = lanChoices.count == 1 ? lanChoices[0].id : nil
+        }
+        confirmedLAN = false
     }
 
     private func clearInvitation() {

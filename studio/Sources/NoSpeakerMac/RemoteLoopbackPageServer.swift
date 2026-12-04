@@ -4,8 +4,8 @@ import Network
 import Security
 import NoSpeakerCore
 
-/// One bounded static HTTPS server on an explicitly selected local address. Separate
-/// port from WSS, with fixed page origin; no dynamic content or file access.
+/// Bounded static assets for the paired HTTPS controller or the Mac-only Webcam Music player.
+/// Only the standalone player uses HTTP, on numeric loopback and an OS-assigned port.
 public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.tihulu.remote.page")
     private let lock = NSLock()
@@ -19,6 +19,8 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     }
     public var status: Status { lock.lock(); defer { lock.unlock() }; return state }
     private func setStatus(_ value: Status) { lock.lock(); state = value; lock.unlock() }
+    private let isStandalone: Bool
+    private var boundPort: UInt16?
     private let parameters: NWParameters
     public let endpoint: RemoteEndpoint
     public let groupNeutralHandshake: Bool
@@ -29,6 +31,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private var stopped = false
 
     public init(identity: SecIdentity, endpoint: RemoteEndpoint = .loopback, groupNeutralHandshake:Bool = false) throws {
+        self.isStandalone = false
         self.endpoint = endpoint
         self.groupNeutralHandshake = groupNeutralHandshake
         guard let localIdentity = sec_identity_create(identity) else { throw RemoteLoopbackTransport.Failure.identity }
@@ -38,6 +41,63 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(endpoint.host), port: 9444)
     }
+    // A single origin for every visit during the app session. Opening the page starts
+    // only this static listener. Camera and MIDI permissions belong to the browser.
+    @MainActor private static var localPlayer: RemoteLoopbackPageServer?
+
+    init() {
+        isStandalone = true
+        endpoint = .loopback
+        groupNeutralHandshake = false
+        parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(endpoint.host), port: .any)
+    }
+
+    @MainActor public static func localWebcamMusicURL() async throws -> URL {
+        if let current = localPlayer, current.status == .failed || current.status == .stopped {
+            localPlayer = nil
+        }
+        let server = localPlayer ?? RemoteLoopbackPageServer()
+        localPlayer = server
+        do {
+            return try await server.startStandalone()
+        } catch is CancellationError {
+            // Another window or browser tab may still be using the shared listener.
+            throw CancellationError()
+        } catch {
+            if localPlayer === server { localPlayer = nil }
+            server.stop()
+            throw error
+        }
+    }
+
+    private func markReady(port: NWEndpoint.Port?) {
+        lock.lock()
+        state = .ready
+        boundPort = port?.rawValue
+        lock.unlock()
+    }
+
+    private var standaloneURL: URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isStandalone, state == .ready, let boundPort else { return nil }
+        return URL(string: "http://\(endpoint.host):\(boundPort)/")
+    }
+
+    func startStandalone() async throws -> URL {
+        guard isStandalone else { throw URLError(.unsupportedURL) }
+        start()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while status == .starting && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        if let url = standaloneURL { return url }
+        if status == .starting { throw URLError(.timedOut) }
+        let detail = failureDescription
+        throw URLError(.cannotConnectToHost, userInfo: detail.isEmpty ? [:] : [NSLocalizedDescriptionKey: detail])
+    }
+
     public func start() {
         queue.async { [self] in
             guard !stopped, listener == nil else { return }
@@ -47,7 +107,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                 server.stateUpdateHandler = { [weak self] state in
                     guard let self, !self.stopped else { return }
                     switch state {
-                    case .ready: self.setStatus(.ready)
+                    case .ready: self.markReady(port: self.listener?.port)
                     case .failed(let error): self.recordFailure(error); self.shutdown(failed: true)
                     default: break
                     }
@@ -85,11 +145,24 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             guard error == nil, let data, !data.isEmpty else { self.close(id); return }
             var next = accumulated
             next.append(data)
-            switch RemotePageRequest.parse(next, authority: self.endpoint.pageAuthority) {
+            let authority: String
+            if self.isStandalone {
+                guard let port = self.listener?.port else { self.close(id); return }
+                authority = "\(self.endpoint.host):\(port.rawValue)"
+            } else {
+                authority = self.endpoint.pageAuthority
+            }
+            switch RemotePageRequest.parse(next, authority: authority) {
             case .incomplete:
                 if complete { self.close(id) } else { self.read(id, accumulated: next) }
-            case .page: self.respond(id, content: Self.page, type: "text/html; charset=utf-8")
-            case .script: self.respond(id, content: Self.script.replacingOccurrences(of: "__REMOTE_ORIGIN__", with: self.endpoint.origin).replacingOccurrences(of: "__REMOTE_SOCKET__", with: self.endpoint.socketURL).replacingOccurrences(of: "__GROUP_NEUTRAL__", with: self.groupNeutralHandshake ? "enabled" : "disabled"), type: "text/javascript; charset=utf-8")
+            case .page:
+                self.respond(id, content: self.isStandalone ? Self.localPage : Self.page, type: "text/html; charset=utf-8")
+            case .script:
+                let body = self.isStandalone ? Self.localScript : Self.script
+                    .replacingOccurrences(of: "__REMOTE_ORIGIN__", with: self.endpoint.origin)
+                    .replacingOccurrences(of: "__REMOTE_SOCKET__", with: self.endpoint.socketURL)
+                    .replacingOccurrences(of: "__GROUP_NEUTRAL__", with: self.groupNeutralHandshake ? "enabled" : "disabled")
+                self.respond(id, content: body, type: "text/javascript; charset=utf-8")
             case .rejected: self.close(id)
             }
         }
@@ -97,12 +170,13 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private func respond(_ id: UUID, content: String, type: String) {
         guard let connection = connections[id] else { return }
         let body = Data(content.utf8)
+        let connectSources = isStandalone ? "'none'" : "wss://\(endpoint.socketAuthority)"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",
             "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY",
             "Permissions-Policy: camera=(self), microphone=(), geolocation=()",
-            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss://\(endpoint.socketAuthority); media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src \(connectSources); media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         ].joined(separator: "\r\n") + "\r\n\r\n"
         var response = Data(headers.utf8)
         response.append(body)
@@ -123,15 +197,14 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         for id in Array(connections.keys) { close(id) }
         setStatus(failed ? .failed : .stopped)
     }
-    /// The local player uses the same camera and synth code as the paired controller.
-    /// No invitation, endpoint, or permission is needed to open the setup screen.
+    private static let localPage = page.replacingOccurrences(of: "<body><h1>Tihulu Instrument Remote</h1>",
+        with: "<body class=\"localWebcam\"><h1>Tihulu Instrument</h1>")
+    private static let localScript = script.replacingOccurrences(of: "__WEBCAM_STANDALONE__", with: "yes")
+
+    /// Single-file representation retained for existing offline consumers.
     public static var standaloneWebcamMusicPage: String {
-        let localScript = script.replacingOccurrences(of: "__WEBCAM_STANDALONE__", with: "yes")
-        return page
-            .replacingOccurrences(of: "<body><h1>Tihulu Instrument Remote</h1>",
-                                  with: "<body class=\"localWebcam\"><h1>Tihulu Instrument</h1>")
-            .replacingOccurrences(of: "<script src=\"/control.js\" defer></script>",
-                                  with: "<script>" + localScript + "</script>")
+        localPage.replacingOccurrences(of: "<script src=\"/control.js\" defer></script>",
+                                       with: "<script>" + localScript + "</script>")
     }
 
     private static let page = #"""
@@ -234,6 +307,14 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 #wmHandNotes{position:absolute;inset:auto 0 0;margin:0;padding:4px 8px;z-index:1;border-radius:0 0 12px 12px;background:#141414e6;color:#fff;text-align:center;font-weight:600;white-space:pre-wrap;pointer-events:none}
 #wmVideoStage:has(video[hidden]) #wmHandNotes{display:none}
 #wmVideoStage{position:relative;max-width:480px}#wmVideoStage video{display:block;width:100%}#wmVideoStage video[hidden]{display:none}
+#playView:has(#webcamMusicHost[data-playing=true]) #playModeSection{display:none}
+body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{display:none}
+#wmPlayHost:has(#webcamMusicHost[data-playing=true]){order:-3}
+#webcamMusicHost[data-playing=true] > :is(.wmSettings,#wmHint,#wmKeyboard,p:not([id])),
+#webcamMusicHost[data-playing=true] #webCameraPanel > :not(#webCameraStop,#wmVideoStage,#webCameraStatus){display:none}
+#webcamMusicHost[data-playing=true] #webCameraStop{margin:0 0 .5rem;min-height:44px}
+#webcamMusicHost[data-playing=true] #wmVideoStage{width:min(100%,480px,calc(39vh * var(--camera-aspect,1.3333)));margin-inline:auto}
+#webcamMusicHost[data-playing=true] #webCameraVideo{width:100%;height:auto;aspect-ratio:var(--camera-aspect,auto)}
 #wmCameraHost #wmVideoStage[data-zones="2"]:has(video:not([hidden]))::after{content:"";position:absolute;inset:0 47%;border-inline:2px dashed white;background:#2225;pointer-events:none}
 </style></head>
 <body><h1>Tihulu Instrument Remote</h1>
@@ -241,7 +322,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><label for="secret">One-time invitation (64 hexadecimal characters)</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
-<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><details><summary>Import a Mac drum kit (optional)</summary><p>In Air Drums Studio, copy the kit code. Paste it here before pairing. This shares layout only, not MIDI assignments or the invitation.</p><label for="kitCode">Kit code</label><input id="kitCode" type="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="kitImport" type="button">Import kit</button><button id="kitForget" type="button" disabled>Use browser kit instead</button><p id="kitImportStatus" role="status"></p></details><button id="wmSolo" type="button">Webcam Music on this device</button><div id="wmSoloHost"></div><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><div id="wmVideoStage"><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><p id="wmHandNotes" aria-live="off"></p></div><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Camera access requires a trusted HTTPS connection. Lens and zoom availability are browser/device dependent. Native LiDAR/ToF APIs are not available in this preview.</small></details></div></section>
+<button id="connect">Connect</button><p>Use the matching trusted TLS certificate and a new invitation for each connection. ACK round trip includes Mac processing; it is not audio or MIDI latency.</p><details><summary>Import a Mac drum kit (optional)</summary><p>In Air Drums Studio, copy the kit code. Paste it here before pairing. This shares layout only, not MIDI assignments or the invitation.</p><label for="kitCode">Kit code</label><input id="kitCode" type="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="kitImport" type="button">Import kit</button><button id="kitForget" type="button" disabled>Use browser kit instead</button><p id="kitImportStatus" role="status"></p></details><button id="wmSolo" type="button">Webcam Music on this device</button><div id="wmSoloHost"></div><div id="webCameraConnectionHost"><details id="webCameraPanel"><summary id="webCameraSummary">Browser camera check (optional)</summary><p id="webCameraDescription">Local camera preview only. No hand recognition, depth or MIDI output in this check. Stop before pairing. Nothing is recorded or sent to the Mac.</p><label for="webCameraFacing">Camera direction</label><select id="webCameraFacing"><option value="environment">Rear</option><option value="user">Front</option></select><label for="webCameraDevice">Available camera</label><select id="webCameraDevice"><option value="">Default for direction</option></select><button id="webCameraStart" type="button">Start camera check</button><button id="webCameraStop" type="button" disabled>Stop camera</button><div id="wmVideoStage"><video id="webCameraVideo" muted playsinline autoplay hidden style="width:100%;max-width:480px;border-radius:12px"></video><p id="wmHandNotes" aria-live="off"></p></div><label for="webCameraZoom">Device zoom</label><input id="webCameraZoom" type="range" disabled><p id="webCameraStatus" role="status">Camera off.</p><small>Lens and zoom options depend on the camera. This preview uses ordinary video.</small></details></div></section>
 <div id="setupView" hidden>
 <small id="ackLatency">Mac ACK round trip: no sample.</small>
 <section id="mappingSection" hidden><h2>Mapped MIDI destinations</h2><p id="mappingStatus" role="status"></p><pre id="mappingDetails" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
@@ -291,11 +372,12 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
 <label id="wmSecondLabel">Second hand <select id="wmSecond"></select></label>
 </div>
 <p id="wmHint"></p><p id="wmVoiceNotice" role="status"></p>
-<details id="wmKeyboard" hidden><summary>MIDI devices</summary>
+<details id="wmKeyboard" hidden><summary id="wmMIDITitle">MIDI devices</summary>
 <button type="button" id="wmFindInput">Find MIDI devices</button>
 <label id="wmInputLabel">Keyboard input <select id="wmInput"><option value="">Camera only</option></select></label>
 <label id="wmOutputLabel" hidden>MIDI output <select id="wmOutput"><option value="">Choose output</option></select></label>
 <label id="wmChannelLabel" hidden>Receiver channel (1–16) <input id="wmChannel" type="number" step="1" min="1" max="16" value="1"></label>
+<button id="wmTestOutput" type="button" hidden disabled>Send test note to MIDI output</button>
 <button id="wmInputPlay" type="button" hidden>Play selected MIDI input without browser camera</button>
 <p id="wmInputStatus" role="status"></p></details>
 <p>Keep the camera still. Start with the playing area empty. When ready, bring a hand into a zone and raise it for higher notes or control values. Withdraw it to release. Use a clear background.</p>
@@ -612,7 +694,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       }
     };
   }
-  const wm = Object.fromEntries(["Role","Hands","Tone","ToneLabel","Lane","Second","LaneLabel","SecondLabel","Hint","Status","Keyboard","FindInput","InputPlay","Input","InputStatus","InputLabel","Output","OutputLabel","Channel","ChannelLabel","Retry","Solo"].map(key => [key,get("wm"+key)]));
+  const wm = Object.fromEntries(["Role","Hands","Tone","ToneLabel","Lane","Second","LaneLabel","SecondLabel","Hint","Status","Keyboard","FindInput","InputPlay","Input","InputStatus","InputLabel","Output","OutputLabel","Channel","ChannelLabel","Retry","Solo","TestOutput"].map(key => [key,get("wm"+key)]));
   const wmScale = [60,62,64,67,69,72,74,76];
   const standaloneWebcam = "__WEBCAM_STANDALONE__" === "yes";
   let soloWebcam = standaloneWebcam, webcamSession = null, webcamMenuKey = "", webcamHost = "play";
@@ -626,13 +708,19 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     {name:"Pitch bend", neutral:8192},
     {name:"Sustain · CC64", cc:64, neutral:0}
   ];
-  let directDebt = null;
+  let directDebt = null, outputCheck = null;
+  function selectedOutput() {
+    const port = webcamMIDI?.outputs.get(wm.Output.value);
+    const channel = Number(wm.Channel.value);
+    return port?.state === "connected" && Number.isInteger(channel) && channel >= 1 && channel <= 16 ? {port,channel} : null;
+  }
   function directMusic(port,channel) {
     const notes = new Set(), controls = new Map();
     function emit(message) {
       if (port.state !== "connected") throw Error("MIDI output disconnected");
       port.send(message);
     }
+    function noteOn(note) { emit([0x90|channel,note,90]); notes.add(note); }
     function noteOff(note) { emit([0x80|channel,note,0]); notes.delete(note); }
     function value(index,v) {
       const fx = directEffects[index];
@@ -641,11 +729,12 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     function restore(index) { value(index,directEffects[index].neutral); controls.delete(index); }
     return {
       get portID(){return port.id},
+      noteOn,
       update(s,hands) {
         if (s.role === "notes") {
           const wanted = new Set(hands.filter(Boolean).map(h => wmScale[h.key]));
           for (const old of notes) if (!wanted.has(old)) noteOff(old);
-          for (const n of wanted) if (!notes.has(n)) { emit([0x90|channel,n,90]); notes.add(n); }
+          for (const n of wanted) if (!notes.has(n)) noteOn(n);
         } else {
           hands.forEach((h,i) => {
             const id = s.lanes[i], fx = directEffects[id];
@@ -675,6 +764,24 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     }
     showDirectRecovery(); syncCamera();
   });
+  function finishOutputCheck() {
+    if (!outputCheck) return;
+    const {route,timer} = outputCheck;
+    outputCheck = null; clearTimeout(timer);
+    if (!route.release(webcamMIDI?.outputs.get(route.portID))) directDebt = route;
+    showDirectRecovery();
+  }
+  wm.TestOutput.addEventListener("click",() => {
+    const choice = selectedOutput();
+    if (!choice || !(soloWebcam && !ws) || wm.Role.value !== "notes" || document.hidden ||
+        webcamSession || cameraPending || cameraStream || outputCheck || directDebt) return;
+    const route = directMusic(choice.port,choice.channel-1);
+    try { route.noteOn(60); }
+    catch { textIfChanged("wmInputStatus","Could not send the test note. Check the MIDI output."); return; }
+    outputCheck = {route,timer:setTimeout(() => { finishOutputCheck(); syncCamera(); },250)};
+    textIfChanged("wmInputStatus","Sent test note 60 to "+choice.port.name+" · channel "+choice.channel+". Listen on the armed Logic track.");
+    syncCamera();
+  });
   function musicOptions(select, pairs, preferred) {
     const current = select.value;
     select.replaceChildren(...pairs.map(([value, name]) => {
@@ -692,35 +799,57 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     wm.Solo.hidden = Boolean(ws) || standaloneWebcam;
     textIfChanged("wmSolo",solo ? "Back to connection" : "Webcam Music on this device");
     if (!active) return;
-    const noteMask = caps?.piano & 0x1ffffff, pedals = caps?.pedals & 7;
+    const noteMask = caps?.piano & 0x1ffffff, pedals = caps?.pedals & 15;
     const menuKey = [solo,noteMask,pedals].join("/");
     if (webcamMenuKey !== menuKey) {
-      const roles = [], direct = solo && typeof navigator.requestMIDIAccess === "function";
+      const roles = [];
       if (solo) roles.push(["synth","Synth · this device"]);
-      if (direct || !solo && noteMask) roles.push(["notes",direct ? "Notes only · MIDI output" : "Notes only · Jam MIDI"]);
-      if (direct || !solo && pedals) roles.push(["helper","Helper only · keyboard or instrument"]);
+      if (solo || noteMask) roles.push(["notes",solo ? "Notes only · MIDI output" : "Notes only · Jam MIDI"]);
+      if (solo || pedals) roles.push(["helper","Helper only · keyboard or instrument"]);
       if (!solo) roles.push(["synth","Synth · this device"]);
       musicOptions(wm.Role,roles,roles[0][0]);
       if (!webcamMenuKey && solo) wm.Role.value = "synth";
-      const lanes = direct ? directEffects.map((fx,i) => [String(i), fx.name]) : [0,1,2].filter(i => pedals & (1<<i)).map(i => [String(i),"Control "+(i+1)+" · Mac assignment"]);
+      const lanes = solo ? directEffects.map((fx,i) => [String(i),fx.name]) :
+        [0,1,2,3].filter(i => pedals & (1<<i)).map(i => {
+          const rows = targets(43+i);
+          return [String(i),rows.length ? rows.map(targetText).join(" / ") : i === 3 ? "Sustain · Mac assignment" : "Control "+(i+1)+" · Mac assignment"];
+        });
       musicOptions(wm.Lane,lanes,lanes[0]?.[0] ?? "");
       musicOptions(wm.Second,lanes,lanes[1]?.[0] ?? lanes[0]?.[0] ?? "");
       webcamMenuKey = menuKey;
     }
     const role = wm.Role.value, two = wm.Hands.value === "2";
-    wm.ToneLabel.hidden = role !== "synth"; wm.Keyboard.hidden = !solo && role !== "synth";
-    wm.InputLabel.hidden = role !== "synth"; wm.OutputLabel.hidden = wm.ChannelLabel.hidden = !solo || role === "synth";
-    if (solo && role !== "synth") wm.Keyboard.open=true;
+    const direct = solo && role !== "synth", canScan = typeof navigator.requestMIDIAccess === "function";
+    wm.ToneLabel.hidden = role !== "synth"; wm.Keyboard.hidden = !solo && role !== "synth" || direct && !canScan;
+    wm.InputLabel.hidden = role !== "synth"; wm.OutputLabel.hidden = wm.ChannelLabel.hidden = !direct;
+    if (direct) wm.Keyboard.open=true;
     wm.LaneLabel.hidden = role !== "helper"; wm.SecondLabel.hidden = !two || role !== "helper";
-    for (const control of [wm.Hands,wm.Role,wm.Tone,wm.Lane,wm.Second,wm.Input,wm.Output,wm.Channel]) control.disabled = Boolean(webcamSession || cameraPending || cameraStream);
+    for (const control of [wm.Hands,wm.Role,wm.Tone,wm.Lane,wm.Second,wm.Input,wm.Output,wm.Channel]) control.disabled = Boolean(webcamSession || cameraPending || cameraStream || outputCheck);
     wm.InputPlay.hidden = role !== "synth" || (!wm.Input.value && !webcamSession?.inputOnly);
     wm.InputPlay.disabled = Boolean(cameraPending || cameraStream || (webcamSession && !webcamSession.inputOnly));
     textIfChanged("wmInputPlay",webcamSession?.inputOnly ? "Stop MIDI synth" : "Play selected MIDI input without browser camera");
-    wm.FindInput.disabled = wm.Input.disabled || typeof navigator.requestMIDIAccess !== "function";
-    if (wm.FindInput.disabled && !webcamMIDI && typeof navigator.requestMIDIAccess !== "function") textIfChanged("wmInputStatus","MIDI input is unavailable in this browser. You can play with the camera.");
-    textIfChanged("wmHint",role === "notes" ? (solo ? "Send notes to the selected MIDI output and receiver channel." : "Each zone plays one of your Mac-assigned keys.") :
-      role === "helper" ? "Route these controls to the same instrument and channel as your keyboard. The camera sends only the assigned controls." :
-      "Sound plays through this device. Choose a keyboard input to play the same synth alongside the camera.");
+    textIfChanged("wmMIDITitle",direct ? "MIDI output to your instrument" : "Optional keyboard input for this synth");
+    textIfChanged("wmFindInput",direct ? "Find MIDI outputs" : "Find keyboard inputs");
+    wm.FindInput.disabled = wm.Input.disabled || !canScan;
+    wm.TestOutput.hidden = !direct || !canScan || role !== "notes";
+    wm.TestOutput.disabled = wm.TestOutput.hidden || wm.Output.disabled || !selectedOutput() || Boolean(directDebt) || document.hidden;
+    if (role === "synth" && !canScan) textIfChanged("wmInputStatus","This browser supports camera play. A Web MIDI browser is required for the optional keyboard input.");
+    let hint;
+    if (role === "synth") {
+      hint = "Sound plays on this device. An optional MIDI input plays this synth. To send camera MIDI to Logic, choose Notes only or Helper only.";
+    } else if (direct && !canScan) {
+      hint = standaloneWebcam ? "In Tihulu Instrument, open Webcam Music → "+(role === "notes" ? "Mac camera → Logic notes" : "Mac camera → Logic keyboard Helper")+". This browser has no Web MIDI output." :
+        "Choose Back to connection and pair with your Mac invitation. Then open Play → Webcam Music to send MIDI through the Mac.";
+    } else if (direct) {
+      hint = "First load and record-enable a Logic software instrument. Choose Logic Pro Virtual In or an enabled IAC bus here. Keep this page in front while playing. "+
+        (role === "notes" ? "Set the track’s MIDI In Port to that input and match the channel." :
+          "For a separate keyboard, choose All as the track’s MIDI In Port and use the same MIDI channel for the keyboard and camera. Your keyboard supplies the notes.");
+    } else {
+      hint = "The paired Mac sends camera MIDI. In the Mac’s DAW Setup, find this player’s output and channel. "+
+        (role === "notes" ? "Select that input and channel on a record-enabled Logic software instrument track." :
+          "For a separate keyboard, set the Logic instrument track’s MIDI In Port to All and use the same channel for the keyboard and camera. Your keyboard supplies the notes.");
+    }
+    textIfChanged("wmHint",hint);
     const stage = get("wmVideoStage");
     stage.setAttribute("data-zones",two ? "2" : "1");
   }
@@ -730,6 +859,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     const outputs = webcamMIDI ? [...webcamMIDI.outputs.values()].filter(p => p.state === "connected") : [];
     musicOptions(wm.Output,[["","Choose output"], ...outputs.map(p => [p.id,p.name || "MIDI output"])],"");
     const s = webcamSession;
+    if (outputCheck && !outputs.some(p => p.id === outputCheck.route.portID)) finishOutputCheck();
     if (s?.direct && !outputs.some(p => p.id === s.direct.portID)) stopCameraExplicit("MIDI output disconnected.");
     if (s?.port && !ports.includes(s.port)) {
       if (s.inputOnly) stopMusic();
@@ -746,8 +876,11 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
       if (epoch !== midiRequest || !isWebcamMusic() || webcamSession || (!soloWebcam && wm.Role.value !== "synth")) return;
       if (webcamMIDI) webcamMIDI.removeEventListener("statechange",refreshMusicInputs);
       webcamMIDI = access; access.addEventListener("statechange",refreshMusicInputs); refreshMusicInputs();
-      textIfChanged("wmInputStatus",wm.Role.value === "synth" ? "Select the keyboard for this device." : "Select the MIDI output that feeds your instrument.");
-    } catch { if (epoch === midiRequest) textIfChanged("wmInputStatus","MIDI access unavailable. Camera play is available."); }
+      const inputs = wm.Role.value === "synth";
+      const count = (inputs ? wm.Input : wm.Output).children.length-1;
+      textIfChanged("wmInputStatus",inputs ? (count ? "Select the keyboard for this synth." : "No connected MIDI inputs found. You can play with the camera.") :
+        (count ? "Select the MIDI output that feeds your Logic track." : "No connected MIDI outputs found. Open Logic or enable an IAC bus in Audio MIDI Setup, then scan again."));
+    } catch { if (epoch === midiRequest) textIfChanged("wmInputStatus","MIDI access unavailable. Allow MIDI for this site in your browser, then scan again."); }
   });
   function detachMusicInput(s) {
     if (!s?.port) return;
@@ -770,12 +903,11 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     }
     const s = {hands,role,keys,lanes,inputOnly,track:webcamZones(hands),synth:null,port:null,timer:null,lastAnalysis:-Infinity};
     if (direct) {
-      const port = webcamMIDI?.outputs.get(wm.Output.value);
-      const n = Number(wm.Channel.value);
-      if (directDebt || !port || port.state !== "connected" || !Number.isInteger(n) || n < 1 || n > 16) {
+      const choice = selectedOutput();
+      if (outputCheck || directDebt || !choice) {
         textIfChanged("wmStatus",directDebt ? "Retry the original MIDI release before starting." : "Find MIDI devices and choose an output and channel first."); return false;
       }
-      s.direct=directMusic(port,n-1);
+      s.direct=directMusic(choice.port,choice.channel-1);
     }
     if (role === "synth") {
       try {
@@ -803,6 +935,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     return true;
   }
   function stopMusic() {
+    finishOutputCheck();
     const s = webcamSession; webcamSession = null; midiRequest++;
     if (!s) return;
     if (s.timer !== null) clearTimeout(s.timer);
@@ -830,7 +963,11 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function musicHelpers(s,hands,now) {
     let mask = 0;
     hands.forEach((h,i) => {
-      if (h) { const lane = s.lanes[i]; mask |= 1<<lane; pedalPositions[lane] = Math.round(100*h.height); }
+      if (!h) return;
+      const lane = s.lanes[i];
+      if (lane === 3 && h.height < (pedalMask & 8 ? 0.45 : 0.55)) return;
+      mask |= 1<<lane;
+      if (lane < 3) pedalPositions[lane] = Math.round(100*h.height);
     });
     if (pedalEmergency || releasingAll) return;
     if (!mask) { if (pedalMask) releasePedals(); return; }
@@ -889,7 +1026,11 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     if (!isWebcamMusic() || document.hidden || !wm.Input.value || wm.Role.value !== "synth" || webcamSession || cameraPending || cameraInFlight || cameraStream || releasingAll || pending || workloadMask() !== 0) return;
     if (startMusic(true)) syncCamera();
   });
-  for (const c of [wm.Hands,wm.Role,wm.Input]) c.addEventListener("change",musicControls);
+  for (const c of [wm.Hands,wm.Role,wm.Input,wm.Output,wm.Channel]) c.addEventListener("change",() => {
+    finishOutputCheck();
+    if (!directDebt) textIfChanged("wmInputStatus","");
+    syncCamera();
+  });
   const cameraMedia=()=>window.isSecureContext===true&&typeof navigator!=="undefined"&&navigator.mediaDevices&&typeof navigator.mediaDevices.getUserMedia==="function"?navigator.mediaDevices:null;
   const cameraMode=()=>isWebcamMusic()||Boolean(ws&&admitted&&caps&&(caps.pedals&7)&&currentView==="play"&&playMode==="camera");
   const canEditCameraProfile=()=>!isWebcamMusic()&&cameraMode()&&!cameraHelper&&!cameraInFlight&&!cameraStream&&!releasingAll&&workloadMask()===0;
@@ -924,13 +1065,33 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     if(targetKey!==cameraTargetKey){cameraTarget.replaceChildren(...Array.from({length:3},(_,i)=>i).filter(i=>has("pedals",i)).map(i=>{const o=document.createElement("option");o.value=String(i);o.textContent=["Expression","Volume","Wah / filter"][i];return o;}));cameraTarget.value=String(Array.from({length:3},(_,i)=>i).find(i=>has("pedals",i))??0);for(const extra of cameraExtra){const off=document.createElement("option");off.value="";off.textContent="Off";extra.replaceChildren(off,...Array.from({length:3},(_,i)=>i).filter(i=>has("pedals",i)).map(i=>{const o=document.createElement("option");o.value=String(i);o.textContent=["Expression","Volume","Wah / filter"][i];return o;}));extra.value="";}cameraTargetKey=targetKey;}
     for(const control of [cameraTarget,...cameraExtra,...cameraExtraMetric,...cameraGains,...cameraExtraInvert,cameraMetric,cameraSensitivity,cameraRegion,cameraLight,cameraInvert,cameraCalibration,cameraDesiredZoom])control.disabled=cameraHelper||cameraInFlight||!helper;
     for(const b of [cameraSave,cameraLoad,cameraReset])b.disabled=!canEditCameraProfile();
-    cameraStart.disabled=Boolean(webcamSession)||(!!ws&&!helper)||!cameraMedia()||cameraInFlight||!!cameraStream||document.hidden||(helper&&(releasingAll||pending||workloadMask()!==0||typeof cameraVideo.requestVideoFrameCallback!=="function"));
-    if(!cameraMedia()&&!cameraStream&&!cameraPending)cameraStatus.textContent="Camera unavailable in this browser or insecure context. Touch controls remain separate.";
+    const missingOutput=music&&soloWebcam&&!ws&&wm.Role.value!=="synth"&&(!selectedOutput()||Boolean(directDebt));
+    cameraStart.disabled=missingOutput||Boolean(outputCheck)||Boolean(webcamSession)||(!!ws&&!helper)||!cameraMedia()||cameraInFlight||!!cameraStream||document.hidden||(helper&&(releasingAll||pending||workloadMask()!==0||typeof cameraVideo.requestVideoFrameCallback!=="function"));
+    if(!cameraStream&&!cameraPending){
+      if(window.isSecureContext!==true) textIfChanged("webCameraStatus","Camera unavailable at this address. On a phone or tablet, open the trusted HTTPS Controller URL from the Mac. On this Mac, reopen Webcam Music from the app.");
+      else if(!cameraMedia()) textIfChanged("webCameraStatus","Camera capture is unavailable in this browser. Open the player in a browser with camera support.");
+      else if(helper&&typeof cameraVideo.requestVideoFrameCallback!=="function") textIfChanged("webCameraStatus","This browser cannot track live video frames. Open the player in a current browser.");
+    }
     cameraStop.disabled=!cameraPending&&!cameraStream;
     cameraFacing.disabled=(!!ws&&!helper)||cameraInFlight||!!cameraStream;
     cameraDevice.disabled=cameraFacing.disabled||cameraDevices.length===0;
     cameraZoom.disabled=!!ws||!cameraStream||!cameraZoomRange||cameraZoomPending;
+    const musicHost = get("webcamMusicHost");
+    const playing = Boolean(music && webcamSession && !webcamSession.inputOnly && (cameraPending || cameraStream));
+    const wasPlaying = musicHost.getAttribute("data-playing") === "true";
+    if (playing !== wasPlaying) {
+      musicHost.setAttribute("data-playing", String(playing));
+      if (playing && cameraStop.getClientRects?.().length) {
+        const inset = get("remoteBar").getBoundingClientRect().height + 8;
+        window.scrollBy(0, cameraStop.getBoundingClientRect().top - inset);
+      }
+    }
   }
+  function sizeMusicVideo(width,height){
+    if(!webcamSession||!(width>0&&height>0))return;
+    get("wmVideoStage").style.setProperty?.("--camera-aspect",String(width/height));
+  }
+  cameraVideo.addEventListener("resize",()=>sizeMusicVideo(cameraVideo.videoWidth,cameraVideo.videoHeight));
   function disposeCamera(stream){if(stream)for(const track of stream.getTracks()){try{track.stop();}catch{}}}
   function stopCamera(message="Camera off."){
     clearCameraSetupTimer();stopMusic();
@@ -938,7 +1099,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     cameraHelper=false;cameraLane=-1;cameraConfig=null;cameraBaseline=0;cameraArmed=false;cameraGeometry=null;cameraTrackSettings=null;cameraContext=null;cameraSamples=null;cameraAt=null;cameraMediaTime=-Infinity;cameraQuiet=0;cameraMotionStatus.textContent="Off.";
     cameraEpoch++;cameraPending=false;cameraZoomPending=false;cameraZoomRange=null;
     const previous=cameraStream;cameraStream=null;
-    cameraVideo.srcObject=null;cameraVideo.hidden=true;disposeCamera(previous);
+    cameraVideo.srcObject=null;cameraVideo.hidden=true;get("wmVideoStage").style.removeProperty?.("--camera-aspect");disposeCamera(previous);
     cameraStatus.textContent=message;syncCamera();
   }
   function showCameraChoices(devices){
@@ -955,7 +1116,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   cameraStart.addEventListener("click",async()=>{
     const media=cameraMedia();
     const helper=cameraMode();
-    if(webcamSession||!media||(ws&&!helper)||cameraInFlight||cameraStream||document.hidden)return;
+    if(outputCheck||webcamSession||!media||(ws&&!helper)||cameraInFlight||cameraStream||document.hidden)return;
     if(helper&&(releasingAll||pending||workloadMask()!==0||typeof cameraVideo.requestVideoFrameCallback!=="function"))return;
     const facing=cameraFacing.value||"environment",id=cameraDevice.value;
     if(!["user","environment"].includes(facing)||id&&!cameraDevices.some(d=>d.deviceId===id))return;
@@ -1013,6 +1174,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         cameraZoom.value=String(actual);
       }
       const settings=track.getSettings?.()??{};
+      sizeMusicVideo(settings.width,settings.height);
       if(helper)cameraTrackSettings={zoom:Number.isFinite(settings.zoom)?settings.zoom:null,deviceId:typeof settings.deviceId==="string"?settings.deviceId:null,facingMode:typeof settings.facingMode==="string"?settings.facingMode:null};
       cameraPending=false;const actualFacing=settings.facingMode;
       cameraStatus.textContent="Camera active locally"+(actualFacing==="user"?" · front":actualFacing==="environment"?" · rear":" · direction not reported")+(webcamSession?". Webcam Music active.":helper?". Motion helper · zoom locked while armed.":". Stop before pairing.");syncCamera();
@@ -1021,7 +1183,17 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
         // Inventory is best effort and must never hold the capture request fence.
         Promise.resolve().then(()=>media.enumerateDevices()).then(devices=>{if(epoch===cameraEpoch&&cameraStream===stream){showCameraChoices(devices);syncCamera();}}).catch(()=>{});
       }
-    }catch{if(epoch===cameraEpoch&&helper){if(cameraStream!==stream)disposeCamera(stream);stopCameraExplicit("Camera or requested zoom unavailable. Check browser permission, HTTPS and zoom range.");}else if(epoch===cameraEpoch&&cameraStream===stream)stopCamera("Camera denied or unavailable. Check browser permission and HTTPS.");else{disposeCamera(stream);if(epoch===cameraEpoch)stopCamera("Camera denied or unavailable. Check browser permission and HTTPS.");}}
+    } catch (error) {
+      if(cameraStream!==stream)disposeCamera(stream);
+      if(epoch===cameraEpoch){
+        let message = "Camera denied or unavailable. Check the camera and browser permission.";
+        if(error?.name==="NotAllowedError") message="Camera permission denied. Allow Camera for this site in your browser settings and try again.";
+        else if(error?.name==="NotFoundError") message="No matching camera found. Connect a camera or choose another camera direction.";
+        else if(error?.name==="NotReadableError") message="Camera could not start. Check whether another app is using it and try again.";
+        else if(helper&&!isWebcamMusic()) message="Camera or requested zoom unavailable. Check browser permission and zoom range.";
+        stopCameraExplicit(message);
+      }
+    }
     finally{syncCamera();}
   });
   cameraStop.addEventListener("click",()=>stopCameraExplicit("Camera off."));
@@ -1818,7 +1990,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   function clearMapping(){
     if(mappingTimer!==null)clearTimeout(mappingTimer);mappingTimer=null;
     if(mappingBudget!==null)clearTimeout(mappingBudget);mappingBudget=null;
-    mappingStage=null;mappingRows=null;mappingLabels=new Map();
+    mappingStage=null;mappingRows=null;mappingLabels=new Map();webcamMenuKey="";
   }
   function ready(manifest,rows,labels=new Map()){
     clearMapping();
@@ -2987,7 +3159,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
   window.addEventListener("orientationchange",rotated);
   if(window.screen&&window.screen.orientation&&typeof window.screen.orientation.addEventListener==="function")window.screen.orientation.addEventListener("change",rotated);
   disconnect.addEventListener("click",()=>closeForRecovery("Disconnected."));
-  window.addEventListener("blur",()=>{if(ws)close("Window lost focus. Reconnect explicitly.");else if(webcamSession||cameraStream||cameraPending)stopCamera("Camera stopped: window lost focus.");});
+  window.addEventListener("blur",()=>{if(ws)close("Window lost focus. Reconnect explicitly.");else if(outputCheck||webcamSession||cameraStream||cameraPending)stopCamera("Camera stopped: window lost focus.");});
   window.addEventListener("pagehide",()=>{if(ws)close("Page hidden.");else stopCamera("Page hidden.");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){if(ws)close("Page hidden. Reconnect explicitly.");else stopCamera("Page hidden.");}else syncCamera();});
   applyLayout();syncControls();

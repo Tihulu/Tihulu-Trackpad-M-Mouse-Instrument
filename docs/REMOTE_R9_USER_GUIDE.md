@@ -2,6 +2,18 @@
 
 Web Remote lets a phone or tablet browser control an instrument on the Mac. The Mac serves a page over HTTPS and receives input over a secure WebSocket (WSS). MIDI is a separate output choice on the Mac. The instructions below apply to the development Preview. Real-device connection and first-sound evidence must name the tested build and browser.
 
+## Set up HTTPS for the first phone or tablet
+
+In the Mac Preview, open the **Webcam Music** menu and choose **Phone or tablet → Logic over LAN…** for one player. In **Phone & Tablet Connection**, choose **Prepare camera certificates…**. Select the Mac address on the same private network as the phone, choose an identity password and click **Create certificate files on this Mac**. The sheet shows the public certificate's SHA-256 fingerprint. Choose **Show certificate files in Finder**. An existing server identity that your devices already trust can also be used.
+
+1. **Mac.** Open `Camera-Root.cer` and add it to the login keychain. In Keychain Access, double-click that root, expand **Trust** and set **Secure Sockets Layer (SSL)** to **Always Trust**. Open `Mac-Identity.p12`, enter your chosen password and import it into the login keychain. Keep the encrypted identity on the Mac. Under **My Certificates**, the server identity is named **Tihulu Webcam** followed by the selected IP address.
+2. **iPhone or iPad.** Transfer only `Camera-Root.cer` directly from your Mac and verify its fingerprint against the sheet. Install the downloaded certificate profile in Settings. Then go to **Settings → General → About → Certificate Trust Settings** and enable full trust for this specific root. [Apple certificate trust instructions](https://support.apple.com/en-us/102390)
+3. **Android.** Transfer the same public `.cer` directly to the phone. In Settings, search for **Install a certificate** and choose **CA certificate** under **Encryption & credentials**. Check the issuer/fingerprint against the Mac before confirming. Exact menus vary by manufacturer. A managed phone may require its administrator. Open the displayed HTTPS address in a browser that uses the installed root.
+4. **Pair.** In the Mac panel choose **Load Keychain identities** and select **Tihulu Webcam** for your chosen IP. Complete the Mac check below and start the LAN listener. On the phone, scan the address QR. A certificate warning means that the IP, expiry or device trust still needs attention. If the page opens but never pairs, check the fresh invitation and that the two devices can reach each other on TCP ports 9444 (page) and 9443 (musical controls). A guest Wi-Fi network may isolate its clients.
+5. **Play.** Enable **Send paired controls to the DAW** on the Mac before starting the LAN session. On the paired browser, choose **Play → Webcam Music**, select **Notes only** or **Helper only**, and allow camera access when starting. For a shared output, select **TIHULU Instrument Builder** on a Logic software instrument track and match the mapped MIDI channel.
+
+The generated identity covers the Mac-only address `127.0.0.1` and the selected private IPv4 address. The server certificate expires after 89 days. If the address changes or the identity expires, create a new pair and repeat trust setup. The issuing private key is discarded during generation. Remove the old root from your devices when retiring that pair.
+
 ## Connect a phone or tablet before playing
 
 1. Use the [isolated Preview](REMOTE_R9_PREVIEW_ACCEPTANCE.md). On the Mac prepare a valid patch with a phone or tablet touch route, choose native inputs, and keep MIDI output off for the first check. Open **Phone & Tablet Connection** and select the matching mapping.
