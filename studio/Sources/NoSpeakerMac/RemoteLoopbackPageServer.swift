@@ -2071,7 +2071,7 @@ input{width:100%}button{margin:8px 8px 8px 0}button:disabled{opacity:.45}
     if(kind==="orientationArm"||kind==="orientation")lastTiltSend=lastSend;
     if(inertial&&kind!==inertial.kind+"Release")inertial.last=lastSend;
     syncControls();wait(220);
-    try{ws.send(JSON.stringify(frame));}catch{close("Send failed. Request a new invitation.");}
+    try{ws.send(JSON.stringify(frame));}catch{closeForRecovery("Send failed.");}
   }
   function tick(){
     if(!admitted||!caps)return;
