@@ -125,6 +125,19 @@ import Testing
 }
 
 
+@Test func singlePhoneStickPresetMapsEveryPartToOnePhoneAndOneDrumPort() throws {
+    let preset = PerformanceGroupStarterPreset.singlePhoneStick
+    let profile = try #require(preset.makeProfile())
+    let session = try PerformanceGroupGamepadSession(profile: profile, allowRemote: true)
+    #expect(preset.requiredSources == [.phone])
+    #expect(profile.groups.count == 1 && profile.layeredInputs.isEmpty)
+    #expect(session.remoteCapabilities(.phone)?.drums == 255)
+    let routes = profile.groups[0].patch.routes
+    #expect(routes.map(\.signal) == RemoteDrumPads.signals)
+    #expect(routes.map(\.destination.number) == RemoteDrumPads.defaults.map(\.note))
+    #expect(routes.allSatisfy { $0.source == .phone && $0.destination.channel == 9 && $0.destination.kind == .note })
+}
+
 @Test func dualPhoneStickPresetSharesDrumPortWithDistinctScopedMasks() throws {
     let profile=try #require(PerformanceGroupStarterPreset.dualPhoneSticks.makeProfile())
     #expect(profile.groups.count == 1 && profile.layeredInputs.isEmpty)

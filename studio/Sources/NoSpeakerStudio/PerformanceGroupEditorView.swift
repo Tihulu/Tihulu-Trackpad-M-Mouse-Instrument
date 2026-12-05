@@ -9,7 +9,8 @@ import NoSpeakerMac
 struct PerformanceGroupEditorView: View {
     let currentPatch: InstrumentPatch
     let editInBuilder:(InstrumentPatch)->Void
-    @State private var starter:PerformanceGroupStarterPreset = .trackpadSolo
+    @Binding var starter: PerformanceGroupStarterPreset
+    let prepareNetworkCheck: () -> Void
     @State private var groupsExpanded=false
     @State private var offlinePreview:PerformanceGroupOfflinePreview?
     @State private var previewMessage=""
@@ -931,7 +932,7 @@ struct PerformanceGroupEditorView: View {
                         }
                     }
                     Section("Switch modes on mobile") {
-                        ForEach([PerformanceGroupStarterPreset.dualPhoneSticks,.phoneSynth,.tabletSynth,.phoneAllSurfaces,.tabletAllSurfaces,.phoneXYKeys,.tabletKeysDrums,.phoneXYEffects]) { p in
+                        ForEach([PerformanceGroupStarterPreset.singlePhoneStick,.dualPhoneSticks,.phoneSynth,.tabletSynth,.phoneAllSurfaces,.tabletAllSurfaces,.phoneXYKeys,.tabletKeysDrums,.phoneXYEffects]) { p in
                             Text(p.title).tag(p)
                         }
                     }
@@ -941,7 +942,7 @@ struct PerformanceGroupEditorView: View {
                         }
                     }
                     Section("Party Jam") {
-                        ForEach([PerformanceGroupStarterPreset.xboxDuo,.pocketJam,.mobileDuo,.mobileQuartet,.hybridBand]) { p in
+                        ForEach([PerformanceGroupStarterPreset.xboxDuo,.pocketJam,.mobileDuo,.webcamQuartet,.mobileQuartet,.hybridBand]) { p in
                             Text(p.title).tag(p)
                         }
                     }
@@ -963,6 +964,15 @@ struct PerformanceGroupEditorView: View {
                          ? "Mobile pairing and explicit network consent are required before playing."
                          : "Mobile live Start is disabled in this build; preset can still be edited offline.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if starter.requiresMobile && StudioController.groupRemoteStartEnabled {
+                    if !studio.remoteLoopbackVerified {
+                        Button("Set up the Mac connection check", action: prepareNetworkCheck)
+                        Text("Prepare a certificate in Phone & Tablet Connection, load its identity, then start the Mac-only listener and run the TLS + source diagnostic. Stop the listener and return here.")
+                            .font(.caption)
+                    }
+                    Text("Choose Load preset and Save groups. In Mobile group controllers, select Private LAN and Start standard MIDI + LAN. Scan the same address on each device, then create a separate invitation for each player.")
+                        .font(.caption)
                 }
                 HStack {
                     Button(profile.groups.isEmpty ? "Load preset" : "Replace draft with preset") {
@@ -1194,7 +1204,7 @@ struct PerformanceGroupEditorView: View {
             // Keep pairing state independent of the advanced disclosure.
             // Collapsing manual controls must not retire a pending invitation.
             if supportedRemoteProfile && StudioController.groupRemoteStartEnabled {
-                PerformanceGroupRemotePanel(sources:remoteSources,canStart:canStartRemoteGroups,
+                PerformanceGroupRemotePanel(sources:remoteSources,groups:saved.groups,canStart:canStartRemoteGroups,
                     tuning:tuningPreview,canStartTuned:canStartTunedRemoteGroups,tunedConsent:currentTunedConsent) { transport,page,confirmed,tuning,consent in
                     guard tuning == nil || (consent != nil && consent == currentTunedConsent && hapticSelection.isEmpty) else {
                         message = "Remote MPE confirmation expired. Review profile and device settings."

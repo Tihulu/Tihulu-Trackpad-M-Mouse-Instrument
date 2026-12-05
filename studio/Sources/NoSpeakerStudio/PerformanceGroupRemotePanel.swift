@@ -10,6 +10,7 @@ import NoSpeakerMac
 struct PerformanceGroupRemotePanel: View {
     @EnvironmentObject private var studio:StudioController
     let sources:[SensorSource]
+    let groups: [PerformanceInstrumentGroup]
     let canStart:Bool
     let tuning:PerformanceGroupTuningConfiguration?
     let canStartTuned:Bool
@@ -25,6 +26,7 @@ struct PerformanceGroupRemotePanel: View {
     }
     @State private var pendingStart:StartSnapshot?
     @State private var confirmStart = false
+    @State private var showCertificateSetup = false
     @State private var identities:[RemoteTLSIdentityChoice] = []
     @State private var identityID:UUID?
     @State private var lan = false
@@ -41,6 +43,19 @@ struct PerformanceGroupRemotePanel: View {
 
     private var endpoint:RemoteEndpoint? {
         lan ? choices.first(where:{ $0.id == selectedLAN })?.endpoint : .loopback
+    }
+
+    private func refreshAddresses() {
+        choices = RemoteLANChoice.available()
+        if !choices.contains(where: { $0.id == selectedLAN }) {
+            selectedLAN = choices.count == 1 ? choices.first?.id : nil
+        }
+        confirmedLAN = false
+    }
+
+    private func playerLabel(_ slot: SensorSource) -> String {
+        guard let index = SensorSource.groupRemoteSources.firstIndex(of: slot) else { return slot.rawValue }
+        return "Player " + String(index + 1) + " · " + slot.rawValue.capitalized
     }
 
     private func clearInvitation() {
@@ -115,18 +130,17 @@ struct PerformanceGroupRemotePanel: View {
     var body: some View {
         GroupBox("Mobile group controllers — web / private TLS") {
             VStack(alignment:.leading,spacing:7) {
-                Text("Assign up to four surface families per phone/tablet slot; switch modes in Play. At most two may be active together with explicit experimental consent in the browser. MIDI addresses stay hidden. Custom labels are optional per invitation. Trusted TLS identity required.")
+                Text("Join the Mac’s private Wi-Fi or local network on each device. Any phone or tablet can take any available player slot. Each player uses a separate one-time invitation.")
                     .font(.caption).foregroundStyle(.secondary)
                 if !studio.groupGamepadsRunning {
                     Toggle("Private LAN (requires successful Builder loopback diagnostic)",isOn:$lan)
                         .disabled(!studio.remoteLoopbackVerified)
-                        .onChange(of:lan) { _ in confirmedLAN = false }
-                    if lan {
-                        Button("Refresh private addresses") {
-                            choices = RemoteLANChoice.available()
-                            selectedLAN = nil
+                        .onChange(of:lan) { enabled in
                             confirmedLAN = false
+                            if enabled { refreshAddresses() }
                         }
+                    if lan {
+                        Button("Refresh private addresses", action: refreshAddresses)
                         Picker("Bind address",selection:$selectedLAN) {
                             Text("Select address").tag(String?.none)
                             ForEach(choices) { choice in
@@ -135,6 +149,7 @@ struct PerformanceGroupRemotePanel: View {
                         }.onChange(of:selectedLAN) { _ in confirmedLAN = false }
                         Toggle("I trust this private network and the matching TLS identity",isOn:$confirmedLAN)
                     }
+                    Button("Prepare camera certificates…") { showCertificateSetup = true }
                     Button("Load Keychain TLS identities") {
                         do {
                             identities = try RemoteTLSIdentityChoice.available()
@@ -175,11 +190,15 @@ struct PerformanceGroupRemotePanel: View {
                             Text("No app required: scan or type this HTTPS address in the phone/tablet browser, then enter the separate one-time secret. QR and copied address contain no invitation.")
                                 .font(.caption)
                         }
-                        Picker("Remote slot",selection:$source) {
+                        Picker("Player for this invitation",selection:$source) {
                             ForEach(sources,id:\.self) { slot in
-                                Text(slot.rawValue + (studio.groupRemoteSlots.values.contains(slot) ? " · connected" : " · available")).tag(slot)
+                                Text(playerLabel(slot) + (studio.groupRemoteSlots.values.contains(slot) ? " · connected" : " · available")).tag(slot)
                             }
                         }.onChange(of:source) { _ in clearInvitation(); shareLabels = false }
+                        ForEach(groups.filter { group in group.patch.routes.contains { $0.source == source } }) { group in
+                            Text(group.name + " · DAW input: " + group.plannedPortName)
+                                .font(.caption).textSelection(.enabled)
+                        }
                         Toggle("Share this slot's custom control labels",isOn:$shareLabels)
                             .onChange(of:shareLabels) { _ in clearInvitation() }
                         Text("Labels may contain personal text. Off by default; changing consent requires a new invitation. Existing peers must disconnect and pair again.")
@@ -209,7 +228,7 @@ struct PerformanceGroupRemotePanel: View {
                         .font(.caption)
                     ForEach(studio.groupRemoteSlots.keys.sorted(by:{ $0.uuidString < $1.uuidString }),id:\.self) { id in
                         HStack {
-                            Text((studio.groupRemoteSlots[id]?.rawValue ?? "Unknown") + " · " + String(id.uuidString.prefix(8))).font(.caption)
+                            Text((studio.groupRemoteSlots[id].map(playerLabel) ?? "Unknown") + " · " + String(id.uuidString.prefix(8))).font(.caption)
                             Button("Disconnect") { studio.revokeGroupRemote(id) }
                         }
                     }
@@ -221,6 +240,7 @@ struct PerformanceGroupRemotePanel: View {
                 if !message.isEmpty { Text(message).font(.caption) }
             }.padding(4)
         }
+        .sheet(isPresented: $showCertificateSetup) { RemoteCertificateSetup() }
         .onAppear { if !sources.contains(source),let first = sources.first { source = first } }
         .onChange(of:sources) { updated in
             // Profile replacement may remove a selected slot while the
@@ -232,7 +252,16 @@ struct PerformanceGroupRemotePanel: View {
             if !updated.contains(source),let first=updated.first { source=first }
         }
         .onChange(of:studio.groupRemoteSlots) { slots in
-            if let invitationSource,slots.values.contains(invitationSource) { clearInvitation(); shareLabels = false }
+            if let invitationSource, slots.values.contains(invitationSource) {
+                clearInvitation()
+                shareLabels = false
+                if let next = sources.first(where: { !slots.values.contains($0) }) {
+                    source = next
+                    message = "Connected. Create the next invitation for " + playerLabel(next) + "."
+                } else {
+                    message = "All mapped players are connected. Choose Play on each device."
+                }
+            }
         }
         .onChange(of:studio.groupRemoteReady) { ready in if !ready { clearInvitation(); shareLabels = false } }
         .onDisappear { clearInvitation(); shareLabels = false; pendingStart = nil; confirmStart = false }

@@ -36,14 +36,14 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private let parameters: NWParameters
     public let endpoint: RemoteEndpoint
     public let groupNeutralHandshake: Bool
-    private var attemptStart = 0.0
-    private var attempts = 0
+    private var connectionBudget: RemotePageConnectionBudget
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
     private var stopped = false
 
     public init(identity: SecIdentity, endpoint: RemoteEndpoint = .loopback, groupNeutralHandshake:Bool = false) throws {
         handStudioDirectory = Self.completeHandStudio(at: Self.bundledHandStudio)
+        connectionBudget = .init(browserCount: endpoint.isLoopback ? 1 : PhysicalPatchRuntime.maximumRemotePeers)
         self.isStandalone = false
         self.endpoint = endpoint
         self.groupNeutralHandshake = groupNeutralHandshake
@@ -63,6 +63,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     }
     init(handStudioDirectory: URL?) {
         self.handStudioDirectory = Self.completeHandStudio(at: handStudioDirectory)
+        connectionBudget = .init(browserCount: 1)
         isStandalone = true
         endpoint = .loopback
         groupNeutralHandshake = false
@@ -138,11 +139,10 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         }
     }
     private func accept(_ connection: NWConnection) {
-        let now = ProcessInfo.processInfo.systemUptime
-        if now-attemptStart >= 60 { attemptStart = now; attempts = 0 }
-        guard !stopped, connections.count < 8, attempts < 120 else { connection.cancel(); return }
-        attempts += 1
         let id = UUID()
+        guard !stopped, case let .hostPort(host, _) = connection.endpoint,
+              connectionBudget.admit(id, host: String(describing: host), now: ProcessInfo.processInfo.systemUptime)
+        else { connection.cancel(); return }
         connections[id] = connection
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -255,6 +255,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private func close(_ id: UUID) {
         largeTransfers.remove(id)
         guard let connection = connections.removeValue(forKey: id) else { return }
+        connectionBudget.close(id)
         connection.stateUpdateHandler = nil
         connection.cancel()
     }
@@ -514,9 +515,9 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
 <section id="drumSection" hidden aria-labelledby="drum-title"><h2 id="drum-title">Drum Pads</h2>
 <button id="drumEnable" disabled>Enable drum pads</button><button id="drumRelease" disabled>Release all pads</button>
 <p id="drumStatus" role="status">Off.</p><div id="drumGrid"><button id="drum0" type="button" aria-pressed="false" disabled>1 · Kick</button><button id="drum1" type="button" aria-pressed="false" disabled>2 · Snare</button><button id="drum2" type="button" aria-pressed="false" disabled>3 · Closed Hi-Hat</button><button id="drum3" type="button" aria-pressed="false" disabled>4 · Open Hi-Hat</button><button id="drum4" type="button" aria-pressed="false" disabled>5 · Low Tom</button><button id="drum5" type="button" aria-pressed="false" disabled>6 · High Tom</button><button id="drum6" type="button" aria-pressed="false" disabled>7 · Crash</button><button id="drum7" type="button" aria-pressed="false" disabled>8 · Ride</button></div>
-<p>Only pads mapped for this paired device are available. Pad numbers identify controls, not assumed MIDI notes. Actual destinations are listed in Setup when shared.</p>
-<small>Multiple fingers supported. Hold a pad to sustain its note; lift to release. Fixed host velocity, no pressure sensing. Release all clears pending hits.</small>
-<div id="airStickSection" hidden><h3>Air stick · Drum kit</h3><p id="kitMacInfo" role="status" hidden></p><button id="kitMacUseLocal" type="button" hidden>Use browser kit instead</button><div id="kitBoard" aria-label="Assigned drum kit"></div>
+<div id="drumPadGuide"><p>Only pads mapped for this paired device are available. Pad numbers identify controls, not assumed MIDI notes. Actual destinations are listed in Setup when shared.</p>
+<small>Multiple fingers supported. Hold a pad to sustain its note; lift to release. Fixed host velocity, no pressure sensing. Release all clears pending hits.</small></div>
+<div id="airStickSection" hidden><output id="stickLastHit" aria-live="off"></output><p id="kitMacInfo" role="status" hidden></p><button id="kitMacUseLocal" type="button" hidden>Use browser kit instead</button><div id="kitBoard" aria-label="Assigned drum kit"></div>
 <button id="kitEdit" type="button" aria-pressed="false">Edit kit layout</button><div id="kitEditor" hidden>
 <label for="kitPart">Kit element</label><select id="kitPart"></select><button id="kitAdd" type="button">Add to layout</button><button id="kitRemove" type="button">Remove from layout</button>
 <label for="kitX">Horizontal position</label><input id="kitX" type="range" min="12" max="88" step="1">
@@ -1297,10 +1298,22 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   function releaseStalePose(s,width,height) {
     if (s!==webcamSession || s.poseExpired) return;
     s.poseExpired=true;
-    const lost=s.mapPose({landmarks:[]},{width,height});
+    const lost=s.mapPose.reset();
     drawPairedHands([],width,height);
     applyMusicObservation(s,lost,performance.now());
     if (s===webcamSession) textIfChanged("wmStatus","Waiting for a fresh hand position. Open your hand to play again.");
+  }
+  function watchPose(s,observations,width,height) {
+    const staleAt=s.lastPose+150;
+    const checkAt=Math.min(staleAt,observations.nextNoteExpiry);
+    s.poseTimer=setTimeout(()=>{
+      if(s!==webcamSession || s.poseExpired)return;
+      const now=performance.now();
+      if(now>=staleAt) { releaseStalePose(s,width,height); return; }
+      const trimmed=s.mapPose.expireMissing(now);
+      if(trimmed)applyMusicObservation(s,trimmed,now);
+      if(s===webcamSession)watchPose(s,trimmed||observations,width,height);
+    },Math.max(1,Math.ceil(checkAt-performance.now())));
   }
   function musicFrame(s,now,frameTime) {
     if (now - s.lastAnalysis < 1000/18) return;
@@ -1317,6 +1330,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
         s.posePending=false;
         const finished=performance.now();
         if (finished-frameTime>=150) {
+          if(s.lastPose!==undefined && finished-s.lastPose>=150)releaseStalePose(s,width,height);
           if (finished-(s.lastPose??cameraStartedAt)>=3000) stopCameraExplicit("Hand tracking is too slow on this device. Choose Background zones or retry.");
           return;
         }
@@ -1324,12 +1338,13 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
         if (s.lastPose!==undefined && finished-s.lastPose>=150) releaseStalePose(s,width,height);
         if (s!==webcamSession) return;
         s.lastPose=frameTime;s.poseExpired=false;
-        const observations=s.mapPose(result,{width,height});
+        const frame=s.mapPose(result,{width,height,timestamp:frameTime});
+        const observations=s.mapPose.expireMissing(finished) || frame;
         drawPairedHands(observations.landmarks,width,height);
         applyMusicObservation(s,observations,finished);
         if (s!==webcamSession) return;
         // A lively video can outlast a busy inference worker. Release stale hand output independently.
-        s.poseTimer=setTimeout(()=>releaseStalePose(s,width,height),Math.max(1,150-(performance.now()-frameTime)));
+        watchPose(s,observations,width,height);
       }).catch(()=>{if(s===webcamSession)stopCameraExplicit("Hand tracking stopped. Retry or choose Background zones.");});
       return;
     }
@@ -2743,6 +2758,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   }
   function resetStick(message="Off."){
     stickEpoch++;stickState="idle";stickReady=false;stickPulseAt=null;stickLast=-Infinity;
+    textIfChanged("stickLastHit","");
     get("airStickStatus").textContent=message;syncInertialListener();
   }
   async function startStick(){
@@ -2769,10 +2785,17 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     }
     const now=performance.now(),magnitude=Math.hypot(...axes);
     stickAt=now;
-    if(magnitude<=3){stickReady=true;stickState="active";textIfChanged("airStickStatus","Motion armed · make a small controlled strike.");return;}
+    const coolingDown=now-stickLast<150||drumBusy();
+    if(magnitude<=3){
+      stickReady=true;stickState="active";
+      textIfChanged("airStickStatus",coolingDown?"Hold still while the previous strike clears.":"Motion armed · make a small controlled strike.");
+      return;
+    }
     if(stickState!=="active"||!stickReady||magnitude<8)return;
     stickReady=false;
-    if(now-stickLast<150||pending||drumBusy()||releasingAll){
+    // A heartbeat owns no notes. The scheduler can send this onset after its ACK,
+    // only within the original pulse window. A drum release always takes priority.
+    if(coolingDown||(pending&&pendingKind!=="heartbeat")||releasingAll){
       textIfChanged("airStickStatus","Strike skipped. Hold still before the next strike.");
       return;
     }
@@ -2781,6 +2804,9 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   }
   function stopStick(){if(playMode!=="stick"||stickState==="idle")return;resetStick();drumEnabled=false;releaseDrums();}
   function syncDrums(){
+    const stick=playMode==="stick";
+    textIfChanged("drum-title",stick?"Air stick · Drum kit":"Drum Pads");
+    drumStatus.hidden=stick;get("drumPadGuide").hidden=stick;
     drumEnable.disabled=!admitted||!caps?.drums||!modeAllows("drums");drumEnable.textContent=drumEnabled?"Disable drum pads":"Enable drum pads";
     drumRelease.disabled=!admitted||(!drumDesired&&!drumSent&&!drumQueue.length);
     drumButtons.forEach((b,i)=>{b.hidden=playMode==="stick"||!has("drums",i);b.disabled=playMode==="stick"||!admitted||!drumEnabled||!has("drums",i)||drumEmergency;b.setAttribute("aria-pressed",String(Boolean(drumDesired&(1<<i))));});
@@ -3244,6 +3270,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if(stickState==="active"&&now-stickAt>=250){close("Air stick motion stopped. Reconnect explicitly.");return;}
     if(stickPulseAt!==null&&now-stickPulseAt>=80){
       if(now-stickPulseAt>=150){close("Air stick pulse delayed. Reconnect explicitly.");return;}
+      if(!drumSent&&drumQueue.length)textIfChanged("airStickStatus","Strike expired before sending. Hold still before the next strike.");
       stickPulseAt=null;drumOwners.delete("air-stick");drumDesired=0;drumQueue=[];drumEmergency=drumSent!==0;syncControls();
     }
     if(mode==="waiting"&&now-waitingSince>=3000){resetMotion("No valid orientation data. Check permission and device support.");}
@@ -3344,6 +3371,11 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       if(cameraHelper&&cameraAt!==null&&performance.now()-cameraAt>=150){close("Camera frames stopped. Reconnect explicitly.");return;}
       recordAck();clearDeadline();pending=false;const kind=pendingKind;pendingKind=null;
       if(kind==="pedalboard"&&cameraReleaseAt!==null&&pedalSentMask===0&&pedalMask===0&&!pedalEmergency&&!pedalQueue.length)cameraReleaseAt=null;
+      if(kind==="drumPads"&&playMode==="stick"&&stickState==="active"&&drumSent!==0){
+        const id=9+stickPad;
+        const description=[labelFor(id),...targets(id).map(targetText)].join(" · ");
+        textIfChanged("stickLastHit","Last strike accepted by Mac · "+description);
+      }
       if(kind==="orientationArm"&&mode==="arming"){mode="active";motionStatus.textContent="Tilt active. Move gently; release when finished.";}
       if(kind==="motionRelease")resetMotion("Tilt released.");
       for(const s of streams){

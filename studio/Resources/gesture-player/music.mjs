@@ -200,22 +200,41 @@ function assignSlots(previous, observed) {
   return forward <= reverse ? [a, b] : [b, a];
 }
 
-export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", swap=false, chordSlots=defaultFingerSlots} = {}) {
+export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", swap=false, chordSlots=defaultFingerSlots, noteGapMS=0} = {}) {
   if (!Object.hasOwn(layouts, layout) || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) ||
-      !Number.isFinite(root) || root < 0 || root > 127) throw new RangeError("Invalid gesture mapping");
+      !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 250)
+    throw new RangeError("Invalid gesture mapping");
   const roles = swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
   const {steps} = scales[scale];
   const tracks = roles.map(() => null);
   const needsFingers = roles.includes("fingerChord") || roles.includes("multiHelper");
   const legend = getGestureLegend({scale, root, chord, chordSlots});
 
+  // Only a previously active note may bridge a brief missing prediction. The deadline
+  // starts at the last actual observation and never moves forward on empty frames.
+  let pendingFrame = null;
+  function expireMissing(now) {
+    if (!pendingFrame) return null;
+    const expired = pendingFrame.hands.filter(hand => hand.missingUntil <= now);
+    if (!expired.length) return null;
+    const slots = expired.map(hand => hand.slot);
+    for (const slot of slots) tracks[slot] = null;
+    const frame = {...pendingFrame,
+      hands:pendingFrame.hands.filter(hand => !slots.includes(hand.slot)),
+      pitches:pendingFrame.pitches.filter(note => !slots.includes(note.slot))};
+    pendingFrame = frame.hands.some(hand => hand.missingUntil != null) ? frame : null;
+    return frame;
+  }
   function reset() {
+    pendingFrame = null;
     tracks.fill(null);
     return emptyFrame();
   }
-  function update(result, {width=4, height=3, timestamp} = {}) {
+  function update(result, {width=4, height=3, timestamp, notesAllocated=true} = {}) {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return reset();
-    const time = needsFingers ? (Number.isFinite(timestamp) ? timestamp : performance.now()) : 0;
+    const time = Number.isFinite(timestamp) ? timestamp : performance.now();
+    expireMissing(time);
+    pendingFrame = null;
     const sides = result?.handedness ?? result?.handednesses;
     const candidates = (Array.isArray(result?.landmarks) ? result.landmarks.slice(0, 2) : [])
       .map((hand, i) => observation(hand, sides?.[i]?.[0], width / height, mirror, needsFingers)).filter(Boolean);
@@ -234,12 +253,28 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
     const frame = emptyFrame();
     const rejected = candidates.find(hand => hand.framingHint);
     if (rejected && observed.length < roles.length) frame.framingHint = rejected.framingHint;
+    // Explicitly invalid / poorly framed observations still release immediately.
+    const canBridge = noteGapMS > 0 && notesAllocated && Array.isArray(result?.landmarks) && result.landmarks.length === observed.length;
     for (let slot = 0; slot < assigned.length; slot++) {
       const hand = assigned[slot];
       let prior = tracks[slot];
-      if (!hand) { tracks[slot] = null; continue; }
-      if (prior && ((prior.identity && hand.identity && prior.identity !== hand.identity) ||
-                    Math.hypot(prior.x - hand.x, prior.y - hand.y) > 0.48)) prior = null;
+      if (!hand) {
+        const held = prior?.held;
+        if (canBridge && held && time >= held.missingUntil-noteGapMS && time < held.missingUntil) {
+          prior.wasMissing = true;
+          prior.candidate = null; // Unobserved time cannot confirm a different finger count.
+          frame.hands.push(held);
+          for (const pitch of held.pitches) frame.pitches.push({slot,pitch});
+          pendingFrame = frame;
+        } else tracks[slot] = null;
+        continue;
+      }
+      if (prior) {
+        const knownPair = prior.identity && hand.identity;
+        const limit = prior.wasMissing && !knownPair ? .16 : .48;
+        if ((knownPair && prior.identity !== hand.identity) ||
+            Math.hypot(prior.x - hand.x, prior.y - hand.y) > limit) prior = null;
+      }
       const armed = hand.aperture >= 0.35 || Boolean(prior?.armed);
       const pinched = armed && (prior?.pinched ? hand.aperture < 0.35 : hand.aperture <= 0.18);
       const level = clamp((hand.y - 0.15) / 0.70);
@@ -255,7 +290,10 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       const pitches = role === "fingerChord" ? (selected?.pitches ?? []) :
         pinched && (role === "note" || role === "chord") ? noteGroup(role, root, steps, degree, chord) : [];
       const value = role === "helper" ? level : null;
-      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, armed, pinched, degree, ...countState};
+      // No coordinates or skeleton are reported while the detector cannot see the hand.
+      const held = noteGapMS > 0 && pitches.length ? {slot,role,pitches,identity:hand.identity,
+        expression:level,filter:hand.filter,missingUntil:time+noteGapMS} : null;
+      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, armed, pinched, degree, held, ...countState};
       frame.hands.push({slot, role, x:hand.x, y:hand.y, identity:hand.identity, pinched, armed, pitches, value, landmarks:hand.landmarks,
         degree, pitchLabel:lane.label, count:hand.count, stableCount:countState.stableCount ?? null,
         chordLabel:role === "fingerChord" ? selected?.label ?? "" : lane.chordLabel, expression:level, filter:hand.filter});
@@ -264,7 +302,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
     }
     return frame;
   }
-  return {update, reset};
+  return {update, reset, expireMissing};
 }
 
 // Paired clients can address only host-advertised logical keys and Helper lanes.
@@ -273,19 +311,30 @@ export function createPairedGestureMapper(hands, role, keyCount) {
   if (![1,2].includes(hands) || !["helper","notes","synth"].includes(role) ||
       !Number.isInteger(keyCount) || keyCount < 1 || keyCount > 8) throw new RangeError("Invalid paired camera mapping");
   const layout = role === "helper" ? (hands === 2 ? "twoHelpers" : "helper") : (hands === 2 ? "twoNotes" : "note");
-  const mapper = createGestureMapper({layout, mirror:false});
-  return (result,dimensions) => {
-    const frame = mapper.update(result,dimensions);
+  // The paired camera samples at up to 18 Hz. One missing inference on a 24 fps
+  // feed can span two 83 ms sampling intervals, even with fresh video throughout.
+  const mapper = createGestureMapper({layout, mirror:false, noteGapMS:200});
+  function surface(frame) {
     const slots = Array(hands).fill(null);
+    let nextNoteExpiry = Infinity;
     for (const hand of frame.hands) {
-      if (role !== "helper" && !hand.pinched) continue;
-      const height = clamp((hand.y-0.15)/0.70);
+      if (role !== "helper" && !hand.pitches.length) continue;
+      if (hand.missingUntil != null) nextNoteExpiry = Math.min(nextNoteExpiry,hand.missingUntil);
+      const height = hand.expression;
       const degree = scales.major.steps.indexOf(hand.pitches[0] - 60);
       const key = role === "helper" ? 0 : Math.round((degree < 0 ? 7 : degree) * (keyCount-1)/7);
       slots[hand.slot] = {height,key};
     }
-    return {hands:slots, ready:true, landmarks:frame.hands, ambiguous:frame.ambiguous, framingHint:frame.framingHint};
+    return {hands:slots, ready:true, landmarks:frame.hands.filter(hand=>hand.missingUntil==null),
+      nextNoteExpiry, ambiguous:frame.ambiguous, framingHint:frame.framingHint};
+  }
+  const map = (result,dimensions) => surface(mapper.update(result,dimensions));
+  map.reset = () => surface(mapper.reset());
+  map.expireMissing = now => {
+    const frame = mapper.expireMissing(now);
+    return frame && surface(frame);
   };
+  return map;
 }
 
 // Isolate inference from the paired transport's main-thread ACK and release deadlines.

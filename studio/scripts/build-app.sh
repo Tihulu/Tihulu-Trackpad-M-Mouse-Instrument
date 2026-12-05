@@ -24,16 +24,22 @@ case "$BUILD_CHANNEL" in
     *) echo "Invalid TIHULU_BUILD_CHANNEL" >&2; exit 1 ;;
 esac
 
+# Build the same private-LAN ensemble capability into downloaded and source-built Previews.
+set --
+if [ "$BUILD_CHANNEL" = preview ]; then
+    set -- -Xswiftc -DTIHULU_GROUP_REMOTE_LIVE
+fi
+
 if [ "${NOSPEAKER_STUDIO_SKIP_TESTS:-0}" = "1" ]; then
     echo "==> Tests skipped for installer build"
 else
     echo "==> Tests"
-    swift test
+    swift test "$@"
 fi
 
 echo "==> Release build (Studio product only)"
 # The standalone developer CLI is not part of the app bundle or installer.
-if ! swift build -c release --product NoSpeakerStudio; then
+if ! swift build -c release --product NoSpeakerStudio "$@"; then
     echo >&2
     echo "NoSpeaker Studio release build failed." >&2
     echo "Developer directory: $(xcode-select -p 2>/dev/null || echo unavailable)" >&2
@@ -45,7 +51,7 @@ if ! swift build -c release --product NoSpeakerStudio; then
     exit 1
 fi
 
-BIN_DIR=$(swift build -c release --show-bin-path)
+BIN_DIR=$(swift build -c release --show-bin-path "$@")
 BIN="$BIN_DIR/NoSpeakerStudio"
 [ -x "$BIN" ] || { echo "Release binary not found at $BIN" >&2; exit 1; }
 
@@ -92,25 +98,31 @@ command -v iconutil >/dev/null 2>&1 || {
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
-# The offline player is optional in a plain source checkout. The camera Preview
-# includes vendor/; maintainers can prepare it once with prepare-hand-landmarker.py.
+# A source Preview ships with verified loose assets. The Git checkout also has
+# an offline Mac player ZIP containing the same pinned vendor runtime.
 hand_source="Resources/gesture-player"
-if [ -d "$hand_source/vendor" ]; then
-    python3 scripts/prepare-hand-landmarker.py --verify
-    hand_dest="$RESOURCES/gesture-player"
+hand_dest="$RESOURCES/gesture-player"
+vendor_archive="../downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip"
+if [ "$BUILD_CHANNEL" = preview ] || [ -d "$hand_source/vendor" ]; then
     mkdir -p "$hand_dest"
+    if [ -d "$hand_source/vendor" ]; then
+        python3 scripts/prepare-hand-landmarker.py --verify
+        mkdir -p "$hand_dest/vendor/wasm"
+        for asset in vision_bundle.mjs hand_landmarker.task LICENSE-MediaPipe.txt NOTICE-MediaPipe.txt; do
+            cp "$hand_source/vendor/$asset" "$hand_dest/vendor/$asset"
+        done
+        for base in vision_wasm_internal vision_wasm_nosimd_internal; do
+            for suffix in js wasm; do
+                cp "$hand_source/vendor/wasm/$base.$suffix" "$hand_dest/vendor/wasm/$base.$suffix"
+            done
+        done
+    else
+        python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
+    fi
     for asset in index.html style.css player.mjs output.mjs music.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js; do
         cp "$hand_source/$asset" "$hand_dest/$asset"
     done
-    mkdir -p "$hand_dest/vendor/wasm"
-    for asset in vision_bundle.mjs hand_landmarker.task LICENSE-MediaPipe.txt NOTICE-MediaPipe.txt; do
-        cp "$hand_source/vendor/$asset" "$hand_dest/vendor/$asset"
-    done
-    for base in vision_wasm_internal vision_wasm_nosimd_internal; do
-        for suffix in js wasm; do
-            cp "$hand_source/vendor/wasm/$base.$suffix" "$hand_dest/vendor/wasm/$base.$suffix"
-        done
-    done
+    python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"
 fi
 cp logic/Tihulu-World-Live.js "$RESOURCES/Tihulu-World-Live.js"
 render_app_icon "$ICON_SOURCE" "$RESOURCES/TihuluInstrument.icns"

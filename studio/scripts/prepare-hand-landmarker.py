@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
+from zipfile import ZipFile
 
 STUDIO = Path(__file__).resolve().parents[1]
 RESOURCE = STUDIO / "Resources" / "gesture-player"
@@ -44,6 +45,7 @@ def verify(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=RESOURCE / "vendor")
+    parser.add_argument("--from-player-zip", type=Path, help="Use the pinned runtime in a local Mac player ZIP.")
     parser.add_argument("--verify", action="store_true", help="Check existing local assets without a download.")
     args = parser.parse_args()
     if args.verify or args.output.exists():
@@ -53,11 +55,17 @@ def main():
     with tempfile.TemporaryDirectory(dir=args.output.parent) as scratch:
         stage = Path(scratch) / "vendor"
         (stage / "wasm").mkdir(parents=True)
-        with tarfile.open(fileobj=io.BytesIO(download(RUNTIME_URL, RUNTIME_SHA)), mode="r:gz") as archive:
-            for name in FILES:
-                with archive.extractfile("package/" + name) as member:
-                    (stage / name).write_bytes(member.read())
-        (stage / "hand_landmarker.task").write_bytes(download(MODEL_URL, MODEL_SHA))
+        if args.from_player_zip:
+            with ZipFile(args.from_player_zip) as archive:
+                for name in (*FILES, "hand_landmarker.task"):
+                    with archive.open("Tihulu-Mac-Kamera/Player/gesture/vendor/" + name) as member:
+                        (stage / name).write_bytes(member.read())
+        else:
+            with tarfile.open(fileobj=io.BytesIO(download(RUNTIME_URL, RUNTIME_SHA)), mode="r:gz") as archive:
+                for name in FILES:
+                    with archive.extractfile("package/" + name) as member:
+                        (stage / name).write_bytes(member.read())
+            (stage / "hand_landmarker.task").write_bytes(download(MODEL_URL, MODEL_SHA))
         for name in ("NOTICE-MediaPipe.txt", "LICENSE-MediaPipe.txt"):
             shutil.copyfile(RESOURCE / "licenses" / name, stage / name)
         verify(stage)

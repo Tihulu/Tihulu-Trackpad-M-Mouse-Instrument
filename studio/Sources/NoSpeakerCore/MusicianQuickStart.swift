@@ -91,25 +91,32 @@ public enum MusicianQuickStart: String, CaseIterable, Identifiable, Sendable {
         case .webcamSolo, .webcamDuo:
             let players: [(source: SensorSource, channel: Int, root: Int)] = self == .webcamSolo
                 ? [(.phone, 0, 60)] : [(.phone, 0, 60), (.tablet, 1, 36)]
-            var patch = InstrumentPatch(name: title)
+            routes = []
             for player in players {
-                guard let notes = try? MobileExpressionPreset.major.appending(
-                    to: patch, source: player.source, channel: player.channel, root: player.root
-                ) else { return nil }
-                patch = notes
-                let targets: [SensorDestination] = [.init(.controlChange, channel: player.channel, number: 1),
-                                                    .init(.pitchBend, channel: player.channel),
-                                                    .init(.controlChange, channel: player.channel, number: 74),
-                                                    .init(.sustain, channel: player.channel)]
-                patch.routes += zip(RemotePedalboard.signals, targets).map { signal, target in
-                    SensorMapping(id: UUID().uuidString, source: player.source, signal: signal, destination: target)
-                }
+                guard let mapped = Self.webcamRoutes(source: player.source, channel: player.channel, root: player.root) else { return nil }
+                routes += mapped
             }
-            routes = patch.routes
         case .fullParty:
             return PartyJamPreset.patch()
         }
         let patch = InstrumentPatch(name: title, routes: routes)
         return PhysicalPatchRuntime.supports(patch, allowRemote: true) ? patch : nil
+    }
+
+    static func webcamRoutes(source: SensorSource, channel: Int, root: Int) -> [SensorMapping]? {
+        // The second phone/tablet slots belong to the group host. The Builder keeps its two-source contract.
+        guard source.isGroupRemote,
+              let keys = try? MobileExpressionPreset.major.appending(to: InstrumentPatch(), source: .phone,
+                                                                      channel: channel, root: root) else { return nil }
+        var routes = keys.routes
+        for index in routes.indices { routes[index].source = source }
+        let targets: [SensorDestination] = [.init(.controlChange, channel: channel, number: 1),
+                                            .init(.pitchBend, channel: channel),
+                                            .init(.controlChange, channel: channel, number: 74),
+                                            .init(.sustain, channel: channel)]
+        routes += zip(RemotePedalboard.signals, targets).map { signal, target in
+            SensorMapping(id: UUID().uuidString, source: source, signal: signal, destination: target)
+        }
+        return routes
     }
 }
