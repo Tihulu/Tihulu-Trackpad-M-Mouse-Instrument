@@ -7,7 +7,7 @@ import NoSpeakerCore
 
 // Exercise the same host, invitations and frame decoder as LAN sessions, with isolated
 // CoreMIDI receivers. The transport events are injected; this does not exercise Wi-Fi.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
+@Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
                    ProcessInfo.processInfo.environment["CI"] == "true"))
 @MainActor func nativeFourCameraPlayersReachIndependentMIDIInputs() async throws {
     let preset = PerformanceGroupStarterPreset.webcamQuartet
