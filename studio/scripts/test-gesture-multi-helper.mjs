@@ -102,3 +102,55 @@ test("the same named virtual MIDI bus cannot feed itself through the keyboard br
   await assert.rejects(createGestureOutput({mode:"midi",port:p,keyboardInput:k,controllers:ids}),/feedback/);
   assert.deepEqual(p.sent,[]);
 });
+
+test("every keyboard Helper selection sends only its chosen controllers, with independent expression and vibrato", () => {
+  const all = ["modulation","expression","filter","pitch","sustain"];
+  for (let mask=0; mask<32; mask++) {
+    const selected = all.filter((_,index) => mask & (1<<index));
+    const mapper = createExpressiveHelpers({mode:"keyboard",controllers:selected});
+    const pose = hand({x:.33,pinched:true,proximity:.22,expression:.78});
+    const controls = mapper.update(pose);
+    assert.deepEqual(Object.keys(controls).sort(), [...selected].sort());
+    if (selected.includes("modulation")) assert.equal(controls.modulation,.78);
+    if (selected.includes("expression")) assert.equal(controls.expression,selected.includes("modulation") ? .22 : .78);
+    assert.deepEqual(mapper.update(null),{});
+  }
+});
+
+test("held finger chord can combine height-expression, distance-vibrato and wrist-filter through a brief lost frame", () => {
+  const mapper = createExpressiveHelpers({mode:"chord",controllers:["modulation","expression","filter"]});
+  const pose = hand({identity:"Left",proximity:.25,expression:.8});
+  assert.deepEqual(mapper.update(pose), {expression:.8,modulation:.25,filter:.4});
+  assert.deepEqual(mapper.update({...pose,proximity:.75}), {expression:.8,modulation:.75,filter:.4});
+  assert.deepEqual(mapper.update({identity:"Left",missingUntil:250}), {expression:.8,modulation:.75,filter:.4});
+  assert.deepEqual(mapper.update(null),{});
+  assert.deepEqual(mapper.update({identity:"Right",missingUntil:250}),{});
+});
+
+test("unchecked controls pass physical pedal and wheel exactly; hand loss leaves them and stop releases only forwarded controls", async () => {
+  const p=port(), k=new Keyboard();
+  const out=await createGestureOutput({mode:"midi",port:p,channel:2,keyboardInput:k,controllers:["expression"]});
+  k.midi(145,63,90);
+  k.midi(177,64,88);  // A physical half-pedal retains the original MIDI value.
+  k.midi(225,23,77);
+  k.midi(177,1,42);
+  k.midi(177,1,0);
+  assert.deepEqual(p.sent,[[145,63,90],[177,64,88],[225,23,77],[177,1,42],[177,1,0]]);
+  p.sent=[];
+  out.updateControls([],{expression:.6}); out.silence();
+  assert.deepEqual(p.sent,[[177,11,76],[177,11,127]]);
+  p.sent=[]; await out.close();
+  assert.deepEqual(p.sent,[[129,63,0],[177,64,0],[225,0,64]]);
+});
+
+test("passthrough sustain cleanup retries on the same output without repeating successful physical wheel cleanup", async () => {
+  const p=port(), k=new Keyboard();
+  const out=await createGestureOutput({mode:"midi",port:p,keyboardInput:k,controllers:[]});
+  k.midi(176,64,127); k.midi(224,1,71);
+  p.send=function(bytes){if (bytes[0]===176 && bytes[1]===64 && bytes[2]===0) throw Error("missing"); this.sent.push(bytes);};
+  await assert.rejects(out.close(),/missing/);
+  assert.deepEqual(p.sent.at(-1),[224,0,64]);
+  await assert.rejects(out.close({...port(),id:"elsewhere"}),/original MIDI/);
+  const restored=port(); await out.close(restored);
+  assert.deepEqual(restored.sent,[[176,64,0]]);
+});

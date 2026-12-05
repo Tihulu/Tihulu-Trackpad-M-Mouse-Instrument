@@ -17,10 +17,14 @@ struct PerformanceGroupMobileDraftView: View {
     @State private var xyzPreset = DepthXYZHelperPreset.expression
     @State private var familyChannel=0
     @State private var familyTranspose=12
+    private enum BeamRole: String, CaseIterable { case instrument = "Instrument", helper = "Helper", hybrid = "Hybrid" }
+    @State private var beamRole = BeamRole.helper
+    @State private var showLiDAR: Bool
     let apply:(PerformanceGroupMobileDraft)->Bool
 
-    init(draft:PerformanceGroupMobileDraft,apply:@escaping(PerformanceGroupMobileDraft)->Bool) {
+    init(draft:PerformanceGroupMobileDraft,focusLiDAR: Bool = false,apply:@escaping(PerformanceGroupMobileDraft)->Bool) {
         _draft = State(initialValue:draft)
+        _showLiDAR = State(initialValue: focusLiDAR)
         self.apply = apply
     }
 
@@ -28,47 +32,103 @@ struct PerformanceGroupMobileDraftView: View {
         return try? draft.applying(to:draft.baseline)
     }
 
+    private var beamInputIssue: String? {
+        let controlCount = beamRole == .instrument ? 0 : xyzPreset.destinations.compactMap { $0 }.count
+        var keyCount = 0
+        if beamRole != .helper {
+            guard let keys = xyzScale.notes(root: xyzRoot, custom: xyzCustom), Set(keys).count == keys.count else {
+                return "Choose distinct notes within MIDI 0–127."
+            }
+            keyCount = keys.count
+        }
+        guard keyCount + controlCount <= draft.remainingRouteCapacity else {
+            return "This mapping needs \(keyCount + controlCount) routes. Available routes · \(draft.remainingRouteCapacity)."
+        }
+        return nil
+    }
+
+    @ViewBuilder private var lidarSetup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Place a LiDAR-equipped iPhone or iPad on a stand with its rear camera facing your playing hand. In the native companion open LiDAR XYZ.")
+                .font(.callout)
+            if draft.routes.isEmpty {
+                Picker("What will this hand play?", selection: $beamRole) {
+                    ForEach(BeamRole.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                if beamRole != .helper {
+                    Picker("Notes", selection: $xyzScale) {
+                        ForEach(MobileExpressionPreset.allCases) { Text($0.title).tag($0) }
+                    }
+                    if xyzScale == .custom { TextField("Distinct MIDI notes, e.g. 60, 64, 67", text: $xyzCustom) }
+                    else { Stepper("Tonic · MIDI \(xyzRoot)", value: $xyzRoot, in: 0...127) }
+                    Stepper("Notes · channel \(familyChannel + 1)", value: $familyChannel, in: 0...15)
+                    if let keys = xyzScale.notes(root: xyzRoot, custom: xyzCustom), Set(keys).count == keys.count {
+                        Text(keys.map { (try? MusicTheory.noteName(midi: $0)) ?? String($0) }.joined(separator: " · "))
+                            .font(.caption).accessibilityLabel("Pitch zones")
+                    }
+                }
+                if beamRole != .instrument {
+                    Picker("Hand movement controls", selection: $xyzPreset) {
+                        ForEach(DepthXYZHelperPreset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Stepper("Controls · channel \((beamRole == .hybrid ? hybridHelperChannel : familyChannel) + 1)",
+                            value: beamRole == .hybrid ? $hybridHelperChannel : $familyChannel, in: 0...15)
+                    ForEach(0..<3, id: \.self) { index in
+                        let target = xyzPreset.destinations[index]
+                        LabeledContent(["X · left / right", "Y · down / up", "Z · near / far"][index],
+                                       value: target.map(GamepadQuickPerformance.label(for:)) ?? "Off")
+                    }.font(.callout)
+                }
+                if let issue = beamInputIssue { Text(issue).font(.caption).foregroundStyle(.orange) }
+                Button("Add \(beamRole.rawValue.lowercased()) mapping") {
+                    let added: Bool
+                    switch beamRole {
+                    case .instrument: added = draft.addXYZInstrument(xyzScale, root: xyzRoot, channel: familyChannel, custom: xyzCustom)
+                    case .helper: added = draft.addXYZHelper(xyzPreset, channel: familyChannel)
+                    case .hybrid: added = draft.addXYZHybrid(xyzPreset, helperChannel: hybridHelperChannel, scale: xyzScale,
+                                                             root: xyzRoot, noteChannel: familyChannel, custom: xyzCustom)
+                    }
+                    message = added ? "Mapping prepared. Apply to group draft, arm the group and pair the device." :
+                        "Check whether this mobile slot or its pitch-bend channel already belongs to another mapping."
+                }.disabled(beamInputIssue != nil)
+            } else {
+                let axes = RemotePedalboard.signals.prefix(3)
+                let helperRoutes = draft.routes.filter { $0.measuredXYZHelper == true }
+                let keys = draft.routes.filter { RemotePiano.keySignals.contains($0.signal) }
+                if !keys.isEmpty || !helperRoutes.isEmpty {
+                    Text("Mapped on this slot").font(.subheadline.bold())
+                    if !keys.isEmpty {
+                        let ordered = RemotePiano.keySignals.compactMap { signal in keys.first { $0.signal == signal } }
+                        Text("Pitch zones · " + ordered.map {
+                            ((try? MusicTheory.noteName(midi: $0.destination.number)) ?? String($0.destination.number))
+                                + " (ch " + String($0.destination.channel + 1) + ")"
+                        }.joined(separator: " · ")).font(.caption)
+                    }
+                    ForEach(Array(axes.enumerated()), id: \.offset) { index, signal in
+                        if let route = helperRoutes.first(where: { $0.signal == signal }) {
+                            LabeledContent(["X · horizontal", "Y · vertical", "Z · depth"][index],
+                                           value: GamepadQuickPerformance.label(for: route.destination) + " · ch " + String(route.destination.channel + 1))
+                        }
+                    }
+                    Text("On the device choose the matching role and axes. Apply this draft before pairing.")
+                        .font(.caption)
+                } else {
+                    Text("This mobile slot already has a surface. Choose an empty slot for a new LiDAR mapping.")
+                        .font(.callout)
+                }
+            }
+        }.padding(.vertical, 4)
+    }
+
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             Text("Mobile mapping · " + draft.source.rawValue).font(.headline)
-            Text("Configure host MIDI targets for this group's slot. Browser controls remain fixed XY, drum, piano and pedal surfaces. Valid unambiguous custom labels may be displayed on the paired phone; style and order remain host-side metadata.")
+            Text("Choose MIDI assignments for this mobile player, then apply them to the group draft.")
                 .font(.caption).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
-                    DisclosureGroup("LiDAR / measured XYZ instrument") {
-                        Picker("Key mapping", selection: $xyzScale) {
-                            ForEach(MobileExpressionPreset.allCases) { Text($0.title).tag($0) }
-                        }
-                        if xyzScale == .custom { TextField("MIDI note numbers", text: $xyzCustom) }
-                        else { Stepper("Root MIDI note \(xyzRoot)", value: $xyzRoot, in: 0...127) }
-                        Stepper("MIDI channel \(familyChannel + 1)", value: $familyChannel, in: 0...15)
-                        Button("Add assigned keys to empty mobile slot") {
-                            let added = draft.addXYZInstrument(xyzScale, root: xyzRoot, channel: familyChannel, custom: xyzCustom)
-                            message = added ? "Keys added. Select Instrument and a pitch axis on the device." : "Check note range, available slots and channel bend ownership."
-                        }.disabled(!draft.routes.isEmpty)
-                    }
-                    DisclosureGroup("LiDAR / measured XYZ helper") {
-                        Picker("XYZ preset", selection: $xyzPreset) {
-                            ForEach(DepthXYZHelperPreset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        Stepper("MIDI channel \(familyChannel + 1)", value: $familyChannel, in: 0...15)
-                        Button("Add XYZ axes to empty mobile slot") {
-                            let added = draft.addXYZHelper(xyzPreset, channel: familyChannel)
-                            message = added ? "Edit each axis below before applying." : "A target conflicts with another route or the mobile slot is in use."
-                        }.disabled(!draft.routes.isEmpty)
-                        Text("X uses Pedal 1, Y uses Pedal 2 and Z uses Pedal 3. Choose the same enabled axes on the device. Save the group preset to keep these mappings.").font(.caption)
-                    }
-                    DisclosureGroup("LiDAR / measured XYZ hybrid") {
-                        Text("Uses the instrument key mapping and helper preset selected above. The native device must pair in Hybrid mode.")
-                            .font(.caption)
-                        Text("Keys: " + xyzScale.title + " · Helper: " + xyzPreset.rawValue)
-                        Stepper("Note channel \(familyChannel + 1)", value: $familyChannel, in: 0...15)
-                        Stepper("Helper channel \(hybridHelperChannel + 1)", value: $hybridHelperChannel, in: 0...15)
-                        Button("Add Hybrid to empty mobile slot") {
-                            let added = draft.addXYZHybrid(xyzPreset, helperChannel: hybridHelperChannel,
-                                scale: xyzScale, root: xyzRoot, noteChannel: familyChannel, custom: xyzCustom)
-                            message = added ? "Hybrid assigned. Apply and arm the group before pairing." : "Check capacity, channel conflicts and the selected scale."
-                        }.disabled(!draft.routes.isEmpty)
+                    DisclosureGroup("LiDAR · rear-camera playing space", isExpanded: $showLiDAR) {
+                        lidarSetup
                     }
                     HStack {
                         Picker("Add control",selection:$signal) {

@@ -170,6 +170,65 @@ async function rehearse(scenario) {
     get("stop").click();await tick();
     check(events(9)===events(8),"Released chord left held notes");return;
   }
+  if (scenario === "helperSelection" || scenario === "chordSelection") {
+    const keyboard = scenario === "helperSelection";
+    const choose = (id,value) => {get(id).value=value;get(id).dispatchEvent(new Event("change"));};
+    const checkbox = id => get("effectChoices").querySelector('input[value="'+id+'"]');
+    const enabled = () => [...get("effectChoices").querySelectorAll("input:checked")].map(box=>box.value);
+    choose("layout",keyboard?"multiHelper":"expressiveChords");
+    const effects = [...get("effectChoices").querySelectorAll("input")];
+    check(effects.filter(el=>!el.closest("label").hidden).length === (keyboard ? 5 : 3), "Wrong controls for this playing gesture");
+    check(enabled().sort().join() === (keyboard?"filter,modulation,pitch,sustain":"expression,filter"),"Old layout defaults changed");
+    for(const box of effects) if(box.checked)box.click();
+    check(keyboard ? get("start").disabled && get("guideHints").textContent.includes("Select a camera effect") : !get("start").disabled,
+      "No-effects state blocks notes or arms an empty keyboard Helper");
+    checkbox("expression").click();
+    check(checkbox("expression").closest("label").textContent.includes("Raise your palm"),"Expression alone lost the height gesture");
+    if (!keyboard) {
+      checkbox("modulation").click();
+      check(checkbox("modulation").closest("label").textContent.includes("closer") &&
+        checkbox("expression").closest("label").textContent.includes("Raise your palm"), "Chord gesture pair is ambiguous");
+    }
+    get("start").click(); await tick();
+    check(effects.every(box=>box.disabled),"Armed Helper checkboxes were mutable");
+    const pose = (cy, size=1) => {
+      guidePoints=window.fingerFixture(3,{cy});
+      const palm=guidePoints[0];
+      guidePoints=guidePoints.map(p=>({...p,x:palm.x+(p.x-palm.x)*size,y:palm.y+(p.y-palm.y)*size}));
+      frame();frame();frame();
+    };
+    pose(.65);
+    const lastFrame=()=>midi.length;
+    const initial=lastFrame();
+    pose(.52);
+    check(midi.slice(initial).some(([s,cc])=>(s>>4)===11 && cc===11),"Raising the hand failed to change selected expression");
+    if(!keyboard) {
+      const beforeSize=lastFrame();
+      pose(.52,1.3);
+      check(midi.slice(beforeSize).some(([s,cc])=>(s>>4)===11 && cc===1) && events(9)===3,
+        "Proximity vibrato failed or retriggered finger chord");
+    }
+    const readout=get("guidePointers").textContent;
+    check(readout.includes("Expr") && !readout.includes("Filter") && !readout.includes("Bend") &&
+      !readout.includes("Sustain") && (keyboard?!readout.includes("Vibrato"):readout.includes("Vibrato")),
+      "Disabled effects appear in the hand readout");
+    missing=true;frame();now+=151;watch();
+    get("stop").click();await tick();
+    const cc=midi.filter(([s])=>(s>>4)===11);
+    check(cc.length && cc.every(([,c])=>c===11 || (!keyboard && c===1)) && !events(14),
+      "Camera sent an unchecked effect during movement, tracking loss, or cleanup");
+    check(keyboard ? !events(9) && !events(8) : events(9)===3 && events(8)===3,"Camera notes or release count disagreed with selected mode");
+    if(keyboard) {
+      checkbox("modulation").click();
+      check(checkbox("expression").closest("label").textContent.includes("closer") &&
+        checkbox("modulation").closest("label").textContent.includes("Raise your palm"),"Independent expression and vibrato gestures missing");
+      checkbox("sustain").click(); get("sustainLatch").click();
+      check(!get("latchBox").hidden && get("guideHints").textContent.includes("fist to toggle"),"Selected latch lacks its gesture");
+      choose("layout","expressiveChords"); choose("layout","multiHelper");
+      check(enabled().sort().join()==="expression,modulation,sustain","Layout change overwrote selected effects");
+    }
+    return;
+  }
   if (scenario === "ussakChord") {
     function choose(id, value) { get(id).value=value; get(id).dispatchEvent(new Event("change")); }
     choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
@@ -383,6 +442,8 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  helperSelection:"keyboard Helper checkboxes select independent gestures and scope all outgoing MIDI through loss and Stop",
+  chordSelection:"finger-chord effects preserve the notes, separate expression from proximity vibrato and keep disabled effects silent",
   ussakChord:"Uşşak lowered two commas agrees with the camera, finger chord, per-note bends and gap/fist release",
   adjustableGap:"camera settings offer immediate or extended brief loss with exact deadlines and earlier frozen-stream release",
   heldChordGap:"one missed hand detection leaves a held chord and expression intact, while fist, sustained loss and Stop release",

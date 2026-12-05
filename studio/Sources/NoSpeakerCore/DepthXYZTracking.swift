@@ -52,6 +52,19 @@ public struct DepthXYZVolume: Codable, Equatable, Sendable {
         farMeters - nearMeters >= 0.1 - epsilon
     }
 
+    /// A setup hint for the last fresh measurement. The tracking gate still decides when a pose plays.
+    public func positioningHint(for point: DepthXYZPoint?) -> String {
+        guard isValid else { return "Adjust the playing volume before starting." }
+        guard let point, point.isValid else { return "Show one open palm to the rear camera." }
+        if point.meters < nearMeters { return "Too close. Move your hand away from the rear camera." }
+        if point.meters > farMeters { return "Too far. Move your hand toward the rear camera." }
+        if point.x < left { return "Move your hand right into the playing area." }
+        if point.x > right { return "Move your hand left into the playing area." }
+        if point.y < bottom { return "Raise your hand into the playing area." }
+        if point.y > top { return "Lower your hand into the playing area." }
+        return "Hold your palm here while depth tracking locks."
+    }
+
     public func normalize(_ point: DepthXYZPoint) -> DepthXYZLevels? {
         guard isValid, point.isValid,
               (left...right).contains(point.x), (bottom...top).contains(point.y),

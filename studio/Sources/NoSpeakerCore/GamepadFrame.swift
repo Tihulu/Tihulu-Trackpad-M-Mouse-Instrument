@@ -110,7 +110,9 @@ public enum GamepadQuickPerformance {
             case 4: return "Wah / foot control · CC4"
             case 7: return "Volume · CC7"
             case 11: return "Expression · CC11"
+            case 71: return "Resonance · CC71"
             case 74: return "Filter · CC74"
+            case 91: return "Reverb send · CC91"
             default: return "CC" + String(destination.number)
             }
         }

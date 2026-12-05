@@ -179,6 +179,9 @@ final class StudioController: ObservableObject {
         for source in GamepadFrame.orderedSources { result[source] = gamepadChoice(for:source) }
         return result
     }
+    func gamepadsForInspection() -> [BuilderGamepadSource.Choice] { builderGamepads.refresh() }
+    func inspectGamepad(_ choice: UUID) -> GamepadFrame? { builderGamepads.inspect(choice: choice) }
+
     func refreshBuilderGamepads() {
         guard !patchRunning, !groupGamepadsRunning else { return }
         gamepadChoices = builderGamepads.refresh()

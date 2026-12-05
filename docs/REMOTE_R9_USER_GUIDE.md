@@ -2,6 +2,12 @@
 
 Web Remote lets a phone or tablet browser control an instrument on the Mac. The Mac serves a page over HTTPS and receives input over a secure WebSocket (WSS). MIDI is a separate output choice on the Mac. The instructions below apply to the development Preview. Real-device connection and first-sound evidence must name the tested build and browser.
 
+## Choose a surface on the phone or tablet
+
+After pairing, **Play → Choose an instrument** shows large buttons for the controls assigned by the Mac. A phone assigned only to drums offers **Drum pads** and **Air Drums**. A melodic player can open **Piano** or **Webcam Music**. Choosing a surface reveals its enable or start control. Touch **Open combined controls** to use the full layout, or open **All performance modes** for the sequencer and other tools.
+
+On a paired camera using **Helper only**, choose the first hand’s Mac assignment. Under **Also control with first-hand height**, check any additional assigned effects that should rise and fall together. The second hand, when enabled, keeps its own assignment. The Mac may hide the MIDI target in its invitation. For independent height, distance, wrist, pinch and fist gestures use **Open Hand Studio → Helper only → Choose multiple effects…**.
+
 ## Play together on one Mac
 
 In **Play Setup → Webcam Music**, choose **Connect up to four Jam players…**. The **Four-player camera and keys jam** layout gives each performer a separate MIDI input and channel. The four slots accept phones or tablets in any combination. Each player can use assigned touch keys, camera notes or a keyboard Helper.
@@ -105,3 +111,9 @@ Camera settings can be explicitly saved, loaded or reset while idle. The version
 Each selected camera helper now has an independent bounded gain (50%, 100%, 150%, 200%) and inversion. Gain clamps to 0–100 before inversion; the released state always has zero mask and zero levels. Sensor profile v2 adds gain, extra metric and extra inversion preferences without storing assignments. Version 1 profiles load with neutral gain and extra inversion defaults. No stored preference can enable capture or bypass live lane authorization.
 
 The helper stops on display rotation even while neutral, rejects changes to reported frame geometry and initially reported track identity/facing/zoom, and rejects stale capture timestamps when the browser supplies them. Where captureTime is absent, only local callback/receipt freshness is established, not exposure age. A changed sensor/view requires an explicit fresh start and calibration; there is no live camera switch during an active helper.
+
+## Find the device from Play Setup
+
+**Phone or tablet** opens connection setup for the selected device or a multi-player Jam preset. In **Xbox controller**, use the preset map or custom mapping editor and choose **Check physical buttons and sticks…**. Move a stick or press a trigger to see its direction, level and current assignment. Inspection ends when the sheet closes.
+
+**LiDAR · distance control** opens the native depth setup. Choose an instrument group and a mobile player, then **Choose what movement controls…**. The editor offers Instrument, Helper and Hybrid roles. In the native iOS depth controller, keep the device still, present your palm to the rear sensor and calibrate the playing range. The display shows measured X/Y, distance in metres and the direction back into range. A compatible scene-depth sensor is required for measured Z.

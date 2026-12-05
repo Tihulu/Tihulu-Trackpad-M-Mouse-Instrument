@@ -48,6 +48,20 @@ The lightweight Mac player contains the pinned MediaPipe runtime, WASM and model
 
 The note bands follow the palm center from low to high. If a playing hand briefly disappears, its skeleton disappears while its notes and same-hand expression can continue. Under **Camera settings → When a playing hand briefly disappears**, choose **Release immediately**, **Hold briefly · 120 ms** (default), or **Allow a longer gap · 250 ms**. The hold window runs from the last sighting. The player releases notes on the next tracking or watchdog check when it expires. A frozen camera or delayed tracking still takes priority and releases the notes. Opening a pinch, confirming a fist in a finger-chord layout, or pressing Stop still releases the notes. Preview a band with an open hand, pinch thumb and index together to sound it, and separate them to release. The finger-chord layouts use the five numbered chord names on camera. Hold up the number, make a fist to release and open that number again to reattack. The Jazz progression starts with ii7, V7 and Imaj7 in a major scale. My five chords assigns each number independently. Choose a root and scale to transpose the guide and the generated pitches together.
 
-Finger chords + expression uses height for expression and wrist rotation for filter while the chord continues. Finger chords + Helper gives a separate hand its own assignment. Keyboard multi-gesture Helper sends modulation from height, filter from rotation, bend from a pinched sideways slide and sustain from a fist. For mixed wheel and pedal ownership choose the physical keyboard input here, use the same channel, and listen to just the merged destination in Logic.
+### Choose the camera effects
+
+Choose **Keyboard · multi-gesture Helper → Camera effects** to play a MIDI keyboard with one hand and shape the sound with the other. From **Helper only**, **Choose multiple effects…** opens the same checkboxes and carries over your current assignment. Tick the effects you want before starting the camera. The checkbox labels and camera guide show the gestures for your selection. **Stop & release** lets you change the selection.
+
+| Effect | Gesture |
+| --- | --- |
+| Vibrato · mod wheel CC1 | Raise your palm for more modulation. For audible vibrato, select a receiving patch that maps its mod wheel to vibrato depth. |
+| Expression · CC11 | Raise your palm. With vibrato also selected in keyboard Helper, move your palm closer to the camera for more expression while height continues to control vibrato. The tracker estimates proximity from apparent palm size. |
+| Filter · CC74 | Rotate your wrist to sweep the filter. |
+| Pitch bend | Pinch your thumb and index finger, then slide sideways. Open the pinch to release the camera bend. |
+| Sustain · CC64 | Show an open hand, then hold a fist for sustain. With **Latch sustain on each fist** selected, make and reopen a fist to toggle the pedal. |
+
+For example, select only **Expression** and **Pitch bend**. Raise the hand to swell a held keyboard note, then pinch and slide sideways to bend it. Camera tracking loss and Stop release the effects the camera owns. To combine physical wheel and pedal input with the camera, choose your physical keyboard in **Keyboard input to combine with camera controls**, use the same MIDI channel and select only the merged output on the Logic track.
+
+For same-hand chords, choose **Finger chords + Helpers · one hand**. Finger count selects the chord and a fist releases it. Tick any combination of **Vibrato**, **Expression** and **Filter**. With both vibrato and expression active, raising your hand increases expression and moving closer increases vibrato. With just one of those two active, height controls it. **Finger chords + Helper · two hands** assigns a separate hand to one Helper.
 
 The paired Jam camera displays its host-advertised playing surface. Open Hand Studio to use all eleven layouts with the device synth or a browser MIDI output.

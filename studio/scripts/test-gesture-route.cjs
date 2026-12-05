@@ -86,6 +86,13 @@ async function rehearse(frame, scenario) {
   } else if (scenario === "routes") {
     choose("layout","helper");
     check(get("output").value==="midi" && get("start").disabled,"Helper without a port should wait");
+    check(!get("expandHelper").hidden && !get("expandHelper").disabled, "Simple Helper has no route to multiple effects");
+    choose("helperA","expression");
+    get("expandHelper").click();
+    const expression=doc.querySelector('#effectChoices input[value="expression"]');
+    check(get("layout").value==="multiHelper" && expression.checked && doc.activeElement===expression &&
+      doc.querySelectorAll('#effectChoices input:checked').length===1 && get("expandHelper").hidden,
+      "Simple Helper failed to carry its active effect to the checkboxes");
     choose("layout","note");
     check(get("output").value==="synth" && !get("start").disabled,"Melody lost its selected synth after Helper");
     choose("output","midi");

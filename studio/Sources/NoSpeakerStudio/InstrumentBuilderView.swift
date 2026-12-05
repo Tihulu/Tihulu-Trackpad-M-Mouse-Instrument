@@ -92,6 +92,7 @@ struct InstrumentBuilderView: View {
     @State private var confirmReplacement = false
     @State private var pendingNativePreparation = false
     @State private var pendingDAWPreparation = false
+    @State private var showDepthSetup = false
     @State private var groupStarter = PerformanceGroupStarterPreset.trackpadSolo
     @State private var quickStart: MusicianQuickStart = .phoneExpression
     @State private var gamepadQuickStyle: MusicianQuickStart = .controllerLead
@@ -136,7 +137,7 @@ struct InstrumentBuilderView: View {
                 Text("Instrument Builder").font(.title2.bold())
                 PerformanceGroupEditorView(currentPatch:draft,editInBuilder:{ patch in
                     replaceDraft(with:patch)
-                }, starter: $groupStarter, prepareNetworkCheck: {
+                }, starter: $groupStarter, showDepthSetup: $showDepthSetup, prepareNetworkCheck: {
                     guard let networkPatch = MusicianQuickStart.webcamSolo.patch() else { return }
                     replaceDraft(with: networkPatch, prepareNative: true, anchor: "builder-remote-pairing")
                 }).disabled(studio.patchRunning).id("builder-groups")
@@ -896,7 +897,29 @@ struct InstrumentBuilderView: View {
                       alignment: .leading, spacing: 8) {
                 Button("Open Air Drums Studio") { showAirDrumStudio = true }
                     .disabled(studio.patchRunning || studio.groupGamepadsRunning)
-                Button("Gamepad") {
+                Menu("Phone or tablet") {
+                    Button("Connect a tablet") {
+                        setupDevice = .tablet
+                        jumpToInstrument("builder-device-setup")
+                    }
+                    Button("Connect a phone") {
+                        setupDevice = .phone
+                        jumpToInstrument("builder-device-setup")
+                    }
+                    Button("Join a four-player camera jam") {
+                        groupStarter = .webcamQuartet
+                        jumpToInstrument("builder-groups")
+                    }
+                    Button("Three cameras + Air Drums") {
+                        groupStarter = .webcamAirDrums
+                        jumpToInstrument("builder-groups")
+                    }
+                }
+                Button("LiDAR · distance control") {
+                    showDepthSetup = true
+                    jumpToInstrument("builder-groups")
+                }
+                Button("Xbox controller") {
                     setupDevice = .gamepad
                     jumpToInstrument("builder-device-setup")
                 }

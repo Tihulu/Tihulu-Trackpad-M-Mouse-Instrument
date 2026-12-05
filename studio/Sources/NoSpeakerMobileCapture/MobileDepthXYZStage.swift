@@ -135,16 +135,30 @@ private struct XYZSceneProbe: UIViewRepresentable {
     private var performance: some View {
         VStack(alignment: .leading, spacing: 10) {
             GeometryReader { area in
-                ZStack {
+                ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12).fill(.secondary.opacity(0.12))
+                    Path { lines in
+                        lines.move(to: CGPoint(x: area.size.width / 2, y: 0))
+                        lines.addLine(to: CGPoint(x: area.size.width / 2, y: area.size.height))
+                        lines.move(to: CGPoint(x: 0, y: area.size.height / 2))
+                        lines.addLine(to: CGPoint(x: area.size.width, y: area.size.height / 2))
+                    }.stroke(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    Text("↑ Y · up").font(.caption).padding(8)
+                    Text("X · right →").font(.caption).padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     if let levels {
                         Circle().fill(.cyan).frame(width: 22,height: 22)
                             .position(x: levels.x * area.size.width, y: (1-levels.y) * area.size.height)
-                    } else { Text("Waiting for a reliable palm inside the volume") }
+                    } else {
+                        Image(systemName: "hand.raised").font(.largeTitle).foregroundStyle(.secondary)
+                            .position(x: area.size.width / 2, y: area.size.height / 2)
+                    }
                 }
             }.frame(minHeight: 150, idealHeight: 240).accessibilityHidden(true)
             if let levels, let palm {
-                ProgressView(value: levels.z) { Text(String(format: "Depth %.2f m", palm.meters)) }
+                ProgressView(value: levels.z) { Text(String(format: "Palm distance %.2f m", palm.meters)) }
+                HStack { Text(String(format: "Near %.2f m", volume.nearMeters)); Spacer()
+                         Text(String(format: "Far %.2f m", volume.farMeters)) }.font(.caption)
                 Text(String(format: "X %.0f%%   Y %.0f%%   Z %.0f%%", levels.x*100, levels.y*100, levels.z*100))
                 Text(String(format: "Palm landmark confidence %.0f%%", palm.confidence*100)).font(.caption)
             }
@@ -163,7 +177,15 @@ private struct XYZSceneProbe: UIViewRepresentable {
     }
     private var setup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Move one palm right for X, up for Y, and away from the rear camera for Z.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Keep the device still on a stand, with its rear camera facing your palm. Move left/right for X, down/up for Y, or toward/away from the camera for Z.")
+                Text(String(format: "Start with one open palm %.2f–%.2f m from the rear camera. Move outside that space to release.", volume.nearMeters, volume.farMeters))
+                    .font(.callout)
+                if !paired {
+                    Text("Local preview shows your hand and the assigned zones. Turn on Send to paired Mac for MIDI.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Picker("Role", selection: $role) {
                 ForEach(Role.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).disabled(locked)
@@ -275,7 +297,7 @@ private struct XYZSceneProbe: UIViewRepresentable {
         let capture = MobileAirSensorSource()
         sensor = capture
         capture.start(backend: .lidar, orientation: pose)
-        status = "Waiting for measured palm"
+        status = volume.positioningHint(for: nil)
     }
     private func assigned(_ manifest: MobileLANCapabilities.Manifest?) -> Bool {
         switch role {
@@ -306,9 +328,13 @@ private struct XYZSceneProbe: UIViewRepresentable {
             case .ready: break
             case .frame(let frame):
                 let point = frame.single?.measuredPalm
-                levels = tracker.observe(point, at: frame.time, now: MobileAirSensorSource.now)
+                let now = MobileAirSensorSource.now
+                levels = tracker.observe(point, at: frame.time, now: now)
                 palm = levels == nil ? nil : point
-                status = levels == nil ? "Tracking lost or acquiring · controls released" : "Tracking"
+                if levels != nil { status = "Tracking" }
+                else if now >= frame.time, now - frame.time < Double(MobileAirSendGate.freshNS) / 1_000_000_000 {
+                    status = volume.positioningHint(for: point)
+                } else { status = "Waiting for fresh depth · controls released" }
                 let keyOutput = keyboard?.output(levels)
                 activeKey = keyOutput.flatMap { $0.keys == 0 ? nil : $0.keys.trailingZeroBitCount }
                 if let socket {

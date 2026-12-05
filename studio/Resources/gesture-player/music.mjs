@@ -24,7 +24,7 @@ export const layouts = {
   chordHelper: {label:"Chords + Helper", roles:["chord", "helper"]},
   twoHelpers:  {label:"Two Helpers", roles:["helper", "helper"]},
   fingerChords: {label:"Finger chords · 1–5", roles:["fingerChord"]},
-  expressiveChords: {label:"Finger chords + expression & filter · one hand", roles:["fingerChord"]},
+  expressiveChords: {label:"Finger chords + Helpers · one hand", roles:["fingerChord"]},
   fingerChordHelper: {label:"Finger chords + Helper · two hands", roles:["fingerChord", "helper"]},
   multiHelper: {label:"Keyboard · multi-gesture Helper", roles:["multiHelper"]}
 };
@@ -178,6 +178,8 @@ function observation(landmarks, category, aspect, mirror, needsFingers) {
   const identity = category?.score >= 0.8 && (side === "Left" || side === "Right") ? side : null;
   return {
     x:mirror ? 1 - palmX : palmX, y:1 - palmY, identity, landmarks,
+    // Wrist-to-middle-knuckle length in image heights, independent of mirrored X and pixel aspect.
+    proximity:clamp((palm - .06) / .18),
     count:needsFingers ? countFingers(landmarks, aspect, palm) : null,
     filter:needsFingers ? clamp(.5 + Math.atan2((mirror ? -1 : 1) * aspect * (landmarks[9].x - landmarks[0].x),
       landmarks[0].y - landmarks[9].y) / (Math.PI / 2)) : null,
@@ -304,7 +306,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, armed, pinched, degree, held, ...countState};
       frame.hands.push({slot, role, x:hand.x, y:hand.y, identity:hand.identity, pinched, armed, pitches, value, landmarks:hand.landmarks,
         degree, pitchLabel:lane.label, count:hand.count, stableCount:countState.stableCount ?? null,
-        chordLabel:role === "fingerChord" ? selected?.label ?? "" : lane.chordLabel, expression:level, filter:hand.filter});
+        chordLabel:role === "fingerChord" ? selected?.label ?? "" : lane.chordLabel, expression:level, filter:hand.filter, proximity:hand.proximity});
       for (const pitch of pitches) frame.pitches.push({slot, pitch});
       if (value !== null) frame.helpers.push({slot, value});
     }

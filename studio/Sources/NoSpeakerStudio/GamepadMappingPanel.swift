@@ -218,6 +218,7 @@ struct GamepadMappingPanel: View {
                     signal = input
                     loadSelection()
                 }
+                GamepadInputCheckButton(slot: slot, assignments: summaries)
                 DisclosureGroup("Copy map and load presets") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

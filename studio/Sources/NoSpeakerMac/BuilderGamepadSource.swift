@@ -76,6 +76,14 @@ import NoSpeakerCore
     /// A failed sample can be retried while the original controller is still bound.
     public func isBound(_ source: SensorSource) -> Bool { bound[source] != nil }
 
+    /// Read a specific paired controller for the setup diagram without changing bindings or callbacks.
+    public func inspect(choice: UUID) -> GamepadFrame? {
+        guard let controller = available[choice],
+              GCController.controllers().contains(where: { $0 === controller }),
+              let profile = controller.extendedGamepad else { return nil }
+        return Self.snapshot(profile)
+    }
+
     public func read(_ source:SensorSource) -> GamepadFrame? {
         guard let controller = bound[source] else { return nil }
         guard GCController.controllers().contains(where:{ $0 === controller }),let g = controller.extendedGamepad else {
