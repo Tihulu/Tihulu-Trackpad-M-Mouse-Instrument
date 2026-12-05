@@ -1,8 +1,8 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
+const {spawn} = require("node:child_process");
+const http = require("node:http");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const {pathToFileURL} = require("node:url");
 
 async function rehearse(frame, scenario) {
   const win=frame.contentWindow, doc=frame.contentDocument;
@@ -10,7 +10,6 @@ async function rehearse(frame, scenario) {
   const check=(condition,message)=>{if(!condition)throw Error(message);};
   const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
   if (scenario === "render") {
-    const keepAlive=setInterval(()=>{},10);
     const {createGestureOutput}=await import("./output.mjs");
     const offline=new OfflineAudioContext(1,48000,48000);
     const context={state:"running",destination:offline.destination,
@@ -37,7 +36,6 @@ async function rehearse(frame, scenario) {
     check(Math.abs(1200*Math.log2(measured/expected))<.1,"Rendered makam pitch differs from its scale");
     document.body.dataset.measurement=JSON.stringify({rms:active,releasedRMS:silent,hz:measured,expectedHz:expected});
     await out.close();
-    clearInterval(keepAlive);
     return;
   }
 
@@ -85,24 +83,64 @@ async function rehearse(frame, scenario) {
 for (const [scenario,title] of Object.entries({
   activation:"camera and test sound expose blocked audio, resume explicitly and clean up while resume is pending",
   render:"standalone synth renders an exact makam pitch and returns to silence without MIDI"
-})) test(title,()=>{
+})) test(title,async()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-audio-"));
+  let server, browser, timer;
   try{
     const source=path.join(__dirname,"../Resources/gesture-player");
     for(const name of fs.readdirSync(source))if(/\.(html|css|mjs)$/.test(name))
       fs.copyFileSync(path.join(source,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export async function loadPlayerTracker(){return {detect(){return {landmarks:[]};},close(){}};}");
-    const driver='const frame=document.querySelector("iframe");frame.onload=()=>('+rehearse+')(frame,'+JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",error=>document.body.dataset.result=error.stack);';
+    const driver='const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+
+      'const frame=document.querySelector("iframe");frame.onload=()=>('+rehearse+')(frame,'+JSON.stringify(scenario)+')'+
+      '.then(()=>report({result:"pass",measurement:document.body.dataset.measurement}),error=>report({result:error.stack}));';
     const file=path.join(directory,"fixture.html");
     fs.writeFileSync(file,'<!doctype html><body><iframe src="index.html" allow="autoplay; camera"></iframe><script>'+driver+'</script></body>');
     const binary=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(value=>value&&fs.existsSync(value));
     assert.ok(binary,"A Chrome or Chromium executable is required.");
-    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--allow-file-access-from-files",
-      "--autoplay-policy=no-user-gesture-required","--virtual-time-budget=4000","--user-data-dir="+path.join(directory,"profile"),"--dump-dom",pathToFileURL(file).href];
+    // OfflineAudioContext renders on another thread. Wait for its actual completion
+    // receipt instead of ending the browser when a virtual-time budget is exhausted.
+    let finish, fail;
+    const completion=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});
+    const files=new Map(fs.readdirSync(directory).map(name=>["/"+name,path.join(directory,name)]));
+    server=http.createServer((request,response)=>{
+      if(request.method==="POST" && request.url==="/result"){
+        let body="";
+        request.setEncoding("utf8");
+        request.on("data",chunk=>{body+=chunk;});
+        request.on("end",()=>{
+          response.end("ok");
+          try{finish(JSON.parse(body));}catch(error){fail(error);}
+        });
+        return;
+      }
+      const source=files.get(request.url);
+      if(!source){response.writeHead(404);response.end();return;}
+      response.setHeader("Content-Type",source.endsWith(".css")?"text/css":source.endsWith(".mjs")?"text/javascript":"text/html");
+      response.end(fs.readFileSync(source));
+    });
+    await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking",
+      "--autoplay-policy=no-user-gesture-required","--user-data-dir="+path.join(directory,"profile"),
+      "http://127.0.0.1:"+server.address().port+"/fixture.html"];
     if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
-    const html=execFileSync(binary,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
-    assert.equal(html.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass",html);
-    const measurement=html.match(/data-measurement="([^"]+)"/)?.[1];
-    if(measurement)console.log(measurement.replaceAll("&quot;",'"'));
-  }finally{fs.rmSync(directory,{recursive:true,force:true});}
+    browser=spawn(binary,args,{stdio:["ignore","ignore","pipe"]});
+    let diagnostic="";
+    browser.stderr.setEncoding("utf8");
+    browser.stderr.on("data",chunk=>{diagnostic=(diagnostic+chunk).slice(-20000);});
+    browser.once("error",fail);
+    browser.once("exit",(code,signal)=>fail(Error("Browser ended before audio receipt "+(signal??code)+"\n"+diagnostic)));
+    timer=setTimeout(()=>fail(Error("Timed out waiting for the browser audio receipt\n"+diagnostic)),20000);
+    const result=await completion;
+    assert.equal(result.result,"pass");
+    if(result.measurement)console.log(result.measurement);
+  }finally{
+    clearTimeout(timer);
+    if(browser && browser.exitCode===null && browser.signalCode===null){
+      const exited=new Promise(resolve=>browser.once("exit",resolve));
+      browser.kill();await exited;
+    }
+    if(server)await new Promise(resolve=>server.close(resolve));
+    fs.rmSync(directory,{recursive:true,force:true});
+  }
 });
