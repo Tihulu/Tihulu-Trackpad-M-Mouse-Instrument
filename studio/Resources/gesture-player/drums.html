@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drum Pads &amp; Air Drums · Tihulu Instrument</title>
+<link rel="stylesheet" href="./drums.css">
+<script type="module" src="./drum-player.mjs"></script>
+</head>
+<body>
+<header><span>Tihulu Instrument</span><a href="/gesture/index.html">Hand Studio</a></header>
+<main>
+<h1>Drum Pads &amp; Air Drums</h1>
+<p>Play the kit on this device. Enable sound, then tap a pad.</p>
+<div class="transport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button></div>
+<p id="soundStatus" role="status">This device · percussion</p>
+<div id="pads" aria-label="Drum pads"></div>
+<p class="hint">On a computer, use A S D F G H J K. Touch screens support simultaneous pads.</p>
+<section aria-labelledby="airHeading">
+<h2 id="airHeading">Phone air stick</h2>
+<p>Choose the drum, hold the phone still, then make a small stick motion.</p>
+<div class="settings">
+<label for="strikePad">Strike sound<select id="strikePad"></select></label>
+<label for="sensitivity">Sensitivity<select id="sensitivity"><option value="6">Gentle movement</option><option value="8" selected>Standard</option><option value="11">Firm movement</option></select></label>
+</div>
+<div class="transport"><button id="startMotion" type="button">Enable air stick</button><button id="stopMotion" type="button" disabled>Stop air stick</button></div>
+<p id="motionStatus" role="status">Motion off</p>
+<p class="hint">Keep a secure grip and use small movements. Keep the playing tab visible. The sound comes from this device.</p>
+<p id="hostPairing" class="hint" hidden>To play a Mac MIDI instrument, open the paired Air stick in <a href="/">Mac pairing</a>.</p>
+</section>
+</main>
+</body>
+</html>

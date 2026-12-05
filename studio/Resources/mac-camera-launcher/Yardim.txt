@@ -12,8 +12,12 @@ adresi, sonundaki port numarasıyla birlikte kopyalayıp tarayıcıya yapıştı
 Bu paket Mac kamerası içindir. Python 3.7 veya daha yeni bir sürüm gerekir.
 Kamera görüntüsü Mac'inde işlenir.
 
-Telefon veya tablet kullanacaksan Tihulu-Mac-Mobil paketindeki Preview'ı
-kullan. Bu Mac'e ait 127.0.0.1 adresi telefonda kendi telefonunu gösterir.
+Telefon veya tablet için Mac-Telefon-Tablet.command dosyasını aç. Aynı özel
+Wi-Fi ağındaki cihazlarda Terminal'in gösterdiği HTTPS adresini aç.
+İlk bağlantıdaki sertifika adımları Telefon-Tablet.txt içinde. Her cihaz
+kendi kamerasıyla ve kendi ses çıkışıyla çalar. Drum Pads & Air Drums
+bölümünde dokunmatik bateri ve telefon baget hareketi bulunur.
+Mac'e MIDI göndermek için Tihulu-Mac-Mobil Preview'ın eşleşme davetini kullan.
 
 İlk nota: Melody, Major ve This device · synth seç. Test synth sound ile
 çıkışı dinle. Start camera'ya bas, açık avucunu göster. Parmak eklemlerini

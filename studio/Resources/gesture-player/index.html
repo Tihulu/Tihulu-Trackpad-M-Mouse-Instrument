@@ -7,7 +7,7 @@
 <script type="module" src="./player.mjs"></script>
 </head>
 <body>
-<header><span class="brand"><i></i>Tihulu Instrument</span><a href="/classic">Keyboard &amp; MIDI tools</a></header>
+<header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="/gesture/drums.html">Drum Pads &amp; Air Drums</a><a href="/classic">Keyboard &amp; MIDI tools</a></nav></header>
 <main>
 <div class="heading"><h1>Hand Studio</h1><p id="playingTip">Show an open hand, then pinch your thumb and index finger to play.</p></div>
 <div class="workspace">
@@ -18,6 +18,7 @@
 <a id="setupMIDI" href="#midiPanel" hidden>Set up MIDI</a>
 </div>
 <p id="synthReceipt" role="status"></p>
+<div id="audioPanel" hidden><span id="audioStatus" role="status"></span><button id="resumeSound" type="button" hidden>Enable sound</button></div>
 <div class="stage" id="stage">
 <div id="guideHints" class="guideHints" aria-label="How to play"></div>
 <div id="cameraViewport" class="cameraViewport">
@@ -39,16 +40,17 @@
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
 <div id="pitchControls">
 <label>Scale collection<select id="scaleGroup"></select></label>
-<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label>Root<select id="root"></select></label></div>
+<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label><span id="rootLabel">Root</span><select id="root"></select></label></div>
+<div class="pair"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
 <details><summary>Tuning details &amp; personal scales</summary>
 <p id="scaleRange"></p><p id="scaleCents"></p><p id="scaleCommas" hidden></p>
-<p id="scaleNote"></p><p id="scaleSource"></p>
+<p id="nativeMapping" hidden></p><p id="scaleNote"></p><p id="scaleSource"></p>
 <label>Import personal scales for this session<input id="importScales" type="file" accept=".json,application/json"></label>
 <p id="importStatus" role="status"></p>
 </details></div>
 <label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
 <div id="fingerSettings" hidden>
-<label>Finger chords<select id="chordBank"><option value="degrees">Scale degrees 1–5</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
+<label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
 <fieldset id="customSlots" hidden><legend>My five chords</legend>
 <label>1 finger<select id="fingerSlot1"></select></label>
 <label>2 fingers<select id="fingerSlot2"></select></label>
@@ -75,7 +77,7 @@
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
 </div>
 <details><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
-<label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120" selected>Hold briefly · 120 ms</option><option value="250">Allow a longer gap · 250 ms</option></select></label>
+<label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120">Hold briefly · 120 ms</option><option value="250" selected>Hold short gaps · 250 ms</option></select></label>
 </details>
 </section></div>
 </main>

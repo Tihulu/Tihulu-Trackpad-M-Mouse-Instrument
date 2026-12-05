@@ -76,4 +76,36 @@ import NoSpeakerCore
         #expect(String(decoding: data, as: UTF8.self) == (asset == .index ? html : asset.rawValue))
     }
 }
+
+@Test func cameraBundleWithoutTheOptionalDrumFilesKeepsItsCameraPlayer() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let cameraHTML = "<title>Hand Studio</title><link href=\"./style.css\"><script src=\"./player.mjs\"></script>"
+    let drumLink = "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums</a>"
+    for asset in HandStudioAsset.allCases where !asset.isDrumAsset {
+        let file = folder.appendingPathComponent(asset.rawValue)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((asset == .index ? cameraHTML + drumLink : asset.rawValue).utf8).write(to: file)
+    }
+    // A partially copied drum addition must not expose a broken drum player.
+    try Data("<title>Drum Pads</title>".utf8).write(to: folder.appendingPathComponent(HandStudioAsset.drumsPage.rawValue))
+    let server = RemoteLoopbackPageServer(handStudioDirectory: folder)
+    defer { server.stop() }
+    let root = try await server.startStandalone()
+    let config = URLSessionConfiguration.ephemeral
+    config.connectionProxyDictionary = [:]
+    config.timeoutIntervalForRequest = 5
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let entry = String(decoding: try await session.data(from: root).0, as: UTF8.self)
+    #expect(entry.contains("<title>Hand Studio</title>"))
+    #expect(entry.contains("src=\"/gesture/player.mjs\""))
+    #expect(!entry.contains("/gesture/drums.html"))
+    let module = try await session.data(from: root.appendingPathComponent("gesture/player.mjs")).0
+    #expect(String(decoding: module, as: UTF8.self) == HandStudioAsset.player.rawValue)
+    await #expect(throws: URLError.self) {
+        _ = try await session.data(from: root.appendingPathComponent("gesture/drums.html"))
+    }
+}
 #endif

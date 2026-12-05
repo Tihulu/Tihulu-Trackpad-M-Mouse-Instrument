@@ -1,0 +1,51 @@
+Tihulu Instrument · Private Wi-Fi camera and drums
+
+Open Mac-Telefon-Tablet.command on the Mac. Keep the Terminal window open.
+Connect the Mac and your phones or tablets to the same private Wi-Fi network.
+Open the full HTTPS address printed in Terminal on each participating device.
+Every device runs its own camera model and sound. Choose Hand Studio for notes
+and chords, or Drum Pads & Air Drums for the built-in percussion and phone motion.
+Several devices can play together using their own speakers or connected audio outputs.
+The lightweight server serves the player files. For MIDI to the Mac, use the
+native Preview's Phone & Tablet Connection and the invitation for each player.
+If the Mac has several private networks or a VPN, choose its Wi-Fi address
+explicitly from Terminal with ./Mac-Telefon-Tablet.command --address 192.168.1.20
+using the actual Wi-Fi address shown in macOS Network settings.
+
+First-time camera and motion permission
+
+Phone browsers require a trusted HTTPS connection before enabling camera access.
+The launcher creates a certificate for this Mac's current private address.
+Terminal prints the location of Camera-Root.cer and its SHA-256 fingerprint.
+Copy that certificate from your Mac to each device, for example using AirDrop.
+Alternatively, open the printed /Camera-Root.cer HTTPS address to download it.
+Verify the fingerprint against the Terminal before trusting the certificate.
+
+iPhone or iPad
+Open Camera-Root.cer. In Settings, open Profile Downloaded and install the profile.
+Then open General → About → Certificate Trust Settings and enable full trust
+for this Tihulu Camera Root. Return to the HTTPS address in Safari and reload it.
+Select Start camera or Enable air stick and allow the requested permission.
+
+Android
+Open Settings → Security or Security & privacy → More security settings →
+Encryption & credentials → Install a certificate → CA certificate. Names vary
+by manufacturer. Select Camera-Root.cer, then reload the HTTPS address in Chrome.
+
+macOS
+Open Camera-Root.cer in Keychain Access and set this certificate to Always Trust
+for SSL. Reload the HTTPS address. Mac-Kamera.command also opens the local Mac
+player over loopback without this setup.
+
+The certificate is reused for this address. An address change or certificate
+renewal creates a new certificate and needs the device trust steps again.
+Control-C stops the server. Remove the Tihulu Camera Root from device settings
+when you no longer want the private camera connection.
+
+Air Drums
+Enable sound and tap a pad to check the device's speaker. For a phone air stick,
+select a strike sound and sensitivity, tap Enable air stick, and allow motion.
+Hold still until Ready appears, then make a small controlled stroke. Let the
+phone become still between strikes. Keep a secure grip and never hit a surface.
+Each phone can choose a different drum. A tablet can play several pads by touch.
+Motion pauses safely when sensor data stops, and rearms after fresh still samples.

@@ -58,6 +58,10 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case legend = "legend.mjs"
     case keyboardBridge = "keyboard-bridge.mjs"
     case expressiveHelpers = "expressive-helpers.mjs"
+    case drumsPage = "drums.html"
+    case drumsStyle = "drums.css"
+    case drums = "drums.mjs"
+    case drumPlayer = "drum-player.mjs"
     case runtime = "vendor/vision_bundle.mjs"
     case simdLoader = "vendor/wasm/vision_wasm_internal.js"
     case scalarLoader = "vendor/wasm/vision_wasm_nosimd_internal.js"
@@ -65,10 +69,17 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case scalarBinary = "vendor/wasm/vision_wasm_nosimd_internal.wasm"
     case model = "vendor/hand_landmarker.task"
 
+    public var isDrumAsset: Bool {
+        switch self {
+        case .drumsPage, .drumsStyle, .drums, .drumPlayer: return true
+        default: return false
+        }
+    }
+
     public var contentType: String {
         switch self {
-        case .index: return "text/html; charset=utf-8"
-        case .style: return "text/css; charset=utf-8"
+        case .index, .drumsPage: return "text/html; charset=utf-8"
+        case .style, .drumsStyle: return "text/css; charset=utf-8"
         case .simdBinary, .scalarBinary: return "application/wasm"
         case .model: return "application/octet-stream"
         default: return "text/javascript; charset=utf-8"

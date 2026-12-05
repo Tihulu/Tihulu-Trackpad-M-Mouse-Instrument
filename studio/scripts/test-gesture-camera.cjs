@@ -72,6 +72,7 @@ async function rehearse(scenario) {
   navigator.mediaDevices.enumerateDevices = async () => [];
   let guidePoints, missing = false;
   window.fixtureDetection = () => {
+    if(scenario==="recognitionCadence")now+=80;
     if(missing) return {landmarks:[]};
     if(guidePoints) return {landmarks:[guidePoints]};
     modelChecks++;
@@ -256,7 +257,7 @@ async function rehearse(scenario) {
   }
   if (scenario === "adjustableGap") {
     const setting=get("noteGap");
-    check(setting.value==="120" && setting.closest("details")?.querySelector("summary")?.textContent==="Camera settings",
+    check(setting.value==="250" && setting.closest("details")?.querySelector("summary")?.textContent==="Camera settings",
       "Default brief hold not in camera settings");
     async function playWith(gap) {
       setting.value=gap;setting.dispatchEvent(new Event("change"));
@@ -289,17 +290,19 @@ async function rehearse(scenario) {
     frame(); frame(); frame();
     check(events(9) === 3 && events(8) === 0, "Three fingers did not sound Em");
     const before = midi.length;
-    missing = true; frame();
+    missing = true; frame(); frame();
     check(midi.length === before && get("guidePointers").querySelector(".palmPointer").hidden,
-      "A one-frame miss cut or reshaped the chord, or showed stale landmarks");
+      "Two missed predictions cut or reshaped the chord, or showed stale landmarks");
     missing = false; frame();
     check(midi.length === before && get("fingerLegend").querySelector('[data-state="playing"]')?.textContent.includes("Em"),
       "Returning fingers retriggered or failed to restore the chord guide");
     guidePoints = window.fingerFixture(0); frame(); frame(); frame();
     check(events(9) === 3 && events(8) === 3, "Fist failed to release the recovered chord");
     guidePoints = window.fingerFixture(3); frame(); frame(); frame();
-    missing = true; frame();
-    now += 66; watch();
+    missing = true; frame(); frame(); frame(); frame();
+    now += 29; watch();
+    check(events(8) === 3,"Missing chord ended before its 250 ms deadline");
+    now += 1; watch();
     check(events(9) === 6 && events(8) === 6, "Watchdog let missing chord outlive its deadline");
     missing = false; guidePoints = window.fingerFixture(3); frame(); frame(); frame();
     missing = true; frame(); get("stop").click(); await tick();
@@ -347,7 +350,61 @@ async function rehearse(scenario) {
     check(events(9)===2&&requests===1,"quality-only browser failed to recover");
     return;
   }
+  if(scenario==="recognitionCadence"){
+    // Both captures are current when delivered, even when normal inference takes
+    // most of the interval before the next video callback can run.
+    frame();watch();pinched=true;frame();watch();
+    check(events(9)===1 && events(8)===0,"Fresh consecutive captures lost their open-to-pinch gesture during inference");
+    for(let i=0;i<8;i++){frame();watch();}
+    check(events(9)===1 && events(8)===0,"Normal inference time cut or retriggered a held note");
+    now+=69;watch();
+    check(events(8)===0,"Watchdog released before the capture deadline");
+    now+=1;watch();
+    check(events(8)===1,"Slow inference extended the 150 ms stale-capture deadline");
+    frame();watch();
+    check(events(9)===1,"Frozen capture resumed an already-held pinch");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===2,"Fresh open and pinch failed after a frozen capture");
+    frame(75);
+    check(events(8)===2 && get("status").textContent.includes("delayed"),"A capture older than 150 ms was played");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===3,"Current recognition did not recover after an old capture");
+    now+=80;frame();
+    check(events(8)===3 && events(9)===3,"A real capture discontinuity inherited the held pinch");
+    get("stop").click();await tick();
+    return;
+  }
   frame();pinched=true;frame();
+  if(scenario==="visibleBlur"){
+    window.dispatchEvent(new Event("blur"));await tick();
+    check(events(9)===1 && events(8)===0 && track.readyState==="live" && !get("stop").disabled,
+      "Focusing another window stopped a visible camera player");
+    frame();frame();
+    check(events(9)===1 && events(8)===0,"Visible unfocused capture interrupted its held note");
+    now+=150;watch();
+    check(events(8)===1,"Unfocused camera bypassed the stale-capture deadline");
+    get("stop").click();await tick();return;
+  }
+  if(scenario==="frozenCapture"){
+    const capturedAt=now;
+    pinched=false;frame(now+55-capturedAt);watch();
+    check(events(9)===1 && events(8)===0,"An already processed capture changed the held note");
+    pinched=true;frame(now+55-capturedAt);watch();
+    check(events(9)===1 && events(8)===0,"Repeated capture retriggered the note");
+    now+=40;watch();
+    check(events(8)===1 && track.readyState==="live","Fresh callbacks renewed a frozen capture beyond 150 ms");
+    frame();check(events(9)===1,"Frozen capture rearmed a held pinch");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===2,"New capture did not recover from repeated timestamps");
+    get("stop").click();await tick();return;
+  }
+  if(scenario==="hidden"){
+    Object.defineProperty(document,"hidden",{value:true,configurable:true});
+    document.dispatchEvent(new Event("visibilitychange"));await tick();
+    check(events(9)===1 && events(8)===1 && track.readyState==="ended" && !get("start").disabled,
+      "Hiding the player left a camera note or live capture running");
+    return;
+  }
   if(scenario==="framing"){
     check(events(9)===1,"playing hand failed to start");
     offscreen=true;frame();
@@ -446,10 +503,14 @@ const cases = {
   chordSelection:"finger-chord effects preserve the notes, separate expression from proximity vibrato and keep disabled effects silent",
   ussakChord:"Uşşak lowered two commas agrees with the camera, finger chord, per-note bends and gap/fist release",
   adjustableGap:"camera settings offer immediate or extended brief loss with exact deadlines and earlier frozen-stream release",
-  heldChordGap:"one missed hand detection leaves a held chord and expression intact, while fist, sustained loss and Stop release",
+  heldChordGap:"two missed hand detections leave a held chord and expression intact, while fist, sustained loss and Stop release",
   portraitGuide:"portrait camera keeps the full live chord and expression label visible with mirroring on and off",
   fingerGuide:"Jazz finger guide, actual MIDI, fist release and same-hand expression agree end to end",
   qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
+  recognitionCadence:"fresh consecutive captures keep their gestures through inference, with stale and discontinuous video still releasing",
+  frozenCapture:"new callbacks with repeated capture timestamps cannot change a gesture or renew its stale deadline",
+  hidden:"hiding the player releases its note and closes the camera",
+  visibleBlur:"a visible player keeps performing when another window receives focus and retains its stale-capture deadline",
   framing:"partially visible palm gets a framing hint, neutral release and measurable hand checks",
   late:"continuous video and delayed hand landmarks keep the preview open, show the hand and hold off musical events",
   callbackLoss:"a stalled presentation callback can recover through independently advancing decoded frames",

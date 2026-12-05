@@ -97,7 +97,7 @@ struct WebcamMusicLauncher: View {
     var body: some View {
         Menu {
             Section("This Mac’s camera") {
-                Button("Open Mac camera player", action: openWebcamMusic)
+                Button("Play camera with built-in sound", action: openWebcamMusic)
                     .disabled(openingLocalPlayer)
                 Button(MusicianQuickStart.macWebcamNotes.title) { prepareLogic(.macWebcamNotes) }
                     .disabled(!canPrepareInstrument)
@@ -114,7 +114,7 @@ struct WebcamMusicLauncher: View {
         } label: {
             Text("Webcam Music")
         }
-            .help("Play in the browser, send Mac camera gestures to Logic, or pair a phone or tablet.")
+            .help("Play camera notes with this device's synth, send gestures to Logic, or pair a phone or tablet.")
             .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }

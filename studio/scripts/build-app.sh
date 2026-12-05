@@ -119,7 +119,7 @@ if [ "$BUILD_CHANNEL" = preview ] || [ -d "$hand_source/vendor" ]; then
     else
         python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
     fi
-    for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js; do
+    for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs; do
         cp "$hand_source/$asset" "$hand_dest/$asset"
     done
     python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"

@@ -62,6 +62,8 @@ private struct KeyboardScaleSessionControls: View {
     @State private var pianoOctave: Int?
     @State private var selectedKey: Int?
     @State private var logicSetStatus = ""
+    @State private var cameraTuningStatus = ""
+    @State private var openingCameraTuning = false
     @AppStorage private var savedKeyPermissions: Data
     @AppStorage private var recoveredKeyPermissions: Data
     @AppStorage private var savedCents: Data
@@ -498,6 +500,24 @@ private struct KeyboardScaleSessionControls: View {
             pianoOctave = $0
             selectedKey = nil
         }), in: -1...9)
+        if filter.usesWorldMPE, let preset = family.world {
+            let snapshot = HandStudioKeyboardTuning(name: preset.name, filter: filter,
+                firstInput: start, source: preset.source, note: preset.note,
+                commaDivisions: preset.region == .turkish ? 53 : nil)
+            HStack {
+                Button("Play this tuning with camera") {
+                    guard let snapshot else { return }
+                    openCameraTuning(snapshot)
+                }.disabled(snapshot == nil || openingCameraTuning)
+                Button("Save camera tuning for phone…") {
+                    guard let snapshot else { return }
+                    saveCameraTuning(snapshot)
+                }.disabled(snapshot == nil)
+            }
+            Text("The camera receives this keyboard’s unlocked pitches and applied cents. It starts near the displayed piano octave. Import the saved JSON in Hand Studio on a phone or tablet.")
+                .font(.caption)
+            if !cameraTuningStatus.isEmpty { Text(cameraTuningStatus).font(.caption) }
+        }
         if filter.usesWorldMPE {
             Text(filter.map.layout == .allKeys
                  ? "Adjacent keys play successive tuning degrees from the tonic."
@@ -573,6 +593,31 @@ private struct KeyboardScaleSessionControls: View {
         }
         let unlockedKeys = unlocks.isEmpty ? "" : "Manually unlocked: \(unlocks)."
         return [members, unlockedKeys].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
+    private func openCameraTuning(_ snapshot: HandStudioKeyboardTuning) {
+        guard !openingCameraTuning else { return }
+        openingCameraTuning = true
+        Task { @MainActor in
+            defer { openingCameraTuning = false }
+            do {
+                let base = try await RemoteLoopbackPageServer.localWebcamMusicURL()
+                let url = try snapshot.playerURL(base: base)
+                guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
+                cameraTuningStatus = "Opened Hand Studio with the current keyboard tuning. Select Start camera to play."
+            } catch { cameraTuningStatus = "Could not open the camera tuning. " + error.localizedDescription }
+        }
+    }
+
+    private func saveCameraTuning(_ snapshot: HandStudioKeyboardTuning) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Tihulu-Camera-Tuning.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try snapshot.data().write(to: url, options: .atomic)
+            cameraTuningStatus = "Saved current keyboard tuning. Import the JSON in Hand Studio on the playing device."
+        } catch { cameraTuningStatus = error.localizedDescription }
     }
 }
 private struct WorldKeyCentsEditor: View {

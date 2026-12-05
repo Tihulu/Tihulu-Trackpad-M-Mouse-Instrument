@@ -170,16 +170,9 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
   return {update,silence,close:silence};
 }
 
-async function makeSynth(tone, helpers, audioFactory) {
+function makeSynth(tone, helpers, audioFactory, onAudioState) {
   if (!["sine","triangle","sawtooth"].includes(tone)) throw Error("Choose a synth tone.");
   const context = audioFactory();
-  try {
-    if (context.state !== "running") await context.resume();
-    if (context.state !== "running") throw Error("Allow audio playback and start again.");
-  } catch (error) {
-    await context.close().catch(() => {});
-    throw error;
-  }
   const mixer=context.createGain(), filter=context.createBiquadFilter();
   const vibrato=context.createOscillator(), depth=context.createGain();
   filter.type="lowpass"; filter.Q.value=.7;
@@ -193,6 +186,7 @@ async function makeSynth(tone, helpers, audioFactory) {
 
   function detach(voice) {
     if (!fading.delete(voice)) return;
+    voice.osc.onended=null;
     depth.disconnect(voice.osc.detune);
     voice.osc.disconnect(); voice.amp.disconnect();
   }
@@ -201,9 +195,12 @@ async function makeSynth(tone, helpers, audioFactory) {
     voices.delete(pitch); fading.add(voice);
     const now=context.currentTime;
     voice.amp.gain.cancelScheduledValues(now);
-    voice.amp.gain.setTargetAtTime(0,now,.005);
+    const interrupted = context.state !== "running";
+    if (interrupted) voice.amp.gain.value=0;
+    else voice.amp.gain.setTargetAtTime(0,now,.005);
     voice.osc.onended=()=>detach(voice);
-    voice.osc.stop(now+.035);
+    voice.osc.stop(now+(interrupted ? 0 : .035));
+    if (interrupted) detach(voice);
     if (fading.size > voiceLimit) detach(fading.values().next().value);
   }
   function start(pitch) {
@@ -225,6 +222,10 @@ async function makeSynth(tone, helpers, audioFactory) {
   }
   function update(pitches,values) {
     const wanted=pitchSet(pitches);
+    if (context.state !== "running") {
+      silence();
+      return;
+    }
     helpers.forEach((id,i) => control(id,helperLevel(id,values[i],levels.get(id))));
     for (const [pitch,voice] of voices) {
       if (wanted.has(pitch)) continue;
@@ -251,16 +252,37 @@ async function makeSynth(tone, helpers, audioFactory) {
   function silence() {
     if(closed) return;
     for(const pitch of voices.keys()) release(pitch);
+    if(context.state !== "running") for(const voice of fading) detach(voice);
     for(const id of helpers) control(id,effects[id].neutral);
+  }
+  function stateChanged() {
+    if (closed) return;
+    // Audio clocks stop during interruption. Retire silent voices immediately so
+    // recovering the device cannot replay a gesture made while its sound was paused.
+    if (context.state !== "running") silence();
+    onAudioState?.(context.state);
+  }
+  async function resumeAudio() {
+    if (closed || context.state === "closed") throw Error("Start the synth again to enable sound.");
+    if (context.state !== "running") await context.resume();
+    if (closed) return false;
+    stateChanged();
+    return context.state === "running";
   }
   async function close() {
     if(closed) return;
     silence(); vibrato.stop();
     for(const voice of fading) detach(voice);
     vibrato.disconnect(); depth.disconnect(); filter.disconnect(); mixer.disconnect();
-    await context.close(); closed=true;
+    closed=true;
+    context.removeEventListener?.("statechange",stateChanged);
+    if (context.state !== "closed") await context.close();
   }
-  return {update,silence,close};
+  context.addEventListener?.("statechange",stateChanged);
+  // Start this request within the click's user activation. A browser may leave
+  // resume() pending until a later gesture, so keep Stop and Enable sound usable.
+  void resumeAudio().catch(stateChanged);
+  return {update,silence,close,resumeAudio,get audioState(){return context.state;}};
 }
 
 /**
@@ -275,7 +297,7 @@ async function makeSynth(tone, helpers, audioFactory) {
  * A failed release retains the original port's debt; retry silence/close with its reconnected port.
  */
 export async function createGestureOutput({mode, port, channel=1, microtonal=false, splitHelper=false, helperTarget="primary",
-  helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardError, tone="triangle", audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
+  helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardError, onAudioState, tone="triangle", audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
   if (!["midi","synth"].includes(mode)) throw Error("Choose a sound or MIDI destination.");
   if (helper == null && secondHelper != null) throw Error("Choose a first helper assignment.");
   if (controllers != null && !Array.isArray(controllers)) throw Error("Choose a valid set of controllers.");
@@ -284,7 +306,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     throw Error("Choose distinct helper assignments.");
   if (keyboardInput && (mode !== "midi" || microtonal || splitHelper || helperTarget === "camera"))
     throw Error("Use the keyboard input with a primary-channel MIDI helper.");
-  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : await makeSynth(tone,helpers,audioFactory);
+  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : makeSynth(tone,helpers,audioFactory,onAudioState);
   if (keyboardInput) {
     const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onError:onKeyboardError});
     try { await keyboardInput.open?.(); }
@@ -300,6 +322,11 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     } catch(error) { output.silence(); throw error; }
   }
   return {
+    get audioState() { return output.audioState ?? null; },
+    async resumeAudio() {
+      if (closed || closing) throw Error("This output is closed.");
+      return output.resumeAudio ? output.resumeAudio() : false;
+    },
     update(pitches, value=null, secondValue=null) { return update(pitches,[value,secondValue]); },
     updateControls(pitches, values={}) {
       if (!values || typeof values !== "object" || Object.keys(values).some(id => !helpers.includes(id)))

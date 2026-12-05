@@ -91,9 +91,9 @@ export const chordSlotChoices = Object.fromEntries(
 export const defaultFingerSlots = Object.freeze(["1/3","2/3","3/3","4/3","5/3"]);
 export const jazzFingerSlots = Object.freeze(["2/7","5/7","1/7","4/7","6/7"]);
 
-function fingerSlot(id, count, root, scale) {
+function fingerSlot(id, count, root, scale, firstDegree = 0) {
   const [number, shape] = id.split("/");
-  const degree = Number(number) - 1;
+  const degree = firstDegree + Number(number) - 1;
   const pitch = degreePitch(root, scale, degree);
   if (pitch == null || pitch > 127) return {count, degree, label:pitch == null ? "Outside reference" : "Outside MIDI range", pitches:[]};
   const seventh = shape === "7" || ["maj7", "min7", "dom7"].includes(shape);
@@ -102,34 +102,42 @@ function fingerSlot(id, count, root, scale) {
   return {count, degree, label:chordName(pitch, pitches, degree, pitches.length === 4), pitches};
 }
 
-export function getFingerChordChoices({scale="major", root=60} = {}) {
-  if (!Object.hasOwn(scales, scale) || !Number.isFinite(root) || root < 0 || root > 127)
+export function getFingerChordChoices({scale="major", root=60, firstDegree=0} = {}) {
+  if (!Object.hasOwn(scales, scale) || !Number.isFinite(root) || root < 0 || root > 127 ||
+      !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128)
     throw new RangeError("Invalid finger chord tuning");
   return Object.entries(chordSlotChoices).map(([id, description]) => {
-    const {pitches, label} = fingerSlot(id, 0, root, scales[scale]);
-    return {id, pitches, label:description + " · " + label};
+    const {pitches, label, degree} = fingerSlot(id, 0, root, scales[scale], firstDegree);
+    return {id, pitches, label:description.replace(/^Degree \d+/, "Degree " + (degree + 1)) + " · " + label};
   });
 }
 
 // Bounds use camera display coordinates (0 at the top), with the outer bands extending to the edges.
-export function getGestureLegend({scale="major", root=60, chord="auto", chordSlots=defaultFingerSlots} = {}) {
+export function getGestureLegend({scale="major", root=60, chord="auto", chordSlots=defaultFingerSlots,
+  firstDegree=0, degreeCount=129} = {}) {
   if (!Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) || !Number.isFinite(root) || root < 0 || root > 127 ||
+      !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128 ||
+      !Number.isInteger(degreeCount) || degreeCount < 1 || degreeCount > 129 ||
       !Array.isArray(chordSlots) || chordSlots.length !== 5 || !chordSlots.every(slot => Object.hasOwn(chordSlotChoices, slot)))
     throw new RangeError("Invalid gesture legend");
   const tuning = scales[scale];
   let lastDegree = tuning.steps.length - (tuning.octavePeriodic ? 0 : 1);
   while (lastDegree > 0 && degreePitch(root, tuning, lastDegree) > 127) lastDegree--;
-  const spacing = lastDegree ? .70 / lastDegree : 0;
-  const lanes = Array.from({length:lastDegree + 1}, (_, degree) => {
-    const y = lastDegree ? .85 - spacing * degree : .5;
+  const startDegree = Math.min(firstDegree, lastDegree);
+  lastDegree = Math.min(lastDegree, startDegree + degreeCount - 1);
+  const lastLane = lastDegree - startDegree;
+  const spacing = lastLane ? .70 / lastLane : 0;
+  const lanes = Array.from({length:lastLane + 1}, (_, index) => {
+    const degree = startDegree + index;
+    const y = lastLane ? .85 - spacing * index : .5;
     const pitch = degreePitch(root, tuning, degree);
     const pitches = chordPitches(root, tuning, degree, chords[chord].intervals, [0,2,4]);
     const minY = degree === lastDegree ? 0 : y - spacing / 2;
-    const maxY = degree === 0 ? 1 : y + spacing / 2;
+    const maxY = index === 0 ? 1 : y + spacing / 2;
     return {degree, y, minY, maxY, pitch, pitches, label:displayPitch(pitch),
       chordLabel:chordName(pitch, pitches, degree % tuning.steps.length, pitches.length === 4)};
   });
-  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, tuning));
+  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, tuning, startDegree));
   return {lanes, fingers};
 }
 
@@ -209,14 +217,15 @@ function assignSlots(previous, observed) {
   return forward <= reverse ? [a, b] : [b, a];
 }
 
-export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", swap=false, chordSlots=defaultFingerSlots, noteGapMS=0} = {}) {
+export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", swap=false,
+  chordSlots=defaultFingerSlots, noteGapMS=0, firstDegree=0, degreeCount=129} = {}) {
   if (!Object.hasOwn(layouts, layout) || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) ||
       !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 250)
     throw new RangeError("Invalid gesture mapping");
   const roles = swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
   const tracks = roles.map(() => null);
   const needsFingers = roles.includes("fingerChord") || roles.includes("multiHelper");
-  const legend = getGestureLegend({scale, root, chord, chordSlots});
+  const legend = getGestureLegend({scale, root, chord, chordSlots, firstDegree, degreeCount});
 
   // Only a previously active note may bridge a brief missing prediction. The deadline
   // starts at the last actual observation and never moves forward on empty frames.

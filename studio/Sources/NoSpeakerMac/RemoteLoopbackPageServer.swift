@@ -25,7 +25,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private var boundPort: UInt16?
 
     private static func completeHandStudio(at directory: URL?) -> URL? {
-        guard let directory, HandStudioAsset.allCases.allSatisfy({
+        guard let directory, HandStudioAsset.allCases.filter({ !$0.isDrumAsset }).allSatisfy({
             FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
         }) else { return nil }
         return directory
@@ -196,6 +196,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         }
     }
     private var pairedHandsAvailable: Bool { !endpoint.isLoopback && handStudioDirectory != nil }
+    private var drumsAvailable: Bool {
+        guard let directory = handStudioDirectory else { return false }
+        return HandStudioAsset.allCases.filter(\.isDrumAsset).allSatisfy {
+            FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
+        }
+    }
     private func respondWithClassicPage(_ id: UUID) {
         var page = isStandalone ? Self.localPage : Self.page
         if isStandalone, handStudioDirectory != nil {
@@ -206,14 +212,20 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                 .replacingOccurrences(of: "<!-- local-hand-studio -->", with: Self.mobileHandStudio)
                 .replacingOccurrences(of: "<!-- end-keyboard-tools -->", with: "</details>")
         }
+        if !drumsAvailable {
+            page = page.replacingOccurrences(of: "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums on this device</a>", with: "")
+        }
         respond(id, content: page, type: "text/html; charset=utf-8")
     }
     private func respondWithHandStudio(_ id: UUID, asset: HandStudioAsset, atRoot: Bool = false) {
-        guard let directory = handStudioDirectory,
+        guard !asset.isDrumAsset || drumsAvailable, let directory = handStudioDirectory,
               var data = try? Data(contentsOf: directory.appendingPathComponent(asset.rawValue), options: .mappedIfSafe)
         else { close(id); return }
         // Modules resolve their own imports relative to /gesture/player.mjs.
         if asset == .index, var html = String(data: data, encoding: .utf8) {
+            if !drumsAvailable {
+                html = html.replacingOccurrences(of: "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums</a>", with: "")
+            }
             if atRoot {
                 html = html.replacingOccurrences(of: "href=\"./style.css\"", with: "href=\"/gesture/style.css\"")
                     .replacingOccurrences(of: "src=\"./player.mjs\"", with: "src=\"/gesture/player.mjs\"")
@@ -223,6 +235,10 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                                                  with: "<a href=\"/\">Back to Mac pairing</a>")
             }
             data = Data(html.utf8)
+        }
+        if asset == .drumsPage, !isStandalone, let html = String(data: data, encoding: .utf8) {
+            data = Data(html.replacingOccurrences(of: "class=\"hint\" hidden>To play a Mac MIDI instrument",
+                                                 with: "class=\"hint\">To play a Mac MIDI instrument").utf8)
         }
         respond(id, body: data, type: asset.contentType, handStudio: true)
     }
@@ -284,6 +300,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
 <h2 id="localPlayTitle">Play on this device</h2>
 <p>Play notes and chords through this device’s speakers.</p>
 <a href="/gesture/index.html">Open Hand Studio</a>
+<a href="/gesture/drums.html">Drum Pads &amp; Air Drums on this device</a>
 </section>
 <details id="localKeyboardTools"><summary>Keyboard &amp; MIDI tools</summary>
 """#
@@ -1381,8 +1398,10 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
           if (finished-(s.lastPose??cameraStartedAt)>=3000) stopCameraExplicit("Hand tracking is too slow on this device. Choose Background zones or retry.");
           return;
         }
+        if (s.lastPose!==undefined && frameTime<=s.lastPose) return;
         clearTimeout(s.poseTimer);
-        if (s.lastPose!==undefined && finished-s.lastPose>=150) releaseStalePose(s,width,height);
+        // Observation age and capture cadence each use their own timestamps.
+        if (s.lastPose!==undefined && frameTime-s.lastPose>=150) releaseStalePose(s,width,height);
         if (s!==webcamSession) return;
         s.lastPose=frameTime;s.poseExpired=false;
         const frame=s.mapPose(result,{width,height,timestamp:frameTime});

@@ -80,7 +80,7 @@ test("uncertain pitch bend from a failed onset is neutralized even when no note 
 
 function audioFixture(){
   const param=()=>({value:0,setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}});
-  const node=()=>({connect(){},disconnect(){}});
+  const node=()=>({connect(){},disconnect(){this.disconnected=true;}});
   const oscillators=[];
   const ctx={state:"running",currentTime:1,destination:node(),closed:0,
     createGain:()=>({...node(),gain:param()}),createBiquadFilter:()=>({...node(),frequency:param(),Q:param()}),
@@ -126,6 +126,90 @@ test("concurrent synth close calls close once and fence new updates",async()=>{
   const first=out.close(), second=out.close();
   assert.throws(()=>out.update([60]),/closed/);
   await Promise.all([first,second]);assert.equal(ctx.closed,1);
+});
+
+test("blocked audio activation keeps Stop available and an explicit later gesture can enable the synth", async () => {
+  const {ctx,oscillators}=audioFixture();
+  ctx.state="suspended";
+  let permitted=false, settleInitial;
+  ctx.resume=() => {
+    if (!permitted) return new Promise(resolve=>{settleInitial=resolve;});
+    ctx.state="running";
+    settleInitial?.();
+    return Promise.resolve();
+  };
+  const out=await createGestureOutput({mode:"synth",audioFactory:()=>ctx});
+  assert.equal(out.audioState,"suspended");
+  out.update([60]);
+  assert.equal(oscillators.length,1);
+  permitted=true;
+  assert.equal(await out.resumeAudio(),true);
+  out.update([60]);
+  assert.equal(oscillators.length,2);
+  await out.close();
+  assert.equal(ctx.closed,1);
+  await assert.rejects(out.resumeAudio(),/closed/);
+});
+
+test("interrupted synth retires held voices and plays only a fresh gesture after recovery", async () => {
+  const {ctx,oscillators}=audioFixture(), events=new EventTarget(), states=[];
+  ctx.addEventListener=events.addEventListener.bind(events);
+  ctx.removeEventListener=events.removeEventListener.bind(events);
+  ctx.resume=async()=>{ctx.state="running";events.dispatchEvent(new Event("statechange"));};
+  const out=await createGestureOutput({mode:"synth",helper:"sustain",audioFactory:()=>ctx,onAudioState:state=>states.push(state)});
+  out.update([60],1);
+  ctx.state="interrupted"; events.dispatchEvent(new Event("statechange"));
+  assert.equal(oscillators[1].stops,1);
+  out.update([67],1);
+  assert.equal(oscillators.length,2);
+  await out.resumeAudio();
+  assert.equal(oscillators.length,2);
+  out.update([64],null);
+  assert.equal(oscillators.length,3);
+  assert.equal(oscillators[2].frequency.value,440*2**((64-69)/12));
+  await out.close();
+  const count=states.length;
+  events.dispatchEvent(new Event("statechange"));
+  assert.equal(states.length,count);
+  assert.ok(states.includes("interrupted"));
+});
+
+test("audio interruption disconnects already fading notes and drops their completion callbacks", async () => {
+  const {ctx,oscillators}=audioFixture(), events=new EventTarget();
+  ctx.addEventListener=events.addEventListener.bind(events);
+  ctx.removeEventListener=events.removeEventListener.bind(events);
+  ctx.resume=async()=>{ctx.state="running";};
+  const out=await createGestureOutput({mode:"synth",audioFactory:()=>ctx});
+  out.update([60]);
+  out.update([]);
+  const fadingVoice=oscillators[1];
+  assert.equal(fadingVoice.stops,1);
+  assert.equal(fadingVoice.disconnected,undefined);
+  assert.equal(typeof fadingVoice.onended,"function");
+  ctx.state="interrupted";
+  events.dispatchEvent(new Event("statechange"));
+  assert.equal(fadingVoice.disconnected,true);
+  assert.equal(fadingVoice.onended,null);
+  await out.resumeAudio();
+  assert.equal(oscillators.length,2);
+  out.update([64]);
+  assert.equal(oscillators.length,3);
+  await out.close();
+  assert.equal(oscillators[2].onended,null);
+});
+
+test("Stop closes a synth whose first resume promise is still pending", async () => {
+  const {ctx,oscillators}=audioFixture();
+  ctx.state="suspended";
+  let settle;
+  ctx.resume=()=>new Promise(resolve=>{settle=resolve;});
+  const out=await createGestureOutput({mode:"synth",audioFactory:()=>ctx});
+  await out.close();
+  settle();
+  await Promise.resolve();
+  assert.equal(ctx.closed,1);
+  assert.equal(oscillators.filter(voice=>!voice.stops).length,0);
+  assert.throws(()=>out.update([60]),/closed/);
 });
 
 test("own pedal holds lifted fractional members while new notes take other members",async()=>{

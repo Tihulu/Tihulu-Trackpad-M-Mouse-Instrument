@@ -138,6 +138,31 @@ test("the last playable MIDI root has a single visible lane and no out-of-range 
   assert.deepEqual(fingers.map(finger => finger.pitches), [[127],[],[],[],[]]);
 });
 
+test("dense tuning windows keep every exact degree reachable with consistent finger chords", () => {
+  for (const scale of ["edo.53", "edo.128"]) {
+    const all = getGestureLegend({scale});
+    const collected = [];
+    for (let firstDegree=0; firstDegree<all.lanes.length; firstDegree+=8) {
+      const options = {scale, firstDegree, degreeCount:8};
+      const guide = getGestureLegend(options);
+      assert.ok(guide.lanes.length<=8);
+      assert.equal(guide.lanes[0].maxY,1);
+      assert.equal(guide.lanes.at(-1).minY,0);
+      collected.push(...guide.lanes.map(lane=>lane.pitch));
+      const map=createGestureMapper(options), pose=landmarks(5);
+      const initial=[0,5,9,13,17].reduce((sum,index)=>sum+pose[index].y,0)/5;
+      for (const point of pose) point.y += guide.lanes[0].y-initial;
+      map.update({landmarks:[pose]});pose[4]={...pose[8]};
+      assert.deepEqual(pitches(map.update({landmarks:[pose]})),[guide.lanes[0].pitch]);
+      const choices=getFingerChordChoices({scale,firstDegree});
+      assert.deepEqual(choices.find(choice=>choice.id==="1/3").pitches,guide.fingers[0].pitches);
+    }
+    assert.deepEqual(collected,all.lanes.map(lane=>lane.pitch));
+  }
+  for (const options of [{firstDegree:-1},{firstDegree:.5},{degreeCount:0},{degreeCount:130}])
+    assert.throws(()=>getGestureLegend(options),RangeError);
+});
+
 test("moving a three-finger chord nearer changes the depth control independently of height and wrist angle", () => {
   const map = createGestureMapper({layout:"expressiveChords", mirror:true});
   function sampleSize(size, time) {

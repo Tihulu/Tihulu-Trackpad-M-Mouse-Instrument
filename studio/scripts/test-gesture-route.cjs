@@ -55,7 +55,14 @@ async function rehearse(frame, scenario) {
     choose("layout","fingerChords"); choose("chordBank","custom");
     check(get("fingerSlot1").querySelector('option[value="4/3"]').disabled, "Out-of-range finger slot enabled");
     choose("layout","note"); choose("scaleGroup","Mathematical / experimental"); choose("scale","edo.128");
-    check(get("guideLanes").querySelectorAll(".pitchBand").length === 129, "Dense scale lost camera lanes");
+    check(get("guideLanes").querySelectorAll(".pitchBand").length === 8 && get("firstDegree").options.length === 129,
+      "Dense tuning needs a readable window and all available starting degrees");
+    choose("firstDegree", "120");
+    check(get("guideLanes").querySelector(".pitchBand").dataset.degree === "120" &&
+      get("guideLanes").textContent.includes("B4 +25¢"), "Dense tuning window lost its exact upper pitches");
+    choose("firstDegree", "128");
+    check(get("guideLanes").querySelectorAll(".pitchBand").length === 1 &&
+      get("guideLanes").textContent.includes("C5"), "Dense tuning octave endpoint is inaccessible");
     frame.style.width="320px"; frame.style.height="568px";
     get("scaleRange").closest("details").open=true;
     check(doc.documentElement.scrollWidth <= 320, "Tuning details overflow a narrow phone at " + doc.documentElement.scrollWidth + "px");
@@ -83,6 +90,26 @@ async function rehearse(frame, scenario) {
     await importJSON({...scale,name:"Other"});
     check(get("scale").value==="personal.single" && get("scale").options.length===1 &&
       get("root").value==="36", "Raw CustomScale import failed or old library remained");
+    const keyboard = {format:"com.tihulu.instrument.hand-studio-keyboard",version:1,
+      name:"Uşşak · applied",tonic:60,firstInput:60,commaDivisions:53,source:"Native World editor",note:"Applied key cents",
+      keys:[{input:48,pitch:48},{input:60,pitch:60},{input:62,pitch:61.64875},{input:61,pitch:62.5025},{input:74,pitch:73.905}]};
+    get("importStatus").textContent="";
+    await importJSON(keyboard);
+    check(get("scale").value==="personal.keyboard" && get("firstDegree").value==="1" &&
+      get("rootLabel").textContent==="Transpose" && get("root").selectedOptions[0].textContent==="0 semitones" &&
+      get("guideLanes").textContent.includes("D4 -35¢") &&
+      get("nativeMapping").textContent.includes("Original keyboard tonic C4") &&
+      get("scaleCommas").textContent.includes("7.282"), "Current native tuning lost cents, tonic, window or fractional commas");
+    choose("root","49");
+    check(get("guideLanes").textContent.includes("E♭4 -35¢"), "Imported finite tuning transposition rounded its pitches");
+    choose("scaleGroup","Classical & chord scales");
+    check(get("rootLabel").textContent==="Root" && get("nativeMapping").hidden, "Native snapshot UI leaked into built-in tunings");
+    const bytes = new TextEncoder().encode(JSON.stringify(keyboard));
+    const encoded = win.btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+    win.location.hash="tihuluTuning="+encoded;
+    await new Promise(resolve=>setTimeout(resolve,30));
+    check(get("scale").value==="personal.keyboard" && !win.location.hash &&
+      get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
   } else if (scenario === "routes") {
     choose("layout","helper");
     check(get("output").value==="midi" && get("start").disabled,"Helper without a port should wait");

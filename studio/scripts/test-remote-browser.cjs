@@ -3193,8 +3193,16 @@ test("Webcam polyphony reopens a full keyboard channel only when its own sustain
 
 async function pairedHandsFixture({manifest, load}={}) {
   const {createPairedGestureMapper}=await import("../Resources/gesture-player/music.mjs");
-  let result={landmarks:[]}, closed=0, count=0, waiting=null;
-  const detector={detect:async()=>{if(waiting)await waiting;return result;},close:()=>{closed++;}};
+  let result={landmarks:[]}, closed=0, count=0, waiting=null, inferenceMS=0, captureAt=null;
+  const detector={
+    async detect(_video,time){
+      captureAt=time;
+      if(waiting)await waiting;
+      if(inferenceMS)a.step(inferenceMS,false);
+      return result;
+    },
+    close(){closed++;}
+  };
   const music={createPairedGestureMapper,createPairedHandDetector(hands){
     count=hands;detector.ready=load ? Promise.resolve().then(()=>load(detector)) : Promise.resolve();return detector;
   }};
@@ -3207,8 +3215,42 @@ async function pairedHandsFixture({manifest, load}={}) {
     points[8].x += (pinched ? .1 : .6) * .24 / (4/3);
     result={landmarks:[points]};
   }
-  return {a,show,frame,hold:promise=>{waiting=promise;},closed:()=>closed,count:()=>count};
+  return {a,show,frame,hold:promise=>{waiting=promise;},delay:ms=>{inferenceMS=ms;},captured:()=>captureAt,closed:()=>closed,count:()=>count};
 }
+test("Paired fresh capture cadence keeps a held pinch through ordinary inference time",async()=>{
+  const {a,show,delay}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
+  await a.arm("notes",1);
+  delay(80);
+  let media=10;
+  async function frame(){
+    a.ack();a.step(40,false);a.video(webcamImage(),++media);
+    await new Promise(resolve=>setImmediate(resolve));
+    a.ack();a.step(0);a.ack();
+  }
+  show(.8,false);await frame();
+  show(.8,true);await frame();
+  const pitches=()=>a.socket.frames.filter(f=>f.kind==="pianoKeys").map(f=>f.mask);
+  assert.equal(pitches().at(-1),32,"Inference time discarded the fresh open-to-pinch gesture");
+  for(let i=0;i<6;i++)await frame();
+  assert.equal(a.socket.closed,undefined);
+  assert.ok(pitches().every(mask=>mask===32),"Inference time released a held pinch");
+  a.e.webCameraStop.emit("click");a.ack();
+  assert.equal(pitches().at(-1),0);
+});
+test("Paired repeated capture timestamps preserve the last gesture and expire it on schedule",async()=>{
+  const {a,show,frame,captured}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
+  await a.arm("notes",1);
+  show(.8,false);await frame();await frame();show(.8,true);await frame();await frame();
+  const captureTime=captured();
+  const pitches=()=>a.socket.frames.filter(f=>f.kind==="pianoKeys").map(f=>f.mask);
+  assert.equal(pitches().at(-1),32);
+  show(.8,false);a.ack();a.step(40);a.ack();a.video(webcamImage(),10,{captureTime});
+  await new Promise(resolve=>setImmediate(resolve));a.ack();
+  assert.equal(pitches().at(-1),32,"An already processed capture changed the current gesture");
+  a.step(110);a.ack();
+  assert.equal(a.socket.closed,undefined);
+  assert.equal(pitches().at(-1),0,"Repeated capture renewed the deadline");
+});
 test("Paired hand landmarks pinch only authorized sparse keys and release on hand loss",async()=>{
   const {a,show,frame,closed,count}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
   await a.arm("notes",1);assert.equal(count(),1);
