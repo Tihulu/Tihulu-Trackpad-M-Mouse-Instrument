@@ -1,0 +1,14 @@
+MediaPipe Tasks Vision 0.10.21 — Google LLC and contributors.
+Published package: https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.21
+Package license: Apache License 2.0. Unmodified JavaScript and WebAssembly files
+are distributed alongside the player. Both SIMD and non-SIMD builds are included.
+
+MediaPipe HandLandmarker (full), float16, model bundle version 1 — Google.
+Model card and license (Apache License 2.0):
+https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full
+Official bundle:
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+SHA-256: fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+
+Tihulu provides the player and performance mappings. MediaPipe runs in the player's
+browser. Camera frames stay on that device.

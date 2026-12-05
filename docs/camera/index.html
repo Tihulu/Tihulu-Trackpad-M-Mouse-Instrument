@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hand Studio · Tihulu Instrument</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./player.mjs"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="./pages.css">
+</head>
+<body>
+<header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="./drums.html">Drum Pads &amp; Air Drums</a><a href="../">Tihulu home</a></nav></header>
+<main>
+<div class="heading"><h1>Hand Studio</h1><p id="playingTip">Show an open hand, then pinch your thumb and index finger to play.</p></div>
+<div class="workspace">
+<section class="performance" aria-label="Camera and live hands">
+<div class="outputStrip">
+<div><span>Output</span><strong id="destination">This device · synth</strong></div>
+<button type="button" id="testSound">Test synth sound</button>
+<a id="setupMIDI" href="#midiPanel" hidden>Set up MIDI</a>
+</div>
+<p id="synthReceipt" role="status"></p>
+<div id="audioPanel" hidden><span id="audioStatus" role="status"></span><button id="resumeSound" type="button" hidden>Enable sound</button></div>
+<div class="stage" id="stage">
+<div id="guideHints" class="guideHints" aria-label="How to play"></div>
+<div id="cameraViewport" class="cameraViewport">
+<div id="picture" class="mirror"><video id="video" muted playsinline></video><canvas id="overlay" aria-hidden="true"></canvas></div>
+<div class="guideField" id="guideField" aria-hidden="true">
+<div id="guideLanes"></div><div id="guidePointers"></div>
+</div>
+<div id="idle"><strong>Camera off</strong><p>Start the camera to see your hand.</p></div>
+<ol id="fingerLegend" class="fingerLegend" aria-label="Finger to chord guide" hidden></ol>
+</div>
+</div>
+<div class="transport"><button type="button" class="primary" id="start">Start camera</button><button type="button" id="stop" disabled>Stop &amp; release</button><label class="check"><input type="checkbox" id="mirror" checked>Mirror view</label></div>
+<p class="status" role="status" id="status">Camera off</p>
+<div id="hands" aria-label="Live hand controls"></div>
+</section>
+<section class="panel" aria-label="Instrument settings">
+<h2>Instrument</h2>
+<label>Play with<select id="layout"></select></label>
+<fieldset id="cameraEffects" hidden><legend>Camera effects</legend>
+<p id="effectsHint"></p>
+<div id="effectChoices"></div>
+<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
+<p id="vibratoHint"></p>
+</fieldset>
+<label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
+<div id="pitchControls">
+<label>Scale collection<select id="scaleGroup"></select></label>
+<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label><span id="rootLabel">Root</span><select id="root"></select></label></div>
+<div class="pair"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
+<details><summary>Tuning details &amp; personal scales</summary>
+<p id="scaleRange"></p><p id="scaleCents"></p><p id="scaleCommas" hidden></p>
+<p id="nativeMapping" hidden></p><p id="scaleNote"></p><p id="scaleSource"></p>
+<label>Import personal scales for this session<input id="importScales" type="file" accept=".json,application/json"></label>
+<p id="importStatus" role="status"></p>
+</details></div>
+<label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
+<div id="fingerSettings" hidden>
+<label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
+<fieldset id="customSlots" hidden><legend>My five chords</legend>
+<label>1 finger<select id="fingerSlot1"></select></label>
+<label>2 fingers<select id="fingerSlot2"></select></label>
+<label>3 fingers<select id="fingerSlot3"></select></label>
+<label>4 fingers<select id="fingerSlot4"></select></label>
+<label>5 fingers<select id="fingerSlot5"></select></label>
+</fieldset></div>
+<label id="helperABox" hidden>Helper assignment<select id="helperA"></select></label>
+<button id="expandHelper" type="button" hidden>Choose multiple effects…</button>
+<label id="helperBBox" hidden>Second helper<select id="helperB"></select></label>
+<h2>Output</h2>
+<label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
+<label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>
+<div id="midiPanel" tabindex="-1" hidden>
+<div class="midiActions"><button type="button" id="logic">Use Logic Pro Virtual In</button><button type="button" id="scan">Find destinations</button></div>
+<div class="pair"><label>Send to<select id="port"><option value="">Choose a destination</option></select></label><label><span id="channelLabel">MIDI channel</span><input id="channel" type="number" value="1" min="1" max="16" step="1"></label></div>
+<label id="helperTargetBox" hidden>Helper controls<select id="helperTarget"><option value="camera">Camera notes</option><option value="keyboard">Keyboard on the primary channel</option></select></label>
+<label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
+<p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
+</div>
+<details><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
+<label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120">Hold briefly · 120 ms</option><option value="250" selected>Hold short gaps · 250 ms</option></select></label>
+</details>
+</section></div>
+</main>
+<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/366871206fa1ff48ae3a90f12cfacfdd3b0c0282/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/366871206fa1ff48ae3a90f12cfacfdd3b0c0282">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
+</body></html>
