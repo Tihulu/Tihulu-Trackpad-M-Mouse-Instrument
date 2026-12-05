@@ -8,25 +8,48 @@ import NoSpeakerMac
 enum BuilderSetupDevice: String, CaseIterable {
     case phone = "Phone"
     case tablet = "Tablet"
-    case gamepad = "Gamepad"
+    case gamepad = "Xbox / gamepad"
+    case lidar = "LiDAR"
 
-    var starter: MusicianQuickStart {
+    var symbol: String {
         switch self {
-        case .phone: .phoneExpression
-        case .tablet: .tabletExpression
-        case .gamepad: .controllerLead
+        case .phone: "iphone"
+        case .tablet: "ipad"
+        case .gamepad: "gamecontroller"
+        case .lidar: "sensor.tag.radiowaves.forward"
+        }
+    }
+
+    var connectionHint: String {
+        switch self {
+        case .phone, .tablet: "Browser · same Wi-Fi"
+        case .gamepad: "USB or Bluetooth"
+        case .lidar: "Native depth companion"
+        }
+    }
+
+    var marker: String {
+        switch self {
+        case .phone: "play-setup-device-phone"
+        case .tablet: "play-setup-device-tablet"
+        case .gamepad: "play-setup-device-gamepad"
+        case .lidar: "play-setup-device-lidar"
         }
     }
 
     var anchor: String {
-        self == .gamepad ? "builder-gamepad-binding" : "builder-remote-pairing"
+        switch self {
+        case .gamepad: "builder-gamepad-binding"
+        case .lidar: "builder-groups"
+        case .phone, .tablet: "builder-remote-pairing"
+        }
     }
 
     var mobileSource: SensorSource? {
         switch self {
         case .phone: .phone
         case .tablet: .tablet
-        case .gamepad: nil
+        case .gamepad, .lidar: nil
         }
     }
 
@@ -36,6 +59,7 @@ enum BuilderSetupDevice: String, CaseIterable {
             case .phone: route.source == .phone
             case .tablet: route.source == .tablet
             case .gamepad: GamepadFrame.sources.contains(route.source)
+            case .lidar: false // Depth assignments belong to Instrument Groups.
             }
         }
     }
@@ -47,6 +71,11 @@ struct InstrumentBuilderView: View {
     let openChordPads: () -> Void
     @State private var performanceDiagnosticsExpanded = false
     @State private var templatesExpanded = false
+    @State private var instrumentEditorExpanded = false
+    @State private var groupsSetupExpanded = false
+    @State private var monitorExpanded = false
+    @State private var inputDetailsExpanded = false
+    @State private var mobileRole: PlaySetupMobileRole = .notes
     @State private var customPadsExpanded = false
     @State private var keyboardSetupExpanded = false
     @State private var assignmentsExpanded: Bool?
@@ -116,303 +145,415 @@ struct InstrumentBuilderView: View {
         Set(BuilderRouteTools.visibleIDs(in:draft,source:routeSource,query:routeSearch))
     }
 
+    private var needsRemotePairing: Bool {
+        physical && draft.routes.contains { $0.source == .phone || $0.source == .tablet }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Play Setup").font(.largeTitle.bold())
+                playSetupHeader
                 instrumentChooser
-                deviceConnectionPanel { proxy.scrollTo("builder-groups", anchor: .top) }
-                    .id("builder-device-setup")
-                sharedOutputPanel
-                keyboardSetupPanel.id("builder-keyboard-setup")
-                DisclosureGroup("Instrument templates", isExpanded: $templatesExpanded) {
-                    quickStartPanel { proxy.scrollTo("builder-test", anchor: .top) }
-                }
-                .id("builder-templates")
-                HStack {
-                    Button("Edit gamepad assignments") { proxy.scrollTo("builder-gamepad-map", anchor: .top) }
-                    Button("Outputs & session") { proxy.scrollTo("builder-test", anchor: .top) }
-                }
-                Text("Instrument Builder").font(.title2.bold())
-                PerformanceGroupEditorView(currentPatch:draft,editInBuilder:{ patch in
-                    replaceDraft(with:patch)
-                }, starter: $groupStarter, showDepthSetup: $showDepthSetup, prepareNetworkCheck: {
+                deviceConnectionPanel.id("builder-device-setup")
+                PerformanceGroupEditorView(currentPatch: draft, editInBuilder: { patch in
+                    replaceDraft(with: patch)
+                }, starter: $groupStarter, showDepthSetup: $showDepthSetup,
+                   setupExpanded: $groupsSetupExpanded, prepareNetworkCheck: {
                     guard let networkPatch = MusicianQuickStart.webcamSolo.patch() else { return }
                     replaceDraft(with: networkPatch, prepareNative: true, anchor: "builder-remote-pairing")
                 }).disabled(studio.patchRunning).id("builder-groups")
-                GroupBox("Input roles · draft mapping") {
-                    VStack(alignment:.leading,spacing:4) {
-                        Text("A device is not tied to one role: notes = Instrument, control routes = Helper, both = Hybrid. This describes the draft, not active hardware or output permission.").font(.caption).foregroundStyle(.secondary)
-                        if draft.routes.isEmpty {Text("No assigned input routes").font(.caption)}
-                        ForEach(BuilderRouteTools.sourceRoles(in:draft)){ item in
-                            HStack {
-                                Text(item.source.rawValue)
-                                Spacer()
-                                Text(item.role.rawValue).font(.caption.bold())
-                                Text("\(item.noteRoutes) note / \(item.helperRoutes) control").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.padding(4)
-                }
+                sessionPanel
+                keyboardSetupPanel.id("builder-keyboard-setup")
+                DisclosureGroup("Instrument templates", isExpanded: $templatesExpanded) {
+                    quickStartPanel { jumpToInstrument("builder-test") }
+                }.id("builder-templates")
+                DisclosureGroup("Customize instrument · assignments & advanced", isExpanded: $instrumentEditorExpanded) {
+                    instrumentEditor
+                }.id("builder-editor")
                 CustomSurfacePadEditor(expanded: $customPadsExpanded)
                     .id("builder-custom-pads")
-                GroupBox("Instrument") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Instrument name", text: $draft.name)
-                        Text(dirty ? "Unsaved draft · retained while this app is open. Save before quitting." : "Matches saved instrument.")
-                            .font(.caption).foregroundStyle(dirty ? Color.orange : Color.secondary)
-                        HStack {
-                            Button("Blank") { replaceDraft(with: InstrumentPatch()) }
-                            Button("Expressive template") { replaceDraft(with: .starter) }
-                            Button("Revert draft") { replaceDraft(with: studio.savedInstrumentPatch) }.disabled(!dirty)
-                            Button("Save changes") {
-                                studio.updateInstrumentPatch(draft)
-                                message = studio.savedInstrumentPatch == draft ? "Saved locally." : "Could not save this instrument."
-                            }.disabled(!draft.isValid || !dirty)
-                            Button("Export JSON") { exportPatch() }.disabled(!draft.isValid)
-                            Button("Import JSON") { importPatch() }
-                            Button("Visual Patchbay") { showPatchbay = true }.buttonStyle(.borderedProminent)
-                            Button("Control Layout") { showLayout = true }.disabled(draft.routes.isEmpty)
-                        }
-                    }.padding(8).disabled(studio.patchRunning)
+                DisclosureGroup("Input monitor & diagnostics", isExpanded: $monitorExpanded) {
+                    commandMonitor
+                }.id("builder-monitor")
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }.padding(24)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { builderSessionBar }
+        .onChange(of: setupJump) { _ in
+            let target = setupAnchor
+            revealSetupAnchor(target)
+            Task { @MainActor in
+                await Task.yield()
+                guard target == setupAnchor else { return }
+                proxy.scrollTo(target, anchor: .top)
+            }
+        }
+        }
+        .sheet(isPresented: $showPatchbay) { VisualPatchbayView(patch: $draft) }
+        .sheet(isPresented: $showLayout) { PerformanceLayoutEditor(patch: $draft) }
+        .sheet(isPresented: $showAirDrumStudio, onDismiss: {
+            guard let source = pendingAirDrumPairing else { return }
+            pendingAirDrumPairing = nil
+            guard !studio.patchRunning, !studio.groupGamepadsRunning else { return }
+            setupDevice = source == .phone ? .phone : .tablet
+            selectPairingSource(source)
+            prepareNativeInput(anchor: "builder-remote-pairing")
+        }) {
+            AirDrumStudioPanel(patch: $draft) { source in pendingAirDrumPairing = source }
+        }
+        .confirmationDialog("Replace unsaved instrument draft?", isPresented: $confirmReplacement, titleVisibility: .visible) {
+            Button("Replace draft", role: .destructive) {
+                if !studio.patchRunning, let replacement = pendingReplacement {
+                    applyReplacement(replacement)
+                    if pendingNativePreparation { prepareNativeInput(anchor: pendingSetupAnchor, forDAW: pendingDAWPreparation) }
                 }
-                .id("builder-saved-instrument")
-                GroupBox("Game controllers · Xbox / extended gamepad") {
-                    VStack(alignment:.leading,spacing:8) {
+                pendingReplacement = nil
+                pendingNativePreparation = false
+                pendingDAWPreparation = false
+                pendingSetupAnchor = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingReplacement = nil
+                pendingNativePreparation = false
+                pendingDAWPreparation = false
+                pendingSetupAnchor = nil
+            }
+        } message: {
+            Text("Unsaved routes, labels and settings in the current draft will be replaced. Save changes or Start test stores the draft. Starting a phone or tablet listener uses the draft for this session.")
+        }
+        .onAppear {
+            draft = studio.resumeBuilderDraft()
+            selectedGamepadSlot = GamepadMapPresentation.initialSlot(in: draft)
+            if let initialDevice {
+                setupDevice = initialDevice
+                showDepthSetup = initialDevice == .lidar
+            }
+            if let initialGamepadStyle { gamepadQuickStyle = initialGamepadStyle }
+            if studio.patchRunning {
+                physical = studio.patchPhysical; sendMIDI = studio.patchMIDIEnabled
+                sendHaptics = studio.patchHapticEnabled; syntheticSource = studio.patchHybridSource
+                tunedAir = studio.patchTunedAirActive
+                gamepadKeyboardTarget = attachedGamepadRoute?.target
+                splitGamepadOutputs = studio.patchGamepadOutputSelection != nil
+                if let selection = studio.patchGamepadOutputSelection { gamepadOutputSelection = selection }
+            }
+        }
+        .onChange(of:studio.patchRunning) { running in
+            if running { performanceReport = "" }
+        }
+        .onChange(of: setupDevice) { device in
+            showDepthSetup = device == .lidar
+        }
+        .onChange(of:gamepadHapticAvailable) { available in
+            if !available && !studio.patchRunning { sendHaptics = false }
+        }
+        .onChange(of:splitGamepadAvailable) { available in
+            if !available && !studio.patchRunning { splitGamepadOutputs = false }
+        }
+        .task(id:studio.patchHybridRunID) {
+            guard let runID = studio.patchHybridRunID else { return }
+            while !Task.isCancelled && studio.patchRunning && studio.patchHybridRunID == runID {
+                do { try await Task.sleep(for:.milliseconds(100)) } catch { return }
+                guard !Task.isCancelled else { return }
+                studio.refreshHybridControls(runID:runID)
+            }
+        }
+        .onDisappear {
+            studio.stopEnsembleClock()
+            // The broad Builder stop also tears down group MIDI. Navigating away
+            // from an idle Builder must leave an independently running group alone.
+            if studio.patchRunning {
+                if studio.patchPhysical { studio.releaseHybridControls() }
+                else { studio.stopInstrumentPatch() }
+            }
+            studio.rememberBuilderDraft(draft)
+        }
+    }
+
+    private var instrumentEditor: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            GroupBox("Input roles · draft mapping") {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("A device is not tied to one role: notes = Instrument, control routes = Helper, both = Hybrid. This describes the draft, not active hardware or output permission.").font(.caption).foregroundStyle(.secondary)
+                    if draft.routes.isEmpty {Text("No assigned input routes").font(.caption)}
+                    ForEach(BuilderRouteTools.sourceRoles(in:draft)){ item in
                         HStack {
-                            Picker("Slot",selection:$selectedGamepadSlot) {
-                                ForEach(GamepadFrame.orderedSources,id:\.self) { source in
-                                    Text(GamepadFrame.slotLabel(source)).tag(source)
-                                }
-                            }
-                            Picker("Role",selection:$gamepadPresetRole) {
-                                ForEach(GamepadFrame.Role.allCases) { Text($0.rawValue.capitalized).tag($0) }
-                            }
-                            Stepper("MIDI ch \(gamepadPresetChannel+1)",value:$gamepadPresetChannel,in:0...15)
-                            Button("Add mappings") {
-                                var next = draft
-                                next.routes += gamepadPresetRole.routes(source:selectedGamepadSlot,channel:gamepadPresetChannel)
-                                if next.isValid { draft = next; physical = true; message = "Choose the controller in Play Setup, release all controls, then Start." }
-                                else { message = "Cannot add preset: duplicate mappings or route capacity." }
+                            Text(item.source.rawValue)
+                            Spacer()
+                            Text(item.role.rawValue).font(.caption.bold())
+                            Text("\(item.noteRoutes) note / \(item.helperRoutes) control").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }.padding(4)
+            }
+            GroupBox("Instrument") {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Instrument name", text: $draft.name)
+                    Text(dirty ? "Unsaved draft · retained while this app is open. Save before quitting." : "Matches saved instrument.")
+                        .font(.caption).foregroundStyle(dirty ? Color.orange : Color.secondary)
+                    HStack {
+                        Button("Blank") { replaceDraft(with: InstrumentPatch()) }
+                        Button("Expressive template") { replaceDraft(with: .starter) }
+                        Button("Revert draft") { replaceDraft(with: studio.savedInstrumentPatch) }.disabled(!dirty)
+                        Button("Save changes") {
+                            studio.updateInstrumentPatch(draft)
+                            message = studio.savedInstrumentPatch == draft ? "Saved locally." : "Could not save this instrument."
+                        }.disabled(!draft.isValid || !dirty)
+                        Button("Export JSON") { exportPatch() }.disabled(!draft.isValid)
+                        Button("Import JSON") { importPatch() }
+                        Button("Visual Patchbay") { showPatchbay = true }.buttonStyle(.borderedProminent)
+                        Button("Control Layout") { showLayout = true }.disabled(draft.routes.isEmpty)
+                    }
+                }.padding(8).disabled(studio.patchRunning)
+            }
+            .id("builder-saved-instrument")
+            GroupBox("Game controllers · Xbox / extended gamepad") {
+                VStack(alignment:.leading,spacing:8) {
+                    HStack {
+                        Picker("Slot",selection:$selectedGamepadSlot) {
+                            ForEach(GamepadFrame.orderedSources,id:\.self) { source in
+                                Text(GamepadFrame.slotLabel(source)).tag(source)
                             }
                         }
-                        Text("Customize buttons, triggers and sticks in Routes. Helper has no notes or gain controls by default; use RT sustain, LT filter (CC74), left X bend and right Y modulation.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8)
-                }.disabled(studio.patchRunning)
-                GamepadMappingPanel(patch: $draft, physical: $physical, slot: $selectedGamepadSlot)
-                    .disabled(studio.patchRunning).id("builder-gamepad-map")
-                GroupBox("Orchestra & Jam · ensemble templates") {
-                    VStack(alignment:.leading,spacing:8) {
-                        ForEach(EnsemblePreset.allCases) { preset in
-                            HStack {
-                                VStack(alignment:.leading,spacing:2) {
-                                    Text(preset.title).font(.headline)
-                                    Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button("Load template") {
-                                    guard let next = preset.patch() else { message = "Invalid ensemble template."; return }
-                                    replaceDraft(with:next)
-                                }
-                            }
+                        Picker("Role",selection:$gamepadPresetRole) {
+                            ForEach(GamepadFrame.Role.allCases) { Text($0.rawValue.capitalized).tag($0) }
                         }
-                        Button("Load multi-device Party Jam") {
-                            guard let next = PartyJamPreset.patch() else { message = "Invalid party template."; return }
-                            replaceDraft(with:next)
-                        }
-                        Text("Phone drums + XY ch 10; tablet piano ch 2; Controller 1 lead ch 4; Controller 2 piano helper ch 2; Trackpad bass, Mouse pedal, lid and ribbon ch 3; camera modulation ch 4. Optional hardware may remain idle, but mapped controller slots must be explicitly bound. Multiple phones of the same role share mappings.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Templates configure host-side routes only. Choose Native inputs, then start Remote TLS explicitly for mobile players. Assign separate DAW tracks to the indicated MIDI channels; no automatic playback or network listener.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8)
-                }.disabled(studio.patchRunning).id("builder-jam-setup")
-                ExpressivePresetPanel(patch: $draft).disabled(studio.patchRunning)
-                AirHandsHelperPanel(patch: $draft, physical: $physical)
-                    .disabled(studio.patchRunning).id("builder-air-motion")
-                AirInstrumentPresetPanel(patch: $draft).disabled(studio.patchRunning)
-                GroupBox("Dual Hand · camera chords") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Show a closed chord hand to arm, then 1–5 fingers to select C, Dm, Em, F or G. Open and pinch the helper hand to play; open it to release. Edit the individual note routes below.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("Add dual-hand chord routes") {
+                        Stepper("MIDI ch \(gamepadPresetChannel+1)",value:$gamepadPresetChannel,in:0...15)
+                        Button("Add mappings") {
                             var next = draft
-                            next.routes += AirDualHandPerformance.routes()
-                            if next.isValid {
-                                draft = next
-                                physical = true
-                                message = "Dual Hand added. Enable MIDI output, grant camera permission and start explicitly."
-                            } else { message = "Cannot add dual-hand routes: check route capacity." }
-                        }.disabled(draft.routes.count + 15 > SensorRouter.maxMappings ||
-                                    draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
+                            next.routes += gamepadPresetRole.routes(source:selectedGamepadSlot,channel:gamepadPresetChannel)
+                            if next.isValid { draft = next; physical = true; message = "Choose the controller in Play Setup, release all controls, then Start." }
+                            else { message = "Cannot add preset: duplicate mappings or route capacity." }
+                        }
+                    }
+                    Text("Customize buttons, triggers and sticks in Routes. Helper has no notes or gain controls by default; use RT sustain, LT filter (CC74), left X bend and right Y modulation.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(8)
+            }.disabled(studio.patchRunning)
+            GamepadMappingPanel(patch: $draft, physical: $physical, slot: $selectedGamepadSlot)
+                .disabled(studio.patchRunning).id("builder-gamepad-map")
+            GroupBox("Orchestra & Jam · ensemble templates") {
+                VStack(alignment:.leading,spacing:8) {
+                    ForEach(EnsemblePreset.allCases) { preset in
                         HStack {
-                            Button("Add Air Guitar · 6 strings") {
-                                var next = draft
-                                next.routes += AirStrumPerformance.routes(bank:AirStrumPerformance.guitarBank)
-                                if next.isValid { draft = next; physical = true; message = "Select chord, pinch helper, then sweep X across strings." }
-                            }.disabled(draft.routes.count + 30 > SensorRouter.maxMappings || draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
-                            Button("Replace with 3-course Air") {
-                                replaceDraft(with:.init(name:"Air three-course strings",routes:AirStrumPerformance.routes(bank:AirStrumPerformance.threeCourseBank)))
+                            VStack(alignment:.leading,spacing:2) {
+                                Text(preset.title).font(.headline)
+                                Text(preset.instructions).font(.caption).foregroundStyle(.secondary)
                             }
-                            Button("Add 3-course Air · experimental") {
-                                var next = draft
-                                next.routes += AirStrumPerformance.routes(bank:AirStrumPerformance.threeCourseBank)
-                                if next.isValid { draft = next; physical = true; message = "Three-course equal-tempered preset; not makam tuning." }
-                            }.disabled(draft.routes.count + 15 > SensorRouter.maxMappings || draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
+                            Spacer()
+                            Button("Load template") {
+                                guard let next = preset.patch() else { message = "Invalid ensemble template."; return }
+                                replaceDraft(with:next)
+                            }
                         }
-                        if AirStrumPerformance.usesStrum(draft.routes) {
-                            Text("Pinch arms the stroke; sweep X to cross virtual strings. Opening the pinch releases all string pulses. Edit each string note in Routes.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button("Add helper effects · Bend / Expression / Wah") {
+                    }
+                    Button("Load multi-device Party Jam") {
+                        guard let next = PartyJamPreset.patch() else { message = "Invalid party template."; return }
+                        replaceDraft(with:next)
+                    }
+                    Text("Phone drums + XY ch 10; tablet piano ch 2; Controller 1 lead ch 4; Controller 2 piano helper ch 2; Trackpad bass, Mouse pedal, lid and ribbon ch 3; camera modulation ch 4. Optional hardware may remain idle, but mapped controller slots must be explicitly bound. Multiple phones of the same role share mappings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Templates configure host-side routes only. Choose Native inputs, then start Remote TLS explicitly for mobile players. Assign separate DAW tracks to the indicated MIDI channels; no automatic playback or network listener.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(8)
+            }.disabled(studio.patchRunning).id("builder-jam-setup")
+            ExpressivePresetPanel(patch: $draft).disabled(studio.patchRunning)
+            AirHandsHelperPanel(patch: $draft, physical: $physical)
+                .disabled(studio.patchRunning).id("builder-air-motion")
+            AirInstrumentPresetPanel(patch: $draft).disabled(studio.patchRunning)
+            GroupBox("Dual Hand · camera chords") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Show a closed chord hand to arm, then 1–5 fingers to select C, Dm, Em, F or G. Open and pinch the helper hand to play; open it to release. Edit the individual note routes below.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Add dual-hand chord routes") {
+                        var next = draft
+                        next.routes += AirDualHandPerformance.routes()
+                        if next.isValid {
+                            draft = next
+                            physical = true
+                            message = "Dual Hand added. Enable MIDI output, grant camera permission and start explicitly."
+                        } else { message = "Cannot add dual-hand routes: check route capacity." }
+                    }.disabled(draft.routes.count + 15 > SensorRouter.maxMappings ||
+                                draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
+                    HStack {
+                        Button("Add Air Guitar · 6 strings") {
                             var next = draft
-                            next.routes += AirDualHandPerformance.helperRoutes()
-                            if next.isValid {
-                                draft = next
-                                message = "Helper effects added. X = bend, Y = expression, aperture = CC74. Assign these in your DAW."
-                            } else { message = "Cannot add helper effects: check route capacity, duplicate IDs and release settings." }
-                        }.disabled(draft.routes.count + 3 > SensorRouter.maxMappings ||
-                                    !AirDualHandPerformance.usesDualCamera(draft.routes) ||
-                                    AirDualHandPerformance.hasHelperRoutes(draft.routes))
-                        Text("Optional helper axes remain active after opening the pinch while a valid chord is selected. Tracking loss releases all camera-owned controls. Customize targets, ranges and smoothing in Routes.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Toggle("Swap physical chord and helper hands", isOn: $studio.patchCameraSwapRoles)
-                        Text("Experimental live camera mode; connect a DAW to the dedicated Builder MIDI output. Simulation routes remain available.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8).disabled(studio.patchRunning)
-                }
-                DisclosureGroup("Advanced Air Drums · direct motion mapping") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Picker("Device", selection: $remoteSource) {
-                                Text("Phone").tag(SensorSource.phone)
-                                Text("Tablet").tag(SensorSource.tablet)
-                            }
-                            Picker("Drum", selection: $drumPreset) {
-                                ForEach(AirDrumPreset.allCases) { Text($0.label).tag($0) }
-                            }
-                            Button("Add drum route") { addDrumRoute() }
-                                .disabled(draft.routes.count >= SensorRouter.maxMappings)
+                            next.routes += AirStrumPerformance.routes(bank:AirStrumPerformance.guitarBank)
+                            if next.isValid { draft = next; physical = true; message = "Select chord, pinch helper, then sweep X across strings." }
+                        }.disabled(draft.routes.count + 30 > SensorRouter.maxMappings || draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
+                        Button("Replace with 3-course Air") {
+                            replaceDraft(with:.init(name:"Air three-course strings",routes:AirStrumPerformance.routes(bank:AirStrumPerformance.threeCourseBank)))
                         }
-                        Text("General MIDI channel 10 defaults. Enable acceleration in the paired browser to play. Add one drum per source, or deliberately layer notes using identical strike sensitivity. Map to a drum instrument in your DAW.")
+                        Button("Add 3-course Air · experimental") {
+                            var next = draft
+                            next.routes += AirStrumPerformance.routes(bank:AirStrumPerformance.threeCourseBank)
+                            if next.isValid { draft = next; physical = true; message = "Three-course equal-tempered preset; not makam tuning." }
+                        }.disabled(draft.routes.count + 15 > SensorRouter.maxMappings || draft.routes.contains { $0.source == .camera && !AirHandsHelper.allSignals.contains($0.signal) })
+                    }
+                    if AirStrumPerformance.usesStrum(draft.routes) {
+                        Text("Pinch arms the stroke; sweep X to cross virtual strings. Opening the pinch releases all string pulses. Edit each string note in Routes.")
                             .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8).disabled(studio.patchRunning)
-                }
-                GroupBox("Mobile instruments") {
-                    VStack(alignment: .leading, spacing: 8) {
+                    }
+                    Button("Add helper effects · Bend / Expression / Wah") {
+                        var next = draft
+                        next.routes += AirDualHandPerformance.helperRoutes()
+                        if next.isValid {
+                            draft = next
+                            message = "Helper effects added. X = bend, Y = expression, aperture = CC74. Assign these in your DAW."
+                        } else { message = "Cannot add helper effects: check route capacity, duplicate IDs and release settings." }
+                    }.disabled(draft.routes.count + 3 > SensorRouter.maxMappings ||
+                                !AirDualHandPerformance.usesDualCamera(draft.routes) ||
+                                AirDualHandPerformance.hasHelperRoutes(draft.routes))
+                    Text("Optional helper axes remain active after opening the pinch while a valid chord is selected. Tracking loss releases all camera-owned controls. Customize targets, ranges and smoothing in Routes.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Swap physical chord and helper hands", isOn: $studio.patchCameraSwapRoles)
+                    Text("Experimental live camera mode; connect a DAW to the dedicated Builder MIDI output. Simulation routes remain available.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(8).disabled(studio.patchRunning)
+            }
+            DisclosureGroup("Advanced Air Drums · direct motion mapping") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
                         Picker("Device", selection: $remoteSource) {
                             Text("Phone").tag(SensorSource.phone)
                             Text("Tablet").tag(SensorSource.tablet)
                         }
-                        Text("\(max(0, SensorRouter.maxMappings - draft.routes.count)) routes available · Existing mappings and labels are preserved.")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        ForEach(BuilderRouteTools.MobilePreset.allCases) { preset in
-                            let missing = preset.missingCount(in:draft,source:remoteSource)
-                            let remaining = SensorRouter.maxMappings - draft.routes.count
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(preset.title)
-                                    Text("\(preset.signals.count - missing)/\(preset.signals.count) mapped" + (missing > remaining ? " · Not enough route slots" : ""))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button(missing == 0 ? "Mapped" : "Add \(missing) missing") { addMobilePreset(preset) }
-                                    .disabled(missing == 0 || missing > remaining || !draft.isValid)
-                            }
+                        Picker("Drum", selection: $drumPreset) {
+                            ForEach(AirDrumPreset.allCases) { Text($0.label).tag($0) }
                         }
-                        Text("Defaults: drums on channel 10; piano and pedalboard on channel 1. Customize all targets in Routes. Scale guidance requires a verified default mapping; motion wah and manual wah can share a parameter only deliberately.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8).disabled(studio.patchRunning)
-                }
-                expressionPresetPanel.disabled(studio.patchRunning)
-                GroupBox("Routes · \(draft.routes.count)/64") {
-                    VStack(alignment: .leading, spacing: 8) {
+                        Button("Add drum route") { addDrumRoute() }
+                            .disabled(draft.routes.count >= SensorRouter.maxMappings)
+                    }
+                    Text("General MIDI channel 10 defaults. Enable acceleration in the paired browser to play. Add one drum per source, or deliberately layer notes using identical strike sensitivity. Map to a drum instrument in your DAW.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(8).disabled(studio.patchRunning)
+            }
+            GroupBox("Mobile instruments") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("Device", selection: $remoteSource) {
+                        Text("Phone").tag(SensorSource.phone)
+                        Text("Tablet").tag(SensorSource.tablet)
+                    }
+                    Text("\(max(0, SensorRouter.maxMappings - draft.routes.count)) routes available · Existing mappings and labels are preserved.")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    ForEach(BuilderRouteTools.MobilePreset.allCases) { preset in
+                        let missing = preset.missingCount(in:draft,source:remoteSource)
+                        let remaining = SensorRouter.maxMappings - draft.routes.count
                         HStack {
-                            Picker("Source filter", selection: $routeSource) {
-                                Text("All sources").tag(nil as SensorSource?)
-                                ForEach(SensorSource.legacyBuilderSources, id: \.self) { source in
-                                    Text(source.rawValue).tag(Optional(source))
-                                }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.title)
+                                Text("\(preset.signals.count - missing)/\(preset.signals.count) mapped" + (missing > remaining ? " · Not enough route slots" : ""))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
-                            TextField("Search signal, MIDI target or label", text: $routeSearch)
-                            Button("Clear filter") { routeSource = nil; routeSearch = "" }
+                            Spacer()
+                            Button(missing == 0 ? "Mapped" : "Add \(missing) missing") { addMobilePreset(preset) }
+                                .disabled(missing == 0 || missing > remaining || !draft.isValid)
                         }
-                        let visible = visibleRouteIDs
-                        Text("\(visible.count) of \(draft.routes.count) routes shown · Filters do not change the instrument.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if visible.isEmpty && !draft.routes.isEmpty {
-                            Text("No matching routes. Clear the filter to see all mappings.").font(.caption)
-                        }
-                        Button("Collapse all routes") { expandedRoutes.removeAll() }.controlSize(.small)
-                        ForEach($draft.routes) { $route in
-                            if visible.contains(route.id) {
-                                let id = route.id
-                                DisclosureGroup(isExpanded: Binding(
-                                    get: { expandedRoutes.contains(id) },
-                                    set: { expanded in
-                                        if expanded { expandedRoutes.insert(id) } else { expandedRoutes.remove(id) }
-                                    })) {
-                                    routeEditor($route)
-                                    Button("Remove route", role: .destructive) {
-                                        expandedRoutes.remove(id)
-                                        draft.routes.removeAll { $0.id == id }
-                                    }.font(.caption)
-                                } label: {
-                                    Text(BuilderRouteTools.summary(route))
-                                        .foregroundStyle(InstrumentPatch.permits(route) ? Color.primary : Color.orange)
-                                }
-                                Divider()
+                    }
+                    Text("Defaults: drums on channel 10; piano and pedalboard on channel 1. Customize all targets in Routes. Scale guidance requires a verified default mapping; motion wah and manual wah can share a parameter only deliberately.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(8).disabled(studio.patchRunning)
+            }
+            expressionPresetPanel.disabled(studio.patchRunning)
+            GroupBox("Routes · \(draft.routes.count)/64") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Picker("Source filter", selection: $routeSource) {
+                            Text("All sources").tag(nil as SensorSource?)
+                            ForEach(SensorSource.legacyBuilderSources, id: \.self) { source in
+                                Text(source.rawValue).tag(Optional(source))
                             }
                         }
-                        if routeSource == nil || routeSource == .phone {
-                            Button("Add Pocket Wah route (Phone · CC74)") {
-                                var next = draft
-                                next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltPitch,
-                                                         destination: .init(.controlChange, number: 74),
-                                                         response: .init(smoothingMS: 35)))
-                                if next.isValid { draft = next; message = "Pocket Wah route added. Map CC74 to a wah/filter parameter in your DAW." }
-                                else { message = "Cannot add route: check capacity and release-value conflicts." }
-                            }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltPitch && $0.destination == .init(.controlChange, number: 74) })
-                            Button("Add Air Whammy route (Phone · Pitch Bend)") {
-                                var next = draft
-                                next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltRoll,
-                                                         destination: .init(.pitchBend), response: .init(smoothingMS: 20)))
-                                if next.isValid { draft = next; message = "Air Whammy route added. Set the pitch-bend range on your DAW instrument." }
-                                else { message = "Cannot add route: check capacity and release-value conflicts." }
-                            }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltRoll && $0.destination == .init(.pitchBend) })
-                        }
-                        Button("Add route") {
-                            let id = UUID().uuidString
-                            let source: SensorSource
-                            switch routeSource {
-                            case .phone: source = .phone
-                            case .tablet: source = .tablet
-                            default: source = .trackpad
+                        TextField("Search signal, MIDI target or label", text: $routeSearch)
+                        Button("Clear filter") { routeSource = nil; routeSearch = "" }
+                    }
+                    let visible = visibleRouteIDs
+                    Text("\(visible.count) of \(draft.routes.count) routes shown · Filters do not change the instrument.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if visible.isEmpty && !draft.routes.isEmpty {
+                        Text("No matching routes. Clear the filter to see all mappings.").font(.caption)
+                    }
+                    Button("Collapse all routes") { expandedRoutes.removeAll() }.controlSize(.small)
+                    ForEach($draft.routes) { $route in
+                        if visible.contains(route.id) {
+                            let id = route.id
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { expandedRoutes.contains(id) },
+                                set: { expanded in
+                                    if expanded { expandedRoutes.insert(id) } else { expandedRoutes.remove(id) }
+                                })) {
+                                routeEditor($route)
+                                Button("Remove route", role: .destructive) {
+                                    expandedRoutes.remove(id)
+                                    draft.routes.removeAll { $0.id == id }
+                                }.font(.caption)
+                            } label: {
+                                Text(BuilderRouteTools.summary(route))
+                                    .foregroundStyle(InstrumentPatch.permits(route) ? Color.primary : Color.orange)
                             }
-                            draft.routes.append(.init(id: id, source: source, signal: .contact, destination: .init(.note, number: 60)))
-                            if routeSource != nil && routeSource != source { routeSource = nil }
-                            routeSearch = ""
-                            expandedRoutes.insert(id)
-                        }.disabled(draft.routes.count >= SensorRouter.maxMappings)
-                        if !draft.isValid {
-                            Text("Correct invalid names, calibration, thresholds, reserved CC numbers, conflicting release values or Air Drums sensitivity before saving.")
-                                .font(.caption).foregroundStyle(.orange)
+                            Divider()
                         }
-                    }.padding(8).disabled(studio.patchRunning)
+                    }
+                    if routeSource == nil || routeSource == .phone {
+                        Button("Add Pocket Wah route (Phone · CC74)") {
+                            var next = draft
+                            next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltPitch,
+                                                     destination: .init(.controlChange, number: 74),
+                                                     response: .init(smoothingMS: 35)))
+                            if next.isValid { draft = next; message = "Pocket Wah route added. Map CC74 to a wah/filter parameter in your DAW." }
+                            else { message = "Cannot add route: check capacity and release-value conflicts." }
+                        }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltPitch && $0.destination == .init(.controlChange, number: 74) })
+                        Button("Add Air Whammy route (Phone · Pitch Bend)") {
+                            var next = draft
+                            next.routes.append(.init(id: UUID().uuidString, source: .phone, signal: .tiltRoll,
+                                                     destination: .init(.pitchBend), response: .init(smoothingMS: 20)))
+                            if next.isValid { draft = next; message = "Air Whammy route added. Set the pitch-bend range on your DAW instrument." }
+                            else { message = "Cannot add route: check capacity and release-value conflicts." }
+                        }.disabled(draft.routes.count >= SensorRouter.maxMappings || draft.routes.contains { $0.source == .phone && $0.signal == .tiltRoll && $0.destination == .init(.pitchBend) })
+                    }
+                    Button("Add route") {
+                        let id = UUID().uuidString
+                        let source: SensorSource
+                        switch routeSource {
+                        case .phone: source = .phone
+                        case .tablet: source = .tablet
+                        default: source = .trackpad
+                        }
+                        draft.routes.append(.init(id: id, source: source, signal: .contact, destination: .init(.note, number: 60)))
+                        if routeSource != nil && routeSource != source { routeSource = nil }
+                        routeSearch = ""
+                        expandedRoutes.insert(id)
+                    }.disabled(draft.routes.count >= SensorRouter.maxMappings)
+                    if !draft.isValid {
+                        Text("Correct invalid names, calibration, thresholds, reserved CC numbers, conflicting release values or Air Drums sensitivity before saving.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }.padding(8).disabled(studio.patchRunning)
+            }
+            .id("builder-route-editor")
+            sharedOutputPanel
+        }.padding(.top, 8)
+    }
+
+    private var sessionPanel: some View {
+        GroupBox(setupDevice == .lidar ? "Other devices · Builder session" : "3 · Connect, choose sound & play") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(setupDevice == .lidar
+                     ? "LiDAR connection and sound use the instrument group above. This section controls the separate Builder draft."
+                     : "Connect a device, choose an output, then play a first note.")
+                    .font(.callout)
+                let noteCount = draft.routes.filter { $0.destination.kind == .note }.count
+                Text("\(draft.name) · \(noteCount) note routes · \(draft.routes.count - noteCount) control routes")
+                    .font(.caption).foregroundStyle(.secondary)
+                if physical && draft.routes.contains(where: { [.phone, .tablet].contains($0.source) }) {
+                    Text("Pair the phone or tablet below. Monitor-only mode stays silent. Enable MIDI for a receiving instrument.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .id("builder-route-editor")
-                GroupBox("Session inputs & outputs") {
+                Text(physical ? "Connected device input" : "On-screen simulation input")
+                    .font(.caption.weight(.medium))
+                DisclosureGroup("Input details · simulation & controller bindings", isExpanded: $inputDetailsExpanded) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Connect a device, choose an output, then play a first note.")
-                            .font(.callout)
-                        let noteCount = draft.routes.filter { $0.destination.kind == .note }.count
-                        Text("\(draft.name) · \(noteCount) note routes · \(draft.routes.count - noteCount) control routes")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if physical && draft.routes.contains(where: { [.phone, .tablet].contains($0.source) }) {
-                            Text("Pair the phone or tablet below. Monitor-only mode stays silent. Enable MIDI for a receiving instrument.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
                         Picker("Input", selection: $physical) {
                             Text("Simulation").tag(false)
                             Text("Native inputs (experimental)").tag(true)
@@ -454,268 +595,215 @@ struct InstrumentBuilderView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }.padding(6).disabled(studio.patchRunning)
                             }.id("builder-gamepad-binding")
-                            Button("View gamepad assignments") { proxy.scrollTo("builder-gamepad-map", anchor: .top) }
+                            Button("View gamepad assignments") { jumpToInstrument("builder-gamepad-map") }
                         }
-                        gamepadOutputPanel
-                        if studio.patchRunning ? studio.patchKeyboardGamepadSession != nil : (gamepadKeyboardTarget != nil) {
-                            gamepadKeyboardSummary(studio.patchRunning ? studio.instrumentPatch : draft)
-                        } else {
-                            dawRoutingPanel
-                        }
-                        if AirStrumPerformance.usesStrum(draft.routes) || tunedAir {
-                            Toggle("Tune Air strings from current Custom Scale (MPE)",isOn:$tunedAir)
-                                .disabled(studio.patchRunning)
-                            if tunedAir {
-                                Text("Dedicated TIHULU Air Strings MPE port. Camera strings and supported master effects, one logical MIDI channel, up to 15 distinct notes. Explicit MIDI output required. No Hybrid/Remote. Armed recording preserves MPE setup and effects. The current bank root and offsets are frozen at Start.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        if physical && syntheticSource != .camera && draft.routes.contains(where: { $0.source == .camera }) {
-                            DisclosureGroup("Camera setup") {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack {
-                                        Picker("Camera", selection: $studio.patchCameraDeviceID) {
-                                            Text("System default").tag("")
-                                            if !studio.patchCameraDeviceID.isEmpty &&
-                                                !studio.patchCameraChoices.contains(where: { $0.id == studio.patchCameraDeviceID }) {
-                                                Text("Selected camera unavailable").tag(studio.patchCameraDeviceID)
-                                            }
-                                            ForEach(studio.patchCameraChoices) { Text($0.name).tag($0.id) }
-                                        }
-                                        Button("Refresh") { studio.refreshBuilderCameras() }
-                                    }
-                                    Picker("Control orientation", selection: $studio.patchCameraOrientation) {
-                                        ForEach(AirControlOrientation.allCases) { Text($0.rawValue).tag($0) }
-                                    }
-                                    Toggle("Mirror horizontal control", isOn: $studio.patchCameraMirrorX)
-                                    Text("Rotates the derived X/Y controls only. Recalibrate after changing camera or orientation. Selection stays local to this app session.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }.disabled(studio.patchRunning)
-                            }
-                        }
-                        if physical && draft.routes.contains(where: { $0.source == .phone || $0.source == .tablet }) {
-                            if tunedAir {
-                                Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
-                            } else {
-                                RemoteLoopbackPanel(patch: draft, sendMIDI: $sendMIDI, syntheticSource:syntheticSource,
-                                                    separatePlayerMIDI: $separateRemotePlayers,
-                                                    source: Binding(get: { pairingSource }, set: { selected in selectPairingSource(selected) }))
-                                    .id("builder-remote-pairing")
-                            }
-                        }
-                        if physical && !(syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft,synthetic:$0) } ?? PhysicalPatchRuntime.supports(draft)) {
-                            Text("Normal native mode supports local surfaces, lid, ribbon and camera. For valid phone/tablet touch, piano, drum pads, pedalboard and motion routes, use the Remote panel above. Other unsupported signals remain simulation-only.")
-                                .font(.caption).foregroundStyle(.orange)
-                        }
-                        if !draft.isValid || draft.routes.isEmpty {
-                            Text("Add a valid note or control route before starting.").font(.caption).foregroundStyle(.orange)
-                        }
-                        if studio.groupGamepadsRunning {
-                            Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
-                        }
-                        let cameraPreset = [MusicianQuickStart.macWebcamNotes, .macWebcamHelper].first {
-                            $0.title == draft.name && draft.routes.allSatisfy { $0.source == .camera }
-                        }
-                        if let cameraPreset {
-                            Text(cameraPreset.instructions).font(.callout).id("builder-webcam-start")
-                        }
-                        HStack {
-                            let usesMacCamera = cameraPreset != nil && physical && syntheticSource == nil
-                            Button(usesMacCamera ? "Start Mac camera" : "Start test") { startPreparedPatch() }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(!canStartPreparedPatch)
-                            Spacer()
-                            Text(studio.patchStatus).font(.caption)
-                        }
-                        EnsembleTakePanel()
-                        if studio.patchRunning { EnsembleClockPanel() }
-                        else if studio.ensembleClockStatus.contains("Stop delivery failed") {
-                            HStack {
-                                Text(studio.ensembleClockStatus).font(.caption).foregroundStyle(.orange)
-                                Button("Retry clock Stop") { studio.stopEnsembleClock() }
-                            }
-                        }
-                        if studio.patchRunning && (!studio.patchPhysical || studio.patchHybridSource != nil) {
-                            if studio.patchAirDebugAvailable { AirDualDebugPanel() }
-                            if studio.patchHelperDebugAvailable { AirHandsHelperDebugPanel() }
-                            if studio.patchHybridSource != nil && studio.patchHybridSource != .camera {
-                                Button("Release all synthetic controls") {
-                                    studio.releaseHybridControls()
-                                    values = [:]
-                                }
-                            }
-                            PerformanceControlsView(patch: studio.instrumentPatch, values: $values)
-                        }
-                        if studio.patchRunning && studio.patchNativeBar, let token = studio.builderBarToken {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Builder ribbon · native Touch Bar / on-screen fallback").font(.headline)
-                                Slider(value: Binding(get: { values[.init(source: .touchBar, signal: .x)] ?? 0.5 },
-                                                      set: { value in
-                                    values[.init(source: .touchBar, signal: .x)] = value
-                                    studio.builderBarValue(value, token: token)
-                                }), in: 0...1, onEditingChanged: { editing in
-                                    if !editing { studio.builderBarValue(nil, token: token) }
-                                })
-                                Button("Release ribbon") { studio.builderBarValue(nil, token: token) }
-                                Text("No native hardware detection claim. Inactive samples release after 350 ms.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        if physical && draft.routes.contains(where: { $0.source == .camera }) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(studio.patchCameraStatus).font(.headline)
-                                if studio.patchAirRecordAvailable {
-                                    Text("Selected slot: " + (studio.patchAirLiveSelected.map { String($0) } ?? "—") + " · Sounding: " + (studio.patchAirLiveSounding.map { String($0) } ?? "—"))
-                                        .font(.caption.monospacedDigit())
-                                    HStack {
-                                        Button("Record diagnostic trace") { studio.startAirTrace() }.disabled(studio.patchAirRecording)
-                                        Button("Stop recording") { studio.stopAirTrace() }.disabled(!studio.patchAirRecording)
-                                        Text("\(studio.patchAirTraceCount) frames").font(.caption.monospacedDigit())
-                                    }
-                                    Text("Opt-in, in-memory derived hand coordinates only. Up to 30 seconds / 600 frames. Replay in Simulation mode after stopping live input.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Text(AirDualHandPerformance.usesDualCamera(draft.routes) ?
-                                     (AirStrumPerformance.usesStrum(draft.routes) ?
-                                      "Dual hand strings: close chord hand to arm, select 1–5 fingers, pinch helper and sweep X. Open pinch to release all strings." :
-                                      "Dual hand: close chord hand to arm, select 1–5 fingers, pinch helper to play. Open pinch to release notes. Optional helper axes remain active with a valid selection.") :
-                                     "Show one hand: X/Y are index fingertip position, gesture is thumb/index aperture relative to palm length, contact is reliable hand presence. Camera permission is required. No image recording or network.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if let hand = studio.patchCameraHand {
-                                    HStack {
-                                        Text("X"); ProgressView(value: hand.x)
-                                        Text("Y"); ProgressView(value: hand.y)
-                                        Text("Aperture"); ProgressView(value: hand.aperture)
-                                    }.font(.caption)
-                                }
-                                AirCalibrationPanel(patch: $draft, capture: $airRange)
-                            }
-                        }
-                        if physical && draft.routes.contains(where: { $0.source == .lid }) {
-                            Text(studio.patchLidStatus + (studio.patchLidDegrees.map { String(format: " · %.1f°", $0) } ?? ""))
-                                .font(.caption)
-                            Text("Lid angle is normalized from 5–175°. Use input calibration to limit the sweep to a comfortable range. Do not force or repeatedly move the lid.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        if physical {
-                            Text("Primary contact per surface; contact size is not measured pressure. The private macOS driver groups compatible external touch surfaces under Magic Mouse; device identity is not verified here. The shared monitor supports independent Touch Instrument and MIDI Helper sessions; route the dedicated MIDI source separately in the DAW. Lift or loss of input releases owned controls. No automatic pointer capture.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text("Use " + (tunedAir ? "TIHULU Air Strings MPE" : "TIHULU Instrument Builder") + " as a dedicated DAW input if MIDI is enabled. Connect a separate instrument/channel. Stop or Panic releases owned controls. Physical sessions continue across pages; simulation ends when leaving. Remote starts only explicitly; LAN requires a successful Mac-only diagnostic and trusted certificate.")
+                    }.padding(.top, 6)
+                }
+                gamepadOutputPanel
+                Text(sessionSoundSummary).font(.callout.weight(.medium))
+                if studio.patchRunning ? studio.patchKeyboardGamepadSession != nil : (gamepadKeyboardTarget != nil) {
+                    gamepadKeyboardSummary(studio.patchRunning ? studio.instrumentPatch : draft)
+                } else {
+                    dawRoutingPanel
+                }
+                if AirStrumPerformance.usesStrum(draft.routes) || tunedAir {
+                    Toggle("Tune Air strings from current Custom Scale (MPE)",isOn:$tunedAir)
+                        .disabled(studio.patchRunning)
+                    if tunedAir {
+                        Text("Dedicated TIHULU Air Strings MPE port. Camera strings and supported master effects, one logical MIDI channel, up to 15 distinct notes. Explicit MIDI output required. No Hybrid/Remote. Armed recording preserves MPE setup and effects. The current bank root and offsets are frozen at Start.")
                             .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8)
-                }.id("builder-test")
-                GroupBox("Command monitor") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if studio.patchTunedAirActive {
-                            Text("Logical router commands (before MPE channel translation). Verify wire channels and pitch bends in your DAW MIDI monitor.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(Array(studio.patchMessages.enumerated()), id: \.offset) { item in
-                            Text(item.element).font(.system(.caption, design: .monospaced))
-                        }
-                        if studio.patchMessages.isEmpty { Text("Move an input after starting the test.").foregroundStyle(.secondary) }
-                        DisclosureGroup("Performance diagnostics · manual snapshot", isExpanded: $performanceDiagnosticsExpanded) {
+                    }
+                }
+                if physical && syntheticSource != .camera && draft.routes.contains(where: { $0.source == .camera }) {
+                    DisclosureGroup("Camera setup") {
+                        VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Button("Reset timing") {
-                                    studio.resetBuilderPerformanceMetrics()
-                                    performanceReport = ""
+                                Picker("Camera", selection: $studio.patchCameraDeviceID) {
+                                    Text("System default").tag("")
+                                    if !studio.patchCameraDeviceID.isEmpty &&
+                                        !studio.patchCameraChoices.contains(where: { $0.id == studio.patchCameraDeviceID }) {
+                                        Text("Selected camera unavailable").tag(studio.patchCameraDeviceID)
+                                    }
+                                    ForEach(studio.patchCameraChoices) { Text($0.name).tag($0.id) }
                                 }
-                                Button("Refresh timing") { performanceReport = studio.builderPerformanceReport() }
-                                Button("Copy report") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(performanceReport,forType:.string)
-                                }.disabled(performanceReport.isEmpty)
+                                Button("Refresh") { studio.refreshBuilderCameras() }
                             }
-                            if !performanceReport.isEmpty {
-                                Text(performanceReport).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+                            Picker("Control orientation", selection: $studio.patchCameraOrientation) {
+                                ForEach(AirControlOrientation.allCases) { Text($0.rawValue).tag($0) }
                             }
-                            Text("Timing resets on Start. Refresh after playing; no live timing UI or background timer is added.")
+                            Toggle("Mirror horizontal control", isOn: $studio.patchCameraMirrorX)
+                            Text("Rotates the derived X/Y controls only. Recalibrate after changing camera or orientation. Selection stays local to this app session.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.disabled(studio.patchRunning)
+                    }
+                }
+                if physical && draft.routes.contains(where: { $0.source == .phone || $0.source == .tablet }) {
+                    if tunedAir {
+                        Text("Turn off tuned Air explicitly before starting Remote, or use a string-only patch.").font(.caption).foregroundStyle(.orange)
+                    } else {
+                        RemoteLoopbackPanel(patch: draft, sendMIDI: $sendMIDI, syntheticSource:syntheticSource,
+                                            separatePlayerMIDI: $separateRemotePlayers,
+                                            source: Binding(get: { pairingSource }, set: { selected in selectPairingSource(selected) }))
+                            .id("builder-remote-pairing")
+                    }
+                }
+                if physical && !needsRemotePairing && !(syntheticSource.map { PhysicalPatchRuntime.supportsHybrid(draft,synthetic:$0) } ?? PhysicalPatchRuntime.supports(draft)) {
+                    Text("Normal native mode supports local surfaces, lid, ribbon and camera. For valid phone/tablet touch, piano, drum pads, pedalboard and motion routes, use the Remote panel above. Other unsupported signals remain simulation-only.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if !draft.isValid || draft.routes.isEmpty {
+                    Text("Add a valid note or control route before starting.").font(.caption).foregroundStyle(.orange)
+                }
+                if studio.groupGamepadsRunning {
+                    Text("Stop group MIDI before starting Builder.").font(.caption).foregroundStyle(.orange)
+                }
+                let cameraPreset = [MusicianQuickStart.macWebcamNotes, .macWebcamHelper].first {
+                    $0.title == draft.name && draft.routes.allSatisfy { $0.source == .camera }
+                }
+                if let cameraPreset {
+                    Text(cameraPreset.instructions).font(.callout).id("builder-webcam-start")
+                }
+                HStack {
+                    let usesMacCamera = cameraPreset != nil && physical && syntheticSource == nil
+                    if !needsRemotePairing {
+                        Button(usesMacCamera ? "Start Mac camera" : "Start test") { startPreparedPatch() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!canStartPreparedPatch)
+                    }
+                    Spacer()
+                    Text(studio.patchStatus).font(.caption)
+                }
+                EnsembleTakePanel()
+                if studio.patchRunning { EnsembleClockPanel() }
+                else if studio.ensembleClockStatus.contains("Stop delivery failed") {
+                    HStack {
+                        Text(studio.ensembleClockStatus).font(.caption).foregroundStyle(.orange)
+                        Button("Retry clock Stop") { studio.stopEnsembleClock() }
+                    }
+                }
+                if studio.patchRunning && (!studio.patchPhysical || studio.patchHybridSource != nil) {
+                    if studio.patchAirDebugAvailable { AirDualDebugPanel() }
+                    if studio.patchHelperDebugAvailable { AirHandsHelperDebugPanel() }
+                    if studio.patchHybridSource != nil && studio.patchHybridSource != .camera {
+                        Button("Release all synthetic controls") {
+                            studio.releaseHybridControls()
+                            values = [:]
+                        }
+                    }
+                    PerformanceControlsView(patch: studio.instrumentPatch, values: $values)
+                }
+                if studio.patchRunning && studio.patchNativeBar, let token = studio.builderBarToken {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Builder ribbon · native Touch Bar / on-screen fallback").font(.headline)
+                        Slider(value: Binding(get: { values[.init(source: .touchBar, signal: .x)] ?? 0.5 },
+                                              set: { value in
+                            values[.init(source: .touchBar, signal: .x)] = value
+                            studio.builderBarValue(value, token: token)
+                        }), in: 0...1, onEditingChanged: { editing in
+                            if !editing { studio.builderBarValue(nil, token: token) }
+                        })
+                        Button("Release ribbon") { studio.builderBarValue(nil, token: token) }
+                        Text("No native hardware detection claim. Inactive samples release after 350 ms.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if physical && draft.routes.contains(where: { $0.source == .camera }) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(studio.patchCameraStatus).font(.headline)
+                        if studio.patchAirRecordAvailable {
+                            Text("Selected slot: " + (studio.patchAirLiveSelected.map { String($0) } ?? "—") + " · Sounding: " + (studio.patchAirLiveSounding.map { String($0) } ?? "—"))
+                                .font(.caption.monospacedDigit())
+                            HStack {
+                                Button("Record diagnostic trace") { studio.startAirTrace() }.disabled(studio.patchAirRecording)
+                                Button("Stop recording") { studio.stopAirTrace() }.disabled(!studio.patchAirRecording)
+                                Text("\(studio.patchAirTraceCount) frames").font(.caption.monospacedDigit())
+                            }
+                            Text("Opt-in, in-memory derived hand coordinates only. Up to 30 seconds / 600 frames. Replay in Simulation mode after stopping live input.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        .id("builder-performance-diagnostics")
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        Text(AirDualHandPerformance.usesDualCamera(draft.routes) ?
+                             (AirStrumPerformance.usesStrum(draft.routes) ?
+                              "Dual hand strings: close chord hand to arm, select 1–5 fingers, pinch helper and sweep X. Open pinch to release all strings." :
+                              "Dual hand: close chord hand to arm, select 1–5 fingers, pinch helper to play. Open pinch to release notes. Optional helper axes remain active with a valid selection.") :
+                             "Show one hand: X/Y are index fingertip position, gesture is thumb/index aperture relative to palm length, contact is reliable hand presence. Camera permission is required. No image recording or network.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let hand = studio.patchCameraHand {
+                            HStack {
+                                Text("X"); ProgressView(value: hand.x)
+                                Text("Y"); ProgressView(value: hand.y)
+                                Text("Aperture"); ProgressView(value: hand.aperture)
+                            }.font(.caption)
+                        }
+                        AirCalibrationPanel(patch: $draft, capture: $airRange)
+                    }
                 }
-                Text(message).font(.caption).foregroundStyle(.secondary)
-            }.padding(24)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { builderSessionBar }
-        .onChange(of: setupJump) { _ in
-            proxy.scrollTo(setupAnchor, anchor: .top)
-        }
-        }
-        .sheet(isPresented: $showPatchbay) { VisualPatchbayView(patch: $draft) }
-        .sheet(isPresented: $showLayout) { PerformanceLayoutEditor(patch: $draft) }
-        .sheet(isPresented: $showAirDrumStudio, onDismiss: {
-            guard let source = pendingAirDrumPairing else { return }
-            pendingAirDrumPairing = nil
-            guard !studio.patchRunning, !studio.groupGamepadsRunning else { return }
-            setupDevice = source == .phone ? .phone : .tablet
-            selectPairingSource(source)
-            prepareNativeInput(anchor: "builder-remote-pairing")
-        }) {
-            AirDrumStudioPanel(patch: $draft) { source in pendingAirDrumPairing = source }
-        }
-        .confirmationDialog("Replace unsaved instrument draft?", isPresented: $confirmReplacement, titleVisibility: .visible) {
-            Button("Replace draft", role: .destructive) {
-                if !studio.patchRunning, let replacement = pendingReplacement {
-                    applyReplacement(replacement)
-                    if pendingNativePreparation { prepareNativeInput(anchor: pendingSetupAnchor, forDAW: pendingDAWPreparation) }
+                if physical && draft.routes.contains(where: { $0.source == .lid }) {
+                    Text(studio.patchLidStatus + (studio.patchLidDegrees.map { String(format: " · %.1f°", $0) } ?? ""))
+                        .font(.caption)
+                    Text("Lid angle is normalized from 5–175°. Use input calibration to limit the sweep to a comfortable range. Do not force or repeatedly move the lid.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                pendingReplacement = nil
-                pendingNativePreparation = false
-                pendingDAWPreparation = false
-                pendingSetupAnchor = nil
+                if physical {
+                    Text("Primary contact per surface; contact size is not measured pressure. The private macOS driver groups compatible external touch surfaces under Magic Mouse; device identity is not verified here. The shared monitor supports independent Touch Instrument and MIDI Helper sessions; route the dedicated MIDI source separately in the DAW. Lift or loss of input releases owned controls. No automatic pointer capture.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Use " + (tunedAir ? "TIHULU Air Strings MPE" : "TIHULU Instrument Builder") + " as a dedicated DAW input if MIDI is enabled. Connect a separate instrument/channel. Stop or Panic releases owned controls. Physical sessions continue across pages; simulation ends when leaving. Remote starts only explicitly; LAN requires a successful Mac-only diagnostic and trusted certificate.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.padding(8)
+        }.id("builder-test")
+    }
+
+    private var sessionSoundSummary: String {
+        let active = studio.patchRunning
+        var midi = active ? studio.patchMIDIEnabled : sendMIDI
+        var haptics = active ? studio.patchHapticEnabled : (gamepadHapticAvailable && sendHaptics)
+        let split = active ? studio.patchGamepadOutputSelection != nil : splitGamepadOutputs
+        if split {
+            let selection: GamepadOutputSelection? = active ? studio.patchGamepadOutputSelection : gamepadOutputSelection
+            guard active || splitGamepadAvailable, let selection,
+                  let plan = GamepadOutputPlan(patch: active ? studio.instrumentPatch : draft, selection: selection) else {
+                return "Review separate controller outputs before Start"
             }
-            Button("Cancel", role: .cancel) {
-                pendingReplacement = nil
-                pendingNativePreparation = false
-                pendingDAWPreparation = false
-                pendingSetupAnchor = nil
-            }
-        } message: {
-            Text("Unsaved routes, labels and settings in the current draft will be replaced. Save changes or Start test stores the draft. Starting a phone or tablet listener uses the draft for this session.")
+            midi = plan.hasMIDI
+            haptics = plan.hasHaptics
         }
-        .onAppear {
-            draft = studio.resumeBuilderDraft()
-            selectedGamepadSlot = GamepadMapPresentation.initialSlot(in: draft)
-            if let initialDevice { setupDevice = initialDevice }
-            if let initialGamepadStyle { gamepadQuickStyle = initialGamepadStyle }
-            if studio.patchRunning {
-                physical = studio.patchPhysical; sendMIDI = studio.patchMIDIEnabled
-                sendHaptics = studio.patchHapticEnabled; syntheticSource = studio.patchHybridSource
-                tunedAir = studio.patchTunedAirActive
-                gamepadKeyboardTarget = attachedGamepadRoute?.target
-                splitGamepadOutputs = studio.patchGamepadOutputSelection != nil
-                if let selection = studio.patchGamepadOutputSelection { gamepadOutputSelection = selection }
-            }
-        }
-        .onChange(of:studio.patchRunning) { running in
-            if running { performanceReport = "" }
-        }
-        .onChange(of:gamepadHapticAvailable) { available in
-            if !available && !studio.patchRunning { sendHaptics = false }
-        }
-        .onChange(of:splitGamepadAvailable) { available in
-            if !available && !studio.patchRunning { splitGamepadOutputs = false }
-        }
-        .task(id:studio.patchHybridRunID) {
-            guard let runID = studio.patchHybridRunID else { return }
-            while !Task.isCancelled && studio.patchRunning && studio.patchHybridRunID == runID {
-                do { try await Task.sleep(for:.milliseconds(100)) } catch { return }
-                guard !Task.isCancelled else { return }
-                studio.refreshHybridControls(runID:runID)
-            }
-        }
-        .onDisappear {
-            studio.stopEnsembleClock()
-            // The broad Builder stop also tears down group MIDI. Navigating away
-            // from an idle Builder must leave an independently running group alone.
-            if studio.patchRunning {
-                if studio.patchPhysical { studio.releaseHybridControls() }
-                else { studio.stopInstrumentPatch() }
-            }
-            studio.rememberBuilderDraft(draft)
+        if midi && haptics { return "Sound from a DAW instrument and the Force Touch trackpad" }
+        if haptics { return "Sound from the Force Touch trackpad" }
+        if midi { return "Arm a receiving instrument in your DAW for sound" }
+        return "Silent input check · no sound output selected"
+    }
+
+    private var commandMonitor: some View {
+        GroupBox("Command monitor") {
+            VStack(alignment: .leading, spacing: 4) {
+                if studio.patchTunedAirActive {
+                    Text("Logical router commands (before MPE channel translation). Verify wire channels and pitch bends in your DAW MIDI monitor.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(studio.patchMessages.enumerated()), id: \.offset) { item in
+                    Text(item.element).font(.system(.caption, design: .monospaced))
+                }
+                if studio.patchMessages.isEmpty { Text("Move an input after starting the test.").foregroundStyle(.secondary) }
+                DisclosureGroup("Performance diagnostics · manual snapshot", isExpanded: $performanceDiagnosticsExpanded) {
+                    HStack {
+                        Button("Reset timing") {
+                            studio.resetBuilderPerformanceMetrics()
+                            performanceReport = ""
+                        }
+                        Button("Refresh timing") { performanceReport = studio.builderPerformanceReport() }
+                        Button("Copy report") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(performanceReport,forType:.string)
+                        }.disabled(performanceReport.isEmpty)
+                    }
+                    if !performanceReport.isEmpty {
+                        Text(performanceReport).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+                    }
+                    Text("Timing resets on Start. Refresh after playing; no live timing UI or background timer is added.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .id("builder-performance-diagnostics")
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
         }
     }
 
@@ -767,7 +855,7 @@ struct InstrumentBuilderView: View {
                 Text("Output selection is frozen at Start. A controller's effects and sustain use its assigned MIDI channels.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Toggle("Send controls to dedicated MIDI output",isOn:$sendMIDI)
+                Toggle("Send to a DAW instrument (MIDI)",isOn:$sendMIDI)
                     .disabled(studio.patchRunning)
                 if gamepadHapticAvailable {
                     Toggle("Play notes on Force Touch Trackpad",isOn:$sendHaptics)
@@ -891,90 +979,140 @@ struct InstrumentBuilderView: View {
         }
     }
 
-    private var instrumentChooser: some View {
-        GroupBox("What do you want to play?") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), alignment: .leading)],
-                      alignment: .leading, spacing: 8) {
-                Button("Open Air Drums Studio") { showAirDrumStudio = true }
-                    .disabled(studio.patchRunning || studio.groupGamepadsRunning)
-                Menu("Phone or tablet") {
-                    Button("Connect a tablet") {
-                        setupDevice = .tablet
-                        jumpToInstrument("builder-device-setup")
-                    }
-                    Button("Connect a phone") {
-                        setupDevice = .phone
-                        jumpToInstrument("builder-device-setup")
-                    }
-                    Button("Join a four-player camera jam") {
-                        groupStarter = .webcamQuartet
-                        jumpToInstrument("builder-groups")
-                    }
-                    Button("Three cameras + Air Drums") {
-                        groupStarter = .webcamAirDrums
-                        jumpToInstrument("builder-groups")
-                    }
-                }
-                Button("LiDAR · distance control") {
-                    showDepthSetup = true
-                    jumpToInstrument("builder-groups")
-                }
-                Button("Xbox controller") {
-                    setupDevice = .gamepad
-                    jumpToInstrument("builder-device-setup")
-                }
-                Button("MIDI Keyboard") {
-                    keyboardSetupExpanded = true
-                    jumpToInstrument("builder-keyboard-setup")
-                }
-                WebcamMusicLauncher(canPrepareInstrument: !studio.patchRunning && !studio.groupGamepadsRunning, prepareLogic: { preset in
-                    guard let patch = preset.patch() else { return }
-                    replaceDraft(with: patch, prepareNative: true, anchor: preset == .webcamSolo ? "builder-remote-pairing" : "builder-webcam-start", forDAW: true)
-                }, showDuoSetup: {
-                    quickStart = .webcamDuo
-                    templatesExpanded = true
-                    jumpToInstrument("builder-templates")
-                }, showFourPlayerSetup: {
-                    groupStarter = .webcamQuartet
-                    jumpToInstrument("builder-groups")
-                })
-                Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
-                    .background(StudioLayoutMarker("play-setup-air-motion"))
-                Menu("Pads & Chords") {
-                    Button("Design custom pads") {
-                        customPadsExpanded = true
-                        jumpToInstrument("builder-custom-pads")
-                    }
-                    Button("Show chord pads", action: openChordPads)
-                }
-                .background(StudioLayoutMarker("play-setup-pads-chords"))
-                Menu("Devices & Presets") {
-                    Button("Connect a device") { jumpToInstrument("builder-device-setup") }
-                    Button("Saved instrument") { jumpToInstrument("builder-saved-instrument") }
-                    Button("Instrument templates") {
-                        templatesExpanded = true
-                        jumpToInstrument("builder-templates")
-                    }
-                }
-                .background(StudioLayoutMarker("play-setup-devices-presets"))
-                Button("Jam Session") { jumpToInstrument("builder-jam-setup") }
-                Menu("Advanced Builder") {
-                    Button("Edit routes") { jumpToInstrument("builder-route-editor") }
-                    Button("Performance diagnostics") {
-                        performanceDiagnosticsExpanded = true
-                        jumpToInstrument("builder-performance-diagnostics")
-                    }
-                }
-                .background(StudioLayoutMarker("play-setup-advanced-builder"))
+    private var playSetupHeader: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Play Setup").font(.largeTitle.bold())
+                Spacer()
+                Button("Panic Stop") { studio.panicStop() }
+                    .help("Release all performance output. Escape remains the emergency shortcut.")
             }
-            .controlSize(.large)
-            .padding(6)
+            Text("Choose a device, give it a musical role, then connect and choose where you hear it.")
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 
+    private var instrumentChooser: some View {
+        GroupBox("1 · Choose your device") {
+            VStack(alignment: .leading, spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 8)], spacing: 8) {
+                    ForEach(BuilderSetupDevice.allCases, id: \.self) { device in
+                        setupDeviceCard(device)
+                    }
+                }
+                Text("More ways to play")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                instrumentShortcuts
+            }.padding(6)
+        }
+    }
+
+    private func setupDeviceCard(_ device: BuilderSetupDevice) -> some View {
+        let selected = setupDevice == device
+        return Button {
+            setupDevice = device
+            if device == .lidar { showDepthSetup = true }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: device.symbol)
+                    Text(device.rawValue).font(.headline)
+                    Spacer(minLength: 0)
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
+                }
+                Text(device.connectionHint).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(10)
+            .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9)
+                .stroke(selected ? Color.accentColor : Color.secondary.opacity(0.22), lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(device.rawValue + ", " + device.connectionHint)
+        .accessibilityValue(selected ? "Selected" : "")
+        .background(StudioLayoutMarker(device.marker))
+    }
+
+    private var instrumentShortcuts: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), alignment: .leading)],
+                  alignment: .leading, spacing: 8) {
+            WebcamMusicLauncher(canPrepareInstrument: !studio.patchRunning && !studio.groupGamepadsRunning,
+                prepareLogic: { preset in
+                    guard let patch = preset.patch() else { return }
+                    if preset == .webcamSolo { setupDevice = .phone }
+                    let anchor = preset == .webcamSolo ? "builder-remote-pairing" : "builder-webcam-start"
+                    replaceDraft(with: patch, prepareNative: true, anchor: anchor, forDAW: true)
+                }, showDuoSetup: {
+                    quickStart = .webcamDuo
+                    jumpToInstrument("builder-templates")
+                }, showFourPlayerSetup: {
+                    groupStarter = .webcamQuartet
+                    showDepthSetup = false
+                    jumpToInstrument("builder-groups")
+                })
+                .background(StudioLayoutMarker("play-setup-camera-menu"))
+            Menu("More instruments") {
+                Button("Air Drums") { showAirDrumStudio = true }
+                    .disabled(studio.patchRunning || studio.groupGamepadsRunning)
+                Button("MIDI keyboard") { jumpToInstrument("builder-keyboard-setup") }
+                Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
+                Button("Design custom pads") { jumpToInstrument("builder-custom-pads") }
+                Button("Show chord pads", action: openChordPads)
+            }.background(StudioLayoutMarker("play-setup-instruments-menu"))
+            Menu("Jam & groups") {
+                Button("Instrument Groups") {
+                    showDepthSetup = false
+                    jumpToInstrument("builder-groups")
+                }
+                Button("Four camera players") {
+                    groupStarter = .webcamQuartet
+                    showDepthSetup = false
+                    jumpToInstrument("builder-groups")
+                }
+                Button("Three cameras + Air Drums") {
+                    groupStarter = .webcamAirDrums
+                    showDepthSetup = false
+                    jumpToInstrument("builder-groups")
+                }
+                Button("Ensemble templates") { jumpToInstrument("builder-jam-setup") }
+            }.background(StudioLayoutMarker("play-setup-groups-menu"))
+            Menu("Edit & presets") {
+                Button("Saved instrument") { jumpToInstrument("builder-saved-instrument") }
+                Button("Instrument templates") { jumpToInstrument("builder-templates") }
+                Button("Edit routes") { jumpToInstrument("builder-route-editor") }
+                Button("Session inputs & outputs") { jumpToInstrument("builder-test") }
+                Button("Performance diagnostics") { jumpToInstrument("builder-performance-diagnostics") }
+            }.background(StudioLayoutMarker("play-setup-editor-menu"))
+        }
+        .controlSize(.regular)
+    }
+
     private func jumpToInstrument(_ anchor: String) {
+        revealSetupAnchor(anchor)
         setupAnchor = anchor
         setupJump &+= 1
+    }
+
+    private func revealSetupAnchor(_ anchor: String) {
+        switch anchor {
+        case "builder-groups":
+            if !showDepthSetup { groupsSetupExpanded = true }
+        case "builder-templates": templatesExpanded = true
+        case "builder-keyboard-setup": keyboardSetupExpanded = true
+        case "builder-custom-pads": customPadsExpanded = true
+        case "builder-gamepad-binding": inputDetailsExpanded = true
+        case "builder-monitor": monitorExpanded = true
+        case "builder-performance-diagnostics":
+            monitorExpanded = true
+            performanceDiagnosticsExpanded = true
+        case "builder-saved-instrument", "builder-gamepad-map", "builder-jam-setup",
+             "builder-air-motion", "builder-route-editor", "builder-editor":
+            instrumentEditorExpanded = true
+        default: break
+        }
     }
 
     private var keyboardSetupPanel: some View {
@@ -986,13 +1124,16 @@ struct InstrumentBuilderView: View {
         }
     }
 
-    private func deviceConnectionPanel(openGroups: @escaping () -> Void) -> some View {
-        GroupBox("Connect a device") {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Device", selection: $setupDevice) {
-                    ForEach(BuilderSetupDevice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented)
-                if setupDevice == .gamepad {
+    private var deviceConnectionPanel: some View {
+        GroupBox("2 · Choose how to play") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label(setupDevice.rawValue, systemImage: setupDevice.symbol).font(.headline)
+                    Spacer()
+                    Text(deviceConnectionStatus).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                switch setupDevice {
+                case .gamepad:
                     if let notice = studio.builderDeviceRecoveryNotice {
                         Text(notice).foregroundStyle(.orange)
                         if studio.patchKeyboardGamepadSession != nil {
@@ -1004,51 +1145,135 @@ struct InstrumentBuilderView: View {
                     } else {
                         gamepadQuickSetup
                     }
-                } else {
-                    Text("For the browser, check the Mac listener and pair on your private network. Try touch before enabling motion.")
-                    Button("Native companion · open Instrument Groups", action: openGroups)
-                        .accessibilityHint("Choose and save the mobile assignment to show its private network pairing controls.")
-                    Text(StudioController.groupRemoteStartEnabled
-                         ? "Native iOS and paired Android builds use a saved mobile group and its invitation."
-                         : "This build can edit native mobile assignments. Live Group Remote is disabled here. Use browser pairing for a connection check.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let source = setupDevice.mobileSource {
-                    mobileAssignmentMap(source: source)
-                }
-                let mapped = setupDevice.hasRoutes(in: draft)
-                if setupDevice != .gamepad {
-                if studio.patchRunning {
-                    Text(studio.patchStatus).font(.caption)
-                    if mapped && physical && (setupDevice == .gamepad || studio.patchRemoteEndpoint != nil) {
-                        Button("Show connection controls") {
-                            if let source = setupDevice.mobileSource { selectPairingSource(source) }
-                            setupAnchor = setupDevice.anchor
-                            setupJump &+= 1
-                        }
-                    } else {
-                        Text("Stop the current Builder session to configure this device.").foregroundStyle(.secondary)
-                    }
-                } else {
-                    let notice = studio.builderDeviceRecoveryNotice
-                    if let notice {
-                        Text(notice).foregroundStyle(.orange)
-                    } else {
-                        Text(mapped ? "Use the existing routes in “\(draft.name)”. Setup begins with its outputs off."
-                                    : "Prepare the “\(setupDevice.starter.title)” draft for a monitor-only connection check.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    BuilderPairingAction(recoveryNotice: notice, retry: studio.retryStoppedBuilderOutput) {
-                        if let source = setupDevice.mobileSource { selectPairingSource(source) }
-                        if mapped {
-                            prepareNativeInput(anchor: setupDevice.anchor)
-                        } else if let patch = setupDevice.starter.patch() {
-                            replaceDraft(with: patch, prepareNative: true, anchor: setupDevice.anchor)
-                        }
-                    }
-                }
+                case .phone, .tablet:
+                    mobileQuickSetup
+                case .lidar:
+                    lidarQuickSetup
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        }
+    }
+
+    private var deviceConnectionStatus: String {
+        if studio.builderDeviceRecoveryNotice != nil && setupDevice != .lidar { return "Needs attention" }
+        switch setupDevice {
+        case .gamepad:
+            if studio.patchRunning && !gamepadRequired.isEmpty {
+                return studio.disconnectedBuilderGamepads.isEmpty ? "Session running" : "Controller disconnected"
+            }
+            if studio.gamepadChoices.isEmpty { return "Find a controller to connect" }
+            return gamepadBindingsReady && !gamepadRequired.isEmpty ? "Controllers selected" : "Controller selection needed"
+        case .phone, .tablet:
+            guard studio.patchRunning, let endpoint = studio.patchRemoteEndpoint else { return "No browser connected" }
+            if endpoint.isLoopback { return "Mac connection check" }
+            guard studio.patchRemoteReady && studio.patchRemotePageReady else { return "Starting listener…" }
+            let count = studio.patchRemotePeers.count
+            return count == 0 ? "Waiting for a browser" : "\(count) browser\(count == 1 ? "" : "s") paired"
+        case .lidar:
+            return StudioController.groupRemoteStartEnabled ? "Native companion required" : "Assignment design available"
+        }
+    }
+
+    @ViewBuilder private var mobileQuickSetup: some View {
+        if let source = setupDevice.mobileSource {
+            if studio.patchRunning {
+                Text(studio.patchStatus).font(.callout)
+                if setupDevice.hasRoutes(in: draft) && physical && studio.patchRemoteEndpoint != nil {
+                    Button("Open connection controls") {
+                        selectPairingSource(source)
+                        jumpToInstrument("builder-remote-pairing")
+                    }.buttonStyle(.borderedProminent)
+                } else {
+                    Text("Stop the current Builder session to set up this device.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                mobileRolePicker(source: source)
+            }
+            if setupDevice.hasRoutes(in: draft) {
+                DisclosureGroup("Current assignment · " + draft.name) {
+                    mobileAssignmentMap(source: source)
+                }
+            }
+            DisclosureGroup("Using the native companion instead?") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(StudioController.groupRemoteStartEnabled
+                         ? "Native mobile controllers use Instrument Groups and their own invitation."
+                         : "This build can design native mobile assignments. Live Group Remote is disabled; use browser pairing for touch and camera controls.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Open native mobile groups") { jumpToInstrument("builder-groups") }
+                }
+            }
+        }
+    }
+
+    private func mobileRolePicker(source: SensorSource) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("I want to", selection: $mobileRole) {
+                ForEach(PlaySetupMobileRole.allCases) { role in Text(role.title).tag(role) }
+            }
+            Text(mobileRole.detail).font(.callout)
+            Text("Connect by opening a private invitation in the device’s browser on the same Wi-Fi as this Mac.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let notice = studio.builderDeviceRecoveryNotice {
+                Text(notice).foregroundStyle(.orange)
+            }
+            HStack {
+                BuilderPairingAction(recoveryNotice: studio.builderDeviceRecoveryNotice,
+                                     pairTitle: setupDevice.hasRoutes(in: draft)
+                                         ? "Continue with current assignment" : "Prepare role & connect",
+                                     retry: studio.retryStoppedBuilderOutput) {
+                    selectPairingSource(source)
+                    if setupDevice.hasRoutes(in: draft) {
+                        prepareNativeInput(anchor: "builder-remote-pairing")
+                    } else if let patch = mobileRole.patch(source: source) {
+                        replaceDraft(with: patch, prepareNative: true, anchor: "builder-remote-pairing")
+                    }
+                }
+                .disabled(studio.groupGamepadsRunning)
+                if setupDevice.hasRoutes(in: draft) {
+                    Button("Replace with selected role") {
+                        guard let patch = mobileRole.patch(source: source) else { return }
+                        selectPairingSource(source)
+                        replaceDraft(with: patch, prepareNative: true, anchor: "builder-remote-pairing")
+                    }
+                    .disabled(studio.builderDeviceRecoveryNotice != nil || studio.groupGamepadsRunning)
+                }
+            }
+            if setupDevice.hasRoutes(in: draft) {
+                Text("Use your current assignment or prepare the selected role. Replacing an unsaved draft asks for confirmation.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Choose DAW output or a silent input check in step 3.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(mobileRole.firstAction)
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var lidarQuickSetup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Move toward or away from a supported depth sensor to play note zones, control an effect, or do both.")
+                .font(.callout)
+            Label("Requires a supported phone or tablet and the native depth companion", systemImage: "info.circle")
+                .font(.caption)
+            Text("The browser camera uses hand tracking. LiDAR uses calibrated distance from the native companion.")
+                .font(.caption).foregroundStyle(.secondary)
+            if StudioController.groupRemoteStartEnabled {
+                Text("Choose a group and what distance controls, save the assignment, then use its mobile invitation. Sound is received by a DAW instrument on that group’s MIDI port.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("You can design and save the assignment in this build. Live LiDAR pairing needs a build with Group Remote enabled.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Choose what distance controls…") {
+                showDepthSetup = true
+                jumpToInstrument("builder-groups")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(studio.patchRunning)
+            Text("On the device, aim the sensor at the playing area, then calibrate a comfortable near and far position.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -1088,7 +1313,7 @@ struct InstrumentBuilderView: View {
                     }
                 }
             } else {
-                Text("1. Choose how to play").font(.headline)
+                Text("Musical role").font(.subheadline.bold())
                 Picker("Play style", selection: $gamepadQuickStyle) {
                     ForEach([MusicianQuickStart.controllerLead, .controllerDrums, .controllerHelper, .controllerDrumsHelper, .controllerDuo]) { preset in
                         Text(preset.title).tag(preset)
@@ -1113,8 +1338,9 @@ struct InstrumentBuilderView: View {
                 .disabled(gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel) == nil)
                 if let proposed = gamepadQuickStyle.patch(helperChannel: gamepadHelperChannel),
                    !GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) {
-                    Text("Proposed control map · not applied").font(.subheadline.bold())
-                    GamepadPatchMapPreview(patch: proposed)
+                    DisclosureGroup("Preview selected role · not applied") {
+                        GamepadPatchMapPreview(patch: proposed)
+                    }
                 }
                 if gamepadOnlyDraft {
                     Text("Prepared mapping: " + draft.name).font(.subheadline.bold())
@@ -1123,7 +1349,7 @@ struct InstrumentBuilderView: View {
                             .font(.caption).foregroundStyle(.orange)
                     }
                     DisclosureGroup("Prepared button and stick assignments", isExpanded: Binding(
-                        get: { assignmentsExpanded ?? GamepadQuickPerformance.matches(draft, template: gamepadQuickStyle, helperChannel: gamepadHelperChannel) },
+                        get: { assignmentsExpanded ?? (interfaceDensity == .pro) },
                         set: { assignmentsExpanded = $0 }
                     )) {
                         gamepadQuickMap(draft)
@@ -1134,7 +1360,7 @@ struct InstrumentBuilderView: View {
                             prepareNativeInput(anchor: "builder-gamepad-quick")
                         }
                     }
-                    Text("2. Connect and bind").font(.headline)
+                    Text("Connect your controller").font(.headline)
                     Text("Pair in macOS Bluetooth settings or connect by USB. Release all controls before Start.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Find controllers") {
@@ -1156,14 +1382,14 @@ struct InstrumentBuilderView: View {
                         Text("Each mapped slot needs a different connected controller.")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    Text("3. Choose output and play").font(.headline)
+                    Text("Choose sound and start").font(.headline)
                     if splitGamepadOutputs {
                         Text("This draft uses separate outputs. Open Outputs & session to edit or use simple native mode.")
                             .font(.caption)
                     } else {
-                        Toggle("MIDI to DAW", isOn: $sendMIDI)
+                        Toggle("Sound from a DAW instrument", isOn: $sendMIDI)
                         if gamepadHapticAvailable {
-                            Toggle("Trackpad sound", isOn: $sendHaptics)
+                            Toggle("Sound from the Force Touch trackpad", isOn: $sendHaptics)
                         }
                     }
                     gamepadKeyboardOutputChoice

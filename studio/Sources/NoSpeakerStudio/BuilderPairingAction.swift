@@ -5,6 +5,7 @@ import SwiftUI
 /// A retained key-view-loop participant as recovery gives way to pairing.
 struct BuilderPairingAction: NSViewRepresentable {
     let recoveryNotice: String?
+    var pairTitle: String = "Set up browser pairing"
     let retry: () -> Void
     let pair: () -> Void
 
@@ -25,7 +26,7 @@ struct BuilderPairingAction: NSViewRepresentable {
 
     func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.action = action
-        button.title = recoveryNotice == nil ? "Set up browser pairing" : "Retry Builder output release"
+        button.title = recoveryNotice == nil ? pairTitle : "Retry Builder output release"
         button.setAccessibilityHelp(recoveryNotice ?? "Prepare the selected device for a browser connection check.")
         button.isEnabled = context.environment.isEnabled
     }
