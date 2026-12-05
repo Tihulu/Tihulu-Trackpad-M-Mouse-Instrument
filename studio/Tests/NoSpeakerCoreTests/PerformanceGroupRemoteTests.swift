@@ -320,12 +320,17 @@ private func remoteGroup(_ source:SensorSource,_ signal:SensorSignal,_ target:Se
         }
         tokens[source] = try session.bind(source, now: 1)
     }
-    for source in sources.prefix(3) {
-        let token = try #require(tokens[source])
-        for (sequence, mask) in [(1, 0), (2, 1)] {
-            let now = 1 + Double(sequence) / 100
-            _ = session.receiveRemote(source, token: token, bytes: wire("pianoKeys", 5, sequence, ",\"mask\":\(mask)"),
-                                      hostTime: now, now: now, send: sink)
+    let cameraFrames = [
+        wire("pianoKeys", 5, 1, ",\"mask\":0"),
+        wire("pedalboard", 6, 2, ",\"mask\":0,\"levels\":[0,0,0,0,0,0]"),
+        wire("pianoKeys", 5, 3, ",\"mask\":1")
+    ]
+    for (index, frame) in cameraFrames.enumerated() {
+        let now = 1 + Double(index + 1) / 100
+        for source in sources.prefix(3) {
+            let token = try #require(tokens[source])
+            let result = session.receiveRemote(source, token: token, bytes: frame, hostTime: now, now: now, send: sink)
+            #expect(result.status == [.waitingForNeutral, .ready, .delivered][index])
         }
     }
     #expect(received.map(\.command.destination.number) == [60,36,48])
@@ -333,7 +338,7 @@ private func remoteGroup(_ source:SensorSource,_ signal:SensorSignal,_ target:Se
     received.removeAll()
     let drummer = try #require(tokens[.tablet2])
     for (sequence, mask) in [(1, 0), (2, 1), (3, 0), (4, 2)] {
-        let now = 1.02 + Double(sequence) / 100
+        let now = 1.03 + Double(sequence) / 100
         _ = session.receiveRemote(.tablet2, token: drummer, bytes: wire("drumPads", 4, sequence, ",\"mask\":\(mask)"),
                                   hostTime: now, now: now, send: sink)
     }
