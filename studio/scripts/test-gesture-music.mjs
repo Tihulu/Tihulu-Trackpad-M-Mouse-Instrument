@@ -204,3 +204,60 @@ test("a tiny real-landmark estimate gives a nearer-palm hint, malformed and blan
   small.points[0].y=NaN;
   assert.equal(paired(result(small),camera).framingHint,undefined);
 });
+
+test("standalone hand loss holds only the missing voice until its own deadline", () => {
+  const mapper = createGestureMapper({layout:"twoNotes", mirror:false, noteGapMS:120});
+  const capture = (time, ...hands) => mapper.update(result(...hands), {...camera, timestamp:time});
+  const left = aperture => hand(.23,.31,aperture,"Left");
+  const right = aperture => hand(.76,.74,aperture,"Right");
+  capture(0, left(.5), right(.5));
+  const both = capture(45, left(.12), right(.12)).pitches;
+  assert.equal(both.length,2);
+  assert.deepEqual(capture(90,right(.12)).pitches,both);
+  assert.deepEqual(capture(135,left(.12),right(.5)).pitches,[both[0]]);
+  capture(185,right(.5));
+  assert.deepEqual(capture(230,right(.12)).pitches,both);
+  assert.deepEqual(mapper.expireMissing(254),null);
+  assert.deepEqual(mapper.expireMissing(255).pitches,[both[1]]);
+  assert.deepEqual(capture(275,left(.12),right(.12)).pitches,[both[1]]);
+  assert.deepEqual(capture(300,left(.5),right(.5)).pitches,[]);
+  capture(340,left(.12),right(.12));
+  capture(385,right(.12));
+  mapper.reset();
+  assert.equal(mapper.expireMissing(600),null);
+  assert.deepEqual(capture(620,left(.12),right(.12)).pitches,[]);
+});
+
+test("a miss never adopts an unrelated hand, invents an unallocated note, or delays a visible release", () => {
+  const capture = (m,time,...hands) => m.update(result(...hands),{...camera,timestamp:time});
+  const left = (x,aperture) => hand(x,.5,aperture,"");
+  const m = createGestureMapper({mirror:false,noteGapMS:120});
+  capture(m,0,left(.25,.5)); capture(m,45,left(.25,.12)); capture(m,90);
+  assert.deepEqual(capture(m,135,left(.54,.12)).pitches,[]);
+  capture(m,180,left(.54,.5)); capture(m,225,left(.54,.12));
+  assert.deepEqual(m.update(result(),{...camera,timestamp:270,notesAllocated:false}).pitches,[]);
+  capture(m,315,left(.54,.5)); capture(m,360,left(.54,.12)); capture(m,405);
+  assert.deepEqual(capture(m,450,left(.54,.5)).pitches,[]);
+  capture(m,495,left(.54,.12));
+  assert.deepEqual(capture(m,540,left(1.15,.12)).pitches,[]);
+});
+
+test("paired note deadlines use capture time, keep reported landmarks current, and reset stale hand ownership", () => {
+  const paired=createPairedGestureMapper(2,"notes",8);
+  const capture=(time,...hands)=>paired(result(...hands),{...camera,timestamp:time});
+  const left=aperture=>hand(.22,.31,aperture,"Left"), right=aperture=>hand(.77,.74,aperture,"Right");
+  capture(0,left(.5),right(.5));
+  const both=capture(80,left(.12),right(.12)).hands;
+  const miss=capture(160,right(.12));
+  assert.deepEqual(miss.hands,both);
+  assert.deepEqual(miss.landmarks.map(h=>h.slot),[1]);
+  assert.equal(miss.nextNoteExpiry,280);
+  assert.deepEqual(capture(240,left(.12),right(.12)).hands,both);
+  capture(320,left(.12));capture(400);
+  assert.equal(paired.expireMissing(439),null);
+  const one=paired.expireMissing(440);
+  assert.deepEqual(one.hands,[both[0],null]);assert.equal(one.nextNoteExpiry,520);
+  assert.deepEqual(paired.reset().hands,[null,null]);
+  assert.equal(paired.expireMissing(520),null);
+  assert.deepEqual(capture(530,left(.12),right(.12)).hands,[null,null]);
+});

@@ -90,6 +90,7 @@ struct WebcamMusicLauncher: View {
     let canPrepareInstrument: Bool
     let prepareLogic: (MusicianQuickStart) -> Void
     let showDuoSetup: () -> Void
+    let showFourPlayerSetup: () -> Void
     @State private var errorMessage: String?
     @State private var openingLocalPlayer = false
 
@@ -106,6 +107,9 @@ struct WebcamMusicLauncher: View {
             Section("Phone or tablet camera · local network") {
                 Button("Connect one phone or tablet…") { prepareLogic(.webcamSolo) }
                 Button("Connect two Jam players…", action: showDuoSetup)
+                if StudioController.groupRemoteStartEnabled {
+                    Button("Connect up to four Jam players…", action: showFourPlayerSetup)
+                }
             }.disabled(!canPrepareInstrument)
         } label: {
             Text("Webcam Music")

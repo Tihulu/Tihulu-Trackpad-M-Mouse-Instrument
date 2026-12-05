@@ -65,13 +65,16 @@ public enum PerformanceGroupPartyJamPreset:String,CaseIterable,Identifiable,Send
 /// Every copy receives fresh group ports; runtime consent stays explicit.
 public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Sendable {
     case trackpadSolo,mouseSolo,desktopDuo,xboxSolo,xboxDuo,phoneSolo,pocketJam,mobileDuo,cameraLead,touchBarLead,lidLead,mobileQuartet,hybridBand
+    case webcamQuartet
     case xboxDrums,tabletKeys,mousePedal,xboxHelper,phonePedals
+    case singlePhoneStick
     case phoneXYKeys,tabletKeysDrums,phoneXYEffects,phoneAllSurfaces,tabletAllSurfaces,dualPhoneSticks,phoneSynth,tabletSynth
     public var id:String { rawValue }
     public var title:String {
         switch self {
         case .phoneSynth: "Phone · Synth keys"
         case .tabletSynth: "Tablet · Synth keys"
+        case .singlePhoneStick: "One phone · Air Drum stick"
         case .dualPhoneSticks: "Two phones · Air Drum sticks"
         case .phoneAllSurfaces: "Phone · four switchable surfaces"
         case .tabletAllSurfaces: "Tablet · four switchable surfaces"
@@ -94,6 +97,7 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
         case .cameraLead: "Camera expression"
         case .touchBarLead: "Touch Bar expression"
         case .lidLead: "Lid expression"
+        case .webcamQuartet: "Four-player camera and keys jam"
         case .mobileQuartet: "Mobile quartet"
         case .hybridBand: "Full hybrid band"
         }
@@ -101,6 +105,7 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
     public var detail:String {
         switch self {
         case .phoneSynth,.tabletSynth: "Piano, sustain and three optional continuous controls: cutoff CC74, resonance CC71, attack CC73. Assign these in your DAW synth."
+        case .singlePhoneStick: "All eight drum pads on one phone. Choose Air stick, tap a kit part, hold still to arm, then make a small stroke."
         case .dualPhoneSticks: "Phone left: kick/snare/toms; phone2 right: hi-hat/cymbals. Shared drum port. Choose Air stick on each device."
         case .phoneAllSurfaces,.tabletAllSurfaces: "Switch between XY lead, piano, drum pads and pedalboard on the device. Dedicated drum port; at most two active surfaces."
         case .phoneXYKeys: "Switch on phone between XY lead and piano on the same instrument port."
@@ -122,12 +127,14 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
         case .cameraLead: "Trackpad lead; one hand controls filter and modulation."
         case .touchBarLead: "Trackpad lead; compatible Touch Bar ribbon controls modulation."
         case .lidLead: "Trackpad lead; compatible lid angle controls filter."
+        case .webcamQuartet: "Use up to four phones or tablets. Each player gets a separate MIDI port for camera notes, touch keys or keyboard Helper. Lead, bass, keys and high melody use channels 1–4."
         case .mobileQuartet: PerformanceGroupPartyJamPreset.mobileQuartet.detail
         case .hybridBand: PerformanceGroupPartyJamPreset.hybridBand.detail
         }
     }
     public var requiredSources:[SensorSource] {
         switch self {
+        case .singlePhoneStick: [.phone]
         case .dualPhoneSticks: [.phone,.phone2]
         case .phoneXYKeys,.phoneXYEffects,.phoneAllSurfaces,.phoneSynth: [.phone]
         case .tabletKeysDrums,.tabletAllSurfaces,.tabletSynth: [.tablet]
@@ -147,7 +154,7 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
         case .cameraLead: [.trackpad,.camera]
         case .touchBarLead: [.trackpad,.touchBar]
         case .lidLead: [.trackpad,.lid]
-        case .mobileQuartet: [.phone,.tablet,.phone2,.tablet2]
+        case .webcamQuartet, .mobileQuartet: [.phone,.tablet,.phone2,.tablet2]
         case .hybridBand: [.phone,.tablet,.phone2,.tablet2,.gamepad1,.gamepad2,.trackpad,.magicMouse]
         }
     }
@@ -170,6 +177,16 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
         let drums=group("Phone drums",RemoteDrumPads.routes(source:.phone))
         let groups:[PerformanceInstrumentGroup]
         switch self {
+        case .webcamQuartet:
+            let parts: [(SensorSource, String, Int)] = [(.phone, "Lead", 60), (.tablet, "Bass", 36),
+                                                      (.phone2, "Keys", 48), (.tablet2, "High melody", 72)]
+            var players: [PerformanceInstrumentGroup] = []
+            for (channel, part) in parts.enumerated() {
+                let (source, name, root) = part
+                guard let routes = MusicianQuickStart.webcamRoutes(source: source, channel: channel, root: root) else { return nil }
+                players.append(group("Player " + String(channel + 1) + " · " + name, routes))
+            }
+            groups = players
         case .phoneSynth,.tabletSynth:
             let source:SensorSource=self == .phoneSynth ? .phone : .tablet
             let controls:[SensorMapping]=[
@@ -184,6 +201,7 @@ public enum PerformanceGroupStarterPreset:String,CaseIterable,Identifiable,Senda
                 .init(source:source,signal:.pedalWah,kind:.slider,label:"Attack")
             ])
             groups=[synth]
+        case .singlePhoneStick: groups=[drums]
         case .dualPhoneSticks:
             let left=RemoteDrumPads.routes(source:.phone).filter { [.drumPad1,.drumPad2,.drumPad5,.drumPad6].contains($0.signal) }
             let right=RemoteDrumPads.routes(source:.phone).filter { [.drumPad3,.drumPad4,.drumPad7,.drumPad8].contains($0.signal) }.map { route -> SensorMapping in

@@ -13,7 +13,7 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     getAttribute(n){return this.attributes[n]??null},setAttribute(n,v){this.attributes[n]=v},replaceChildren(...children){this.children=children},
     appendChild(child){if(child.parent)child.parent.children=child.parent.children.filter(x=>x!==child);this.children=this.children.filter(x=>x!==child);this.children.push(child);child.parent=this;return child},addEventListener(n,f){this.events.set(n,f)},removeEventListener(n,f){if(this.events.get(n)===f)this.events.delete(n)},
     emit(n,e={}){return this.events.get(n)?.(e)},setPointerCapture(){},getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}};}
-  const elements=Object.fromEntries(["wmTracking","wmTrackingLabel","wmMIDITitle","wmUseLogic","wmTestOutput","wmHandNotes","wmVoiceNotice","wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
+  const elements=Object.fromEntries(["wmTracking","wmTrackingLabel","wmMIDITitle","wmUseLogic","wmTestOutput","wmHandNotes","wmVoiceNotice","wmInputPlay","wmInputLabel","wmOutput","wmOutputLabel","wmChannel","wmChannelLabel","wmRetry","wmRole","wmHands","wmTone","wmToneLabel","wmLane","wmSecond","wmLaneLabel","wmSecondLabel","wmHint","wmStatus","wmKeyboard","wmFindInput","wmInput","wmInputStatus","wmSolo","wmSoloHost","wmPlayHost","webcamMusicHost","wmCameraHost","wmVideoStage","webCameraGain","webCameraExtraGain1","webCameraExtraGain2","webCameraExtraInvert1","webCameraExtraInvert2","webCameraSave","webCameraLoad","webCameraReset","webCameraProfileStatus","webCameraExtra1","webCameraExtra2","webCameraExtraMetric1","webCameraExtraMetric2","webCameraDesiredZoom","webCameraCalibration","webCameraMetric","webCameraSensitivity","webCameraRegion","webCameraLight","webCameraInvert","webCameraSummary","webCameraDescription","webCameraPlayHost","webCameraConnectionHost","webCameraTarget","webCameraMotionStatus","webCameraPanel","webCameraFacing","webCameraDevice","webCameraStart","webCameraStop","webCameraVideo","webCameraZoom","webCameraStatus","synthCompact","synthChoices","synthChoiceGrid","pianoArp","pianoChord","pianoSynth","arpKeyboardTools","arpClear","arpDirection","arpRate","arpSwing","arpSelected","kitCode","kitImport","kitForget","kitImportStatus","kitMacInfo","kitMacUseLocal","kitBoard","kitEdit","kitEditor","kitPart","kitAdd","kitRemove","kitX","kitY","kitSize","kitSave","kitReset","kitStatus","pianoManualHint","phraseSection","phraseTitle","chordGrid","phraseTransport","phraseTempo","arpLabel","arpChoice","sequenceSteps","phraseStart","phraseStop","phraseStatus",...Array.from({length:4},(_,i)=>"chord"+i),...Array.from({length:8},(_,i)=>"phraseStep"+i),"drum-title","drumPadGuide","stickLastHit","airStickSection","airStickPad","airStickStart","airStickStop","airStickStatus","playMode","playModeStatus","sliderEditor","sliderChoice","sliderDirection","sliderDefault","sliderApply","customEditor","customAlias","customAliasApply","customAliasClear","customColumns","customAddChoice","customChoice","customAdd","customRemove","customUp","customDown","customSection","customGrid","customDrumEnable","customPedalEnable","customDrumRelease","customPedalRelease","gridOrderEditor","gridControl","gridControlUp","gridControlDown",...Array.from({length:6},(_,i)=>"pedalCell"+i),"pedalBehavior","pedalMode3","pedalMode4","pedalMode5","panelSize","panelColumns","drumGrid","pedalGrid","layoutSection","layoutDragList","layoutPanel","layoutUp","layoutDown","layoutWide","layoutSize","layoutSave","layoutReset","layoutStatus","playWorkloadStatus","navPlay","navSetup","navConnection","navStatus","playView","setupView","connectionView","ackLatency","releaseAll","mappingSection","mappingStatus","mappingDetails","pianoBoard","pianoStrips","pianoStripHint","workloadSection","workloadMode","workloadStatus","touchSection","drumSection","pianoSection","pedalSection","tiltSection","inertialSection","accelSection","rotationSection","airDrumNotice","pad","dot","secret","connect","disconnect","status","motionStart","motionStop","tiltMeter","motionStatus","accelStart","accelStop","accelMeter","accelStatus","rotationStart","rotationStop","rotationMeter","rotationStatus","drumEnable","drumRelease","drumStatus",...Array.from({length:8},(_,i)=>"drum"+i),"pianoEnable","pianoRelease","pianoStatus","pianoSustain","octaveDown","octaveUp","octaveLabel","pianoScale","pianoRoot",...Array.from({length:13},(_,i)=>"piano"+i),"pedalEnable","pedalRelease","pedalStatus",...Array.from({length:6},(_,i)=>"pedalToggle"+i),...Array.from({length:3},(_,i)=>"pedalLevel"+i),...Array.from({length:3},(_,i)=>"pedalValue"+i)].map(k=>[k,target()]));
   elements.wmTracking.value="hands";
   let videoCallback=null,videoId=0,pixel=0;
   elements.webCameraVideo.play=async()=>{};
@@ -1358,6 +1358,54 @@ test("air stick requires neutral and sends mapped bounded pulse",async()=>{
   a.ack();a.step(80);assert.equal(a.socket.frames.at(-1).mask,0);a.ack();
   a.elements.airStickStop.emit("click");assert.equal(a.window.events.has("devicemotion"),false);
 });
+test("two sticks with simultaneous strikes wait independently for an idle heartbeat ACK",async()=>{
+  const left=pairedKit(new Map(),51),right=pairedKit(new Map(),204);
+  for(const stick of [left,right]){
+    await stick.elements.airStickStart.emit("click");
+    // Idle for a heartbeat, with a steady stream of fresh sensor samples.
+    for(let i=0;i<6;i++){
+      stick.window.emit("devicemotion",{acceleration:{x:0,y:0,z:0}});
+      stick.step(85);
+    }
+    assert.deepEqual(stick.socket.frames.map(f=>f.kind),["heartbeat"]);
+    stick.window.emit("devicemotion",{acceleration:{x:10,y:0,z:0}});
+    assert.equal(stick.socket.frames.length,1);
+  }
+  right.ack(16);
+  assert.deepEqual(right.socket.frames.map(f=>f.mask),[undefined,4]);
+  assert.equal(left.socket.frames.length,1);
+  left.ack(24);
+  assert.deepEqual(left.socket.frames.map(f=>f.mask),[undefined,1]);
+  left.elements.airStickStop.emit("click");
+  left.ack(16);
+  assert.deepEqual(left.socket.frames.map(f=>f.mask),[undefined,1,0]);
+  assert.equal(right.socket.frames.at(-1).mask,4);
+  assert.equal(right.elements.stickLastHit.textContent,"");
+  right.ack(16);
+  assert.equal(right.elements.stickLastHit.textContent,"Last strike accepted by Mac · Pad 3");
+  assert.equal(left.elements.stickLastHit.textContent,"");
+  assert.equal(right.elements.drumStatus.hidden,true);
+  assert.equal(right.elements.drumPadGuide.hidden,true);
+  right.step(50);
+  assert.deepEqual(right.socket.frames.map(f=>f.mask),[undefined,4,0]);
+  left.ack();right.ack();
+  assert.equal(right.socket.closed,undefined);
+});
+
+test("an unsent Air Stick pulse expires behind a late heartbeat and is never replayed",async()=>{
+  const a=pairedKit(new Map(),255);
+  await a.elements.airStickStart.emit("click");
+  const motion=x=>a.window.emit("devicemotion",{acceleration:{x,y:0,z:0}});
+  for(let i=0;i<6;i++){motion(0);a.step(85);}
+  motion(10);a.ack(85);
+  assert.match(a.elements.airStickStatus.textContent,/expired/i);
+  assert.deepEqual(a.socket.frames.map(f=>f.kind),["heartbeat"]);
+  a.step(90);motion(0);motion(10);
+  assert.deepEqual(a.socket.frames.map(f=>f.mask),[undefined,1]);
+  a.ack();a.step(80);
+  assert.equal(a.socket.frames.at(-1).mask,0);
+});
+
 test("air stick permission denial does not send attacks",async()=>{
   const a=setup("denied",{...touchOnly,touch:false,drums:1},false);
   a.elements.playMode.value="stick";a.elements.playMode.emit("change");await a.elements.airStickStart.emit("click");
@@ -3169,9 +3217,24 @@ test("Paired hand landmarks pinch only authorized sparse keys and release on han
   show(.8,false);await frame();await frame();show(.8,true);await frame();await frame();
   assert.ok(a.socket.frames.some(f=>f.kind==="pianoKeys"&&f.mask===32));
   assert.match(a.e.wmStatus.textContent,/1 hand detected/);
-  show(null);await frame();await frame();assert.ok(a.socket.frames.some(f=>f.kind==="pianoKeys"&&f.mask===0));
+  show(null);for(let i=0;i<4;i++)await frame();assert.equal(a.socket.frames.filter(f=>f.kind==="pianoKeys").at(-1).mask,0);
   a.e.webCameraStop.emit("click");assert.equal(closed(),1);
   assert.equal(a.camera.track.stops,1);
+});
+test("Paired held pinch survives one empty landmark result without sending a release or a second attack",async()=>{
+  const {a,show,frame}=await pairedHandsFixture({manifest:{...fullManifest,piano:33,pedals:0}});
+  await a.arm("notes",1);
+  show(.8,false);await frame();await frame();
+  show(.8,true);await frame();await frame();
+  const sent=()=>a.socket.frames.filter(f=>f.kind==="pianoKeys").map(f=>f.mask);
+  assert.equal(sent().at(-1),32);
+  const before=sent().length;
+  show(null);await frame();
+  show(.8,true);await frame();
+  assert.equal(sent().at(-1),32);
+  assert.ok(sent().slice(before).every(mask=>mask===32),"Missing landmarks interrupted the host note");
+  show(.8,false);await frame();await frame();
+  assert.equal(sent().at(-1),0);
 });
 test("Paired landmark Helper drives only its mapped pedal and releases when the hand leaves",async()=>{
   const {a,show,frame}=await pairedHandsFixture({manifest:{...fullManifest,piano:0,pedals:4}});

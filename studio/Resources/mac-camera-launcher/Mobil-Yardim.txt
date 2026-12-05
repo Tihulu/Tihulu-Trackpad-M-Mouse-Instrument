@@ -19,3 +19,21 @@ Eşleşmiş Jam rehberi Mac'in bu oyuncuya atadığı tuş ve Helper'ları göst
 11 modun yer aldığı Hand Studio, tarayıcının kendi ses veya MIDI çıkışını kullanır.
 
 Tüm çalım hareketleri Source/studio/Resources/mac-camera-launcher/Yardim.txt dosyasında yazılıdır.
+
+
+Aynı özel ağda dört kişiye kadar çalmak
+Mac'te Play Setup → Webcam Music → Connect up to four Jam players… seç.
+Four-player camera and keys jam şablonunda dört oyuncunun ayrı MIDI girişi vardır.
+İlk kullanımda Set up the Mac connection check ile sessiz bağlantı testine git.
+Prepare camera certificates… ile sertifika oluştur veya güvendiğin kimliği yükle.
+Mac ve katılan her cihazda belirtilen sertifika güven adımlarını tamamla.
+Load Keychain identities → Start Mac-only listener → Run TLS + source diagnostic yap.
+Başarılı testten sonra dinleyiciyi durdur ve aynı dört oyuncu menüsüne dön.
+Load preset → Save groups seç. Mobile group controllers bölümünde Private LAN'ı aç.
+Mac'in doğru yerel adresini ve sertifikasını seç, ardından Start standard MIDI + LAN'a bas.
+Her cihaz aynı HTTPS adresini veya QR kodunu açar. Mac'te her cihaz için ayrı
+Create one-time invitation kullan. Daveti 60 saniye içinde eşleştir; bağlanan her
+cihazdan sonra sıradaki boş oyuncu seçilir. Her yuvaya telefon veya tablet bağlanabilir.
+Cihazda Play → Webcam Music veya piyano yüzeyini seç. Kamera izni vermeden
+piyano ile ses yolunu dene. Logic'te her yazılım enstrümanına Mac'te o oyuncu için
+gösterilen TIHULU Group girişini ata. Oyuncuların MIDI kanalları sırasıyla 1–4.

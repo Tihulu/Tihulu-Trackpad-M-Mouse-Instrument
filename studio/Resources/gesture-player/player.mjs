@@ -72,6 +72,7 @@ function renderHands(frame) {
       const cents=Math.round((hand.value-.5)*300);
       tip=(cents>0?"+":"")+cents+"¢";
     }
+    if (hand?.missingUntil != null) tip="Holding the last note · looking for this hand";
     const title=(roles().length===2 ? (i===0?"Starts left · ":"Starts right · ") : "")+label;
     const [a,b]=handRows[i];if(a.textContent!==title)a.textContent=title;if(b.textContent!==tip)b.textContent=tip;
   });
@@ -87,7 +88,7 @@ function initHandRows(){
 }
 function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt),midiMode=ui.output.value==="midi";
-  for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.port,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.mirror,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors]) el.disabled=locked;
+  for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.port,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors]) el.disabled=locked;
   ui.fingerSettings.hidden=!isFinger();
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
   ui.latchBox.hidden=!isMultiHelper();
@@ -175,7 +176,7 @@ function changeSettings(event) {
   ui.picture.classList.toggle("mirror",ui.mirror.checked);
   initHandRows();refreshForm();
 }
-for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.mirror,ui.port,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.port,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 function refreshPorts() {
   const keyboard=ui.keyboardInput.value;
   const inputs=Array.from(midi?.inputs?.values()||[]).filter(input=>input.state==="connected");
@@ -253,7 +254,7 @@ function draw(frame,options){
   }
 }
 function neutral(run){
-  run.mapper.reset();run.expressive?.reset();run.output.silence();draw(empty);renderHands(empty);
+  run.waitingNotes=0;run.mapper.reset();run.expressive?.reset();run.output.silence();draw(empty);renderHands(empty);
 }
 async function stopAll(msg="Stopped. Start again when ready.",error=false){
   if(closing)return;
@@ -275,11 +276,11 @@ ui.stop.onclick=()=>void stopAll();
 async function start(){
   if(ui.start.disabled)return;
   midiRequest++;
-  const run={mapper:createGestureMapper(guideOptions()),
+  const run={mapper:createGestureMapper({...guideOptions(),noteGapMS:Number(ui.noteGap.value)}),
     expressive:expressiveMode()?createExpressiveHelpers({mode:expressiveMode(),sustainMode:ui.sustainLatch.checked?"latch":"hold"}):null,
     keyboardID:isMultiHelper()?ui.keyboardInput.value:null,
     portID:ui.output.value==="midi"?selectedPort()?.id:null,trackerAbort:new AbortController(),
-    lastPose:null,lastVideo:null,lastDetect:-Infinity,mediaTime:-1,presented:-1,decoded:null,
+    waitingNotes:0,lastPose:null,lastVideo:null,lastDetect:-Infinity,mediaTime:-1,presented:-1,decoded:null,
     frames:0,checks:0,modelMS:null,statsAt:-Infinity,epoch:0,paused:true,muted:false,acceptAfter:null,inFlight:false};
   session=run;acquiring=true;ui.receipt.textContent="";say("Waiting for camera permission…");refreshForm();
   function handPrompt(message){
@@ -328,6 +329,8 @@ async function start(){
     function checkProgress(now){
       if(run.lastPose!==null && now-run.lastPose>=150)pauseNotes();
       if(run.muted||track.muted)return;
+      const expired=run.mapper.expireMissing(now);
+      if(expired)deliverPlan(expired,[]);
       if(!ui.video.requestVideoFrameCallback && run.decoded===null){
         showWaiting("Camera preview is open. This browser cannot report new video frames for hand tracking.","Frame timing unavailable");
         return;
@@ -408,7 +411,10 @@ async function start(){
       }
       if(run.lastPose!==null && finished-run.lastPose>=150)pauseNotes();
       run.lastPose=observedAt;run.paused=false;displayedLateAt=null;
-      const plan=run.mapper.update(result,{width,height,timestamp:observedAt});
+      const plan=run.mapper.update(result,{width,height,timestamp:observedAt,notesAllocated:!run.waitingNotes});
+      deliverPlan(run.mapper.expireMissing(finished) || plan,result.landmarks || []);
+    }
+    function deliverPlan(plan,observedLandmarks) {
       const helperSlots=roles().map((role,i)=>role==="helper"?i:-1).filter(i=>i>=0);
       const levels=helperSlots.map(slot=>plan.helpers.find(h=>h.slot===slot)?.value??null);
       const pitches=plan.pitches.map(p=>p.pitch);
@@ -419,15 +425,16 @@ async function start(){
         if(hand)hand.controls=controls;
         waiting=run.output.updateControls(pitches,controls);
       }else waiting=run.output.update(pitches,levels[0]??null,levels[1]??null);
-      draw(plan,{waiting});renderHands(plan);
-      const n=plan.hands.length;
+      run.waitingNotes=waiting;draw(plan,{waiting});renderHands(plan);
+      const n=plan.hands.filter(hand=>hand.missingUntil == null).length;
       let tracking=n===1?"1 hand detected":n===2?"2 hands detected":"Tracking active · no hand detected";
+      if(n<plan.hands.length)tracking+=" · briefly holding the last notes";
       if(plan.ambiguous)tracking="Separate your hands to restore their assignments";
       if(plan.framingHint){
         const hint=plan.framingHint==="center"?"Move your palm toward the center":"Bring your palm closer to the camera";
         tracking=(n?tracking+". ":"Hand visible. ")+hint+".";
         if(!n){
-          const hands=result.landmarks.filter(points=>points?.length===21).map((landmarks,slot)=>({landmarks,slot}));
+          const hands=observedLandmarks.filter(points=>points?.length===21).map((landmarks,slot)=>({landmarks,slot}));
           draw({hands});handPrompt(hint);
         }
       }

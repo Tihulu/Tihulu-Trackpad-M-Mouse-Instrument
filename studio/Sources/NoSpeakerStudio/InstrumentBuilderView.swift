@@ -92,6 +92,7 @@ struct InstrumentBuilderView: View {
     @State private var confirmReplacement = false
     @State private var pendingNativePreparation = false
     @State private var pendingDAWPreparation = false
+    @State private var groupStarter = PerformanceGroupStarterPreset.trackpadSolo
     @State private var quickStart: MusicianQuickStart = .phoneExpression
     @State private var gamepadQuickStyle: MusicianQuickStart = .controllerLead
     @State private var gamepadHelperChannel = 0
@@ -135,6 +136,9 @@ struct InstrumentBuilderView: View {
                 Text("Instrument Builder").font(.title2.bold())
                 PerformanceGroupEditorView(currentPatch:draft,editInBuilder:{ patch in
                     replaceDraft(with:patch)
+                }, starter: $groupStarter, prepareNetworkCheck: {
+                    guard let networkPatch = MusicianQuickStart.webcamSolo.patch() else { return }
+                    replaceDraft(with: networkPatch, prepareNative: true, anchor: "builder-remote-pairing")
                 }).disabled(studio.patchRunning).id("builder-groups")
                 GroupBox("Input roles · draft mapping") {
                     VStack(alignment:.leading,spacing:4) {
@@ -903,11 +907,14 @@ struct InstrumentBuilderView: View {
                 WebcamMusicLauncher(canPrepareInstrument: !studio.patchRunning && !studio.groupGamepadsRunning, prepareLogic: { preset in
                     guard let patch = preset.patch() else { return }
                     replaceDraft(with: patch, prepareNative: true, anchor: preset == .webcamSolo ? "builder-remote-pairing" : "builder-webcam-start", forDAW: true)
-                }) {
+                }, showDuoSetup: {
                     quickStart = .webcamDuo
                     templatesExpanded = true
                     jumpToInstrument("builder-templates")
-                }
+                }, showFourPlayerSetup: {
+                    groupStarter = .webcamQuartet
+                    jumpToInstrument("builder-groups")
+                })
                 Button("Air & Motion") { jumpToInstrument("builder-air-motion") }
                     .background(StudioLayoutMarker("play-setup-air-motion"))
                 Menu("Pads & Chords") {

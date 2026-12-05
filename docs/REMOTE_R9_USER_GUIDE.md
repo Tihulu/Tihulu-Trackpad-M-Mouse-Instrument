@@ -2,6 +2,18 @@
 
 Web Remote lets a phone or tablet browser control an instrument on the Mac. The Mac serves a page over HTTPS and receives input over a secure WebSocket (WSS). MIDI is a separate output choice on the Mac. The instructions below apply to the development Preview. Real-device connection and first-sound evidence must name the tested build and browser.
 
+## Play together on one Mac
+
+In **Play Setup → Webcam Music**, choose **Connect up to four Jam players…**. The **Four-player camera and keys jam** layout gives each performer a separate MIDI input and channel. The four slots accept phones or tablets in any combination. Each player can use assigned touch keys, camera notes or a keyboard Helper.
+
+On first use select **Set up the Mac connection check**. Follow the certificate steps below, start the Mac-only listener and run the TLS and source diagnostic. Stop that listener and return to the four-player setup. Load the preset, **Save groups**, then open **Mobile group controllers → Private LAN**. Select the Mac's private address and matching identity and choose **Start standard MIDI + LAN**. All players open the same HTTPS address or scan the same address QR. For each player, choose **Create one-time invitation** and pair within 60 seconds. The Mac selects the next free slot when the previous player joins.
+
+In Logic, select the named group input displayed for each player on its own software instrument track. Channels 1 through 4 carry lead, bass, keys and high melody respectively. Try a touch key before turning the camera on to check the sound route.
+
+### Air Drums with one or two phones
+
+Choose **One phone · Air Drum stick** for the complete eight-piece kit, or **Two phones · Air Drum sticks** for a split kit. Load and save the chosen group preset and start the same private LAN connection. Pair each phone to its own slot. Select **Air stick** on the phone, allow motion when prompted, tap a kit part, hold still to arm, then make a small stroke. After release, tap another part to retarget. The kit's XY editor sets the positions of the tappable pieces. Each phone shows the last hit the Mac accepted.
+
 ## Set up HTTPS for the first phone or tablet
 
 In the Mac Preview, open the **Webcam Music** menu and choose **Connect one phone or tablet…** for one player. Use **Connect two Jam players…** for two players. In **Phone & Tablet Connection**, choose **Prepare camera certificates…**. Select the Mac address on the same private network as the phone, choose an identity password and click **Create certificate files on this Mac**. The sheet shows the public certificate's SHA-256 fingerprint. Choose **Show certificate files in Finder**. An existing server identity that your devices already trust can also be used.

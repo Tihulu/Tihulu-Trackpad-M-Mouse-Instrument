@@ -70,8 +70,9 @@ async function rehearse(scenario) {
     return stream;
   };
   navigator.mediaDevices.enumerateDevices = async () => [];
-  let guidePoints;
+  let guidePoints, missing = false;
   window.fixtureDetection = () => {
+    if(missing) return {landmarks:[]};
     if(guidePoints) return {landmarks:[guidePoints]};
     modelChecks++;
     const points = Array.from({length:21},()=>({x:.5,y:.7}));
@@ -168,6 +169,62 @@ async function rehearse(scenario) {
     check(events(9)===attacks && controls.includes(11) && controls.includes(74),"Expression/filter must change without reattacking the chord");
     get("stop").click();await tick();
     check(events(9)===events(8),"Released chord left held notes");return;
+  }
+  if (scenario === "adjustableGap") {
+    const setting=get("noteGap");
+    check(setting.value==="120" && setting.closest("details")?.querySelector("summary")?.textContent==="Camera settings",
+      "Default brief hold not in camera settings");
+    async function playWith(gap) {
+      setting.value=gap;setting.dispatchEvent(new Event("change"));
+      missing=false;pinched=false;get("start").click();await tick();frame();pinched=true;frame();
+      check(setting.disabled,"Hold duration changed during capture");
+    }
+    await playWith("0");
+    missing=true;frame();
+    check(events(9)===1 && events(8)===1,"Immediate release ignored a missing prediction");
+    get("stop").click();await tick();
+    await playWith("250");
+    missing=true;frame();frame();frame();
+    check(events(8)===1,"Long hold ended before the hand could return");
+    missing=false;frame();
+    check(events(9)===2 && events(8)===1,"Reacquiring the pinch inside 250 ms retriggered it");
+    missing=true;frame();frame();frame();frame();
+    now+=29;watch();
+    check(events(8)===1,"Long hold expired before its 250 ms deadline");
+    now+=1;watch();
+    check(events(8)===2,"Long hold survived its 250 ms deadline");
+    missing=false;pinched=false;frame();pinched=true;frame();
+    missing=true;frame();now+=150;watch();
+    check(events(9)===3 && events(8)===3,"Longer tolerance masked the stale-capture watchdog");
+    get("stop").click();await tick();return;
+  }
+  if (scenario === "heldChordGap") {
+    get("layout").value = "expressiveChords"; get("layout").dispatchEvent(new Event("change"));
+    get("start").click(); await tick();
+    guidePoints = window.fingerFixture(3);
+    frame(); frame(); frame();
+    check(events(9) === 3 && events(8) === 0, "Three fingers did not sound Em");
+    const before = midi.length;
+    missing = true; frame();
+    check(midi.length === before && get("guidePointers").querySelector(".palmPointer").hidden,
+      "A one-frame miss cut or reshaped the chord, or showed stale landmarks");
+    missing = false; frame();
+    check(midi.length === before && get("fingerLegend").querySelector('[data-state="playing"]')?.textContent.includes("Em"),
+      "Returning fingers retriggered or failed to restore the chord guide");
+    guidePoints = window.fingerFixture(0); frame(); frame(); frame();
+    check(events(9) === 3 && events(8) === 3, "Fist failed to release the recovered chord");
+    guidePoints = window.fingerFixture(3); frame(); frame(); frame();
+    missing = true; frame();
+    now += 66; watch();
+    check(events(9) === 6 && events(8) === 6, "Watchdog let missing chord outlive its deadline");
+    missing = false; guidePoints = window.fingerFixture(3); frame(); frame(); frame();
+    missing = true; frame(); get("stop").click(); await tick();
+    check(events(9) === 9 && events(8) === 9, "Stop retained a chord during its grace period");
+    missing = false; get("start").click(); await tick(); frame(); frame(); frame();
+    missing = true; frame(); track.readyState="ended"; track.dispatchEvent(new Event("ended")); await tick();
+    check(events(9) === 12 && events(8) === 12 && !get("start").disabled,
+      "Camera disconnect retained a chord during its grace period");
+    return;
   }
   if(scenario==="helper") {
     get("layout").value="helper";get("layout").dispatchEvent(new Event("change"));
@@ -301,6 +358,8 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  adjustableGap:"camera settings offer immediate or extended brief loss with exact deadlines and earlier frozen-stream release",
+  heldChordGap:"one missed hand detection leaves a held chord and expression intact, while fist, sustained loss and Stop release",
   portraitGuide:"portrait camera keeps the full live chord and expression label visible with mirroring on and off",
   fingerGuide:"Jazz finger guide, actual MIDI, fist release and same-hand expression agree end to end",
   qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
