@@ -138,9 +138,12 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 .pitchBand.quietLabel:not([data-state]) { border-top-color: transparent; }
 .fingerChip.unavailable { border-style: dashed; color: #bdcbc2; }
 
-#cameraEffects { min-width:0; margin:.8rem 0; padding:.4rem .7rem; border:1px solid #516259; border-radius:7px; }
+#cameraEffects { min-width:0; margin:.8rem 0 1rem; padding:.4rem .7rem .6rem; border:1px solid #516259; border-radius:7px; }
 #cameraEffects legend { padding:0 .25rem; color:#dce7df; font-weight:600; }
-#effectChoices .check { min-height:44px; margin:.1rem 0; gap:.6rem; }
-#effectChoices small { display:block; margin-top:.1rem; font-weight:400; color:#c6d3cb; }
+#effectChoices { display:grid; gap:.4rem; margin:.6rem 0; }
+#effectChoices .effectChoice { min-height:56px; margin:0; gap:.65rem; padding:.5rem .55rem; border:1px solid #45564b; border-radius:7px; background:#17221b; cursor:pointer; }
+#effectChoices .effectChoice[data-selected="true"] { background:#234332; border-color:#8bd5ac; }
+#effectChoices .effectChoice > span { min-width:0; }
+#effectChoices small { display:block; margin-top:.2rem; font-weight:400; line-height:1.35; color:#c6d3cb; }
 #effectChoices input { flex-shrink:0; }
 #cameraEffects p { font-size:.8rem; }

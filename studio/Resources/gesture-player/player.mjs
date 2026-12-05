@@ -20,7 +20,7 @@ let keyboardEffectsConfigured = false;
 const selectedControllers = () => expressiveMode() ? [...effectSelections[expressiveMode()]] : undefined;
 const effectChoices = Object.entries(effectNames).map(([id, name]) => {
   const label = document.createElement("label");
-  label.className = "check";
+  label.className = "check effectChoice";
   const input = document.createElement("input");
   input.type = "checkbox";
   input.value = id;
@@ -44,10 +44,14 @@ function refreshEffects(locked) {
   ui.cameraEffects.hidden = !mode;
   ui.latchBox.hidden = mode !== "keyboard" || !selected.includes("sustain");
   if (!mode) return;
+  ui.effectsHint.textContent = locked ? "Stop & release to change the selected effects." : mode === "chord"
+    ? "Choose effects for the same hand that plays the chord."
+    : "Select one effect or combine several with the same hand.";
   for (const {id,label,input,gesture} of effectChoices) {
     label.hidden = mode === "chord" && (id === "pitch" || id === "sustain");
     input.disabled = locked || label.hidden;
     input.checked = selected.includes(id);
+    label.dataset.selected = String(input.checked);
     gesture.textContent = effectGesture(mode,id,selected,ui.sustainLatch.checked);
   }
   ui.vibratoHint.hidden = !selected.includes("modulation");

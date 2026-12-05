@@ -176,7 +176,9 @@ async function rehearse(scenario) {
     const choose = (id,value) => {get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     const checkbox = id => get("effectChoices").querySelector('input[value="'+id+'"]');
     const enabled = () => [...get("effectChoices").querySelectorAll("input:checked")].map(box=>box.value);
-    choose("layout",keyboard?"multiHelper":"expressiveChords");
+    const helperChoice=[...get("layout").options].find(option=>option.textContent==="Helper only");
+    check(helperChoice?.value==="multiHelper","Helper only does not lead directly to effect checkboxes");
+    choose("layout",keyboard?helperChoice.value:"expressiveChords");
     const effects = [...get("effectChoices").querySelectorAll("input")];
     check(effects.filter(el=>!el.closest("label").hidden).length === (keyboard ? 5 : 3), "Wrong controls for this playing gesture");
     check(enabled().sort().join() === (keyboard?"filter,modulation,pitch,sustain":"expression,filter"),"Old layout defaults changed");
@@ -191,7 +193,7 @@ async function rehearse(scenario) {
         checkbox("expression").closest("label").textContent.includes("Raise your palm"), "Chord gesture pair is ambiguous");
     }
     get("start").click(); await tick();
-    check(effects.every(box=>box.disabled),"Armed Helper checkboxes were mutable");
+    check(effects.every(box=>box.disabled) && get("effectsHint").textContent.includes("Stop & release"),"Armed Helper checkboxes were mutable or gave no way to edit again");
     const pose = (cy, size=1) => {
       guidePoints=window.fingerFixture(3,{cy});
       const palm=guidePoints[0];
@@ -228,6 +230,47 @@ async function rehearse(scenario) {
       choose("layout","expressiveChords"); choose("layout","multiHelper");
       check(enabled().sort().join()==="expression,modulation,sustain","Layout change overwrote selected effects");
     }
+    return;
+  }
+  if (scenario === "allHelperEffects") {
+    const helperChoice=[...get("layout").options].find(option=>option.textContent==="Helper only");
+    get("layout").value=helperChoice.value;get("layout").dispatchEvent(new Event("change"));
+    const effects=[...get("effectChoices").querySelectorAll("input")];
+    for(const box of effects)if(!box.checked)box.click();
+    check(effects.every(box=>box.checked && box.closest("label").dataset.selected==="true"),"Selected effects are not visibly marked");
+    get("start").click();await tick();
+    function pose(count,{cy=.65,cx=.5,angle=0,size=1,pinch=false}={}){
+      guidePoints=window.fingerFixture(count,{cy,cx,angle});
+      const palm=guidePoints[0];
+      guidePoints=guidePoints.map(point=>({...point,x:palm.x+(point.x-palm.x)*size,y:palm.y+(point.y-palm.y)*size}));
+      if(pinch)guidePoints[4]={...guidePoints[8],x:guidePoints[8].x+.005};
+      frame();frame();frame();
+    }
+    const controls=id=>midi.filter(([s,cc])=>(s>>4)===11 && cc===id).map(([, ,value])=>value);
+    pose(3);
+    const modulation=controls(1).at(-1);
+    pose(3,{cy:.48});
+    check(controls(1).at(-1)>modulation,"Raising the palm did not increase selected vibrato");
+    const expression=controls(11).at(-1);
+    pose(3,{cy:.48,size:1.3});
+    check(controls(11).at(-1)>expression,"Moving closer did not increase selected expression");
+    const filter=controls(74).at(-1);
+    pose(3,{cy:.48,angle:.3});
+    check(controls(74).at(-1)!==filter,"Wrist rotation did not change selected filter");
+    pose(3,{pinch:true});pose(3,{cx:.62,pinch:true});
+    check(midi.some(([s,lo,hi])=>(s>>4)===14 && (hi*128+lo)!==8192),"Pinch and sideways movement did not bend pitch");
+    pose(0);
+    check(controls(64).at(-1)===127,"Fist did not engage selected sustain");
+    pose(3);
+    check(controls(64).at(-1)===0,"Opening the fist did not release sustain");
+    missing=true;frame();
+    check(controls(1).at(-1)===0 && controls(11).at(-1)===127 && controls(74).at(-1)===64,
+      "Hand loss did not neutralize the selected continuous effects");
+    const bends=midi.filter(([s])=>(s>>4)===14);
+    check(bends.at(-1)[1]===0 && bends.at(-1)[2]===64 && events(9)===0 && events(8)===0,
+      "Helper created camera notes or left pitch bent after hand loss");
+    get("stop").click();await tick();
+    check(effects.every(box=>!box.disabled && box.checked),"Stop lost the selected effect combination");
     return;
   }
   if (scenario === "ussakChord") {
@@ -499,6 +542,7 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  allHelperEffects:"Helper only exposes five selectable effects that send their assigned gestures together and neutralize on loss",
   helperSelection:"keyboard Helper checkboxes select independent gestures and scope all outgoing MIDI through loss and Stop",
   chordSelection:"finger-chord effects preserve the notes, separate expression from proximity vibrato and keep disabled effects silent",
   ussakChord:"Uşşak lowered two commas agrees with the camera, finger chord, per-note bends and gap/fist release",

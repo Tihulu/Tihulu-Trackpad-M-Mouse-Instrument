@@ -18,15 +18,15 @@ export function replacePersonalScales(records) {
 export const layouts = {
   note:        {label:"Melody", roles:["note"]},
   chord:       {label:"Chords", roles:["chord"]},
-  helper:      {label:"Helper only", roles:["helper"]},
+  multiHelper: {label:"Helper only", roles:["multiHelper"]},
+  helper:      {label:"Helper · one height control", roles:["helper"]},
   twoNotes:    {label:"Two melodies", roles:["note", "note"]},
   noteHelper:  {label:"Melody + Helper", roles:["note", "helper"]},
   chordHelper: {label:"Chords + Helper", roles:["chord", "helper"]},
   twoHelpers:  {label:"Two Helpers", roles:["helper", "helper"]},
   fingerChords: {label:"Finger chords · 1–5", roles:["fingerChord"]},
   expressiveChords: {label:"Finger chords + Helpers · one hand", roles:["fingerChord"]},
-  fingerChordHelper: {label:"Finger chords + Helper · two hands", roles:["fingerChord", "helper"]},
-  multiHelper: {label:"Keyboard · multi-gesture Helper", roles:["multiHelper"]}
+  fingerChordHelper: {label:"Finger chords + Helper · two hands", roles:["fingerChord", "helper"]}
 };
 
 export const chords = {

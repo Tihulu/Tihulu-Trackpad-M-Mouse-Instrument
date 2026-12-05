@@ -13,7 +13,8 @@ Open **Webcam Music** on the Mac and choose **Play camera with built-in sound** 
 | Melody or Chords | One open hand arms the instrument. Pinch to play the selected degree or chord. |
 | Two melodies | Arm each hand separately. Each can hold its own note. When both hands share a pitch, it sounds until the last hand releases. |
 | Melody + Helper / Chords + Helper | Start the playing hand on the left of the visible frame and the Helper hand on the right. Use the swap option to reverse the roles. The Helper is continuously active while visible. |
-| Helper only / Two Helpers | Play notes on a real keyboard. Each visible Helper's height controls its own assignment. Pick two different assignments for Two Helpers. |
+| Helper only | Play notes on a real keyboard. Tick any combination of the five Camera effects directly beneath Play with. Each selected effect shows its movement. |
+| Helper · one height control / Two Helpers | Each visible Helper's height controls its own assignment. Pick two different assignments for Two Helpers. |
 
 The built-in synth sends sound to this device's selected speaker or audio interface. During playback, **Device synth ready** confirms that the browser audio context is running. If the browser interrupts audio, **Enable sound** restores it from a new tap. An unanswered audio-activation request leaves the camera and **Stop & release** available. The test receipt appears after its C4 has been generated. Check the device's output volume to listen to it.
 
@@ -56,7 +57,9 @@ The note bands follow the palm center from low to high. If a playing hand briefl
 
 ### Choose the camera effects
 
-Choose **Keyboard · multi-gesture Helper → Camera effects** to play a MIDI keyboard with one hand and shape the sound with the other. From **Helper only**, **Choose multiple effects…** opens the same checkboxes and carries over your current assignment. Tick the effects you want before starting the camera. The checkbox labels and camera guide show the gestures for your selection. **Stop & release** lets you change the selection.
+Choose **Helper only** under **Play with**. **Camera effects** opens directly beneath it, with checkboxes for **Vibrato**, **Expression**, **Filter**, **Pitch bend** and **Sustain**. Select one effect or several together before starting the camera. The selected rows are highlighted, and each row shows the movement that controls it. The descriptions update when expression and vibrato use separate height and proximity movements. **Stop & release** makes the checkboxes editable again.
+
+**Helper · one height control** keeps the single palm-height assignment available. Its **Choose multiple effects…** button opens the combined-gesture checkboxes with the current assignment selected. A separate set of checkbox choices is remembered for **Finger chords + Helpers · one hand**, where the chord hand can control expression, vibrato and filter together.
 
 | Effect | Gesture |
 | --- | --- |

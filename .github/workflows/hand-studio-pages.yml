@@ -1,0 +1,130 @@
+name: Publish Hand Studio camera website
+
+on:
+  push:
+    branches: [agents/camera-standalone-ensemble]
+    paths:
+      - studio/Resources/gesture-player/**
+      - studio/scripts/prepare-hand-landmarker.py
+      - studio/scripts/package-hand-studio.py
+      - studio/scripts/stage-hand-studio-pages.py
+      - studio/scripts/verify-hand-studio-pages.cjs
+      - downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip
+      - .github/workflows/hand-studio-pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: tihulu-camera-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/agents/camera-standalone-ensemble'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the existing Pages publication
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" > "$RUNNER_TEMP/camera-pages.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads((Path(os.environ['RUNNER_TEMP']) / 'camera-pages.json').read_text())
+          assert config['source'] == {'branch':'gh-pages', 'path':'/docs'}, config['source']
+          assert config['html_url'].startswith('https://'), config['html_url']
+          print('Publishing the camera player under ' + config['html_url'].rstrip('/') + '/camera/')
+          PY
+      - name: Verify the musical controls
+        working-directory: source/studio
+        run: node --test scripts/test-gesture-*.mjs
+      - name: Prepare the pinned local camera runtime
+        run: |
+          python3 source/studio/scripts/prepare-hand-landmarker.py \
+            --from-player-zip source/downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip \
+            --output "$RUNNER_TEMP/camera-vendor"
+          npm install --prefix "$RUNNER_TEMP/camera-browser-tools" --no-audit --no-fund playwright-core@1.57.0
+      - uses: actions/checkout@v4
+        with:
+          path: site
+          ref: gh-pages
+      - name: Stage, verify and update the public camera files
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          export NODE_PATH="$RUNNER_TEMP/camera-browser-tools/node_modules"
+          git -C site config user.name 'github-actions[bot]'
+          git -C site config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          published=false
+          for attempt in 1 2 3; do
+            git -C site fetch origin gh-pages:refs/remotes/origin/gh-pages
+            git -C site reset --hard origin/gh-pages
+            python3 source/studio/scripts/stage-hand-studio-pages.py \
+              --ref "$GITHUB_SHA" --vendor "$RUNNER_TEMP/camera-vendor" --site-root site/docs
+            node source/studio/scripts/verify-hand-studio-pages.cjs site/docs
+            git -C site add docs/camera docs/index.html docs/.nojekyll
+            if git -C site diff --cached --quiet; then
+              published=true
+              break
+            fi
+            git -C site commit -m "Publish Hand Studio camera from $GITHUB_SHA"
+            if git -C site push origin HEAD:gh-pages; then
+              published=true
+              break
+            fi
+            echo 'The Pages branch changed during verification. Restaging against its latest commit.'
+          done
+          test "$published" = true
+      - name: Request the GitHub Pages build
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Verify the published revision and browser asset types
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+          from pathlib import Path
+          config = json.loads((Path(os.environ['RUNNER_TEMP']) / 'camera-pages.json').read_text())
+          camera = config['html_url'].rstrip('/') + '/camera/'
+          revision = os.environ['GITHUB_SHA']
+          for attempt in range(36):
+              try:
+                  request = urllib.request.Request(camera + 'source.json?revision=' + revision, headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      published = json.load(response)
+                  if published['sourceRevision'] == revision:
+                      break
+              except (OSError, ValueError, KeyError) as error:
+                  print('Waiting for the published revision. ' + str(error))
+              time.sleep(10)
+          else:
+              raise SystemExit('GitHub Pages has not served the requested source revision yet.')
+          for asset, allowed in [
+              ('player.mjs', {'text/javascript', 'application/javascript'}),
+              ('vendor/vision_bundle.mjs', {'text/javascript', 'application/javascript'}),
+              ('vendor/wasm/vision_wasm_internal.wasm', {'application/wasm'}),
+              ('vendor/hand_landmarker.task', None),
+          ]:
+              request = urllib.request.Request(camera + asset + '?revision=' + revision, method='HEAD')
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  assert response.status == 200, asset
+                  if allowed:
+                      assert response.headers.get_content_type() in allowed, (asset, response.headers.get_content_type())
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Published [Hand Studio](' + camera + ') from `' + revision + '`.\n')
+          print('Published and verified ' + camera)
+          PY

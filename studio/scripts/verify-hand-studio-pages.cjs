@@ -1,0 +1,96 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path"), http = require("node:http");
+const {createHash} = require("node:crypto");
+const {chromium} = require("playwright-core");
+
+async function main() {
+  const root = path.resolve(process.argv[2] || "");
+  assert.ok(process.argv[2] && fs.existsSync(path.join(root,"camera/source.json")), "Pass the staged Pages document root.");
+  const prefix = "/Tihulu-Trackpad-M-Mouse-Instrument";
+  const manifest = JSON.parse(fs.readFileSync(path.join(root,"camera/source.json"),"utf8"));
+  assert.match(manifest.sourceRevision,/^[0-9a-f]{40}$/);
+  for (const [file,digest] of Object.entries(manifest.files)) {
+    assert.equal(createHash("sha256").update(fs.readFileSync(path.join(root,"camera",file))).digest("hex"),digest,file);
+  }
+  const types = {".html":"text/html", ".css":"text/css", ".mjs":"text/javascript", ".js":"text/javascript",
+    ".wasm":"application/wasm", ".task":"application/octet-stream", ".json":"application/json"};
+  const executable = [process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium"].find(value=>value && fs.existsSync(value));
+  assert.ok(executable,"A Chrome or Chromium executable is required.");
+  const server = http.createServer((request,response) => {
+    const url = new URL(request.url,"http://localhost");
+    if (!url.pathname.startsWith(prefix+"/")) { response.writeHead(404).end(); return; }
+    const relative = decodeURIComponent(url.pathname.slice(prefix.length+1));
+    const file = path.resolve(root,relative.endsWith("/") || !relative ? relative+"index.html" : relative);
+    if (!file.startsWith(root+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      response.writeHead(404).end(); return;
+    }
+    response.writeHead(200,{"Content-Type":types[path.extname(file)] || "text/plain",
+      "Content-Length":fs.statSync(file).size,"Cache-Control":"no-store"});
+    fs.createReadStream(file).pipe(response);
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const origin = "http://127.0.0.1:"+server.address().port;
+  const args = ["--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream","--enable-unsafe-swiftshader"];
+  if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.push("--no-sandbox");
+  let browser;
+  try {
+    browser = await chromium.launch({executablePath:executable,headless:true,args,timeout:15000});
+    const context = await browser.newContext({viewport:{width:1280,height:900}});
+    const errors = [], external = [], vendor = [];
+    await context.route("**/*",route=>{
+      if (new URL(route.request().url()).origin===origin) return route.continue();
+      external.push(route.request().url()); return route.abort();
+    });
+    const page = await context.newPage();
+    page.on("pageerror",error=>errors.push(error.message));
+    page.on("response",response=>{
+      if (response.url().includes("/vendor/")) vendor.push({url:response.url(),status:response.status(),type:response.headers()["content-type"]});
+    });
+    await page.goto(origin+prefix+"/");
+    await page.locator("#cameraPlayerLink").click();
+    assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
+    await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
+    const scales = await page.evaluate(async()=>Object.keys((await import(new URL("./scale-catalog.mjs",location.href).href)).studioScales).length);
+    assert.equal(scales,107);
+    for (const width of [320,390,768,1280]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Camera overflow at "+width);
+      for (const id of ["start","testSound"]) {
+        const box = await page.locator("#"+id).boundingBox();
+        assert.ok(box && box.height>=44 && box.y+box.height<=900,id+" unreachable at "+width);
+      }
+    }
+    await page.locator("#start").click();
+    await page.waitForFunction(()=>/Hand checks: [1-9]/.test(document.querySelector("#cameraStats").textContent),null,{timeout:45000});
+    const running = await page.evaluate(()=>({status:document.querySelector("#status").textContent,
+      statistics:document.querySelector("#cameraStats").textContent,audio:document.querySelector("#audioStatus").textContent}));
+    assert.match(running.audio,/ready/i);
+    await page.locator("#stop").click();
+    await page.waitForFunction(()=>!document.querySelector("#start").disabled);
+    await page.getByRole("link",{name:"Drum Pads & Air Drums",exact:true}).click();
+    assert.equal(new URL(page.url()).pathname,prefix+"/camera/drums.html");
+    await page.locator("#pads .pad").first().waitFor({state:"attached"});
+    assert.equal(await page.locator("#pads .pad").count(),8);
+    await page.locator("#enableSound").click();
+    await page.waitForFunction(()=>document.querySelector("#soundStatus").textContent.includes("Sound ready"));
+    await page.locator("#stop").click();
+    for (const width of [320,390,768,1280]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Drum overflow at "+width);
+    }
+    await page.getByRole("link",{name:"Hand Studio",exact:true}).click();
+    assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
+    assert.ok(vendor.some(item=>item.url.endsWith(".wasm") && item.type==="application/wasm"),"WASM did not load correctly");
+    assert.ok(vendor.some(item=>item.url.endsWith("hand_landmarker.task")),"Camera model was not loaded");
+    assert.ok(vendor.every(item=>item.status===200),JSON.stringify(vendor));
+    assert.deepEqual(external,[]);
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({result:"PASS",sourceRevision:manifest.sourceRevision,scales,running,vendor,
+      widths:[320,390,768,1280],navigation:"Home → camera → drums → camera"},null,2));
+  } finally {
+    await browser?.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+}
+
+main().catch(error=>{console.error(error);process.exitCode=1;});

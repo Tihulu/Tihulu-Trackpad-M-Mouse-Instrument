@@ -37,6 +37,12 @@
 <section class="panel" aria-label="Instrument settings">
 <h2>Instrument</h2>
 <label>Play with<select id="layout"></select></label>
+<fieldset id="cameraEffects" hidden><legend>Camera effects</legend>
+<p id="effectsHint"></p>
+<div id="effectChoices"></div>
+<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
+<p id="vibratoHint"></p>
+</fieldset>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
 <div id="pitchControls">
 <label>Scale collection<select id="scaleGroup"></select></label>
@@ -61,11 +67,6 @@
 <label id="helperABox" hidden>Helper assignment<select id="helperA"></select></label>
 <button id="expandHelper" type="button" hidden>Choose multiple effects…</button>
 <label id="helperBBox" hidden>Second helper<select id="helperB"></select></label>
-<fieldset id="cameraEffects" hidden><legend>Camera effects</legend>
-<div id="effectChoices"></div>
-<p id="vibratoHint"></p>
-</fieldset>
-<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
 <h2>Output</h2>
 <label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
 <label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>

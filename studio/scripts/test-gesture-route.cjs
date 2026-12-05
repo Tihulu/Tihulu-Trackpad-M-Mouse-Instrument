@@ -111,7 +111,23 @@ async function rehearse(frame, scenario) {
     check(get("scale").value==="personal.keyboard" && !win.location.hash &&
       get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
   } else if (scenario === "routes") {
+    const helperChoice=[...get("layout").options].find(option=>option.textContent==="Helper only");
+    check(helperChoice?.value==="multiHelper","The normal Helper choice does not open selectable effects");
+    choose("layout",helperChoice.value);
+    check(!get("cameraEffects").hidden && get("cameraEffects").previousElementSibling.querySelector("#layout") &&
+      get("expandHelper").hidden,"Helper effects require an extra disclosure or appear below unrelated tuning");
+    for (const [width,height] of [[320,568],[390,844],[1280,800]]) {
+      frame.style.width=width+"px";frame.style.height=height+"px";
+      const choices=[...doc.querySelectorAll("#effectChoices label")].filter(label=>!label.hidden);
+      check(choices.length===5 && doc.documentElement.scrollWidth<=width,"Helper effects overflow the viewport");
+      for (const label of choices) {
+        const bounds=label.getBoundingClientRect();
+        check(bounds.width>0 && bounds.height>=44 && bounds.left>=0 && bounds.right<=width &&
+          label.querySelector("small").textContent.length>0,"An effect lacks a readable gesture or tap target");
+      }
+    }
     choose("layout","helper");
+    check(get("layout").selectedOptions[0].textContent.includes("one height control"),"The positional Helper is indistinguishable from combined gestures");
     check(get("output").value==="midi" && get("start").disabled,"Helper without a port should wait");
     check(!get("expandHelper").hidden && !get("expandHelper").disabled, "Simple Helper has no route to multiple effects");
     choose("helperA","expression");
