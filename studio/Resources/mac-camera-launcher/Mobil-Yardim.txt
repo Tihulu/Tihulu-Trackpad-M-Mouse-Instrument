@@ -37,3 +37,19 @@ cihazdan sonra sıradaki boş oyuncu seçilir. Her yuvaya telefon veya tablet ba
 Cihazda Play → Webcam Music veya piyano yüzeyini seç. Kamera izni vermeden
 piyano ile ses yolunu dene. Logic'te her yazılım enstrümanına Mac'te o oyuncu için
 gösterilen TIHULU Group girişini ata. Oyuncuların MIDI kanalları sırasıyla 1–4.
+
+
+Kamerayla makam ve Air Drums
+Telefonda Open Hand Studio → Scale collection ile Mac’teki hazır dizileri seç.
+Mac'ten dışa aktardığın kişisel dizileri Tuning details & personal scales’ta aç.
+Eşleşmiş kamera ile Logic'te çalmak için Mac'teki Mobile group controllers
+bölümünde Camera scale on a Logic track’i aç. Oyuncuyu, diziyi ve kökü seçip
+.pst dosyasını kaydet. O oyuncunun Logic kanalında MIDI FX → Scripter →
+Load Setting ile yükle. Per-note detune destekleyen bir enstrüman seç.
+Air Drums için One phone · Air Drum stick veya Two phones · Air Drum sticks’i
+seç. Telefonda Air stick’i aç, bir parçaya dokun, telefonu kısa süre sabit
+tut ve küçük bir baget vuruşu yap. Mac'in kabul ettiği son vuruş ekranda görünür.
+Üç kişi kamerayla melodiyi çalarken dördüncü kişi Air Drums çalacaksa
+Instrument Groups → Party Jam → Three cameras + Air Drums şablonunu yükle.
+İlk üç oyuncu ayrı melodik MIDI girişlerini, dördüncü oyuncu ayrı bir girişte
+kanal 10'u kullanır. Dördüncü cihaz telefonda veya tablette Air stick’i açar.

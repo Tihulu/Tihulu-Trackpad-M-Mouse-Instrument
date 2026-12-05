@@ -70,7 +70,8 @@ def main():
     required_files = (
         "gesture/index.html", "gesture/player.mjs", "gesture/style.css",
         "gesture/standalone-tracker.mjs", "gesture/paired-hands-worker.js",
-        "gesture/music.mjs", "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
+        "gesture/music.mjs", "gesture/scale-catalog.mjs", "gesture/practice-scales.mjs",
+        "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
         "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
         "gesture/vendor/hand_landmarker.task", "gesture/vendor/vision_bundle.mjs",
         "gesture/vendor/wasm/vision_wasm_internal.js",

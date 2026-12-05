@@ -1,5 +1,6 @@
 import {loadPlayerTracker} from "./standalone-tracker.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, chordSlotChoices, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
+import {createGestureMapper, layouts, scales, chords, getFingerChordChoices, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
+import {parsePracticeScales, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
 import {createGestureOutput} from "./output.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -12,7 +13,7 @@ const isFinger = () => roles().includes("fingerChord");
 const isMultiHelper = () => ui.layout.value==="multiHelper";
 const expressiveMode = () => ui.layout.value==="expressiveChords" ? "chord" : isMultiHelper() ? "keyboard" : null;
 function selectedChordSlots() {
-  if (ui.chordBank.value==="custom") return fingerSelectors.map(el=>el.value);
+  if (ui.chordBank.value==="custom") return fingerSelectors.map((el, i)=>el.value || defaultFingerSlots[i]);
   return ui.chordBank.value==="jazz" ? jazzFingerSlots : defaultFingerSlots;
 }
 function guideOptions() {
@@ -32,10 +33,37 @@ function optionList(select, pairs) {
 }
 optionList(ui.layout,Object.entries(layouts).map(([id,entry])=>[id,entry.label]));
 optionList(ui.chord,Object.entries(chords).map(([id,entry])=>[id,entry.label]));
-optionList(ui.scale,Object.entries(scales).map(([id,entry])=>[id,entry.label]));
-optionList(ui.root,Array.from({length:25},(_,i)=>[48+i,noteName(48+i)]));
+function populateCollections(group) {
+  const groups = [...new Set(Object.values(scales).map(entry => entry.group))];
+  optionList(ui.scaleGroup, groups.map(label => [label, label]));
+  ui.scaleGroup.value = group;
+  populateScaleMenu();
+}
+function populateScaleMenu() {
+  const entries = Object.entries(scales).filter(([, entry]) => entry.group === ui.scaleGroup.value);
+  if (ui.scaleGroup.value === personalGroup)
+    entries.sort(([, a], [, b]) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || a.label.localeCompare(b.label));
+  optionList(ui.scale, entries.map(([id,entry]) => [id, (entry.favorite ? "★ " : "") + entry.label +
+    (Number.isInteger(entry.root) ? " · " + noteName(entry.root) : "")]));
+}
+function showTuning() {
+  const id = ui.scale.value, entry = scales[id];
+  const cents = entry.steps.map(step => Number((step * 100).toFixed(2)));
+  const kind = {theoretical:"Theoretical pitch collection", approximation:"Approximate pitch model",
+    researchPrototype:"Published research prototype", mathematical:"Mathematical tuning", documentedSample:"Documented sample"};
+  ui.scaleRange.textContent = (kind[entry.kind] || entry.kind) + " · " + entry.steps.length +
+    (entry.octavePeriodic ? " degrees per octave" : " degrees in a finite reference");
+  ui.scaleCents.textContent = "Cents from root · " + cents.join(" · ");
+  const turkish = id.startsWith("tr.");
+  ui.scaleCommas.hidden = !turkish;
+  ui.scaleCommas.textContent = turkish ? "53-comma positions · " + entry.steps.map(n => Math.round(n * 53 / 12)).join(" · ") : "";
+  ui.scaleNote.textContent = entry.note;
+  ui.scaleSource.textContent = entry.source;
+}
+populateCollections(scales["classical.Major"].group);
+optionList(ui.root,Array.from({length:128},(_,i)=>[i,noteName(i)]));
 for (const select of [ui.helperA,ui.helperB]) optionList(select,Object.entries(helpers));
-ui.layout.value="note";ui.scale.value="major";ui.root.value="60";ui.helperB.value="sustain";
+ui.layout.value="note";ui.scale.value="classical.Major";ui.root.value="60";ui.helperB.value="sustain";
 
 const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
 const colors=["#99f8c6","#ffc489"];
@@ -65,6 +93,8 @@ function renderHands(frame) {
     let tip = !hand ? (session?"Show an open hand":"Camera off") : role==="helper" ? (hand.value==null ? "Open hand to engage" : Math.round(hand.value*100)+"%") :
       hand.pitches?.length ? hand.pitches.map(noteName).join(" · ") : hand.armed ? "Hand detected · pinch to play" : "Hand detected · open to arm";
     if (hand && role==="fingerChord") tip=hand.stableCount && hand.pitches?.length ? hand.stableCount+" · "+hand.chordLabel+" · playing" : hand.count===0 ? "Fist · released" : "Hold up 1–5 fingers";
+    if (hand && role==="fingerChord" && hand.stableCount > 0 && hand.count === hand.stableCount && !hand.pitches?.length)
+      tip = hand.chordLabel + " · choose another finger assignment";
     if (hand && role==="multiHelper") tip="Move for modulation · rotate for filter · pinch and slide to bend · fist for sustain";
     if (hand && role==="note" && hand.armed && !hand.pinched && hand.pitchLabel) tip=hand.pitchLabel+" · ready · pinch to play";
     if (!hand && session && role==="fingerChord") tip="Show 1–5 fingers";
@@ -88,7 +118,7 @@ function initHandRows(){
 }
 function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt),midiMode=ui.output.value==="midi";
-  for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.port,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors]) el.disabled=locked;
+  for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.port,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors,ui.importScales]) el.disabled=locked;
   ui.fingerSettings.hidden=!isFinger();
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
   ui.latchBox.hidden=!isMultiHelper();
@@ -160,15 +190,26 @@ function populateFingerChoices() {
   const key=ui.scale.value+"/"+ui.root.value;
   if(customChoiceKey===key)return;
   const saved=fingerSelectors.map((el,i)=>el.value || defaultFingerSlots[i]);
-  const choices=Object.entries(chordSlotChoices).map(([id,label])=>{
-    const item=getGestureLegend({scale:ui.scale.value,root:Number(ui.root.value),chordSlots:Array(5).fill(id)}).fingers[0];
-    return [id,label+" · "+item.label];
+  const choices = getFingerChordChoices({scale:ui.scale.value, root:Number(ui.root.value)});
+  fingerSelectors.forEach((el,i) => {
+    el.replaceChildren(...choices.map(({id,label,pitches}) => {
+      const option = new Option(label,id);
+      option.disabled = !pitches.length;
+      return option;
+    }));
+    el.value = saved[i];
   });
-  fingerSelectors.forEach((el,i)=>{optionList(el,choices);el.value=saved[i];});
   customChoiceKey=key;
 }
 function changeSettings(event) {
-  populateFingerChoices();
+  const target = event?.target;
+  if (target === ui.scaleGroup) populateScaleMenu();
+  if (target === ui.scaleGroup || target === ui.scale) {
+    const {root} = scales[ui.scale.value];
+    if (Number.isInteger(root)) ui.root.value = String(root);
+  }
+  if (!event || target === ui.scaleGroup || target === ui.scale) showTuning();
+  if (isFinger() && ui.chordBank.value === "custom") populateFingerChoices();
   midiRequest++;ui.receipt.textContent="";ui.synthReceipt.textContent="";
   if(event?.target===ui.output&&!onlyHelper())instrumentOutput=ui.output.value;
   if(onlyHelper())ui.output.value="midi";
@@ -176,7 +217,29 @@ function changeSettings(event) {
   ui.picture.classList.toggle("mirror",ui.mirror.checked);
   initHandRows();refreshForm();
 }
-for(const el of [ui.layout,ui.swap,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.port,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.port,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+let importSequence = 0;
+ui.importScales.addEventListener("change", async () => {
+  const sequence = ++importSequence;
+  const file = ui.importScales.files[0];
+  ui.importScales.value = "";
+  if (!file || ui.importScales.disabled) return;
+  try {
+    if (file.size > practiceFileLimit) throw new Error("Choose a Studio scale file of at most 256 KiB.");
+    const records = parsePracticeScales(await file.text());
+    if (sequence !== importSequence) return;
+    if (ui.importScales.disabled) throw new Error("Stop playback and select the file again.");
+    replacePersonalScales(records);
+    customChoiceKey = "";
+    populateCollections(personalGroup);
+    changeSettings({target:ui.scale});
+    const count = Object.keys(records).length;
+    ui.importStatus.textContent = count + (count === 1 ? " personal scale available" : " personal scales available") + " for this session.";
+  } catch (error) {
+    if (sequence === importSequence)
+      ui.importStatus.textContent = error instanceof SyntaxError ? "Choose a valid Studio JSON file." : error.message;
+  }
+});
 function refreshPorts() {
   const keyboard=ui.keyboardInput.value;
   const inputs=Array.from(midi?.inputs?.values()||[]).filter(input=>input.state==="connected");

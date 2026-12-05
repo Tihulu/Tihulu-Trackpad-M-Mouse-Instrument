@@ -1,22 +1,19 @@
-// Pitches are MIDI note numbers in semitones. Fractions carry tuning all the way to the output.
-function equalDivision(count) {
-  return Array.from({length:count}, (_, i) => 12 * i / count);
+import {studioScales, scaleAliases} from "./scale-catalog.mjs";
+
+// Keep existing mapper configurations readable, with each native scale listed once in the picker.
+function scaleLookup(personal = {}) {
+  const entries = {...studioScales, ...personal};
+  for (const [alias, id] of Object.entries(scaleAliases)) {
+    Object.defineProperty(entries, alias, {value:studioScales[id]});
+  }
+  return Object.freeze(entries);
 }
-function commaDegrees(counts) {
-  return counts.map(count => 12 * count / 53);
+export let scales = scaleLookup();
+export function replacePersonalScales(records) {
+  if (Object.keys(records).some(id => !id.startsWith("personal.")))
+    throw new RangeError("Personal scale IDs must be in the personal collection.");
+  scales = scaleLookup(records);
 }
-export const scales = {
-  major:      {label:"Major", steps:[0, 2, 4, 5, 7, 9, 11]},
-  minor:      {label:"Natural minor", steps:[0, 2, 3, 5, 7, 8, 10]},
-  pentatonic: {label:"Major pentatonic", steps:[0, 2, 4, 7, 9]},
-  chromatic:  {label:"Chromatic", steps:equalDivision(12)},
-  quarterTone:{label:"Quarter tones · 24-EDO", steps:equalDivision(24)},
-  // Reference collections match NoSpeakerCore/WorldTuningLibrary (ar.rast, tr.rast, tr.ussak).
-  // These fixed degrees specify pitches. A performance can use other intonation and melodic courses.
-  neutral24:  {label:"Arabic Rast · 24-EDO model", steps:[0, 2, 3.5, 5, 7, 9, 10.5]},
-  rast53:     {label:"Turkish Rast · 53-comma model", steps:commaDegrees([0, 9, 17, 22, 31, 40, 48])},
-  ussak53:    {label:"U\u015f\u015fak · 53-comma model", steps:commaDegrees([0, 8, 13, 22, 31, 35, 44])}
-};
 
 export const layouts = {
   note:        {label:"Melody", roles:["note"]},
@@ -43,18 +40,21 @@ export const chords = {
 const clamp = value => Math.max(0, Math.min(1, value));
 const emptyFrame = () => ({hands:[], pitches:[], helpers:[], ambiguous:false});
 
-function degreePitch(root, steps, degree) {
+function degreePitch(root, scale, degree) {
+  const {steps, octavePeriodic} = scale;
+  if (!octavePeriodic && degree >= steps.length) return undefined;
   const octave = Math.floor(degree / steps.length);
   return root + octave * 12 + steps[degree % steps.length];
 }
-function noteGroup(role, root, steps, degree, chord) {
-  const base = degreePitch(root, steps, degree);
-  if (role === "note") return base <= 127 ? [base] : [];
-  // In a scale triad, stack degrees 1, 3 and 5 of the chosen scale, continuing into the next octave.
-  const intervals = chords[chord].intervals;
-  const pitches = intervals ? intervals.map(i => base + i)
-                            : [0, 2, 4].map(i => degreePitch(root, steps, degree + i));
-  return pitches.filter(pitch => pitch <= 127);
+
+function chordPitches(root, scale, degree, intervals, degreeOffsets) {
+  const base = degreePitch(root, scale, degree);
+  if (base == null) return [];
+  const pitches = intervals ? intervals.map(offset => base + offset)
+                            : degreeOffsets.map(offset => degreePitch(root, scale, degree + offset));
+  // A finite measurement can span more than one octave, or end well before one.
+  const limit = scale.octavePeriodic ? 127 : Math.min(127, root + scale.steps.at(-1));
+  return pitches.filter(pitch => pitch != null && pitch <= limit);
 }
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
@@ -91,19 +91,24 @@ export const chordSlotChoices = Object.fromEntries(
 export const defaultFingerSlots = Object.freeze(["1/3","2/3","3/3","4/3","5/3"]);
 export const jazzFingerSlots = Object.freeze(["2/7","5/7","1/7","4/7","6/7"]);
 
-function fingerSlot(id, count, root, steps) {
+function fingerSlot(id, count, root, scale) {
   const [number, shape] = id.split("/");
   const degree = Number(number) - 1;
-  const pitch = degreePitch(root, steps, degree);
-  let all;
-  if (shape === "3" || shape === "7") {
-    const offsets = shape === "3" ? [0,2,4] : [0,2,4,6];
-    all = offsets.map(offset => degreePitch(root, steps, degree + offset));
-  } else {
-    const intervals = shape === "maj7" ? [0,4,7,11] : shape === "min7" ? [0,3,7,10] : chords[shape].intervals;
-    all = intervals.map(offset => pitch + offset);
-  }
-  return {count, degree, label:chordName(pitch, all, degree, all.length === 4), pitches:all.filter(n => n <= 127)};
+  const pitch = degreePitch(root, scale, degree);
+  if (pitch == null || pitch > 127) return {count, degree, label:pitch == null ? "Outside reference" : "Outside MIDI range", pitches:[]};
+  const seventh = shape === "7" || ["maj7", "min7", "dom7"].includes(shape);
+  const intervals = shape === "maj7" ? [0,4,7,11] : shape === "min7" ? [0,3,7,10] : chords[shape]?.intervals;
+  const pitches = chordPitches(root, scale, degree, intervals, seventh ? [0,2,4,6] : [0,2,4]);
+  return {count, degree, label:chordName(pitch, pitches, degree, pitches.length === 4), pitches};
+}
+
+export function getFingerChordChoices({scale="major", root=60} = {}) {
+  if (!Object.hasOwn(scales, scale) || !Number.isFinite(root) || root < 0 || root > 127)
+    throw new RangeError("Invalid finger chord tuning");
+  return Object.entries(chordSlotChoices).map(([id, description]) => {
+    const {pitches, label} = fingerSlot(id, 0, root, scales[scale]);
+    return {id, pitches, label:description + " · " + label};
+  });
 }
 
 // Bounds use camera display coordinates (0 at the top), with the outer bands extending to the edges.
@@ -111,18 +116,20 @@ export function getGestureLegend({scale="major", root=60, chord="auto", chordSlo
   if (!Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) || !Number.isFinite(root) || root < 0 || root > 127 ||
       !Array.isArray(chordSlots) || chordSlots.length !== 5 || !chordSlots.every(slot => Object.hasOwn(chordSlotChoices, slot)))
     throw new RangeError("Invalid gesture legend");
-  const steps = scales[scale].steps;
-  const spacing = .70 / steps.length;
-  const lanes = Array.from({length:steps.length + 1}, (_, degree) => {
-    const y = .85 - spacing * degree;
-    const pitch = degreePitch(root, steps, degree);
-    const pitches = noteGroup("chord", root, steps, degree, chord);
-    const minY = degree === steps.length ? 0 : y - spacing / 2;
+  const tuning = scales[scale];
+  let lastDegree = tuning.steps.length - (tuning.octavePeriodic ? 0 : 1);
+  while (lastDegree > 0 && degreePitch(root, tuning, lastDegree) > 127) lastDegree--;
+  const spacing = lastDegree ? .70 / lastDegree : 0;
+  const lanes = Array.from({length:lastDegree + 1}, (_, degree) => {
+    const y = lastDegree ? .85 - spacing * degree : .5;
+    const pitch = degreePitch(root, tuning, degree);
+    const pitches = chordPitches(root, tuning, degree, chords[chord].intervals, [0,2,4]);
+    const minY = degree === lastDegree ? 0 : y - spacing / 2;
     const maxY = degree === 0 ? 1 : y + spacing / 2;
     return {degree, y, minY, maxY, pitch, pitches, label:displayPitch(pitch),
-      chordLabel:chordName(pitch, pitches, degree % steps.length, pitches.length === 4)};
+      chordLabel:chordName(pitch, pitches, degree % tuning.steps.length, pitches.length === 4)};
   });
-  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, steps));
+  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, tuning));
   return {lanes, fingers};
 }
 
@@ -205,7 +212,6 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 250)
     throw new RangeError("Invalid gesture mapping");
   const roles = swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
-  const {steps} = scales[scale];
   const tracks = roles.map(() => null);
   const needsFingers = roles.includes("fingerChord") || roles.includes("multiHelper");
   const legend = getGestureLegend({scale, root, chord, chordSlots});
@@ -278,7 +284,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       const armed = hand.aperture >= 0.35 || Boolean(prior?.armed);
       const pinched = armed && (prior?.pinched ? hand.aperture < 0.35 : hand.aperture <= 0.18);
       const level = clamp((hand.y - 0.15) / 0.70);
-      const position = level * steps.length;
+      const position = level * (legend.lanes.length - 1);
       let degree = Math.round(position);
       // Use a 0.16-degree deadband around each boundary while pitch is sustained.
       if (prior?.pinched && pinched && Math.abs(position - prior.degree) <= 0.66) degree = prior.degree;
@@ -287,8 +293,10 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       const countState = counting ? stableCount(hand, prior, time) : {};
       const selected = countState.stableCount > 0 ? legend.fingers[countState.stableCount - 1] : null;
       const lane = legend.lanes[degree];
-      const pitches = role === "fingerChord" ? (selected?.pitches ?? []) :
-        pinched && (role === "note" || role === "chord") ? noteGroup(role, root, steps, degree, chord) : [];
+      let pitches = [];
+      if (role === "fingerChord") pitches = selected?.pitches ?? [];
+      if (pinched && role === "chord") pitches = lane.pitches;
+      if (pinched && role === "note" && lane.pitch <= 127) pitches = [lane.pitch];
       const value = role === "helper" ? level : null;
       // No coordinates or skeleton are reported while the detector cannot see the hand.
       const held = noteGapMS > 0 && pitches.length ? {slot,role,pitches,identity:hand.identity,

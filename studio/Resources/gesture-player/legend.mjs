@@ -121,9 +121,10 @@ export function createStageLegend(ui) {
     const hasFingers = roles.includes("fingerChord");
     ui.fingerLegend.hidden = !hasFingers;
     if (hasFingers) {
-      for (const {count,label} of data.fingers) {
+      for (const {count,label,pitches} of data.fingers) {
         const chip = element("li","fingerChip");
         chip.append(element("span","fingerCount",String(count)),element("strong","fingerChord",label));
+        chip.classList.toggle("unavailable", !pitches.length);
         chip.setAttribute("aria-label",count+" "+(count === 1 ? "finger" : "fingers")+" · "+label);
         ui.fingerLegend.append(chip); chips.push(chip);
       }
@@ -168,6 +169,11 @@ export function createStageLegend(ui) {
         line = playing ? count + (count === 1 ? " finger · " : " fingers · ") + hand.chordLabel :
           count === 0 && raw === 0 ? "Fist · released" : "Hold the shape";
         sub = playing ? (waiting ? "MIDI allocation pending" : "Playing") : "";
+        const selected = data.fingers[count - 1];
+        if (selected && raw === count && !selected.pitches.length) {
+          line = count + (count === 1 ? " finger · " : " fingers · ") + selected.label;
+          sub = "Choose another finger assignment.";
+        }
         if (Number.isInteger(raw) && raw !== count) sub = raw === 0 ? "Fist seen" : raw + " seen · " + (data.fingers.find(f=>f.count===raw)?.label || "");
         else if (playing && config.layout === "expressiveChords") {
           const controls = hand.controls || hand;

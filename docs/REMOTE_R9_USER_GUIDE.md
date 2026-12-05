@@ -10,6 +10,8 @@ On first use select **Set up the Mac connection check**. Follow the certificate 
 
 In Logic, select the named group input displayed for each player on its own software instrument track. Channels 1 through 4 carry lead, bass, keys and high melody respectively. Try a touch key before turning the camera on to check the sound route.
 
+For a mixed group, choose **Instrument Groups → Party Jam → Three cameras + Air Drums**. The first three mobile slots play lead, bass and keys on separate inputs. The fourth plays the full eight-piece drum kit on its own channel-10 input. Each slot accepts a phone or tablet. Choose **Air stick** on the fourth device. To tune the melodic players individually in Logic, open **Camera scale on a Logic track** in the Mac's mobile group panel.
+
 ### Air Drums with one or two phones
 
 Choose **One phone · Air Drum stick** for the complete eight-piece kit, or **Two phones · Air Drum sticks** for a split kit. Load and save the chosen group preset and start the same private LAN connection. Pair each phone to its own slot. Select **Air stick** on the phone, allow motion when prompted, tap a kit part, hold still to arm, then make a small stroke. After release, tap another part to retarget. The kit's XY editor sets the positions of the tappable pieces. Each phone shows the last hit the Mac accepted.

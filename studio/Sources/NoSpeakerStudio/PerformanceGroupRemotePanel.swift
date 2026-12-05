@@ -132,6 +132,9 @@ struct PerformanceGroupRemotePanel: View {
             VStack(alignment:.leading,spacing:7) {
                 Text("Join the Mac’s private Wi-Fi or local network on each device. Any phone or tablet can take any available player slot. Each player uses a separate one-time invitation.")
                     .font(.caption).foregroundStyle(.secondary)
+                if tuning == nil {
+                    CameraJamTuningPanel(groups: groups)
+                }
                 if !studio.groupGamepadsRunning {
                     Toggle("Private LAN (requires successful Builder loopback diagnostic)",isOn:$lan)
                         .disabled(!studio.remoteLoopbackVerified)

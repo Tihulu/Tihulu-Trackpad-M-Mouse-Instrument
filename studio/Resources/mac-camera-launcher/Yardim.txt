@@ -1,6 +1,6 @@
 Tihulu Instrument · Hand Studio
 
-Finder'da İndirilenler'i aç ve Tihulu-Mac-Kamera-Rehberli.zip dosyasına çift tıkla.
+Finder'da İndirilenler'i aç ve indirdiğin kamera ZIP dosyasına çift tıkla.
 Çıkan Tihulu-Mac-Kamera klasörünü aç. Mac-Kamera.command dosyasına çift
 tıkla. Finder uzantıları gizliyorsa adı Mac-Kamera olarak görünür. Dosyayı
 yanındaki Player klasörüyle birlikte tut.
@@ -65,3 +65,14 @@ Pedal ve pitch wheel ile birlikte kullanacaksan fiziksel klavyenin girişini
 burada seç, klavyeyi aynı MIDI kanalına ayarla. Logic'te yalnız bu ortak
 çıkışı dinle. Bu seçim klavyenin iki defa çalınmasını önler. Telefon veya
 tablet Web MIDI çıkışı sunmuyorsa yerel synth veya eşleşmiş Jam yolunu kullan.
+
+
+Makam ve kişisel diziler
+Scale collection → Turkish / Ottoman → Uşşak · 53-comma seç. Tuning details &
+personal scales bölümünde sent ve koma konumlarını görebilirsin. İran, Arap,
+Bizans, caz ve diğer koleksiyonlar da aynı menüdedir. Sabâ gibi sonlu
+diziler belgelenen son seste biter. Ses yüksekliğini karşılaştırmak için
+Uşşak’ın ikinci derecesini, ardından −1 ve −2 koma seçeneklerini çal.
+Kendi dizilerini Mac uygulamasında My scales & favorites → Export saved scales
+for Hand Studio… ile dışa aktar. JSON dosyasını kameradaki Tuning details &
+personal scales bölümünde aç. My scales menüsündeki diziler o oturumda çalınır.

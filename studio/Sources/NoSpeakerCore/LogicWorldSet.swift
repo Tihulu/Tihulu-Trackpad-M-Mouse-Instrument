@@ -32,13 +32,37 @@ public struct LogicWorldSet {
         guard let filter = PhysicalKeyboardScaleLock(world: preset, root: root, channel: channel - 1,
                                                      mode: .locked, keyPermissions: permissions, centOverrides: cents,
                                                      includeFiniteSpan: true) else { throw ExportError.invalidSettings }
+        try self.init(channel: channel) { note in
+            guard let key = filter.worldKeyTuning(note) else { return nil }
+            return Double(key.anchor) + key.cents / 100
+        }
+    }
+
+    /// Freeze the authorized input note numbers for one paired camera player's Logic track.
+    /// The phone sends logical keys. This map lives on that player's DAW track.
+    public init(cameraNotes: [Int], channel: Int, degrees: [Double], periodic: Bool, root: Int, firstDegree: Int = 0) throws {
+        guard (1...16).contains(channel), (1...25).contains(cameraNotes.count),
+              Set(cameraNotes).count == cameraNotes.count, cameraNotes.allSatisfy((0...127).contains),
+              degrees.indices.contains(firstDegree),
+              let tuning = MicrotonalKeyboardTuning(degrees: degrees, rootMIDI: root,
+                                                       referenceA4: 440, repeatsAtOctave: periodic)
+        else { throw ExportError.invalidSettings }
+        var targets: [Int: Double] = [:]
+        for (index, note) in cameraNotes.enumerated() {
+            let step = firstDegree + index
+            if !periodic && step >= degrees.count { break }
+            guard let pitch = tuning.pitch(step: step) else { throw ExportError.invalidSettings }
+            targets[note] = Double(root) + pitch.centsFromRoot / 100
+        }
+        try self.init(channel: channel) { targets[$0] }
+    }
+
+    private init(channel: Int, targetForNote: (Int) -> Double?) throws {
         var result = [Key?](repeating: nil, count: 128)
         var groups = [Double]()
         var used = [Int](repeating: 0, count: 128)
         for note in result.indices {
-            guard let key = filter.worldKeyTuning(note) else { continue }
-            let target = Double(key.anchor) + key.cents / 100
-            guard (0...127).contains(target) else { continue }
+            guard let target = targetForNote(note), (0...127).contains(target) else { continue }
             // Use the nearest semitone for both the MIDI and audio FX routes.
             // For dense scales and manual edits allocate
             // different lanes for overlapping destination notes.
