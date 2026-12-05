@@ -53,3 +53,12 @@ tut ve küçük bir baget vuruşu yap. Mac'in kabul ettiği son vuruş ekranda g
 Instrument Groups → Party Jam → Three cameras + Air Drums şablonunu yükle.
 İlk üç oyuncu ayrı melodik MIDI girişlerini, dördüncü oyuncu ayrı bir girişte
 kanal 10'u kullanır. Dördüncü cihaz telefonda veya tablette Air stick’i açar.
+
+Eşleştikten sonra Play → Choose an instrument ekranı bu oyuncunun kullanabileceği
+yüzeyleri gösterir. Bateride Drum pads ekrana dokunmak, Air Drums telefonu
+baget olarak kullanmak içindir. Çalmak için seçtiğin yüzeydeki başlatma
+düğmesine dokun. Tam kontrol yüzeyini Open combined controls ile açabilirsin.
+Eşleşmiş kamerada Helper only altında ilk ele bir atama seç. Also control with
+first-hand height kutularında işaretlediklerin de aynı el yüksekliğini izler.
+Bağımsız yükseklik, mesafe, bilek, pinch ve yumruk hareketleri için Open Hand
+Studio → Helper only → Choose multiple effects… kullan.

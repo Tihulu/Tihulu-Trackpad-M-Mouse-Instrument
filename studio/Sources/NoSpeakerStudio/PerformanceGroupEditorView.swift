@@ -10,6 +10,7 @@ struct PerformanceGroupEditorView: View {
     let currentPatch: InstrumentPatch
     let editInBuilder:(InstrumentPatch)->Void
     @Binding var starter: PerformanceGroupStarterPreset
+    @Binding var showDepthSetup: Bool
     let prepareNetworkCheck: () -> Void
     @State private var groupsExpanded=false
     @State private var offlinePreview:PerformanceGroupOfflinePreview?
@@ -55,6 +56,9 @@ struct PerformanceGroupEditorView: View {
     @State private var pendingDynamic:DynamicMPEStartConsent?
     @State private var confirmDynamic = false
     @State private var profile = PerformanceGroupProfile()
+    @State private var depthGroupID: UUID?
+    @State private var depthSource: SensorSource = .phone
+    @State private var editingDepth = false
     @State private var mobileDraft:PerformanceGroupMobileDraft?
     @State private var controllerMapGroup: PerformanceInstrumentGroup?
     @State private var saved = PerformanceGroupProfile()
@@ -268,7 +272,7 @@ struct PerformanceGroupEditorView: View {
             ForEach(SensorSource.groupRemoteSources,id:\.self) { source in
                 Button(source.rawValue) {
                     guard !editingLocked,!readFailed else { return }
-                    do { mobileDraft = try .init(profile:profile,groupID:group.id,source:source) }
+                    do { editingDepth = false; mobileDraft = try .init(profile:profile,groupID:group.id,source:source) }
                     catch { message = "Cannot edit mobile mappings until the group profile is valid." }
                 }
             }
@@ -1195,8 +1199,42 @@ struct PerformanceGroupEditorView: View {
         }
     }
 
+    private var depthSetup: some View {
+        GroupBox("LiDAR · distance control") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Use the native depth controller on a supported phone or tablet. Aim its depth sensor at the playing area, then calibrate the near and far positions on the device.")
+                    .font(.callout)
+                let group = profile.groups.first { $0.id == depthGroupID } ?? profile.groups.first
+                if let group {
+                    Picker("Instrument group", selection: Binding(get: { group.id }, set: { depthGroupID = $0 })) {
+                        ForEach(profile.groups) { Text($0.name).tag($0.id) }
+                    }
+                    Picker("Mobile player", selection: $depthSource) {
+                        ForEach(Array(SensorSource.groupRemoteSources.enumerated()), id: \.element) { index, slot in
+                            Text("Player " + String(index + 1) + " · " + slot.rawValue).tag(slot)
+                        }
+                    }
+                    Button("Choose what movement controls…") {
+                        do {
+                            editingDepth = true
+                            mobileDraft = try .init(profile: profile, groupID: group.id, source: depthSource)
+                        } catch { message = "Review the saved group and select an available mobile slot." }
+                    }.disabled(!profile.isValid)
+                }
+                Button("Add a new LiDAR group") {
+                    let group = PerformanceInstrumentGroup(name: "LiDAR " + String(profile.groups.count + 1))
+                    if profile.add(group) { depthGroupID = group.id }
+                }.disabled(profile.groups.count >= PerformanceGroupProfile.maximumGroups)
+                Text("After choosing Notes, Helper or both, apply the mapping, save the groups and pair the device in Mobile group controllers.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Close LiDAR setup") { showDepthSetup = false }
+            }.disabled(editingLocked || readFailed || !didLoad)
+        }
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
+            if showDepthSetup { depthSetup }
             starterPanel
             userPresetPanel
             quickPlayPanel
@@ -1302,7 +1340,7 @@ struct PerformanceGroupEditorView: View {
             }
         }
         .sheet(item:$mobileDraft) { draft in
-            PerformanceGroupMobileDraftView(draft:draft,apply:applyMobileDraft)
+            PerformanceGroupMobileDraftView(draft:draft,focusLiDAR:editingDepth,apply:applyMobileDraft)
         }
         .confirmationDialog("Start independent group MPE?",isPresented:$confirmTunedStart,titleVisibility:.visible) {
             Button("Confirm MPE Start") {

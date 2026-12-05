@@ -134,3 +134,10 @@ main{max-width:1240px;padding:0 clamp(15px,4vw,60px) 34px;margin:auto}.heading{m
 #importStatus:empty, #scaleNote:empty { display: none; }
 .pitchBand.quietLabel:not([data-state]) { border-top-color: transparent; }
 .fingerChip.unavailable { border-style: dashed; color: #bdcbc2; }
+
+#cameraEffects { min-width:0; margin:.8rem 0; padding:.4rem .7rem; border:1px solid #516259; border-radius:7px; }
+#cameraEffects legend { padding:0 .25rem; color:#dce7df; font-weight:600; }
+#effectChoices .check { min-height:44px; margin:.1rem 0; gap:.6rem; }
+#effectChoices small { display:block; margin-top:.1rem; font-weight:400; color:#c6d3cb; }
+#effectChoices input { flex-shrink:0; }
+#cameraEffects p { font-size:.8rem; }

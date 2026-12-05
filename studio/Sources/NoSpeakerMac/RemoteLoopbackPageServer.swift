@@ -306,7 +306,7 @@ body{margin:0 auto;max-width:1100px;padding:16px max(12px,env(safe-area-inset-ri
 #remoteFeedback p{margin:4px 0}
 #remoteFeedback p:empty{display:none}
 #connectionView:has(#connect:disabled) :is(#unpairedHandStudio,#localKeyboardTools){display:none}
-#unpairedHandStudio{margin-block:16px;padding-block:8px;border-block-start:1px solid #555}
+#unpairedHandStudio{margin-block:8px;padding-block:8px;border-block-start:1px solid #555}
 #unpairedHandStudio a{display:inline-flex;align-items:center;min-height:44px;color:#9be1c2;font-weight:600}
 #localKeyboardTools{margin-block:12px}
 #localKeyboardTools:has(#wmSolo[aria-expanded="true"])>summary{display:none}
@@ -426,13 +426,28 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
 #webcamMusicHost[data-playing=true] #wmVideoStage{width:min(100%,480px,calc(39vh * var(--camera-aspect,1.3333)));margin-inline:auto}
 #webcamMusicHost[data-playing=true] #webCameraVideo{width:100%;height:auto;aspect-ratio:var(--camera-aspect,auto)}
 #wmCameraHost #wmVideoStage[data-zones="2"]:has(video:not([hidden]))::after{content:"";position:absolute;inset:0 47%;border-inline:2px dashed white;background:#2225;pointer-events:none}
+#wmLinked{min-width:0;border:1px solid #637269;border-radius:8px}
+#wmLinked label{display:flex;align-items:center;gap:8px;min-height:44px;margin:0}
+#wmLinked input{width:20px;height:20px;accent-color:#85dfb5}
+#instrumentMenu>summary{font-weight:650;min-height:44px;line-height:1.4;align-content:center;cursor:pointer}
+#instrumentMenu[open]>summary{margin-bottom:8px}
+#instrumentCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:8px}
+#instrumentCards button{display:grid;gap:4px;align-content:center;padding:12px 14px;text-align:left;min-height:58px;margin:0;border:1px solid #556c67;border-left:3px solid #8fdaba;background:#1e302c;color:#f4faf7}
+#instrumentCards button span{font-size:.83rem;font-weight:normal;line-height:1.3;color:#c5d8ce}
+#moreInstruments>summary{display:list-item;line-height:44px;cursor:pointer;color:#b6cfc3}
+#instrumentMenu select{display:block}
+#instrumentMenu #combinedControls{min-height:44px}
+#playView[data-choosing=true]>:not(#playModeSection){display:none}
+#playModeStatus:empty{display:none}
+#connectionView .pairingOnly:has(>#secret){padding:8px 12px;border:1px solid #5a766a;border-radius:12px;background:#20312b}
+#connectionView #connect{min-height:44px;background:#b0e6c9;color:#13251b;font-weight:650}
 </style></head>
 <body><h1>Tihulu Instrument Remote</h1>
 <div id="remoteBar"><nav aria-label="Controller views"><button id="navPlay" aria-pressed="false" disabled>Play</button><button id="navSetup" aria-pressed="false" disabled>Setup</button><button id="navConnection" aria-pressed="true">Connection</button></nav><button id="releaseAll" aria-label="Release my controls" disabled>Release controls</button><button id="disconnect" disabled>Disconnect</button></div>
 <div id="remoteFeedback"><p id="status" role="status" aria-live="polite">Not connected.</p><p id="navStatus" role="status"></p><p id="playWorkloadStatus" role="status"></p></div>
 <section id="connectionView"><div class="pairingOnly">
 <h2>Connect to your Mac</h2>
-<p>In Phone &amp; Tablet Connection on the Mac, choose Create one-time browser invitation.</p>
+<p>On the same Wi-Fi, enter your player’s invitation from the Mac.</p>
 <label for="secret">One-time invitation</label>
 <input id="secret" type="password" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
 <button id="connect">Connect</button></div>
@@ -479,7 +494,12 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
 <small>Changes how the button sends its active state. The Mac still defines its MIDI assignment and behavior.</small></fieldset>
 <button id="layoutSave" type="button">Save on this browser</button><button id="layoutReset" type="button">Reset layout</button>
 <p id="layoutStatus" role="status"></p><small>Only presentation preferences are stored locally. Release and disable controls before editing. No invitation, mapping or device name is stored.</small></section></div>
-<div id="playView" hidden><section id="playModeSection" data-wide="true"><label for="playMode">Instrument / controller mode</label><select id="playMode" disabled aria-describedby="playModeStatus"></select><p id="playModeStatus" role="status"></p><small>Switch surfaces here. Only modes assigned on the Mac are available. Pitch bend requires a mapped XY axis or pedal slider. Switching releases previous controls before showing the new surface.</small></section><div id="wmPlayHost"><section id="webcamMusicHost" hidden data-wide="true" aria-labelledby="wmTitle">
+<div id="playView" hidden><section id="playModeSection" data-wide="true" aria-label="Choose an instrument">
+<details id="instrumentMenu" open><summary id="instrumentTitle">Choose an instrument</summary>
+<div id="instrumentCards"></div>
+<details id="moreInstruments"><summary>More instruments and layouts</summary><label for="playMode">All performance modes</label><select id="playMode" disabled aria-describedby="playModeStatus"></select>
+<button id="combinedControls" type="button">Open combined controls</button></details>
+</details><p id="playModeStatus" role="status"></p></section><div id="wmPlayHost"><section id="webcamMusicHost" hidden data-wide="true" aria-labelledby="wmTitle">
 <h2 id="wmTitle">Webcam Music</h2>
 <a id="wmStageStudio" href="/gesture/index.html" rel="noreferrer">Open Hand Studio on this device · finger chords, custom slots &amp; multi-gesture Helper</a>
 <div class="wmSettings">
@@ -489,6 +509,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
 <label id="wmToneLabel">Sound <select id="wmTone"><option value="flute">Flute</option><option value="bass">Bass</option><option value="lead">Lead</option></select></label>
 <label id="wmLaneLabel">First hand <select id="wmLane"></select></label>
 <label id="wmSecondLabel">Second hand <select id="wmSecond"></select></label>
+<fieldset id="wmLinked" hidden><legend>Also control with first-hand height</legend><label id="wmLinkRow0"><input id="wmLink0" type="checkbox"><span id="wmLinkName0"></span></label><label id="wmLinkRow1"><input id="wmLink1" type="checkbox"><span id="wmLinkName1"></span></label><label id="wmLinkRow2"><input id="wmLink2" type="checkbox"><span id="wmLinkName2"></span></label><label id="wmLinkRow3"><input id="wmLink3" type="checkbox"><span id="wmLinkName3"></span></label></fieldset>
 </div>
 <p id="wmVoiceNotice" role="status"></p>
 <details id="wmKeyboard" hidden><summary id="wmMIDITitle">MIDI devices</summary>
@@ -961,7 +982,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       const lanes = solo ? directEffects.map((fx,i) => [String(i),fx.name]) :
         [0,1,2,3].filter(i => pedals & (1<<i)).map(i => {
           const rows = targets(43+i);
-          return [String(i),rows.length ? rows.map(targetText).join(" / ") : i === 3 ? "Sustain · Mac assignment" : "Control "+(i+1)+" · Mac assignment"];
+          return [String(i),rows.length ? rows.map(targetText).join(" / ") : mappingLabels.get(43+i) || (i === 3 ? "Sustain · Mac assignment" : "Control "+(i+1)+" · Mac assignment")];
         });
       musicOptions(wm.Lane,lanes,lanes[0]?.[0] ?? "");
       musicOptions(wm.Second,lanes,lanes[1]?.[0] ?? lanes[0]?.[0] ?? "");
@@ -976,6 +997,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       get("wmTrackingLabel").hidden = !pairedHandTracking();
       tracking.disabled = Boolean(webcamSession || cameraPending || cameraStream);
     }
+    syncLinkedEffects(solo,role,two);
     if (direct) wm.Keyboard.open=true;
     wm.LaneLabel.hidden = role !== "helper"; wm.SecondLabel.hidden = !two || role !== "helper";
     for (const control of [wm.Hands,wm.Role,wm.Tone,wm.Lane,wm.Second,wm.Input,wm.Output,wm.Channel]) control.disabled = Boolean(webcamSession || cameraPending || cameraStream || outputCheck);
@@ -1086,6 +1108,28 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     s.synth?.releaseKeyboard();
     port.close().catch(() => {});
   }
+  function pairedEffectName(lane) {
+    const rows = targets(43 + lane);
+    if(!rows.length) return mappingLabels.get(43 + lane) || (lane===3 ? "Sustain · Mac assignment" : "Mac control " + (lane+1));
+    return rows.map(row=>{
+      if(row[1]===2)return "Pitch bend";
+      if(row[1]===3)return "Sustain";
+      const names={1:"Vibrato / modulation",7:"Volume",11:"Expression",74:"Filter"};
+      return row[1]===1 && names[row[3]] ? names[row[3]] + " · CC" + row[3] : targetText(row);
+    }).join(" / ");
+  }
+  function syncLinkedEffects(solo,role,two) {
+    const excluded = two ? [wm.Lane.value,wm.Second.value] : [wm.Lane.value];
+    let available=0;
+    for(let lane=0;lane<4;lane++){
+      const box=get("wmLink"+lane),offer=!solo && role==="helper" && has("pedals",lane) && !excluded.includes(String(lane));
+      get("wmLinkRow"+lane).hidden=!offer;
+      if(!offer)box.checked=false;
+      box.disabled=!offer || Boolean(webcamSession || cameraPending || cameraStream);
+      if(offer){available++;textIfChanged("wmLinkName"+lane,pairedEffectName(lane));}
+    }
+    get("wmLinked").hidden=available===0;
+  }
   function pairedHandTracking() {
     return document.body?.dataset?.handStudio === "true" && !soloWebcam && admitted && isWebcamMusic();
   }
@@ -1102,6 +1146,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       textIfChanged("wmStatus","Choose a different assigned control for each hand, or choose one hand."); return false;
     }
     const s = {hands,role,keys,lanes,inputOnly,track:webcamZones(hands),synth:null,port:null,timer:null,lastAnalysis:-Infinity};
+    s.linkedLanes = role==="helper" && !soloWebcam ? [0,1,2,3].filter(lane => has("pedals",lane) && !lanes.includes(lane) && get("wmLink"+lane).checked) : [];
     s.usesLandmarks = !inputOnly && pairedHandTracking() && get("wmTracking")?.value === "hands";
     if (direct) {
       const choice = selectedOutput();
@@ -1200,10 +1245,13 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     let mask = 0;
     hands.forEach((h,i) => {
       if (!h) return;
-      const lane = s.lanes[i];
-      if (lane === 3 && h.height < (pedalMask & 8 ? 0.45 : 0.55)) return;
-      mask |= 1<<lane;
-      if (lane < 3) pedalPositions[lane] = Math.round(100*h.height);
+      const applyLane=lane=>{
+        if (lane === 3 && h.height < (pedalMask & 8 ? 0.45 : 0.55)) return;
+        mask |= 1<<lane;
+        if (lane < 3) pedalPositions[lane] = Math.round(100*h.height);
+      };
+      applyLane(s.lanes[i]);
+      if(i===0)for(const lane of s.linkedLanes)applyLane(lane);
     });
     if (pedalEmergency || releasingAll) return;
     if (!mask) { if (pedalMask) releasePedals(); return; }
@@ -1211,7 +1259,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       const lost = pedalMask & ~mask;
       for (const edge of pedalQueue) {
         edge.snapshot.mask &= ~lost;
-        for (const lane of s.lanes) if (lost & (1<<lane)) edge.snapshot.levels[lane] = 0;
+        for (let lane=0;lane<4;lane++) if (lost & (1<<lane)) edge.snapshot.levels[lane] = 0;
       }
       pedalMask = mask;
       if (pedalQueue.length >= 8) { closeForRecovery("Camera control backlog."); return; }
@@ -1282,8 +1330,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     let prompt;
     if(isHelper) {
       prompt=s.lanes.map((lane,i)=>{
-        const rows=s.direct?[]:targets(43+lane);
-        const name=s.direct?directEffects[lane].name : rows.length===1?targetText(rows[0]):"Mac control "+(lane+1);
+        const name=s.direct?directEffects[lane].name : [lane,...(i===0?s.linkedLanes:[])].map(pairedEffectName).join(" + ");
         const h=live[i];return (s.hands===2?(i?"R · ":"L · "):"")+name+(h?" "+Math.round(h.height*100)+"%":" ↑↓");
       }).join(" / ");
     } else {
@@ -1394,7 +1441,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if (!isWebcamMusic() || document.hidden || !wm.Input.value || wm.Role.value !== "synth" || webcamSession || cameraPending || cameraInFlight || cameraStream || releasingAll || pending || workloadMask() !== 0) return;
     if (startMusic(true)) syncCamera();
   });
-  for (const c of [wm.Hands,wm.Role,wm.Input,wm.Output,wm.Channel]) c.addEventListener("change",() => {
+  for (const c of [wm.Hands,wm.Role,wm.Lane,wm.Second,wm.Input,wm.Output,wm.Channel]) c.addEventListener("change",() => {
     midiRequest++;
     finishOutputCheck();
     if (!directDebt) textIfChanged("wmInputStatus","");
@@ -1742,7 +1789,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   let groupReady=null;
   let releasingAll=false,releaseAllTimer=null;
   let currentView="connection",ackSamples=[];
-  let playMode="all",pendingPlayMode=null,modeOptionsKey="";
+  let playMode="all",pendingPlayMode=null,modeOptionsKey="",combinedVisible=false;
   const viewNames=["play","setup","connection"];
   const navId=v=>"nav"+v[0].toUpperCase()+v.slice(1);
   function navigationBusy(){return Boolean(webcamSession)||releasingAll||pending||workloadMask()!==0;}
@@ -2199,6 +2246,32 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   function modeAllows(kind){
     return playMode==="all"||(kind==="pedals"&&synthOpen&&["piano","arp","chord","seq"].includes(playMode))||Boolean(playModes.find(p=>p[0]===playMode)?.[2].includes(kind));
   }
+  const phoneInstruments = [
+    ["piano","Piano","Tap keys or note strips."],
+    ["drums","Drum pads","Tap the pieces of your kit."],
+    ["stick","Air Drums","Hold the phone like a stick."],
+    ["webcam","Webcam Music","Play notes or control a keyboard with your hand."],
+    ["pedals","Effects & pedals","Use sliders and switches on screen."],
+    ["xy","XY pad","Slide one finger across two axes."],
+    ["motion","Motion sensors","Tilt or rotate the device."]
+  ];
+  function openCombinedControls() {
+    if(!admitted || currentView!=="play" || releasingAll)return;
+    get("playMode").value="all";choosePlayMode();
+  }
+  function buildInstrumentCards() {
+    const cards = get("instrumentCards");
+    const choices = phoneInstruments.filter(([id]) => modeAvailable(id) &&
+      (id!=="webcam" || Boolean(caps?.piano&33554431 || caps?.pedals&15)));
+    cards.replaceChildren(...choices.map(([id,title,action]) => {
+      const button=document.createElement("button"),name=document.createElement("strong"),detail=document.createElement("span");
+      button.type="button";button.setAttribute("data-mode",id);
+      name.textContent=title;detail.textContent=action;
+      button.appendChild(name);button.appendChild(detail);
+      button.addEventListener("click",()=>{get("playMode").value=id;choosePlayMode();});
+      return button;
+    }));
+  }
   function syncPlayMode(){
     const select=get("playMode");
     const key=JSON.stringify(playModes.map(p=>[p[0],modeAvailable(p[0])]));
@@ -2209,15 +2282,26 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
         option.disabled=!available;option.textContent=label+(available?"":id==="chord"?" — no complete chord assigned":" — not assigned");
         return option;
       }));
-      modeOptionsKey=key;
+      buildInstrumentCards();modeOptionsKey=key;
     }
     select.value=pendingPlayMode??playMode;
     select.disabled=!admitted||!caps||currentView!=="play"||releasingAll;
+    const choosing=Boolean(admitted && currentView==="play" && playMode==="all" && !combinedVisible && !workloadMask());
+    get("playView").setAttribute("data-choosing",String(choosing));
+    if(choosing && !get("instrumentMenu").open)get("instrumentMenu").open=true;
+    get("combinedControls").disabled=select.disabled;
+    for(const b of get("instrumentCards").children)if(b.disabled!==select.disabled)b.disabled=select.disabled;
+    const selected=playModes.find(p=>p[0]===playMode);
+    textIfChanged("instrumentTitle",choosing?"Choose an instrument":(selected?.[1]||"Instrument")+" · change");
     textIfChanged("playModeStatus",pendingPlayMode!==null?"Releasing previous controls; waiting for Mac acknowledgments…":
-      "Select an assigned mode. Enable notes, pedals or sensors explicitly when needed.");
+      choosing ? "" : "Switching instruments releases the previous controls.");
   }
   function choosePlayMode(){
     const id=get("playMode").value;
+    if(currentView==="play" && admitted && caps && !releasingAll && modeAvailable(id) && id==="all") {
+      combinedVisible=true;
+      get("instrumentMenu").open=false;
+    }
     if(currentView!=="play"||!admitted||!caps||releasingAll||!modeAvailable(id)||id===playMode){
       syncPlayMode();return;
     }
@@ -2266,7 +2350,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     const nextMode=pendingPlayMode;
     pendingPlayMode=null;
     const switched=nextMode!==null&&modeAvailable(nextMode);
-    if(switched){playMode=nextMode;synthOpen=false;dialDrags.clear();arpSelected.clear();}
+    if(switched){get("instrumentMenu").open=false;playMode=nextMode;synthOpen=false;dialDrags.clear();arpSelected.clear();}
     drumStatus.textContent=pianoStatus.textContent=pedalStatus.textContent="Off.";
     status.textContent=switched?"Connected. Only mapped controls are available.":
       "My controls released locally; required Mac acknowledgments received. MIDI/audio output not confirmed. Enable controls again to play.";
@@ -2419,6 +2503,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if(mappingTimer!==null)clearTimeout(mappingTimer);mappingTimer=null;
     if(mappingBudget!==null)clearTimeout(mappingBudget);mappingBudget=null;
     mappingStage=null;mappingRows=null;mappingLabels=new Map();webcamMenuKey="";
+    for(let lane=0;lane<4;lane++)get("wmLink"+lane).checked=false;
   }
   function ready(manifest,rows,labels=new Map()){
     clearMapping();
@@ -3230,7 +3315,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   function clearDeadline(){if(deadline!==null)clearTimeout(deadline);deadline=null;}
   function close(message){
     cameraReleaseAt=null;stopCamera("Camera off.");
-    const old=ws;ws=null;admitted=false;caps=null;groupReady=null;currentView="connection";ackSamples=[];playMode="all";pendingPlayMode=null;releasingAll=false;cancelGlobalTimer();clearMapping();renderMapping();experimentalWorkload=false;workloadRefusal="";pending=false;sequence=0;pointer=null;position=null;touchQueue=[];touchSent=false;
+    const old=ws;ws=null;admitted=false;caps=null;groupReady=null;currentView="connection";ackSamples=[];playMode="all";combinedVisible=false;pendingPlayMode=null;releasingAll=false;cancelGlobalTimer();clearMapping();renderMapping();experimentalWorkload=false;workloadRefusal="";pending=false;sequence=0;pointer=null;position=null;touchQueue=[];touchSent=false;
     if(paceTimer!==null)clearTimeout(paceTimer);paceTimer=null;clearDeadline();if(timer!==null)clearInterval(timer);timer=null;pendingKind=null;lastTouchSend=-Infinity;lastTiltSend=-Infinity;resetMotion("Motion off.");for(const s of streams)resetInertial(s,"Off.");resetDrums();resetPiano();resetPedals();syncControls();
     if(old){old.onopen=old.onmessage=old.onclose=old.onerror=null;try{old.close();}catch{}}
     dot.hidden=true;pad.setAttribute("aria-disabled","true");connect.disabled=false;disconnect.disabled=true;status.textContent=message;
@@ -3585,6 +3670,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   get("layoutReset").addEventListener("click",resetLayout);
   for(const v of viewNames)get(navId(v)).addEventListener("click",()=>chooseView(v));
   get("playMode").addEventListener("change",choosePlayMode);
+  get("combinedControls").addEventListener("click",openCombinedControls);
   get("airStickPad").addEventListener("change",()=>{const i=Number(get("airStickPad").value);chooseStrikePad(get("airStickPad").value===String(i)?i:-1);});
   get("kitImport").addEventListener("click",importMacKit);
   get("kitForget").addEventListener("click",forgetMacKit);

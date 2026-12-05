@@ -138,3 +138,18 @@ private let palm = DepthXYZPoint(x: 0.4, y: 0.5, meters: 0.4, confidence: 0.8)
     narrow.left = -.ulpOfOne
     #expect(!narrow.isValid)
 }
+
+@Test func lidarPositioningNamesTheCorrectSideOfTheCalibratedSpace() {
+    let volume = DepthXYZVolume(left: 0.2, right: 0.8, bottom: 0.2, top: 0.8, nearMeters: 0.35, farMeters: 0.75)
+    func hint(x: Double = 0.5, y: Double = 0.5, z: Double = 0.55, confidence: Double = 1) -> String {
+        volume.positioningHint(for: .init(x: x, y: y, meters: z, confidence: confidence))
+    }
+    #expect(hint(z: 0.2).contains("away"))
+    #expect(hint(z: 0.9).contains("toward"))
+    #expect(hint(x: 0.1).contains("right"))
+    #expect(hint(x: 0.9).contains("left"))
+    #expect(hint(y: 0.1).contains("Raise"))
+    #expect(hint(y: 0.9).contains("Lower"))
+    #expect(hint(z: 0.35).contains("locks") && hint(z: 0.75).contains("locks"))
+    #expect(hint(z: 0.1, confidence: 0.4) == volume.positioningHint(for: nil))
+}

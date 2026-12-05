@@ -25,6 +25,9 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
     throw Error("Choose a physical keyboard or a different MIDI bus as input to avoid MIDI feedback.");
   const main = channel - 1;
   const owned = new Map(), physical = new Map();
+  // The camera never writes these unselected controllers. Track physical non-neutral
+  // messages forwarded through this bridge so stopping it cannot strand the wheel or pedal.
+  const forwarded = new Map();
   let camera = [], cameraPitches = [], destination = port, stopped = false, failed = false;
   function send(bytes) {
     if (destination.state !== "connected") throw Error("Keyboard MIDI destination disconnected.");
@@ -33,6 +36,13 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
   function render() {
     const values = controllers.map((id,i) => combine(id,physical.get(id),camera[i]));
     return engine.update(cameraPitches,values);
+  }
+  function releaseForwarded(id) {
+    if (!forwarded.has(id)) return;
+    const value = neutral[id];
+    if (id === "pitch") send([0xe0|main,value & 127,value >> 7]);
+    else send([0xb0|main,forwarded.get(id),value]);
+    forwarded.delete(id);
   }
   function releaseKeys() {
     for (const [key, count] of owned) {
@@ -70,14 +80,21 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
         }
       } else if (kind===0xb0 && (a===120 || a===123)) {
         releaseKeys();
-        if (a===120) { physical.delete("sustain"); render(); }
+        if (a===120) { physical.delete("sustain"); releaseForwarded("sustain"); render(); }
       } else if (kind===0xb0 && a===121) {
-        physical.clear(); render();
+        physical.clear();
+        for (const id of forwarded.keys()) releaseForwarded(id);
+        render();
       } else {
         const id = kind===0xe0 ? "pitch" : kind===0xb0 ? midiCC[a] : null;
+        const value = kind===0xe0 ? a + (b << 7) : b;
         if (id && controllers.includes(id)) {
-          physical.set(id, kind===0xe0 ? a + (b << 7) : b); render();
-        } else send(Array.from(data));
+          physical.set(id,value); render();
+        } else {
+          if (id && value !== neutral[id]) forwarded.set(id,a);
+          send(Array.from(data));
+          if (id && value === neutral[id]) forwarded.delete(id);
+        }
       }
     } catch { fail(); }
   }
@@ -89,6 +106,9 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
     }
     let releaseError;
     try { releaseKeys(); } catch (error) { releaseError=error; }
+    for (const id of forwarded.keys()) {
+      try { releaseForwarded(id); } catch (error) { releaseError ??= error; }
+    }
     try { engine.close(reconnected); } catch (error) { releaseError ??= error; }
     if (releaseError) throw releaseError;
   }
@@ -99,9 +119,10 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
       if (stopped) throw Error("Keyboard input closed.");
       cameraPitches=pitches; camera=values; return render();
     },
-    silence() {
+    silence(reconnected) {
+      if (stopped) return close(reconnected);
       cameraPitches=[]; camera=[];
-      if (!stopped) render();
+      render();
     },
     close, fail
   };

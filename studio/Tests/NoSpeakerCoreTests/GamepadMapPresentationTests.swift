@@ -93,3 +93,14 @@ struct GamepadMapPresentationTests {
         #expect(GamepadMapPresentation.assignments(in: cleared, source: .gamepad2)[.padA] == nil)
     }
 }
+
+@Test func physicalGamepadReadoutPreservesNegativeStickAndPressure() throws {
+    let frame = try #require(GamepadFrame(buttons: [1] + Array(repeating: 0, count: 11),
+                                          triggers: [0.4, 0], sticks: [-1, 0.75, 0, 0]))
+    #expect(frame.active[.padLSX].map { GamepadMapPresentation.inputLabel(.padLSX, value: $0) } == "-100%")
+    #expect(frame.active[.padLSY].map { GamepadMapPresentation.inputLabel(.padLSY, value: $0) } == "+75%")
+    #expect(frame.active[.padLT].map { GamepadMapPresentation.inputLabel(.padLT, value: $0) } == "40%")
+    #expect(frame.active[.padA].map { GamepadMapPresentation.inputLabel(.padA, value: $0) } == "Pressed")
+    #expect(frame.active[.padRSX] == nil)
+    #expect(GamepadMapPresentation.inputLabel(.padLT, value: .nan) == "Unavailable")
+}

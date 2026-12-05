@@ -137,3 +137,21 @@ test("the last playable MIDI root has a single visible lane and no out-of-range 
   assert.deepEqual(lanes[0].pitches, [127]);
   assert.deepEqual(fingers.map(finger => finger.pitches), [[127],[],[],[],[]]);
 });
+
+test("moving a three-finger chord nearer changes the depth control independently of height and wrist angle", () => {
+  const map = createGestureMapper({layout:"expressiveChords", mirror:true});
+  function sampleSize(size, time) {
+    const pose = landmarks(3, {angle:.18});
+    const center = key => [0,5,9,13,17].reduce((sum,i) => sum + pose[i][key],0)/5;
+    const x = center("x"), y = center("y");
+    const scaled = pose.map(p => ({x:x+(p.x-x)*size, y:y+(p.y-y)*size}));
+    return map.update({landmarks:[scaled]}, {width:640,height:480,timestamp:time});
+  }
+  sampleSize(.7,0);
+  const far = sampleSize(.7,120), near = sampleSize(1.5,200);
+  assert.deepEqual(pitches(far),[64,67,71]);
+  assert.deepEqual(pitches(near),pitches(far));
+  const a=far.hands[0], b=near.hands[0];
+  approx(a.expression,b.expression); approx(a.filter,b.filter);
+  assert.ok(b.proximity-a.proximity > .5);
+});

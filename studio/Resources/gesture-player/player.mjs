@@ -4,14 +4,57 @@ import {parsePracticeScales, personalGroup, practiceFileLimit} from "./practice-
 import {createGestureOutput} from "./output.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend} from "./legend.mjs";
-import {createExpressiveHelpers} from "./expressive-helpers.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
+import {createExpressiveHelpers, defaultExpressiveControllers} from "./expressive-helpers.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
 const isFinger = () => roles().includes("fingerChord");
 const isMultiHelper = () => ui.layout.value==="multiHelper";
 const expressiveMode = () => ui.layout.value==="expressiveChords" ? "chord" : isMultiHelper() ? "keyboard" : null;
+const effectSelections = {
+  keyboard:new Set(defaultExpressiveControllers.keyboard),
+  chord:new Set(defaultExpressiveControllers.chord)
+};
+let keyboardEffectsConfigured = false;
+const selectedControllers = () => expressiveMode() ? [...effectSelections[expressiveMode()]] : undefined;
+const effectChoices = Object.entries(effectNames).map(([id, name]) => {
+  const label = document.createElement("label");
+  label.className = "check";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.value = id;
+  const text = document.createElement("span");
+  const gesture = document.createElement("small");
+  text.append(name,gesture);
+  label.append(input,text);
+  ui.effectChoices.append(label);
+  input.addEventListener("change", event => {
+    const selection = effectSelections[expressiveMode()];
+    if (!selection || input.disabled) return;
+    if (isMultiHelper()) keyboardEffectsConfigured = true;
+    if (input.checked) selection.add(id);
+    else selection.delete(id);
+    changeSettings(event);
+  });
+  return {id,label,input,gesture};
+});
+function refreshEffects(locked) {
+  const mode = expressiveMode(), selected = selectedControllers();
+  ui.cameraEffects.hidden = !mode;
+  ui.latchBox.hidden = mode !== "keyboard" || !selected.includes("sustain");
+  if (!mode) return;
+  for (const {id,label,input,gesture} of effectChoices) {
+    label.hidden = mode === "chord" && (id === "pitch" || id === "sustain");
+    input.disabled = locked || label.hidden;
+    input.checked = selected.includes(id);
+    gesture.textContent = effectGesture(mode,id,selected,ui.sustainLatch.checked);
+  }
+  ui.vibratoHint.hidden = !selected.includes("modulation");
+  ui.vibratoHint.textContent = ui.output.value === "midi"
+    ? "For vibrato, choose a receiving sound that maps its mod wheel (CC1) to vibrato depth."
+    : "The built-in synth uses this movement to set vibrato depth.";
+}
 function selectedChordSlots() {
   if (ui.chordBank.value==="custom") return fingerSelectors.map((el, i)=>el.value || defaultFingerSlots[i]);
   return ui.chordBank.value==="jazz" ? jazzFingerSlots : defaultFingerSlots;
@@ -19,10 +62,10 @@ function selectedChordSlots() {
 function guideOptions() {
   return {layout:ui.layout.value,scale:ui.scale.value,chord:ui.chord.value,root:Number(ui.root.value),
     chordSlots:selectedChordSlots(),swap:ui.swap.checked,mirror:ui.mirror.checked,
-    helperA:ui.helperA.value,helperB:ui.helperB.value,sustainLatch:ui.sustainLatch.checked};
+    helperA:ui.helperA.value,helperB:ui.helperB.value,controllers:selectedControllers(),sustainLatch:ui.sustainLatch.checked};
 }
 const ctx = ui.overlay.getContext("2d");
-const helpers = {modulation:"Modulation · CC1",filter:"Filter · CC74",expression:"Expression · CC11",sustain:"Sustain pedal · CC64",pitch:"Pitch bend"};
+const helpers = {modulation:"Modulation / vibrato · CC1",filter:"Filter · CC74",expression:"Expression · CC11",sustain:"Sustain pedal · CC64",pitch:"Pitch bend"};
 const names = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const noteName = n => {
   const base = Math.round(n), cents = Math.round((n-base)*100);
@@ -95,7 +138,7 @@ function renderHands(frame) {
     if (hand && role==="fingerChord") tip=hand.stableCount && hand.pitches?.length ? hand.stableCount+" · "+hand.chordLabel+" · playing" : hand.count===0 ? "Fist · released" : "Hold up 1–5 fingers";
     if (hand && role==="fingerChord" && hand.stableCount > 0 && hand.count === hand.stableCount && !hand.pitches?.length)
       tip = hand.chordLabel + " · choose another finger assignment";
-    if (hand && role==="multiHelper") tip="Move for modulation · rotate for filter · pinch and slide to bend · fist for sustain";
+    if (hand && role==="multiHelper") tip=effectReadout(hand.controls,selectedControllers()).join(" · ");
     if (hand && role==="note" && hand.armed && !hand.pinched && hand.pitchLabel) tip=hand.pitchLabel+" · ready · pinch to play";
     if (!hand && session && role==="fingerChord") tip="Show 1–5 fingers";
     if (role==="helper" && ui.helperA.value==="pitch" && mixedMIDITarget()==="camera" && hand?.value!=null) {
@@ -121,7 +164,9 @@ function refreshForm() {
   for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.port,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors,ui.importScales]) el.disabled=locked;
   ui.fingerSettings.hidden=!isFinger();
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
-  ui.latchBox.hidden=!isMultiHelper();
+  refreshEffects(locked);
+  ui.expandHelper.hidden = ui.layout.value !== "helper";
+  ui.expandHelper.disabled = locked;
   ui.keyboardInputBox.hidden=!isMultiHelper();
   guide.configure(guideOptions());
   ui.midiPanel.hidden=!midiMode;ui.toneBox.hidden=midiMode;ui.pitchControls.hidden=onlyHelper();
@@ -156,14 +201,16 @@ function refreshForm() {
     }
   }
   ui.destination.textContent=destination;
-  ui.start.disabled=locked||duplicate||(midiMode&&(!validPort||!validChannel));
+  ui.start.disabled=locked||duplicate||(isMultiHelper() && !effectSelections.keyboard.size)||(midiMode&&(!validPort||!validChannel));
   ui.stop.disabled=closing||!(session||testRun||releaseDebt);
   ui.stop.textContent=releaseDebt?"Retry MIDI release":"Stop & release";
   ui.playingTip.textContent=duplicate?"Choose a different control for each hand." : onlyHelper()?"Play your keyboard. Move your hand up or down to shape its sound." :
     roles().length===2?"Show open hands on the indicated sides to begin. Pinch a note or chord hand to play.":"Show an open hand, then pinch thumb and index to play. Raise your hand to raise the pitch.";
-  if(isFinger()) ui.playingTip.textContent=ui.layout.value==="expressiveChords"?"Hold up 1–5 fingers for a chord. Raise the same hand for expression and rotate your wrist for filter. Make a fist to release.":
+  if(isFinger()) ui.playingTip.textContent=ui.layout.value==="expressiveChords"?"Hold up 1–5 fingers to play a chord and make a fist to release. Choose the effects that hand controls.":
     "Hold up 1–5 fingers to play the chord shown on camera. Make a fist to release.";
-  if(isMultiHelper()) ui.playingTip.textContent="Play the keyboard. Raise your hand for modulation, rotate for filter, pinch and slide for bend, or make a fist for sustain.";
+  if(isMultiHelper()) ui.playingTip.textContent=effectSelections.keyboard.size
+    ? "Play your keyboard and use one hand for the selected camera effects."
+    : "Select at least one camera effect to start the keyboard Helper.";
   if(!midiMode)return;
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
@@ -171,8 +218,8 @@ function refreshForm() {
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
   else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
   else if(isMultiHelper())route=ui.keyboardInput.value ?
-    "In Logic, listen to "+(port.name||"this destination")+" only. The selected keyboard and camera share channel "+ch+"; bend and sustain are combined." :
-    "Choose a keyboard input here to share its wheel and pedal with the camera. Alternatively, send camera controls to a dedicated instrument on channel "+ch+".";
+    "In Logic, listen to "+(port.name||"this destination")+" only. The selected keyboard and camera share channel "+ch+"; the camera adds your selected effects." :
+    "Send the selected camera effects to your instrument on channel "+ch+". To route your keyboard through Hand Studio too, choose its input here.";
   else if(onlyHelper())route="Play your keyboard into the same instrument on channel "+ch+". In Logic choose All as the track’s MIDI input to receive both sources.";
   else if(microtonal()) {
     route="Use a multichannel instrument with independent ±2-semitone pitch bend on each channel.";
@@ -218,6 +265,15 @@ function changeSettings(event) {
   initHandRows();refreshForm();
 }
 for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.output,ui.tone,ui.channel,ui.helperA,ui.helperB,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.mirror,ui.port,ui.chordBank,ui.sustainLatch,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+ui.expandHelper.addEventListener("click", () => {
+  if (ui.expandHelper.disabled || ui.layout.value !== "helper") return;
+  if (!keyboardEffectsConfigured) effectSelections.keyboard.clear();
+  effectSelections.keyboard.add(ui.helperA.value);
+  keyboardEffectsConfigured = true;
+  ui.layout.value = "multiHelper";
+  changeSettings({target:ui.layout});
+  effectChoices.find(choice => choice.id === ui.helperA.value).input.focus();
+});
 let importSequence = 0;
 ui.importScales.addEventListener("change", async () => {
   const sequence = ++importSequence;
@@ -280,7 +336,7 @@ ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
   return {mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:!test&&helperRoles()>0?ui.helperA.value:null,secondHelper:!test&&helperRoles()===2?ui.helperB.value:null,
-    controllers:!test && expressiveMode() ? (isMultiHelper()?["modulation","filter","pitch","sustain"]:["expression","filter"]):undefined,
+    controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && isMultiHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
     onKeyboardError:message=>void stopAll(message,true),
     helperTarget:!test && ui.layout.value==="expressiveChords"?"camera":(!test?(mixedMIDITarget()??"primary"):"primary"),tone:ui.tone.value};
@@ -340,7 +396,7 @@ async function start(){
   if(ui.start.disabled)return;
   midiRequest++;
   const run={mapper:createGestureMapper({...guideOptions(),noteGapMS:Number(ui.noteGap.value)}),
-    expressive:expressiveMode()?createExpressiveHelpers({mode:expressiveMode(),sustainMode:ui.sustainLatch.checked?"latch":"hold"}):null,
+    expressive:expressiveMode()?createExpressiveHelpers({mode:expressiveMode(),controllers:selectedControllers(),sustainMode:ui.sustainLatch.checked?"latch":"hold"}):null,
     keyboardID:isMultiHelper()?ui.keyboardInput.value:null,
     portID:ui.output.value==="midi"?selectedPort()?.id:null,trackerAbort:new AbortController(),
     waitingNotes:0,lastPose:null,lastVideo:null,lastDetect:-Infinity,mediaTime:-1,presented:-1,decoded:null,

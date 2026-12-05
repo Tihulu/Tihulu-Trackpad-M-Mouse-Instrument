@@ -57,7 +57,12 @@
 <label>5 fingers<select id="fingerSlot5"></select></label>
 </fieldset></div>
 <label id="helperABox" hidden>Helper assignment<select id="helperA"></select></label>
+<button id="expandHelper" type="button" hidden>Choose multiple effects…</button>
 <label id="helperBBox" hidden>Second helper<select id="helperB"></select></label>
+<fieldset id="cameraEffects" hidden><legend>Camera effects</legend>
+<div id="effectChoices"></div>
+<p id="vibratoHint"></p>
+</fieldset>
 <label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
 <h2>Output</h2>
 <label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
@@ -66,7 +71,7 @@
 <div class="midiActions"><button type="button" id="logic">Use Logic Pro Virtual In</button><button type="button" id="scan">Find destinations</button></div>
 <div class="pair"><label>Send to<select id="port"><option value="">Choose a destination</option></select></label><label><span id="channelLabel">MIDI channel</span><input id="channel" type="number" value="1" min="1" max="16" step="1"></label></div>
 <label id="helperTargetBox" hidden>Helper controls<select id="helperTarget"><option value="camera">Camera notes</option><option value="keyboard">Keyboard on the primary channel</option></select></label>
-<label id="keyboardInputBox" hidden>Keyboard input for shared pedal and bend<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
+<label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
 </div>
 <details><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>

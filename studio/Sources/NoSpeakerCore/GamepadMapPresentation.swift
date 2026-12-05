@@ -8,6 +8,18 @@ public enum GamepadMapPresentation {
         return GamepadFrame.orderedSources.first(where: mapped.contains) ?? .gamepad1
     }
 
+    /// Stick samples are stored in [0, 1], with physical center at 0.5.
+    /// A fully negative stick reports zero and still appears as active in a snapshot.
+    public static func inputLabel(_ signal: SensorSignal, value: Double) -> String {
+        guard GamepadFrame.signals.contains(signal), (0...1).contains(value) else { return "Unavailable" }
+        if GamepadFrame.sticks.contains(signal) {
+            let position = Int(((2 * value - 1) * 100).rounded())
+            return (position > 0 ? "+" : "") + String(position) + "%"
+        }
+        if GamepadFrame.triggers.contains(signal) { return String(Int((value * 100).rounded())) + "%" }
+        return "Pressed"
+    }
+
     public struct Assignment: Equatable, Sendable {
         public let compact: String
         public let detail: String

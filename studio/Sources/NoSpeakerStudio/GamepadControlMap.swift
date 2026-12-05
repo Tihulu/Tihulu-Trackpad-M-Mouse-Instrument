@@ -46,6 +46,7 @@ struct GamepadBindingPicker: View {
 struct GamepadControlMap: View {
     let selection: SensorSignal
     let assignments: [SensorSignal: GamepadMapPresentation.Assignment]
+    var liveInput: [SensorSignal: Double] = [:]
     let select: (SensorSignal) -> Void
     @State private var showList = false
     @ScaledMetric(relativeTo: .caption) private var railWidth: CGFloat = 120
@@ -137,7 +138,7 @@ struct GamepadControlMap: View {
     }
 
     private func showsCallout(_ control: Control) -> Bool {
-        assignments[control.signal] != nil || control.signal == selection
+        assignments[control.signal] != nil || liveInput[control.signal] != nil || control.signal == selection
     }
 
     private var diagram: some View {
@@ -187,17 +188,17 @@ struct GamepadControlMap: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
-        .tint(selection == input ? Color.accentColor : Color.secondary)
+        .tint(liveInput[input] != nil ? Color.green : (selection == input ? Color.accentColor : Color.secondary))
         .overlay {
-            if selection == input {
+            if liveInput[input] != nil || selection == input {
                 RoundedRectangle(cornerRadius: 5)
-                    .stroke(Color.primary, lineWidth: 2)
+                    .stroke(liveInput[input] != nil ? Color.green : Color.primary, lineWidth: liveInput[input] != nil ? 3 : 2)
                     .allowsHitTesting(false)
             }
         }
         .help(GamepadMappingEditor.label(input) + " · " + assignment)
         .accessibilityLabel(GamepadMappingEditor.label(input))
-        .accessibilityValue(assignment)
+        .accessibilityValue([assignment, liveInput[input].map { GamepadMapPresentation.inputLabel(input, value: $0) }].compactMap { $0 }.joined(separator: " · "))
         .accessibilityAddTraits(selection == input ? .isSelected : [])
     }
 
@@ -206,7 +207,7 @@ struct GamepadControlMap: View {
         let selected = input == selection
         return Button { select(input) } label: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(control.label).font(.caption2.weight(.semibold))
+                Text(liveInput[input].map { control.label + " · " + GamepadMapPresentation.inputLabel(input, value: $0) } ?? control.label).font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(assignments[input]?.compact ?? "Unmapped")
                     .font(.caption.weight(selected ? .bold : .medium))
@@ -232,14 +233,14 @@ struct GamepadControlMap: View {
             ForEach(GamepadFrame.signals, id: \.self) { input in
                 Button { select(input) } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(GamepadMappingEditor.label(input)).font(.headline)
+                        Text(GamepadMappingEditor.label(input) + (liveInput[input].map { " · " + GamepadMapPresentation.inputLabel(input, value: $0) } ?? "")).font(.headline)
                         Text(assignments[input]?.detail ?? "Unmapped").font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
-                .tint(selection == input ? Color.accentColor : Color.secondary)
+                .tint(liveInput[input] != nil ? Color.green : (selection == input ? Color.accentColor : Color.secondary))
                 .accessibilityAddTraits(selection == input ? .isSelected : [])
             }
         }
@@ -280,7 +281,8 @@ struct GamepadPatchMapPreview: View {
                                                                      helperChannel: helperChannel)) {
                     selection = $0
                 }
-                Text("Select a control to inspect its assignments. This map does not send MIDI.")
+                GamepadInputCheckButton(slot: active, assignments: GamepadMapPresentation.assignments(in: patch, source: active, helperChannel: helperChannel))
+                Text("Select a control to inspect its assignments.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
