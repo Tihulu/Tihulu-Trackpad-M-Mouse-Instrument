@@ -34,6 +34,55 @@ async function rehearse(frame, scenario) {
     get("testSound").click();
     await new Promise(resolve => setTimeout(resolve,500));
     check(!get("start").disabled && get("synthReceipt").innerText.includes("C4"), "Local test result was lost");
+  } else if (scenario === "tuning") {
+    const catalogueIDs = new Set();
+    const groups = [...get("scaleGroup").options].map(option => option.value);
+    for (const group of groups) {
+      choose("scaleGroup", group);
+      for (const option of get("scale").options) {
+        check(!catalogueIDs.has(option.value), "Scale shown twice in collection menus");
+        catalogueIDs.add(option.value);
+      }
+    }
+    check(catalogueIDs.size >= 107 && ["jazz.dorian", "classical.Major", "tr.ussak-lower2", "ar.rast"]
+      .every(id => catalogueIDs.has(id)), "Studio choices missing");
+    choose("scaleGroup", "Turkish / Ottoman"); choose("scale", "tr.ussak-lower2");
+    check(get("scaleCommas").textContent.includes("0 · 6 · 13") && get("scaleCents").textContent.includes("135.85") &&
+      get("scaleSource").textContent.includes("Panteli"), "Uşşak comma variant or source lost");
+    choose("scaleGroup", "Levant / Arabic"); choose("scale", "ar.jins-sikah");
+    check(get("guideLanes").querySelectorAll(".pitchBand").length === 3 &&
+      get("scaleRange").textContent.includes("finite") && get("scaleCommas").hidden, "Finite profile wrapped or stale commas shown");
+    choose("layout","fingerChords"); choose("chordBank","custom");
+    check(get("fingerSlot1").querySelector('option[value="4/3"]').disabled, "Out-of-range finger slot enabled");
+    choose("layout","note"); choose("scaleGroup","Mathematical / experimental"); choose("scale","edo.128");
+    check(get("guideLanes").querySelectorAll(".pitchBand").length === 129, "Dense scale lost camera lanes");
+    frame.style.width="320px"; frame.style.height="568px";
+    get("scaleRange").closest("details").open=true;
+    check(doc.documentElement.scrollWidth <= 320, "Tuning details overflow a narrow phone at " + doc.documentElement.scrollWidth + "px");
+    async function importJSON(value) {
+      const transfer = new win.DataTransfer();
+      transfer.items.add(new win.File([JSON.stringify(value)], "scale.json", {type:"application/json"}));
+      get("importScales").files = transfer.files;
+      get("importScales").dispatchEvent(new win.Event("change"));
+      for (let i=0; i<100; i++) {
+        if (get("importStatus").textContent) break;
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+    }
+    const scale = {name:"My Rast", intervals:[0,2,4], centOffsets:{"2":-19}, allowEqualTemperedMIDI:false};
+    await importJSON([{id:"cff8be34-823e-4ec3-98db-201840e09b9d",scale,root:36,favorite:true}]);
+    check(get("scaleGroup").value==="My scales" && get("root").value==="36" &&
+      get("scale").selectedOptions[0].textContent.includes("★ My Rast") && get("scaleCents").textContent.includes("181") &&
+      get("guideLanes").textContent.includes("D2 -19¢"), "Imported root, favorite, or pitch lost");
+    const current = get("scale").value;
+    get("importStatus").textContent="";
+    await importJSON([{scale}]);
+    check(get("scale").value === current && get("importStatus").textContent.includes("valid ID"),
+      "Invalid import replaced the playing selection");
+    get("importStatus").textContent="";
+    await importJSON({...scale,name:"Other"});
+    check(get("scale").value==="personal.single" && get("scale").options.length===1 &&
+      get("root").value==="36", "Raw CustomScale import failed or old library remained");
   } else if (scenario === "routes") {
     choose("layout","helper");
     check(get("output").value==="midi" && get("start").disabled,"Helper without a port should wait");
@@ -43,7 +92,7 @@ async function rehearse(frame, scenario) {
     check(get("destination").innerText.includes("Choose a MIDI destination"),"Missing destination is unexplained");
     await get("logic").onclick();
     check(get("destination").innerText===names[0]+" · channel 1","Selected Logic route is missing");
-    choose("port",names[1]); choose("channel","9"); choose("scale","rast53");
+    choose("port",names[1]); choose("channel","9"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
     check(get("destination").innerText===names[1]+" · trackpad vibration · notes start on channel 11",
       "Haptic function or first microtonal note channel is misleading");
     choose("layout","twoHelpers"); choose("layout","chord");
@@ -57,7 +106,7 @@ async function rehearse(frame, scenario) {
     choose("channel","9");
     choose("layout","chordHelper");
     check(!get("helperTargetBox") || get("helperTargetBox").hidden,"Standard MIDI exposed a per-note target");
-    choose("scale","rast53");
+    choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
     check(get("helperTargetBox") && !get("helperTargetBox").hidden && get("channelLabel").innerText==="Primary channel",
       "Microtonal MIDI is missing its target or primary channel");
     if (scenario === "cameraHelper") {
@@ -94,6 +143,7 @@ async function rehearse(frame, scenario) {
 
 for (const [scenario,title] of [
   ["layout","Hand Studio offers a reachable synth test and camera start on phone, tablet and desktop"],
+  ["tuning","Studio collections, finite ranges, comma variants and personal scales reach the camera on a narrow phone"],
   ["routes","visiting Helper preserves the chosen instrument output and feedback follows the actual MIDI port"],
   ["cameraHelper","mixed microtonal MIDI defaults to camera notes and explains pitch range only for pitch bend"],
   ["keyboardHelper","keyboard target follows the primary channel across swap, Helper-only, synth and MIDI"]
@@ -101,7 +151,7 @@ for (const [scenario,title] of [
   const directory = fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-first-sound-"));
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
-    for (const name of ["index.html","style.css","player.mjs","music.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs"])
+    for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs"])
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+

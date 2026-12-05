@@ -11,7 +11,7 @@ PLAYER = STUDIO / "Resources" / "gesture-player"
 LAUNCHER = STUDIO / "Resources" / "mac-camera-launcher"
 GESTURE_ASSETS = (
     "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
-    "music.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
+    "music.mjs", "scale-catalog.mjs", "practice-scales.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
 )
 NOTICES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
 

@@ -11,7 +11,7 @@ public enum RemoteDrumPads {
             (route.calibration.apply(1) ?? -1) >= route.threshold
     }
     public static func routes(source: SensorSource = .phone) -> [SensorMapping] {
-        guard source == .phone || source == .tablet else { return [] }
+        guard source.isGroupRemote else { return [] }
         return zip(signals, defaults).map { signal, drum in
             .init(id: UUID().uuidString, source: source, signal: signal,
                   destination: .init(.note, channel: 9, number: drum.note), velocity: 100)

@@ -37,7 +37,15 @@
 <h2>Instrument</h2>
 <label>Play with<select id="layout"></select></label>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
-<div id="pitchControls" class="pair"><label>Scale<select id="scale"></select></label><label>Root<select id="root"></select></label></div>
+<div id="pitchControls">
+<label>Scale collection<select id="scaleGroup"></select></label>
+<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label>Root<select id="root"></select></label></div>
+<details><summary>Tuning details &amp; personal scales</summary>
+<p id="scaleRange"></p><p id="scaleCents"></p><p id="scaleCommas" hidden></p>
+<p id="scaleNote"></p><p id="scaleSource"></p>
+<label>Import personal scales for this session<input id="importScales" type="file" accept=".json,application/json"></label>
+<p id="importStatus" role="status"></p>
+</details></div>
 <label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
 <div id="fingerSettings" hidden>
 <label>Finger chords<select id="chordBank"><option value="degrees">Scale degrees 1–5</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>

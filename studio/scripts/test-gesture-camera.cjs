@@ -170,6 +170,31 @@ async function rehearse(scenario) {
     get("stop").click();await tick();
     check(events(9)===events(8),"Released chord left held notes");return;
   }
+  if (scenario === "ussakChord") {
+    function choose(id, value) { get(id).value=value; get(id).dispatchEvent(new Event("change")); }
+    choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
+    choose("layout","expressiveChords");
+    get("start").click(); await tick();
+    check(get("scaleGroup").disabled && get("importScales").disabled, "Tuning can change during playback");
+    guidePoints=window.fingerFixture(2); frame();frame();frame();
+    const expected=[6,22,35].map(comma=>60 + 12 * comma / 53);
+    const bends=new Map(), pitches=[], channels=new Set();
+    for(const [status,a,b] of midi) {
+      const channel=status & 15;
+      if((status>>4)===14) bends.set(channel,((b*128+a)-8192)*2/8192);
+      if((status>>4)===9) {pitches.push(a+(bends.get(channel) || 0)); channels.add(channel);}
+    }
+    check(pitches.length===3 && channels.size===3 && expected.every((x,i)=>Math.abs(x-pitches[i]) < .001),
+      "Uşşak finger chord lost native comma pitches on separate MIDI channels");
+    check(get("fingerLegend").querySelector('[data-state="playing"]')?.textContent.includes("C♯ +36¢") &&
+      get("guidePointers").textContent.includes("C♯ +36¢"), "Uşşak playing chip and hand disagree with MIDI");
+    missing=true; frame(); missing=false; frame();
+    check(events(9)===3 && events(8)===0,"Brief tracking loss cut or retriggered a tuned chord");
+    guidePoints=window.fingerFixture(0); frame();frame();frame();
+    check(events(8)===3 && !get("fingerLegend").querySelector('[data-state="playing"]'),"Fist left a tuned voice or chip active");
+    get("stop").click(); await tick();
+    return;
+  }
   if (scenario === "adjustableGap") {
     const setting=get("noteGap");
     check(setting.value==="120" && setting.closest("details")?.querySelector("summary")?.textContent==="Camera settings",
@@ -358,6 +383,7 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  ussakChord:"Uşşak lowered two commas agrees with the camera, finger chord, per-note bends and gap/fist release",
   adjustableGap:"camera settings offer immediate or extended brief loss with exact deadlines and earlier frozen-stream release",
   heldChordGap:"one missed hand detection leaves a held chord and expression intact, while fist, sustained loss and Stop release",
   portraitGuide:"portrait camera keeps the full live chord and expression label visible with mirroring on and off",
@@ -383,7 +409,7 @@ const player=path.join(__dirname,"../Resources/gesture-player");
 for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
   try{
-    for(const filename of ["player.mjs","music.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs","style.css"])
+    for(const filename of ["player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs","style.css"])
       fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),'export async function loadPlayerTracker(){return {detect: window.fixtureDetection,close(){}}}');
     const index=fs.readFileSync(path.join(player,"index.html"),"utf8").replace(/<script type="module" src="\.\/player.mjs"><\/script>/,"");

@@ -8,7 +8,7 @@ import {pathToFileURL} from "node:url";
 async function fixture(t, {unsupported=false, startupError=false, transferError=false, initDelay=false}={}) {
   const folder=mkdtempSync(join(tmpdir(),"tihulu-tracker-"));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
-  for(const name of ["standalone-tracker.mjs","music.mjs"])
+  for(const name of ["standalone-tracker.mjs","music.mjs","scale-catalog.mjs"])
     copyFileSync(new URL("../Resources/gesture-player/"+name,import.meta.url),join(folder,name));
   writeFileSync(join(folder,"hand-tracker.mjs"),"export function loadHands(options) {return globalThis.fallback(options);}");
   const frame={videoWidth:1080,videoHeight:1920};

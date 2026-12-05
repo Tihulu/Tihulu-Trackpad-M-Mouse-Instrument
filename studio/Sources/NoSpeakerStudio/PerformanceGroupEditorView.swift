@@ -942,7 +942,7 @@ struct PerformanceGroupEditorView: View {
                         }
                     }
                     Section("Party Jam") {
-                        ForEach([PerformanceGroupStarterPreset.xboxDuo,.pocketJam,.mobileDuo,.webcamQuartet,.mobileQuartet,.hybridBand]) { p in
+                        ForEach([PerformanceGroupStarterPreset.xboxDuo,.pocketJam,.mobileDuo,.webcamQuartet,.webcamAirDrums,.mobileQuartet,.hybridBand]) { p in
                             Text(p.title).tag(p)
                         }
                     }

@@ -19,7 +19,11 @@ Choose CC1 modulation, CC74 filter, CC11 expression, CC64 sustain or pitch bend.
 
 ## Pitch and chords
 
-The hand's height selects one scale octave above the chosen root. Standard choices are major, natural minor, major pentatonic and chromatic. Quarter tones divide the octave into 24 equal steps. The Arabic Rast 24-division and Turkish Rast and Uşşak 53-comma choices reproduce the project's fixed pitch collections. A makam performance additionally has melodic direction, phrasing and intonation choices.
+Choose **Scale collection → Scale or makam**. The camera and the Mac use the same 16 chord scales, 17 jazz presets and 74 World references. The World collections include Turkish/Ottoman makam, Persian and Arabic references, historical tunings and equal divisions up to 128-EDO. **Tuning details & personal scales** shows the degrees in cents, tuning notes and the source. Turkish 53-part references also show their comma positions. Eight finite references stop at their documented last degree. The other 99 collections repeat at the octave.
+
+For an audible comparison, choose **Turkish / Ottoman → Uşşak · 53-comma**, set the root to C4 and pinch the second degree in **Melody**. Stop and select either Uşşak second-degree variant. The theoretical model uses 8/53 of an octave above the tonic, and the two variants use 7/53 and 6/53. Each has its own pitch on the camera guide and in the output. The separate **Classical & chord scales** collection also includes the Mac's 12-TET makam-inspired arranging choices.
+
+To play your own saved scales, use **Scale workspace → My scales & favorites → Export saved scales for Hand Studio…** on the Mac. Open the JSON file under **Tuning details & personal scales** on each device where you want to use it. **My scales** includes the saved names, tonics and individual cent offsets for this session.
 
 Scale-degree chords use degrees 1, 3 and 5 above the chosen position in the scale. Fixed major, minor, sus4 and dominant seventh shapes apply their intervals above the selected root. The built-in synth renders fractional pitches directly. For example, MIDI pitch 69 is 440 Hz and 69.5 is approximately 452.89 Hz.
 
@@ -35,7 +39,7 @@ Choose **Keyboard on the primary channel** to direct the Helper to that channel 
 
 ## Mobile use
 
-On a private LAN, open the HTTPS address shown in **Phone & Tablet Connection**. **Open Hand Studio** under **Play on this device** plays the local browser synth or a MIDI destination available on that device. A Jam player uses the Mac invitation and **Play → Webcam Music** for notes and controls assigned by the Mac. The two paths have different MIDI destinations. Full Hand Studio scale and chord choices apply to its local synth/direct MIDI route. The paired route uses the host patch.
+On a private LAN, open the HTTPS address shown in **Phone & Tablet Connection**. **Open Hand Studio** under **Play on this device** plays the local browser synth or a MIDI destination available on that device. A Jam player uses the Mac invitation and **Play → Webcam Music** for notes and controls assigned by the Mac. The two paths have different MIDI destinations. Full Hand Studio scale and chord choices apply to its local synth/direct MIDI route. The paired route uses the host patch. With a standard-MIDI group session and Logic, open **Mobile group controllers → Camera scale on a Logic track** on the Mac. Select the player, scale, tonic and first degree. Choose **Save camera tuning for Logic (.pst)…**. On the software instrument track listening to that player's named port, open **MIDI FX → Scripter → Load Setting**, load the file and use **Per-note detune** with a compatible instrument. Repeat for other players to give them different tunings. The phone keeps the host's logical key labels. Scripter applies the scale after the notes reach Logic. The paired camera plays the first eight mapped key slots. Change the first degree in the export to reach a different window of a dense scale.
 
 The lightweight Mac player contains the pinned MediaPipe runtime, WASM and model. The camera feed and detection run on-device. See the vendor notices in the download. Build the native Preview with these bundled resources for the new front page. The project also retains its older keyboard input and webcam tools under **Keyboard & MIDI tools**.
 

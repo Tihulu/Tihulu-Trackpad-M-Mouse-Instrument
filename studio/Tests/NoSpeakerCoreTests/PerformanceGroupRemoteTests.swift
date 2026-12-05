@@ -294,3 +294,60 @@ private func remoteGroup(_ source:SensorSource,_ signal:SensorSignal,_ target:Se
     let frame = try RemoteTouchFrame.read(data)
     #expect(GroupRemoteSnapshot(frame:frame,modes:[.piano,.pedalboard],mapped:[.pianoKey0,.pedalWah],hybrid:true) == nil)
 }
+
+@Test func webcamAirDrumsKeepsThreeCameraNotesHeldThroughIndependentDrumStrikesAndDisconnect() throws {
+    let preset = PerformanceGroupStarterPreset.webcamAirDrums
+    let sources = preset.requiredSources
+    let profile = try #require(preset.makeProfile())
+    #expect(sources == [.phone, .tablet, .phone2, .tablet2])
+    #expect(profile.groups.count == 4 && profile.layeredInputs.isEmpty)
+    #expect(Set(profile.groups.map(\.plannedPortName)).count == 4)
+    var session = try PerformanceGroupGamepadSession(profile: profile, allowRemote: true)
+    var received: [PerformanceGroupCommand] = []
+    let sink: (PerformanceGroupCommand) -> Bool = { received.append($0); return true }
+    var tokens: [SensorSource: UUID] = [:]
+    for (index, source) in sources.enumerated() {
+        let routes = profile.groups[index].patch.routes
+        let caps = try #require(session.remoteCapabilities(source))
+        #expect(routes.allSatisfy { $0.source == source && $0.destination.channel == (index == 3 ? 9 : index) })
+        if index == 3 {
+            #expect(caps.drums == 255 && caps.piano == 0 && caps.pedals == 0)
+            #expect(routes.map(\.destination.number) == RemoteDrumPads.defaults.map(\.note))
+            #expect(CameraJamInput(group: profile.groups[index]) == nil)
+        } else {
+            #expect(caps.drums == 0 && caps.piano == (255 | RemotePiano.sustainBit) && caps.pedals != 0)
+            #expect(CameraJamInput(group: profile.groups[index])?.channel == index + 1)
+        }
+        tokens[source] = try session.bind(source, now: 1)
+    }
+    let cameraFrames = [
+        wire("pianoKeys", 5, 1, ",\"mask\":0"),
+        wire("pedalboard", 6, 2, ",\"mask\":0,\"levels\":[0,0,0,0,0,0]"),
+        wire("pianoKeys", 5, 3, ",\"mask\":1")
+    ]
+    for (index, frame) in cameraFrames.enumerated() {
+        let now = 1 + Double(index + 1) / 100
+        for source in sources.prefix(3) {
+            let token = try #require(tokens[source])
+            let result = session.receiveRemote(source, token: token, bytes: frame, hostTime: now, now: now, send: sink)
+            #expect(result.status == [.waitingForNeutral, .ready, .delivered][index])
+        }
+    }
+    #expect(received.map(\.command.destination.number) == [60,36,48])
+    #expect(received.allSatisfy { $0.command.value > 0 })
+    received.removeAll()
+    let drummer = try #require(tokens[.tablet2])
+    for (sequence, mask) in [(1, 0), (2, 1), (3, 0), (4, 2)] {
+        let now = 1.03 + Double(sequence) / 100
+        _ = session.receiveRemote(.tablet2, token: drummer, bytes: wire("drumPads", 4, sequence, ",\"mask\":\(mask)"),
+                                  hostTime: now, now: now, send: sink)
+    }
+    _ = session.unbindRemoteBatch([.tablet2: drummer], send: sink)
+    #expect(received.allSatisfy { $0.groupID == profile.groups[3].id && $0.command.destination.channel == 9 })
+    #expect(received.map(\.command.destination.number) == [36,36,38,38])
+    #expect(received.map(\.command.value) == [100,0,100,0])
+    received.removeAll()
+    _ = session.panic(send: sink)
+    #expect(Set(received.map(\.groupID)) == Set(profile.groups.prefix(3).map(\.id)))
+    #expect(received.allSatisfy { $0.command.destination.kind == .note && $0.command.value == 0 })
+}

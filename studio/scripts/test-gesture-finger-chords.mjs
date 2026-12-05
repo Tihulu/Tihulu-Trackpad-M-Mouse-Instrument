@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   layouts, scales, createGestureMapper, createPairedGestureMapper,
-  getGestureLegend, defaultFingerSlots, jazzFingerSlots
+  getGestureLegend, getFingerChordChoices, defaultFingerSlots, jazzFingerSlots
 } from "../Resources/gesture-player/music.mjs";
 
 function landmarks(count, {angle=0, mirror=false, cx=.5, cy=.62, width=640, height=480} = {}) {
@@ -84,7 +84,7 @@ test("presets use exact pitch arrays for fingers and display labels, tuned degre
 test("on-camera lane boundaries cover the whole image and follow the actual held pinch",()=>{
   for(const scale of Object.keys(scales)) {
     const legend=getGestureLegend({scale}), lanes=legend.lanes;
-    assert.equal(lanes.length,scales[scale].steps.length+1);
+    assert.equal(lanes.length,scales[scale].steps.length+(scales[scale].octavePeriodic ? 1 : 0));
     assert.equal(lanes[0].maxY,1);assert.equal(lanes.at(-1).minY,0);
     for(let i=1;i<lanes.length;i++)approx(lanes[i].maxY,lanes[i-1].minY);
     for(const lane of lanes) {
@@ -107,4 +107,33 @@ test("all existing layouts and the paired note event format remain available",()
   p[4]={...p[8]};
   const actual=paired({landmarks:[p]},{}).hands[0];
   assert.ok(actual.height>=0&&actual.height<=1&&Number.isInteger(actual.key));
+});
+
+test("finite references stop at documented degrees in melody, pinched and finger chords", () => {
+  const reference = "ar.jins-sikah";
+  const guide = getGestureLegend({scale:reference});
+  assert.deepEqual(guide.lanes.map(lane => lane.pitch), [60,61.5,63.5]);
+  assert.deepEqual(guide.lanes.map(lane => lane.pitches), [[60,63.5],[61.5],[63.5]]);
+  assert.deepEqual(guide.fingers.map(finger => finger.pitches), [[60,63.5],[61.5],[63.5],[],[]]);
+  const slots = getFingerChordChoices({scale:reference});
+  assert.equal(slots.length, 56);
+  assert.equal(slots.find(slot => slot.id === "5/7").label, "Degree 5 · Scale seventh · Outside reference");
+  const map = createGestureMapper({scale:reference, layout:"fingerChords"});
+  sample(map, 1, 0);
+  assert.deepEqual(pitches(sample(map, 1, 110)), [60,63.5]);
+  sample(map, 5, 230);
+  assert.deepEqual(pitches(sample(map, 5, 340)), []);
+  const wide = getGestureLegend({scale:"americas.bolivia-m0045", root:57});
+  approx(wide.lanes.at(-1).pitch, 57+23.94);
+  assert.deepEqual(wide.lanes.at(-1).pitches, [wide.lanes.at(-1).pitch]);
+  // Even a fixed-quality override cannot play beyond a measured span.
+  assert.deepEqual(getGestureLegend({scale:reference, chord:"major"}).lanes.at(-1).pitches, [63.5]);
+});
+
+test("the last playable MIDI root has a single visible lane and no out-of-range finger assignments", () => {
+  const {lanes, fingers} = getGestureLegend({scale:"edo.128", root:127});
+  assert.equal(lanes.length, 1);
+  assert.deepEqual([lanes[0].minY, lanes[0].y, lanes[0].maxY], [0,.5,1]);
+  assert.deepEqual(lanes[0].pitches, [127]);
+  assert.deepEqual(fingers.map(finger => finger.pitches), [[127],[],[],[],[]]);
 });

@@ -52,6 +52,8 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case playerTracker = "standalone-tracker.mjs"
     case pairedWorker = "paired-hands-worker.js"
     case music = "music.mjs"
+    case scaleCatalog = "scale-catalog.mjs"
+    case practiceScales = "practice-scales.mjs"
     case output = "output.mjs"
     case legend = "legend.mjs"
     case keyboardBridge = "keyboard-bridge.mjs"

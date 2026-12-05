@@ -11,6 +11,9 @@ sh scripts/test-webcam-lan-certificates.sh
 echo "==> Testing Logic World live tuning adapter"
 node logic/test-world-live.js
 
+echo "==> Testing Hand Studio gesture, tuning and output lifecycles"
+node --test scripts/test-gesture-*.mjs
+
 echo "==> Running shared-core tests"
 swift test
 

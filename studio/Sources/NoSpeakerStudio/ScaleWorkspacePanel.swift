@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import AppKit
 import Foundation
 import NoSpeakerCore
 
@@ -58,6 +59,8 @@ struct ScaleWorkspacePanel: View {
                         Button("Save ★") { save(entries, favorite: true) }
                     }.disabled(entries.count >= PracticeScaleLibrary.limit)
                     Toggle("Include all-octave unlocks in new scale (12-TET for added degrees)", isOn: $includeExceptions)
+                    Button("Export saved scales for Hand Studio…") { exportScales(entries) }
+                        .disabled(entries.isEmpty)
                     Toggle("Favorites only", isOn: $favoritesOnly)
                     TextField("Search saved scales", text: $searchText)
                     let visible = entries.filter { (!favoritesOnly || $0.favorite) &&
@@ -115,6 +118,17 @@ struct ScaleWorkspacePanel: View {
             }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
         }
+    }
+
+    private func exportScales(_ entries: [SavedPracticeScale]) {
+        guard let data = PracticeScaleLibrary.encode(entries) else { status = "Invalid scale library."; return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Tihulu-Practice-Scales.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try data.write(to: url, options: .atomic)
+            status = "Saved scales exported. Open this file in Hand Studio on the playing device."
+        } catch { status = error.localizedDescription }
     }
 
     private func save(_ entries: [SavedPracticeScale], favorite: Bool) {

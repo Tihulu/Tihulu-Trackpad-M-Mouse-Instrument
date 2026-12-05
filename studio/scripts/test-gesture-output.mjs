@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {getGestureLegend} from "../Resources/gesture-player/music.mjs";
 import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
 
 function receiver(id="logic") {
@@ -194,4 +195,25 @@ test("a player that did not send sustain never emits a pedal release on another 
   const port=receiver(),out=await createGestureOutput({mode:"midi",port,microtonal:true,helper:"sustain"});
   out.update([60.25],null);out.update([],null);await out.close();
   assert.deepEqual(port.messages,[[0xe1,0,72],[0x91,60,90],[0x81,60,0],[0xe1,0,64]]);
+});
+
+test("three native 128-EDO degrees on the same MIDI key retain independent tuning under wheel and pedal", async () => {
+  const pitches = getGestureLegend({scale:"edo.128"}).fingers[0].pitches;
+  assert.deepEqual(pitches, [60, 60.1875, 60.375]);
+  const port = receiver(), out = await createGestureOutput({mode:"midi", port, microtonal:true,
+    helperTarget:"camera", controllers:["pitch","sustain"]});
+  out.updateControls(pitches, {pitch:.5, sustain:1});
+  const messages = type => port.messages.filter(bytes => (bytes[0] & 0xf0) === type);
+  const on = messages(0x90);
+  assert.deepEqual(on, [[0x91,60,90],[0x92,60,90],[0x93,60,90]]);
+  const bends = () => messages(0xe0).map(([,lo,hi]) => (hi << 7) | lo);
+  assert.deepEqual(bends(), [8192,8960,9728]);
+  port.messages.length = 0;
+  out.updateControls([], {pitch:1, sustain:1});
+  assert.deepEqual(bends(), [14335,15103,15871]);
+  assert.deepEqual(messages(0x80), []);
+  out.silence();
+  assert.deepEqual(messages(0x80), [[0x81,60,0],[0x82,60,0],[0x83,60,0]]);
+  assert.deepEqual(bends().slice(-3), [8192,8192,8192]);
+  await out.close();
 });
