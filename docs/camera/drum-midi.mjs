@@ -1,4 +1,4 @@
-import {cameraLanguage} from "./camera-language.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {cameraLanguage} from "./camera-language.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
 
 const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49};
 const preference = "tihulu.handStudio.drumOutput.v1";

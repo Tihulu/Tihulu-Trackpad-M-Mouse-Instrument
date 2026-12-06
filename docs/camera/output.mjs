@@ -1,4 +1,4 @@
-import {bridgeKeyboard} from "./keyboard-bridge.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {bridgeKeyboard} from "./keyboard-bridge.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},

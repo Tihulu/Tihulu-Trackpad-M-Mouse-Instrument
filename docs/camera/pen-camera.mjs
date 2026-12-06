@@ -1,6 +1,6 @@
-import {cameraLanguage} from "./camera-language.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
-import {createPenTracker, samplePenColor} from "./pen-tracker.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
-import {mountPenKit} from "./pen-kit.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {cameraLanguage} from "./camera-language.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+import {createPenTracker, samplePenColor} from "./pen-tracker.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+import {mountPenKit} from "./pen-kit.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -98,7 +98,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if(mode.value==="color" && profiles[facing.value].every(c=>!c)) {tracking("colors");return;}
     const playing=!kit.editing && kit.sampling==null;
     const result=tracker.update(lastPixels,now,playing ? kit.zones : []);
-    kit.renderTips(result.pens);
+    kit.renderTips(result.pens,now);
     if(kit.editing) tracking("editing"); else {
       const count=result.pens.filter(Boolean).length;
       tracking(count===2?"two":count===1?"one":"waiting");

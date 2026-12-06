@@ -1,5 +1,5 @@
-import {drumKit} from "./drums.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
-import {cameraText,putCameraText} from "./camera-language.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {drumKit} from "./drums.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+import {cameraText,putCameraText} from "./camera-language.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const sounds=new Map(drumKit.map(drum=>[drum.id,drum.name]));
@@ -34,6 +34,56 @@ export function restorePenLayout(record) {
   return {zones:zones.length || !record.zones.length ? zones : defaultPenLayout(),mirror:record.mirror!==false};
 }
 
+// A tentative move is a preview. Only a completed dwell returns a new layout position.
+export function createPenMoveGesture() {
+  const inside=(point,zone)=>point.x>=zone.x && point.x<=zone.x+zone.width &&
+    point.y>=zone.y && point.y<=zone.y+zone.height;
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let grip=null, placedId=null, lastTime=null;
+  function reset() {grip=null;placedId=null;lastTime=null;}
+  function update(pens,time,zones) {
+    const visible=pens.filter(p=>p && Number.isFinite(p.x) && Number.isFinite(p.y));
+    const interrupted=lastTime!==null && (time<lastTime || time-lastTime>250);
+    lastTime=time;
+    if(interrupted || visible.length!==1 || (grip && grip.pen!==visible[0].id)) {
+      const wasHolding=Boolean(grip);grip=null;
+      return {state:visible.length>1 ? "ambiguous" : wasHolding ? "lost" : "ready"};
+    }
+    const tip=visible[0];
+    if(placedId!==null) {
+      const placed=zones.find(zone=>zone.id===placedId);
+      if(placed && inside(tip,placed))return {state:"placed"};
+      placedId=null;
+    }
+    if(grip?.holding) {
+      const preview=fitPenZone({...grip.zone,x:tip.x-grip.offset.x,y:tip.y-grip.offset.y});
+      if(!grip.moved && distance(preview,grip.zone)>.03) {
+        grip.moved=true;grip.rest=tip;grip.since=time;
+      }
+      if(distance(tip,grip.rest)>.022) {grip.rest=tip;grip.since=time;}
+      if(grip.moved && time-grip.since>=550) {
+        placedId=grip.zone.id;grip=null;
+        return {state:"placed",commit:preview};
+      }
+      return {state:"carry",id:grip.zone.id,preview};
+    }
+    // The end of the array is visually on top when pieces overlap.
+    let zone;
+    for(let i=zones.length-1;i>=0;i--) if(inside(tip,zones[i])) {zone=zones[i];break;}
+    if(!zone) {grip=null;return {state:"ready"};}
+    if(!grip || grip.zone.id!==zone.id || distance(tip,grip.rest)>.022) {
+      grip={zone,pen:tip.id,rest:tip,since:time,holding:false,moved:false};
+    }
+    if(time-grip.since>=650) {
+      grip.holding=true;grip.offset={x:tip.x-zone.x,y:tip.y-zone.y};
+      grip.rest=tip;grip.since=time;
+      return {state:"carry",id:zone.id,preview:zone};
+    }
+    return {state:"aim",id:zone.id};
+  }
+  return {update,reset};
+}
+
 export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}) {
   const get=id=>document.getElementById(id);
   const scene=get("penScene"), rack=get("penZones"),editor=get("zoneEditor"),choice=get("zoneChoice"),sound=get("zoneSound");
@@ -46,6 +96,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   let pieces=restored.zones,selected=pieces[0]?.id??null,editing=false,active=false,sampling=null,drag=null;
   let detectorZones,lastTips=[],samplePoint={x:.5,y:.5};
   const nodes=new Map(),timers=new Map();
+  const moveButton=get("penMoveToggle"),moveStatus=get("penMoveStatus"),penMove=createPenMoveGesture();
+  let moveEnabled=false,moveZone=null;
   mirror.checked=restored.mirror;
   const selectedPiece=()=>pieces.find(piece=>piece.id===selected);
   const mapPoint=point=>({...point,x:mirror.checked?1-point.x:point.x});
@@ -108,10 +160,65 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     if (persist) save();
     onChange();
   }
+  const moveMessages={
+    ready:"Hold one pen tip still over a piece to pick it up.",
+    aim:"Keep the pen still to pick up this piece.",
+    carry:"Move the pen, then hold still to place the piece.",
+    placed:"Piece placed. Move the tip off the piece to pick up another.",
+    ambiguous:"Show only one pen to move a piece.",
+    lost:"Move cancelled. Hold one pen over a piece to try again."
+  };
+  function moveFeedback(state) {
+    if(moveStatus.dataset.state===state)return;
+    moveStatus.dataset.state=state;
+    putCameraText(moveStatus,moveMessages[state] ?? "");
+  }
+  function restoreMovePreview() {
+    if(!moveZone)return;
+    const piece=pieces.find(p=>p.id===moveZone),node=nodes.get(moveZone);
+    if(piece && node){position(node,piece);delete node.dataset.penMove;}
+    moveZone=null;
+  }
+  function cancelPenMove() {
+    const interrupted=moveZone!==null;
+    restoreMovePreview();penMove.reset();
+    if(moveEnabled)moveFeedback(interrupted ? "lost" : "ready");
+  }
+  function updateMoveButton() {
+    get("penMoveControls").hidden=!editing;
+    moveButton.disabled=!active || !editing || sampling!==null || !pieces.length;
+    if(moveButton.disabled && moveEnabled){cancelPenMove();moveEnabled=false;}
+    moveButton.setAttribute("aria-pressed",String(moveEnabled));
+    moveStatus.hidden=!moveEnabled;
+  }
+  moveButton.addEventListener("click",()=>{
+    if(moveButton.disabled)return;
+    cancelPenMove();moveEnabled=!moveEnabled;updateMoveButton();
+    if(moveEnabled)moveFeedback("ready");
+  });
+  function handlePenMove(pens,time) {
+    if(!moveEnabled || drag || sampling!==null)return;
+    const candidates=selectedPiece() ? [...pieces.filter(p=>p.id!==selected),selectedPiece()] : pieces;
+    const next=penMove.update(pens.map((p,i)=>p && {...mapPoint(p),id:p.id??i}),time,candidates);
+    if(next.id!==moveZone)restoreMovePreview();
+    if(next.commit) {
+      const index=pieces.findIndex(p=>p.id===next.commit.id);
+      if(index>=0){pieces[index]=next.commit;position(nodes.get(next.commit.id),next.commit);paintFields();updateGeometry();save();}
+    } else if(next.id) {
+      moveZone=next.id;
+      const node=nodes.get(moveZone);node.dataset.penMove=next.state;
+      if(next.preview) {
+        if(selected!==moveZone)select(moveZone);
+        position(node,next.preview);
+      }
+    }
+    moveFeedback(next.state);
+  }
   function clearTips() {
+    cancelPenMove();
     lastTips=[];for(const node of tips){node.hidden=true;delete node.dataset.x;delete node.dataset.y;}
   }
-  function renderTips(pens) {
+  function renderTips(pens,time=performance.now()) {
     lastTips=pens??[];
     for(let i=0;i<tips.length;i++) {
       const node=tips[i],pen=lastTips[i];
@@ -122,6 +229,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";
       node.dataset.x=String(pen.x);node.dataset.y=String(pen.y);node.hidden=false;
     }
+    if(active)handlePenMove(lastTips,time);
   }
   function flash(id) {
     const node=nodes.get(id);
@@ -134,7 +242,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function paintSample() {
     cursor.hidden=sampling===null;
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
-    scene.dataset.sampling=String(sampling!==null);
+    scene.dataset.sampling=String(sampling!==null);updateMoveButton();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
   }
   function cancelSampling() {
@@ -199,7 +307,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   function setEditing(value) {
     if (editing===value) return;
-    finishDrag();cancelSampling();editing=value;editor.hidden=!value;scene.dataset.editing=String(value);
+    finishDrag();cancelSampling();cancelPenMove();editing=value;updateMoveButton();editor.hidden=!value;scene.dataset.editing=String(value);
     get("penPlay").setAttribute("aria-pressed",String(!value));get("penEdit").setAttribute("aria-pressed",String(value));
     describeMode();select(selected);syncSampling();onChange();
   }
@@ -212,7 +320,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     event.preventDefault();
     if (!editing) {onStrike(piece.sound,.85);flash(piece.id);return;}
     if(drag) return;
-    select(piece.id);node.focus({preventScroll:true});
+    cancelPenMove();select(piece.id);node.focus({preventScroll:true});
     drag={id:piece.id,pointerId:event.pointerId,origin:displayed(event),piece:{...piece},resize:event.target.classList.contains("sizeHandle"),moved:false};
     node.setPointerCapture(event.pointerId);
   });
@@ -229,7 +337,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   rack.addEventListener("click",event=>{
     if(event.detail!==0 || sampling!==null) return; // Native keyboard / assistive activation.
     const node=event.target.closest("[data-zone]");if(!node)return;
-    if(editing)select(node.dataset.zone);
+    if(editing){cancelPenMove();select(node.dataset.zone);}
     else {onStrike(node.dataset.sound,.85);flash(node.dataset.zone);}
   });
   function direction(key,amount) {
@@ -239,7 +347,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     if (!editing || sampling!==null) return;
     const node=event.target.closest("[data-zone]"),delta=direction(event.key,event.shiftKey ? .05 : .01);
     if(!node || !delta) return;
-    event.preventDefault();event.stopPropagation();select(node.dataset.zone);
+    event.preventDefault();event.stopPropagation();cancelPenMove();select(node.dataset.zone);
     const piece=selectedPiece();
     editZone(piece.id,event.altKey ? {width:clamp(piece.width+delta.x,.04,1-piece.x),height:clamp(piece.height+delta.y,.04,1-piece.y)} :
       {x:piece.x+delta.x,y:piece.y+delta.y});
@@ -247,39 +355,40 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   get("penKit").addEventListener("keydown",event=>{
     if((editing || sampling!==null) && drumKit.some(drum=>drum.key===event.key.toLowerCase()))event.stopPropagation();
   });
-  choice.addEventListener("change",()=>{finishDrag();select(choice.value);});
+  choice.addEventListener("change",()=>{finishDrag();cancelPenMove();select(choice.value);});
   for(const [key,input] of Object.entries(inputs)) input.addEventListener("change",()=>{
     if(!editing || !selected) return;
     const value=input.valueAsNumber;
     if(!Number.isFinite(value)){paintFields();return;}
-    editZone(selected,{[key]:value/100});
+    cancelPenMove();editZone(selected,{[key]:value/100});
   });
   sound.addEventListener("change",()=>{
     if(!editing || !selected || !sounds.has(sound.value))return;
-    selectedPiece().sound=sound.value;rebuild();save();onChange();
+    cancelPenMove();selectedPiece().sound=sound.value;rebuild();save();onChange();
   });
   get("addZone").addEventListener("click",()=>{
     if (!editing) return;
+    cancelPenMove();
     const nextSound=drumKit.find(drum=>!pieces.some(piece=>piece.sound===drum.id))?.id ?? sound.value ?? "snare";
     const id=crypto.randomUUID?.()??"piece-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
     pieces.push({id,sound:nextSound,x:.39,y:.40,width:.22,height:.18});selected=id;
-    rebuild();save();onChange();nodes.get(id).focus({preventScroll:true});
+    rebuild();updateMoveButton();save();onChange();nodes.get(id).focus({preventScroll:true});
   });
   get("removeZone").addEventListener("click",()=>{
     const index=pieces.findIndex(piece=>piece.id===selected);if(!editing || index<0)return;
-    finishDrag();clearTimeout(timers.get(selected));timers.delete(selected);
+    cancelPenMove();finishDrag();clearTimeout(timers.get(selected));timers.delete(selected);
     pieces.splice(index,1);selected=pieces[Math.min(index,pieces.length-1)]?.id??null;
-    rebuild();save();onChange();
+    rebuild();updateMoveButton();save();onChange();
   });
   mirror.addEventListener("change",()=>{
-    cancelSampling();finishDrag();scene.dataset.mirror=String(mirror.checked);
-    updateGeometry();renderTips(lastTips);save();onChange();
+    cancelSampling();cancelPenMove();finishDrag();scene.dataset.mirror=String(mirror.checked);
+    updateGeometry();clearTips();save();onChange();
   });
-  trackMode.addEventListener("change",()=>{syncSampling();describeMode();});
+  trackMode.addEventListener("change",()=>{cancelPenMove();syncSampling();describeMode();});
   function setCameraActive(value) {
     active=Boolean(value);scene.dataset.live=String(active);
     if(!active){cancelSampling();clearTips();}
-    syncSampling();
+    updateMoveButton();syncSampling();
   }
   function setAspect(ratio) {
     if (Number.isFinite(ratio) && ratio>0) scene.style.setProperty("--pen-aspect",String(ratio));
@@ -287,7 +396,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function fitVideo(){if(video.videoWidth && video.videoHeight)setAspect(video.videoWidth/video.videoHeight);}
   video.addEventListener("loadedmetadata",fitVideo);video.addEventListener("resize",fitVideo);
   function translate() {
-    finishDrag();
+    finishDrag();cancelPenMove();
     const current=sound.value;
     sound.replaceChildren(...drumKit.map(drum=>new Option(cameraText(drum.name),drum.id)));
     if (sounds.has(current))sound.value=current;
