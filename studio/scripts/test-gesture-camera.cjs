@@ -990,7 +990,7 @@ for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
   try{
     for(const filename of ["player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs","style.css",
-      "chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
+      "camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
       fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),'export async function loadPlayerTracker(){return {detect: window.fixtureDetection,close(){}}}');
     const index=fs.readFileSync(path.join(player,"index.html"),"utf8").replace(/<script type="module" src="\.\/player.mjs"><\/script>/,"");

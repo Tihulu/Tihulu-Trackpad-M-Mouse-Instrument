@@ -433,6 +433,25 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   });
   renderDraft();
   return {
+    capturePreset() {
+      if (blockingError()) throw Error(blockingError());
+      return {kind:"song",draft:normalizeSongDraft(draft),mode:ui.songMode.value,otherHand:ui.songOtherHand.value,
+        loop:ui.songLoop.value,metronome:ui.songMetronome.checked};
+    },
+    async loadPreset(setup) {
+      const next=normalizeSongDraft(setup.draft);
+      const hasOption=(element,value)=>[...element.options].some(option=>option.value===value);
+      if (!hasOption(ui.songMode,setup.mode) || !hasOption(ui.songOtherHand,setup.otherHand) ||
+          !hasOption(ui.songLoop,setup.loop) || typeof setup.metronome!=="boolean") throw Error("Invalid song performance settings.");
+      if (isBusy() || transport || starting) throw Error("Stop & release to load a song.");
+      await selectWorkspace(true);
+      if (!active || isBusy()) throw Error("Finish the workspace change and try again.");
+      position=0; currentBank="main"; tuningErrors.clear(); chordError=""; notice="";
+      ui.songMode.value=setup.mode;ui.songOtherHand.value=setup.otherHand;
+      ui.songMetronome.checked=setup.metronome;ui.songLoop.value=setup.loop;
+      updateDraft(next);
+      const loop=loopSettings(); if (loop) seek(loop.startTick);
+    },
     get active() { return active; },
     get snapshot() { return transport?.snapshot || {tick:position,playing:false}; },
     get hasTransport() { return Boolean(transport); },

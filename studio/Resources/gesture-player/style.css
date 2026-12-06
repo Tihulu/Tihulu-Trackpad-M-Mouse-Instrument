@@ -270,3 +270,36 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 .chordNotesEditor p { font-size:.78rem; }
 .chordPreview { color:#b5edca; font-size:.82rem; }
 #chordEditStatus[data-error=true] { color:#ffc793; }
+
+.studioHeading,body[data-workspace=song] .studioHeading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
+.viewSwitch { display:inline-flex; border:1px solid #52665a; border-radius:8px; padding:2px; }
+.viewSwitch button { min-height:40px; border:0; background:transparent; font-size:.86rem; }
+.viewSwitch button[aria-pressed=true] { background:#315240; color:#d7f8e3; }
+.workspaceModes { flex-wrap:wrap; align-items:center; }
+#activePreset { color:#bedfc9; font-size:.88rem; overflow-wrap:anywhere; }
+#activePreset:empty { display:none; }
+body[data-view=basic] .proSetting,body[data-view=basic] #songWorkspace,body[data-view=basic][data-workspace=free] #freeWorkspace,
+body[data-view=basic]:not([data-workspace=song]) #freeWorkspace,body[data-view=basic] .gestureAssignment { display:none; }
+body[data-view=basic] .helperGroup > label:has(input[type=range]) { display:none; }
+#presetDialog { width:min(30rem,calc(100vw - 1.5rem)); max-height:88dvh; padding:clamp(.9rem,3vw,1.5rem); color:#edf5ef; background:#1a251f; border:1px solid #526d5c; border-radius:12px; }
+#presetDialog::backdrop { background:rgb(5 12 8 / .72); }
+#presetDialog label { display:block; margin:.7rem 0; color:#cbdbd1; font-size:.91rem; }
+#presetDialog h2,#presetDialog h3 { margin:0; }
+#presetDialog h2 { font-size:1.26rem; }
+#presetDialog h3 { font-size:1rem; }
+#presetDialog p { line-height:1.45; font-size:.9rem; color:#bed0c4; }
+#presetDialog a { display:inline-block; font-size:.84rem; margin:.1rem 0 .5rem; }
+.presetHeading,.presetActions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.presetHeading { justify-content:space-between; }
+#presetVoices { display:flex; flex-wrap:wrap; gap:.35rem; list-style:none; counter-reset:finger; margin:.75rem 0; padding:0; }
+#presetVoices li { padding:.3rem .5rem; border-radius:5px; background:#2d4136; font-size:.84rem; counter-increment:finger; }
+#presetVoices li::before { content:counter(finger) " · "; color:#abbdb2; }
+#presetName { width:100%; min-height:44px; border:1px solid #57655f; border-radius:7px; padding:.55rem .7rem; margin-top:.4rem; background:#25312c; color:inherit; }
+.savePresetBox { margin-top:1rem; padding-top:1rem; border-top:1px solid #45584c; }
+#presetNotice:empty,#presetVoices:empty { display:none; }
+#presetNotice[data-error=true] { color:#ffca9d; }
+@media(max-width:500px) { .studioHeading,body[data-workspace=song] .studioHeading {margin:.55rem 0;} .workspaceModes {margin:.4rem 0;} }
+body[data-view=basic] .songExtras,body[data-view=basic] .songPractice,body[data-view=basic] .songAbout { display:none; }
+
+#customSlots .chordSlot {margin:.1rem 0;padding:.2rem 0;}
+#customSlots .chordSlot summary {min-height:44px;align-content:center;color:#caebd5;}

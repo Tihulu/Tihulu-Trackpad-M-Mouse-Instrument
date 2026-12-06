@@ -78,7 +78,7 @@ async function main() {
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
     assert.equal(scales,113);
-    for (const name of ["chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
+    for (const name of ["camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
       const response = await context.request.get(new URL(name,page.url()).href);
@@ -96,9 +96,11 @@ async function main() {
       }
     }
     // Exercise saved bindings through the revisioned public entry on a phone-sized viewport.
+    assert.equal(await page.locator("#basicView").getAttribute("aria-pressed"), "true");
     const layout = page.locator("#layout");
     const originalLayout = await layout.inputValue();
     await page.setViewportSize({width:320,height:900});
+    await page.locator("#proView").click();
     await layout.selectOption("expressiveChords");
     const expressionGesture = page.locator("#helper-0-gesture-expression");
     await expressionGesture.selectOption("wrist");

@@ -82,6 +82,18 @@ import Testing
     #expect(try await studioBool(gamepad, "(\(changePreset))('synth-seq')"))
     try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'synthwave')")
 
+    // New sessions start on the compact stage. Advanced tools are a deliberate choice.
+    #expect(try await studioBool(camera, """
+        document.body.dataset.view === 'basic' &&
+        document.getElementById('basicView').getAttribute('aria-pressed') === 'true' &&
+        getComputedStyle(document.getElementById('songWorkspace')).display === 'none'
+        """))
+    _ = try await studioBool(camera, "document.getElementById('proView').click(); true")
+    try await waitForStudio(camera, """
+        document.body.dataset.view === 'pro' &&
+        getComputedStyle(document.getElementById('songWorkspace')).display !== 'none'
+        """)
+
     // Exercise the actual octave picker in the installed camera resources.
     #expect(try await studioBool(camera, """
         (() => {
@@ -115,7 +127,97 @@ import Testing
         })()
         """))
     #expect(try await studioBool(gamepad, "document.getElementById('pad-preset').value === 'synth-seq'"))
+
+    try await verifyPackagedRepertoire(camera: camera, gamepad: gamepad)
 }
+
+@MainActor private func verifyPackagedRepertoire(camera: WKWebView, gamepad: WKWebView) async throws {
+    // Exercise public DOM controls in each studio, including restoration after navigation.
+    // Use names because each personal library deliberately issues opaque, distinct IDs.
+    func act(_ view: WKWebView, _ body: String) async throws {
+        let script = """
+            (() => {
+                const byId = id => document.getElementById(id);
+                const click = id => byId(id).click();
+                const select = (id, value) => {
+                    const field = byId(id);
+                    field.value = value;
+                    if (!field.value) throw Error('Missing option in ' + id);
+                    field.dispatchEvent(new Event('change', {bubbles: true}));
+                };
+                const named = (id, name) => select(id, [...byId(id).options].find(o => o.text === name)?.value);
+                \(body)
+                return true;
+            })()
+            """
+        #expect(try await studioBool(view, script))
+    }
+    let cameraBank = """
+        document.getElementById('scale')?.value === 'tr.rast' &&
+        document.getElementById('finger3-preview')?.textContent.includes('B3') &&
+        Math.abs(Number(document.getElementById('finger3-voice-2-cents')?.value) - (17 * 1200 / 53 - 400)) < 1e-9
+        """
+    let gamepadBank = """
+        document.getElementById('world-scale')?.value === 'tr.rast' &&
+        document.querySelector('[data-pad="2"] .pad-label')?.textContent === 'G–B–D' &&
+        document.querySelector('[data-pad="2"] .pad-bottom')?.textContent.includes('58.8491')
+        """
+
+    try await act(camera, "click('freeWorkspace');")
+    try await waitForStudio(camera, "document.getElementById('songPanel').hidden")
+    try await act(camera, """
+        click('openPresets');
+        select('presetGroup', 'turkish'); select('presetChoice', 'yine-bir-gulnihal'); click('loadPreset');
+        """)
+    try await waitForStudio(camera, cameraBank)
+    try await act(camera, """
+        click('openPresets'); byId('presetName').value = 'WK camera rehearsal'; click('savePreset');
+        """)
+    try await waitForStudio(camera, """
+        [...document.getElementById('presetChoice').options].some(o => o.text === 'WK camera rehearsal')
+        """)
+    try await act(camera, """
+        click('closePresets'); click('openPresets'); select('presetGroup', 'world');
+        select('presetChoice', 'la-bamba'); click('loadPreset');
+        """)
+    try await waitForStudio(camera, "document.getElementById('scale').value === 'classical.Major'")
+
+    try await act(gamepad, "click('song-presets'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');")
+    try await waitForStudio(gamepad, gamepadBank)
+    try await act(gamepad, """
+        click('song-presets'); byId('song-name').value = 'WK gamepad rehearsal';
+        byId('song-save-form').requestSubmit();
+        """)
+    try await waitForStudio(gamepad, """
+        [...document.getElementById('song-choice').options].some(o => o.text === 'WK gamepad rehearsal')
+        """)
+    try await act(gamepad, "select('song-choice', 'la-bamba'); click('song-load');")
+    try await waitForStudio(gamepad, "document.getElementById('world-scale').value === 'classical.Major'")
+
+    // A navigation resets JS memory. The chosen UI level and named records must survive it.
+    _ = try await studioBool(camera, "window.packagedRepertoireDocument = true; true")
+    _ = try await studioBool(gamepad, "window.packagedRepertoireDocument = true; true")
+    camera.reload()
+    gamepad.reload()
+    try await waitForStudio(camera, """
+        !window.packagedRepertoireDocument && document.getElementById('layout')?.options.length > 1 &&
+        document.body.dataset.view === 'pro'
+        """)
+    try await waitForStudio(gamepad, """
+        !window.packagedRepertoireDocument && document.querySelectorAll('[data-select-player]').length === 4
+        """)
+    try await act(camera, """
+        click('openPresets'); select('presetGroup', 'mine');
+        named('presetChoice', 'WK camera rehearsal'); click('loadPreset');
+        """)
+    try await act(gamepad, """
+        document.querySelector('[data-select-player="3"]').click(); click('song-presets');
+        named('song-choice', 'WK gamepad rehearsal'); click('song-load');
+        """)
+    try await waitForStudio(camera, cameraBank)
+    try await waitForStudio(gamepad, gamepadBank)
+}
+
 
 @MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
     let midi: NativeStudioMIDIBridge

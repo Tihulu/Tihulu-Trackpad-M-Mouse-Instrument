@@ -60,6 +60,9 @@ RESOURCE_SOURCE="$(cd "$(dirname "$0")/../Resources" && pwd)"
 diff -qr "$RESOURCE_SOURCE/gamepad-studio" "$APP/Contents/Resources/gamepad-studio" || fail "Gamepad Studio differs from source"
 cmp -s "$RESOURCE_SOURCE/shared/world-scales.js" "$APP/Contents/Resources/shared/world-scales.js" || fail "missing or changed Gamepad world scales"
 cmp -s "$RESOURCE_SOURCE/gesture-player/scale-catalog.mjs" "$HAND/scale-catalog.mjs" || fail "missing or changed shared scale catalog"
+for module in camera-presets.mjs song-repertoire.mjs; do
+    cmp -s "$RESOURCE_SOURCE/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"
+done
 cmp -s "$RESOURCE_SOURCE/studio-midi.js" "$APP/Contents/Resources/studio-midi.js" || fail "missing or changed native MIDI bridge"
 [ -n "$(plist NSCameraUsageDescription)" ] || fail "missing camera usage description"
 [ -n "$(plist NSLocalNetworkUsageDescription)" ] || fail "missing local network usage description"

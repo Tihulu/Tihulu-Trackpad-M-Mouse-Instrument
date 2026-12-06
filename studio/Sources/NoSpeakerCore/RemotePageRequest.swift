@@ -28,6 +28,8 @@ public enum RemotePageRequest: Equatable, Sendable {
                 asset = .gesture(file)
             } else if gamepadStudio && fields[1] == "/shared/world-scales.js" {
                 asset = .studioWorldScales
+            } else if gamepadStudio && fields[1] == "/camera/song-repertoire.mjs" {
+                asset = .gesture(.songRepertoire)
             } else if gamepadStudio && fields[1] == "/camera/scale-catalog.mjs" {
                 asset = .gesture(.scaleCatalog)
             } else if gamepadStudio, let file = GamepadStudioAsset(requestPath: fields[1]) {
@@ -65,6 +67,8 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case keyboardBridge = "keyboard-bridge.mjs"
     case expressiveHelpers = "expressive-helpers.mjs"
     case chordNoteEditor = "chord-note-editor.mjs"
+    case cameraPresets = "camera-presets.mjs"
+    case songRepertoire = "song-repertoire.mjs"
     case songWorkspace = "song-workspace.mjs"
     case songPlayer = "song-player.mjs"
     case songLibrary = "song-library.mjs"

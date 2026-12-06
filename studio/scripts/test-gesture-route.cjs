@@ -142,6 +142,7 @@ async function rehearse(frame, scenario) {
       get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
     win.File.prototype.text = originalFileText;
   } else if (scenario === "savedHelperMovements") {
+    get("proView").click();
     choose("layout", "fingerChordHelper");
     const chooseGesture = (group, effect, movement) => {
       const select = get("helper-" + group + "-gesture-" + effect);
@@ -246,6 +247,7 @@ async function rehearse(frame, scenario) {
       check(doc.documentElement.scrollWidth<=width,"Custom chord editor overflows at "+width);
     }
   } else if (scenario === "soundSettings") {
+    get("proView").click();
     get("synthControls").open=true;
     const sliders=[...get("synthSections").querySelectorAll('input[type="range"]')];
     check(sliders.length===16 && get("sound-filterType") && get("sound-arpMode"),
@@ -386,7 +388,7 @@ for (const [scenario,title] of [
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
     for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs",
-      "chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
+      "camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+

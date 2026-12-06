@@ -33,7 +33,9 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         // current workspace needs its complete data/credit set and drum synth.
         let importsSongs = player.contains("./song-workspace.mjs")
         let importsChordEditor = importsSongs || player.contains("./chord-note-editor.mjs")
+        let importsPresets = player.contains("./camera-presets.mjs")
         let required = HandStudioAsset.allCases.filter { asset in
+            if asset == .cameraPresets || asset == .songRepertoire { return importsPresets }
             if asset.isSongAsset || asset.isDrumAsset { return importsSongs }
             if asset == .chordNoteEditor { return importsChordEditor }
             return true

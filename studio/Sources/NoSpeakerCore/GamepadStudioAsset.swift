@@ -9,6 +9,7 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
     case logicJam = "logic-jam.js", midi = "midi.js", pads = "pad-behavior.js", performance = "performance.js"
     case player = "player-display.js", sequence = "sequencer.js", sequenceSettings = "sequence-settings.js"
     case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js"
+    case songPresets = "song-presets.js"
     case license = "LICENSE.txt"
 
     public init?(requestPath: String) {
@@ -20,7 +21,9 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
         guard let name = parts.first, let file = Self(rawValue: String(name)) else { return nil }
         if parts.count == 2 {
             switch file {
-            case .app, .style, .audio, .core, .performance:
+            case .app, .style:
+                guard ["v=world-1", "v=seq-1", "v=song-presets-1"].contains(parts[1]) else { return nil }
+            case .audio, .core, .performance:
                 guard parts[1] == "v=world-1" || parts[1] == "v=seq-1" else { return nil }
             case .midi, .sequence:
                 guard parts[1] == "v=world-1" else { return nil }

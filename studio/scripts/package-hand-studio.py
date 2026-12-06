@@ -14,7 +14,7 @@ GESTURE_ASSETS = (
     "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
     "music.mjs", "scale-catalog.mjs", "practice-scales.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
     "drums.html", "drums.css", "drums.mjs", "drum-player.mjs",
-    "chord-note-editor.mjs", "song-workspace.mjs", "song-player.mjs", "song-library.mjs",
+    "camera-presets.mjs", "song-repertoire.mjs", "chord-note-editor.mjs", "song-workspace.mjs", "song-player.mjs", "song-library.mjs",
     "kimseye-score.mjs", "kimseye-arrangement.mjs", "SONG_DATA_LICENSE.md",
 )
 NOTICES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")

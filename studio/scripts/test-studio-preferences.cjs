@@ -77,3 +77,26 @@ test('camera chord assignments and their octaves survive a new loopback origin',
   reopened.local.removeItem(key);
   assert.equal(open({...options,port:43213}).local.getItem(key),null);
 });
+
+test('named camera and controller presets remain separate across launches', () => {
+  for (const [studio, pathname, prefix] of [
+    ['camera', '/gesture/index.html', 'tihulu.handStudio.presets.v1.'],
+    ['gamepad', '/gamepad-studio/index.html', 'tihulu-gamepad-song-v1:']
+  ]) {
+    const saved = {}, opts = {studio, pathname, saved};
+    const first = open({...opts, port:41006});
+    const firstKey = prefix + 'one', secondKey = prefix + 'two';
+    const bank = JSON.stringify({name:'Şarkım', notes:[{midi:55,cents:0},{midi:58,cents:-5.660377358}]});
+    first.local.setItem(firstKey,bank);
+    first.local.setItem(secondKey,bank);
+    if (studio === 'camera') first.local.setItem('tihulu.handStudio.view.v1','pro');
+    const reopened = open({...opts, port:51200});
+    assert.equal(reopened.local.getItem(firstKey),bank);
+    assert.equal(reopened.local.getItem(secondKey),bank);
+    if (studio === 'camera') assert.equal(reopened.local.getItem('tihulu.handStudio.view.v1'),'pro');
+    reopened.local.removeItem(firstKey);
+    const again = open({...opts, port:50032});
+    assert.equal(again.local.getItem(firstKey),null);
+    assert.equal(again.local.getItem(secondKey),bank);
+  }
+});
