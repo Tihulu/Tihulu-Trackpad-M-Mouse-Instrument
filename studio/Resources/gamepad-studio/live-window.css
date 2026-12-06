@@ -1,0 +1,15 @@
+:root {color-scheme:dark;font-family:system-ui,sans-serif;background:#17191b;color:#f1f1ed}
+* {box-sizing:border-box}
+body {margin:0}
+main {padding:15px 18px}
+header, footer, .devices {display:flex;gap:12px;align-items:center;justify-content:space-between}
+h1 {font-size:19px;margin:0}
+p {font-size:14px;line-height:1.4;color:#c2c4c6;margin:12px 0}
+[data-live-status], .devices {font-size:13px}
+.running, [data-live-hit] {color:#d5fa66}
+.devices {min-height:24px}
+footer {justify-content:flex-start;margin-top:12px}
+button {font:600 14px system-ui;border:1px solid #666;border-radius:7px;background:#292b2d;color:#f1f1ed;padding:7px 15px;cursor:pointer}
+button:focus-visible {outline:2px solid #d5fa66}
+[data-live-toggle] {background:#d5fa66;border-color:#d5fa66;color:#181b11}
+[data-live-warning] {color:#ffd391}

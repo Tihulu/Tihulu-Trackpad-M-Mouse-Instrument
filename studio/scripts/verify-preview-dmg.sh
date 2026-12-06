@@ -52,11 +52,19 @@ plutil -lint "$PLIST"
 [ -x "$APP/Contents/MacOS/NoSpeakerStudio" ] || fail "missing executable"
 [ -s "$APP/Contents/Resources/prepare-webcam-lan.sh" ] || fail "missing private LAN certificate setup"
 HAND="$APP/Contents/Resources/gesture-player"
-[ -s "$HAND/camera-language.mjs" ] && [ -s "$HAND/player.mjs" ] && [ -s "$HAND/paired-hands-worker.js" ] || fail "missing camera player"
+[ -s "$HAND/player.mjs" ] && [ -s "$HAND/paired-hands-worker.js" ] || fail "missing camera player"
 python3 "$(dirname "$0")/prepare-hand-landmarker.py" --verify --output "$HAND/vendor" || fail "camera runtime or model differs from pinned assets"
-for module in pen-tracker.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
-    cmp -s "$(dirname "$0")/../Resources/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"
+# The installed file graph must match this checkout, including every ES module
+# and the bridge injected by the two native Studio windows.
+RESOURCE_SOURCE="$(cd "$(dirname "$0")/../Resources" && pwd)"
+diff -qr "$RESOURCE_SOURCE/gamepad-studio" "$APP/Contents/Resources/gamepad-studio" || fail "Gamepad Studio differs from source"
+cmp -s "$RESOURCE_SOURCE/shared/world-scales.js" "$APP/Contents/Resources/shared/world-scales.js" || fail "missing or changed Gamepad world scales"
+cmp -s "$RESOURCE_SOURCE/gesture-player/scale-catalog.mjs" "$HAND/scale-catalog.mjs" || fail "missing or changed shared scale catalog"
+for module in camera-language.mjs camera-presets.mjs song-repertoire.mjs pen-tracker.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
+    cmp -s "$RESOURCE_SOURCE/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"
 done
+cmp -s "$RESOURCE_SOURCE/studio-midi.js" "$APP/Contents/Resources/studio-midi.js" || fail "missing or changed native MIDI bridge"
+[ -n "$(plist NSCameraUsageDescription)" ] || fail "missing camera usage description"
 [ -n "$(plist NSLocalNetworkUsageDescription)" ] || fail "missing local network usage description"
 [ -s "$APP/Contents/Resources/TihuluInstrument.icns" ] || fail "missing icon"
 codesign --verify --deep --strict --verbose=2 "$APP"

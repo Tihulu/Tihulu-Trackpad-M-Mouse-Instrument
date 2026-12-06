@@ -43,6 +43,9 @@ let package = Package(
             ]
         ),
         .testTarget(name: "NoSpeakerCoreTests", dependencies: ["NoSpeakerCore"]),
-        .testTarget(name: "NoSpeakerMacTests", dependencies: ["NoSpeakerMac"])
+        .testTarget(name: "NoSpeakerMacTests", dependencies: [
+            "NoSpeakerMac",
+            .target(name: "NoSpeakerStudio", condition: .when(platforms: [.macOS]))
+        ])
     ]
 )

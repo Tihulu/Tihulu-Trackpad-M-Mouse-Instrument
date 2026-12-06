@@ -4,12 +4,14 @@ import Foundation
 /// the player in parallel while each keeps the same connection and request limits.
 struct RemotePageConnectionBudget {
     private let browserCount: Int
+    private let browsersPerHost: Int
     private var active: [UUID: String] = [:]
     private var attempts: [String: Int] = [:]
     private var windowStart: TimeInterval = 0
     private var totalAttempts = 0
 
-    init(browserCount: Int) {
+    init(browserCount: Int, browsersPerHost: Int = 1) {
+        self.browsersPerHost = min(browserCount, max(1, browsersPerHost))
         self.browserCount = browserCount
     }
 
@@ -20,8 +22,8 @@ struct RemotePageConnectionBudget {
             windowStart = now
         }
         guard active.count < 8 * browserCount, totalAttempts < 120 * browserCount,
-              attempts[host, default: 0] < 120,
-              active.values.filter({ $0 == host }).count < 8 else { return false }
+              attempts[host, default: 0] < 120 * browsersPerHost,
+              active.values.filter({ $0 == host }).count < 8 * browsersPerHost else { return false }
         active[id] = host
         attempts[host, default: 0] += 1
         totalAttempts += 1

@@ -61,6 +61,8 @@ public struct HapticSafetyPolicy: Sendable, Equatable, Codable {
 public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     case performance = "Performance"
     case mapping = "Mapping Lab"
+    case xboxStudio = "Xbox Studio"
+    case cameraStudio = "Camera Studio"
     case chords = "Chord Pads"
     case voice = "Voice"
     case touch = "Touch Instrument"
@@ -90,7 +92,7 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     public static let navigationSections: [(title: String, modes: [StudioMode])] = [
         ("Workspace", [.performance]),
         ("Devices & Routing", [.mapping, .midi]),
-        ("Play", [.touch, .chords, .midiHelper, .touchBar]),
+        ("Play", [.touch, .xboxStudio, .cameraStudio, .chords, .midiHelper, .touchBar]),
         ("Music Theory", [.theory]),
         ("Compose", [.notes, .drums]),
         ("Audio & Voice", [.voice, .audio, .speaker]),

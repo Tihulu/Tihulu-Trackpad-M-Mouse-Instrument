@@ -624,7 +624,9 @@ let instrumentOutput=ui.output.value;
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
 const nextMelodicChannel = ch => (ch % 16 + 1) === 10 ? 11 : ch % 16 + 1;
 const selectedPort = () => midi?.outputs.get(ui.port.value);
-const logicName = "Logic Pro Virtual In";
+const nativeMIDI = Boolean(window.TihuluStudioMIDI);
+const logicName = nativeMIDI ? "Tihulu Hand Studio Out" : "Logic Pro Virtual In";
+if (nativeMIDI) ui.logic.textContent = "Use Hand Studio MIDI Out";
 const isLogic = port => port?.name?.trim().toLowerCase() === logicName.toLowerCase();
 const isHaptics = port => port?.name?.trim().toLowerCase() === "nospeaker haptic midi in";
 const helperRoles = () => roles().filter(role=>role==="helper").length;
@@ -760,7 +762,7 @@ function refreshForm() {
   if(!midiMode)return;
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
-  else if(!validPort)route="Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
+  else if(!validPort)route=nativeMIDI?"Choose Use Hand Studio MIDI Out, then select Tihulu Hand Studio Out on your receiving track.":"Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
   else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
   else if(onlyHelper())route=ui.keyboardInput.value ?
@@ -889,7 +891,7 @@ async function findPorts(preferLogic){
       const matches=outputs.filter(isLogic);
       if(matches.length===1){ui.port.value=matches[0].id;msg="";}
       else msg=matches.length?"Several destinations have this name. Choose one from the list.":
-        "In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
+        nativeMIDI?"Reopen Hand Studio and scan for its MIDI output again.":"In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
     }
     putCameraText(ui.receipt,msg);refreshForm();
   }catch{if(id===midiRequest)putCameraText(ui.receipt,"MIDI access unavailable. Check this site’s MIDI permission.");}
@@ -1257,6 +1259,10 @@ async function start(){
 }
 ui.start.onclick=()=>void start();
 window.addEventListener("pagehide",()=>void stopAll("Page closed."));
+function pauseHiddenCamera() {
+  if (session || testRun || songRun) void stopAll("Camera paused. Start again when ready.");
+}
+window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
 document.addEventListener("freeze",()=>void stopAll("Page suspended. Start again when ready."));
 changeSettings();
 restoreFingerBank();

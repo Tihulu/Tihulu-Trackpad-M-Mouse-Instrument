@@ -5,7 +5,10 @@ import NoSpeakerCore
 
 /// A pointer-driven rehearsal, never an armed hardware instrument.
 struct SurfaceGesturePreviewPanel: View {
+    let running: Bool
+    let prepareTrackpad: (SurfaceGesturePreview, NaturalSurfaceContact.Trigger) -> Void
     @State private var draft = SurfaceGesturePreview()
+    @State private var prepared = false
     @State private var expanded = false
     @State private var contact = NaturalSurfaceContact()
     @State private var trigger: NaturalSurfaceContact.Trigger = .click
@@ -41,7 +44,7 @@ struct SurfaceGesturePreviewPanel: View {
         GroupBox("Expressive surface lab · offline preview") {
             DisclosureGroup("Try slide, bend and XY on any layout", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Touch mode uses pointer hover as a contact simulation; Click mode uses pointer-down/drag. No physical touch capture, MIDI or audio. Live settings are unchanged.")
+                    Text("Move the pointer over the diagram in Touch mode. Press and drag in Click mode. Prepare the live layout below to play the physical trackpad.")
                         .font(.caption).foregroundStyle(.secondary)
                     Picker("Appearance", selection: layoutSelection) {
                         ForEach(SurfaceGesturePreview.Layout.allCases) { Text($0.rawValue).tag($0) }
@@ -89,6 +92,19 @@ struct SurfaceGesturePreviewPanel: View {
                             Slider(value: $draft.bendDeadZone, in: 0...0.04, step: 0.005)
                             Text(String(format: "%.1f%%", draft.bendDeadZone * 100)).monospacedDigit()
                         }
+                    }
+                    Button("Prepare live trackpad layout and trigger") {
+                        prepareTrackpad(draft, trigger)
+                        prepared = true
+                    }.disabled(running || draft.layout == .custom)
+                    if running {
+                        Text("Stop Touch Instrument above to change the live trackpad layout.").font(.caption)
+                    } else if draft.layout == .custom {
+                        Text("Choose a note, string, drum or chord layout to prepare the physical trackpad.").font(.caption)
+                    } else if prepared {
+                        Text("Trackpad draft updated. Choose its Output above, then press Start Touch Instrument. Adjust live string bending in Trackpad · Strings.").font(.caption)
+                    } else {
+                        Text("Copy the instrument, fretted or fretless mode and touch or press trigger to the physical trackpad setup. The XY sliders rehearse pointer gestures here.").font(.caption)
                     }
                     Toggle("Visual movement", isOn: $draft.animationEnabled)
                     if reduceMotion {
@@ -154,6 +170,8 @@ struct SurfaceGesturePreviewPanel: View {
                 }.padding(.top, 8)
             }
         }
+        .onChange(of: draft) { _ in prepared = false }
+        .onChange(of: trigger) { _ in prepared = false }
         .onChange(of: dragging) { active in
             if !active {
                 clickInProgress = false

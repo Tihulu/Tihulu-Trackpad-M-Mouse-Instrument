@@ -60,11 +60,11 @@ public final class NativeKeyboardScaleHost: ObservableObject {
         self.releaseOutput = releaseOutput
     }
 
-    static func identify(_ endpoint: MIDIEndpointRef) -> Source? {
+    static func identify(_ endpoint: MIDIEndpointRef, allowingIsolated allowed: MIDIEndpointRef = 0) -> Source? {
         var uid: MIDIUniqueID = 0
         var offline: Int32 = 0
         var name: Unmanaged<CFString>?
-        guard endpoint != 0, !MIDIProcessClient.shared.isIsolatedSource(endpoint),
+        guard endpoint != 0, endpoint == allowed || !MIDIProcessClient.shared.isIsolatedSource(endpoint),
               MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uid) == noErr, uid != 0,
               MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline) != noErr || offline == 0,
               MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr,

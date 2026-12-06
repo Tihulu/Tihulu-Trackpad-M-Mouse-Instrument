@@ -98,33 +98,35 @@ command -v iconutil >/dev/null 2>&1 || {
 
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
+cp -R Resources/gamepad-studio "$RESOURCES/gamepad-studio"
+mkdir -p "$RESOURCES/shared"
+cp Resources/shared/world-scales.js "$RESOURCES/shared/world-scales.js"
+cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
 # A source Preview ships with verified loose assets. The Git checkout also has
 # an offline Mac player ZIP containing the same pinned vendor runtime.
 hand_source="Resources/gesture-player"
 hand_dest="$RESOURCES/gesture-player"
 vendor_archive="../downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip"
-if [ "$BUILD_CHANNEL" = preview ] || [ -d "$hand_source/vendor" ]; then
-    mkdir -p "$hand_dest"
-    if [ -d "$hand_source/vendor" ]; then
-        python3 scripts/prepare-hand-landmarker.py --verify
-        mkdir -p "$hand_dest/vendor/wasm"
-        for asset in vision_bundle.mjs hand_landmarker.task LICENSE-MediaPipe.txt NOTICE-MediaPipe.txt; do
-            cp "$hand_source/vendor/$asset" "$hand_dest/vendor/$asset"
-        done
-        for base in vision_wasm_internal vision_wasm_nosimd_internal; do
-            for suffix in js wasm; do
-                cp "$hand_source/vendor/wasm/$base.$suffix" "$hand_dest/vendor/wasm/$base.$suffix"
-            done
-        done
-    else
-        python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
-    fi
-    for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs pen-tracker.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs chord-note-editor.mjs camera-language.mjs camera-presets.mjs song-repertoire.mjs song-workspace.mjs song-player.mjs song-library.mjs kimseye-score.mjs kimseye-arrangement.mjs SONG_DATA_LICENSE.md; do
-        cp "$hand_source/$asset" "$hand_dest/$asset"
+mkdir -p "$hand_dest"
+if [ -d "$hand_source/vendor" ]; then
+    python3 scripts/prepare-hand-landmarker.py --verify
+    mkdir -p "$hand_dest/vendor/wasm"
+    for asset in vision_bundle.mjs hand_landmarker.task LICENSE-MediaPipe.txt NOTICE-MediaPipe.txt; do
+        cp "$hand_source/vendor/$asset" "$hand_dest/vendor/$asset"
     done
-    python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"
+    for base in vision_wasm_internal vision_wasm_nosimd_internal; do
+        for suffix in js wasm; do
+            cp "$hand_source/vendor/wasm/$base.$suffix" "$hand_dest/vendor/wasm/$base.$suffix"
+        done
+    done
+else
+    python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
 fi
+for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs pen-tracker.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs chord-note-editor.mjs camera-language.mjs camera-presets.mjs song-repertoire.mjs song-workspace.mjs song-player.mjs song-library.mjs kimseye-score.mjs kimseye-arrangement.mjs SONG_DATA_LICENSE.md; do
+    cp "$hand_source/$asset" "$hand_dest/$asset"
+done
+python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"
 cp logic/Tihulu-World-Live.js "$RESOURCES/Tihulu-World-Live.js"
 render_app_icon "$ICON_SOURCE" "$RESOURCES/TihuluInstrument.icns"
 [ -s "$RESOURCES/TihuluInstrument.icns" ] || {
@@ -150,7 +152,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>Connect your paired phone or tablet to the instrument on your private network and receive its musical controls.</string>
-    <key>NSCameraUsageDescription</key><string>Use the camera only when you start an Air Instrument mapping. Hand motion is processed locally without recording or uploading video.</string>
+    <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio or an Air Instrument. Hand motion is processed on this Mac without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
     <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>
 </dict>
