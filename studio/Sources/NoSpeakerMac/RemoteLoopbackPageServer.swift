@@ -211,6 +211,11 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                 }
             case .classic:
                 self.respondWithClassicPage(id)
+            case .studioWorldScales:
+                guard let directory = self.gamepadStudioDirectory,
+                      let data = try? Data(contentsOf: directory.deletingLastPathComponent()
+                          .appendingPathComponent("shared/world-scales.js")) else { self.close(id); return }
+                self.respond(id, body: data, type: "text/javascript; charset=utf-8", handStudio: false, gamepad: true)
             case .gamepad(let asset):
                 guard let directory = self.gamepadStudioDirectory,
                       let data = try? Data(contentsOf: directory.appendingPathComponent(asset.rawValue)) else {

@@ -403,7 +403,7 @@ export class SoundEngine {
   noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys') {
     const player = this._players[index];
     if (!this.ready || !player || !Number.isFinite(Number(note))) return false;
-    note = Math.round(clamp(note, 0, 127));
+    note = clamp(note, 0, 127);
     if (Number(velocity) <= 0) { this.noteOff(note, index, key); return false; }
     key = String(key);
     if (player.keys.has(key)) this._release(player.keys.get(key), .015);

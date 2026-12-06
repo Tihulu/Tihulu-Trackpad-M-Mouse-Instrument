@@ -40,7 +40,7 @@ function configFor(slot, raw, previous = {}) {
 }
 
 function snapshot(values) {
-  const notes = Array.isArray(values) ? values.filter(n => Number.isInteger(n) && n >= 0 && n <= 127) : [];
+  const notes = Array.isArray(values) ? values.filter(n => Number.isFinite(n) && n >= 0 && n <= 127) : [];
   return [...new Set(notes)];
 }
 

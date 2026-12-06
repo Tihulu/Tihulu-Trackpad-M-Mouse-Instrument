@@ -73,6 +73,10 @@ import Testing
         }
         """
     _ = try await studioBool(gamepad, "document.querySelector('[data-select-player=\"3\"]').click(); true")
+    try await waitForStudio(gamepad, """
+        document.querySelector('#world-scale')?.options.length >= 113 &&
+        Array.from(document.querySelector('#world-scale').options).some(option => /nihavend/i.test(option.textContent))
+        """)
     #expect(try await studioBool(gamepad, "(\(changePreset))('bass-seq')"))
     try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'disco')")
     #expect(try await studioBool(gamepad, "(\(changePreset))('synth-seq')"))

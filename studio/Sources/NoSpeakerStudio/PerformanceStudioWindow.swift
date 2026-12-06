@@ -23,21 +23,79 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     private var loadTask: Task<Void, Never>?
     private var gamepads: StudioGamepadInput?
     private var activeDocument = false
+    private let stage = NSView()
+    private weak var dock: PerformanceStudioDock?
+    private var isDetached = false
+    private var hasStarted = false
+    private var windowForSheet: NSWindow? { stage.window }
+
+    static func session(for studio: PerformanceStudio) -> PerformanceStudioWindow {
+        if let session = windows[studio] { return session }
+        let session = PerformanceStudioWindow(studio: studio)
+        windows[studio] = session
+        return session
+    }
+
+    func attach(_ dock: PerformanceStudioDock) {
+        self.dock = dock
+        dock.showDetached(isDetached)
+        if !isDetached { embed(in: dock) }
+    }
+
+    func embed(in dock: PerformanceStudioDock) {
+        guard self.dock === dock else { return }
+        isDetached = false
+        moveStage(into: dock.viewport)
+        window?.orderOut(nil)
+        window?.level = .normal
+        pinButton?.state = .off
+        dock.showDetached(false)
+        if !hasStarted { load(tuning: nil) }
+    }
+
+    func leave(_ dock: PerformanceStudioDock) {
+        guard self.dock === dock else { return }
+        self.dock = nil
+        if !isDetached { retire() }
+    }
+
+    private weak var pinButton: NSButton?
+
+    private func moveStage(into parent: NSView) {
+        guard stage.superview !== parent else { return }
+        stage.removeFromSuperview()
+        stage.frame = parent.bounds
+        stage.autoresizingMask = [.width, .height]
+        parent.addSubview(stage)
+    }
+
+    private func display(_ content: NSView) {
+        stage.subviews.forEach { $0.removeFromSuperview() }
+        content.frame = stage.bounds
+        content.autoresizingMask = [.width, .height]
+        stage.addSubview(content)
+    }
 
     static func open(_ studio: PerformanceStudio, tuning: HandStudioKeyboardTuning? = nil) {
-        if let controller = windows[studio] {
-            controller.showWindow(nil)
-            if let tuning { controller.load(tuning: tuning) }
-            return
-        }
-        let controller = PerformanceStudioWindow(studio: studio)
-        windows[studio] = controller
+        let controller = session(for: studio)
+        controller.isDetached = true
         controller.showWindow(nil)
-        controller.load(tuning: tuning)
+        controller.window?.deminiaturize(nil)
+        if let parent = controller.window?.contentView { controller.moveStage(into: parent) }
+        controller.dock?.showDetached(true)
+        if !controller.hasStarted || tuning != nil { controller.load(tuning: tuning) }
     }
 
     static func closeAll() {
-        for controller in Array(windows.values) { controller.close() }
+        for controller in Array(windows.values) {
+            controller.dock = nil
+            controller.retire()
+            controller.close()
+        }
+    }
+
+    static func pauseCamera() {
+        windows[.camera]?.emit("window.dispatchEvent(new Event('tihulu-camera-pause'))", arguments: [:])
     }
 
     static func panicAll() {
@@ -64,6 +122,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         window.setFrameAutosaveName(frameName)
         if studio == .camera {
             let pin = NSButton(checkboxWithTitle: "Keep visible", target: self, action: #selector(pinCamera(_:)))
+            pinButton = pin
             pin.toolTip = "Keep the camera visible while using Gamepad Studio or Logic."
             pin.sizeToFit()
             let accessory = NSTitlebarAccessoryViewController()
@@ -81,6 +140,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     }
 
     private func load(tuning: HandStudioKeyboardTuning?) {
+        hasStarted = true
         loadTask?.cancel()
         tearDownDocument()
         setNotice("Opening " + studio.title + "…", retry: false)
@@ -112,21 +172,24 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         }
         let adapter = try String(contentsOf: adapterURL, encoding: .utf8)
         let config = WKWebViewConfiguration()
+        if #available(macOS 14.0, *) {
+            config.preferences.inactiveSchedulingPolicy = .none
+        }
         let scripts = config.userContentController
         entryURL = entry
         preferences.allowOrigin = { [weak self] url in self?.isStudioPage(url) == true }
         preferences.install(in: scripts, origin: entry)
         scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluMIDI")
         scripts.addUserScript(WKUserScript(source: adapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluStudioWindow")
         if studio == .gamepad {
-            scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluStudioWindow")
             scripts.addUserScript(WKUserScript(source: StudioGamepadInput.pageAdapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
         view = web
-        window?.contentView = web
+        display(web)
         midi.onReceive = { [weak self] id, bytes in
             self?.emit("window.TihuluStudioMIDI?.receive(id,bytes)", arguments: ["id": id, "bytes": bytes])
         }
@@ -155,7 +218,11 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         guard isIssuedByCurrentPage(message.webView, message.frameInfo) else {
             replyHandler(nil, "The studio session has ended."); return
         }
-        if message.name == "tihuluStudioWindow", studio == .gamepad {
+        if message.name == "tihuluStudioWindow", studio == .camera,
+           (message.body as? String) == "cameraCanContinue" {
+            replyHandler(isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden, nil)
+        } else if message.name == "tihuluStudioWindow", studio == .gamepad {
+            if !isDetached { Self.open(.gamepad) }
             guard let window else { replyHandler(nil,"Window closed."); return }
             window.level = window.level == .floating ? .normal : .floating
             replyHandler(window.level == .floating, nil)
@@ -226,7 +293,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
-        guard isIssuedByCurrentPage(webView, frame), let window else { return nil }
+        guard isIssuedByCurrentPage(webView, frame), let window = windowForSheet else { return nil }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -242,7 +309,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
-        guard let window, activeDocument else { return nil }
+        guard let window = windowForSheet, activeDocument else { return nil }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
         guard await panel.beginSheetModal(for: window) == .OK, activeDocument else { return nil }
@@ -264,7 +331,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
                                      stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
                                      stack.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, multiplier: 0.85)])
-        window?.contentView = container
+        display(container)
     }
     @objc private func retryLoad() { load(tuning: nil) }
 
@@ -283,10 +350,28 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         web.removeFromSuperview()
     }
 
-    func windowWillClose(_ notification: Notification) {
+    private func retire() {
+        hasStarted = false
         loadTask?.cancel()
         tearDownDocument()
-        Self.windows.removeValue(forKey: studio)
+        stage.removeFromSuperview()
+        if Self.windows[studio] === self { Self.windows.removeValue(forKey: studio) }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        isDetached = false
+        guard let dock else { retire(); return }
+        // Closing is a stop gesture. Returning via Move Back Here preserves the running document.
+        hasStarted = false
+        loadTask?.cancel()
+        tearDownDocument()
+        embed(in: dock)
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        if studio == .camera {
+            Self.pauseCamera()
+        }
     }
 }
 #endif

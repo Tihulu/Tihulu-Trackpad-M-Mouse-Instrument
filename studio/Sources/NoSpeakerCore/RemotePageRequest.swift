@@ -3,7 +3,7 @@ import Foundation
 /// Fixed assets only. No file access, query parameters, uploads or redirects.
 /// This parser handles one bounded HTTP/1.1 GET request per TLS connection.
 public enum RemotePageRequest: Equatable, Sendable {
-    case incomplete, page, classic, script, gesture(HandStudioAsset), gamepad(GamepadStudioAsset), rejected
+    case incomplete, page, classic, script, gesture(HandStudioAsset), gamepad(GamepadStudioAsset), studioWorldScales, rejected
     public static let maximumBytes = 8192
     public static func parse(_ bytes: Data, authority: String, gamepadStudio: Bool = false) -> Self {
         guard bytes.count <= maximumBytes else { return .rejected }
@@ -26,6 +26,10 @@ public enum RemotePageRequest: Equatable, Sendable {
             if fields[1].hasPrefix("/gesture/"),
                let file = HandStudioAsset(rawValue: String(fields[1].dropFirst("/gesture/".count))) {
                 asset = .gesture(file)
+            } else if gamepadStudio && fields[1] == "/shared/world-scales.js" {
+                asset = .studioWorldScales
+            } else if gamepadStudio && fields[1] == "/camera/scale-catalog.mjs" {
+                asset = .gesture(.scaleCatalog)
             } else if gamepadStudio, let file = GamepadStudioAsset(requestPath: fields[1]) {
                 asset = .gamepad(file)
             } else { return .rejected }

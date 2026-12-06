@@ -82,6 +82,8 @@ test("Hand Studio holds C then D minor for Gamepad bass and synth while the drum
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-studio-jam-"));
   try {
     const resources=path.join(__dirname,"../Resources");
+    fs.mkdirSync(path.join(dir,"shared"));
+    fs.copyFileSync(path.join(resources,"shared/world-scales.js"),path.join(dir,"shared/world-scales.js"));
     fs.copyFileSync(path.join(resources,"studio-midi.js"),path.join(dir,"studio-midi.js"));
     for(const [frame,source] of [["gamepad","gamepad-studio"],["camera","gesture-player"]]) {
       const dest=path.join(dir,frame);fs.mkdirSync(dest);

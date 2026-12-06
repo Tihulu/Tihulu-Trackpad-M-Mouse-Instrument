@@ -54,8 +54,19 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
         #expect(request(path, standalone: true) == .gamepad(file))
         #expect(request(path, standalone: false) == .rejected)
     }
+    #expect(request("/shared/world-scales.js", standalone: true) == .studioWorldScales)
+    #expect(request("/camera/scale-catalog.mjs", standalone: true) == .gesture(.scaleCatalog))
+    for path in ["/shared/world-scales.js", "/camera/scale-catalog.mjs"] {
+        #expect(request(path, standalone: false) == .rejected)
+        #expect(request(path + "?other=1", standalone: true) == .rejected)
+    }
     #expect(request("/gamepad-studio/", standalone: true) == .gamepad(.index))
     #expect(request("/gamepad-studio/app.js?v=seq-1", standalone: true) == .gamepad(.app))
+    let worldRelease: [GamepadStudioAsset] = [.app, .style, .core, .audio, .performance, .midi, .sequence]
+    for file in worldRelease {
+        #expect(request("/gamepad-studio/" + file.rawValue + "?v=world-1", standalone: true) == .gamepad(file))
+    }
+    #expect(request("/gamepad-studio/world-bank.js?v=world-1", standalone: true) == .rejected)
     #expect(request("/gamepad-studio/controller-view.js?v=map-3", standalone: true) == .gamepad(.controllerView))
     for path in ["../control.js", "%2e%2e/control.js", "/app.js", "app.js?",
                  "app.js?v=seq-1&extra", "LICENSE.txt?v=seq-1", "file.js"] {

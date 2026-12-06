@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,formatPitch,midiMembers} from './world-bank.js';
+import {getScale,scaleLabel} from '../shared/world-scales.js';
 import { createGamepadPolling } from './gamepad-polling.js';
 import { logicJamChannels } from './logic-jam.js';
-import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
+import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js?v=world-1';
 import { sequencePart, sequenceSettings, enterSequencePreset } from './sequence-settings.js';
 import { createLiveWindow } from './live-window.js';
 import { isPitched, isPedal, padDuration, withPadDuration, editorDuration } from './pad-behavior.js?v=seq-1';
-import { SoundEngine } from './audio.js?v=seq-1';
+import { SoundEngine } from './audio.js?v=world-1';
 import { axisName, buttonLabel, drumName } from './instrument-labels.js';
-import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, GamepadInput } from './core.js?v=seq-1';
-import { MidiManager } from './midi.js';
-import { Performance } from './performance.js?v=seq-1';
+import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, GamepadInput } from './core.js?v=world-1';
+import { MidiManager } from './midi.js?v=world-1';
+import { Performance } from './performance.js?v=world-1';
 import { openCalibration } from './calibration.js';
 import { playerDisplay, withPlayerDisplay, restorePlayerDisplay, renamePlayer } from './player-display.js?v=seq-1';
 import { createCalibrationBackup, readCalibrationBackup } from './calibration-backup.js';
@@ -26,7 +28,7 @@ const KEYS = ['a','s','d','f','g','h','j','k'];
 const CHORD_INTERVALS = {major:[0,4,7],minor:[0,3,7],dim:[0,3,6],fifth:[0,7],sus2:[0,2,7],sus4:[0,5,7],minor7:[0,3,7,10],major7:[0,4,7,11]};
 const freshControls = () => ({pitch:0,modulation:0,expression:1,brightness:.82,reverb:.08,volume:1,sustain:false});
 function chordQuality(notes){const intervals=notes.map(n=>n-notes[0]);return Object.keys(CHORD_INTERVALS).find(key=>JSON.stringify(CHORD_INTERVALS[key])===JSON.stringify(intervals))||'custom';}
-function parseChordNotes(value){const parts=String(value).trim().split(/[\s,;]+/);if(!parts.length||parts.length>8||parts.some(n=>!/^\d+$/.test(n)||Number(n)>127))return null;return [...new Set(parts.map(Number))];}
+function parseChordNotes(value){const parts=String(value).trim().split(/[\s,;]+/);if(!parts.length||parts.length>8||parts.some(n=>!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(n)||Number(n)>127))return null;return [...new Set(parts.map(Number))];}
 const paths = {
   play:'<path d="m9 5 11 7-11 7z"/>', pause:'<path d="M8 5v14M16 5v14"/>',
   gamepad:'<path d="M8 6h8c3 0 4 2 5 6l1 5c.3 2-1 3-2.5 2l-4-3h-7l-4 3C3 20 1.7 19 2 17l1-5c1-4 2-6 5-6Z"/><path d="M7 9v5M4.5 11.5h5M16 10h.01M19 13h.01"/>',
@@ -96,7 +98,7 @@ function padPreset(p,preset){
   const roots = preset==='bass' ? [36,38,39,41,43,46,48,50] : [60,62,64,65,67,69,71,72];
   for(let i=0;i<8;i++){
     if(isPedal(copy.buttons[i]))continue;
-    if(preset==='chords') { const root=[60,62,64,65,67,69,71,72][i],minor=[1,2,5,6].includes(i);copy.buttons[i]={type:'chord',notes:[root,root+(minor?3:4),root+7],mode:'hold'}; }
+    if(preset==='chords') { const root=[60,62,64,65,67,69,71,72][i],minor=[1,2,5,6].includes(i);copy.buttons[i]={type:'chord',notes:[root,root+(minor?3:4),root+(i===6?6:7)],mode:'hold'}; }
     else copy.buttons[i]={type:'note',note:preset==='dj'?36+i:roots[i],mode:preset==='dj'?'oneshot':'hold'};
   }
   return copy;
@@ -135,6 +137,7 @@ const midi=new MidiManager({
     if(modalKind==='logic-jam')openLogicJam(Number($('#logic-channel').value),$('#logic-port').value);
   },
   onStatus(message,level){
+    if(level==='tuning-full'){toast(tr('Ayrılmış boş MIDI ses kanalı kalmadı. Daha fazla kanal ayır veya daha az notayı birlikte çal.','No reserved MIDI voice channel is free. Reserve more channels or play fewer notes together.'));return;}
     if (!['error','warning','denied'].includes(level)) return;
     if (level==='denied') toast(tr('MIDI erişimine izin verilmedi. Tarayıcının MIDI iznini kontrol et.', message));
     else toast(tr(message.includes('input')?'Seçilen MIDI girişi açılamadı. Klavye bağlantısını kontrol et.':'MIDI açılamadı. İç seslerle çalmaya devam edebilirsin.', message));
@@ -270,9 +273,9 @@ function calibrate(slot) {
 
 function roleName(role){return ({drums:tr('Davul seti','Drum kit'),pads:tr('Nota / Akor pad','Note / Chord pads'),helper:'MIDI Helper'})[role]||role;}
 function actionName(action){return ({off:tr('Kapalı','Off'),pitch:tr('Perde bükme','Pitch bend'),pitchReset:tr('Perdeyi sıfırla','Reset pitch'),modulation:tr('Vibrato / modülasyon','Vibrato / Mod'),expression:tr('İfade','Expression'),brightness:tr('Filtre','Filter'),volume:tr('Ses seviyesi','Volume'),reverb:tr('Yankı','Reverb'),pan:tr('Stereo konum','Pan'),chorus:tr('Koro','Chorus'),sustain:'Sustain',panic:tr('Notaları bırak','Release notes')})[action] || (action?.startsWith('cc:')?`CC ${action.slice(3)}`:action);}
-function noteName(note){return `${['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][((note%12)+12)%12]}${Math.floor(note/12)-1}`;}
+function noteName(pitch){const note=Math.round(pitch),cents=Math.round((pitch-note)*100);return `${['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][((note%12)+12)%12]}${Math.floor(note/12)-1}${cents?' '+(cents>0?'+':'')+cents+'¢':''}`;}
 function mappingName(m){if(!m||m.type==='off')return tr('Atanmamış','Unassigned');if(m.type==='drum')return drumName(m.drum,lang);if(m.type==='note')return noteName(m.note);if(m.type==='chord'){const n=m.notes||[],quality=chordQuality(n);return `${noteName(n[0])} ${({major:'maj',minor:'min',dim:'dim',fifth:'5',sus2:'sus2',sus4:'sus4',minor7:'min7',major7:'maj7'})[quality]||tr('akor','chord')}`;}return actionName(m.action);}
-function mappingDetail(m){if(!m||m.type==='off')return '—';if(m.type==='control')return m.mode==='toggle'?tr('Aç / kapat','Toggle'):tr('Basılı tut','Hold');return `${m.type==='chord'?m.notes.join(' · '):'MIDI '+m.note}${m.type==='drum'?'':` · ${m.mode==='toggle'?tr('Kilit','Latch'):m.mode==='oneshot'?tr('Tek vuruş','One-shot'):tr('Tut','Hold')}`}`;}
+function mappingDetail(m){if(!m||m.type==='off')return '—';if(m.type==='control')return m.mode==='toggle'?tr('Aç / kapat','Toggle'):tr('Basılı tut','Hold');return `${m.type==='chord'?m.notes.map(formatPitch).join(' · '):'MIDI '+formatPitch(m.note)}${m.type==='drum'?'':` · ${m.mode==='toggle'?tr('Kilit','Latch'):m.mode==='oneshot'?tr('Tek vuruş','One-shot'):tr('Tut','Hold')}`}`;}
 function options(items,value){return items.map(([id,label])=>`<option value="${escapeHTML(id)}" ${String(id)===String(value)?'selected':''}>${escapeHTML(label)}</option>`).join('');}
 function midiOptions(value){const items=[['',midiReady?tr('Çıkış seç','Choose output'):tr('Önce MIDI’yi bağla','Connect MIDI first')],...midi.outputs.map(p=>[p.id,p.name])];if(value&&!items.some(x=>x[0]===value))items.push([value,tr('Bağlantısı kesilmiş çıkış','Disconnected output')]);return options(items,value);}
 function channelOptions(value){return options(Array.from({length:16},(_,i)=>[i+1,`${i+1}`]),value);}
@@ -463,8 +466,15 @@ function changeSequenceSetting(field,value) {
 }
 function renderPads(p){
   const pcolors=p.role==='drums'?['#d5fa66','#d5fa66','#b7a3ff','#b7a3ff','#ffb178','#ffb178','#85c9f8','#85c9f8']:Array(8).fill(COLORS[p.id]);
-  return `<section class="panel pad-panel"><div class="panel-heading"><div><h2>${tr('Çal ve dene','Play it your way')}</h2><p>${tr('Pad’e bas veya klavyeni kullan.','Tap a pad or use your keyboard.')}</p></div>${p.role==='pads'?`<select class="pad-preset" aria-label="${tr('Pad hazır ayarı','Pad preset')}" id="pad-preset">${options([['notes',tr('Nota padleri','Note pads')],['dj',tr('DJ / Tek vuruş','DJ / One-shot')],['chords',tr('Akorlar','Chords')],['bass',tr('Bas / Melodi','Bass / Melody')],['bass-seq',tr('Bas sekansörü','Bass sequencer')],['synth-seq',tr('Synth sekansörü','Synth sequencer')],['custom',tr('Özel','Custom')]],p.padPreset||'custom')}</select>`:`<span class="chip">${tr('8 CANLI PAD','8 LIVE PADS')}</span>`}</div>${sequencePart(p.padPreset)?renderSequencePanel(p):''}${renderDuration(p)}<div class="pad-grid">${Array.from({length:8},(_,i)=>{const m=p.buttons[i];return `<button class="music-pad" style="--pad:${pcolors[i]}" data-pad="${i}" data-slot="${p.id}" ${isPitched(m)&&m.mode==='toggle'?'aria-pressed="false"':''} aria-label="${escapeHTML(mappingName(m))}, ${buttonLabel(i,lang)}, ${tr('klavye','key')} ${KEYS[i].toUpperCase()}"><span class="pad-top"><span class="pad-xbox">${buttonLabel(i,lang)}</span><i class="pad-dot"></i></span><span class="pad-label">${escapeHTML(mappingName(m))}</span><span class="pad-bottom"><span>${m?.type==='chord'?m.notes.join('·'):m?.note!=null?'MIDI '+m.note:m?.type==='control'?'CC':'—'}</span>${isPitched(m)?`<span class="pad-behavior">${m.mode==='oneshot'?'300 ms':m.mode==='toggle'?tr('Kilit','Latch'):tr('Tut','Hold')}</span>`: ''}<kbd>${KEYS[i].toUpperCase()}</kbd></span></button>`;}).join('')}</div>${p.role==='pads'||Object.values(p.buttons).some(isPitched)?renderPedal(p):''}</section>`;
+  return `<section class="panel pad-panel"><div class="panel-heading"><div><h2>${tr('Çal ve dene','Play it your way')}</h2><p>${tr('Pad’e bas veya klavyeni kullan.','Tap a pad or use your keyboard.')}</p></div>${p.role==='pads'?`<select class="pad-preset" aria-label="${tr('Pad hazır ayarı','Pad preset')}" id="pad-preset">${options([['notes',tr('Nota padleri','Note pads')],['dj',tr('DJ / Tek vuruş','DJ / One-shot')],['chords',tr('Akorlar','Chords')],['bass',tr('Bas / Melodi','Bass / Melody')],['bass-seq',tr('Bas sekansörü','Bass sequencer')],['synth-seq',tr('Synth sekansörü','Synth sequencer')],['custom',tr('Özel','Custom')]],p.padPreset||'custom')}</select>`:`<span class="chip">${tr('8 CANLI PAD','8 LIVE PADS')}</span>`}</div>${sequencePart(p.padPreset)?renderSequencePanel(p):''}${p.role==='pads'?renderWorld(p,lang,noteName):''}${renderDuration(p)}<div class="pad-grid">${Array.from({length:8},(_,i)=>{const m=p.buttons[i];return `<button class="music-pad" style="--pad:${pcolors[i]}" data-pad="${i}" data-slot="${p.id}" ${isPitched(m)&&m.mode==='toggle'?'aria-pressed="false"':''} aria-label="${escapeHTML(mappingName(m))}, ${buttonLabel(i,lang)}, ${tr('klavye','key')} ${KEYS[i].toUpperCase()}"><span class="pad-top"><span class="pad-xbox">${buttonLabel(i,lang)}</span><i class="pad-dot"></i></span><span class="pad-label">${escapeHTML(mappingName(m))}</span><span class="pad-bottom"><span>${m?.type==='chord'?m.notes.map(formatPitch).join('·'):m?.note!=null?'MIDI '+formatPitch(m.note):m?.type==='control'?'CC':'—'}</span>${isPitched(m)?`<span class="pad-behavior">${m.mode==='oneshot'?'300 ms':m.mode==='toggle'?tr('Kilit','Latch'):tr('Tut','Hold')}</span>`: ''}<kbd>${KEYS[i].toUpperCase()}</kbd></span></button>`;}).join('')}</div>${p.role==='pads'||Object.values(p.buttons).some(isPitched)?renderPedal(p):''}</section>`;
 }
+function previewBank(){
+  const el=$('#world-preview');if(!el)return;
+  const p=players[selected],bank=normalizeBank(p.worldBank,p.id);
+  const previews=Array.from({length:8},(_,i)=>{const notes=tonesForDegree(bank,i);return notes.length?noteName(notes[0]):'—';});
+  el.textContent=scaleLabel(getScale(bank.scale),lang)+' · '+previews.join(' / ');
+}
+document.addEventListener('toggle',e=>{if(e.target.id==='world-bank'&&e.target.open)previewBank();},true);
 function sensitivityText(value) {
   return Number(value??1).toLocaleString(lang,{maximumFractionDigits:2})+'×';
 }
@@ -551,6 +561,8 @@ function changePlayer(slot,key,value){
   else if(['channel','helperTarget','velocity'].includes(key))p[key]=Number(value);
   else if(['volume','deadzone'].includes(key))p[key]=Number(value)/100;
   else p[key]=value;
+  if(['midiOutput','channel','output'].includes(key)&&p.midiOutput&&p.output!=='internal')
+    midi.tuning.releaseWhere(v=>v.port===p.midiOutput && v.member===p.channel);
   if(key==='volume')audio.setPlayerVolume(slot,p.volume);
   if(key==='deadzone')input.setDeadzone(slot,p.deadzone);
   if(key==='kit')audio.setKit(slot,p.kit);
@@ -645,7 +657,7 @@ function recordEvent(e){
   eventLog.unshift({...e,time:new Date().toLocaleTimeString(lang==='tr'?'tr-TR':'en-GB',{hour12:false})});if(eventLog.length>50)eventLog.length=50;
   if(view==='routing')updateMonitor();
 }
-function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`${tr('NOTA','NOTE')} ${e.notes.join('+')} · ${tr('ŞİDDET','VEL')} ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · ${tr('KAN','CH')} ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
+function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`${tr('NOTA','NOTE')} ${e.notes.map(formatPitch).join('+')} · ${tr('ŞİDDET','VEL')} ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · ${tr('KAN','CH')} ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
 function clearIncoming(){performanceEngine.clearInputNotes();performanceEngine.releaseLocalOwner('midi-input:');}
 function handleMidiInput(message){
   if(!performanceEngine.running)return;const [status,a,b=0]=message.data;const kind=status&240,ch=(status&15)+1;
@@ -682,8 +694,9 @@ function renderMappingFields(){
   let html='';
   if(type==='drum')html=`<div class="field"><label for="drum-choice">${tr('İç davul sesi','Built-in drum voice')}</label><select id="drum-choice">${options(DRUMS.map(d=>[d.id,drumName(d.id,lang)]),m.drum||'kick')}</select></div><div class="field"><label for="mapping-note">${tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="127" value="${m.type==='drum'?m.note:36}"><p class="field-help">${tr('Logic’teki davul sesinin notasını buraya gir. İç davul sesi yukarıdaki seçimden gelir.','Match the note of the drum in Logic. The built-in voice follows the selection above.')}</p></div>`;
   if(type==='note'||type==='chord'){
-    html=`<div class="modal-two"><div class="field"><label for="mapping-note">${type==='chord'?tr('Kök MIDI notası','Root MIDI note'):tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="${type==='chord'?115:127}" value="${m.type==='chord'?m.notes[0]:m.note??60}"><p class="field-help" id="note-preview">${noteName(m.type==='chord'?m.notes[0]:m.note??60)}</p></div><div class="field"><label for="mapping-mode">${tr('Çalma şekli','Play behavior')}</label><select id="mapping-mode">${options(durationOptions(),editorDuration(m,type))}</select></div></div>`;
-    if(type==='chord'){const notes=m.type==='chord'?m.notes:[60,64,67],quality=chordQuality(notes);html+=`<div class="field"><label for="chord-quality">${tr('Akor türü','Chord type')}</label><select id="chord-quality">${options([['major',tr('Majör','Major')],['minor',tr('Minör','Minor')],['dim',tr('Eksilmiş','Diminished')],['fifth',tr('Açık beşli','Open fifth')],['sus2','Sus2'],['sus4','Sus4'],['minor7',tr('Minör 7','Minor 7')],['major7',tr('Majör 7','Major 7')],['custom',tr('Özel notalar','Custom notes')]],quality)}</select><p class="field-help">${sequencePart(players[editor.slot].padPreset)?tr('Bu notalar bas veya synth kalıbının armonisini belirler.','These notes supply the harmony for a bass or synth pattern.'):tr('Akorun tüm notaları seçilen MIDI kanalına gönderilir.','All chord notes use this player’s selected MIDI channel.')}</p></div><div id="custom-notes-field" class="field ${quality==='custom'?'':'hidden'}"><label for="custom-notes">${tr('MIDI notaları (virgülle ayır)','MIDI notes (comma-separated)')}</label><input id="custom-notes" type="text" inputmode="numeric" value="${escapeHTML(notes.join(', '))}"><p class="field-help">${tr('1–8 nota, her biri 0–127. Özel notalarda kök değeri kullanılmaz.','1–8 notes, each 0–127. Custom notes use these exact pitches instead of the root field.')}</p></div>`;}
+    html=`<div class="modal-two"><div class="field"><label for="mapping-note">${type==='chord'?tr('Kök MIDI notası','Root MIDI note'):tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="127" step="any" value="${m.type==='chord'?m.notes[0]:m.note??60}"><p class="field-help" id="note-preview">${noteName(m.type==='chord'?m.notes[0]:m.note??60)}</p></div><div class="field"><label for="mapping-mode">${tr('Çalma şekli','Play behavior')}</label><select id="mapping-mode">${options(durationOptions(),editorDuration(m,type))}</select></div></div>`;
+    if(type==='chord'){const notes=m.type==='chord'?m.notes:[60,64,67],quality=chordQuality(notes);html+=`<div class="field"><label for="chord-quality">${tr('Akor türü','Chord type')}</label><select id="chord-quality">${options([['major',tr('Majör','Major')],['minor',tr('Minör','Minor')],['dim',tr('Eksilmiş','Diminished')],['fifth',tr('Açık beşli','Open fifth')],['sus2','Sus2'],['sus4','Sus4'],['minor7',tr('Minör 7','Minor 7')],['major7',tr('Majör 7','Major 7')],['custom',tr('Özel notalar','Custom notes')]],quality)}</select><p class="field-help">${sequencePart(players[editor.slot].padPreset)?tr('Bu notalar bas veya synth kalıbının armonisini belirler.','These notes supply the harmony for a bass or synth pattern.'):tr('Mikrotonal MIDI için bankadaki ses kanallarını ayarla.','For microtonal MIDI, set the voice channels in the scale bank.')}</p></div><div id="custom-notes-field" class="field ${quality==='custom'?'':'hidden'}"><label for="custom-notes">${tr('MIDI notaları (virgülle ayır)','MIDI notes (comma-separated)')}</label><input id="custom-notes" type="text" inputmode="text" value="${escapeHTML(notes.join(', '))}"><p class="field-help">${tr('1–8 perde, 0–127. Küsurat için nokta kullan: 60, 63.85, 67.02.','Enter 1–8 pitches from 0–127. Decimals set tuning, for example 60, 63.85, 67.02.')}</p></div>`;}
+    html+=renderDegreePicker(players[editor.slot],lang,noteName,type==='chord');
     html+=`<p id="oneshot-info" class="field-help" ${editorDuration(m,type)==='oneshot'?'':'hidden'}>${tr('One-shot, 300 ms sonra Note Off gönderir. Sample’ın tam süresini hedef enstrümanın one-shot ayarı belirler.','One-shot sends Note Off after 300 ms. The destination instrument’s one-shot setting determines the full sample length.')}</p>`;
   }
   if(type==='control')html=`<div class="field"><label for="control-action">${tr('İşlev','Function')}</label><select id="control-action">${controlOptions(m.action||'sustain',true)}</select></div><div id="custom-cc-field" class="field ${m.action?.startsWith('cc:')?'':'hidden'}"><label for="custom-cc">${tr('Özel CC numarası','Custom CC number')}</label><input id="custom-cc" type="number" min="0" max="119" value="${m.action?.startsWith('cc:')?m.action.slice(3):20}"><p class="field-help">${tr('Özel CC yalnızca MIDI’ye gönderilir.','Custom CC is sent to MIDI only.')}</p></div><div class="field"><label for="mapping-mode">${tr('Davranış','Behavior')}</label><select id="mapping-mode">${options([['hold',tr('Basılı tut','Hold')],['toggle',tr('Aç / kapat','Toggle')]],m.mode||'hold')}</select></div>`;
@@ -719,10 +732,11 @@ function controlOptions(action,buttons=false){
 }
 function saveButtonMapping(){
   if(!editor)return;const {slot,index}=editor,p=players[slot],type=$('#mapping-type').value;
-  const note=clamp(Math.round($('#mapping-note')?.value??60),0,type==='chord'?115:127),mode=$('#mapping-mode')?.value||'hold';let mapping={type:'off'};
-  if(type==='drum')mapping={type,drum:$('#drum-choice').value,note};
+  const note=Number($('#mapping-note')?.value??60),mode=$('#mapping-mode')?.value||'hold';let mapping={type:'off'};
+  if((type==='note'||type==='drum')&&(!$('#mapping-note').value.trim()||!Number.isFinite(note)||note<0||note>127)){toast(tr('0–127 arasında bir nota gir.','Enter a pitch from 0 to 127.'));return;}
+  if(type==='drum')mapping={type,drum:$('#drum-choice').value,note:Math.round(note)};
   if(type==='note')mapping={type,note,mode};
-  if(type==='chord'){const quality=$('#chord-quality').value,notes=quality==='custom'?parseChordNotes($('#custom-notes').value):CHORD_INTERVALS[quality]?.map(i=>note+i);if(!notes?.length){toast(tr('0–127 arasında 1–8 MIDI nota numarası gir.','Enter 1–8 MIDI note numbers between 0 and 127.'));return;}mapping={type,notes,mode};}
+  if(type==='chord'){const quality=$('#chord-quality').value,notes=quality==='custom'?parseChordNotes($('#custom-notes').value):CHORD_INTERVALS[quality]?.map(i=>note+i);if(!notes?.length||notes.some(n=>!Number.isFinite(n)||n<0||n>127)){toast(tr('0–127 arasında 1–8 MIDI nota numarası gir.','Enter 1–8 MIDI note numbers between 0 and 127.'));return;}mapping={type,notes,mode};}
   if(type==='control'){let action=$('#control-action').value;if(action==='custom')action=`cc:${clamp(Math.round($('#custom-cc').value),0,119)}`;mapping={type,action,mode};}
   resetPlayerPerformance(slot);p.buttons[index]=mapping;if(!sequencePart(p.padPreset))p.padPreset='custom';save();closeModal();render();toast(tr('Tuş ataması kaydedildi.','Button assignment saved.'));
 }
@@ -823,6 +837,30 @@ function openShortcuts(){modalKind='shortcuts';showModal(tr('Ellerin zaten hazı
 
 document.addEventListener('click',async e=>{
   const target=e.target.closest('button,[data-edit-button],[data-edit-axis]');if(!target)return;
+  if(target.id==='apply-world-bank'){
+    const p=players[selected],bank=normalizeBank(p.worldBank,p.id);
+    resetPlayerPerformance(selected);players[selected]=applyBank(p,bank);save();render();
+    const panel=$('#world-bank');if(panel)panel.open=true;previewBank();
+    toast(tr('Seçili oyuncunun pad atamaları kaydedildi.','Saved this player’s pad assignments.'));return;
+  }
+  if(target.id==='save-world-midi'){
+    const p=players[selected],parts=$('#world-members').value.trim().split(/[\s,;]+/).filter(Boolean);
+    if(parts.some(ch=>!/^\d+$/.test(ch)||Number(ch)<1||Number(ch)>16||Number(ch)===10)){
+      toast(tr('1–16 arasında ses kanalları seç. Kanal 10 davula ayrılmıştır.','Choose voice channels from 1 to 16. Channel 10 is reserved for drums.'));return;
+    }
+    resetPlayerPerformance(selected);
+    p.worldBank=normalizeBank({...normalizeBank(p.worldBank,p.id),midi:$('#world-midi').value,members:parts.map(Number)},p.id);
+    save();const channels=midiMembers(p,players);
+    toast(channels?tr('Kullanılabilir ses kanalları','Available voice channels')+' · '+(channels.join(', ')||'—'):tr('Tek kanallı MIDI · 12-TET','Single-channel MIDI · 12-TET'));return;
+  }
+  if(target.id==='use-world-degree' && editor?.kind==='button'){
+    const bank=normalizeBank(players[editor.slot].worldBank,editor.slot),chord=$('#mapping-type').value==='chord';
+    const notes=tonesForDegree(bank,Number($('#edit-degree').value),chord?$('#edit-voicing').value:'note');
+    if(!notes.length){toast(tr('Bu derecede yeterli perde yok. Başka bir derece veya seslendirme seç.','This degree has too few pitches. Choose another degree or voicing.'));return;}
+    $('#mapping-note').value=notes[0];$('#note-preview').textContent=noteName(notes[0]);
+    if(chord){$('#chord-quality').value='custom';$('#custom-notes-field').classList.remove('hidden');$('#custom-notes').value=notes.join(', ');}
+    return;
+  }
   if(target.hasAttribute('data-calibrate')){
     const slot=Number(target.dataset.calibrate);
     if(slot!==selected) selectPlayer(slot);
@@ -901,6 +939,10 @@ document.addEventListener('change',async e=>{
       const hint=$('#oneshot-info');
       if(hint)hint.hidden=el.value!=='oneshot';
       break;
+    }
+    case 'world-scale':case 'world-tonic':case 'world-voicing':{
+      const p=players[selected];p.worldBank=normalizeBank({...normalizeBank(p.worldBank,p.id),scale:$('#world-scale').value,tonic:Number($('#world-tonic').value),voicing:$('#world-voicing').value},p.id);
+      save();previewBank();break;
     }
     case 'mapping-type':renderMappingFields();break;
     case 'chord-quality':$('#custom-notes-field')?.classList.toggle('hidden',el.value!=='custom');break;

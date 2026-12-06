@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {midiMembers} from './world-bank.js';
 import { sequencePart } from './sequence-settings.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
 const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
@@ -47,6 +48,11 @@ export class Performance {
   canInternal(p) { return p.output !== 'midi'; }
   canMidi(p) { return p.output !== 'internal' && Boolean(p.midiOutput); }
 
+  sendPitch(player, note, velocity, owner) {
+    const members=Number.isInteger(note)?null:midiMembers(player,this.getPlayers());
+    return this.midi.noteOn(player.midiOutput,player.channel,note,velocity,owner,members);
+  }
+
   setSequenceTransport(transport) {
     if (transport === this.sequenceTransport) return;
     this.sequenceTransport?.stop();
@@ -81,7 +87,7 @@ export class Performance {
 
   sequenceNoteOn(slot, note, velocity, owner) {
     const player = this.getPlayers()[slot], tone = sequenceTone(player);
-    if (!this.running || !tone || !Number.isInteger(note) || note < 0 || note > 127 || !owner) return;
+    if (!this.running || !tone || !Number.isFinite(note) || note < 0 || note > 127 || !owner) return;
     if (!(velocity > 0)) { this.sequenceNoteOff(slot,note,owner); return; }
     velocity = clamp(Math.round(velocity * (player.velocity ?? 100) / 100),1,127);
     const key = `p${slot}:sequence:${owner}:n${note}`;
@@ -103,7 +109,7 @@ export class Performance {
     }
     const record = {key, slot, note, output:player.midiOutput, channel:player.channel, internal:this.canInternal(player), midi:this.canMidi(player)};
     this.sequenceNotes.set(key,record);
-    if (record.midi) this.midi.noteOn(record.output,record.channel,note,velocity,key);
+    if (record.midi) this.sendPitch(player,note,velocity,key);
     if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
   }
@@ -186,7 +192,7 @@ export class Performance {
     if (mode === 'toggle' && this.active.has(key)) { this._release(key); return; }
     this._release(key);
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
-    const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isInteger(note) && note >= 0 && note <= 127))];
+    const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isFinite(note) && note >= 0 && note <= 127))];
     if (!notes.length) return;
     const drum = mapping.type === 'drum', sourceOnly = !drum && silentSource(p);
     const record = { slot, index, key, mode, notes, target: this.target(p), output: p.midiOutput, channel: p.channel, internal: !sourceOnly && this.canInternal(p), midi: !sourceOnly && this.canMidi(p), drum, timer: null,
@@ -195,7 +201,7 @@ export class Performance {
     this.active.set(key, record);
     if (firstLatch) this.onPadLatch(slot, index, true);
     for (const note of notes) {
-      if (record.midi) this.midi.noteOn(record.output, record.channel, note, vel, `${key}:n${note}`);
+      if (record.midi) this.sendPitch(p,note,vel,`${key}:n${note}`);
       if (record.internal && !record.drum) this.audio.noteOn(note, vel, record.target, `${key}:n${note}`);
     }
     if (record.internal && record.drum) this.audio.playDrum(mapping.drum, vel, record.target, `${key}:drum`);

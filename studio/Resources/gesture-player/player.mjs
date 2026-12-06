@@ -1092,7 +1092,24 @@ async function start(){
 }
 ui.start.onclick=()=>void start();
 window.addEventListener("pagehide",()=>void stopAll("Page closed."));
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&(session||testRun||songRun))void stopAll("Page hidden. Start again when ready.");});
+function pauseHiddenCamera() {
+  if (session || testRun || songRun) void stopAll("Camera paused. Start again when ready.");
+}
+window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || !(session || testRun || songRun)) return;
+  const host = nativeMIDI && window.webkit?.messageHandlers?.tihuluStudioWindow;
+  if (!host) { void stopAll("Page hidden. Start again when ready."); return; }
+  // Moving the same WKWebView between its sidebar and window can make it
+  // briefly hidden. A detached camera may keep tracking while Logic is in front.
+  const original = [session, testRun, songRun];
+  setTimeout(async () => {
+    if (!document.hidden || original.every((run, i) => !run || run !== [session, testRun, songRun][i])) return;
+    let keep = false;
+    try { keep = await host.postMessage("cameraCanContinue"); } catch {}
+    if (!keep && document.hidden && original.some((run, i) => run && run === [session, testRun, songRun][i])) pauseHiddenCamera();
+  }, 220);
+});
 changeSettings();
 async function loadTuningLink() {
   if (!location.hash.startsWith("#tihuluTuning=")) return;
