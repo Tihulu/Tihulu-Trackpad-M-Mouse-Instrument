@@ -4,6 +4,48 @@ const {execFileSync}=require("node:child_process");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const {pathToFileURL}=require("node:url");
 
+async function repertoire(frame) {
+  let win=frame.contentWindow,doc=frame.contentDocument;
+  const get=id=>doc.getElementById(id),click=id=>get(id).click();
+  const check=(value,message)=>{if(!value) throw Error(message);};
+  const choose=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new win.Event("change"));};
+  const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+  const load=async(id)=>{choose("presetChoice",id);click("loadPreset");await tick();check(!get("presetDialog").open,get("presetNotice").textContent || "Could not load preset");};
+  async function reload() {
+    const ready=new Promise(resolve=>{frame.onload=resolve;});
+    win.location.reload();await ready;win=frame.contentWindow;doc=frame.contentDocument;
+  }
+  check(doc.body.dataset.view==="basic","First visit bypassed Basic");
+  check(get("songPanel").hidden && !get("songWorkspace").getBoundingClientRect().height,"Basic opened the score workspace");
+  click("openPresets");check(get("presetDialog").open && get("presetGroup").value==="turkish","First visit should offer Turkish songs");
+  await load("kimseye-etmem-sikayet");
+  check(get("scale").value==="tr.nihavend-song53" && get("layout").value==="fingerChords" && get("fingerLegend").textContent.includes("Gm"),"Turkish factory bank did not reach live gesture mappings");
+  choose("finger3-octave","-1");
+  check(get("finger3-voice-2-cents").value.startsWith("-5.66"),"Loading the factory bank rounded a voice");
+  click("openPresets");get("presetName").value="Nihavend set";click("savePreset");
+  const savedID=get("presetChoice").value;
+  check(get("presetGroup").value==="mine" && get("presetNotice").textContent.includes("Saved"),"Save did not create My preset");
+  click("savePreset");check(get("presetNotice").dataset.error==="true" && get("presetChoice").length===1,"Duplicate creation overwrote the bank");
+  choose("presetGroup","jazz");const jazzId=get("presetChoice").value;await load(jazzId);
+  check(get("scale").value.startsWith("jazz."),"Jazz factory bank did not switch the musical scale");
+  click("openPresets");get("presetName").value="Late set";click("savePreset");click("closePresets");
+  click("proView");await reload();
+  check(doc.body.dataset.view==="pro","Pro selection was lost across reload");
+  click("openPresets");check(get("presetChoice").length===2,"Named banks did not survive reload");
+  await load(savedID);
+  check(get("finger3-octave").value==="-1" && get("finger3-voice-2-cents").value.startsWith("-5.66") && get("scale").value==="tr.nihavend-song53","Named bank lost register, makam or per-voice tuning");
+  click("songWorkspace");await tick();choose("songStyle","western");choose("song-chord-octave","-1");choose("songMode","chords");
+  click("openPresets");get("presetName").value="My full score";click("savePreset");
+  const scoredID=get("presetChoice").value;click("closePresets");await reload();
+  click("openPresets");await load(scoredID);
+  check(!get("songPanel").hidden && get("songStyle").value==="western" && get("songMode").value==="chords" &&
+    get("song-chord-octave").value==="-1" && !get("songPiano").closest("details").open,"Saved score lost banks, mode, register, or reopened the piano");
+  choose("song-chord-octave","1");click("openPresets");click("updatePreset");await load(scoredID);
+  check(get("song-chord-octave").value==="1","Updating a loaded song created a stale copy");
+  click("openPresets");click("deletePreset");click("confirmDeletePreset");
+  check(get("presetChoice").length===2 && ![...get("presetChoice").options].some(item=>item.value===scoredID),"Deleting a named score affected other banks");
+}
+
 async function rehearse(frame,scenario) {
   const win=frame.contentWindow,doc=frame.contentDocument;
   const get=id=>doc.getElementById(id);
@@ -28,6 +70,7 @@ async function rehearse(frame,scenario) {
     choose("output","midi"); await get("logic").onclick();
   }
   const originalScale=get("scale").value;
+  get("proView").click();
   get("songWorkspace").click(); await settle();
   check(!get("songPanel").hidden && get("songStyle").options.length===3,"Song preset or three styles unavailable");
   check(get("songTempo").value==="102" && get("songFingerBank").children.length===5 &&
@@ -151,6 +194,7 @@ async function rehearse(frame,scenario) {
 }
 
 for (const [scenario,title] of Object.entries({
+  library:"camera reopens named finger banks and edited scores independently from all repertoire families",
   layout:"song preset starts with local sound and keeps its camera, chord and piano workspace responsive",
   editing:"song voices, cents, inversions and banks edit independently and round-trip through a validated preset",
   transport:"song melody and accompaniment share independent MIDI voices through tempo, loop, pause and Stop",
@@ -165,7 +209,8 @@ for (const [scenario,title] of Object.entries({
     for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
-    const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+
+    const task=scenario==="library"?repertoire:rehearse;
+    const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+task+')(frame,'+
       JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
     const file=path.join(directory,"fixture.html");
     fs.writeFileSync(file,'<!doctype html><body><iframe src="index.html" allow="autoplay"></iframe><script>'+driver+'</script></body>');

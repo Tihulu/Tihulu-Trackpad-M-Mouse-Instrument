@@ -3,6 +3,7 @@ import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChor
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
 import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
+import {mountCameraPresets} from "./camera-presets.mjs";
 import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -17,9 +18,9 @@ const helperConfigurations = new Map();
 const helperPreferenceKey = layout => "tihulu.handStudio.helpers.v1." + layout;
 
 // Keep settings with the playing role when the player swaps hands.
-function helperSlots(layout) {
+function helperSlots(layout,swapped=ui.swap.checked) {
   const definition = layouts[layout].roles;
-  const swap = ui.swap.checked && definition.length === 2 && definition[0] !== definition[1];
+  const swap = swapped && definition.length === 2 && definition[0] !== definition[1];
   return definition.flatMap((role,index) => {
     if (role === "helper" || role === "multiHelper" || (role === "fingerChord" && layout !== "fingerChords"))
       return [{mode:role === "fingerChord" ? "chord" : "keyboard",slot:swap ? 1-index : index}];
@@ -329,8 +330,10 @@ const laneRegister=createChordOctavePicker({id:"laneChordOctave",onChange(offset
 ui.laneChordRegisterBox.prepend(laneRegister.element);
 let chordEditError = "";
 const chordEditors = fingerSelectors.map((selector,index) => {
-  const row = document.createElement("div");
+  const row = document.createElement("details");
   row.className = "chordSlot";
+  const summary = document.createElement("summary");
+  row.append(summary);
   const choiceLabel = selector.closest("label");
   choiceLabel.before(row);
   row.append(choiceLabel);
@@ -420,7 +423,7 @@ const chordEditors = fingerSelectors.map((selector,index) => {
   for (const input of [fields.name,fields.degree,fields.notes])
     input.addEventListener("change", event => changeSettings(event));
   showDefinition();
-  return {row,edit,editor,fields,individual,register,hint,preview,showDefinition};
+  return {row,summary,edit,editor,fields,individual,register,hint,preview,showDefinition};
 });
 function readCustomChords() {
   chordEditError = "";
@@ -454,12 +457,14 @@ ui.editChordBank.addEventListener("click", () => {
   const selected = selectedChordSlots();
   selected.forEach((slot,index) => { customChordDefinitions[index] = normalizeChordSlot(slot); });
   ui.chordBank.value = "custom";
+  ui.fingerEditorDetails.open=true;
   populateFingerChoices();
   fingerSelectors.forEach((selector,index) => {
     selector.value = "custom";
     chordEditors[index].showDefinition();
   });
   changeSettings({target:ui.chordBank});
+  chordEditors[0].row.open=true;
   chordEditors[0].fields.name.focus();
 });
 function selectedChordSlots() {
@@ -646,6 +651,7 @@ function refreshForm() {
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
   ui.editChordBank.hidden=ui.chordBank.value==="custom";
+  ui.fingerEditorDetails.hidden=ui.customSlots.hidden;
   ui.chordEditStatus.textContent=chordEditError;
   ui.chordEditStatus.dataset.error=String(Boolean(chordEditError));
   const options=guideOptions();
@@ -658,6 +664,7 @@ function refreshForm() {
     editor.individual.setDisabled(locked);
     if(!ui.fingerSettings.hidden && !ui.customSlots.hidden)
       editor.register.update(options.chordSlots[index],options,locked);
+    editor.summary.textContent=(index+1)+(index===0?" finger":" fingers")+" · "+(fingerPreview[index]?.label || "Chord");
     editor.preview.textContent = fingerPreview[index]?.pitches.map(noteName).join(" · ") || "Outside the selected pitch range";
   }
   refreshEffects(locked);
@@ -753,15 +760,18 @@ function populateFingerChoices() {
   });
   customChoiceKey=key;
 }
+function showRootMenu(entry,root) {
+  ui.rootLabel.textContent = entry.nativeInputs ? "Transpose" : "Root";
+  optionList(ui.root, Array.from({length:128}, (_, index) => [index, entry.nativeInputs
+      ? (index - entry.root > 0 ? "+" : "") + (index - entry.root) + " semitones" : noteName(index)]));
+  ui.root.value = String(root);
+}
 function changeSettings(event) {
   const target = event?.target;
   if (target === ui.scaleGroup) populateScaleMenu();
   if (target === ui.scaleGroup || target === ui.scale) {
     const entry = scales[ui.scale.value], root = entry.root ?? Number(ui.root.value);
-    ui.rootLabel.textContent = entry.nativeInputs ? "Transpose" : "Root";
-    optionList(ui.root, Array.from({length:128}, (_, index) => [index, entry.nativeInputs
-      ? (index - entry.root > 0 ? "+" : "") + (index - entry.root) + " semitones" : noteName(index)]));
-    ui.root.value = String(root);
+    showRootMenu(entry,root);
   }
   const entry = scales[ui.scale.value];
   const maximumRoot = Math.floor(127 - entry.steps[0]);
@@ -1267,3 +1277,71 @@ songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSon
     guide.configure(guideOptions());
   }
 });
+
+function capturePerformancePreset() {
+  if (songWorkspace.active) return songWorkspace.capturePreset();
+  if (chordEditError || cameraSettingsError()) throw Error(chordEditError || cameraSettingsError());
+  return {kind:"instrument",layout:ui.layout.value,swap:ui.swap.checked,scale:ui.scale.value,root:Number(ui.root.value),
+    firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),chord:ui.chord.value,
+    octaveOffset:laneOffset,assignments:selectedChordSlots().map(normalizeChordSlot),
+    helpers:currentHelperConfigurations().map(entry=>({...entry,controllers:[...entry.controllers]})),
+    tone:ui.tone.value,synth:{...synthSettings},
+    ...(ui.scale.value.startsWith("personal.") ? {personal:structuredClone(scales[ui.scale.value])} : {})};
+}
+
+function validatedInstrumentSetup(raw) {
+  const validInteger=(value,min,max)=>Number.isInteger(value) && value>=min && value<=max;
+  if (raw.kind!=="instrument" || !Object.hasOwn(layouts,raw.layout) || typeof raw.swap!=="boolean" ||
+      !Object.hasOwn(chords,raw.chord) || !validInteger(raw.octaveOffset,-10,10) || !validInteger(raw.root,0,127) ||
+      !validInteger(raw.firstDegree,0,128) || !validInteger(raw.degreeCount,1,129) ||
+      typeof raw.scale!=="string" || !Array.isArray(raw.assignments) || raw.assignments.length!==5 ||
+      !["sine","triangle","sawtooth"].includes(raw.tone)) throw Error("This instrument preset has invalid settings.");
+  const scale=raw.personal ?? scales[raw.scale];
+  if (!scale || (raw.personal && (!raw.scale.startsWith("personal.") || scale.group!==personalGroup ||
+      !Array.isArray(scale.steps) || !scale.steps.length || scale.steps.length>129 ||
+      !scale.steps.every(Number.isFinite) || typeof scale.label!=="string" || typeof scale.octavePeriodic!=="boolean" ||
+      (scale.nativeInputs && (!Array.isArray(scale.nativeInputs) || scale.nativeInputs.length!==scale.steps.length)))))
+    throw Error("The scale saved with this preset is unavailable.");
+  const slots=helperSlots(raw.layout,raw.swap);
+  if (raw.helpers) {
+    if (!Array.isArray(raw.helpers) || raw.helpers.length!==slots.length) throw Error("Invalid saved Helpers.");
+    if (slots.length) createExpressiveHelperBank({assignments:raw.helpers.map((entry,i)=>({...entry,...slots[i]}))});
+  }
+  return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
+}
+
+async function loadPerformancePreset(request) {
+  if (request.kind==="song") return songWorkspace.loadPreset(request);
+  let raw=request;
+  if (request.kind==="factory") {
+    const {item}=request;
+    raw={kind:"instrument",layout:(!songWorkspace.active && isFinger())?ui.layout.value:"fingerChords",
+      swap:!songWorkspace.active && isFinger() && ui.swap.checked, scale:item.scaleId,root:item.tonicMidi,
+      firstDegree:0,degreeCount:Math.min(8,scales[item.scaleId].steps.length+1),chord:"auto",octaveOffset:0,
+      assignments:item.chords.map(chord=>({name:chord.label,notes:chord.notes})),tone:ui.tone.value,synth:synthSettings};
+  }
+  const setup=validatedInstrumentSetup(raw);
+  if (songWorkspace.active) await songWorkspace.selectWorkspace(false);
+  if (songWorkspace.active || ui.layout.disabled) throw Error("Stop & release before loading a preset.");
+  if (setup.personal) replacePersonalScales({...Object.fromEntries(Object.entries(scales).filter(([id])=>id.startsWith("personal."))),
+    [setup.scale]:setup.personal});
+  ui.layout.value=setup.layout;ui.swap.checked=setup.swap;
+  populateCollections(scales[setup.scale].group);ui.scale.value=setup.scale;showRootMenu(scales[setup.scale],setup.root);
+  populatePitchRange(true);ui.firstDegree.value=String(setup.firstDegree);ui.degreeCount.value=String(setup.degreeCount);
+  ui.chord.value=setup.chord;laneOffset=setup.octaveOffset;
+  ui.tone.value=setup.tone;applySoundSettings(setup.synth);
+  if (setup.helpers) {
+    helperConfigurations.set(setup.layout,setup.helpers.map(entry=>({...entry,controllers:new Set(entry.controllers)})));
+    if (setup.helpers.length) saveHelperConfigurations();
+  }
+  if (layouts[setup.layout].roles.includes("fingerChord")) {
+    ui.chordBank.value="custom";customChordDefinitions.splice(0,5,...setup.assignments);
+    factoryRegisters.fill(0);customChoiceKey="";populateFingerChoices();
+    fingerSelectors.forEach((el,i)=>{el.value="custom";chordEditors[i].showDefinition();});
+    ui.fingerEditorDetails.open=false;
+  }
+  try {localStorage.setItem(laneRegisterKey,String(laneOffset));} catch {}
+  changeSettings({target:ui.layout});showTuning();
+}
+
+mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});

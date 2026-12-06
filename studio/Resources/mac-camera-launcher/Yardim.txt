@@ -12,6 +12,11 @@ adresi, sonundaki port numarasıyla birlikte kopyalayıp tarayıcıya yapıştı
 Bu paket Mac kamerası içindir. Python 3.7 veya daha yeni bir sürüm gerekir.
 Kamera görüntüsü Mac'inde işlenir.
 
+Song presets düğmesiyle bir şarkının akorlarını seçebilir veya düzenini
+adlandırıp kaydedebilirsin. Sonraki açılışta aynı tarayıcı profilinde
+My presets içinden yükle. Başlatıcı her açılışta aynı adresi kullanır.
+İkinci bir pencere için Terminal'de gösterilen adresi tarayıcıda yeniden aç.
+
 Telefon veya tablet için Mac-Telefon-Tablet.command dosyasını aç. Aynı özel
 Wi-Fi ağındaki cihazlarda Terminal'in gösterdiği HTTPS adresini aç.
 İlk bağlantıdaki sertifika adımları Telefon-Tablet.txt içinde. Her cihaz

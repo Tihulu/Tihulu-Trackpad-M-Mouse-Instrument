@@ -1,5 +1,6 @@
 """Serve the bundled players on loopback or the Mac's private HTTPS address."""
 import argparse
+import errno
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import ssl
@@ -113,7 +114,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lan", action="store_true", help="Serve phones and tablets on private HTTPS.")
     parser.add_argument("--address", help="Mac private IPv4 address, selected automatically by default.")
-    parser.add_argument("--port", type=int, default=0, help="Use a fixed port, or 0 for an available port.")
+    parser.add_argument("--port", type=int, default=47813, help="Keep the same browser origin for saved presets (default 47813). Use 0 for a temporary origin.")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     if args.address and not args.lan:
@@ -127,6 +128,7 @@ def main():
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
         "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
         "gesture/drums.html", "gesture/drums.css", "gesture/drums.mjs", "gesture/drum-player.mjs",
+        "gesture/camera-presets.mjs", "gesture/song-repertoire.mjs",
         "gesture/chord-note-editor.mjs", "gesture/song-workspace.mjs", "gesture/song-player.mjs",
         "gesture/song-library.mjs", "gesture/kimseye-score.mjs", "gesture/kimseye-arrangement.mjs",
         "gesture/SONG_DATA_LICENSE.md",
@@ -158,7 +160,11 @@ def main():
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
             server.assets["/Camera-Root.cer"] = ("application/x-x509-ca-cert", public_root)
     except (OSError, ValueError) as error:
-        print("Bu Mac’te yerel çalım sayfası başlatılamadı: " + str(error), file=sys.stderr)
+        if isinstance(error, OSError) and error.errno == errno.EADDRINUSE:
+            print("Port zaten kullanımda. Açık Hand Studio Terminal penceresindeki adresi kullan "
+                  "veya portu kullanan uygulamayı kapatıp tekrar dene.", file=sys.stderr)
+        else:
+            print("Bu Mac’te yerel çalım sayfası başlatılamadı: " + str(error), file=sys.stderr)
         return 1
     with server:
         server.authority = address + ":" + str(server.server_port)

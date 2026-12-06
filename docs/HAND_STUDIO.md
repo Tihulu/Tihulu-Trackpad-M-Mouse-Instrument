@@ -121,9 +121,17 @@ Changing representation preserves the sounding pitches at the moment of conversi
 
 The camera guide and output use the same edited definitions. Any fractional voice selects per-note microtonal MIDI, including when the selected scale is equal-tempered. A running session keeps its own copy of the five definitions; Free play edits remain in the current page session.
 
+## Named presets and studio views
+
+Hand Studio opens in **Basic** with the camera, instrument, common Helpers and output controls. **Pro** adds gesture assignments, detailed tuning, synth controls, tracking settings and the scored song workspace. The view choice is remembered on this device. A chord bank can be loaded and played in either view.
+
+Open **Song presets**, choose **Turkish classical**, **World** or **Jazz**, select a title and choose **Load preset**. Each repertoire entry provides five playable finger assignments, a playing tip and a link to its source. These are accompaniment banks. To start, choose **Start camera** and hold up the number of fingers shown in the guide. To edit the notes, open **Chord assignments** and expand the finger you want to change.
+
+To keep a setup, stop playback, open **Song presets**, enter a **Preset name** and choose **Save new preset**. Reopen **My presets** to load it after restarting. Saving a different name creates a separate entry. **Update loaded preset** updates the named setup you loaded. Device storage keeps instrument layouts, the selected scale, five voicings with octave and individual cents, Helpers and synth settings. Scored presets keep accompaniment banks, tuning, tempo, loop, metronome and performance mode. MIDI destinations and camera permissions stay with the current device. The web, embedded Mac app and standalone camera each keep their own library. Open the standalone launcher with the same browser profile to recover its library. It uses port 47813 on each launch.
+
 ## Song performance
 
-Choose **Song performance** beside **Free play** to open *Kimseye Etmem Şikâyet*. **Listen · melody & accompaniment → Play song** starts the score with the selected accompaniment through the current output. The default output is the device synth. The other performance choices combine automatic score parts with live playing:
+Choose **Pro → Song performance** to open *Kimseye Etmem Şikâyet*. **Listen · melody & accompaniment → Play song** starts the score with the selected accompaniment through the current output. The default output is the device synth. The other performance choices combine automatic score parts with live playing:
 
 | Performance | Automatic part and live action |
 | --- | --- |
@@ -134,7 +142,7 @@ Choose **Song performance** beside **Free play** to open *Kimseye Etmem Şikâye
 
 The camera, piano, five assignments and **Current / Next / Phrase** displays share the performance area. Piano keys and chord buttons support held audition without stealing a pitch still owned by another lane. Main and meyan chord banks follow the score position. **Pause** releases the automatic parts and retains the position; **Stop & release** or **Panic** releases all owned playback and controls. Choose **Play song** to resume from the current position, or select a phrase or position explicitly.
 
-**Practice** provides tempo, phrase loops and Curcuna metronome patterns. **Accompaniment** offers **Traditional / Makam**, **Turkish Quartal Harmony** and **Western Minor Harmony**. These accompaniment choices are editable arrangements. Under **Tuning & accompaniment**, choose the score's 53-EDO reference, the AEU ratio reference, the labelled initial F-sharp proposal, or 12 equal divisions. Edit pitch-class cents and individual chord voices separately. Stop playback to change tuning or voicings. **Save my preset** exports the song settings and both chord banks; **Load a song preset** validates and restores them.
+**Practice** provides tempo, phrase loops and Curcuna metronome patterns. **Accompaniment** offers **Traditional / Makam**, **Turkish Quartal Harmony** and **Western Minor Harmony**. These accompaniment choices are editable arrangements. Under **Tuning & accompaniment**, choose the score's 53-EDO reference, the AEU ratio reference, the labelled initial F-sharp proposal, or 12 equal divisions. Edit pitch-class cents and individual chord voices separately. Stop playback to change tuning or voicings. **Export song file** downloads the settings and chord banks; **Load a song preset** validates and restores them.
 
 See the [song performance and tuning guide](../studio/docs/KIMSEYE_ETMEM_SIKAYET.md) for the score structure, source decisions, chord-bank reasoning and practice details. **Score & credits** opens the separate song-data attribution and CC BY-NC-SA 4.0 terms. The player software retains the repository's existing software license policy.
 
