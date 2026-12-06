@@ -1,8 +1,8 @@
-import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
 
-import {mountPenCamera} from "./pen-camera.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
-import {mountDrumMidi} from "./drum-midi.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
-import {mountCameraLanguage,putCameraText} from "./camera-language.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {mountPenCamera} from "./pen-camera.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
+import {mountDrumMidi} from "./drum-midi.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
+import {mountCameraLanguage,putCameraText} from "./camera-language.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
 const buttons = new Map(), highlights = new Map();

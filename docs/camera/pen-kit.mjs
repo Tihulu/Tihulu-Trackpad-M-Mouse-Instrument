@@ -1,5 +1,5 @@
-import {drumKit} from "./drums.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
-import {cameraText,putCameraText} from "./camera-language.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {drumKit} from "./drums.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
+import {cameraText,putCameraText} from "./camera-language.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
@@ -238,10 +238,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     moveFeedback(next.state);
   }
   function clearTips() {
+    for(const el of searchWindows)el.hidden=true;
     cancelPenMove();
     lastTips=[];for(const node of tips){node.hidden=true;delete node.dataset.x;delete node.dataset.y;}
   }
-  function renderTips(pens,time=performance.now()) {
+  const searchWindows=[0,1].map(i=>{
+    const el=document.createElement("span");el.className="penSearchWindow";el.textContent=String(i+1);
+    el.hidden=true;el.setAttribute("aria-hidden","true");scene.append(el);return el;
+  });
+  function renderTips(pens,time=performance.now(),regions=[]) {
     lastTips=pens??[];
     for(let i=0;i<tips.length;i++) {
       const node=tips[i],pen=lastTips[i];
@@ -252,6 +257,11 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";
       node.dataset.x=String(pen.x);node.dataset.y=String(pen.y);node.hidden=false;
     }
+    searchWindows.forEach((el,i)=>{
+      const box=regions[i];el.hidden=!active || Boolean(pens[i]) || !box || sampling!==null;
+      if(!el.hidden){el.style.left=(mirror.checked ? 1-box.x-box.width : box.x)*100+"%";
+        el.style.top=box.y*100+"%";el.style.width=box.width*100+"%";el.style.height=box.height*100+"%";}
+    });
     if(active)handlePenMove(lastTips,time);
   }
   function flash(id) {
@@ -262,7 +272,12 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   const snapshot=get("penSampleFrame");
   const snapshotContext=snapshot.getContext("2d",{willReadFrequently:true});
-  let frozenPixels=null,markOutline=false,markedTip=null;
+  let frozenPixels=null,markOutline=false,markedTip=null,locating=false,zoom=null;
+  const fullFrame=document.createElement("canvas");
+  function sampledPoint(display){
+    const raw=mapPoint(display);
+    return zoom ? {x:zoom.x+raw.x*zoom.width,y:zoom.y+raw.y*zoom.height} : raw;
+  }
   const markButton=get("penMarkOutline");
   const tipMarker=document.createElement("span");
   tipMarker.className="sampleCursor markedTip";tipMarker.hidden=true;tipMarker.setAttribute("aria-hidden","true");scene.append(tipMarker);
@@ -271,11 +286,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function paintSample() {
     cursor.hidden=sampling===null;snapshot.hidden=sampling===null;
     get("penRetake").hidden=sampling===null;
-    markButton.hidden=sampling===null;
+    markButton.hidden=sampling===null || locating;
     markButton.setAttribute("aria-pressed",String(markOutline));
     tipMarker.hidden=sampling===null || !markedTip;
     if(markedTip){tipMarker.style.left=markedTip.x*100+"%";tipMarker.style.top=markedTip.y*100+"%";}
-    if(sampling===null){frozenPixels=null;markOutline=false;markedTip=null;tipMarker.hidden=true;}
+    if(sampling===null){
+      if(frozenPixels){fullFrame.width=1;snapshot.width=1;}
+      frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
+    }
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
     scene.dataset.sampling=String(sampling!==null);updateMoveButton();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
@@ -287,12 +305,25 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function sample(point) {
     if (sampling===null || !active) return;
     const index=sampling;
+    if(locating && !zoom){
+      // The displayed zoom and subsequent pointer coordinates refer to the same
+      // frozen, unmirrored source image, including on a mirrored front camera.
+      const raw=mapPoint(point),size=1/3;
+      zoom={x:clamp(raw.x-size/2,0,1-size),y:clamp(raw.y-size/2,0,1-size),width:size,height:size};
+      fullFrame.width=snapshot.width;fullFrame.height=snapshot.height;
+      fullFrame.getContext("2d").putImageData(frozenPixels,0,0);
+      snapshotContext.drawImage(fullFrame,zoom.x*fullFrame.width,zoom.y*fullFrame.height,
+        size*fullFrame.width,size*fullFrame.height,0,0,snapshot.width,snapshot.height);
+      samplePoint={x:.5,y:.5};paintSample();
+      putCameraText(get("penSampleStatus"),"Close-up: tap the free striking tip, then the middle of the same pen.");
+      return;
+    }
     if(markOutline && !markedTip){
       markedTip=point;samplePoint=point;paintSample();
       putCameraText(get("penSampleStatus"),"Tip marked. Tap the middle of the same visible shaft.");
       return;
     }
-    const method=onSample(index,mapPoint(markedTip || point),frozenPixels,markOutline ? mapPoint(point) : null);
+    const method=onSample(index,sampledPoint(markedTip || point),frozenPixels,markOutline ? sampledPoint(point) : null,locating);
     if (method===false) {
       samplePoint=point;
       if(markOutline)markedTip=null;
@@ -303,18 +334,20 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       return;
     }
     sampling=null;paintSample();
-    putCameraText(get("penSampleStatus"),method==="outline" ? "Shaft outline saved. Move the pen to check its numbered cursor."
+    putCameraText(get("penSampleStatus"),method==="closeup" ? "Close-up saved. If the tip disappears, bring it back inside its dashed box."
+      : method==="outline" ? "Shaft outline saved. Move the pen to check its numbered cursor."
       : "Color saved. Select a pen to sample it again.");
   }
   function syncSampling() {
     if(!active)cancelSampling();
+    get("penFind").disabled=!active;
     sampleButtons.forEach(button=>button.disabled=!active);
     putCameraText(get("penModeHint"),"Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
     if(sampling===null)putCameraText(get("penSampleStatus"),active
       ? "Pens track automatically. To pick a pen, hold it in view and choose its sample button."
       : "Start the camera to track pens or sample a color.");
   }
-  function freezeForSample(index) {
+  function freezeForSample(index,find=false) {
     if(!active || video.readyState<2 || !video.videoWidth || !video.videoHeight || video.srcObject?.getVideoTracks()[0]?.muted) {
       putCameraText(get("penSampleStatus"),"Waiting for a camera frame. Try again when you see the pen.");
       return;
@@ -326,20 +359,23 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     snapshot.height=Math.max(1,Math.round(video.videoHeight*scale));
     snapshotContext.drawImage(video,0,0,snapshot.width,snapshot.height);
     frozenPixels=snapshotContext.getImageData(0,0,snapshot.width,snapshot.height);
-    sampling=index;markOutline=false;markedTip=null;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
+    sampling=index;markOutline=find;markedTip=null;locating=find;zoom=null;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
     finishDrag();paintSample();onChange();scene.focus();
-    putCameraText(get("penSampleStatus"),"Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
+    putCameraText(get("penSampleStatus"),find ? "Tap where you see the missing pen to enlarge that part of the picture." : "Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
   }
+  get("penFind").addEventListener("click",()=>{
+    const index=lastTips[0] ? 1 : 0;freezeForSample(index,true);
+  });
   markButton.addEventListener("click",()=>{
     if(sampling===null)return;
     markOutline=!markOutline;markedTip=null;paintSample();scene.focus();
     putCameraText(get("penSampleStatus"),markOutline ? "Tap the free tip of this pen in the paused picture."
       : "Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
   });
-  get("penRetake").addEventListener("click",()=>{if(sampling!==null)freezeForSample(sampling);});
+  get("penRetake").addEventListener("click",()=>{if(sampling!==null)freezeForSample(sampling,locating);});
   sampleButtons.forEach((button,index)=>button.addEventListener("click",()=>{
     if(sampling===index){cancelSampling();syncSampling();return;}
-    freezeForSample(index);
+    freezeForSample(index,locating);
   }));
   scene.tabIndex=-1;
   scene.addEventListener("pointerdown",event=>{

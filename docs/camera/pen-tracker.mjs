@@ -464,14 +464,104 @@ function strike(t,p,now,zones,minSpeed) {
   return winner;
 }
 
+// Work in source-camera coordinates even when the preview is mirrored. A
+// close-up can retain a two-pixel tip which disappears in the full-room image.
+function penWindow(width,height,cx,cy) {
+  return {x:clamp(cx-width/2,0,1-width),y:clamp(cy-height/2,0,1-height),width,height};
+}
+
+export function cropPenPixels(frame,box) {
+  const sx=Math.floor(box.x*frame.width),sy=Math.floor(box.y*frame.height);
+  const sw=Math.min(frame.width-sx,Math.max(1,Math.round(box.width*frame.width)));
+  const sh=Math.min(frame.height-sy,Math.max(1,Math.round(box.height*frame.height)));
+  const data=new Uint8ClampedArray(sw*sh*4);
+  for(let row=0;row<sh;row++){
+    const from=((sy+row)*frame.width+sx)*4;
+    data.set(frame.data.subarray(from,from+sw*4),row*sw*4);
+  }
+  return {data,width:sw,height:sh};
+}
+
+function inWindow(p,box){return {x:(p.x-box.x)/box.width,y:(p.y-box.y)/box.height};}
+function inScene(c,box){
+  return {...c,x:box.x+c.x*box.width,y:box.y+c.y*box.height,
+    otherX:box.x+c.otherX*box.width,otherY:box.y+c.otherY*box.height,minor:c.minor*Math.min(box.width,box.height)};
+}
+function searchPenWindow(detector,pixels,reference,tipEnd) {
+  if(reference.outline){
+    detector.prepareOutline(pixels);
+    return detector.outlines(reference.outline,tipEnd);
+  }
+  detector.label(pixels,[reference.rgb,null],false);
+  return detector.components(false,tipEnd);
+}
+export function validPenFocus(ref) {
+  const unit=n=>Number.isFinite(n) && n>=0 && n<=1;
+  return Boolean(ref && validRGB(ref.rgb) && (!ref.outline || validPenOutline(ref.outline))
+    && [ref.width,ref.height].every(n=>unit(n) && n>=.12)
+    && unit(ref.tip?.x) && unit(ref.tip?.y) && Number.isFinite(ref.dx) && Math.abs(ref.dx)<=ref.width
+    && Number.isFinite(ref.dy) && Math.abs(ref.dy)<=ref.height && unit(ref.length) && ref.length>=0
+    && [null,true,false].includes(ref.upper));
+}
+export function samplePenFocus(frame,point,barrel=null) {
+  const validPoint=p=>p && [p.x,p.y].every(n=>Number.isFinite(n) && n>=0 && n<=1);
+  if(!validFrame(frame) || !validPoint(point) || (barrel && (!validPoint(barrel) || distance(point,barrel)<.025)))return null;
+  const detector=new Candidates(),mid=barrel ? {x:(point.x+barrel.x)/2,y:(point.y+barrel.y)/2} : point;
+  const span=barrel ? Math.hypot((barrel.x-point.x)*frame.width,(barrel.y-point.y)*frame.height) : 0;
+  for(const fraction of [.31,.48,.70]){
+    const side=Math.max(Math.min(frame.width,frame.height)*fraction,2.6*span);
+    const box=penWindow(clamp(side/frame.width,.12,.94),clamp(side/frame.height,.12,.94),mid.x,mid.y);
+    const pixels=cropPenPixels(frame,box),picked=inWindow(point,box),shaft=barrel && inWindow(barrel,box);
+    const swatch=shaft ? {x:(picked.x+shaft.x)/2,y:(picked.y+shaft.y)/2} : picked;
+    const rgb=samplePenColor(pixels,swatch.x,swatch.y);
+    const outline=rgb ? null : samplePenOutline(pixels,picked,shaft);
+    if(!rgb && !outline)continue;
+    const ref={rgb:rgb || outline.rgb,outline};
+    const nearby=searchPenWindow(detector,pixels,ref,'auto').filter(c=>distanceToShaft(picked,c)<.066
+      && (!shaft || (c.shaft && distanceToShaft(shaft,c)<.066)))
+      .sort((a,b)=>distanceToShaft(swatch,a)-distanceToShaft(swatch,b));
+    if(!nearby.length)continue;
+    const c=inScene(nearby[0],box);
+    const reverse=barrel && distance(point,c)>Math.hypot(point.x-c.otherX,point.y-c.otherY);
+    const tip=reverse ? {x:c.otherX,y:c.otherY} : {x:c.x,y:c.y};
+    const result={...ref,width:box.width,height:box.height,tip,dx:box.x+box.width/2-tip.x,dy:box.y+box.height/2-tip.y,
+      length:Math.hypot(c.x-c.otherX,c.y-c.otherY),upper:barrel && c.upper!==null ? (reverse ? !c.upper : c.upper) : null};
+    if(validPenFocus(result))return result;
+  }
+  return null;
+}
+
+// Revisit overlapping windows while the wide view has no lock. Per-window
+// history means an unmoving blind or shelf cannot acquire a slot during the sweep.
+function discoverThinPen(detector,pixels,box,tipEnd) {
+  detector.label(pixels,[null,null],true);
+  const shafts=[...detector.components(true,tipEnd),...detector.components(true,tipEnd,true),...detector.faintShafts(tipEnd)];
+  for(const c of shafts){
+    if(!c.shaft || c.activity<.26 || c.minor*Math.min(box.width,box.height)>.018)continue;
+    if([c.x,c.y,c.otherX,c.otherY].some(n=>n<.025 || n>.975))continue;
+    const mid={x:(c.x+c.otherX)/2,y:(c.y+c.otherY)/2};
+    const rgb=samplePenColor(pixels,mid.x,mid.y),outline=rgb ? null : samplePenOutline(pixels,mid);
+    if(!rgb && !outline)continue;
+    const tip=inScene(c,box);
+    return {rgb:rgb || outline.rgb,outline,width:box.width,height:box.height,tip:{x:tip.x,y:tip.y},
+      dx:box.x+box.width/2-tip.x,dy:box.y+box.height/2-tip.y,
+      length:Math.hypot(tip.x-tip.otherX,tip.y-tip.otherY),upper:c.upper};
+  }
+  return null;
+}
+
 /** One detector per camera stream. Input uses the ImageData shape without a DOM dependency. */
 export function createPenTracker(options={}) {
   let mode='shape',tipEnd='auto',colors=[null,null],outlines=[null,null],minSpeed=speeds.normal;
+  const closeDetectors=[new Candidates(),new Candidates()];
+  let focusRefs=[null,null],regions=[null,null],foundAt=[null,null];
+  let autoRefs=[null,null],tiles=[],tileIndex=0,nextSweep=0;
   let tracks,lastTime,lastPens,frameWidth,frameHeight;
   let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
-    anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
+    autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
+    foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
     frameWidth=0;frameHeight=0;detector.hasHistory=false;
   }
   function configure(input={}) {
@@ -479,17 +569,19 @@ export function createPenTracker(options={}) {
     if(['auto','upper','lower'].includes(input.tipEnd))tipEnd=input.tipEnd;
     if(Array.isArray(input.colors))colors=[0,1].map(i=>validRGB(input.colors[i])?[...input.colors[i]]:null);
     if(Array.isArray(input.outlines))outlines=[0,1].map(i=>validPenOutline(input.outlines[i]) ? input.outlines[i] : null);
+    if(Array.isArray(input.focusRefs))focusRefs=[0,1].map(i=>validPenFocus(input.focusRefs[i]) ? input.focusRefs[i] : null);
     if(Object.hasOwn(speeds,input.sensitivity))minSpeed=speeds[input.sensitivity];
     reset();
   }
-  function update(frame,now,zones=[]) {
+  function update(frame,now,zones=[],readArea=null) {
     if(!validFrame(frame)||!Number.isFinite(now)){reset();return {pens:[null,null],hits:[]};}
     if(Number.isFinite(lastTime) && (now<lastTime || now-lastTime>180 || frame.width!==frameWidth || frame.height!==frameHeight))reset();
     if(now===lastTime)return {pens:lastPens,hits:[]};
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
     for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
     const useOutlines=mode==='color' && outlines.some(Boolean);
-    const autoColors=mode==='color' && !colors.some(Boolean) && !useOutlines;
+    const useFocus=mode==='color' && focusRefs.some(Boolean);
+    const autoColors=mode==='color' && !colors.some(Boolean) && !useOutlines && !useFocus;
     detector.label(frame,useOutlines ? colors.map((rgb,i)=>outlines[i] ? null : rgb) : colors,mode==='shape' || autoColors);
     let candidates=detector.components(mode==='shape' || autoColors,tipEnd);
     if(useOutlines){
@@ -540,14 +632,55 @@ export function createPenTracker(options={}) {
           || (!other.shaft && distanceToShaft(other,c)<.035)));
       candidates.push(...extra);
     }
+    if(readArea && (mode==='shape' || autoColors) && candidates.length<2 && now>=nextSweep){
+      const slot=autoRefs.findIndex((ref,id)=>!ref && (!tracks[id].point || tracks[id].missed));
+      if(slot>=0){
+        const index=tileIndex++%6,x=[.19,.50,.81][index%3],y=index<3 ? .31 : .69;
+        const box=penWindow(.38,.62,x,y);
+        const scanner=tiles[index]??=new Candidates();
+        const ref=discoverThinPen(scanner,readArea(box),box,tipEnd);
+        if(ref && !candidates.some(c=>distanceToShaft(ref.tip,c)<.035) && !autoRefs.some(other=>other && distance(other.tip,ref.tip)<.045)){
+          autoRefs[slot]=ref;foundAt[slot]=ref.tip;
+        }
+        nextSweep=now+48;
+      }
+    }
+    const searchRefs=useFocus ? focusRefs : autoRefs;
+    if(searchRefs.some(Boolean)){
+      for(const [id,ref] of searchRefs.entries()){
+        if(!ref)continue;
+        const bit=1<<id;
+        if(useFocus)candidates=candidates.filter(c=>{c.group&=~bit;return c.group!==0;});
+        const t=tracks[id],last=foundAt[id] || ref.tip;
+        const cx=t.point && !t.missed ? predicted(t,now) : last;
+        const box=penWindow(ref.width,ref.height,cx.x+ref.dx,cx.y+ref.dy);
+        regions[id]=box;
+        const pixels=readArea ? readArea(box) : cropPenPixels(frame,box);
+        const end=tipEnd==='auto' && ref.upper!==null ? (ref.upper?'upper':'lower') : tipEnd;
+        for(const local of searchPenWindow(closeDetectors[id],pixels,ref,end)){
+          const c=inScene(local,box),len=Math.hypot(c.x-c.otherX,c.y-c.otherY);
+          // The real tip can leave the local window on an especially fast
+          // stroke. A freshly clipped shaft edge is not a measured endpoint.
+          if(local.x<.012 || local.x>.988 || local.y<.012 || local.y>.988)continue;
+          if(ref.length>.02 ? len<ref.length*.42 || len>ref.length*1.85 : c.shaft)continue;
+          if(!t.point && distance(c,last)>.55*Math.max(box.width,box.height))continue;
+          const same=candidates.find(other=>sameShaft(c,other) || sameShaft(other,c)
+            || (!c.shaft && !other.shaft && distance(c,other)<.015));
+          if(same)same.group|=bit;else candidates.push({...c,group:bit});
+        }
+      }
+    }
     const picks=choose(candidates,tracks,now,anchors);
     const pens=[null,null],hits=[];
     for(let id=0;id<2;id++){
       const t=tracks[id],c=candidates[picks[id]];
+      if(!c && autoRefs[id] && now-(autoRefs[id].seen??now)>480){autoRefs[id]=null;regions[id]=null;foundAt[id]=null;}
+      if(autoRefs[id])autoRefs[id].seen=c ? now : (autoRefs[id].seen??now);
       if(!c){t.missed=true;t.armed.clear();t.deepest=null;continue;}
       anchors[id]=null;
       const endpoint=trackedEnd(c,t);
       const point={id,x:endpoint.x,y:endpoint.y,confidence:endpoint.confidence};
+      if(searchRefs[id])foundAt[id]=point;
       const hit=strike(t,point,now,Array.isArray(zones)?zones:[],minSpeed);
       if(hit)hits.push({pen:id,...hit});
       if(t.point && !t.missed){
@@ -567,5 +700,5 @@ export function createPenTracker(options={}) {
   function anchor(id,point) {
     if((id===0 || id===1) && point && Number.isFinite(point.x) && Number.isFinite(point.y))anchors[id]={x:point.x,y:point.y};
   }
-  return {configure,reset,update,anchor};
+  return {configure,reset,update,anchor,get regions(){return regions;}};
 }
