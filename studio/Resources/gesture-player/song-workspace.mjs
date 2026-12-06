@@ -576,7 +576,11 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     refresh,
     selectWorkspace,
     configureCamera,
-    updateCameraPitches(pitches) { cameraPitches=[...pitches]; if (active) renderState(transport?.snapshot || {tick:position,playing:false}); },
+    updateCameraPitches(pitches) {
+      if (pitches.length===cameraPitches.length && pitches.every((pitch,i)=>pitch===cameraPitches[i])) return;
+      cameraPitches=[...pitches];
+      if (active) renderSounding();
+    },
     async stop(message="Stopped · press Play song to continue") {
       generation++;
       for (const note of auditionNotes.values()) note.release();

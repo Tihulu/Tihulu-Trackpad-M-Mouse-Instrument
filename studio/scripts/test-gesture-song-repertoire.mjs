@@ -6,7 +6,7 @@ import {getGestureLegend} from "../Resources/gesture-player/music.mjs";
 
 test("every song offers a source, localized playing cues and five independently playable assignments", () => {
   assert.equal(new Set(SONG_REPERTOIRE.map(song => song.id)).size, SONG_REPERTOIRE.length);
-  assert.deepEqual(new Set(SONG_REPERTOIRE.map(song => song.category)), new Set(["turkish", "world", "jazz", "experimental"]));
+  assert.deepEqual(new Set(SONG_REPERTOIRE.map(song => song.category)), new Set(["turkish", "world", "jazz", "experimental", "popular"]));
   for (const song of SONG_REPERTOIRE) {
     const scale = studioScales[song.scaleId];
     assert.ok(scale, song.id);
@@ -118,4 +118,27 @@ test("timed repertoire practice phrases use valid fingers and retain source rhyt
   assert.equal(beats(byId("katibim-vocal-opening")), 4);
   assert.equal(beats(byId("e-half-flat-blues")), 48);
   assert.equal(beats(phrases.find(row => row.title === "Sakura Sakura").practicePhrase), 8);
+});
+
+test("popular song loops cue the intended chords and keep alternate voicings playable", () => {
+  const popular = SONG_REPERTOIRE.filter(song => song.category === "popular");
+  assert.equal(popular.length, 10);
+  const progression = id => {
+    const song = popular.find(item => item.id === id);
+    return song.practicePhrase.map(([finger, beats]) => {
+      assert.equal(beats, 4);
+      return song.chords[finger - 1].label;
+    });
+  };
+  assert.deepEqual(progression("radiohead-creep"), ["G", "B", "C", "Cm"]);
+  assert.deepEqual(progression("kavinsky-pacific-coast-highway"), ["A♭", "Cm", "A♭", "Fm"]);
+  assert.deepEqual(progression("daft-punk-veridis-quo"), ["Dm", "G", "Am", "F"]);
+  for (const song of popular) {
+    assert.equal(new Set(song.chords.map(chord => chord.label)).size, 5, song.title);
+    for (const chord of song.chords) {
+      const notes = chord.notes.map(voice => voice.midi);
+      assert.deepEqual(notes, notes.toSorted((a, b) => a - b));
+      assert.equal(new Set(notes).size, notes.length);
+    }
+  }
 });

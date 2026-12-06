@@ -38,3 +38,17 @@ test('note trigger and pitched parts join the same downbeat after silence and re
   assert.deepEqual(events,['drum0','arp','off']);clock.setChord(0,[62],{gridEnabled:true});assert.equal(events.at(-2),'drum0');
   clock.stop();
 });
+
+
+test('one output update delivers a whole chord pulse, its legato change and its gate release',()=>{
+  const snapshots=[];
+  const clock=new Sequencer({clock:()=>0,setTimer:()=>1,clearTimer(){},
+    onVoicesChanged:(lane,voices)=>snapshots.push(voices.map(voice=>voice.note))});
+  clock.configure(0,{part:'synth',pattern:'pulse',source:0,enabled:true,follow:true});
+  clock.start();
+  const original=Array.from({length:12},(_,i)=>55+i);
+  clock.setChord(0,original);
+  clock.setChord(0,original.slice(4));
+  clock.stop();
+  assert.deepEqual(snapshots,[original,original.slice(4),[]]);
+});

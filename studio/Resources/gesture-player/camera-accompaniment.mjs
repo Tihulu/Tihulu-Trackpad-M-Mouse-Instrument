@@ -12,29 +12,28 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
   let grooveMetronome=saved?.grooveMetronome===true;
   let output=null, starting=false, generation=0, editor=null;
-  const held=new Map(), voices=[new Map(),new Map()];
+  const held=new Map();
   const get = id => element.querySelector('#'+id);
   const fields=get('accompanimentFields'), start=get('accompanimentStart'), stop=get('accompanimentStop'), speed=get('accompanimentBpm');
   const partsEnabled=()=>settings.arp!=='off'||settings.bass!=='off'||settings.drums.enabled;
   const say=(en,tr)=>cameraLanguage==='tr'?tr:en;
-  const syncVoices=lane=>{
-    if (!output) return;
-    if (voices[lane].size) output.updateSource(names[lane],[...voices[lane].values()]);
-    else output.releaseSource(names[lane]);
-  };
   // Any failed delivery uses the studio's existing stop/retry path for this port.
   function deliver(action){
     try {action();} catch(error) {void onError(error.message);}
   }
   const clock=new Sequencer({
     setTimer:performanceTimers.setTimeout,clearTimer:performanceTimers.clearTimeout,
-    onNoteOn(lane,pitch,velocity,owner){
+    onVoicesChanged(lane,voices){
       if (!output) return;
-      const sounding=[...held.values()].flat();
-      if (lane===0 && settings.dry && sounding.includes(pitch)) pitch=pitch<=115?pitch+12:pitch-12;
-      voices[lane].set(owner,{pitch,velocity});deliver(()=>syncVoices(lane));
+      deliver(()=>{
+        if (!voices.length) {output.releaseSource(names[lane]);return;}
+        const doubled=lane===0 && settings.dry ? new Set([...held.values()].flat()) : null;
+        const pitches=voices.map(({note,velocity})=>({
+          pitch:doubled?.has(note) ? note+(note<=115?12:-12) : note,velocity,
+        }));
+        output.updateSource(names[lane],pitches);
+      });
     },
-    onNoteOff(lane,pitch,owner){voices[lane].delete(owner);deliver(()=>syncVoices(lane));},
     onGrid(step){
       deliver(()=>{
         for(const hit of drumsAtStep(settings.drums,step))output?.drumHit(hit);
@@ -105,7 +104,6 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     generation++;starting=false;locked=false;
     clock.stop();
     const current=output;output=null;
-    for(const voice of voices) voice.clear();
     editor?.step(-1);status();
     current?.releaseDrums();
   }

@@ -62,6 +62,11 @@ function helperLevel(id, value, previous) {
   return Math.round(value * 127);
 }
 
+// Live camera/audition/score voices come first. A backing pulse may double an
+// entire twelve-note grip while the bass has its own sounding pitch.
+const backingRank = source => source === "accompaniment:arp" ? 2 : source === "accompaniment:bass" ? 1 : 0;
+const onlyBacking = sources => sources?.size > 0 && [...sources].every(source => backingRank(source) > 0);
+
 function pitchSet(pitches) {
   if (!Array.isArray(pitches)) throw Error("Expected camera pitches.");
   const notes = new Set();
@@ -234,8 +239,18 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
     for (const pitch of wanted) {
       if (voices.has(pitch)) continue;
       const key = Math.round(pitch);
-      const ch = microtonal ? members.find(candidate => !occupied.has(candidate)) : splitHelper ? members[0] : main;
-      if (ch === undefined) { waiting++; continue; }
+      let ch = microtonal ? members.find(candidate => !occupied.has(candidate)) : splitHelper ? members[0] : main;
+      const backing = onlyBacking(owners.get(pitch));
+      // Sustained player notes retain their original bends. A generated-only
+      // pulse can release its own member pedal to make room for a new grip.
+      if (ch === undefined && !backing && (!sustainMembers || cameraControls)) {
+        const donor = [...voices].find(([,voice]) => onlyBacking(voice.sources));
+        if (donor) {
+          ch = donor[1].ch;
+          releaseVoice(donor[0],donor[1]);
+        }
+      }
+      if (ch === undefined) { if (!backing) waiting++; continue; }
       const voice={ch,key,offset:Math.round((pitch-key)*4096),velocity:velocities.get(pitch) ?? 90,
         controls:new Map(),sources:new Set(owners.get(pitch) ?? ["camera"]),lifted:false,keyDown:false};
       voices.set(pitch,voice);
@@ -701,7 +716,10 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     }
     if (next.size>maximumNoteSources) throw Error("Too many simultaneous note sources.");
     const velocities=new Map(), owners=new Map(), ownerVelocities=new Map();
-    for (const [source,notes] of next) for (const [pitch,velocity] of notes) {
+    const sorted = next.has("accompaniment:arp") || next.has("accompaniment:bass")
+      ? [...next].sort(([a],[b]) => backingRank(a) - backingRank(b)) : next;
+    for (const [source,notes] of sorted) for (const [pitch,velocity] of notes) {
+      if (backingRank(source) && velocities.size >= maximumOutputNotes && !owners.has(pitch)) continue;
       velocities.set(pitch,Math.max(velocities.get(pitch) ?? 0,velocity));
       if (!owners.has(pitch)) owners.set(pitch,new Set());
       owners.get(pitch).add(source);

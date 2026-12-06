@@ -76,6 +76,7 @@ select { max-width:100%; width:100%; }
 #penSettings summary { display:list-item; min-height:44px; padding:.7rem 0; cursor:pointer; }
 #penTrackingStatus:empty,#drumMidiStatus:empty { display:none; }
 #penCameraStatus,#penTrackingStatus { font-size:.88rem; overflow-wrap:anywhere; margin:.4rem 0; }
+#penSamples button small { display:block; margin-top:.2em; font-size:.75em; }
 #penSamples button[aria-pressed=true] { border-color:#aff4d0; }
 #penSamples button[data-sampled=true]::before { content:""; display:inline-block; width:.75em; height:.75em; margin-right:.4em; border:1px solid #e4f4e9; border-radius:50%; background:var(--pen-swatch); }
 .zonePosition { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; margin:.6rem 0; }
@@ -87,6 +88,7 @@ select { max-width:100%; width:100%; }
   .cameraTransport button { padding:.45rem .55rem; }
 }
 .sampleCursor { position:absolute; transform:translate(-50%,-50%); z-index:6; pointer-events:none; width:24px; height:24px; border:1px solid white; border-radius:50%; box-shadow:0 0 0 1px #111; }
+.sampleCursor.markedTip { width:14px; height:14px; border:2px solid #aff4d0; }
 .sampleCursor::before,.sampleCursor::after { content:""; position:absolute; background:white; box-shadow:0 0 1px black; }
 .sampleCursor::before { height:1px; width:100%; top:50%; left:0; }.sampleCursor::after { width:1px; height:100%; left:50%; top:0; }
 
