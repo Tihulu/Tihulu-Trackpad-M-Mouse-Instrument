@@ -39,6 +39,14 @@ AGPL-3.0-only unless explicitly agreed otherwise. Contributors must have
 authority to submit their work and preserve applicable third-party notices.
 No copyright assignment or alternative commercial license is established here.
 
+## Song data exception
+
+The bundled `kimseye-score.mjs` and `kimseye-arrangement.mjs` contain separately
+licensed musical data and adaptations. They follow CC BY-NC-SA 4.0, including
+its attribution, noncommercial and share-alike terms. See the
+[song data attribution and license](./SONG_DATA_LICENSE.md).
+These data terms do not change the software licenses described above.
+
 ## Corresponding Source
 
 The public source repository is https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument.
