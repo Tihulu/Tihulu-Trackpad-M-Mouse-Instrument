@@ -3,40 +3,54 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hand Studio · Tihulu Instrument</title>
-<link rel="stylesheet" href="./style.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.css">
-<script type="module" src="./player.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs"></script>
+<link rel="stylesheet" href="./style.b4d492c8d63bc0fb323bed2b8649798171874889.css">
+<script type="module" src="./player.b4d492c8d63bc0fb323bed2b8649798171874889.mjs"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./pages.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.css">
+<link rel="stylesheet" href="./pages.b4d492c8d63bc0fb323bed2b8649798171874889.css">
 </head>
-<body>
+<body data-view="basic">
 <header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="./drums.html">Drum Pads &amp; Air Drums</a><a href="../">Tihulu home</a></nav></header>
 <main>
-<div class="heading"><h1>Hand Studio</h1></div>
+<div class="heading studioHeading"><h1>Hand Studio</h1>
+<div class="viewSwitch" role="group" aria-label="Studio view"><button type="button" id="basicView" aria-pressed="true">Basic</button><button type="button" id="proView" aria-pressed="false">Pro</button></div></div>
 <div class="workspaceModes" aria-label="Performance workspace">
+<button id="openPresets" type="button" aria-haspopup="dialog">Song presets</button><span id="activePreset" role="status"></span>
 <button id="freeWorkspace" type="button" aria-pressed="true">Free play</button>
 <button id="songWorkspace" type="button" aria-pressed="false">Song performance</button>
 </div>
+<dialog id="presetDialog" aria-labelledby="presetHeading">
+<div class="presetHeading"><h2 id="presetHeading">Song presets</h2><button id="closePresets" type="button" aria-label="Close song presets">Close</button></div>
+<label>Collection<select id="presetGroup"><option value="mine">My presets</option><option value="turkish">Turkish classical</option><option value="world">World</option><option value="jazz">Jazz</option></select></label>
+<label id="presetChoiceBox">Song or chord bank<select id="presetChoice"></select></label>
+<p id="presetDescription"></p><ol id="presetVoices" aria-label="Finger assignments"></ol>
+<a id="presetSource" hidden target="_blank" rel="noopener"></a>
+<div class="presetActions"><button type="button" class="primary" id="loadPreset">Load preset</button><button type="button" id="deletePreset" hidden>Delete…</button><button type="button" id="confirmDeletePreset" hidden>Confirm deletion</button></div>
+<div class="savePresetBox"><h3>Save this setup</h3><label>Preset name<input type="text" maxlength="80" id="presetName" autocomplete="off" placeholder="Song or set name"></label>
+<div class="presetActions"><button type="button" id="savePreset">Save new preset</button><button type="button" id="updatePreset" hidden>Update loaded preset</button></div></div>
+<p role="status" id="presetNotice"></p>
+</dialog>
 <section id="songPanel" class="songPanel" aria-label="Song performance" hidden>
 <div class="songHeading"><div><h1>Kimseye Etmem Şikâyet</h1><p>Nihavend · Curcuna 10/8 · Rast G · Neva D</p></div><a href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Score &amp; credits</a></div>
+<div class="songTransport"><button id="songPlay" type="button" class="primary">Play song</button><button id="songPause" type="button" disabled>Pause</button><button id="songStop" type="button">Stop &amp; release</button><button id="songCamera" type="button" hidden>Start camera</button><button id="songPanic" type="button">Panic</button></div>
 <div class="songSetup">
 <label>Performance<select id="songMode"><option value="listen">Listen · melody &amp; accompaniment</option><option value="melody">Play melody · automatic accompaniment</option><option value="chords">Play finger chords · automatic melody</option><option value="both">Play melody &amp; chords · two hands</option><option value="melodyOnly">Melody only</option></select></label>
 <label>Accompaniment<select id="songStyle"></select></label>
 <label id="songOtherHandBox" hidden>Other hand<select id="songOtherHand"><option value="unused">Unused · one hand</option><option value="helper">Helpers</option><option value="melody">Melody · two hands</option></select></label>
 </div>
-<div class="songTransport"><button id="songPlay" type="button" class="primary">Play song</button><button id="songPause" type="button" disabled>Pause</button><button id="songStop" type="button">Stop &amp; release</button><button id="songCamera" type="button" hidden>Start camera</button><button id="songPanic" type="button">Panic</button></div>
-<p id="songModeHint"></p>
+
+
 <p id="songStatus" role="status">Ready · device synth</p>
-<div class="songPosition"><label>Song position<input id="songSeek" type="range" min="0" max="34079" step="1" value="0"></label><output id="songTime">0:00 / 3:29</output></div>
+<details class="songExtras"><summary>Position &amp; section cues</summary><p id="songModeHint"></p><div class="songPosition"><label>Song position<input id="songSeek" type="range" min="0" max="34079" step="1" value="0"></label><output id="songTime">0:00 / 3:29</output></div>
 <div class="songReadouts"><div><span>Current</span><strong id="songCurrentChord">Rast dem</strong><small id="songCurrentFinger"></small></div><div><span>Next</span><strong id="songNextChord"></strong><small id="songNextFinger"></small></div><div><span>Phrase</span><strong id="songPhrase">Aranağme</strong><small id="songCue"></small></div></div>
-<div id="songLive" class="songLive"><div id="songCameraSlot" hidden></div><div id="songKeyboardSlot">
-<div class="songPianoHeading"><h3>Notes &amp; tuning</h3><span id="songPitches">Ready</span></div>
-<div id="songPiano" class="songPiano" role="group" aria-label="Piano keyboard with individual tuning offsets"></div>
-<div id="songFingerBank" class="songFingerBank" aria-label="Five finger assignments"></div>
-</div></div>
 <div id="songSections" class="songSections" aria-label="Song sections"></div>
-<div id="songProgression" class="songProgression" tabindex="0" aria-label="Accompaniment progression"></div>
-<details class="songPractice" open><summary>Practice</summary>
+<div id="songProgression" class="songProgression" tabindex="0" aria-label="Accompaniment progression"></div></details>
+<div id="songLive" class="songLive"><div id="songCameraSlot" hidden></div><div id="songKeyboardSlot">
+<div id="songFingerBank" class="songFingerBank" aria-label="Five finger assignments"></div>
+<details class="songExtras"><summary>Tuned piano</summary><div class="songPianoHeading"><h3>Notes &amp; tuning</h3><span id="songPitches">Ready</span></div>
+<div id="songPiano" class="songPiano" role="group" aria-label="Piano keyboard with individual tuning offsets"></div>
+</details></div></div>
+<details class="songPractice"><summary>Practice</summary>
 <div class="songSetup"><label>Tempo · quarter notes/min<input id="songTempo" type="number" min="30" max="180" step="1" value="102"></label><label>Phrase loop<select id="songLoop"><option value="">Whole song</option></select></label><label>Curcuna pattern<select id="songMeter"></select></label></div>
 <label class="check"><input id="songMetronome" type="checkbox">Metronome</label>
 <div id="songBeats" class="songBeats" aria-label="Curcuna strokes"></div>
@@ -49,7 +63,7 @@
 <p>Chord octave moves every voice together. Individual note fields show the original voicing. C4 is MIDI 60.</p>
 <div id="songChordEditor"></div><p id="songChordPreview"></p>
 </details>
-<div class="songSave"><button id="songSave" type="button">Save my preset</button><label>Load a song preset<input id="songLoad" type="file" accept=".json,application/json"></label><button id="songReset" type="button">Reset song settings</button></div>
+<div class="songSave"><button id="songSave" type="button">Export song file</button><label>Load a song preset<input id="songLoad" type="file" accept=".json,application/json"></label><button id="songReset" type="button">Reset song settings</button></div>
 <p id="songEditStatus" role="status"></p>
 </details>
 <details class="songAbout"><summary>Score and arrangement</summary><p>The 71-measure melody follows the pinned SymbTr transcription, including three grace notes and the meyan inflections. Accompaniment voicings are editable arrangements prepared for this player. The Traditional style uses dem notes and open fifths. The quartal style uses fourth-based voicings inspired by Kemal İlerici.</p><p>Phrase cues follow the expanded score. The main and meyan chord banks change automatically. Song data is CC BY-NC-SA 4.0. <a href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Source, musical decisions and license</a></p></details>
@@ -104,8 +118,8 @@
 <div id="pitchControls">
 <label>Scale collection<select id="scaleGroup"></select></label>
 <div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label><span id="rootLabel">Root</span><select id="root"></select></label></div>
-<div class="pair"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
-<details><summary>Tuning details &amp; personal scales</summary>
+<div class="pair proSetting"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
+<details class="proSetting"><summary>Tuning details &amp; personal scales</summary>
 <p id="scaleRange"></p><p id="scaleCents"></p><p id="scaleCommas" hidden></p>
 <p id="nativeMapping" hidden></p><p id="scaleNote"></p><p id="scaleSource"></p>
 <label>Import personal scales for this session<input id="importScales" type="file" accept=".json,application/json"></label>
@@ -116,18 +130,18 @@
 <div id="fingerSettings" hidden>
 <label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
 <button id="editChordBank" type="button">Edit these five chords</button>
-<fieldset id="customSlots" hidden><legend>My five chords</legend>
+<details id="fingerEditorDetails"><summary>Chord assignments</summary><fieldset id="customSlots" hidden><legend>My five chords</legend>
 <p>Choose a bass register for each chord. C4 is MIDI 60. All voices move together and keep their tuning.</p>
 <label>1 finger<select id="fingerSlot1"></select></label>
 <label>2 fingers<select id="fingerSlot2"></select></label>
 <label>3 fingers<select id="fingerSlot3"></select></label>
 <label>4 fingers<select id="fingerSlot4"></select></label>
 <label>5 fingers<select id="fingerSlot5"></select></label>
-</fieldset><p id="chordEditStatus" role="status"></p></div>
+</fieldset></details><p id="chordEditStatus" role="status"></p></div>
 <h2>Output</h2>
 <label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
 <label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>
-<details id="synthControls"><summary>Shape sound &amp; effects</summary>
+<details class="proSetting" id="synthControls"><summary>Shape sound &amp; effects</summary>
 <div id="synthSections"></div>
 <button id="resetSound" type="button">Reset sound settings</button>
 <p id="soundSettingsStatus" role="status"></p>
@@ -139,7 +153,7 @@
 <label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
 </div>
-<details><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
+<details class="proSetting"><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
 <label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120">Hold briefly · 120 ms</option><option value="250" selected>Hold short gaps · 250 ms</option><option value="500">Hold for 500 ms</option><option value="1000">Hold for 1 second</option></select></label>
 <div class="pair"><label>Finger-count debounce, ms<input id="fingerDebounce" type="number" min="40" max="500" step="10" value="100"></label><label>Matching hand checks<input id="fingerFrames" type="number" min="1" max="5" step="1" value="2"></label></div>
 <p id="cameraSettingsStatus" role="status"></p>
@@ -148,5 +162,5 @@
 </details>
 </section></div>
 </main>
-<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/b9bcf9bef39d116dfbd7f166c58b4f110ce629e8/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/b9bcf9bef39d116dfbd7f166c58b4f110ce629e8">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
+<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/b4d492c8d63bc0fb323bed2b8649798171874889/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/b4d492c8d63bc0fb323bed2b8649798171874889">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
 </body></html>

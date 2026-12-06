@@ -1,6 +1,6 @@
-import {getGestureLegend, layouts} from "./music.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
+import {getGestureLegend, layouts} from "./music.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
 
-import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
+import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
 
 export const effectNames = {
   vibrato:"Vibrato · CC76/77", pitch:"Pitch bend", expression:"Expression · CC11", volume:"Volume · CC7",
