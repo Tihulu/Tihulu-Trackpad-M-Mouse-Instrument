@@ -1,3 +1,4 @@
+import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Each permission request belongs to one explicit performance session.
 const unit = n => Math.max(0, Math.min(1, n));
@@ -146,11 +147,7 @@ export class SensorInput {
       run.disposers.push(() => target?.removeEventListener?.(event,fn));
     };
     run.listen(this.env,'pagehide',()=>this.finish(run,'interrupted'));
-    if (source !== 'depth') {
-      run.listen(this.env.document,'visibilitychange',()=>{
-        if (this.env.document.hidden) this.finish(run,'interrupted');
-      });
-    }
+    run.listen(this.env.document,'freeze',()=>this.finish(run,'interrupted'));
     try {
       if (source === 'motion') await this.startMotion(run);
       if (source === 'camera') await this.startCamera(run,facingMode);
@@ -228,12 +225,19 @@ export class SensorInput {
     if (this.run !== run) return;
     const timeout = env.setTimeout(()=>{ if (!run.reference) this.finish(run,'no-sensor-data'); },4200);
     run.disposers.push(()=>env.clearTimeout(timeout));
+    let lastSample=-Infinity;
+    const timers=env===globalThis ? performanceTimers : env;
+    const monitor=timers.setInterval(()=>{
+      if (env.document.hidden && run.active && env.performance.now()-lastSample>500) this.emit(run,null);
+    },150);
+    run.disposers.push(()=>timers.clearInterval(monitor));
     const reorient = () => { run.reference=null; this.emit(run,null); };
     if (env.screen?.orientation) run.listen(env.screen.orientation,'change',reorient);
     else run.listen(env,'orientationchange',reorient);
     run.listen(env,'deviceorientation',event=>{
       const q = orientationQuaternion(event);
       if (!q || this.run !== run) return;
+      lastSample=env.performance.now();
       run.current = q;
       run.reference ||= q;
       this.ready(run);
@@ -280,15 +284,20 @@ export class SensorInput {
     run.disposers.push(()=>tracker.close());
     let raf=null, lastScan=-Infinity, videoTime=-1, lastGood=-Infinity;
     const now = () => env.performance.now();
-    const gateWatch = env.setInterval(()=>{
+    let decoded, busy=false;
+    const timers=env===globalThis ? performanceTimers : env;
+    const gateWatch = timers.setInterval(()=>{
+      const count=video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount;
+      if (env.document.hidden && Number.isFinite(count) && count>decoded) void scan(now(),true);
+      decoded=count;
       if (run.active && now()-lastGood>280) this.emit(run,null);
     },80);
-    run.disposers.push(()=>{env.clearInterval(gateWatch);if (raf!==null) env.cancelAnimationFrame(raf);});
-    const scan = async (time) => {
+    run.disposers.push(()=>{timers.clearInterval(gateWatch);if (raf!==null) env.cancelAnimationFrame(raf);});
+    const scan = async (time, fromWatch=false) => {
       if (this.run !== run) return;
-      if (!track?.muted && video.readyState >= 2 && video.videoWidth > 0 &&
+      if (!busy && !track?.muted && video.readyState >= 2 && video.videoWidth > 0 &&
           time-lastScan>=58 && video.currentTime!==videoTime) {
-        lastScan=time; videoTime=video.currentTime;
+        lastScan=time; videoTime=video.currentTime; busy=true;
         try {
           const generation = cameraGeneration;
           const result = await tracker.detect(video, time);
@@ -298,8 +307,9 @@ export class SensorInput {
           // A stalled inference response must not sound a note using an old hand position.
           if (raw && now()-time<280) { lastGood=now(); this.emit(run,raw); }
         } catch { if(this.run === run) this.finish(run,'tracker-unavailable'); return; }
+        finally {busy=false;}
       }
-      if (this.run === run) raf=env.requestAnimationFrame(scan);
+      if (!fromWatch && this.run === run) raf=env.requestAnimationFrame(scan);
     };
     this.ready(run);
     raf=env.requestAnimationFrame(scan);

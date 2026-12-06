@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const copy = {
+  padGroup:['Edit pad set','Düzenlenecek pad seti'],padSet1:['Chord & drum pads 1','Akor ve davul padleri 1'],padSet2:['Chord & drum pads 2','Akor ve davul padleri 2'],
+  lowestNote:['Lowest note','En pes nota'],highestNote:['Highest note','En tiz nota'],followRoot:['Reset to root range','Karar sesinin aralığına dön'],
   tableEnter:['Tabletop','Masa modu'],tableLeave:['Single instrument','Tek enstrüman'],tableTitle:['Tabletop ensemble','Masa topluluğu'],
   tablePanels:['Panels','Paneller'],tableSetup:['Instrument settings','Enstrüman ayarları'],tableAngle:['Panel angle','Panel açısı'],
   tableRotate:['Rotate panel','Paneli döndür'],tableEmpty:['Choose a panel to start playing.','Çalmaya başlamak için bir panel seç.'],
@@ -29,7 +31,7 @@ export const copy = {
   chordBank:['Chord bank','Akor bankası'],drumBank:['Drum kit','Davul seti'],theremin:['Theremin','Teremin'],expressionPad:['Expression pad','İfade pedi'],
   poly:['POLYPHONIC','ÇOK SESLİ'],perc:['PERCUSSION','VURMALI'],continuous:['AIR INSTRUMENT','HAVA ENSTRÜMANI'],controller:['MIDI CONTROL','MIDI KONTROLÜ'],
   root:['Root','Kök'],scale:['Scale','Dizi'],major:['Major','Majör'],minor:['Minor','Minör'],dim:['Diminished','Eksilmiş'],latch:['Latch','Kilitle'],
-  octave:['Octave','Oktav'],accompaniment:['Accompaniment','Eşlik'],follow:['Both parts follow the chord you play.','İki parti de çaldığın akoru izler.'],
+  octave:['Octave','Oktav'],accompaniment:['Accompaniment','Eşlik'],follow:['Hold or latch a chord to play its accompaniment.','Eşliği çalmak için akoru basılı tut ya da kilitle.'],
   arp:['Arpeggiator','Arpejatör'],bass:['Bass sequencer','Bas sekansörü'],chords:['Chords','Akorlar'],drums:['Drums','Davul'],air:['Air instrument','Hava enstrümanı'],helper:['Helper','Yardımcı'],
   style:['Style','Stil'],rate:['Step length','Adım süresi'],signal:['Signal','Sinyal'],ready:['Ready to play','Çalmaya hazır'],
   up:['Rising','Yükselen'],down:['Falling','Alçalan'],updown:['Up & down','Çıkış ve iniş'],pulse:['Chord pulse','Akor vuruşu'],house:['House offbeat','House ters vuruş'],synthwave:['Synthwave','Synthwave'],

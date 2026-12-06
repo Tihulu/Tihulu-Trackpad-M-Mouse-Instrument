@@ -80,3 +80,18 @@ test('arpeggio and bass follow fractional source chord including independent rou
   notesNear(seq.state(1).chord,played);assert.ok(freq.some(x=>x.i===1 && Math.abs(x.n-played[2])<1e-8));assert.ok(freq.some(x=>x.i===2 && Math.abs(x.n-(36+played[0]%12))<1e-8));
   perf.button(0,1,false);assert.deepEqual(seq.state(2).chord,[]);seq.stop();
 });
+
+test('a hidden sampling gap releases held keys while an explicit latch survives until its owner disconnects',()=>{
+  const {perf,ps,out}=rig();
+  ps[0].buttons[0]={type:'note',note:67,mode:'toggle'};
+  ps[0].buttons[1]={type:'note',note:72,mode:'hold'};
+  ps[1].buttons[0]={type:'note',note:62,mode:'hold'};
+  perf.button(0,0,true);perf.button(0,0,false);perf.button(0,1,true);perf.button(1,0,true);
+  const released=()=>out.filter(msg=>(msg[0]&240)===128).map(msg=>msg[1]);
+  perf.releaseGamepad(0,{keepLatchedNotes:true});
+  assert.deepEqual(released(),[72]);
+  perf.releaseGamepad(0);
+  assert.deepEqual(released(),[72,67]);
+  perf.button(1,0,false);
+  assert.deepEqual(released(),[72,67,62]);
+});

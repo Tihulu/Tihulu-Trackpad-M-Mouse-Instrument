@@ -76,8 +76,8 @@ export class TunedMidi {
     // MidiManager sends the note-off before resetting the bend and CCs.
     this.midi.releaseOwner(key);this.voices.delete(key);
   }
-  clear(part) {
-    for(const [key,v] of this.voices)if(!part || v.part===part)this.end(key,v);
+  clear(part, prefix='') {
+    for(const [key,v] of this.voices)if((!part || v.part===part) && key.startsWith(prefix))this.end(key,v);
   }
   portsChanged(ids) {
     for(const [key,v] of this.voices)if(!ids.includes(v.output))this.end(key,v);

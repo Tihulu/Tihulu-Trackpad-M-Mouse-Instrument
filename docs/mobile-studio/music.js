@@ -1,5 +1,7 @@
+import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
+import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
@@ -13,7 +15,9 @@ export const DRUM_NOTES = Object.freeze({
 
 const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).map(([name, pitch]) => [pitch, name]));
 const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0};
-const SEQUENCE_PART = {1: 'arp', 2: 'bass'};
+const SEQUENCE_PART = ['arp','arp','bass','bass'];
+const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
+const touchPrefix = seat => seat === 1 ? 'touch2:' : 'touch:';
 const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
 const AIR_EFFECTS = ['filter', 'vibrato', 'sustain'];
 const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
@@ -35,8 +39,12 @@ export class MusicEngine {
     this.running = false;
     this.epoch = 0;
     this.onInput = onInput;
+    this.onStep = onStep;
     this.gestures = new Map();
     this.directChords = true;
+    this.secondDirectChords = true;
+    this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
+    this.chordActive = [false,false];
     this.keys = new Map();
     this.keyOrder = 0;
     this.inputPort = '';
@@ -60,7 +68,16 @@ export class MusicEngine {
     this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({
       ...clock,
-      onStep: (slot, step, notes) => onStep(SEQUENCE_PART[slot], step, notes),
+      onStep: (slot, step, notes) => onStep(SEQUENCE_PART[slot]+(slot===0 || slot===3 ? '2' : ''), step, notes),
+      onGrid: step => {
+        for (const [seat,pattern] of this.drumPatterns.entries()) {
+          if (!pattern.enabled || !this.chordActive[seat]) continue;
+          for (const {id,note,velocity} of drumsAtStep(pattern,step)) {
+            this.drum({voice:({hat:'closedhat',lowTom:'tomlow'})[id] ?? id,note},velocity);
+          }
+          onStep(seat===1?'rhythm2':'rhythm',step,[]);
+        }
+      },
       onNoteOn: (slot, note, velocity, owner) => this._on(SEQUENCE_PART[slot], owner, note, velocity),
       onNoteOff: (slot, note, owner) => this._off(SEQUENCE_PART[slot], owner, note),
     });
@@ -99,9 +116,19 @@ export class MusicEngine {
     if (Number.isFinite(value)) this.audio.setMaster(bound(value, 0, 1));
   }
   setTempo(bpm) { return this.seq.setBpm(bpm); }
-  setSequence(part, settings = {}) {
-    if (!owns(PATTERNS, part)) return false;
-    return this.seq.configure(BUS[part], {...settings, part: part === 'arp' ? 'synth' : 'bass', source: 0, follow: true});
+  setSequence(part, settings = {}, seat = 0) {
+    if (!owns(PATTERNS, part) || !FOLLOWERS[seat]) return false;
+    const lane=FOLLOWERS[seat];
+    return this.seq.configure(lane[part], {...settings, part: part === 'arp' ? 'synth' : 'bass', source: lane.source, follow: true});
+  }
+
+  setDrumPattern(seat, pattern) {
+    if (!FOLLOWERS[seat]) return;
+    this.drumPatterns[seat] = normalizeDrumPattern(pattern);
+    this._syncDrumClock();
+  }
+  _syncDrumClock() {
+    this.seq.setGridEnabled(this.drumPatterns.some((pattern,seat)=>pattern.enabled && this.chordActive[seat]));
   }
 
   setRoute(part, settings = {}) {
@@ -164,32 +191,38 @@ export class MusicEngine {
     else if (voice.wire) this.midi.noteOff(voice.output, voice.channel, Math.round(note), key);
   }
 
-  setDirectChords(enabled) {
+  setDirectChords(enabled, seat = 0) {
     enabled = Boolean(enabled);
-    if (this.directChords === enabled) return;
-    this.directChords = enabled;
-    for (const [id, {notes, velocity}] of this.gestures) {
+    const field = seat === 1 ? 'secondDirectChords' : 'directChords';
+    if (this[field] === enabled) return;
+    this[field] = enabled;
+    const prefix = touchPrefix(seat);
+    for (const [id, {notes, velocity, seat:group}] of this.gestures) {
+      if (group !== seat) continue;
       for (const note of notes) {
-        if (enabled) this._on('chords', 'touch:' + id, note, velocity);
-        else this._off('chords', 'touch:' + id, note);
+        if (enabled) this._on('chords', prefix + id, note, velocity);
+        else this._off('chords', prefix + id, note);
       }
     }
     if (!enabled) {
       // Release sustained pad voices without touching USB keys on the same synth.
-      this.audio.releasePrefix?.('["chords","touch:');
-      this.tuned.clear('chords');
+      const ownedKeys = '["chords","' + prefix;
+      this.audio.releasePrefix?.(ownedKeys);
+      this.tuned.clear('chords',ownedKeys);
     }
   }
 
-  chordOn(owner, notes, velocity = 100) {
+  chordOn(owner, notes, velocity = 100, seat = 0) {
     if (!this.running || !Array.isArray(notes) || owner == null) return;
     const next = [...new Set(notes.filter(isPitch))];
     if (!next.length || velocity <= 0) { this.chordOff(owner); return; }
-    const id = String(owner), voiceOwner = 'touch:' + id;
+    if (!FOLLOWERS[seat]) return;
+    const id = String(owner), voiceOwner = touchPrefix(seat) + id;
+    if (this.gestures.has(id) && this.gestures.get(id).seat!==seat) this.chordOff(id);
     const prior = this.gestures.get(id)?.notes ?? [];
     for (const note of prior) if (!next.includes(note)) this._off('chords', voiceOwner, note);
-    this.gestures.set(id, {notes: next, velocity, order: ++this.stepOrder});
-    if (this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity);
+    this.gestures.set(id, {notes: next, velocity, seat, order: ++this.stepOrder});
+    if (seat === 1 ? this.secondDirectChords : this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity);
     this._follow();
   }
 
@@ -197,7 +230,7 @@ export class MusicEngine {
     const id = String(owner), gesture = this.gestures.get(id);
     if (!gesture) return;
     this.gestures.delete(id);
-    for (const note of gesture.notes) this._off('chords', 'touch:' + id, note);
+    for (const note of gesture.notes) this._off('chords', touchPrefix(gesture.seat) + id, note);
     this._follow();
   }
 
@@ -215,12 +248,18 @@ export class MusicEngine {
   }
 
   _follow() {
-    // The latest pad or USB chord wins; releasing it reveals the previous held gesture.
-    let active = this.keys.size ? {notes: [...new Set([...this.keys.values()].map(key => key.note))].sort((a,b) => a-b), order: this.keyOrder} : null;
+    // USB and the first manual bank share a source. The second bank only
+    // influences its own followers, including when both play the same pitches.
+    const sources = [this.keys.size ? {notes:[...new Set([...this.keys.values()].map(key=>key.note))].sort((a,b)=>a-b),order:this.keyOrder} : null, null];
     for (const gesture of this.gestures.values()) {
-      if (!active || gesture.order > active.order) active = gesture;
+      if (!sources[gesture.seat] || gesture.order > sources[gesture.seat].order) sources[gesture.seat]=gesture;
     }
-    this.seq.setChord(0, active?.notes ?? []);
+    for(const [seat,active] of sources.entries()) {
+      if(this.chordActive[seat] && !active && this.drumPatterns[seat].enabled)this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
+    }
+    this.chordActive = sources.map(Boolean);
+    for (const [seat,active] of sources.entries()) this.seq.setChord(FOLLOWERS[seat].source,active?.notes ?? []);
+    this._syncDrumClock();
   }
 
   drum(pitch, velocity = 110) {
@@ -233,10 +272,10 @@ export class MusicEngine {
     if (!external(route)) return;
     // A second hit must articulate even if it arrives within the previous gate.
     const owner = 'drum:' + note;
-    clearTimeout(this.drumTimers.get(note));
+    performanceTimers.clearTimeout(this.drumTimers.get(note));
     this.midi.releaseOwner(owner);
     this.midi.noteOn(route.output, route.channel, note, velocity, owner);
-    this.drumTimers.set(note, setTimeout(() => {
+    this.drumTimers.set(note, performanceTimers.setTimeout(() => {
       this.midi.releaseOwner(owner);
       this.drumTimers.delete(note);
     }, 85));
@@ -244,7 +283,7 @@ export class MusicEngine {
 
   _clearDrums() {
     for (const [note, timer] of this.drumTimers) {
-      clearTimeout(timer);
+      performanceTimers.clearTimeout(timer);
       this.midi.releaseOwner('drum:' + note);
     }
     this.drumTimers.clear();
@@ -395,7 +434,9 @@ export class MusicEngine {
 
   panic() {
     ++this.epoch;
+    this.chordActive.fill(false);
     this.seq.stop();
+    this._syncDrumClock();
     this.gestures.clear(); this.keys.clear();
     this._clearDrums();
     this.airOff();

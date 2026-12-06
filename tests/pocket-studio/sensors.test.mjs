@@ -94,6 +94,8 @@ test('motion recalibration, rotation, hiding and repeated stop do not leave a ga
   p.env.screen.orientation.dispatchEvent(event('change'));assert.equal(frames.at(-1).active,false);
   sample(0,0);closeTo(frames.at(-1).x,.5);
   p.env.document.hidden=true;p.env.document.dispatchEvent(event('visibilitychange'));
+  sample(3,10);assert.equal(frames.at(-1).active,true);p.advance(800);assert.equal(frames.at(-1).active,false);
+  sample(3,20);assert.equal(frames.at(-1).active,true);p.env.document.dispatchEvent(event('freeze'));
   assert.equal(statuses.at(-1).code,'interrupted');assert.equal(frames.at(-1).active,false);
   const count=frames.length;input.stop();sample(10,-20);assert.equal(frames.length,count);
 });

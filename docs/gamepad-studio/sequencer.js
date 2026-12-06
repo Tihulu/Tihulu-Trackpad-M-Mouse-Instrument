@@ -99,18 +99,19 @@ function voiceStep(config, chord, step) {
 
 export class Sequencer {
   constructor({
-    onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {},
+    onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT,
     clock = () => globalThis.performance.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
+    this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.running = false; this.bpm = 110;
     this.metronome = false; this.nextBeatTick = 0; this.lastBeatTick = null;
     this.origin = null; this.originTick = 0; this.timer = null; this.generation = 0; this.noteId = 0;
     this.chords = Array.from({length:SLOT_COUNT}, () => []);
-    this.parts = Array.from({length:SLOT_COUNT}, (_,slot) => ({
-      slot, config:configFor(slot, {}), nextTick:0, lastTick:null, gateEnd:null, voices:[], step:-1, waitingForChord:false,
+    this.parts = Array.from({length:Number.isInteger(slotCount) ? bound(slotCount, SLOT_COUNT, 16) : SLOT_COUNT}, (_,slot) => ({
+      slot, config:configFor(slot, {source:slot % SLOT_COUNT}), nextTick:0, lastTick:null, gateEnd:null, voices:[], step:-1, waitingForChord:false,
     }));
   }
 
@@ -121,13 +122,13 @@ export class Sequencer {
 
   /** A copy for rendering controls. step is 0–15 on the shared grid or -1 while waiting. */
   state(slot) {
-    if (!validSlot(slot)) return null;
+    if (!Number.isInteger(slot) || !this.parts[slot]) return null;
     const part = this.parts[slot];
     return {...part.config, chord:part.waitingForChord ? [] : [...this._chord(part)], step:part.step, playing:part.voices.length > 0, waitingForChord:part.waitingForChord};
   }
 
   configure(slot, options = {}) {
-    if (!validSlot(slot) || !options || typeof options !== 'object') return false;
+    if (!Number.isInteger(slot) || !this.parts[slot] || !options || typeof options !== 'object') return false;
     const part = this.parts[slot], previous = part.config;
     const next = configFor(slot, options, previous);
     if (Object.keys(next).every(key => previous[key] === next[key])) return false;
@@ -169,7 +170,7 @@ export class Sequencer {
   stopSlot(slot) { return this.configure(slot, {enabled:false}); }
   /** Player-local panic releases this lane without disarming its preset or muting its source for others. */
   muteUntilNextChord(slot) {
-    if (!validSlot(slot)) return false;
+    if (!Number.isInteger(slot) || !this.parts[slot]) return false;
     const part = this.parts[slot];
     if (!part.config.enabled || part.waitingForChord) return false;
     part.waitingForChord = true;
@@ -179,6 +180,15 @@ export class Sequencer {
   /** Move the one pending gate/beat timer between window hosts without resetting the musical clock. */
   refreshClock() { if (this.running) this._pump(); }
 
+  setGridEnabled(enabled) {
+    const next = Boolean(enabled);
+    if (this.gridEnabled === next) return false;
+    this.gridEnabled = next;
+    this.nextGridTick = Math.ceil(this._phase(this.clock()) - EPSILON);
+    if (this.nextGridTick === this.lastGridTick) this.nextGridTick++;
+    this._pump();
+    return true;
+  }
   setMetronome(enabled) {
     const next = Boolean(enabled);
     if (this.metronome === next) return false;
@@ -264,11 +274,12 @@ export class Sequencer {
     this._cancelTimer();
     if (!this.running) return;
     const ready = this.parts.filter(part => this._ready(part));
-    if (!ready.length && !this.metronome) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
+    if (!ready.length && !this.metronome && !this.gridEnabled) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
     const now = this.clock();
     if (this.origin === null) {
       // The first real chord starts immediately. Later parts join the same phase.
       this.origin = now; this.originTick = 0; this.nextBeatTick = 0; this.lastBeatTick = null;
+      this.nextGridTick = 0; this.lastGridTick = null;
       for (const part of ready) part.nextTick = 0;
     }
     const phase = this._phase(now), generation = this.generation;
@@ -285,6 +296,18 @@ export class Sequencer {
         }
       }
       wake = this.nextBeatTick;
+    }
+    if (this.gridEnabled) {
+      if (this.nextGridTick <= phase + EPSILON) {
+        const tick = Math.floor(phase + EPSILON);
+        this.nextGridTick = tick + 1;
+        if (phase - tick <= Math.min(.5, 80 / this._tickMs())) {
+          this.lastGridTick = tick;
+          this.onGrid(tick % 16);
+          if (generation !== this.generation) return;
+        }
+      }
+      wake = Math.min(wake, this.nextGridTick);
     }
     for (const part of ready) {
       const stride = STRIDE[part.config.rate];

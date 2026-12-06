@@ -11,6 +11,12 @@ async function run(url) {
     const page=await context.newPage(),errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     await page.addInitScript(()=>{
+      const key='tihulu-pocket-instrument-v1';
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({
+        root:7,scale:'tr.nihavend-song53',drums:[{voice:'kick',note:35,name:'Saved kick'}],
+        sequences:{arp:{enabled:false,pattern:'down',rate:'1/16'}},
+      }));
+      Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:async()=>'granted',configurable:true});
       window.requests=0;
       Object.defineProperty(navigator,'requestMIDIAccess',{value:()=>{window.requests++;throw Error('Expected standalone audio');}});
       const meters=[],connect=AudioNode.prototype.connect;
@@ -57,6 +63,17 @@ async function run(url) {
     assert.equal(await page.locator('#table-chords-pads [data-index="0"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#table-drums-pads [data-index="9"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#table-helper-note').getAttribute('aria-pressed'),'true');
+    // Focus and pointer capture may move during a multi-finger gesture on
+    // touchscreens. Neither means that the musician lifted the Air finger.
+    await page.evaluate(()=>{
+      const air=document.getElementById('surface');
+      air.focus();document.getElementById('table-helper-note').focus();
+      air.releasePointerCapture(contacts.get('surface'));
+      air.dispatchEvent(new PointerEvent('lostpointercapture',{
+        pointerType:'touch',pointerId:contacts.get('surface'),buttons:0,bubbles:true,
+      }));
+    });
+    assert.ok(await page.locator('#surface').evaluate(el=>el.classList.contains('active')));
     // Air is turned 90°: physical screen (.22, .73 down) is local (.73, .22 up).
     assert.ok(Math.abs(parseInt(await page.innerText('#axis-value-x'))-73)<=2);
     assert.ok(Math.abs(parseInt(await page.innerText('#axis-value-y'))-22)<=2);
@@ -81,6 +98,61 @@ async function run(url) {
     assert.ok(await page.evaluate(()=>audible() && !log.some(e=>e[0]==='helperTestOff')));
     await tap('touchEnd',[]);
     await page.waitForFunction(()=>!document.querySelector('#table-stage [aria-pressed="true"]'));
+    // Legacy settings stay on set 1. Change the second kit and second chord
+    // accompaniment through the actual Instrument settings and preset dialog.
+    assert.equal(await page.locator('#table-drums-pads [data-index="0"] strong').innerText(),'Saved kick');
+    await page.locator('.table-layout summary').click();
+    for(const part of ['air','helper'])await page.uncheck('[data-table-visible="'+part+'"]');
+    for(const part of ['chords2','drums2'])await page.check('[data-table-visible="'+part+'"]');
+    await page.locator('[data-table-visible="drums2"]').locator('../..').locator('button').click();
+    await page.selectOption('#library-family','kits');
+    await page.selectOption('#library-item','toms-cymbals');await page.click('#library-load');
+    await page.locator('.table-layout summary').click();
+    await page.click('#table-setup');
+    assert.equal(await page.inputValue('#table-bank-group'),'1');
+    await page.selectOption('#root','4');await page.click('#bass-enabled');
+    await page.locator('#drum-pattern input').check();
+    await page.locator('#drum-pattern button[aria-label="Low tom, step 1"]').click();
+    await page.selectOption('#table-bank-group','0');
+    assert.equal(await page.inputValue('#root'),'7');
+    assert.equal(await page.inputValue('#arp-style'),'down');
+    assert.equal(await page.locator('#bass-enabled').getAttribute('aria-checked'),'false');
+    assert.equal(await page.locator('#drum-pattern input').isChecked(),false);
+    await page.click('#arp-enabled');await page.selectOption('#table-bank-group','1');
+    assert.equal(await page.inputValue('#root'),'4');
+    assert.equal(await page.locator('#drum-pattern input').isChecked(),true);
+    assert.equal(await page.locator('#bass-enabled').getAttribute('aria-checked'),'true');
+    await page.click('#table-setup');
+    assert.equal(await page.locator('.table-seat:not([hidden])').count(),4);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const touches=[];
+    for(const [index,part] of ['chords','chords2','drums','drums2'].entries()){
+      touches.push(await point('#table-'+part+'-pads [data-index="0"]',10+index));
+    }
+    await page.evaluate(()=>log.length=0);
+    await tap('touchStart',touches);
+    await page.waitForFunction(()=>log.filter(e=>e[0]==='chordOn').length===2 && log.filter(e=>e[0]==='drum').length>=2);
+    const snapshot=await page.evaluate(()=>log.filter(e=>e[0]==='chordOn'||e[0]==='drum'));
+    assert.deepEqual(snapshot.filter(e=>e[0]==='chordOn').map(e=>e[4]).sort(),[0,1]);
+    assert.ok(snapshot.some(e=>e[0]==='drum'&&e[1].note===35));
+    assert.ok(snapshot.some(e=>e[0]==='drum'&&e[1].note===41));
+    // Rotating just one player's panel retires its captures. The second pad
+    // remains held and its active bass/drum track survives the change.
+    await page.evaluate(()=>document.querySelector('[data-rotate="chords"]').click());
+    assert.equal(await page.getAttribute('#table-chords-pads [data-index="0"]','aria-pressed'),'false');
+    assert.equal(await page.getAttribute('#table-chords2-pads [data-index="0"]','aria-pressed'),'true');
+    assert.equal(await page.getAttribute('#table-drums2-pads [data-index="0"]','aria-pressed'),'true');
+    await tap('touchEnd',[]);await page.waitForFunction(()=>!document.querySelector('#table-stage [aria-pressed="true"]'));
+    await page.reload();await page.waitForSelector('.table-playing');
+    assert.equal(await page.locator('#table-drums2-pads [data-index="0"] .pad-degree').innerText(),'MIDI 41');
+    await page.click('#table-setup');assert.equal(await page.inputValue('#table-bank-group'),'1');
+    assert.equal(await page.inputValue('#root'),'4');assert.equal(await page.locator('#drum-pattern input').isChecked(),true);
+    await page.click('#table-setup');
+    await page.locator('.table-layout summary').click();
+    await page.selectOption('[data-table-angle="chords"]','0');
+    for(const part of ['air','helper'])await page.check('[data-table-visible="'+part+'"]');
+    for(const part of ['chords2','drums2'])await page.uncheck('[data-table-visible="'+part+'"]');
+    await page.locator('.table-layout summary').click();
     const axesByAngle=[[0,.78,.64],[90,.36,.78],[180,.22,.36],[270,.64,.22]];
     for(const [angle,expectedX,expectedY] of axesByAngle) {
       await page.locator('.table-layout summary').click();
@@ -110,6 +182,30 @@ async function run(url) {
     await page.click('#table-toggle');await page.click('[data-tab="air"]');
     assert.equal(await page.locator('#sensor-pane #surface').count(),1);
     assert.equal(await page.locator('#surface').isVisible(),true);
+    await page.selectOption('#air-note-low','55');await page.selectOption('#air-note-high','67');
+    await page.click('[data-tab="helper"]');await page.selectOption('#source','motion');
+    await page.check('#helper-mirror-x');await page.check('#helper-mirror-z');
+    assert.equal(await page.isChecked('#helper-mirror-y'),false);
+    await page.click('#audio-start');await page.click('#sensor-start');
+    await page.evaluate(()=>{
+      window.orientationSample=(alpha,beta,gamma)=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha,beta,gamma}));
+      orientationSample(0,0,0);orientationSample(12,10,18);
+    });
+    const readAxes=()=>page.locator('[id^="axis-value-"]').allTextContents();
+    const before=(await readAxes()).map(v=>parseInt(v));
+    assert.ok(before.every(v=>Number.isFinite(v)&&v!==50),await page.innerText('#sensor-status'));
+    for(const [index,axis] of ['x','y','z'].entries()) {
+      const toggle=page.locator('#helper-mirror-'+axis),on=await toggle.isChecked();
+      await toggle.setChecked(!on);
+      const actual=(await readAxes()).map(v=>parseInt(v));
+      for(const [i,value] of actual.entries()) assert.equal(value,i===index?100-before[i]:before[i]);
+      await toggle.setChecked(on);
+    }
+    await page.reload();
+    await page.click('[data-tab="air"]');assert.equal(await page.inputValue('#air-note-low'),'55');assert.equal(await page.inputValue('#air-note-high'),'67');
+    await page.click('[data-tab="helper"]');await page.selectOption('#source','motion');
+    assert.equal(await page.isChecked('#helper-mirror-x'),true);assert.equal(await page.isChecked('#helper-mirror-y'),false);assert.equal(await page.isChecked('#helper-mirror-z'),true);
+    await page.selectOption('#source','touch');
     await page.click('#table-toggle');
     for(const [w,h] of [[320,568],[768,1024],[1024,768],[1280,850]]){
       await page.setViewportSize({width:w,height:h});
@@ -124,7 +220,7 @@ async function run(url) {
     }
     assert.equal(await page.evaluate(()=>requests),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: simultaneous four-seat playing on Web Audio, held-note isolation, rotated Air and Helper axes, remembered seats, EN/TR and responsive bounds.');
+    console.log('PASS: real Web Audio, five touch contacts, four simultaneous pad windows, independent accompaniment, retained legacy/second banks, selective release, Air note limits and three Helper mirrors.');
   } finally {await browser.close();}
 }
 run(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});

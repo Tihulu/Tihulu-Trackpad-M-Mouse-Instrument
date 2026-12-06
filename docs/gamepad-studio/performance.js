@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {performanceTimers} from './performance-timers.mjs';
 import {midiMembers} from './world-bank.js';
 import { sequencePart } from './sequence-settings.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
@@ -9,7 +10,7 @@ const pedalDown = value => typeof value === 'boolean' ? value : Number(value) >=
 const idlePedal = () => ({ active: false, held: false, latched: false });
 const localActions = new Set(['pitch', 'modulation', 'expression', 'volume', 'brightness', 'reverb', 'sustain']);
 const sequenceTone = player => player?.role === 'pads' ? sequencePart(player.padPreset) : null;
-const silentSource = player => Boolean(sequenceTone(player)) &&
+const silentSource = player => (player?.accompaniment?.dry === false && player.accompaniment.source === player.id) || Boolean(sequenceTone(player)) &&
   !(player.sequence?.playChord === true && (player.sequence.source ?? player.id) === player.id);
 const OCTAVES_UP = Array.from({length:10}, (_,i) => (i + 1) * 12);
 const LAYER_OFFSETS = [...OCTAVES_UP, ...OCTAVES_UP.map(offset => -offset)];
@@ -41,6 +42,7 @@ export class Performance {
     this.downKeys = new Set(); this.axisLast = new Map(); this.clock = 0;
     this.sequenceTransport = null;
     this.sequenceNotes = new Map();
+    this.mutedDrums = new Set();
     this.inputNotes = new Map();
     this.sourceChords = [[], [], [], []];
   }
@@ -85,8 +87,8 @@ export class Performance {
     else this.sequenceTransport.clearChord(slot);
   }
 
-  sequenceNoteOn(slot, note, velocity, owner) {
-    const player = this.getPlayers()[slot], tone = sequenceTone(player);
+  sequenceNoteOn(slot, note, velocity, owner, part) {
+    const player = this.getPlayers()[slot], tone = part || sequenceTone(player);
     if (!this.running || !tone || !Number.isFinite(note) || note < 0 || note > 127 || !owner) return;
     if (!(velocity > 0)) { this.sequenceNoteOff(slot,note,owner); return; }
     velocity = clamp(Math.round(velocity * (player.velocity ?? 100) / 100),1,127);
@@ -114,6 +116,46 @@ export class Performance {
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
   }
 
+  setDryChord(slot) {
+    const player=this.getPlayers()[slot], audible=!silentSource(player);
+    for (const [key,record] of this.active) {
+      if(record.slot!==slot || !record.harmonyOrder)continue;
+      const internal=audible && this.canInternal(player);
+      const midi=audible && this.canMidi(player) && Boolean(record.output);
+      for(const note of record.notes) {
+        const owner=key+':n'+note;
+        if(record.internal!==internal) {
+          if(internal)this.audio.noteOn(note,record.velocity ?? 92,record.target,owner);
+          else this.audio.noteOff(note,record.target,owner);
+        }
+        if(record.midi!==midi) {
+          if(midi)this.sendPitch(player,note,record.velocity ?? 92,owner);
+          else this.midi.noteOff(record.output,record.channel,note,owner);
+        }
+      }
+      record.internal=internal;record.midi=midi;
+    }
+    for(const [key,record] of this.inputNotes) {
+      if(record.slot!==slot || record.internal===audible)continue;
+      if(audible)this.audio.noteOn(record.notes[0],record.velocity,slot,key);
+      else this.audio.noteOff(record.notes[0],slot,key);
+      record.internal=audible;
+    }
+  }
+  drumStep(slot, {id,note,velocity}) {
+    const player=this.getPlayers()[slot];
+    if (!this.running || !player || this.mutedDrums.has(slot)) return;
+    const key='p'+slot+':drum-sequence:'+id;
+    this._release(key);
+    const channel=10, internal=this.canInternal(player), midi=this.canMidi(player);
+    const record={slot, key, mode:'oneshot', drum:true, notes:[note], channel, output:player.midiOutput, internal, midi, grid:true};
+    this.active.set(key,record);
+    const strength=clamp(Math.round(velocity*(player.velocity ?? 100)/100),1,127);
+    if (midi) this.midi.noteOn(player.midiOutput,channel,note,strength,key+':n'+note);
+    if (internal) this.audio.playDrum(({hat:'closedhat',lowTom:'tomlow'})[id] || id,strength,slot,key+':drum');
+    record.timer=performanceTimers.setTimeout(()=>this._release(key),85);
+    this.onEvent({slot,kind:'note',notes:[note],velocity:strength,channel,internal,midi,source:'sequence'});
+  }
   sequenceNoteOff(slot, note, owner) {
     this._releaseSequence(`p${slot}:sequence:${owner}:n${note}`);
   }
@@ -139,7 +181,7 @@ export class Performance {
     }
     if (this.running && velocity > 0) {
       const internal = !silentSource(this.getPlayers()[slot]);
-      this.inputNotes.set(key,{slot,key,notes:[note],internal,harmonyOrder:++this.clock});
+      this.inputNotes.set(key,{slot,key,notes:[note],velocity,internal,harmonyOrder:++this.clock});
       if (internal) this.audio.noteOn(note,velocity,slot,key);
     }
     if (prior && prior.slot !== slot) this._syncChord(prior.slot);
@@ -189,13 +231,14 @@ export class Performance {
       return;
     }
     const mode = mapping.type === 'drum' ? 'oneshot' : mapping.mode || 'hold';
+    this.mutedDrums.delete(slot);
     if (mode === 'toggle' && this.active.has(key)) { this._release(key); return; }
     this._release(key);
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
     const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isFinite(note) && note >= 0 && note <= 127))];
     if (!notes.length) return;
     const drum = mapping.type === 'drum', sourceOnly = !drum && silentSource(p);
-    const record = { slot, index, key, mode, notes, target: this.target(p), output: p.midiOutput, channel: p.channel, internal: !sourceOnly && this.canInternal(p), midi: !sourceOnly && this.canMidi(p), drum, timer: null,
+    const record = { slot, index, key, mode, notes, velocity:vel, target: this.target(p), output: p.midiOutput, channel: p.channel, internal: !sourceOnly && this.canInternal(p), midi: !sourceOnly && this.canMidi(p), drum, timer: null,
       harmonyOrder:drum ? 0 : ++this.clock, isChord:mapping.type === 'chord' };
     const firstLatch = mode === 'toggle' && !this.isPadLatched(slot, index);
     this.active.set(key, record);
@@ -207,7 +250,7 @@ export class Performance {
     if (record.internal && record.drum) this.audio.playDrum(mapping.drum, vel, record.target, `${key}:drum`);
     if (!sourceOnly) this.onEvent({ slot, kind: 'note', notes, velocity: vel, midi: record.midi, internal: record.internal, channel: p.channel });
     if (!drum) this._syncChord(slot,true);
-    if (mode === 'oneshot') record.timer = setTimeout(() => { if (this.active.get(key) === record) this._release(key); }, record.drum ? 90 : 300);
+    if (mode === 'oneshot') record.timer = performanceTimers.setTimeout(() => { if (this.active.get(key) === record) this._release(key); }, record.drum ? 90 : 300);
   }
   /** A logical pad stays lit while any of its input sources owns a toggled note or chord. */
   isPadLatched(slot, index) {
@@ -218,7 +261,7 @@ export class Performance {
   }
   _release(key, updateChord = true) {
     const r = this.active.get(key); if (!r) return;
-    clearTimeout(r.timer);
+    performanceTimers.clearTimeout(r.timer);
     for (const note of r.notes) {
       if (r.midi) this.midi.noteOff(r.output, r.channel, note, `${key}:n${note}`);
       if (r.internal && !r.drum) this.audio.noteOff(note, r.target, `${key}:n${note}`);
@@ -436,12 +479,12 @@ export class Performance {
     }
     this._syncPedals('input-release');
   }
-  // A gap in this physical controller's samples invalidates its held state, including
-  // toggle notes and pedal claims. Other input sources may still use the same player.
-  releaseGamepad(slot) {
+  // A gap in this physical controller's samples invalidates its held state, except for explicitly latched
+  // musical notes during a hidden-tab sampling gap. Other input sources may still use the same player.
+  releaseGamepad(slot, {keepLatchedNotes=false}={}) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= 4) return;
     const prefix = `p${slot}:gamepad:`;
-    for (const key of this.active.keys()) if (key.startsWith(prefix)) this._release(key,false);
+    for (const [key,record] of this.active) if (key.startsWith(prefix) && !(keepLatchedNotes && record.mode==='toggle')) this._release(key,false);
     this._syncChord(slot);
     for (const key of this.downKeys) if (key.startsWith(prefix)) this.downKeys.delete(key);
     for (const key of this.toggles.keys()) if (key.startsWith(prefix)) this.toggles.delete(key);
@@ -455,13 +498,19 @@ export class Performance {
     routes.sort(([, first], [, second]) => first.order - second.order);
     for (const [owner] of routes) this._releaseControl(owner, pendingLocal);
     for (const { target, action } of pendingLocal.values()) this._applyLocal(target, action);
-    this.midi.releasePrefix(prefix);
-    this.audio.releasePrefix(prefix);
+    if (!keepLatchedNotes) {
+      this.midi.releasePrefix(prefix);
+      this.audio.releasePrefix(prefix);
+    }
     for (const key of this.axisLast.keys()) if (key.startsWith(`${slot}:`)) this.axisLast.delete(key);
     this._syncPedals('gamepad-release');
     this.onEvent({slot, kind: 'release', source: 'gamepad'});
   }
   stopPlayer(slot, waitForChord = false) {
+    if (waitForChord) {
+      this.mutedDrums.add(slot);
+      for (const lane of [4+slot*2,5+slot*2]) this.sequenceTransport?.muteUntilNextChord(lane);
+    }
     if (waitForChord) this.sequenceTransport?.muteUntilNextChord(slot);
     else this.sequenceTransport?.stopSlot(slot);
     for (const [key,record] of this.sequenceNotes) if (record.slot === slot) this._releaseSequence(key);
@@ -483,6 +532,7 @@ export class Performance {
     this.onEvent({ slot, kind: 'release' });
   }
   panic() {
+    this.mutedDrums=new Set([0,1,2,3]);
     this.sequenceTransport?.stop();
     for (const key of this.sequenceNotes.keys()) this._releaseSequence(key);
     for (const key of [...this.active.keys()]) this._release(key,false);

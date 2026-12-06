@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const parts = ['chords','drums','air','helper'];
+const parts = ['chords','drums','air','helper','chords2','drums2'];
+const padSeats = ['chords','drums','chords2','drums2'];
+const basePart=part=>part.replace(/2$/,'');
 const headings = {chords:'chordPads',drums:'drumPads',air:'airTitle',helper:'helperTitle'};
-const startAngles = {chords:0,drums:180,air:90,helper:270};
+const startAngles = {chords:0,drums:180,air:90,helper:270,chords2:180,drums2:0};
 const angles = [0,90,180,270];
 const helperTargets = ['off','pitch','expression','filter','vibrato','sustain'];
 
 export function tablePreferences(value) {
   const seats={};
   for (const part of parts) seats[part]={
-    visible:value?.seats?.[part]?.visible!==false,
+    visible:typeof value?.seats?.[part]?.visible==='boolean'?value.seats[part].visible:!part.endsWith('2'),
     angle:angles.includes(value?.seats?.[part]?.angle) ? value.seats[part].angle : startAngles[part],
   };
-  return {enabled:value?.enabled===true,seats,helperAxes:Object.fromEntries(['x','y'].map((axis,index)=>
+  return {enabled:value?.enabled===true,editGroup:value?.editGroup===1?1:0,seats,helperAxes:Object.fromEntries(['x','y'].map((axis,index)=>
     [axis,helperTargets.includes(value?.helperAxes?.[axis]) ? value.helperAxes[axis] : ['pitch','expression'][index]]))};
 }
 
@@ -38,6 +40,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
   const originals=[], testOwners=new Set();
   let helperPointer=null, helperPoint=null, helperVersion=0;
 
+  const seatName=part=>t(headings[basePart(part)])+(part.endsWith('2')?' 2':(padSeats.includes(part)?' 1':''));
   function relocate(node,destination) {
     const marker=document.createComment(node.id);
     node.replaceWith(marker);destination.append(node);originals.push([node,marker]);
@@ -88,7 +91,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
     card.style.setProperty('--camera-angle',-pref.angle+'deg');
     checkbox.checked=pref.visible;orientation.value=String(pref.angle);
     rotate.textContent='↻ '+pref.angle+'°';
-    rotate.setAttribute('aria-label',t(headings[part])+' · '+t('tableRotate')+' · '+pref.angle+'°');
+    rotate.setAttribute('aria-label',seatName(part)+' · '+t('tableRotate')+' · '+pref.angle+'°');
     stage.querySelector('.table-grid').dataset.count=String(parts.filter(p=>state.seats[p].visible).length);
     el('table-empty').hidden=parts.some(p=>state.seats[p].visible);
   }
@@ -100,20 +103,21 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
     el('table-toggle').textContent=t(state.enabled?'tableLeave':'tableEnter');
     for (const part of parts) {
       const {name,orientation,heading}=seats.get(part);
-      name.textContent=t(headings[part]);
-      orientation.setAttribute('aria-label',t(headings[part])+' · '+t('tableAngle'));
-      heading.textContent=t(headings[part]);
+      name.textContent=seatName(part);
+      orientation.setAttribute('aria-label',seatName(part)+' · '+t('tableAngle'));
+      heading.textContent=seatName(part);
       paintSeat(part);
     }
     for (const axis of ['x','y']) {
       const menu=el('table-helper-'+axis);
       menu.replaceChildren(...helperTargets.map(value=>new Option(t(value),value)));
       menu.value=state.helperAxes[axis];
+      el('table-helper-mirror-'+axis).checked=settings.helperMirrors[axis];
     }
   }
   function refresh() {
     if(!state.enabled)return;
-    for(const part of ['chords','drums']) {
+    for(const part of padSeats) {
       const key=bankSignature(part);
       if(previousBanks.get(part)===key)continue;
       releasePart(part);
@@ -122,7 +126,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
   }
   for(const part of parts) {
     const card=document.createElement('section');
-    card.className='table-seat instrument';card.dataset.mode=part;card.dataset.seat=part;
+    card.className='table-seat instrument';card.dataset.mode=basePart(part);card.dataset.seat=part;
     card.setAttribute('aria-labelledby','table-heading-'+part);
     const face=document.createElement('div');face.className='table-face';
     const header=document.createElement('div');header.className='table-seat-heading';
@@ -132,7 +136,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
     rotate.onclick=()=>rotateSeat(part,(state.seats[part].angle+90)%360);
     header.append(heading,meter,rotate);
     const body=document.createElement('div');body.id='table-'+part+'-body';body.className='table-face-body';
-    if(part==='chords'||part==='drums') {
+    if(padSeats.includes(part)) {
       const pads=document.createElement('div');pads.id='table-'+part+'-pads';pads.className='pad-grid';
       body.append(pads);
     }
@@ -149,7 +153,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
     orientation.dataset.tableAngle=part;orientation.replaceChildren(...angles.map(n=>new Option(n+'°',String(n))));
     orientation.onchange=()=>rotateSeat(part,Number(orientation.value));
     option.append(label,orientation);layout.append(option);
-    if(part==='chords'||part==='drums') {
+    if(padSeats.includes(part)) {
       const library=document.createElement('button');library.type='button';library.className='table-bank';
       library.dataset.t='padPresets';library.onclick=()=>openBank(part);option.append(library);
     }
@@ -163,7 +167,7 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
     const apply=()=>{
       if(!active() || helperVersion!==version || helperPoint!==point)return;
       for(const axis of ['x','y']) {
-        const target=state.helperAxes[axis], value=point[axis];
+        const target=state.helperAxes[axis], value=settings.helperMirrors[axis]?1-point[axis]:point[axis];
         if(target!=='off')engine.control('helper',target,target==='pitch'?2*value-1:value,'table-'+axis);
       }
     };
@@ -174,12 +178,13 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
   }
   surface.onpointerdown=e=>{
     if(e.button!==0||helperPointer!==null)return;
-    e.preventDefault();helperPointer=e.pointerId;surface.setPointerCapture(e.pointerId);
+    e.preventDefault();helperPointer=e.pointerId;try{surface.setPointerCapture(e.pointerId);}catch{}
     send(surfacePoint(e,surface,state.seats.helper.angle));
   };
   surface.onpointermove=e=>{if(helperPointer===e.pointerId)send(surfacePoint(e,surface,state.seats.helper.angle));};
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])
-    surface.addEventListener(ev,e=>{if(e.pointerId===helperPointer)clearPoint();});
+  for(const ev of ['pointerup','pointercancel'])
+    document.addEventListener(ev,e=>{if(e.pointerId===helperPointer)clearPoint();},true);
+  surface.addEventListener('lostpointercapture',e=>{if(e.pointerType==='mouse' && e.buttons===0 && e.pointerId===helperPointer)clearPoint();});
   surface.onkeydown=e=>{
     if(!['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();const p=helperPoint||{x:.5,y:.5};
@@ -195,6 +200,9 @@ export function createTabletop({settings,translate,save,enter,exit,renderBank,ba
       state.helperAxes[other]=state.helperAxes[axis];el('table-helper-'+other).value=state.helperAxes[other];
     }
     state.helperAxes[axis]=target;save();
+  };
+  for(const axis of ['x','y']) el('table-helper-mirror-'+axis).onchange=e=>{
+    settings.helperMirrors[axis]=e.target.checked;save();if(helperPoint)send(helperPoint);
   };
   const sound=el('table-helper-note');
   bindHold(sound,id=>{

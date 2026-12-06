@@ -107,10 +107,18 @@ export function assignAirAxis(profiles, mode, source, axis, target) {
   return {...profiles, [profileKey(mode, source)]:mapping};
 }
 
-export function mapAirFrame(frame, mapping, root = 0, sensitivity = 1) {
+export function airNoteRange(raw, root=0) {
+  const midi = n => Number.isInteger(n) && n>=0 && n<=127;
+  if (midi(raw?.low) && midi(raw.high) && raw.low<=raw.high) return {low:raw.low,high:raw.high};
+  const tonic=clamp(Number.isFinite(root)?root:0,0,11);
+  return {low:48+tonic,high:72+tonic};
+}
+
+export function mapAirFrame(frame, mapping, root = 0, sensitivity = 1, selectedRange = null) {
   const tonic = clamp(Number.isFinite(root) ? root : 0, 0, 11);
   const gain = clamp(Number.isFinite(sensitivity) ? sensitivity : 1, .25, 2);
-  let pitch = 60 + tonic;
+  const {low,high}=airNoteRange(selectedRange,tonic);
+  let pitch = clamp(60 + tonic,low,high);
   let level = .78;
   const controls = {};
   for (const axis of ['x', 'y', 'z']) {
@@ -118,11 +126,12 @@ export function mapAirFrame(frame, mapping, root = 0, sensitivity = 1) {
     if (!Number.isFinite(frame[axis])) continue;
     const value = clamp(.5 + (clamp(frame[axis], 0, 1) - .5) * gain, 0, 1);
     switch (mapping[axis]) {
-      case 'note': pitch = 48 + tonic + 24 * value; break;
+      case 'note': pitch = low + (high-low)*value; break;
       case 'expression': level = value; break;
       case 'pitch': controls.pitch = 2 * value - 1; break;
       case 'filter': case 'vibrato': case 'sustain': controls[mapping[axis]] = value; break;
     }
   }
-  return {pitch: pitch + 2 * (controls.pitch ?? 0), level, controls};
+  const bent=pitch + 2 * (controls.pitch ?? 0);
+  return {pitch:selectedRange?clamp(bent,low,high):bent,level,controls};
 }

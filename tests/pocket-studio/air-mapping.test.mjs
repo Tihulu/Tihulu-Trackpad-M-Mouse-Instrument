@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {airMapping, airMirrors, assignAirAxis, mapAirFrame, mirroredAirFrame, normalizeAirMirrors, normalizeAirProfiles, setAirMirror} from '../../docs/mobile-studio/air-mapping.js';
+import {airMapping, airNoteRange, airMirrors, assignAirAxis, mapAirFrame, mirroredAirFrame, normalizeAirMirrors, normalizeAirProfiles, setAirMirror} from '../../docs/mobile-studio/air-mapping.js';
 
 test('existing Theremin and D-Beam gestures survive on each sensor with no saved assignments', () => {
   const frame = {x:.25, y:.75, z:1};
@@ -76,4 +76,19 @@ test('Air axis mirrors invert only assigned coordinates and preserve physical ra
   assert.strictEqual(setAirMirror(restored,'beam','touch','z',true),restored);
   assert.deepEqual(normalizeAirMirrors({'wrong':{},'beam:touch':{x:'yes',y:true,z:true}}),{'beam:touch':{x:false,y:true}});
   assert.equal(mirroredAirFrame({x:.5,z:NaN},mirrors).x,.5);
+});
+
+
+test('Air note limits apply to every source, including range extremes and a single-note beam', () => {
+  for(const source of ['touch','camera','motion','depth']){
+    const axis=source==='touch'?'y':'z';
+    const play=(v,bend,range)=>mapAirFrame({source,[axis]:v,x:bend},{[axis]:'note',x:'pitch'},7,1,range).pitch;
+    assert.equal(play(0,0,{low:55,high:79}),55);
+    assert.equal(play(.5,.5,{low:55,high:79}),67);
+    assert.equal(play(1,1,{low:55,high:79}),79);
+    assert.equal(play(1,1,{low:127,high:127}),127);
+    assert.equal(play(0,0,{low:0,high:0}),0);
+  }
+  assert.deepEqual(airNoteRange(null,7),{low:55,high:79});
+  assert.deepEqual(airNoteRange({low:99,high:22},7),{low:55,high:79});
 });

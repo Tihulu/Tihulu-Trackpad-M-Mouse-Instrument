@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MusicEngine, DRUM_NOTES, DEFAULT_CHANNELS, PATTERNS} from '../../docs/mobile-studio/music.js';
 
+import {SONG_REPERTOIRE,songBank} from '../../docs/mobile-studio/pad-library.js';
+import {normalizeDrumPattern} from '../../docs/mobile-studio/drum-pattern.mjs';
+
 function fakeClock() {
   let time = 0, nextId = 0;
   const tasks = new Map();
@@ -323,4 +326,60 @@ test('a drum assignment separates built-in timbre from an arbitrary GM or sample
   assert.deepEqual(local.filter(e=>e[0]==='playDrum').map(e=>e[1]),['rim','clap']);
   assert.deepEqual(wire.filter(b=>b[1]===113).map(b=>b[0]),[0x99,0x89,0x99]);
   engine.panic();assert.ok(isMessage(wire,[0x89,113,0]));
+});
+
+
+test('two chord pads drive their own arp, bass and drum tracks on one transport',async t=>{
+  const {engine,local,steps,wire,advance,route}=setup(t);
+  await engine.start();route('chords','arp','bass','drums');
+  engine.setTempo(120);
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'},0);
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'},1);
+  const pattern=id=>{
+    const grid=normalizeDrumPattern({enabled:true});
+    for(const [row,beats] of Object.entries(grid.rows))beats.fill(row===id);
+    return grid;
+  };
+  engine.setDrumPattern(0,pattern('kick'));engine.setDrumPattern(1,pattern('lowTom'));
+  const song=SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53');
+  const tuned=songBank(song).pads[0].notes;
+  engine.setDirectChords(false,1);
+  engine.chordOn('first',tuned,100,0);engine.chordOn('second',[64.25,67],100,1);
+  advance(126);
+  assert.deepEqual(engine.seq.state(1).chord,tuned);
+  assert.deepEqual(engine.seq.state(3).chord,[64.25,67]);
+  assert.ok(local.some(([method,pitch,bus,player])=>method==='noteOn'&&pitch===40.25&&player===2));
+  assert.ok(steps.some(([part,step,notes])=>part==='arp'&&step===1&&notes[0]===[...tuned].sort((a,b)=>a-b)[1]));
+  assert.deepEqual(wire.filter(m=>m[0]===0x99).slice(-2).map(m=>m[1]),[36,45]);
+  engine.chordOff('first');
+  const after=wire.length;advance(250);
+  assert.ok(wire.slice(after).some(m=>m[0]===0x99 && m[1]===45));
+  assert.ok(!wire.slice(after).some(m=>m[0]===0x91 || (m[0]===0x99 && m[1]===36)));
+  assert.deepEqual(engine.seq.state(3).chord,[64.25,67]);
+  engine.chordOff('second');const count=wire.length;advance(500);
+  assert.equal(wire.length,count);assert.deepEqual(engine.chordActive,[false,false]);
+});
+
+test('two pad banks preserve separate per-voice bends, sustain and note owners',async t=>{
+  const {engine,wire,route}=setup(t);
+  await engine.start();route('chords','helper');
+  engine.setRoute('chords',{tuned:true,members:'5-9,11-13'});
+  const bank=songBank(SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53'));
+  const notes=bank.pads[0].notes;
+  assert.ok(notes.length>=3);
+  engine.chordOn('one',notes,100,0);engine.chordOn('two',[notes[0],61.125],100,1);
+  engine.control('helper','sustain',1,'pedal');
+  for(const [id,voice] of engine.tuned.voices) {
+    const note=JSON.parse(id)[2];
+    assert.equal(voice.bend*200,(note-Math.round(note))*100);
+    const packet=wire.filter(m=>m[0]===0xe0+voice.channel-1).at(-1);
+    const bend=packet?((packet[2]<<7|packet[1])-8192)/8192:0;
+    assert.ok(Math.abs(200*bend-voice.bend*200)<.03);
+  }
+  engine.chordOff('one');engine.setDirectChords(false,0);
+  assert.equal(engine.tuned.voices.size,2);
+  assert.ok([...engine.tuned.voices.keys()].every(id=>JSON.parse(id)[1]==='touch2:two'));
+  engine.chordOff('two');assert.equal(engine.tuned.voices.size,2);
+  engine.releaseControl('helper','pedal');assert.equal(engine.tuned.voices.size,0);
+  assert.ok(wire.some(m=>(m[0]&240)===128 && m[1]===61));
 });
