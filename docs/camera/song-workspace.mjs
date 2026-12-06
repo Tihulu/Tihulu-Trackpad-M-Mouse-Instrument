@@ -1,10 +1,10 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.274584053c73a748c9a5761ea240dec45b029c94.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.274584053c73a748c9a5761ea240dec45b029c94.mjs";
-import {studioScales} from "./scale-catalog.274584053c73a748c9a5761ea240dec45b029c94.mjs";
-import {createSongTransport} from "./song-player.274584053c73a748c9a5761ea240dec45b029c94.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {studioScales} from "./scale-catalog.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {createSongTransport} from "./song-player.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.273866b27ecf2f11292e116f01e3ed544d10c30d.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -272,6 +272,10 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       try {
         const acquired=await acquireOutput();
         if (!pressed || generation!==token) return;
+        if (acquired.audioState && acquired.audioState!=="running") {
+          const ready=await acquired.resumeAudio();
+          if (!ready || !pressed || generation!==token) return;
+        }
         output=acquired;
         const sounding=pitches();
         output.updateSource("audition:"+source,onAuditionNotes(source,sounding,acquired),{velocity:80,rearticulate:true});
