@@ -4,7 +4,7 @@ import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChor
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
 import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
-import {mountCameraPresets} from "./camera-presets.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.mjs";
 import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -616,7 +616,7 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
-let songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null;
+let songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
@@ -1287,7 +1287,9 @@ songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSon
   canStartCamera:()=>!ui.start.disabled,
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),
+  onPiece(item) { repertoireStage?.selected(item); },
   onActive(active) {
+    if (!active) repertoireStage?.hide();
     presetLibrary?.workspaceChanged(active);
     if (active) {
       freeConfiguration={personal:Object.fromEntries(Object.entries(scales).filter(([id])=>id.startsWith("personal."))),
@@ -1313,19 +1315,27 @@ songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSon
   onConfiguration({layout,song,bank,cameraEnabled}) {
     ui.songCameraSlot.hidden=!cameraEnabled;
     ui.songLive.dataset.camera=String(cameraEnabled);
-    const pitches=[...new Set(song.melody.map(note=>note.pitch))].sort((a,b)=>a-b);
-    const root=Math.floor(pitches[0]);
-    const records=Object.fromEntries(Object.entries(scales).filter(([id])=>id.startsWith("personal.")));
-    records["personal.song"]={label:"Kimseye Etmem Şikâyet · score pitches",group:personalGroup,
-      kind:"documentedSample",steps:pitches.map(pitch=>pitch-root),octavePeriodic:false,root,
-      source:"SymbTr score coordinates · edited song tuning",note:"Complete melodic range of the selected song preset."};
-    replacePersonalScales(records);
-    populateCollections(personalGroup); ui.scale.value="personal.song"; ui.root.value=String(root);
+    let noteCount;
+    if (song.scaleId) {
+      const scale=scales[song.scaleId];
+      populateCollections(scale.group);ui.scale.value=song.scaleId;showRootMenu(scale,song.tonicMidi);
+      noteCount=Math.min(8,scale.steps.length+(scale.octavePeriodic?1:0));
+    } else {
+      const pitches=[...new Set(song.melody.map(note=>note.pitch))].sort((a,b)=>a-b);
+      const root=Math.floor(pitches[0]);
+      const records=Object.fromEntries(Object.entries(scales).filter(([id])=>id.startsWith("personal.")));
+      records["personal.song"]={label:"Kimseye Etmem Şikâyet · score pitches",group:personalGroup,
+        kind:"documentedSample",steps:pitches.map(pitch=>pitch-root),octavePeriodic:false,root,
+        source:"SymbTr score coordinates · edited song tuning",note:"Complete melodic range of the selected song preset."};
+      replacePersonalScales(records);
+      populateCollections(personalGroup);ui.scale.value="personal.song";ui.root.value=String(root);
+      noteCount=pitches.length;
+    }
     ui.layout.value=layout; ui.chordBank.value="custom";
     customChordDefinitions.splice(0,5,...bank.map(normalizeChordSlot));
     customChoiceKey=""; populateFingerChoices();
     fingerSelectors.forEach((select,index)=>{select.value="custom";chordEditors[index].showDefinition();});
-    populatePitchRange(true); ui.degreeCount.value=String(pitches.length);
+    populatePitchRange(true); ui.degreeCount.value=String(noteCount);
     changeSettings({target:ui.layout}); showTuning();
   },
   onBank(bank) {
@@ -1370,8 +1380,8 @@ function validatedInstrumentSetup(raw) {
 }
 
 async function loadPerformancePreset(request) {
-  if (request.kind==="score") return songWorkspace.selectWorkspace(true);
-  if (request.kind==="song") return songWorkspace.loadPreset(request);
+  if (request.kind==="perform") return songWorkspace.openPiece(request.item);
+  if (request.kind==="song" || request.kind==="repertoire") return songWorkspace.loadPreset(request);
   let raw=request;
   if (request.kind==="factory") {
     const {item}=request;
@@ -1406,3 +1416,5 @@ async function loadPerformancePreset(request) {
 
 mountCameraLanguage(ui.cameraLanguage);
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
+
+repertoireStage=mountRepertoireStage(ui,item=>songWorkspace.openPiece(item));

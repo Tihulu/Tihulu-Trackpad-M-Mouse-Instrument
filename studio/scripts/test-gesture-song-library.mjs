@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {kimseyeScore} from "../Resources/gesture-player/kimseye-score.mjs";
 import {kimseyeSections,kimseyeBanks} from "../Resources/gesture-player/kimseye-arrangement.mjs";
 import {
-  createSongDraft,normalizeSongDraft,compileSong,tuningOffsets,songTunings,songStyles,
+  createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,tuningOffsets,songTunings,songStyles,
   songChordDefinition,songChordPitches,setSongChord
 } from "../Resources/gesture-player/song-library.mjs";
 import {getGestureLegend,defaultFingerSlots} from "../Resources/gesture-player/music.mjs";
@@ -25,6 +25,16 @@ function expectedOffset(tuning,pitchClass) {
     (tuning === "proposal53" && pitchClass === 6 ? 49 : comma)*1200/53;
   return cents-100*nominal;
 }
+test("practice phrases follow finger order and fractional beats, resolving every voice against edited assignments",()=>{
+  const bank=Array.from({length:5},(_,i)=>({name:"Pad "+(i+1),notes:[{midi:55+i,cents:-12.375+i}]}));
+  const item={id:"test-phrase",scaleId:"tr.rast",meter:"2/4",title:"Practice",practicePhrase:[[3,.5],[1,1.5],[3,2]]};
+  const phrase=compileRepertoireBank(item,bank,72);
+  assert.deepEqual(phrase.accompaniment.map(e=>[e.finger,e.tick,e.duration]),[[3,0,48],[1,48,144],[3,192,192]]);
+  approx(phrase.accompaniment[0].pitches[0],57-.10375);
+  assert.equal(phrase.lengthTicks,384);assert.equal(phrase.melody.length,0);
+  assert.deepEqual(compileRepertoireBank({...item,practicePhrase:undefined},bank).accompaniment.map(e=>e.finger),[1,2,3,4,5]);
+  assert.throws(()=>compileRepertoireBank({...item,practicePhrase:[[6,1]]},bank));
+});
 const rests=[{tick:21072,duration:48},{tick:24432,duration:48}];
 
 test("the 425-note numeric score agrees with the pinned raw TXT, including both comma columns and all source measures",()=>{

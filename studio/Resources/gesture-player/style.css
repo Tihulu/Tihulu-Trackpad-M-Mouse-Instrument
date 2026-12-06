@@ -308,3 +308,16 @@ body[data-view=basic] .songExtras,body[data-view=basic] .songPractice,body[data-
 
 #customSlots .chordSlot {margin:.1rem 0;padding:.2rem 0;}
 #customSlots .chordSlot summary {min-height:44px;align-content:center;color:#caebd5;}
+
+#repertoireStage > h2 { margin:0 0 .6rem; }
+#repertoireStage .stagePicker { margin:0 0 .7rem; }
+#repertoireStage #songPanel { border:0; border-top:1px solid #46624f; border-radius:0; margin:1rem 0 0; padding:1rem 0 0; }
+.songHeading h2 { margin:0; }
+body:has(#repertoireStage:not([hidden])) #freeWorkspace { display:inline-flex; }
+#songFingerBank small { display:block; color:#bdcec4; font-size:.76rem; overflow-wrap:anywhere; }
+
+body[data-workspace=song] #openStage, body[data-workspace=song] #activePreset[data-personal=false], #activePreset:empty { display:none; }
+@media (max-width:500px) {
+  #repertoireStage #songPanel { margin-top:.5rem; padding-top:.6rem; }
+  #repertoireStage .songHeading p { margin-bottom:.4rem; }
+}

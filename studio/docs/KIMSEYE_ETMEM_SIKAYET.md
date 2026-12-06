@@ -2,6 +2,14 @@
 
 Hand Studio includes a playable Nihavend / Curcuna preset with the full expanded melody, three editable accompaniment styles, independent voice tuning, camera performance, note audition and phrase practice. Under **Song presets → World → Turkish / Ottoman**, select the Nihavend / Curcuna song, open its full score and choose **Play song** to hear the preset through the device synth. The initial setting uses Traditional / Makam accompaniment and the score's 53-EDO reference.
 
+## Repertoire stage
+
+Choose **Repertoire stage** in Basic or Pro. Open **World**, select a country or tradition, then optionally narrow the list by scale or makam. **Jazz → Microtonal jazz** includes tuned jazz studies. Open a piece on the stage to see its source and play its five finger cards with touch, mouse or keyboard. Each card lists the pitches and cent offsets of its own voices. Holding two cards preserves both sources. Release one to leave the other sounding.
+
+The selected bank supplies the finger-to-chord mappings, camera melody tuning and device synth or MIDI output. A second hand can play a melody or send Helpers. Open **Choose repertoire** to change pieces. The stage releases the previous notes and controls, and closes an active camera before bringing up the new piece.
+
+Kimseye includes its full transcribed score, accompaniment styles, section editor and practice controls. Other selections play a short identified practice phrase when one is available, or an original five-bar exercise using each pad in turn. Open **Edit accompaniment** to change a card's octave, notes or individual cents. **Song presets → Save new preset** saves the piece, five edited assignments, tempo, camera role and practice settings in this browser. The existing personal instrument banks and score presets use the same library.
+
 ## Score and source decisions
 
 The melody follows the SymbTr TXT transcription maintained by the Music Technology Group at Universitat Pompeu Fabra. The collection credits M. Kemal Karaosmanoglu and contributors. The composition is attributed to Kemani Sarkis Efendi. The pinned source revision is `246bbe362ef17cf9d200b5296e06473f29768be3`. The TXT SHA-256 is `fa4f809bcfcb7af91b24198bd52b1f698af0932b046d208e89c39ed3451672d2`. [Source TXT](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/nihavent--sarki--kapali_curcuna--kimseye_etmem--kemani_sarkis_efendi.txt) · [Collection description](https://compmusic.upf.edu/te/node/140)

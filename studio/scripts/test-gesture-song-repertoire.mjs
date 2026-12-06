@@ -87,3 +87,35 @@ test("both languages distinguish every picker title within each tradition", () =
     }
   }
 });
+
+test("microtonal jazz performance banks keep their individual deviations in both studios", () => {
+  const examples = SONG_REPERTOIRE.filter(entry => entry.style === "microtonal-jazz");
+  assert.ok(examples.length >= 3);
+  for (const row of examples) {
+    assert.equal(row.category, "jazz");
+    assert.ok(row.chords.some(chord => chord.notes.some(note => Math.abs(note.cents) > 1)));
+    assert.ok(row.country && row.description.tr && row.source.url);
+  }
+  const blues = examples.find(row => row.id === "e-half-flat-blues");
+  const pitches = index => blues.chords[index].notes.map(n => n.midi + n.cents / 100);
+  assert.equal(pitches(0)[0], 63.5);
+  assert.deepEqual(pitches(4).map((pitch, index) => pitch - pitches(2)[index]), [0, .5, 0]);
+  assert.equal(SONG_REPERTOIRE.find(row=>row.scaleId==="asia.koto-m0420").country,"Japan");
+});
+
+test("timed repertoire practice phrases use valid fingers and retain source rhythm", () => {
+  const phrases = SONG_REPERTOIRE.filter(song => song.practicePhrase);
+  assert.ok(phrases.length >= 6);
+  for (const {practicePhrase} of phrases) {
+    for (const [finger, beats] of practicePhrase) {
+      assert.ok(Number.isInteger(finger) && finger >= 1 && finger <= 5);
+      assert.ok(beats > 0 && Number.isInteger(beats * 96));
+    }
+  }
+  const byId = id => phrases.find(song => song.id === id).practicePhrase;
+  const beats = phrase => phrase.reduce((sum, [,duration]) => sum + duration, 0);
+  assert.deepEqual(byId("katibim-vocal-opening").slice(0,4), [[1,.75],[2,.25],[2,.5],[2,.5]]);
+  assert.equal(beats(byId("katibim-vocal-opening")), 4);
+  assert.equal(beats(byId("e-half-flat-blues")), 48);
+  assert.equal(beats(phrases.find(row => row.title === "Sakura Sakura").practicePhrase), 8);
+});

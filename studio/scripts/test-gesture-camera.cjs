@@ -489,7 +489,7 @@ async function rehearse(scenario) {
     check(effects.every(box=>!box.disabled && box.checked===selected.includes(box.value)),"Stop lost the selected effect combination");
     return;
   }
-  if (["songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
+  if (["stageCamera","songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
     const choose=(id,value)=>{get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     const activePitches=()=>{
       const bends=new Map(),notes=new Map();
@@ -520,6 +520,26 @@ async function rehearse(scenario) {
       const points=shape(5,cx),center=[0,5,9,13,17].reduce((sum,index)=>sum+points[index].y,0)/5;
       points.forEach(point=>point.y+=lane.y-center);
       return points;
+    }
+    if (scenario==="stageCamera") {
+      if (get("mirror").checked) get("mirror").click();
+      get("openStage").click();choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");
+      choose("stagePiece","yine-bir-gulnihal");get("performPiece").click();await tick();
+      get("songCamera").click();await tick();guidePoints=shape(3);
+      for (let i=0;i<5;i++) frame();
+      expectPitches([55,55+17*12/53,55+31*12/53],"Three fingers did not play the selected Rast bank");
+      get("stageBrowser").open=true;choose("stageCollection","jazz");choose("stageJazzStyle","microtonal-jazz");
+      get("performPiece").click();await tick();
+      check(events(9)===events(8) && track.readyState==="ended","Changing the stage retained the camera or a MIDI voice");
+      choose("songMode","melody");choose("songOtherHand","helper");
+      check(get("layout").value==="noteHelper","Selected stage melody and Helper do not reach the camera");
+      get("songCamera").click();await tick();
+      const root=Number(get("root").value);guidePoints=await melodyShape(root,.25);
+      frame();guidePoints[4]={...guidePoints[8]};frame();
+      expectPitches([root],"Melody did not use the selected repertoire tonic");
+      get("songStop").click();await tick();
+      check(events(9)===events(8) && track.readyState==="ended","Stopping melody left held camera notes");
+      return;
     }
     openScore();await tick();
     check(!get("songPanel").hidden && Number(get("songSeek").max)===34079,"The 71-bar Song workspace did not open");
@@ -951,6 +971,7 @@ async function rehearse(scenario) {
 }
 
 const cases = {
+  stageCamera:"selecting repertoire changes camera tuning and releases a held Rast chord before switching to microtonal jazz",
   numericCameraSettings:"camera numeric validation gates free and Song entries and recovers at both valid maximum settings",
   songNativeHandoff:"native tuning handoff leaves a stopped Song safely, preserves its edits and plays exact keyboard cents",
   songSingleHand:"one-hand Song camera preserves edited individual tuning through same-hand bend, sustain and missing frames",
