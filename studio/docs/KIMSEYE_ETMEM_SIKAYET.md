@@ -1,6 +1,6 @@
 # Kimseye Etmem Sikayet song performance
 
-Hand Studio includes a playable Nihavend / Curcuna preset with the full expanded melody, three editable accompaniment styles, independent voice tuning, camera performance, note audition and phrase practice. Open **Song presets → World → Turkish / Ottoman → Kimseye Etmem Şikâyet → Open full score** and choose **Play song** to hear the preset through the device synth. The initial setting uses Traditional / Makam accompaniment and the score's 53-EDO reference.
+Hand Studio includes a playable Nihavend / Curcuna preset with the full expanded melody, three editable accompaniment styles, independent voice tuning, camera performance, note audition and phrase practice. Under **Song presets → World → Turkish / Ottoman**, select the Nihavend / Curcuna song, open its full score and choose **Play song** to hear the preset through the device synth. The initial setting uses Traditional / Makam accompaniment and the score's 53-EDO reference.
 
 ## Score and source decisions
 
