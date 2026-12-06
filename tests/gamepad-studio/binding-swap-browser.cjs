@@ -68,6 +68,10 @@ async function rehearse(url) {
     assert.equal(await pad(2).getAttribute('aria-pressed'),'true');
     assert.equal(await pad(3).getAttribute('aria-pressed'),'false');
     await pad(2).click();assert.equal(await pad(2).getAttribute('aria-pressed'),'false');
+    await pad(3).click();
+    await page.evaluate(()=>window.dispatchEvent(new Event('tihulu-studio-pause')));
+    assert.equal(await pad(3).getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#start-button').textContent().then(v=>v.includes('Stop')),false);
     assert.deepEqual(errors,[]);
     console.log('Xbox swap, edited destination, cancellation, full-pitch precision, player velocity and exclusive cross-input chord latch passed.');
   } finally {await browser.close();}
