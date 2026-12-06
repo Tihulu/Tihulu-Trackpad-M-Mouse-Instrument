@@ -65,6 +65,19 @@ test("only a stable change switches harmony; fist and loss release and rearm the
   assert.deepEqual(map.update({landmarks:[]}).pitches,[]);
   assert.deepEqual(pitches(sample(map,3,580)),[]);
 });
+test("a single side error on a slow visible finger chord is bounded by the chosen hold and 250 ms",()=>{
+  for (const [gap,interval,keep] of [[250,165,true],[250,249,true],[120,165,false],[1000,250,false]]) {
+    const mapper=createGestureMapper({layout:"fingerChords",noteGapMS:gap});
+    const frame=(timestamp,side)=>mapper.update({
+      landmarks:[landmarks(3)], handedness:[[{categoryName:side,score:.99}]]
+    },{width:640,height:480,timestamp});
+    frame(0,"Left");
+    const held=frame(110,"Left");
+    assert.deepEqual(pitches(held),[64,67,71]);
+    assert.deepEqual(pitches(frame(110+interval,"Right")),keep?pitches(held):[]);
+    if (keep) assert.deepEqual(pitches(frame(120+interval,"Right")),[]);
+  }
+});
 test("same finger chord yields stable voices and two continuous same-hand axes",()=>{
   const map=createGestureMapper({layout:"expressiveChords"});
   sample(map,2,0);

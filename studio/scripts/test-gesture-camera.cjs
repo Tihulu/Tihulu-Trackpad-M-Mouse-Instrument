@@ -78,18 +78,23 @@ async function rehearse(scenario) {
   };
   navigator.mediaDevices.enumerateDevices = async () => [];
   let guidePoints, guideHands, missing = false;
-  let delayPose = false, finishPose;
-  window.fixtureDetection = () => {
+  let delayPose = false, finishPose, fingerSide = "Left";
+  function readPose() {
     if(scenario==="recognitionCadence")now+=80;
     now+=inferenceDelay;
     if(missing) return {landmarks:[]};
     if(guideHands) return {landmarks:guideHands};
-    if(guidePoints) return {landmarks:[guidePoints]};
+    if(guidePoints) return scenario==="slowFingerGroove"
+      ? {landmarks:[guidePoints],handedness:[[{categoryName:fingerSide,score:.99}]]}
+      : {landmarks:[guidePoints]};
     modelChecks++;
     const points = Array.from({length:21},()=>({x:.5,y:.7}));
     points[0].y=.78;points[9].y=.62;points[4]={x:.45,y:.55};points[8]={x:pinched?.455:.64,y:.55};
     if(offscreen)for(const point of points)point.x-=1;
-    const pose = {landmarks:[points],handedness:[[{categoryName:"Left",score:.99}]]};
+    return {landmarks:[points],handedness:[[{categoryName:"Left",score:.99}]]};
+  }
+  window.fixtureDetection = () => {
+    const pose=readPose();
     if (delayPose) return new Promise(resolve=>{finishPose=()=>resolve(pose);});
     return pose;
   };
@@ -98,6 +103,14 @@ async function rehearse(scenario) {
     now+=55;mediaTime+=.055;
     const next=callback;callback=null;
     if(next)next(now,age===null ? {mediaTime} : {mediaTime,captureTime:now-age});
+  }
+  async function sampleWithLiveVideo(framesWhileRunning=2) {
+    // Capture every 55 ms while one inference is in flight. The usual
+    // result is 110 ms old, and consecutive analyzed captures are 165 ms apart.
+    finishPose=null;delayPose=true;frame();watch();
+    check(typeof finishPose==="function","The live camera did not send a frame for recognition");
+    for(let i=0;i<framesWhileRunning;i++){frame();watch();}
+    finishPose();await tick();delayPose=false;
   }
   function mute(value){
     track.muted=value;
@@ -492,7 +505,7 @@ async function rehearse(scenario) {
     check(effects.every(box=>!box.disabled && box.checked===selected.includes(box.value)),"Stop lost the selected effect combination");
     return;
   }
-  if (["stageCamera","fingerGroove","songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
+  if (["stageCamera","fingerGroove","slowFingerGroove","songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
     const choose=(id,value)=>{get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     const activePitches=()=>{
       const bends=new Map(),notes=new Map();
@@ -549,7 +562,7 @@ async function rehearse(scenario) {
     choose("songStyle","western");
     if(get("mirror").checked)get("mirror").click();
 
-    if (scenario === "fingerGroove") {
+    if (scenario === "fingerGroove" || scenario === "slowFingerGroove") {
       choose("songMode","chords");choose("songOtherHand","unused");
       const fields=get("accompanimentFields");
       for(const [name,value] of [["Arpeggiator","pulse"],["Bass","root"]]) {
@@ -562,6 +575,39 @@ async function rehearse(scenario) {
       const draft={...createSongDraft(),style:"western"};
       const scorePaint=new MutationObserver(()=>{});
       scorePaint.observe(get("songTime"),{childList:true});
+      if (scenario === "slowFingerGroove") {
+        const pitchedAttacks=()=>midi.filter(([s])=>s>>4===9 && (s&15)!==9).length;
+        const held=count=>songChordPitches(songChordDefinition(draft,"main",count))
+          .every(n=>activePitches().some(p=>Math.abs(p-n)<.001));
+        guidePoints=shape(1);
+        await sampleWithLiveVideo();
+        now+=150;watch(); // The first picture cannot survive a camera freeze.
+        await sampleWithLiveVideo();
+        check(!pitchedAttacks(),"An unconfirmed count played across a frozen frame");
+        await sampleWithLiveVideo();
+        check(held(1),"A slowly analyzed 1-finger chord never finished acquiring");
+        let previous=1;
+        for (const count of [2,3,4,5]) {
+          guidePoints=shape(count);
+          await sampleWithLiveVideo();
+          check(held(previous),"A single changing count interrupted the old chord");
+          await sampleWithLiveVideo();
+          check(held(count),"A second current count did not switch to chord "+count);
+          fingerSide="Right";await sampleWithLiveVideo();
+          check(held(count),"One wrong side label cut a confirmed chord");
+          fingerSide="Left";await sampleWithLiveVideo();
+          check(held(count),"Corrected handedness retriggered or lost a held chord");
+          previous=count;
+        }
+        check(midi.some(([s])=>s===0x99),"The confirmed finger chord never started its drums");
+        guidePoints=shape(0);await sampleWithLiveVideo();await sampleWithLiveVideo();
+        check(!get("fingerLegend").querySelector('[data-state="playing"]'),"A confirmed fist did not release its chord");
+        guidePoints=shape(3);await sampleWithLiveVideo();await sampleWithLiveVideo();
+        check(held(3),"The hand failed to restart after releasing the chord");
+        get("songStop").click();await tick();
+        check(!activePitches().length && events(9)===events(8),"Slow finger changes left a MIDI note at Stop");
+        scorePaint.disconnect();return;
+      }
       for(const finger of [1,2,3,4,5,3,1,5,2,4]) {
         guidePoints=shape(finger);
         frame();frame();frame();
@@ -833,14 +879,6 @@ async function rehearse(scenario) {
       get("start").click();await tick();
       pinched=false;frame();pinched=true;frame();
     }
-    async function sampleWithLiveVideo(framesWhileRunning=2) {
-      // Capture every 55 ms while one inference is in flight. The usual
-      // result is 110 ms old, and consecutive analyzed captures are 165 ms apart.
-      finishPose=null;delayPose=true;frame();watch();
-      check(typeof finishPose==="function","The live camera did not send a frame for recognition");
-      for(let i=0;i<framesWhileRunning;i++){frame();watch();}
-      finishPose();await tick();delayPose=false;
-    }
     await startWithGap("250");
     for(let i=0;i<3;i++) {
       await sampleWithLiveVideo();
@@ -1057,6 +1095,7 @@ const cases = {
   stageCamera:"selecting repertoire changes camera tuning and releases a held Rast chord before switching to microtonal jazz",
   numericCameraSettings:"camera numeric validation gates free and Song entries and recovers at both valid maximum settings",
   songNativeHandoff:"native tuning handoff leaves a stopped Song safely, preserves its edits and plays exact keyboard cents",
+  slowFingerGroove:"a slow live 1–5 hand starts, changes and releases gated accompaniment across one wrong side label",
   fingerGroove:"held and changing 1–5 finger chords keep their tuned voices over bass, pulse and drums without repainting the score",
   songSingleHand:"one-hand Song camera preserves edited individual tuning through same-hand bend, sustain and missing frames",
   songMappedHelpers:"Song camera maps wrist to per-voice pitch bend and index pinch to sustain on a held makam chord",

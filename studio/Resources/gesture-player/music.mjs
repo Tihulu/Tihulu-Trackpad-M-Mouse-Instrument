@@ -375,14 +375,18 @@ function observation(landmarks, category, aspect, mirror, needsFingers) {
 // Correct at most one contradictory side classification on consecutive, close
 // views of the same palm. Compare knuckles rather than fingertips so a visible
 // opening or fist can still release immediately under the usual gesture gates.
-function stabilizeHandedness(observed, tracks, time, aspect) {
+function stabilizeHandedness(observed, tracks, time, aspect, noteGapMS) {
   for (const hand of observed) {
     if (!hand.identity || !hand.palmFacing) continue;
     const nearby = tracks.filter(track => track && Math.hypot((track.x-hand.x)*aspect,track.y-hand.y) < .14);
     if (nearby.length !== 1) continue;
     const prior = nearby[0];
+    // Even a current finger-chord observation can arrive more than 150 ms
+    // after its predecessor. Corroborate one side error within the chosen
+    // short gap, never across a missing observation or an extended hold.
+    const maxInterval = prior.role === "fingerChord" ? Math.max(150, Math.min(noteGapMS, 250)) : 150;
     if (!prior.identity || hand.identity === prior.identity || prior.wasMissing || prior.correctedSide ||
-        time < prior.sideConfirmedAt || time-prior.sideConfirmedAt >= 150 || prior.palmFacing !== hand.palmFacing ||
+        time < prior.sideConfirmedAt || time-prior.sideConfirmedAt >= maxInterval || prior.palmFacing !== hand.palmFacing ||
         (!prior.pitches.length && prior.role !== "helper" && prior.role !== "multiHelper")) continue;
     const radius = Math.min(.085,.45*Math.min(hand.palmSize,prior.palmSize));
     if (![0,5,9,17].every(i => Math.hypot((hand.landmarks[i].x-prior.landmarks[i].x)*aspect,
@@ -482,7 +486,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       }
       if (a.identity && a.identity === b.identity) { a.identity = null; b.identity = null; }
     }
-    stabilizeHandedness(observed,tracks,time,width/height);
+    stabilizeHandedness(observed,tracks,time,width/height,noteGapMS);
     const assigned = assignSlots(tracks, observed);
     const frame = emptyFrame();
     const rearticulate = [];

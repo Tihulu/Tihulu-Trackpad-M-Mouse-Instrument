@@ -247,7 +247,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       const ref=references[i],last=lastMeasured[i];
       marker.hidden=!active || !ref || Boolean(lastTips[i]) || sampling!==null;
       if(marker.hidden)return;
-      const p=mapPoint(last || ref.tip);marker.style.left=p.x*100+"%";marker.style.top=p.y*100+"%";
+      const p=mapPoint(last || ref);marker.style.left=p.x*100+"%";marker.style.top=p.y*100+"%";
       marker.textContent=cameraText((i+1)+" · searching");
     });
   }
@@ -367,7 +367,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     putCameraText(get("penModeHint"),"Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
     if(sampling===null){
       const saved=references.some(Boolean);
-      const tipHelp=saved ? "A dashed number shows a saved tip. A solid number follows a live pen."
+      const tipHelp=saved ? "A dashed number marks a saved location. A solid number follows a live pen."
         : "Pens track automatically. To pick a pen, hold it in view and choose its sample button.";
       putCameraText(get("penSampleStatus"),active ? tipHelp : saved ? "Start the camera to use your saved pen references."
         : "Start the camera to track pens or sample a color.");

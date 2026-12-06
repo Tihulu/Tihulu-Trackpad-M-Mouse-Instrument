@@ -511,6 +511,7 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       await until("document.querySelector('#"+slot+"').dataset.method==='closeup'",'Magnified tip and shaft did not produce a close-up reference');
     }
     await locateThin(448,'sampleLeft');
+    await select('penTrackMode','shape');
     await until("!document.getElementById('penPending0').hidden && document.getElementById('penTip0').hidden",
       'A saved pen with no live measurement needs its own dashed reference number');
     assert.match(await evaluate("document.getElementById('penPending0').textContent"),/1/);
@@ -523,6 +524,7 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     await until("!document.getElementById('penTip0').hidden && Math.abs(Number(document.getElementById('penTip0').dataset.x)-.70)<.03",
       'The relocated pen could not be tracked back to the left player’s drum');
     await locateThin(141,'sampleRight');
+    await select('penTrackMode','shape');
     await until(trackingBoth,'Close-ups did not put live cursors on both thin tips');
     assert.match(await evaluate("document.getElementById('penFrameStatus').textContent"),/640 × 480/);
     await evaluate("penEvidence.messages.length=0;true");
@@ -535,6 +537,7 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     await evaluate("thinRig.show=[true,true];true");await until(trackingBoth,'Returning pens failed to reacquire');
     await click('stopPenCamera');await send('Page.reload');
     await until("document.querySelector('#sampleLeft')?.dataset.method==='closeup' && document.querySelector('#sampleRight')?.dataset.method==='closeup'",'Close-up references were not restored');
+    assert.equal(await evaluate("document.getElementById('penTrackMode').value"),'shape');
     assert.deepEqual(await evaluate('penEvidence.errors'),[]);
   } finally {
     if(chrome && chrome.exitCode===null && !chrome.signalCode){
