@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 /** Shared presets, import validation, and edge-triggered controller input. */
@@ -103,7 +104,7 @@ export function createPlayer(index = 0) {
 export function rolePreset(role, index = 0, currentConfig) {
   const base = currentConfig ? sanitizePlayer(currentConfig, index) : createPlayer(index);
   const nextRole = enumValue(role, ['drums', 'pads', 'helper'], base.role);
-  const { padPreset: _previousLayout, ...routing } = base;
+  const { padPreset: _previousLayout, sequence: _previousSequence, ...routing } = base;
   return { ...routing, role: nextRole, ...(nextRole === 'pads' ? {padPreset: 'notes'} : {}), ...mappings(nextRole) };
 }
 
@@ -135,6 +136,8 @@ export function sanitizePlayer(raw, index = 0) {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const role = enumValue(source.role, ['drums', 'pads', 'helper'], defaults.role);
   const preset = mappings(role);
+  const padPreset=enumValue(source.padPreset,['notes','dj','chords','bass','bass-seq','synth-seq','custom'],source.buttons?'custom':'notes');
+  const part=sequencePart(padPreset);
   const buttons = Object.fromEntries(BUTTONS.map(({ index: button }) => [button,
     sanitizeButton(source.buttons?.[button], preset.buttons[button]),
   ]));
@@ -149,7 +152,8 @@ export function sanitizePlayer(raw, index = 0) {
   }));
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
-    ...(role === 'pads' ? {padPreset: enumValue(source.padPreset, ['notes', 'dj', 'chords', 'bass', 'custom'], source.buttons ? 'custom' : 'notes')} : {}),
+    ...(role === 'pads' ? {padPreset} : {}),
+    ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
     kit: enumValue(source.kit, ['studio', 'electronic', 'lofi'], defaults.kit),
     output: enumValue(source.output, ['both', 'internal', 'midi'], defaults.output),

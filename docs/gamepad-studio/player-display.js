@@ -11,12 +11,14 @@ const labels = {
   dj:          ['DJ pads', 'DJ padleri'],
   chords:      ['Chord pads', 'Akor padleri'],
   bass:        ['Bass / Melody pads', 'Bas / melodi padleri'],
+  'bass-seq':  ['Bass sequencer', 'Bas sekansörü'],
+  'synth-seq': ['Synth sequencer', 'Synth sekansörü'],
   custom:      ['Custom pads', 'Özel padler'],
   helper:      ['MIDI Helper', 'MIDI Helper'],
   player:      ['Player', 'Oyuncu'],
 };
 const drumKits = ['studio', 'electronic', 'lofi'];
-const padPresets = ['notes', 'dj', 'chords', 'bass', 'custom'];
+const padPresets = ['notes', 'dj', 'chords', 'bass', 'bass-seq', 'synth-seq', 'custom'];
 const generatedPresets = ['jam', 'drums', 'helpers'];
 // These labels were written to sessions as ordinary text by the first release.
 const legacyJamNames = [

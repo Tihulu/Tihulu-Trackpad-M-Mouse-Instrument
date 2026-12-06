@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { sequencePart } from './sequence-settings.js';
 export const isPitched = binding => binding?.type === 'note' || binding?.type === 'chord';
 export const isPedal = binding => binding?.type === 'control' && ['sustain', 'cc:64'].includes(binding.action);
 
@@ -14,7 +15,7 @@ export function withPadDuration(player, mode) {
   if (!current || current === mode) return player;
   const buttons = Object.fromEntries(Object.entries(player.buttons).map(([index, binding]) =>
     [index, isPitched(binding) ? {...binding, mode} : binding]));
-  return {...player, buttons, padPreset:'custom'};
+  return {...player, buttons, padPreset:sequencePart(player.padPreset)?player.padPreset:'custom'};
 }
 
 export function editorDuration(binding, type) {

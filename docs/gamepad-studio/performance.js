@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { sequencePart } from './sequence-settings.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
 const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
 const neutral = action => ({ pitch: 0, sustain: false, expression: 1, volume: 1, pan: .5, brightness: .82, reverb: .08 })[action] ?? 0;
@@ -6,6 +7,28 @@ const actionFor = action => action === 'cc:64' ? 'sustain' : action;
 const pedalDown = value => typeof value === 'boolean' ? value : Number(value) >= 0.5;
 const idlePedal = () => ({ active: false, held: false, latched: false });
 const localActions = new Set(['pitch', 'modulation', 'expression', 'volume', 'brightness', 'reverb', 'sustain']);
+const sequenceTone = player => player?.role === 'pads' ? sequencePart(player.padPreset) : null;
+const silentSource = player => Boolean(sequenceTone(player)) &&
+  !(player.sequence?.playChord === true && (player.sequence.source ?? player.id) === player.id);
+const OCTAVES_UP = Array.from({length:10}, (_,i) => (i + 1) * 12);
+const LAYER_OFFSETS = [...OCTAVES_UP, ...OCTAVES_UP.map(offset => -offset)];
+const availablePitch = (pitch, occupied) => pitch >= 0 && pitch <= 127 && !occupied.has(pitch);
+
+function layeredPitch(note, chord, occupied) {
+  const tones = [...new Set([...chord,note])].sort((a,b) => a-b);
+  // Keep even wide/inverted voicings intact whenever a whole octave shift fits.
+  const offset = LAYER_OFFSETS.find(shift => tones.every(pitch => availablePitch(pitch+shift,occupied)));
+  if (offset !== undefined) return note + offset;
+  // Some voicings span both MIDI limits. Give each tone a free octave of its
+  // pitch class first; equivalent octaves may fold together if space runs out.
+  const used = new Set(occupied);
+  for (const pitch of tones) {
+    const candidates = LAYER_OFFSETS.map(shift => pitch + shift);
+    const shifted = candidates.find(n => availablePitch(n,used)) ?? candidates.find(n => availablePitch(n,occupied));
+    if (pitch === note) return shifted;
+    if (shifted !== undefined) used.add(shifted);
+  }
+}
 
 export class Performance {
   constructor({ audio, midi, getPlayers, onEvent = () => {}, onButton = () => {}, onControl = () => {}, onPedal = () => {}, onPadLatch = () => {} }) {
@@ -15,10 +38,122 @@ export class Performance {
     this.running = false; this.active = new Map(); this.toggles = new Map();
     this.localControls = new Map(); this.controlRoutes = new Map(); this.controlButtons = new Map();
     this.downKeys = new Set(); this.axisLast = new Map(); this.clock = 0;
+    this.sequenceTransport = null;
+    this.sequenceNotes = new Map();
+    this.inputNotes = new Map();
+    this.sourceChords = [[], [], [], []];
   }
   target(p) { return p.role === 'helper' ? p.helperTarget : p.id; }
   canInternal(p) { return p.output !== 'midi'; }
   canMidi(p) { return p.output !== 'internal' && Boolean(p.midiOutput); }
+
+  setSequenceTransport(transport) {
+    if (transport === this.sequenceTransport) return;
+    this.sequenceTransport?.stop();
+    this.sequenceTransport = transport;
+    this.sourceChords = [[], [], [], []];
+    for (let slot = 0; slot < 4; slot++) this._syncChord(slot);
+  }
+
+  // A mapped chord is one gesture. Individually held notes (including a MIDI
+  // keyboard) form their own chord. Releasing the newest gesture reveals the
+  // harmony that is still held underneath it. Generated notes never feed back.
+  _syncChord(slot, retrigger = false) {
+    if (!this.sequenceTransport) return;
+    let chord = null, lastSingle = -1;
+    const singles = new Set();
+    for (const records of [this.active, this.inputNotes]) for (const record of records.values()) {
+      if (record.slot !== slot || !record.harmonyOrder) continue;
+      if (record.isChord) {
+        if (!chord || record.harmonyOrder > chord.harmonyOrder) chord = record;
+      } else {
+        lastSingle = Math.max(lastSingle, record.harmonyOrder);
+        singles.add(record.notes[0]);
+      }
+    }
+    const notes = chord && chord.harmonyOrder > lastSingle ? chord.notes : [...singles].sort((a,b) => a-b);
+    const prior = this.sourceChords[slot];
+    if (prior.length === notes.length && prior.every((note,i) => note === notes[i]) && !retrigger) return;
+    this.sourceChords[slot] = [...notes];
+    if (notes.length) this.sequenceTransport.setChord(slot, [...notes], {retrigger, keepMuted: !retrigger});
+    else this.sequenceTransport.clearChord(slot);
+  }
+
+  sequenceNoteOn(slot, note, velocity, owner) {
+    const player = this.getPlayers()[slot], tone = sequenceTone(player);
+    if (!this.running || !tone || !Number.isInteger(note) || note < 0 || note > 127 || !owner) return;
+    if (!(velocity > 0)) { this.sequenceNoteOff(slot,note,owner); return; }
+    velocity = clamp(Math.round(velocity * (player.velocity ?? 100) / 100),1,127);
+    const key = `p${slot}:sequence:${owner}:n${note}`;
+    if (this.sequenceNotes.has(key)) return;
+    // A MIDI channel cannot retrigger a gated pitch independently of its dry
+    // held owner. Keep the dry chord unchanged and give the synth its own register.
+    if (tone === 'synth' && !silentSource(player)) {
+      const dry = new Set();
+      for (const records of [this.active,this.inputNotes]) for (const r of records.values()) {
+        if (!r.harmonyOrder) continue;
+        const sameBus = r.internal && (r.target ?? r.slot) === slot;
+        const sameChannel = r.midi && this.canMidi(player) && r.output === player.midiOutput && r.channel === player.channel;
+        if (sameBus || sameChannel) for (const pitch of r.notes) dry.add(pitch);
+      }
+      if (dry.size) {
+        note = layeredPitch(note,this.sourceChords[slot],dry);
+        if (note === undefined) return;
+      }
+    }
+    const record = {key, slot, note, output:player.midiOutput, channel:player.channel, internal:this.canInternal(player), midi:this.canMidi(player)};
+    this.sequenceNotes.set(key,record);
+    if (record.midi) this.midi.noteOn(record.output,record.channel,note,velocity,key);
+    if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
+    this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
+  }
+
+  sequenceNoteOff(slot, note, owner) {
+    this._releaseSequence(`p${slot}:sequence:${owner}:n${note}`);
+  }
+
+  _releaseSequence(key) {
+    const record = this.sequenceNotes.get(key);
+    if (!record) return;
+    this.sequenceNotes.delete(key);
+    if (record.midi) this.midi.noteOff(record.output,record.channel,record.note,key);
+    if (record.internal) this.audio.noteOff(record.note,record.slot,key);
+  }
+
+  // The input monitor remains local-only. A sequence preset receives keyboard
+  // harmony silently; only the part's generated notes use its output route.
+  inputNote(slot, note, velocity, sourceKey) {
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3 || !Number.isInteger(note) || note < 0 || note > 127) return;
+    const source = String(sourceKey ?? `${slot}:${note}`);
+    const key = source.startsWith('input:') ? source : `input:${source}`;
+    const prior = this.inputNotes.get(key);
+    if (prior) {
+      if (prior.internal) this.audio.noteOff(prior.notes[0],prior.slot,key);
+      this.inputNotes.delete(key);
+    }
+    if (this.running && velocity > 0) {
+      const internal = !silentSource(this.getPlayers()[slot]);
+      this.inputNotes.set(key,{slot,key,notes:[note],internal,harmonyOrder:++this.clock});
+      if (internal) this.audio.noteOn(note,velocity,slot,key);
+    }
+    if (prior && prior.slot !== slot) this._syncChord(prior.slot);
+    this._syncChord(slot,this.running && velocity > 0);
+  }
+
+  clearInputNotes(prefix = 'input:', {immediate = true} = {}) {
+    if (typeof prefix !== 'string' || !prefix.startsWith('input:')) return;
+    const slots = new Set();
+    for (const [key,record] of this.inputNotes) {
+      if (!key.startsWith(prefix)) continue;
+      slots.add(record.slot);
+      if (record.internal) this.audio.noteOff(record.notes[0],record.slot,record.key);
+      this.inputNotes.delete(key);
+    }
+    // CC123 respects the pedal and ordinary release envelopes. CC120 and
+    // input disconnection also silence matching voices already held by sustain.
+    if (immediate) this.audio.releasePrefix(prefix);
+    for (const slot of slots) this._syncChord(slot);
+  }
 
   button(slot, index, down, value = 1, source = 'gamepad') {
     const p = this.getPlayers()[slot];
@@ -39,7 +174,7 @@ export class Performance {
     if (!p || !this.running || !mapping || mapping.type === 'off') return;
     if (mapping.type === 'control') {
       const action = actionFor(mapping.action);
-      if (action === 'panic') { this.stopPlayer(slot); return; }
+      if (action === 'panic') { this.stopPlayer(slot,true); return; }
       const controlSource = `button:${source}:${index}`;
       if (action === 'pitchReset') { this.control(slot, 'pitch', 0, controlSource, source); return; }
       if (mapping.mode === 'toggle' && this.controlButtons.has(key)) { this._releaseButtonControl(key); return; }
@@ -53,7 +188,9 @@ export class Performance {
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
     const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isInteger(note) && note >= 0 && note <= 127))];
     if (!notes.length) return;
-    const record = { slot, index, key, mode, notes, target: this.target(p), output: p.midiOutput, channel: p.channel, internal: this.canInternal(p), midi: this.canMidi(p), drum: mapping.type === 'drum', timer: null };
+    const drum = mapping.type === 'drum', sourceOnly = !drum && silentSource(p);
+    const record = { slot, index, key, mode, notes, target: this.target(p), output: p.midiOutput, channel: p.channel, internal: !sourceOnly && this.canInternal(p), midi: !sourceOnly && this.canMidi(p), drum, timer: null,
+      harmonyOrder:drum ? 0 : ++this.clock, isChord:mapping.type === 'chord' };
     const firstLatch = mode === 'toggle' && !this.isPadLatched(slot, index);
     this.active.set(key, record);
     if (firstLatch) this.onPadLatch(slot, index, true);
@@ -62,7 +199,8 @@ export class Performance {
       if (record.internal && !record.drum) this.audio.noteOn(note, vel, record.target, `${key}:n${note}`);
     }
     if (record.internal && record.drum) this.audio.playDrum(mapping.drum, vel, record.target, `${key}:drum`);
-    this.onEvent({ slot, kind: 'note', notes, velocity: vel, midi: record.midi, internal: record.internal, channel: p.channel });
+    if (!sourceOnly) this.onEvent({ slot, kind: 'note', notes, velocity: vel, midi: record.midi, internal: record.internal, channel: p.channel });
+    if (!drum) this._syncChord(slot,true);
     if (mode === 'oneshot') record.timer = setTimeout(() => { if (this.active.get(key) === record) this._release(key); }, record.drum ? 90 : 300);
   }
   /** A logical pad stays lit while any of its input sources owns a toggled note or chord. */
@@ -72,7 +210,7 @@ export class Performance {
     }
     return false;
   }
-  _release(key) {
+  _release(key, updateChord = true) {
     const r = this.active.get(key); if (!r) return;
     clearTimeout(r.timer);
     for (const note of r.notes) {
@@ -80,6 +218,7 @@ export class Performance {
       if (r.internal && !r.drum) this.audio.noteOff(note, r.target, `${key}:n${note}`);
     }
     this.active.delete(key);
+    if (updateChord && r.harmonyOrder) this._syncChord(r.slot);
     if (r.mode === 'toggle' && !this.isPadLatched(r.slot, r.index)) this.onPadLatch(r.slot, r.index, false);
   }
   control(slot, action, value, source = 'manual', inputSource = 'manual') {
@@ -273,11 +412,17 @@ export class Performance {
     const p = this.getPlayers()[slot];
     if (!p || !this.running || this.active.has(key) || !Number.isInteger(note) || note < 0 || note > 127) return;
     const target = this.target(p);
-    this.active.set(key, { slot, key, mode: 'hold', notes: [note], target, internal: true, midi: false, drum: false, timer: null });
-    this.audio.noteOn(note, 92, target, `${key}:n${note}`);
+    const internal = !silentSource(p);
+    this.active.set(key, { slot, key, mode: 'hold', notes: [note], target, internal, midi: false, drum: false, timer: null, harmonyOrder: ++this.clock });
+    if (internal) this.audio.noteOn(note, 92, target, `${key}:n${note}`);
+    this._syncChord(slot,true);
   }
   releaseHands() {
-    for (const [key, record] of this.active) if (!key.includes(':gamepad:') && record.mode === 'hold') this._release(key);
+    const slots = new Set();
+    for (const [key, record] of this.active) if (!key.includes(':gamepad:') && record.mode === 'hold') {
+      this._release(key, false); slots.add(record.slot);
+    }
+    for (const slot of slots) this._syncChord(slot);
     for (const [key, control] of this.controlButtons) if (control.source !== 'gamepad' && control.mode !== 'toggle') this._releaseButtonControl(key);
     for (const key of this.downKeys) if (!key.includes(':gamepad:')) this.downKeys.delete(key);
     for (const [owner, route] of this.controlRoutes) {
@@ -290,7 +435,8 @@ export class Performance {
   releaseGamepad(slot) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= 4) return;
     const prefix = `p${slot}:gamepad:`;
-    for (const key of this.active.keys()) if (key.startsWith(prefix)) this._release(key);
+    for (const key of this.active.keys()) if (key.startsWith(prefix)) this._release(key,false);
+    this._syncChord(slot);
     for (const key of this.downKeys) if (key.startsWith(prefix)) this.downKeys.delete(key);
     for (const key of this.toggles.keys()) if (key.startsWith(prefix)) this.toggles.delete(key);
     for (const key of this.controlButtons.keys()) if (key.startsWith(prefix)) this.controlButtons.delete(key);
@@ -309,8 +455,12 @@ export class Performance {
     this._syncPedals('gamepad-release');
     this.onEvent({slot, kind: 'release', source: 'gamepad'});
   }
-  stopPlayer(slot) {
-    for (const [key, record] of this.active) if (record.slot === slot) this._release(key);
+  stopPlayer(slot, waitForChord = false) {
+    if (waitForChord) this.sequenceTransport?.muteUntilNextChord(slot);
+    else this.sequenceTransport?.stopSlot(slot);
+    for (const [key,record] of this.sequenceNotes) if (record.slot === slot) this._releaseSequence(key);
+    for (const [key, record] of this.active) if (record.slot === slot) this._release(key,false);
+    this._syncChord(slot);
     for (const key of this.toggles.keys()) if (key.startsWith(`p${slot}:`)) this.toggles.delete(key);
     for (const key of this.downKeys) if (key.startsWith(`p${slot}:`)) this.downKeys.delete(key);
     for (const [key, control] of this.controlButtons) if (control.slot === slot) this.controlButtons.delete(key);
@@ -327,8 +477,13 @@ export class Performance {
     this.onEvent({ slot, kind: 'release' });
   }
   panic() {
-    for (const key of [...this.active.keys()]) this._release(key);
+    this.sequenceTransport?.stop();
+    for (const key of this.sequenceNotes.keys()) this._releaseSequence(key);
+    for (const key of [...this.active.keys()]) this._release(key,false);
+    this.inputNotes.clear();
+    this.sourceChords = [[], [], [], []];
     this.toggles.clear(); this.localControls.clear(); this.controlRoutes.clear(); this.controlButtons.clear(); this.downKeys.clear(); this.axisLast.clear();
     this.audio.panic(); this.midi.panic(); this._syncPedals('panic');
+    if (this.running) this.sequenceTransport?.start();
   }
 }

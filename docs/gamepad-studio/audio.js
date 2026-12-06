@@ -7,6 +7,13 @@ const KITS = {
   lofi: { pitch: .86, decay: .75, noise: 1.15, tone: .85 }
 };
 const freshControls = () => ({ pitch: 0, modulation: 0, expression: 1, volume: 1, brightness: .82, reverb: .08, sustain: false });
+const NOTE_VOICES = {
+  keys: {attack:.012, decay:.24, level:.24, sustain:.62, release:.2, waves:[['triangle',1,1],['sine',2,.18]]},
+  bass: {attack:.004, decay:.13, level:.29, sustain:.68, release:.075, waves:[['sawtooth',1,.54],['sine',1,.85]],
+    filter:{open:9, close:3.5, min:155, max:3200, q:.95}},
+  synth: {attack:.009, decay:.18, level:.24, sustain:.73, release:.13, waves:[['sawtooth',.9983,.58],['triangle',1.0021,.57],['sine',2,.14]],
+    filter:{open:14, close:7.5, min:850, max:9200, q:.7}},
+};
 
 export class SoundEngine {
   constructor(options = {}) {
@@ -393,7 +400,7 @@ export class SoundEngine {
     return true;
   }
 
-  noteOn(note, velocity = 100, index = 0, key = String(note)) {
+  noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys') {
     const player = this._players[index];
     if (!this.ready || !player || !Number.isFinite(Number(note))) return false;
     note = Math.round(clamp(note, 0, 127));
@@ -404,13 +411,23 @@ export class SoundEngine {
     if (!voice) return false;
     player.keys.set(key, voice);
     const now = this.context.currentTime;
-    const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * .24;
+    const sound = Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
+    voice.releaseTime = sound.release;
+    const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * sound.level;
     const frequency = 440 * Math.pow(2, (note - 69) / 12);
     voice.gain.gain.setValueAtTime(.0001, now);
-    voice.gain.gain.linearRampToValueAtTime(level, now + .012);
-    voice.gain.gain.exponentialRampToValueAtTime(Math.max(.0001, level * .62), now + .24);
-    for (const [type, multiplier, amplitude] of [['triangle', 1, 1], ['sine', 2, .18]]) {
-      const osc = this._osc(voice, type, frequency * multiplier, voice.gain, null, amplitude);
+    voice.gain.gain.linearRampToValueAtTime(level, now + sound.attack);
+    voice.gain.gain.exponentialRampToValueAtTime(Math.max(.0001, level * sound.sustain), now + sound.decay);
+    let destination = voice.gain;
+    if (sound.filter) {
+      const filter = this.context.createBiquadFilter(), envelope = sound.filter;
+      filter.type = 'lowpass'; filter.Q.value = envelope.q;
+      filter.frequency.setValueAtTime(clamp(frequency * envelope.open, envelope.min, envelope.max), now);
+      filter.frequency.exponentialRampToValueAtTime(clamp(frequency * envelope.close, envelope.min, envelope.max), now + sound.decay);
+      filter.connect(voice.gain); voice.nodes.push(filter); destination = filter;
+    }
+    for (const [type, multiplier, amplitude] of sound.waves) {
+      const osc = this._osc(voice, type, frequency * multiplier, destination, null, amplitude);
       osc.detune.setValueAtTime(player.controls.pitch * 200, now);
       player.vibrato.connect(osc.detune);
       voice.pitched.push(osc);
@@ -425,7 +442,7 @@ export class SoundEngine {
     if (!voice) return;
     player.keys.delete(String(key));
     if (player.controls.sustain) player.sustained.add(voice);
-    else this._release(voice, .2);
+    else this._release(voice, voice.releaseTime);
   }
 
   releasePrefix(prefix) {
