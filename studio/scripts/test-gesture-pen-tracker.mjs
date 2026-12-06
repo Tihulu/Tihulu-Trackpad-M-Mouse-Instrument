@@ -363,3 +363,43 @@ test('a narrow moving pen can be acquired automatically in native-resolution win
   for(let t=360;t<1050;t+=60)found=on(125+Math.floor((t-360)/60)*2,t).pens.find(Boolean)||found;
   assert.ok(found);close(found.y,195/480,.012);
 });
+
+test('a stationary marked pen anywhere in the camera is confirmed from new frames after a large move during calibration',()=>{
+  const original=roomFrame([[155,244]],false),zero=scene(),empty=roomFrame([],false);
+  const ref=samplePenFocus(original,{x:155.5/640,y:244/480},{x:155.5/640,y:216/480});
+  assert.ok(validPenFocus(ref));
+  for(const legacy of [false,true]){
+    const model={...ref};if(legacy){delete model.signature;delete model.alternate;}
+    const tracker=createPenTracker({mode:'color',focusRefs:[model,null]});
+    const shifted=roomFrame([[470,305]],false);
+    const step=(full,t)=>tracker.update(zero,t,zones,box=>cropPenPixels(full,box));
+    const first=step(shifted,0);
+    assert.deepEqual(first,{pens:[null,null],hits:[]},'a single distant glimpse must be silent');
+    assert.deepEqual(step(empty,30).pens,[null,null]);
+    let firstLock=-1;
+    for(let frame=2;frame<=150;frame++){
+      const result=step(shifted,frame*30);
+      assert.deepEqual(result.hits,[],'reacquiring a stationary pen below the pad must not strike');
+      if(result.pens[0]){close(result.pens[0].x,470/640,.012);close(result.pens[0].y,305/480,.012);firstLock=frame;break;}
+    }
+    assert.ok(firstLock>2,'previously saved and fresh references must both find the stationary pen');
+    assert.deepEqual(step(empty,(firstLock+1)*30).pens,[null,null]);
+  }
+});
+
+test('a partly covered grey shaft can rotate and relocate without sounding on the jump',()=>{
+  const initial=faintFrame([[40,58,darkGrey]]),tip=imagePoint(40,58),mid=imagePoint(40,44);
+  const ref=samplePenFocus(initial,tip,mid);assert.ok(ref);
+  const moved=faintFrame();
+  for(let j=0;j<15;j++)for(let i=-1;i<=1;i++){
+    const x=117+i+Math.floor(j*.5),y=80-j;
+    moved.data.set([...darkGrey,255],4*(y*moved.width+x));
+  }
+  const tracker=createPenTracker({mode:'color',focusRefs:[ref,null]});
+  for(let i=0;i<160;i++){
+    const result=tracker.update(moved,i*30,zones);
+    assert.deepEqual(result.hits,[]);
+    if(result.pens[0]){close(result.pens[0].x,117/160,.025);close(result.pens[0].y,80/120,.025);return;}
+  }
+  assert.fail('a change of both framing and visible shaft length prevented reacquisition');
+});

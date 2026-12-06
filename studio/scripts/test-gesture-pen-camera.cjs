@@ -485,11 +485,11 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     // video, so it can preserve features absent from the 240px full-room pass.
     await evaluate(`(()=>{
       const c=document.createElement('canvas');c.width=640;c.height=480;
-      const ctx=c.getContext('2d');window.thinRig={y:230,show:[true,true]};
+      const ctx=c.getContext('2d');window.thinRig={y:230,show:[true,true],shift:[0,0]};
       const paint=()=>{
         ctx.fillStyle='rgb(196,197,194)';ctx.fillRect(0,0,640,480);
         for(const [i,x,ink] of [[0,448,'rgb(57,117,83)'],[1,141,'rgb(145,69,118)']]){
-          if(thinRig.show[i]){ctx.fillStyle=ink;ctx.fillRect(x,thinRig.y-42,2,43);}
+          if(thinRig.show[i]){ctx.fillStyle=ink;ctx.fillRect(x+thinRig.shift[i],thinRig.y-42,2,43);}
         }
       };
       navigator.mediaDevices.getUserMedia=async()=>{
@@ -506,10 +506,23 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       const screenX=1-(x+.5)/640,centerY=.444;
       await tapPreview(screenX,centerY);
       await tapPreview(.5,.5+3*(230/480-centerY));
+      if(slot==='sampleLeft')await evaluate('thinRig.show[0]=false;true');
       await tapPreview(.5,.5+3*(202/480-centerY));
       await until("document.querySelector('#"+slot+"').dataset.method==='closeup'",'Magnified tip and shaft did not produce a close-up reference');
     }
-    await locateThin(448,'sampleLeft');await locateThin(141,'sampleRight');
+    await locateThin(448,'sampleLeft');
+    await until("!document.getElementById('penPending0').hidden && document.getElementById('penTip0').hidden",
+      'A saved pen with no live measurement needs its own dashed reference number');
+    assert.match(await evaluate("document.getElementById('penPending0').textContent"),/1/);
+    await evaluate("thinRig.shift[0]=-200;thinRig.show[0]=true;true");
+    await until("!document.getElementById('penTip0').hidden && Math.abs(Number(document.getElementById('penTip0').dataset.x)-.389)<.03",
+      'A stationary pen moved while marking could not be found elsewhere in the full camera');
+    assert.equal(await evaluate("document.getElementById('penPending0').hidden"),true);
+    assert.match(await evaluate("document.getElementById('penFrameStatus').textContent"),/1\/2/);
+    await evaluate("thinRig.shift[0]=0;true");
+    await until("!document.getElementById('penTip0').hidden && Math.abs(Number(document.getElementById('penTip0').dataset.x)-.70)<.03",
+      'The relocated pen could not be tracked back to the left player’s drum');
+    await locateThin(141,'sampleRight');
     await until(trackingBoth,'Close-ups did not put live cursors on both thin tips');
     assert.match(await evaluate("document.getElementById('penFrameStatus').textContent"),/640 × 480/);
     await evaluate("penEvidence.messages.length=0;true");
