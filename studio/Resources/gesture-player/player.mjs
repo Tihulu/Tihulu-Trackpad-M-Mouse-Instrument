@@ -792,7 +792,7 @@ async function stopAll(msg="Stopped. Start again when ready.",error=false){
     ui.video.srcObject=null;run.tracker?.close();run.mapper.reset();
   }
   if(test)clearTimeout(test.timer);
-  try { await songWorkspace?.stop(); }
+  try { await songWorkspace?.stop(msg); }
   catch { /* The output below retains and retries any outstanding MIDI releases. */ }
   draw(empty);renderHands(empty);ui.idle.hidden=false;say(msg,error);
   if(releaseDebt){const prior=releaseDebt;releaseDebt=null;await closeOutput(prior.output,prior.portID);}

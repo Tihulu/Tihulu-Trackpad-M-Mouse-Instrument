@@ -106,6 +106,7 @@ async function rehearse(frame,scenario) {
     get("songStop").click(); await settle();
     check(notesOff().length>0 && !get("songStyle").disabled && get("songPitches").textContent==="Ready",
       "Stop retained song ownership or left the editor locked");
+    check(get("songStatus").textContent==="Song stopped.","Stop left a stale playing label in the song workspace");
   } else if (scenario==="audition") {
     const keys=[...get("songPiano").querySelectorAll("button")];
     const first=keys.find(button=>button.getAttribute("aria-label").startsWith("G3 "));
