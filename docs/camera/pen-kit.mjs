@@ -1,5 +1,5 @@
-import {drumKit} from "./drums.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
-import {cameraText,putCameraText} from "./camera-language.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
+import {drumKit} from "./drums.5834331a57d99c5bb23738826a63c07a2f892f73.mjs";
+import {cameraText,putCameraText} from "./camera-language.5834331a57d99c5bb23738826a63c07a2f892f73.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
@@ -237,10 +237,30 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     }
     moveFeedback(next.state);
   }
+  let references=[null,null],lastMeasured=[null,null];
+  const pendingTips=[0,1].map(i=>{
+    const marker=document.createElement("span");marker.id="penPending"+i;marker.className="penPendingTip";
+    marker.setAttribute("aria-hidden","true");marker.hidden=true;scene.append(marker);return marker;
+  });
+  function paintPending(){
+    pendingTips.forEach((marker,i)=>{
+      const ref=references[i],last=lastMeasured[i];
+      marker.hidden=!active || !ref || Boolean(lastTips[i]) || sampling!==null;
+      if(marker.hidden)return;
+      const p=mapPoint(last || ref.tip);marker.style.left=p.x*100+"%";marker.style.top=p.y*100+"%";
+      marker.textContent=cameraText((i+1)+" · searching");
+    });
+  }
+  function setReferences(next){
+    next=[next?.[0]??null,next?.[1]??null];
+    for(let i=0;i<2;i++)if(references[i]!==next[i])lastMeasured[i]=null;
+    references=next;paintPending();
+  }
   function clearTips() {
     for(const el of searchWindows)el.hidden=true;
     cancelPenMove();
-    lastTips=[];for(const node of tips){node.hidden=true;delete node.dataset.x;delete node.dataset.y;}
+    lastTips=[];for(const node of tips){node.hidden=true;node.dataset.state="missing";delete node.dataset.x;delete node.dataset.y;}
+    paintPending();
   }
   const searchWindows=[0,1].map(i=>{
     const el=document.createElement("span");el.className="penSearchWindow";el.textContent=String(i+1);
@@ -251,12 +271,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     for(let i=0;i<tips.length;i++) {
       const node=tips[i],pen=lastTips[i];
       if (!active || !pen || !Number.isFinite(pen.x) || !Number.isFinite(pen.y)) {
-        node.hidden=true;delete node.dataset.x;delete node.dataset.y;continue;
+        node.hidden=true;node.dataset.state=references[i] ? "searching" : "missing";delete node.dataset.x;delete node.dataset.y;continue;
       }
-      const point=mapPoint(pen);
+      if(references[i])lastMeasured[i]=pen;
+      node.dataset.state="live";const point=mapPoint(pen);
       node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";
       node.dataset.x=String(pen.x);node.dataset.y=String(pen.y);node.hidden=false;
     }
+    paintPending();
     searchWindows.forEach((el,i)=>{
       const box=regions[i];el.hidden=!active || Boolean(pens[i]) || !box || sampling!==null;
       if(!el.hidden){el.style.left=(mirror.checked ? 1-box.x-box.width : box.x)*100+"%";
@@ -295,7 +317,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
     }
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
-    scene.dataset.sampling=String(sampling!==null);updateMoveButton();
+    scene.dataset.sampling=String(sampling!==null);updateMoveButton();paintPending();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
   }
   function cancelSampling() {
@@ -334,7 +356,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
       return;
     }
     sampling=null;paintSample();
-    putCameraText(get("penSampleStatus"),method==="closeup" ? "Close-up saved. If the tip disappears, bring it back inside its dashed box."
+    putCameraText(get("penSampleStatus"),method==="closeup" ? "Close-up saved. The dashed number marks the reference. A solid number follows the live tip."
       : method==="outline" ? "Shaft outline saved. Move the pen to check its numbered cursor."
       : "Color saved. Select a pen to sample it again.");
   }
@@ -343,9 +365,13 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     get("penFind").disabled=!active;
     sampleButtons.forEach(button=>button.disabled=!active);
     putCameraText(get("penModeHint"),"Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
-    if(sampling===null)putCameraText(get("penSampleStatus"),active
-      ? "Pens track automatically. To pick a pen, hold it in view and choose its sample button."
-      : "Start the camera to track pens or sample a color.");
+    if(sampling===null){
+      const saved=references.some(Boolean);
+      const tipHelp=saved ? "A dashed number shows a saved tip. A solid number follows a live pen."
+        : "Pens track automatically. To pick a pen, hold it in view and choose its sample button.";
+      putCameraText(get("penSampleStatus"),active ? tipHelp : saved ? "Start the camera to use your saved pen references."
+        : "Start the camera to track pens or sample a color.");
+    }
   }
   function freezeForSample(index,find=false) {
     if(!active || video.readyState<2 || !video.videoWidth || !video.videoHeight || video.srcObject?.getVideoTracks()[0]?.muted) {
@@ -493,7 +519,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function setCameraActive(value) {
     active=Boolean(value);scene.dataset.live=String(active);
     if(!active){cancelSampling();clearTips();}
-    updateMoveButton();syncSampling();
+    updateMoveButton();syncSampling();paintPending();
   }
   function setAspect(ratio) {
     if (Number.isFinite(ratio) && ratio>0) scene.style.setProperty("--pen-aspect",String(ratio));
@@ -512,5 +538,5 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   window.addEventListener("pagehide",()=>{finishDrag();cancelSampling();clearTips();});
   return {get zones(){return detectorZones;},get editing(){return editing;},get mirror(){return mirror.checked;},
     get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>voice(pieces.find(piece=>piece.id===id)),
-    renderTips,clearTips,flash,setCameraActive,setAspect,cancelSampling};
+    renderTips,clearTips,flash,setCameraActive,setAspect,setReferences,cancelSampling};
 }

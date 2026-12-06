@@ -1,6 +1,6 @@
-import {createDrumSynth} from './drums.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs';
-import {performanceTimers} from './performance-timers.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.0955be21dba8bbefd8fece13da8d49c7d537d342.mjs";
+import {createDrumSynth} from './drums.5834331a57d99c5bb23738826a63c07a2f892f73.mjs';
+import {performanceTimers} from './performance-timers.5834331a57d99c5bb23738826a63c07a2f892f73.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.5834331a57d99c5bb23738826a63c07a2f892f73.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
