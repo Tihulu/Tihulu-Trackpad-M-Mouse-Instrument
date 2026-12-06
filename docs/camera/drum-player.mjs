@@ -1,8 +1,8 @@
-import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 
-import {mountPenCamera} from "./pen-camera.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {mountDrumMidi} from "./drum-midi.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {mountCameraLanguage,putCameraText} from "./camera-language.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {mountPenCamera} from "./pen-camera.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {mountDrumMidi} from "./drum-midi.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {mountCameraLanguage,putCameraText} from "./camera-language.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
 const buttons = new Map(), highlights = new Map();
@@ -65,6 +65,7 @@ function hit(id, velocity = .8, owner = "pad") {
     if (local) synth.hit(id,velocity);
     if (!local && !wired) return false;
     const button = buttons.get(id);
+    if (!button) return true; // The pen kit also offers voices without a quick-play pad.
     clearTimeout(highlights.get(id));
     button.dataset.hit = "true";
     highlights.set(id, setTimeout(() => { button.dataset.hit = "false"; highlights.delete(id); }, 100));

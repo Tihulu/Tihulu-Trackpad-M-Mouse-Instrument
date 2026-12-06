@@ -1,6 +1,6 @@
-import {createDrumSynth} from './drums.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs';
-import {performanceTimers} from './performance-timers.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {createDrumSynth} from './drums.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
+import {performanceTimers} from './performance-timers.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
@@ -635,7 +635,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
  * A failed release retains the original port's debt; retry silence/close with its reconnected port.
  */
 export async function createGestureOutput({mode, port, channel=1, microtonal=false, splitHelper=false, helperTarget="primary",
-  helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardError, onAudioState, tone="triangle", synth,
+  helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardNotes, onKeyboardError, onAudioState, tone="triangle", synth,
   audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
   if (!["midi","synth"].includes(mode)) throw Error("Choose a sound or MIDI destination.");
   if (helper == null && secondHelper != null) throw Error("Choose a first helper assignment.");
@@ -655,7 +655,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
   let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
   const percussion=output;
   if (keyboardInput) {
-    const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onError:onKeyboardError});
+    const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onNotes:onKeyboardNotes,onError:onKeyboardError});
     try { await keyboardInput.open?.(); }
     catch (error) { bridge.close(); throw error; }
     output = bridge;

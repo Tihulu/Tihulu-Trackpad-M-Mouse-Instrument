@@ -1,8 +1,15 @@
-import {drumKit} from "./drums.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {cameraText,putCameraText} from "./camera-language.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {drumKit} from "./drums.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {cameraText,putCameraText} from "./camera-language.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
-const sounds=new Map(drumKit.map(drum=>[drum.id,drum.name]));
+const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
+  ["rim","Rim click"],["clap","Clap"],["ride","Ride"],["cowbell","Cowbell"]]);
+const kitSounds={
+  studio:{},
+  house:{snare:"clap",midTom:"cowbell",highTom:"rim",crash:"openHat"},
+  jazz:{snare:"rim",hat:"ride",crash:"ride",midTom:"snare"},
+  hand:{kick:"lowTom",snare:"clap",hat:"rim",openHat:"cowbell",crash:"cowbell"},
+};
 const dimensions=["x","y","width","height"];
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const round=value=>Math.round(value*10000)/10000;
@@ -94,6 +101,22 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   try { record=JSON.parse(localStorage.getItem(storageKey)); } catch { /* The session can still play and edit. */ }
   const restored=restorePenLayout(record);
   let pieces=restored.zones,selected=pieces[0]?.id??null,editing=false,active=false,sampling=null,drag=null;
+  const kitSound=get("penKitSound");
+  kitSound.value=Object.hasOwn(kitSounds,record?.voicing) ? record.voicing : "studio";
+  const overrides=Object.create(null);
+  for(const style of Object.keys(kitSounds)){
+    const edits=Object.create(null);
+    for(const {id} of pieces){
+      const value=record?.voicingEdits?.[style]?.[id];
+      if(style!=="studio" && sounds.has(value))edits[id]=value;
+    }
+    overrides[style]=edits;
+  }
+  function voice(piece){
+    if(!piece)return null;
+    const style=kitSound.value;
+    return overrides[style][piece.id] ?? kitSounds[style][piece.sound] ?? piece.sound;
+  }
   let detectorZones,lastTips=[],samplePoint={x:.5,y:.5};
   const nodes=new Map(),timers=new Map();
   const moveButton=get("penMoveToggle"),moveStatus=get("penMoveStatus"),penMove=createPenMoveGesture();
@@ -110,7 +133,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   function save() {
     try {
-      localStorage.setItem(storageKey,JSON.stringify({version:1,zones:pieces,mirror:mirror.checked}));
+      localStorage.setItem(storageKey,JSON.stringify({version:1,zones:pieces,mirror:mirror.checked,voicing:kitSound.value,voicingEdits:overrides}));
       putCameraText(get("penSaveStatus"),"Your kit layout is saved in this browser.");
     } catch { putCameraText(get("penSaveStatus"),"Device storage is unavailable. Your kit will last for this session."); }
   }
@@ -125,7 +148,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     }
     choice.disabled=!pieces.length;get("removeZone").disabled=!piece;
     choice.value=selected??"";
-    if(piece) sound.value=piece.sound;
+    if(piece) sound.value=voice(piece);
   }
   function select(id) {
     selected=id;
@@ -143,8 +166,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     rack.replaceChildren();choice.replaceChildren();
     for (const [i,piece] of pieces.entries()) {
       const node=document.createElement("button");
-      node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=piece.sound;
-      const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(piece.sound));
+      node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=voice(piece);
+      const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(voice(piece)));
       const handle=document.createElement("span");handle.className="sizeHandle";handle.setAttribute("aria-hidden","true");
       node.append(label,handle);node.setAttribute("aria-label",(i+1)+" · "+label.textContent);
       position(node,piece);nodes.set(piece.id,node);rack.append(node);
@@ -237,10 +260,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     clearTimeout(timers.get(id));node.dataset.hit="true";
     timers.set(id,setTimeout(()=>{node.dataset.hit="false";timers.delete(id);},140));
   }
+  const snapshot=get("penSampleFrame");
+  const snapshotContext=snapshot.getContext("2d",{willReadFrequently:true});
+  let frozenPixels=null;
   const cursor=document.createElement("span");
   cursor.className="sampleCursor";cursor.setAttribute("aria-hidden","true");cursor.hidden=true;scene.append(cursor);
   function paintSample() {
-    cursor.hidden=sampling===null;
+    cursor.hidden=sampling===null;snapshot.hidden=sampling===null;
+    get("penRetake").hidden=sampling===null;
+    if(sampling===null)frozenPixels=null;
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
     scene.dataset.sampling=String(sampling!==null);updateMoveButton();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
@@ -252,32 +280,42 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function sample(point) {
     if (sampling===null || !active) return;
     const index=sampling;
-    if (onSample(index,mapPoint(point))===false) {
+    if (onSample(index,mapPoint(point),frozenPixels)===false) {
       samplePoint=point;paintSample();
-      putCameraText(get("penSampleStatus"),"Color not captured. Tap a saturated part of the same pen, or cancel its sample button.");
+      putCameraText(get("penSampleStatus"),"No pen found there. Tap its barrel or cap, or retake the frame.");
       return;
     }
     sampling=null;paintSample();
     putCameraText(get("penSampleStatus"),"Color saved. Select a pen to sample it again.");
   }
   function syncSampling() {
-    const color=trackMode.value==="color";
-    if(!active || !color) cancelSampling();
-    get("penSamples").hidden=!color;
-    sampleButtons.forEach(button=>button.disabled=!active || !color);
-    putCameraText(get("penModeHint"),color
-      ? "Tap a colored barrel, cap or strip of tape. One sampled pen is enough to play."
-      : "Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
-    if (sampling===null) putCameraText(get("penSampleStatus"),active
-      ? "Choose a pen, then tap its colored barrel or cap in the preview."
-      : "Start the camera, then sample a colored barrel or cap in the preview.");
+    if(!active)cancelSampling();
+    sampleButtons.forEach(button=>button.disabled=!active);
+    putCameraText(get("penModeHint"),"Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
+    if(sampling===null)putCameraText(get("penSampleStatus"),active
+      ? "Pens track automatically. To pick a pen, hold it in view and choose its sample button."
+      : "Start the camera to track pens or sample a color.");
   }
-  sampleButtons.forEach((button,index)=>button.addEventListener("click",()=>{
-    if(!active || trackMode.value!=="color") return;
-    if(sampling===index){cancelSampling();syncSampling();return;}
+  function freezeForSample(index) {
+    if(!active || video.readyState<2 || !video.videoWidth || !video.videoHeight || video.srcObject?.getVideoTracks()[0]?.muted) {
+      putCameraText(get("penSampleStatus"),"Waiting for a camera frame. Try again when you see the pen.");
+      return;
+    }
+    // Save the very image shown to the player. Tapping a moving live feed can
+    // otherwise sample a different place in a later, downscaled tracking frame.
+    const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
+    snapshot.width=Math.max(1,Math.round(video.videoWidth*scale));
+    snapshot.height=Math.max(1,Math.round(video.videoHeight*scale));
+    snapshotContext.drawImage(video,0,0,snapshot.width,snapshot.height);
+    frozenPixels=snapshotContext.getImageData(0,0,snapshot.width,snapshot.height);
     sampling=index;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
-    scene.focus();paintSample();
-    putCameraText(get("penSampleStatus"),"Tap the colored barrel or cap. With a keyboard, position the crosshair and press Enter.");
+    finishDrag();paintSample();onChange();scene.focus();
+    putCameraText(get("penSampleStatus"),"Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
+  }
+  get("penRetake").addEventListener("click",()=>{if(sampling!==null)freezeForSample(sampling);});
+  sampleButtons.forEach((button,index)=>button.addEventListener("click",()=>{
+    if(sampling===index){cancelSampling();syncSampling();return;}
+    freezeForSample(index);
   }));
   scene.tabIndex=-1;
   scene.addEventListener("pointerdown",event=>{
@@ -317,7 +355,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     const piece=pieces.find(item=>item.id===node.dataset.zone);
     if (!piece) return;
     event.preventDefault();
-    if (!editing) {onStrike(piece.sound,.85);flash(piece.id);return;}
+    if (!editing) {onStrike(voice(piece),.85);flash(piece.id);return;}
     if(drag) return;
     cancelPenMove();select(piece.id);node.focus({preventScroll:true});
     drag={id:piece.id,pointerId:event.pointerId,origin:displayed(event),piece:{...piece},resize:event.target.classList.contains("sizeHandle"),moved:false};
@@ -363,7 +401,11 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   });
   sound.addEventListener("change",()=>{
     if(!editing || !selected || !sounds.has(sound.value))return;
-    cancelPenMove();selectedPiece().sound=sound.value;rebuild();save();onChange();
+    cancelPenMove();
+    const piece=selectedPiece(),style=kitSound.value;
+    if(style==="studio")piece.sound=sound.value;
+    else overrides[style][piece.id]=sound.value;
+    rebuild();save();onChange();
   });
   get("addZone").addEventListener("click",()=>{
     if (!editing) return;
@@ -376,6 +418,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   get("removeZone").addEventListener("click",()=>{
     const index=pieces.findIndex(piece=>piece.id===selected);if(!editing || index<0)return;
     cancelPenMove();finishDrag();clearTimeout(timers.get(selected));timers.delete(selected);
+    for(const edits of Object.values(overrides))delete edits[selected];
     pieces.splice(index,1);selected=pieces[Math.min(index,pieces.length-1)]?.id??null;
     rebuild();updateMoveButton();save();onChange();
   });
@@ -383,7 +426,10 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     cancelSampling();cancelPenMove();finishDrag();scene.dataset.mirror=String(mirror.checked);
     updateGeometry();clearTips();save();onChange();
   });
-  trackMode.addEventListener("change",()=>{cancelPenMove();syncSampling();describeMode();});
+  kitSound.addEventListener("change",()=>{
+    finishDrag();cancelPenMove();rebuild();save();onChange();
+  });
+  trackMode.addEventListener("change",()=>{cancelSampling();cancelPenMove();syncSampling();describeMode();});
   function setCameraActive(value) {
     active=Boolean(value);scene.dataset.live=String(active);
     if(!active){cancelSampling();clearTips();}
@@ -397,7 +443,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function translate() {
     finishDrag();cancelPenMove();
     const current=sound.value;
-    sound.replaceChildren(...drumKit.map(drum=>new Option(cameraText(drum.name),drum.id)));
+    sound.replaceChildren(...Array.from(sounds,([id,name])=>new Option(cameraText(name),id)));
     if (sounds.has(current))sound.value=current;
     rebuild();syncSampling();describeMode();
   }
@@ -405,6 +451,6 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   window.addEventListener("tihulu-camera-language",translate);
   window.addEventListener("pagehide",()=>{finishDrag();cancelSampling();clearTips();});
   return {get zones(){return detectorZones;},get editing(){return editing;},get mirror(){return mirror.checked;},
-    get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>pieces.find(piece=>piece.id===id)?.sound,
+    get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>voice(pieces.find(piece=>piece.id===id)),
     renderTips,clearTips,flash,setCameraActive,setAspect,cancelSampling};
 }

@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs';
-import {performanceTimers} from './performance-timers.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs';
-import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
-import {createSongWorkspace} from "./song-workspace.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
+import {performanceTimers} from './performance-timers.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
+import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {createSongWorkspace} from "./song-workspace.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.9fc3bfba23bf17990c38eaa9224ca035159b269d.mjs";
+  helperGestureOptions} from "./expressive-helpers.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -896,10 +896,12 @@ async function findPorts(preferLogic){
 }
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
+  const keyboardSource=Symbol();
   return {mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:null,
     controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && onlyHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
+    onKeyboardNotes:notes=>cameraAccompaniment?.harmony(keyboardSource,[],notes,session?.output ?? songRun?.output),
     onKeyboardError:message=>void stopAll(message,true),
     onAudioState:refreshAudio,
     helperTarget:!test && (songWorkspace?.active || ["expressiveChords","fingerChordMelody"].includes(ui.layout.value))?"camera":(!test?(mixedMIDITarget()??"primary"):"primary"),tone:ui.tone.value,synth:synthSettings};
@@ -1159,7 +1161,7 @@ async function start(){
       const chordSlots=plan.hands.filter(h=>h.role==="chord" || h.role==="fingerChord").map(h=>h.slot);
       const hasChordRole=roles().some(role=>role==="chord" || role==="fingerChord");
       const harmony=plan.pitches.filter(n=>!hasChordRole || chordSlots.includes(n.slot)).map(n=>n.pitch);
-      const dry=cameraAccompaniment.harmony("camera",harmony);
+      const dry=cameraAccompaniment.harmony("camera",harmony,plan.pitches,run.output);
       const pitches=plan.pitches.filter(n=>dry.length || (hasChordRole && !chordSlots.includes(n.slot))).map(n=>n.pitch);
       let waiting;
       if(run.expressive){
@@ -1275,7 +1277,7 @@ async function acquireSongOutput() {
 cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acquireOutput:acquireSongOutput,
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
-songWorkspace=createSongWorkspace({onAuditionChord:(source,pitches)=>cameraAccompaniment.harmony(source,pitches),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
+songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
   canStartCamera:()=>!ui.start.disabled,
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),
