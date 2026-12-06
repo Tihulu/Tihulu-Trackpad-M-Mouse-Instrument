@@ -1,5 +1,5 @@
-import {performanceTimers} from './performance-timers.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs';
-import {cameraLanguage} from "./camera-language.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {performanceTimers} from './performance-timers.26008d7447f962615cb8163896999060e080810a.mjs';
+import {cameraLanguage} from "./camera-language.26008d7447f962615cb8163896999060e080810a.mjs";
 
 const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49, clap:39, rim:37, ride:51, cowbell:56};
 const preference = "tihulu.handStudio.drumOutput.v1";
