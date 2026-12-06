@@ -430,6 +430,14 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;
       const ctx=canvas.getContext('2d');
       window.greyRig={tip:.46};
+      // Video readiness precedes the first frame delivered to the tracker.
+      // Hold that callback so a fast click cannot race first-frame setup.
+      const video=document.querySelector('#penVideo'),schedule=video.requestVideoFrameCallback.bind(video);
+      let first=true;
+      video.requestVideoFrameCallback=callback=>schedule((now,meta)=>{
+        if(first){first=false;greyRig.releaseFirst=()=>callback(performance.now(),meta);}
+        else callback(now,meta);
+      });
       const paint=()=>{
         ctx.fillStyle='rgb(178,180,177)';ctx.fillRect(0,0,320,240);
         for(const [x,ink] of [[.68,'rgb(166,168,164)'],[.22,'rgb(192,192,194)']]){
@@ -441,7 +449,11 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
         const timer=setInterval(paint,32);track.stop=()=>{clearInterval(timer);stop();};return stream;
       };
     })()`);
-    await click('startPenCamera');await until("document.querySelector('#penVideo').readyState>=2",'Faint pen camera did not start');
+    await click('startPenCamera');await until("typeof greyRig.releaseFirst==='function'",'Faint pen video was not decoded');
+    assert.equal(await evaluate("document.getElementById('sampleLeft').disabled"),true,
+      'Do not accept a calibration before the first tracking frame sets the preview geometry');
+    await evaluate("greyRig.releaseFirst();true");
+    await until("!document.getElementById('sampleLeft').disabled",'Camera never became ready for calibration');
     async function tapPreview(x,y){
       await evaluate("document.querySelector('#penScene').scrollIntoView({block:'center'})");
       const box=await zoneRect('#penScene');await pointer({x:box.x+x*box.w,y:box.y+y*box.h});

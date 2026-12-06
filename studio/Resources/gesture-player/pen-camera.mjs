@@ -76,7 +76,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       if(color)el.style.setProperty("--pen-swatch","rgb("+color.join(",")+")");else el.style.removeProperty("--pen-swatch");
     });
     get("penClearColors").hidden=!profiles[facing.value].some(Boolean);
-    resetTracking();kit.setCameraActive(Boolean(run?.stream));persist();
+    resetTracking();kit.setCameraActive(Boolean(run?.ratio));persist();
   }
   function sample(index,point,pixels,barrel=null) {
     if(!pixels || !run || (index!==0 && index!==1)) return false;
@@ -91,7 +91,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   function show(key) {
     cameraText=key;message("penCameraStatus",key);
     startButton.disabled=Boolean(run);stopButton.disabled=!run;
-    kit.setCameraActive(Boolean(run?.stream));
+    kit.setCameraActive(Boolean(run?.ratio));
     onChange();
   }
   get("penClearColors").addEventListener("click",()=>{
@@ -117,7 +117,10 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
     const width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
     if(canvas.width!==width || canvas.height!==height || s.ratio!==ratio){
-      canvas.width=width;canvas.height=height;s.ratio=ratio;kit.setAspect(ratio);kit.cancelSampling();resetTracking();
+      canvas.width=width;canvas.height=height;s.ratio=ratio;
+      kit.setAspect(ratio);kit.cancelSampling();resetTracking();
+      // Sampling coordinates and the frozen frame now share the preview geometry.
+      kit.setCameraActive(true);
     }
     if(kit.sampling!==null)return;
     context??=canvas.getContext("2d",{willReadFrequently:true});
