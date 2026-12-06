@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import NoSpeakerCore
 @preconcurrency import GameController
 @preconcurrency import WebKit
 
@@ -11,21 +12,13 @@ final class StudioGamepadInput: NSObject {
     private var timer: Timer?
     private var priorBackground = false
     private var nextDiscovery: TimeInterval = 0
-    private var lastDelivery: TimeInterval = 0
-    private var lastSnapshot = [Report]()
+    private var deliveryGate = StudioGamepadDeliveryGate()
     private var sending = false
     private var started = false
 
-    private struct Report: Equatable {
-        let index: Int
-        let name: String
-        let connected: Bool
-        let buttons: [Float]
-        let axes: [Float]
-        var object: [String: Any] {
-            ["index": index, "id": name, "connected": connected, "mapping": "standard",
-             "buttons": buttons.map(Double.init), "axes": axes.map(Double.init)]
-        }
+    private func object(_ report: StudioGamepadSnapshot) -> [String: Any] {
+        ["index": report.index, "id": report.name, "connected": report.connected, "mapping": "standard",
+         "buttons": report.buttons.map(Double.init), "axes": report.axes.map(Double.init)]
     }
 
     init(web: WKWebView) { self.web = web }
@@ -44,6 +37,7 @@ final class StudioGamepadInput: NSObject {
         timer?.invalidate(); timer = nil
         GCController.shouldMonitorBackgroundEvents = priorBackground
         slots = [GCController?](repeating: nil, count: 4)
+        deliveryGate.reset()
     }
 
     private func schedule(_ interval: TimeInterval) {
@@ -75,27 +69,25 @@ final class StudioGamepadInput: NSObject {
         let connected = slots.contains(where: { $0 != nil })
         schedule(connected ? 1.0/90.0 : 0.25)
         guard !sending else { return }
-        let reports = slots.enumerated().map { index, controller -> Report in
+        let reports = slots.enumerated().map { index, controller -> StudioGamepadSnapshot in
             guard let controller, let p = controller.extendedGamepad else {
-                return Report(index: index, name: "", connected: false, buttons: [], axes: [])
+                return StudioGamepadSnapshot(index: index, name: "", connected: false, buttons: [], axes: [])
             }
             let buttons: [GCControllerButtonInput?] = [p.buttonA, p.buttonB, p.buttonX, p.buttonY,
                 p.leftShoulder, p.rightShoulder, p.leftTrigger, p.rightTrigger, p.buttonOptions, p.buttonMenu,
                 p.leftThumbstickButton, p.rightThumbstickButton, p.dpad.up, p.dpad.down, p.dpad.left, p.dpad.right]
             let axes = [p.leftThumbstick.xAxis.value, -p.leftThumbstick.yAxis.value,
                         p.rightThumbstick.xAxis.value, -p.rightThumbstick.yAxis.value]
-            return Report(index: index, name: controller.vendorName ?? "Mac gamepad", connected: true,
+            return StudioGamepadSnapshot(index: index, name: controller.vendorName ?? "Mac gamepad", connected: true,
                           buttons: buttons.map { $0?.value ?? 0 }, axes: axes)
         }
         // A real native sample heartbeat distinguishes a held control from a frozen web report.
-        guard reports != lastSnapshot || (connected && now - lastDelivery >= 0.15) else { return }
+        guard deliveryGate.admit(reports, at: now) else { return }
         sending = true
-        lastSnapshot = reports
-        lastDelivery = now
-        web.callAsyncJavaScript("window.TihuluGamepads?.update(reports)", arguments: ["reports": reports.map(\.object)],
+        web.callAsyncJavaScript("window.TihuluGamepads?.update(reports)", arguments: ["reports": reports.map(object)],
                                 in: nil, in: .page) { [weak self] result in
             self?.sending = false
-            if case .failure = result { self?.lastSnapshot = [] }
+            if case .failure = result { self?.deliveryGate.reset() }
         }
     }
 
