@@ -20,6 +20,7 @@ final class PerformanceStudioDock: NSView {
     private let status = NSTextField(wrappingLabelWithString: "")
     private let separate = NSButton()
     private let returnHere = NSButton()
+    private let background = NSButton(checkboxWithTitle: "Keep playing in background", target: nil, action: nil)
     private let studio: PerformanceStudio
     private var session: PerformanceStudioWindow?
 
@@ -32,6 +33,9 @@ final class PerformanceStudioDock: NSView {
         returnHere.title = "Move Back Here"
         returnHere.target = self
         returnHere.action = #selector(bringBack)
+        background.target = self
+        background.action = #selector(changeBackgroundPlayback(_:))
+        background.toolTip = "Keep this studio playing while using other panes or apps."
         let heading = NSTextField(labelWithString: studio == .gamepad ? "Xbox Studio" : "Camera Studio")
         heading.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let bar = NSStackView(views: [heading, NSView(), separate, returnHere])
@@ -39,7 +43,7 @@ final class PerformanceStudioDock: NSView {
         bar.alignment = .centerY
         status.alignment = .center
         status.textColor = .secondaryLabelColor
-        for item in [bar, viewport, status] as [NSView] {
+        for item in [bar, background, viewport, status] as [NSView] {
             item.translatesAutoresizingMaskIntoConstraints = false
             addSubview(item)
         }
@@ -47,7 +51,9 @@ final class PerformanceStudioDock: NSView {
             bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             bar.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            viewport.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 8),
+            background.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            background.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 4),
+            viewport.topAnchor.constraint(equalTo: background.bottomAnchor, constant: 6),
             viewport.leadingAnchor.constraint(equalTo: leadingAnchor),
             viewport.trailingAnchor.constraint(equalTo: trailingAnchor),
             viewport.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -68,6 +74,8 @@ final class PerformanceStudioDock: NSView {
         returnHere.isHidden = !detached
         separate.title = detached ? "Show Studio Window" : "Open in Separate Window"
     }
+    func showBackgroundPlayback(_ enabled: Bool) { background.state = enabled ? .on : .off }
+    @objc private func changeBackgroundPlayback(_ sender: NSButton) { session?.setBackgroundPlayback(sender.state == .on) }
     @objc private func openWindow() { PerformanceStudioWindow.open(studio) }
     @objc private func bringBack() { session?.embed(in: self) }
     func leave() {

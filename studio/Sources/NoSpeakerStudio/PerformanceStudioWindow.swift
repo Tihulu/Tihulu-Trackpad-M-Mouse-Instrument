@@ -8,6 +8,7 @@ enum PerformanceStudio: String, Hashable {
     case gamepad, camera
     var title: String { self == .gamepad ? "Gamepad Studio" : "Hand Studio" }
     var midiName: String { "Tihulu " + title + " Out" }
+    var backgroundKey: String { "Tihulu.Studios." + rawValue + ".backgroundPlayback" }
 }
 
 /// Each instrument has one independently owned audio, media and MIDI session.
@@ -27,6 +28,9 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     private weak var dock: PerformanceStudioDock?
     private var isDetached = false
     private var hasStarted = false
+    private(set) var keepsPlayingInBackground: Bool
+    private weak var backgroundButton: NSButton?
+    private var backgroundActivity: NSObjectProtocol?
     private var windowForSheet: NSWindow? { stage.window }
 
     static func session(for studio: PerformanceStudio) -> PerformanceStudioWindow {
@@ -38,6 +42,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     func attach(_ dock: PerformanceStudioDock) {
         self.dock = dock
+        dock.showBackgroundPlayback(keepsPlayingInBackground)
         dock.showDetached(isDetached)
         if !isDetached { embed(in: dock) }
     }
@@ -56,7 +61,11 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     func leave(_ dock: PerformanceStudioDock) {
         guard self.dock === dock else { return }
         self.dock = nil
-        if !isDetached { retire() }
+        if !isDetached {
+            if keepsPlayingInBackground, let parent = window?.contentView {
+                moveStage(into: parent)
+            } else { retire() }
+        }
     }
 
     private weak var pinButton: NSButton?
@@ -94,17 +103,17 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         }
     }
 
-    static func pauseCamera() {
-        windows[.camera]?.emit("window.dispatchEvent(new Event('tihulu-camera-pause'))", arguments: [:])
-    }
-
     static func panicAll() {
         // Destroying the old documents also releases local Web Audio and camera tracks.
-        for controller in windows.values { controller.load(tuning: nil) }
+        for controller in Array(windows.values) where controller.hasStarted {
+            if controller.dock == nil && !controller.isDetached { controller.retire() }
+            else { controller.load(tuning: nil) }
+        }
     }
 
     private init(studio: PerformanceStudio) {
         self.studio = studio
+        keepsPlayingInBackground = UserDefaults.standard.bool(forKey: studio.backgroundKey)
         midi = NativeStudioMIDIBridge(outputName: studio.midiName)
         preferences = StudioWebPreferences(studio: studio.rawValue)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 740),
@@ -120,6 +129,16 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
             window.cascadeTopLeft(from: NSPoint(x: companion.frame.minX, y: companion.frame.maxY))
         }
         window.setFrameAutosaveName(frameName)
+        let background = NSButton(checkboxWithTitle: "Keep playing in background", target: self,
+                                  action: #selector(toggleBackgroundPlayback(_:)))
+        background.state = keepsPlayingInBackground ? .on : .off
+        background.toolTip = "Keep this studio playing when hidden, minimized, or closed while Tihulu Instrument stays open."
+        background.sizeToFit()
+        let playbackAccessory = NSTitlebarAccessoryViewController()
+        playbackAccessory.layoutAttribute = .right
+        playbackAccessory.view = background
+        window.addTitlebarAccessoryViewController(playbackAccessory)
+        backgroundButton = background
         if studio == .camera {
             let pin = NSButton(checkboxWithTitle: "Keep visible", target: self, action: #selector(pinCamera(_:)))
             pinButton = pin
@@ -132,8 +151,54 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         }
         window.delegate = self
         window.isReleasedWhenClosed = false
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(hostMiniaturized(_:)), name: NSWindow.didMiniaturizeNotification, object: nil)
+        center.addObserver(self, selector: #selector(applicationHidden(_:)), name: NSApplication.didHideNotification, object: nil)
+        center.addObserver(self, selector: #selector(applicationQuitting(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }
+
+    func setBackgroundPlayback(_ enabled: Bool) {
+        keepsPlayingInBackground = enabled
+        UserDefaults.standard.set(enabled, forKey: studio.backgroundKey)
+        backgroundButton?.state = enabled ? .on : .off
+        dock?.showBackgroundPlayback(enabled)
+        updateBackgroundActivity()
+        if !enabled, dock == nil, !isDetached {
+            retire()
+        } else if !enabled, NSApp.isHidden || stage.window?.isMiniaturized == true {
+            pauseIfNeeded()
+        }
+    }
+
+    @objc private func toggleBackgroundPlayback(_ sender: NSButton) {
+        setBackgroundPlayback(sender.state == .on)
+    }
+
+    private func updateBackgroundActivity() {
+        if keepsPlayingInBackground && activeDocument {
+            if backgroundActivity == nil {
+                backgroundActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                                           reason: studio.title + " background playback")
+            }
+        } else if let activity = backgroundActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            backgroundActivity = nil
+        }
+    }
+
+    @objc private func hostMiniaturized(_ notification: Notification) {
+        guard let host = notification.object as? NSWindow, host === stage.window else { return }
+        pauseIfNeeded()
+    }
+    @objc private func applicationHidden(_ notification: Notification) { pauseIfNeeded() }
+    @objc private func applicationQuitting(_ notification: Notification) { retire() }
+
+    private func pauseIfNeeded() {
+        guard !keepsPlayingInBackground else { return }
+        let event = studio == .camera ? "tihulu-camera-pause" : "tihulu-studio-pause"
+        emit("window.dispatchEvent(new Event(name))", arguments: ["name": event])
+    }
 
     @objc private func pinCamera(_ sender: NSButton) {
         window?.level = sender.state == .on ? .floating : .normal
@@ -220,7 +285,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         }
         if message.name == "tihuluStudioWindow", studio == .camera,
            (message.body as? String) == "cameraCanContinue" {
-            replyHandler(isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden, nil)
+            replyHandler(keepsPlayingInBackground || (isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden), nil)
         } else if message.name == "tihuluStudioWindow", studio == .gamepad {
             if !isDetached { Self.open(.gamepad) }
             guard let window else { replyHandler(nil,"Window closed."); return }
@@ -253,6 +318,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === view else { return }
         activeDocument = false
+        updateBackgroundActivity()
         gamepads?.stop(); gamepads = nil
         midi.close()
     }
@@ -260,6 +326,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === view else { return }
         activeDocument = isStudioPage(webView.url)
+        updateBackgroundActivity()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -337,6 +404,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     private func tearDownDocument() {
         activeDocument = false
+        updateBackgroundActivity()
         gamepads?.stop(); gamepads = nil
         midi.onReceive = nil; midi.onPortsChanged = nil; midi.close()
         guard let web = view else { return }
@@ -351,6 +419,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     }
 
     private func retire() {
+        NotificationCenter.default.removeObserver(self)
         hasStarted = false
         loadTask?.cancel()
         tearDownDocument()
@@ -358,7 +427,23 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         if Self.windows[studio] === self { Self.windows.removeValue(forKey: studio) }
     }
 
+    private func hidePreservingPlayback() {
+        if let dock { embed(in: dock); return }
+        isDetached = false
+        window?.orderOut(nil)
+        window?.level = .normal
+        pinButton?.state = .off
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard hasStarted, keepsPlayingInBackground else { return true }
+        hidePreservingPlayback()
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
+        guard hasStarted else { return }
+        if keepsPlayingInBackground { hidePreservingPlayback(); return }
         isDetached = false
         guard let dock else { retire(); return }
         // Closing is a stop gesture. Returning via Move Back Here preserves the running document.
@@ -368,10 +453,5 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         embed(in: dock)
     }
 
-    func windowDidMiniaturize(_ notification: Notification) {
-        if studio == .camera {
-            Self.pauseCamera()
-        }
-    }
 }
 #endif

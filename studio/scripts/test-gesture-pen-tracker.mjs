@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPenTracker,samplePenColor} from '../Resources/gesture-player/pen-tracker.mjs';
+import {createPenTracker,samplePenColor,samplePenOutline,validPenOutline} from '../Resources/gesture-player/pen-tracker.mjs';
 
 const black=[35,38,42], cyan=[5,212,210], pink=[232,43,143];
 const zones=[{id:'left',x:.05,y:.6,width:.42,height:.28},{id:'right',x:.53,y:.6,width:.42,height:.28}];
@@ -256,4 +256,68 @@ for (const [fps,period] of [[30,125],[30,100],[60,125],[60,100]]) test(
       assert.deepEqual(still.hits,[]);
     }
   }
+});
+
+const darkGrey=[168,170,166],lightGrey=[188,189,190],wall=[178,180,177];
+const faintFrame=(tips=[],marks=[])=>scene([],[[0,0,160,120,wall],...tips.map(([x,y,ink])=>[x-1,y-24,3,25,ink]),...marks]);
+const imagePoint=(x,y)=>({x:x/159,y:y/119});
+
+test('a pale grey shaft blended into the wall is playable from a single sample or two marked points',()=>{
+  const pens=[[40,58,darkGrey],[120,58,lightGrey]],frame=faintFrame(pens);
+  const middle=imagePoint(40,44),tip=imagePoint(120,58);
+  assert.equal(samplePenColor(frame,middle.x,middle.y),null);
+  const left=samplePenOutline(frame,middle),right=samplePenOutline(frame,tip,imagePoint(120,42));
+  assert.ok(validPenOutline(left));assert.ok(validPenOutline(right));
+  assert.equal(left.polarity,-1);assert.equal(right.polarity,1);
+  const tracker=createPenTracker({mode:'color',outlines:[left,right]});
+  const hits=[[],[]];
+  for(let i=0;i<120;i++){
+    const y=Math.round(67-11*Math.cos(i*Math.PI/3));
+    const result=tracker.update(faintFrame([[40,y,darkGrey],[120,y,lightGrey]]),i*1000/60,zones);
+    for(const h of result.hits)hits[h.pen].push(h.zoneId);
+  }
+  assert.deepEqual(hits,[Array(20).fill('left'),Array(20).fill('right')]);
+  assert.deepEqual(tracker.update(faintFrame(),2000,zones),{pens:[null,null],hits:[]});
+  // Stored outline polarity distinguishes the sticks even on opposite sides.
+  tracker.reset();
+  const crossed=tracker.update(faintFrame([[120,58,darkGrey],[40,58,lightGrey]]),2100,zones);
+  close(crossed.pens[0].x,.75);close(crossed.pens[1].x,.25);
+});
+
+test('marking the exposed upper tip overrides the default lower end for this shaft alone',()=>{
+  const frame=faintFrame([[42,69,darkGrey]]);
+  const upper=samplePenOutline(frame,imagePoint(42,45),imagePoint(42,59));
+  assert.ok(validPenOutline(upper));
+  const tracker=createPenTracker({mode:'color',outlines:[upper,upper]});
+  const {pens,hits}=tracker.update(frame,0,zones);
+  assert.equal(pens.filter(Boolean).length,1);close(pens.find(Boolean).y,45/119);
+  assert.deepEqual(hits,[]);
+});
+
+test('flat walls, a single boundary and two points marked across different faint shafts do not calibrate',()=>{
+  const blank=faintFrame([],[[0,0,76,120,darkGrey]]);
+  for(const x of [30,75,80])assert.equal(samplePenOutline(blank,imagePoint(x,45),imagePoint(x,65)),null);
+  const frame=faintFrame([[25,58,darkGrey],[125,58,lightGrey]]);
+  assert.equal(samplePenOutline(frame,imagePoint(25,58),imagePoint(125,42)),null);
+  assert.equal(samplePenOutline(frame,imagePoint(25,58),imagePoint(25,58)),null);
+  assert.equal(validPenOutline({rgb:darkGrey,contrast:3}),false);
+});
+
+test('unsampled faint pens start on motion, hold a stationary cursor and disappear without a phantom hit',()=>{
+  const tracker=createPenTracker({mode:'shape'});
+  const marks=[[78,20,4,28,lightGrey]];
+  assert.deepEqual(tracker.update(faintFrame([],marks),0,zones),{pens:[null,null],hits:[]});
+  for(const ms of [33,66,99,132]){
+    const result=tracker.update(faintFrame([[40,58,darkGrey],[120,58,lightGrey]],marks),ms,zones);
+    assert.equal(result.pens.filter(Boolean).length,2);assert.deepEqual(result.hits,[]);
+  }
+  assert.deepEqual(tracker.update(faintFrame([],marks),165,zones),{pens:[null,null],hits:[]});
+});
+
+test('a camera exposure change cannot acquire the stationary edge of a faint object as a pen',()=>{
+  const tracker=createPenTracker();
+  const dim=faintFrame([],[[50,40,3,27,darkGrey]]);
+  const bright={...dim,data:Uint8ClampedArray.from(dim.data,(n,i)=>i%4===3 ? n : n+18)};
+  assert.deepEqual(tracker.update(dim,0,zones),{pens:[null,null],hits:[]});
+  assert.deepEqual(tracker.update(bright,33,zones),{pens:[null,null],hits:[]});
 });

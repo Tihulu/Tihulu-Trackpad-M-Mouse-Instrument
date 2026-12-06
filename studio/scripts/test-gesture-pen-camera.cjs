@@ -421,6 +421,52 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     assert.equal(await evaluate("document.querySelector('[data-zone=snare]').dataset.sound"),'snare');
     assert.equal(await evaluate("document.querySelector('[data-zone=snare]').style.left"),stored);
     assert.equal(await evaluate('penEvidence.requests.length'),0,'Reload started capture without a gesture');
+    // Two grey pens and their background all fall in the same original
+    // luminance band. Calibrate through mirrored preview taps on actual video.
+    await checkbox('penMirror',true);await select('penFacing','user');
+    await select('penTipEnd','auto');
+    if(await evaluate("!document.querySelector('#penClearColors').hidden"))await click('penClearColors');
+    await evaluate(`(()=>{
+      const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;
+      const ctx=canvas.getContext('2d');
+      window.greyRig={tip:.46};
+      const paint=()=>{
+        ctx.fillStyle='rgb(178,180,177)';ctx.fillRect(0,0,320,240);
+        for(const [x,ink] of [[.68,'rgb(166,168,164)'],[.22,'rgb(192,192,194)']]){
+          ctx.fillStyle=ink;ctx.fillRect(Math.round(x*320)-3,Math.round(greyRig.tip*240)-49,6,50);
+        }
+      };
+      navigator.mediaDevices.getUserMedia=async()=>{
+        paint();const stream=canvas.captureStream(30),track=stream.getVideoTracks()[0],stop=track.stop.bind(track);
+        const timer=setInterval(paint,32);track.stop=()=>{clearInterval(timer);stop();};return stream;
+      };
+    })()`);
+    await click('startPenCamera');await until("document.querySelector('#penVideo').readyState>=2",'Faint pen camera did not start');
+    async function tapPreview(x,y){
+      await evaluate("document.querySelector('#penScene').scrollIntoView({block:'center'})");
+      const box=await zoneRect('#penScene');await pointer({x:box.x+x*box.w,y:box.y+y*box.h});
+    }
+    await click('sampleLeft');await click('penMarkOutline');
+    await tapPreview(.32,.46);await tapPreview(.32,.34);
+    await until("document.querySelector('#sampleLeft').dataset.method==='outline'",'Two-point outline was not saved');
+    await click('sampleRight');await tapPreview(.78,.35);
+    await until("document.querySelector('#sampleRight').dataset.method==='outline'",'One-tap outline fallback was not saved');
+    await until(trackingBoth,'Two distinct calibrated outlines were not visible');
+    const greyTips=()=>evaluate("['penTip0','penTip1'].map(id=>[+document.getElementById(id).dataset.x,+document.getElementById(id).dataset.y])");
+    const initialGrey=await greyTips();
+    assert.ok(Math.abs(initialGrey[0][0]-.68)<.025 && Math.abs(initialGrey[1][0]-.22)<.025,JSON.stringify(initialGrey));
+    assert.ok(initialGrey.every(([,y])=>Math.abs(y-.46)<.025),JSON.stringify(initialGrey));
+    for(const y of [.49,.53,.57,.62,.65]){
+      await evaluate('greyRig.tip='+y);await pause(43);
+    }
+    await until("Number(document.getElementById('penTip0').dataset.y)>.62 && Number(document.getElementById('penTip1').dataset.y)>.62",'Grey shafts lost their marked ends in motion');
+    await click('stopPenCamera');await send('Page.reload');
+    await until("document.querySelector('#sampleLeft')?.dataset.method==='outline' && document.querySelector('#sampleRight')?.dataset.method==='outline'",'Outline references were not restored after reload');
+    assert.equal(await evaluate("document.getElementById('penSampleMethod0').textContent"),'Outline saved');
+    await click('cameraLanguage');
+    assert.equal(await evaluate("document.getElementById('penSampleMethod0').textContent"),'Şekil kaydedildi');
+    await click('penClearColors');
+    assert.deepEqual(await evaluate("['sampleLeft','sampleRight'].map(id=>document.getElementById(id).dataset.sampled)"),['false','false']);
     assert.deepEqual(await evaluate('penEvidence.errors'),[]);
   } finally {
     if(chrome && chrome.exitCode===null && !chrome.signalCode){

@@ -99,10 +99,11 @@ function voiceStep(config, chord, step) {
 
 export class Sequencer {
   constructor({
-    onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT,
+    onNoteOn = () => {}, onNoteOff = () => {}, onVoicesChanged = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT,
     clock = () => globalThis.performance.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
+    this.onVoicesChanged = onVoicesChanged;
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
     this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
@@ -237,6 +238,7 @@ export class Sequencer {
     const voices = part.voices.splice(0);
     part.gateEnd = null;
     for (const {note, owner} of voices) this.onNoteOff(part.slot, note, owner);
+    if (voices.length) this.onVoicesChanged(part.slot,part.voices);
     if (resetStep) {
       const hadStep = part.step !== -1;
       part.step = -1; part.lastTick = null;
@@ -253,6 +255,7 @@ export class Sequencer {
     part.voices = part.voices.filter(voice => notes.includes(voice.note));
     if (!part.voices.length) part.gateEnd = null;
     for (const {note, owner} of released) this.onNoteOff(part.slot, note, owner);
+    if (released.length) this.onVoicesChanged(part.slot,part.voices);
   }
   _cancelTimer() {
     this.generation++;
@@ -268,11 +271,12 @@ export class Sequencer {
     const generation = this.generation;
     for (const note of notes) {
       const owner = `seq:${part.slot}:${++this.noteId}:${note}`;
-      part.voices.push({note, owner});
+      part.voices.push({note, owner, velocity});
       this.onNoteOn(part.slot, note, velocity, owner);
       if (generation !== this.generation) return;
     }
-    this.onStep(part.slot, part.step, [...notes]);
+    if (notes.length) this.onVoicesChanged(part.slot,part.voices);
+    if (generation === this.generation) this.onStep(part.slot, part.step, [...notes]);
   }
   _pump() {
     this._cancelTimer();

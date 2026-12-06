@@ -107,3 +107,37 @@ test("piano keys and transport can own the same pitch independently within a bou
   out.releaseSource("key:63");assert.deepEqual(receiver.messages.at(-1),[0x80,60,0]);
   await out.close();
 });
+
+test("full finger voicings have priority over doubled accompaniment without silencing the camera",async()=>{
+  const receiver=port(), out=await createGestureOutput({mode:"midi",port:receiver,helper:null});
+  const chord=Array.from({length:12},(_,i)=>48+i);
+  out.updateSource("accompaniment:arp",chord.map(n=>n+12));
+  out.updateSource("accompaniment:bass",[36]);
+  const epoch=out.panicEpoch;
+  assert.equal(out.update(chord),0);
+  assert.equal(out.panicEpoch,epoch);
+  assert.ok(chord.every(n=>on(receiver.messages).some(([,note])=>note===n)));
+  const sounding=new Set();
+  for(const [status,note] of receiver.messages){
+    if((status>>4)===9)sounding.add(note);
+    if((status>>4)===8)sounding.delete(note);
+  }
+  assert.ok(sounding.has(36));assert.equal(sounding.size,24);
+  await out.close();assert.equal(on(receiver.messages).length,off(receiver.messages).length);
+});
+
+test("automatic pulses yield MIDI members to the next microtonal finger chord under sustain",async()=>{
+  const receiver=port(), out=await createGestureOutput({mode:"midi",port:receiver,channel:1,microtonal:true,helper:"sustain",helperTarget:"camera"});
+  const old=Array.from({length:7},(_,i)=>45.2+i), arp=Array.from({length:7},(_,i)=>74.3+i);
+  out.update(old,1);
+  out.updateSource("accompaniment:arp",arp);
+  const next=[60.25,64.15,67.35];
+  assert.equal(out.update(next,1),0);
+  assert.ok(next.every(n=>on(receiver.messages).some(([,key])=>key===Math.round(n))));
+  assert.equal(off(receiver.messages).filter(([,key])=>old.some(n=>Math.round(n)===key)).length,0);
+  const held=receiver.messages.length;
+  for(let i=0;i<5;i++)assert.equal(out.update(next,1),0);
+  assert.equal(receiver.messages.length,held,"Steady held fingers rearticulated voices");
+  out.update([],0);await out.close();
+  assert.equal(on(receiver.messages).length,off(receiver.messages).length);
+});

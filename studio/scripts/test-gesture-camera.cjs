@@ -489,7 +489,7 @@ async function rehearse(scenario) {
     check(effects.every(box=>!box.disabled && box.checked===selected.includes(box.value)),"Stop lost the selected effect combination");
     return;
   }
-  if (["stageCamera","songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
+  if (["stageCamera","fingerGroove","songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
     const choose=(id,value)=>{get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     const activePitches=()=>{
       const bends=new Map(),notes=new Map();
@@ -546,6 +546,40 @@ async function rehearse(scenario) {
     choose("songStyle","western");
     if(get("mirror").checked)get("mirror").click();
 
+    if (scenario === "fingerGroove") {
+      choose("songMode","chords");choose("songOtherHand","unused");
+      const fields=get("accompanimentFields");
+      for(const [name,value] of [["Arpeggiator","pulse"],["Bass","root"]]) {
+        const select=fields.querySelector('[aria-label="'+name+'"]');
+        select.value=value;select.dispatchEvent(new Event("change"));
+      }
+      fields.querySelector(".drum-enable:has(+.drum-pattern-grid) input").click();
+      get("songCamera").click();await tick();
+      const {songChordPitches,createSongDraft,songChordDefinition}=await import("./song-library.mjs");
+      const draft={...createSongDraft(),style:"western"};
+      const scorePaint=new MutationObserver(()=>{});
+      scorePaint.observe(get("songTime"),{childList:true});
+      for(const finger of [1,2,3,4,5,3,1,5,2,4]) {
+        guidePoints=shape(finger);
+        frame();frame();frame();
+        const expected=songChordPitches(songChordDefinition(draft,"main",finger));
+        const held=()=>expected.every(n=>activePitches().some(p=>Math.abs(p-n)<.001));
+        check(held(),"Camera did not sound finger "+finger+" over the groove");
+        check(get("fingerLegend").querySelector('[data-state="playing"] .fingerCount')?.textContent===String(finger),
+          "Finger guide did not follow the changed chord");
+        for(let i=0;i<5;i++) {
+          frame();watch();
+          check(held(),"Accompaniment clipped a held finger chord");
+        }
+        check(!scorePaint.takeRecords().length,"Unmoved score was rebuilt while holding a camera chord");
+        await tick();
+      }
+      check(midi.some(([s])=>s===0x99),"Camera never gated channel-ten percussion");
+      guidePoints=shape(0);frame();frame();frame();
+      get("songStop").click();await tick();
+      check(!activePitches().length && events(9)===events(8),"Finger transitions left a note on at Stop");
+      scorePaint.disconnect();return;
+    }
     if (scenario === "songMappedHelpers") {
       choose("songMode", "chords");
       choose("songOtherHand", "unused");
@@ -977,6 +1011,7 @@ const cases = {
   stageCamera:"selecting repertoire changes camera tuning and releases a held Rast chord before switching to microtonal jazz",
   numericCameraSettings:"camera numeric validation gates free and Song entries and recovers at both valid maximum settings",
   songNativeHandoff:"native tuning handoff leaves a stopped Song safely, preserves its edits and plays exact keyboard cents",
+  fingerGroove:"held and changing 1–5 finger chords keep their tuned voices over bass, pulse and drums without repainting the score",
   songSingleHand:"one-hand Song camera preserves edited individual tuning through same-hand bend, sustain and missing frames",
   songMappedHelpers:"Song camera maps wrist to per-voice pitch bend and index pinch to sustain on a held makam chord",
   songTwoHands:"two-hand Song camera follows main and meyan banks while preserving melody and missing-hand deadlines",

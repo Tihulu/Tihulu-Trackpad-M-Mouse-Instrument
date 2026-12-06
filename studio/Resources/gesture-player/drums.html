@@ -20,7 +20,7 @@
 <div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
 <p id="penCameraStatus" role="status">Camera off</p><p id="penTrackingStatus" aria-live="off"></p>
 <details id="penSettings"><summary>Tracking &amp; calibration</summary>
-<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shape">Automatic · shape and color</option><option value="color">Color tracking</option></select></label>
+<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shape">Automatic · shape and color</option><option value="color">Sampled pens · color or outline</option></select></label>
 <label>Tracked end<select id="penTipEnd"><option value="auto">Auto · free end</option><option value="upper">Upper end</option><option value="lower">Lower end</option></select></label>
 <label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
 <label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
@@ -30,7 +30,7 @@
 <button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
 <p id="penMoveStatus" class="hint" role="status" hidden></p>
 </div>
-<div id="penSamples"><div class="transport"><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1</button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2</button><button type="button" id="penRetake" hidden>Retake frame</button><button type="button" id="penClearColors" hidden>Clear saved colors</button></div>
+<div id="penSamples"><div class="transport"><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1<small id="penSampleMethod0" hidden></small></button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2<small id="penSampleMethod1" hidden></small></button><button type="button" id="penMarkOutline" hidden aria-pressed="false">Mark tip and shaft</button><button type="button" id="penRetake" hidden>Retake frame</button><button type="button" id="penClearColors" hidden>Clear pen samples</button></div>
 <p id="penSampleStatus" role="status">Start the camera to track pens or sample a color.</p></div>
 <div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage">
 <video id="penVideo" muted playsinline autoplay></video>

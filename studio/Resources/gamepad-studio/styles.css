@@ -197,7 +197,12 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 
 .pad-card {position:relative;min-width:0;display:flex}
 .pad-card .music-pad {width:100%;min-width:0}
-.pad-card .pad-top {padding-right:28px}
+.pad-card .pad-top {padding-right:70px}
+.pad-card .pad-move {position:absolute;top:0;right:38px;width:34px;height:40px;display:grid;place-items:center;border:0;background:transparent;color:var(--muted);touch-action:none;cursor:grab}
+.pad-move svg {width:15px;height:15px}
+.pad-card .pad-move:hover,.pad-card .pad-move:focus-visible {color:var(--accent)}
+.pad-card .pad-move.moving {cursor:grabbing}
+.pad-card.swap-target {outline:2px solid var(--accent);outline-offset:2px}
 .scale-filters {display:contents}
 .pad-card .pad-edit {position:absolute;right:0;top:0;width:40px;height:40px;display:grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:5px}
 .pad-edit svg {width:15px;height:15px}
