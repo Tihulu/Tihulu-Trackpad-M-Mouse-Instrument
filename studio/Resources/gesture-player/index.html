@@ -7,22 +7,24 @@
 <script type="module" src="./player.mjs"></script>
 </head>
 <body data-view="basic">
-<header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="/gesture/drums.html">Drum Pads &amp; Air Drums</a><a href="/classic">Keyboard &amp; MIDI tools</a></nav></header>
+<header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="/gesture/drums.html">Drum Pads &amp; Air Drums</a><a href="/classic">Keyboard &amp; MIDI tools</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></nav></header>
 <main>
 <div class="heading studioHeading"><h1>Hand Studio</h1>
 <div class="viewSwitch" role="group" aria-label="Studio view"><button type="button" id="basicView" aria-pressed="true">Basic</button><button type="button" id="proView" aria-pressed="false">Pro</button></div></div>
 <div class="workspaceModes" aria-label="Performance workspace">
 <button id="openPresets" type="button" aria-haspopup="dialog">Song presets</button><span id="activePreset" role="status"></span>
 <button id="freeWorkspace" type="button" aria-pressed="true">Free play</button>
-<button id="songWorkspace" type="button" aria-pressed="false">Song performance</button>
+
 </div>
 <dialog id="presetDialog" aria-labelledby="presetHeading">
 <div class="presetHeading"><h2 id="presetHeading">Song presets</h2><button id="closePresets" type="button" aria-label="Close song presets">Close</button></div>
-<label>Collection<select id="presetGroup"><option value="mine">My presets</option><option value="turkish">Turkish classical</option><option value="world">World</option><option value="jazz">Jazz</option></select></label>
+<label>Collection<select id="presetGroup"><option value="">Choose a collection</option><option value="mine">My presets</option><option value="world">World</option><option value="jazz">Jazz</option><option value="experimental">Experimental</option></select></label>
+<label id="presetTraditionBox" hidden>Tradition<select id="presetTradition"></select></label>
+<label id="presetScaleFilterBox" hidden>Scale or makam<select id="presetScaleFilter"></select></label>
 <label id="presetChoiceBox">Song or chord bank<select id="presetChoice"></select></label>
 <p id="presetDescription"></p><ol id="presetVoices" aria-label="Finger assignments"></ol>
 <a id="presetSource" hidden target="_blank" rel="noopener"></a>
-<div class="presetActions"><button type="button" class="primary" id="loadPreset">Load preset</button><button type="button" id="deletePreset" hidden>Delete…</button><button type="button" id="confirmDeletePreset" hidden>Confirm deletion</button></div>
+<div class="presetActions"><button type="button" class="primary" id="loadPreset">Load preset</button><button id="songWorkspace" type="button" hidden>Open full score</button><button type="button" id="deletePreset" hidden>Delete…</button><button type="button" id="confirmDeletePreset" hidden>Confirm deletion</button></div>
 <div class="savePresetBox"><h3>Save this setup</h3><label>Preset name<input type="text" maxlength="80" id="presetName" autocomplete="off" placeholder="Song or set name"></label>
 <div class="presetActions"><button type="button" id="savePreset">Save new preset</button><button type="button" id="updatePreset" hidden>Update loaded preset</button></div></div>
 <p role="status" id="presetNotice"></p>
@@ -44,9 +46,8 @@
 <div id="songProgression" class="songProgression" tabindex="0" aria-label="Accompaniment progression"></div></details>
 <div id="songLive" class="songLive"><div id="songCameraSlot" hidden></div><div id="songKeyboardSlot">
 <div id="songFingerBank" class="songFingerBank" aria-label="Five finger assignments"></div>
-<details class="songExtras"><summary>Tuned piano</summary><div class="songPianoHeading"><h3>Notes &amp; tuning</h3><span id="songPitches">Ready</span></div>
-<div id="songPiano" class="songPiano" role="group" aria-label="Piano keyboard with individual tuning offsets"></div>
-</details></div></div>
+<p id="songPitches" aria-label="Sounding notes and tuning">Ready</p>
+</div></div>
 <details class="songPractice"><summary>Practice</summary>
 <div class="songSetup"><label>Tempo · quarter notes/min<input id="songTempo" type="number" min="30" max="180" step="1" value="102"></label><label>Phrase loop<select id="songLoop"><option value="">Whole song</option></select></label><label>Curcuna pattern<select id="songMeter"></select></label></div>
 <label class="check"><input id="songMetronome" type="checkbox">Metronome</label>
@@ -55,6 +56,10 @@
 <details class="songEdit"><summary>Tuning &amp; accompaniment</summary>
 <div class="songSetup"><label>Tuning reference<select id="songTuning"></select></label><label id="songDoublingBox" class="check"><input id="songDoubling" type="checkbox">Double the melody one octave below</label></div>
 <p id="songTuningHint"></p><div id="songTuningNotes" class="songTuningNotes"></div>
+<details id="songAudition" class="proSetting"><summary>Audition tuned notes</summary>
+<label>Add a note<select id="auditionNote"></select></label>
+<div id="auditionNotes" aria-label="Hold notes to audition"></div>
+<button id="clearAuditionNotes" type="button">Clear audition notes</button></details>
 <details><summary>Edit the five finger assignments</summary>
 <div class="songSetup"><label>Section bank<select id="songEditBank"><option value="main">Aranağme, zemin &amp; nakarat</option><option value="meyan">Meyan</option></select></label><label>Finger assignment<select id="songEditFinger"></select></label><label>Chord name<input id="songChordName" type="text" maxlength="80"></label></div>
 <p>Chord octave moves every voice together. Individual note fields show the original voicing. C4 is MIDI 60.</p>
@@ -113,7 +118,8 @@
 </fieldset>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
 <div id="pitchControls">
-<label>Scale collection<select id="scaleGroup"></select></label>
+<label>Scale collection<select id="scaleFamily"></select></label>
+<label id="scaleTraditionBox" hidden>Tradition<select id="scaleGroup"></select></label>
 <div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label><span id="rootLabel">Root</span><select id="root"></select></label></div>
 <div class="pair proSetting"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
 <details class="proSetting"><summary>Tuning details &amp; personal scales</summary>

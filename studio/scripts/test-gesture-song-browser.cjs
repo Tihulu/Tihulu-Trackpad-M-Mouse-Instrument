@@ -16,12 +16,32 @@ async function repertoire(frame) {
     win.location.reload();await ready;win=frame.contentWindow;doc=frame.contentDocument;
   }
   check(doc.body.dataset.view==="basic","First visit bypassed Basic");
+  check(doc.documentElement.lang==="en" && get("start").textContent==="Start camera","First visit must use English");
   check(get("songPanel").hidden && !get("songWorkspace").getBoundingClientRect().height,"Basic opened the score workspace");
-  click("openPresets");check(get("presetDialog").open && get("presetGroup").value==="turkish","First visit should offer Turkish songs");
+  click("openPresets");
+  check(get("presetDialog").open && !get("presetGroup").value && !get("presetChoice").options.length && get("songWorkspace").hidden,"First visit exposed an unrelated song");
+  choose("presetGroup","world");
+  check(!get("presetChoice").options.length,"World must wait for a tradition");
+  choose("presetTradition","Turkish / Ottoman");
+  check(!get("presetScaleFilterBox").hidden && !get("presetScaleFilter").value,"Optional makam filter omitted its All scales choice");
+  choose("presetScaleFilter","tr.nihavend-song53");
+  check([...get("presetChoice").options].some(item=>item.value==="kimseye-etmem-sikayet") &&
+    ![...get("presetChoice").options].some(item=>item.value==="yine-bir-gulnihal"),"Makam filter mixed unrelated song presets");
   await load("kimseye-etmem-sikayet");
   check(get("scale").value==="tr.nihavend-song53" && get("layout").value==="fingerChords" && get("fingerLegend").textContent.includes("Gm"),"Turkish factory bank did not reach live gesture mappings");
   choose("finger3-octave","-1");
   check(get("finger3-voice-2-cents").value.startsWith("-5.66"),"Loading the factory bank rounded a voice");
+  click("cameraLanguage");
+  check(doc.documentElement.lang==="tr" && get("start").textContent==="Kamerayı başlat" &&
+    get("scale").value==="tr.nihavend-song53" && get("finger3-voice-2-cents").value.startsWith("-5.66"),
+    "Language switch changed chord tuning, scale or camera text");
+  await reload();
+  check(doc.documentElement.lang==="tr" && get("openPresets").textContent==="Şarkı presetleri","Turkish choice was not restored");
+  click("openPresets"); choose("presetGroup","world"); choose("presetTradition","Turkish / Ottoman"); choose("presetChoice","kimseye-etmem-sikayet");
+  const factory=await import(new URL("./song-repertoire.mjs",doc.baseURI));
+  const song=factory.SONG_REPERTOIRE.find(item=>item.id==="kimseye-etmem-sikayet");
+  check(get("presetDescription").textContent.includes(song.description.tr),"Factory bank's Turkish description was not used");
+  click("closePresets"); click("cameraLanguage");
   click("openPresets");get("presetName").value="Nihavend set";click("savePreset");
   const savedID=get("presetChoice").value;
   check(get("presetGroup").value==="mine" && get("presetNotice").textContent.includes("Saved"),"Save did not create My preset");
@@ -34,12 +54,13 @@ async function repertoire(frame) {
   click("openPresets");check(get("presetChoice").length===2,"Named banks did not survive reload");
   await load(savedID);
   check(get("finger3-octave").value==="-1" && get("finger3-voice-2-cents").value.startsWith("-5.66") && get("scale").value==="tr.nihavend-song53","Named bank lost register, makam or per-voice tuning");
+  click("openPresets");choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
   click("songWorkspace");await tick();choose("songStyle","western");choose("song-chord-octave","-1");choose("songMode","chords");
   click("openPresets");get("presetName").value="My full score";click("savePreset");
   const scoredID=get("presetChoice").value;click("closePresets");await reload();
   click("openPresets");await load(scoredID);
   check(!get("songPanel").hidden && get("songStyle").value==="western" && get("songMode").value==="chords" &&
-    get("song-chord-octave").value==="-1" && !get("songPiano").closest("details").open,"Saved score lost banks, mode, register, or reopened the piano");
+    get("song-chord-octave").value==="-1" && !get("songPiano") && !get("songAudition").open,"Saved score lost banks, mode, register, or reopened the piano");
   choose("song-chord-octave","1");click("openPresets");click("updatePreset");await load(scoredID);
   check(get("song-chord-octave").value==="1","Updating a loaded song created a stale copy");
   click("openPresets");click("deletePreset");click("confirmDeletePreset");
@@ -71,6 +92,7 @@ async function rehearse(frame,scenario) {
   }
   const originalScale=get("scale").value;
   get("proView").click();
+  get("openPresets").click();choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
   get("songWorkspace").click(); await settle();
   check(!get("songPanel").hidden && get("songStyle").options.length===3,"Song preset or three styles unavailable");
   check(get("songTempo").value==="102" && get("songFingerBank").children.length===5 &&
@@ -93,6 +115,12 @@ async function rehearse(frame,scenario) {
     get("songPlay").click(); await settle();
     check(get("songPlay").disabled && !get("songPause").disabled && get("audioStatus").textContent.includes("ready"),
       "Song requires MIDI configuration or local sound did not start");
+    const mode=get("songMode").value,style=get("songStyle").value;
+    get("cameraLanguage").click();
+    check(doc.documentElement.lang==="tr" && get("songPlay").textContent==="Eseri çal" && !get("songPause").disabled &&
+      get("songPlay").disabled && get("songMode").value===mode && get("songStyle").value===style,
+      "Language change interrupted playback or reset the song configuration");
+    get("cameraLanguage").click();
     get("songStop").click(); await settle();
   } else if (scenario==="editing") {
     choose("songStyle","western");
@@ -155,19 +183,20 @@ async function rehearse(frame,scenario) {
       "Stop retained song ownership or left the editor locked");
     check(get("songStatus").textContent==="Song stopped.","Stop left a stale playing label in the song workspace");
   } else if (scenario==="audition") {
-    const keys=[...get("songPiano").querySelectorAll("button")];
+    choose("auditionNote","58");
+    const keys=[...get("auditionNotes").querySelectorAll("button")];
     const first=keys.find(button=>button.getAttribute("aria-label").startsWith("G3 "));
     const second=keys.find(button=>button.getAttribute("aria-label").startsWith("B♭3 "));
     first.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true})); await settle();
     second.dispatchEvent(new win.KeyboardEvent("keydown",{key:" ",bubbles:true})); await settle();
-    check(notesOn().length===2 && notesOff().length===0,"Two held piano keys replaced each other's source");
+    check(notesOn().length===2 && notesOff().length===0,"Two held notes replaced each other's source");
     first.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
     check(notesOff().length===1 && notesOff()[0][1]===55,"Releasing one key also released its neighbor");
     second.dispatchEvent(new win.KeyboardEvent("keyup",{key:" ",bubbles:true}));
     check(notesOff().length===2,"The second key retained ownership after lift");
     get("songStop").click(); await settle();
   } else if (["releaseDebt","seekReleaseDebt","auditionReleaseDebt"].includes(scenario)) {
-    const key=get("songPiano").querySelector("button");
+    const key=get("auditionNotes").querySelector("button");
     if (scenario==="auditionReleaseDebt") key.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
     else get("songPlay").click();
     await settle();
@@ -188,6 +217,8 @@ async function rehearse(frame,scenario) {
     check(get("stop").disabled && !get("songPlay").disabled,"Successful release retry left the song blocked");
   }
   get("freeWorkspace").click(); await settle();
+  check(!get("activePreset").textContent && ![...get("scaleFamily").options].some(option=>option.value==="My scales"),
+    "The score name or tuning leaked into the earlier instrument");
   check(get("songPanel").hidden && get("scale").value===originalScale &&
     doc.querySelector(".workspace").contains(get("stage")),"Returning to free play lost the earlier instrument");
   check(errors.length===0,"Browser error · "+errors.join(" · "));
@@ -195,13 +226,13 @@ async function rehearse(frame,scenario) {
 
 for (const [scenario,title] of Object.entries({
   library:"camera reopens named finger banks and edited scores independently from all repertoire families",
-  layout:"song preset starts with local sound and keeps its camera, chord and piano workspace responsive",
+  layout:"song preset starts with local sound and keeps its camera and chord workspace responsive",
   editing:"song voices, cents, inversions and banks edit independently and round-trip through a validated preset",
   transport:"song melody and accompaniment share independent MIDI voices through tempo, loop, pause and Stop",
-  audition:"the song piano supports independent held keys and accessible keyboard audition",
+  audition:"song tuning supports independent held notes and accessible keyboard audition",
   releaseDebt:"song pause release failure retains scoped MIDI debt and allows recovery without a stuck closing state",
   seekReleaseDebt:"song section seeking recovers a failed release through the visible MIDI retry control",
-  auditionReleaseDebt:"song piano lift recovers a failed MIDI release without retaining an inaudible ownership debt"
+  auditionReleaseDebt:"song audition lift recovers a failed MIDI release without retaining an inaudible ownership debt"
 })) test(title,()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-browser-"));
   try {
@@ -247,7 +278,9 @@ async function cancelledAudition(createSongWorkspace,createGestureOutput) {
     startCamera:()=>{},onConfiguration:()=>{},onBank:()=>{},onActive:()=>{},isBusy:()=>false});
   await workspace.selectWorkspace(true);
   const get=id=>document.getElementById(id);
-  const key=name=>[...get("songPiano").querySelectorAll("button")]
+  get("auditionNote").value="36";
+  get("auditionNote").dispatchEvent(new Event("change"));
+  const key=name=>[...get("auditionNotes").querySelectorAll("button")]
     .find(button=>button.getAttribute("aria-label").startsWith(name+" "));
   const press=button=>button.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
   const lift=button=>button.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
@@ -265,7 +298,7 @@ async function cancelledAudition(createSongWorkspace,createGestureOutput) {
     get("songPlay").click(); await settle();
     press(key("C2")); await settle();
     check(workspace.snapshot.playing && attacks().some(bytes=>bytes[1]===36),
-      label+": the replacement song and held piano note did not start");
+      label+": the replacement song and held note did not start");
     const expectedStops=stops,expectedReleases=releases().length;
     if (completion==="reject") rejectOld(Error("Obsolete audition acquisition failed"));
     else resolveOld(obsoleteOutput);
@@ -285,7 +318,7 @@ async function cancelledAudition(createSongWorkspace,createGestureOutput) {
   check(errors.length===0,"Browser error · "+errors.join(" · "));
 }
 
-test("cancelled piano acquisitions cannot stop a newer song or replace its held-note output after late rejection or success",()=>{
+test("cancelled note auditions cannot stop a newer song or replace its held-note output after late rejection or success",()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-cancel-"));
   try {
     const resources=path.join(__dirname,"../Resources/gesture-player");

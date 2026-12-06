@@ -27,7 +27,7 @@ body[data-workspace=song] .performance > #playingTip { display:none; }
 .songLive { min-width:0; }
 .songLive[data-camera=true] { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:1rem; margin-top:1rem; }
 #songKeyboardSlot,#songCameraSlot { min-width:0; }
-.songLive[data-camera=true] .songPianoHeading { margin-top:0; }
+
 .songLive[data-camera=true] .stage { max-height:380px; }
 .songLive[data-camera=true] .songFingerBank { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .songPanel { background:#17251e; border:1px solid #46624f; border-radius:14px; padding:clamp(14px,2.4vw,28px); margin-bottom:1.5rem; }
@@ -65,17 +65,10 @@ body[data-workspace=song] .performance > #playingTip { display:none; }
 .songProgression button { display:flex; flex-direction:column; gap:.25rem; min-width:105px; align-items:start; max-width:100%; text-align:left; font-size:.77rem; background:#1c2b22; }
 .songProgression button strong { font-weight:550; overflow-wrap:anywhere; }
 .songProgression button small { font-size:.68rem; font-weight:400; color:#bfd1c5; }
-.songPianoHeading { display:flex; align-items:baseline; gap:1rem; margin-top:1rem; }
-.songPianoHeading h3 { font-size:.9rem; margin:0; white-space:nowrap; }
-.songPianoHeading span { font-size:.78rem; color:#c3dfca; overflow-wrap:anywhere; }
-.songPiano { display:flex; overflow-x:auto; max-width:100%; background:#111b16; border:1px solid #526657; border-radius:8px; margin:.6rem 0; padding:4px; }
-.pianoOctave { position:relative; flex:0 0 364px; height:158px; }
-.pianoOctave button { position:absolute; border-radius:0 0 5px 5px; padding:0 0 8px; display:flex; flex-direction:column; justify-content:end; align-items:center; gap:4px; touch-action:pan-x; }
-.pianoWhite { left:calc(var(--key-position)*100%/7); width:calc(100%/7); height:152px; color:#253328; background:#e1e6de; border:1px solid #60715f; }
-.pianoBlack { left:calc(var(--key-position)*100%/7 - 16px); width:32px; height:101px; z-index:1; color:#eef5e9; background:#253329; border:1px solid #101a13; box-shadow:0 3px 3px #0e161b66; }
-.pianoWhite span { font-size:.75rem; }.pianoWhite small { font-size:.66rem; font-weight:400; }
-.pianoBlack span { font-size:.65rem; }.pianoBlack small { font-size:.58rem; font-weight:400; letter-spacing:-.05em; }
-.pianoOctave button[data-active=true],.pianoOctave button[data-pressed=true] { background:#a6e9bd; color:#12381f; }
+#songPitches { min-height:1.2em; color:#c3dfca; overflow-wrap:anywhere; }
+#auditionNotes { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0; }
+#auditionNotes button { touch-action:manipulation; }
+#auditionNotes button[data-pressed=true] { background:#a6e9bd; color:#12381f; }
 .songFingerBank { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.45rem; margin:.7rem 0 1rem; }
 .songFingerBank button { display:flex; flex-direction:column; gap:.3rem; min-width:0; justify-content:start; text-align:left; padding:.65rem; }
 .songFingerBank button span { font-size:.71rem; color:#c3d6c9; font-weight:400; }
@@ -107,7 +100,6 @@ body[data-workspace=song] .performance > #playingTip { display:none; }
   .songFingerBank { grid-template-columns:repeat(3,minmax(0,1fr)); }.songFingerBank button { min-height:80px; }
   .songSetup { grid-template-columns:minmax(0,1fr); }.songPosition { gap:.6rem; }
   .songTransport button { font-size:.86rem; }.songTransport #songPanic { margin-left:0; }
-  .songPianoHeading { display:block; }.songPianoHeading span { display:block; margin-top:.4rem; min-height:1.2em; }
   .individualNoteRow { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .songTuningNotes { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
@@ -197,6 +189,13 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
   padding:.32rem .16rem; border:1px solid #718276; border-radius:6px;
   color:#e8f2ec; background:rgb(9 18 14 / .90); line-height:1.1;
 }
+.fingerChip { position:relative; }
+.fingerChip .editFinger {
+  position:absolute; inset:0; width:100%; height:100%; min-height:0;
+  padding:0; margin:0; border:0; background:transparent; pointer-events:auto;
+}
+.fingerChip .editFinger:enabled:hover,.fingerChip .editFinger:focus-visible { outline:2px solid #9ce2b7; outline-offset:-2px; }
+.fingerChip .editFinger:disabled { pointer-events:none; }
 .fingerCount { font-size:.74rem; font-weight:600; color:#ccddd2; }
 .fingerChord { text-align:center; font-size:clamp(.65rem,2.3cqw,.9rem); overflow-wrap:anywhere; }
 .fingerChip[data-state="preview"],.fingerChip[data-state="requested"] { outline:2px dashed #9ce2b7; outline-offset:-2px; }
@@ -278,8 +277,7 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 .workspaceModes { flex-wrap:wrap; align-items:center; }
 #activePreset { color:#bedfc9; font-size:.88rem; overflow-wrap:anywhere; }
 #activePreset:empty { display:none; }
-body[data-view=basic] .proSetting,body[data-view=basic] #songWorkspace,body[data-view=basic][data-workspace=free] #freeWorkspace,
-body[data-view=basic]:not([data-workspace=song]) #freeWorkspace,body[data-view=basic] .gestureAssignment { display:none; }
+body[data-view=basic] .proSetting,body:not([data-workspace=song]) #freeWorkspace,body[data-view=basic] .gestureAssignment { display:none; }
 body[data-view=basic] .helperGroup > label:has(input[type=range]) { display:none; }
 #presetDialog { width:min(30rem,calc(100vw - 1.5rem)); max-height:88dvh; padding:clamp(.9rem,3vw,1.5rem); color:#edf5ef; background:#1a251f; border:1px solid #526d5c; border-radius:12px; }
 #presetDialog::backdrop { background:rgb(5 12 8 / .72); }

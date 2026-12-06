@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {mountCameraLanguage,putCameraText} from "../Resources/gesture-player/camera-language.mjs";
 import {AirDrumGesture, drumKit} from "../Resources/gesture-player/drums.mjs";
 
 const source = fs.readFileSync(new URL("../Resources/gesture-player/drum-player.mjs", import.meta.url), "utf8")
-  .replace(/^import .*?;\n/, "");
+  .replace(/^import .*?;\n/gm, "");
 
 function fixture() {
   class Element {
@@ -25,6 +26,7 @@ function fixture() {
   const elements=new Map(), intervals=[], document=new Element(), window=new Element();
   document.hidden=false;
   document.getElementById=id => {
+    if (id==="cameraLanguage") return null; // This controller fixture contains only drum controls.
     if (!elements.has(id)) elements.set(id,new Element());
     return elements.get(id);
   };
@@ -36,7 +38,7 @@ function fixture() {
     hit(id,velocity){if(this.state!=="running")throw Error("Audio paused"); this.hits.push([id,velocity]);},
     silence(){this.released++;}, async resume(){this.state="running";return true;}, async close(){this.closed++;this.state="closed";}};
   let create=()=>audio;
-  const context={window,document,AirDrumGesture,drumKit,createDrumSynth:()=>create(),
+  const context={window,document,mountCameraLanguage,putCameraText,AirDrumGesture,drumKit,createDrumSynth:()=>create(),
     performance:{now:()=>time},setInterval:callback=>intervals.push(callback),setTimeout:()=>0,clearTimeout(){}};
   vm.runInNewContext(source,context);
   return {audio,window,document,get:document.getElementById,

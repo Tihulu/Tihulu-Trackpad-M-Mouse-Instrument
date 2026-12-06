@@ -1,12 +1,13 @@
 import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.mjs";
 
+import {mountCameraLanguage,putCameraText} from "./camera-language.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
 const buttons = new Map(), highlights = new Map();
 let synth = null, audioPending = null, audioEpoch = 0, motionState = "off", motionEpoch = 0, lastMotion = null, lastAudioState = null;
 
 function status(id, value) {
-  if (get(id).textContent !== value) get(id).textContent = value;
+  putCameraText(get(id),value);
 }
 
 function sync() {
@@ -20,7 +21,7 @@ function sync() {
     }
   }
   get("enableSound").disabled = false;
-  get("enableSound").textContent = ready ? "Test drum sound" : "Enable sound";
+  putCameraText(get("enableSound"),ready ? "Test drum sound" : "Enable sound");
   get("stop").disabled = !synth && !audioPending && motionState === "off";
   for (const button of buttons.values()) button.disabled = !ready;
   get("startMotion").disabled = motionState !== "off";
@@ -171,3 +172,5 @@ setInterval(() => {
   sync();
 }, 200);
 sync();
+
+mountCameraLanguage(get("cameraLanguage"));

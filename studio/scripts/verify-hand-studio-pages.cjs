@@ -78,7 +78,7 @@ async function main() {
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
     assert.equal(scales,113);
-    for (const name of ["camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
+    for (const name of ["camera-language.mjs","camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
       const response = await context.request.get(new URL(name,page.url()).href);
@@ -120,6 +120,10 @@ async function main() {
     assert.match(running.audio,/ready/i);
     await page.locator("#stop").click();
     await page.waitForFunction(()=>!document.querySelector("#start").disabled);
+    await page.locator("#openPresets").click();
+    await page.locator("#presetGroup").selectOption("world");
+    await page.locator("#presetTradition").selectOption("Turkish / Ottoman");
+    await page.locator("#presetChoice").selectOption("kimseye-etmem-sikayet");
     await page.locator("#songWorkspace").click();
     await page.locator("#songPlay").click();
     await page.waitForFunction(()=>document.querySelector("#songStatus").textContent.startsWith("Playing"));

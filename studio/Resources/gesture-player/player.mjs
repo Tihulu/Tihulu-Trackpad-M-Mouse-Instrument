@@ -1,3 +1,4 @@
+import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.mjs";
 import {loadPlayerTracker} from "./standalone-tracker.mjs";
 import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
@@ -295,10 +296,10 @@ for (const section of soundSections) {
         ? field.min * (field.max / field.min) ** Number(input.value) : Number(input.value);
       try {
         applySoundSettings({[field.key]:setting});
-        ui.soundSettingsStatus.textContent = "";
+        putCameraText(ui.soundSettingsStatus,"");
       } catch (error) {
         showSoundSettings();
-        ui.soundSettingsStatus.textContent = error.message;
+        putCameraText(ui.soundSettingsStatus,error.message);
       }
     });
     label.append(heading,input);
@@ -311,7 +312,7 @@ showSoundSettings();
 ui.resetSound.addEventListener("click", () => {
   if (ui.resetSound.disabled) return;
   applySoundSettings(defaultSynthSettings);
-  ui.soundSettingsStatus.textContent = "Sound settings reset.";
+  putCameraText(ui.soundSettingsStatus,"Sound settings reset.");
 });
 const customChordDefinitions = defaultFingerSlots.map(normalizeChordSlot);
 const factoryRegisters = Array(5).fill(0); // preset choices inside My five chords
@@ -417,7 +418,7 @@ const chordEditors = fingerSelectors.map((selector,index) => {
       changeSettings({target:fields.mode});
     } catch (error) {
       showDefinition();
-      ui.chordEditStatus.textContent = "Finger " + (index + 1) + " · " + error.message;
+      putCameraText(ui.chordEditStatus,"Finger " + (index + 1) + " · " + error.message);
     }
   });
   for (const input of [fields.name,fields.degree,fields.notes])
@@ -452,20 +453,35 @@ function readCustomChords() {
     }
   }
 }
-ui.editChordBank.addEventListener("click", () => {
+function openFingerEditor(index) {
   if (ui.editChordBank.disabled) return;
+  ui.fingerEditorDetails.open=true;
+  if (ui.chordBank.value==="custom") {
+    const editor=chordEditors[index];
+    editor.row.open=true;
+    if (fingerSelectors[index].value!=="custom") editor.edit.click();
+    editor.fields.name.focus();
+    return;
+  }
   const selected = selectedChordSlots();
   selected.forEach((slot,index) => { customChordDefinitions[index] = normalizeChordSlot(slot); });
   ui.chordBank.value = "custom";
-  ui.fingerEditorDetails.open=true;
   populateFingerChoices();
   fingerSelectors.forEach((selector,index) => {
     selector.value = "custom";
     chordEditors[index].showDefinition();
   });
   changeSettings({target:ui.chordBank});
-  chordEditors[0].row.open=true;
-  chordEditors[0].fields.name.focus();
+  chordEditors[index].row.open=true;
+  chordEditors[index].fields.name.focus();
+}
+ui.editChordBank.addEventListener("click",()=>openFingerEditor(0));
+ui.fingerLegend.addEventListener("click",event=>{
+  const button=event.target.closest("button[data-finger]");
+  if (!button || button.disabled || ui.editChordBank.disabled) return;
+  const count=Number(button.dataset.finger);
+  if (songWorkspace?.active) songWorkspace.editFinger(count);
+  else openFingerEditor(count-1);
 });
 function selectedChordSlots() {
   if (ui.chordBank.value==="custom") return fingerSelectors.map((el, i)=>
@@ -530,12 +546,24 @@ const noteName = n => {
 };
 function optionList(select, pairs) {
   select.replaceChildren(...pairs.map(([value,label]) => new Option(label,String(value))));
+  translateControls(select);
 }
 optionList(ui.layout,Object.entries(layouts).filter(([id]) => id !== "helper").map(([id,entry])=>[id,entry.label]));
 optionList(ui.chord,Object.entries(chords).map(([id,entry])=>[id,entry.label]));
+function scaleFamily(group) {
+  if (group === "Classical & chord scales") return "Classical";
+  if (group === "Mathematical / experimental") return "Experimental";
+  if (group === "Jazz" || group === personalGroup) return group;
+  return "World";
+}
 function populateCollections(group) {
   const groups = [...new Set(Object.values(scales).map(entry => entry.group))];
-  optionList(ui.scaleGroup, groups.map(label => [label, label]));
+  const family = scaleFamily(group);
+  const families = [...new Set(groups.map(scaleFamily))];
+  optionList(ui.scaleFamily, families.map(label => [label, label]));
+  ui.scaleFamily.value = family;
+  ui.scaleTraditionBox.hidden = family !== "World";
+  optionList(ui.scaleGroup, groups.filter(label => scaleFamily(label) === family).map(label => [label, label]));
   ui.scaleGroup.value = group;
   populateScaleMenu();
 }
@@ -588,7 +616,7 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
-let songRun=null, songWorkspace=null, freeConfiguration=null;
+let songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
@@ -610,7 +638,7 @@ function mixedMIDITarget() {
   return ui.output.value==="midi" && helperRoles()===1 && microtonal() ? ui.helperTarget.value : null;
 }
 function say(msg,error=false) {
-  if (ui.status.textContent!==msg) ui.status.textContent=msg;
+  putCameraText(ui.status,msg);
   ui.status.dataset.error=String(error);
 }
 function renderHands(frame) {
@@ -630,7 +658,7 @@ function renderHands(frame) {
     if (!hand && session && role==="fingerChord") tip="Show 1–5 fingers";
     if (hand?.missingUntil != null) tip="Holding the last note · looking for this hand";
     const title=(roles().length===2 ? (i===0?"Starts left · ":"Starts right · ") : "")+label;
-    const [a,b]=handRows[i];if(a.textContent!==title)a.textContent=title;if(b.textContent!==tip)b.textContent=tip;
+    const [a,b]=handRows[i];putCameraText(a,title);putCameraText(b,tip);
   });
 }
 function initHandRows(){
@@ -645,14 +673,14 @@ function initHandRows(){
 function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   const cameraError=cameraSettingsError();
-  ui.cameraSettingsStatus.textContent=cameraError;
-  for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
+  putCameraText(ui.cameraSettingsStatus,cameraError);
+  for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
   ui.fingerSettings.hidden=!isFinger() || Boolean(songWorkspace?.active);
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
   ui.editChordBank.hidden=ui.chordBank.value==="custom";
   ui.fingerEditorDetails.hidden=ui.customSlots.hidden;
-  ui.chordEditStatus.textContent=chordEditError;
+  putCameraText(ui.chordEditStatus,chordEditError);
   ui.chordEditStatus.dataset.error=String(Boolean(chordEditError));
   const options=guideOptions();
   const fingerPreview = isFinger() ? getGestureLegend(options).fingers : [];
@@ -670,6 +698,7 @@ function refreshForm() {
   refreshEffects(locked);
   ui.keyboardInputBox.hidden=!onlyHelper();
   guide.configure(guideOptions());
+  for (const button of ui.fingerLegend.querySelectorAll("button")) button.disabled=locked;
   ui.midiPanel.hidden=!midiMode;ui.toneBox.hidden=midiMode;ui.synthControls.hidden=midiMode;ui.pitchControls.hidden=onlyHelper() || Boolean(songWorkspace?.active);
   for (const {input} of soundInputs.values()) input.disabled = acquiring || closing || Boolean(releaseDebt) || midiMode;
   ui.resetSound.disabled = acquiring || closing || Boolean(releaseDebt) || midiMode;
@@ -695,7 +724,7 @@ function refreshForm() {
   ui.test.disabled=locked||!validChannel||!validPort||onlyHelper();
   ui.testSound.hidden=midiMode;ui.testSound.disabled=locked||midiMode;
   ui.synthReceipt.hidden=midiMode;
-  if(session)ui.synthReceipt.textContent="";
+  if(session)putCameraText(ui.synthReceipt,"");
   ui.setupMIDI.hidden=!midiMode||locked;
   ui.setupMIDI.textContent=validPort?"Output settings":"Set up MIDI";
   let destination="This device · synth";
@@ -723,6 +752,7 @@ function refreshForm() {
     ui.playingTip.textContent="Select at least one effect to start Helpers.";
   refreshAudio();
   songWorkspace?.refresh();
+  for (const area of [ui.playingTip,ui.destination,ui.stage.querySelector(".guideHints"),ui.cameraEffects,ui.fingerEditorDetails,ui.synthControls,ui.stop,ui.setupMIDI,ui.channelLabel,ui.rootLabel]) translateControls(area);
   if(!midiMode)return;
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
@@ -741,7 +771,7 @@ function refreshForm() {
   }
   else if(isLogic(port)||/^IAC (Driver|Bus)\b/i.test(port.name||""))route="In Logic, arm a software instrument, select "+port.name+" as its MIDI input, and match channel "+ch+".";
   else route="Camera MIDI goes to "+(port.name||"this destination")+" on channel "+ch+".";
-  if(route!==lastRoute){ui.route.textContent=route;lastRoute=route;}
+  if(route!==lastRoute){putCameraText(ui.route,route);lastRoute=route;}
 }
 let customChoiceKey="";
 function populateFingerChoices() {
@@ -767,7 +797,12 @@ function showRootMenu(entry,root) {
   ui.root.value = String(root);
 }
 function changeSettings(event) {
-  const target = event?.target;
+  let target = event?.target;
+  if (target === ui.scaleFamily) {
+    const group = Object.values(scales).find(entry => scaleFamily(entry.group) === ui.scaleFamily.value).group;
+    populateCollections(group);
+    target = ui.scaleGroup;
+  }
   if (target === ui.scaleGroup) populateScaleMenu();
   if (target === ui.scaleGroup || target === ui.scale) {
     const entry = scales[ui.scale.value], root = entry.root ?? Number(ui.root.value);
@@ -782,7 +817,7 @@ function changeSettings(event) {
   if (!event || target === ui.scaleGroup || target === ui.scale) showTuning();
   if (isFinger() && ui.chordBank.value === "custom") populateFingerChoices();
   readCustomChords();
-  midiRequest++;ui.receipt.textContent="";ui.synthReceipt.textContent="";
+  midiRequest++;putCameraText(ui.receipt,"");putCameraText(ui.synthReceipt,"");
   if(event?.target===ui.output&&!onlyHelper())instrumentOutput=ui.output.value;
   if(onlyHelper())ui.output.value="midi";
   else if(event?.target===ui.layout)ui.output.value=instrumentOutput;
@@ -790,7 +825,7 @@ function changeSettings(event) {
   initHandRows();refreshForm();
   if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
 }
-for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 let importSequence = 0;
 function applyImportedScales(records) {
   replacePersonalScales(records);
@@ -799,9 +834,9 @@ function applyImportedScales(records) {
   if(pendingBankScale && Object.hasOwn(records,pendingBankScale)) restoreFingerBank();
   else changeSettings({target:ui.scale});
   const count = Object.keys(records).length;
-  ui.importStatus.textContent = records["personal.keyboard"]
+  putCameraText(ui.importStatus,records["personal.keyboard"]
     ? "Current keyboard pitches and applied cents loaded. Choose the starting degree, then Start camera."
-    : count + (count === 1 ? " personal scale available" : " personal scales available") + " for this session.";
+    : count + (count === 1 ? " personal scale available" : " personal scales available") + " for this session.");
 }
 ui.importScales.addEventListener("change", async () => {
   const sequence = ++importSequence;
@@ -816,7 +851,7 @@ ui.importScales.addEventListener("change", async () => {
     applyImportedScales(records);
   } catch (error) {
     if (sequence === importSequence)
-      ui.importStatus.textContent = error instanceof SyntaxError ? "Choose a valid Studio JSON file." : error.message;
+      putCameraText(ui.importStatus,error instanceof SyntaxError ? "Choose a valid Studio JSON file." : error.message);
   }
 });
 function refreshPorts() {
@@ -830,7 +865,7 @@ function refreshPorts() {
   optionList(ui.port,[["","Choose a destination"],...outputs.map(p=>[p.id,(p.name||"MIDI destination")+(isHaptics(p)?" · trackpad vibration":"")])]);
   ui.port.value=outputs.some(p=>p.id===selected)?selected:"";
   if(selected&&!ui.port.value){
-    ui.receipt.textContent="";
+    putCameraText(ui.receipt,"");
     if(session?.portID===selected || testRun?.portID===selected || songRun?.portID===selected)void stopAll("MIDI destination disconnected.",true);
   }
   if(releaseDebt&&midi?.outputs.get(releaseDebt.portID)?.state==="connected")say("Original MIDI destination reconnected. Choose Retry MIDI release.");
@@ -839,7 +874,7 @@ function refreshPorts() {
 async function findPorts(preferLogic){
   const id=++midiRequest;
   if(preferLogic)ui.port.value="";
-  ui.receipt.textContent=preferLogic?"Looking for Logic Pro Virtual In…":"Finding MIDI destinations…";refreshForm();
+  putCameraText(ui.receipt,preferLogic?"Looking for "+logicName+"…":"Finding MIDI destinations…");refreshForm();
   try{
     const access=await navigator.requestMIDIAccess({sysex:false});
     if(id!==midiRequest||session||testRun||songRun||releaseDebt)return;
@@ -852,8 +887,8 @@ async function findPorts(preferLogic){
       else msg=matches.length?"Several destinations have this name. Choose one from the list.":
         "In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
     }
-    ui.receipt.textContent=msg;refreshForm();
-  }catch{if(id===midiRequest)ui.receipt.textContent="MIDI access unavailable. Check this site’s MIDI permission.";}
+    putCameraText(ui.receipt,msg);refreshForm();
+  }catch{if(id===midiRequest)putCameraText(ui.receipt,"MIDI access unavailable. Check this site’s MIDI permission.");}
 }
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
@@ -872,13 +907,13 @@ function refreshAudio() {
   ui.resumeSound.hidden = !state || state === "running" || state === "closed";
   ui.resumeSound.disabled = closing;
   if (!state) return;
-  ui.audioStatus.textContent = state === "running" ? "Device synth ready" : state === "closed"
+  putCameraText(ui.audioStatus,state === "running" ? "Device synth ready" : state === "closed"
     ? "Device sound ended. Use Stop & release, then start again."
-    : "Device sound is paused. Choose Enable sound.";
+    : "Device sound is paused. Choose Enable sound.");
   if (state === "running" && testRun === run && !run.testStarted) {
     run.testStarted = true;
     run.output.update([60],null);
-    ui.synthReceipt.textContent = "Synth generated C4. Listen through this device’s selected audio output.";
+    putCameraText(ui.synthReceipt,"Synth generated C4. Listen through this device’s selected audio output.");
     run.timer = setTimeout(()=>{if(testRun===run)void stopAll("Camera off");},250);
   }
 }
@@ -890,7 +925,7 @@ ui.resumeSound.addEventListener("click", async () => {
     if (run === (session || testRun || songRun)) refreshAudio();
   } catch (error) {
     if (run === (session || testRun || songRun))
-      ui.audioStatus.textContent = error.message || "Allow sound for this page, then choose Enable sound.";
+      putCameraText(ui.audioStatus,error.message || "Allow sound for this page, then choose Enable sound.");
   }
 });
 async function closeOutput(output,portID){
@@ -910,7 +945,7 @@ async function testDestination(){
     if(local) refreshAudio();
     else {
       out.update([60],null);
-      ui.receipt.textContent="Sent test note 60 to "+(port.name||"selected MIDI destination")+" · channel "+(microtonal()?nextMelodicChannel(ch):ch)+".";
+      putCameraText(ui.receipt,"Sent test note 60 to "+(port.name||"selected MIDI destination")+" · channel "+(microtonal()?nextMelodicChannel(ch):ch)+".");
       run.timer=setTimeout(()=>{if(testRun===run)void stopAll("Camera off");},250);
     }
   }catch{await stopAll("Could not send the test note. Check the selected destination.",true);}
@@ -974,11 +1009,11 @@ async function start(){
     portID:ui.output.value==="midi"?selectedPort()?.id:null,trackerAbort:new AbortController(),
     waitingNotes:0,lastPose:null,lastVideo:null,lastDetect:-Infinity,mediaTime:-1,presented:-1,decoded:null,
     frames:0,checks:0,modelMS:null,statsAt:-Infinity,epoch:0,paused:true,muted:false,acceptAfter:null,inFlight:false};
-  session=run;acquiring=true;ui.receipt.textContent="";say("Waiting for camera permission…");refreshForm();
+  session=run;acquiring=true;putCameraText(ui.receipt,"");say("Waiting for camera permission…");refreshForm();
   function handPrompt(message){
-    for(const [,value] of handRows)if(value.textContent!==message)value.textContent=message;
+    for(const [,value] of handRows)putCameraText(value,message);
   }
-  handPrompt("Waiting for camera");ui.cameraStats.textContent="Video frames: 0 · Hand checks: 0";
+  handPrompt("Waiting for camera");putCameraText(ui.cameraStats,"Video frames: 0 · Hand checks: 0");
   try{
     const out=await (songRun ? songRun.promise : createGestureOutput(outputOptions()));
     if(session!==run){await closeOutput(out,run.portID);return;}run.output=out;refreshAudio();
@@ -1057,8 +1092,8 @@ async function start(){
         checkProgress(now);
         if(now-run.statsAt>=500){
           run.statsAt=now;
-          ui.cameraStats.textContent="Video frames: "+run.frames+" · Hand checks: "+run.checks+
-            (run.modelMS===null?"":" · Last hand check: "+run.modelMS+" ms");
+          putCameraText(ui.cameraStats,"Video frames: "+run.frames+" · Hand checks: "+run.checks+
+            (run.modelMS===null?"":" · Last hand check: "+run.modelMS+" ms"));
         }
       }catch{void stopAll("Could not read the camera or release its previous gesture.",true);}
     }
@@ -1195,7 +1230,7 @@ async function loadTuningLink() {
     applyImportedScales(records);
     history.replaceState(null, "", location.pathname + location.search);
   } catch (error) {
-    ui.importStatus.textContent = "Could not load the keyboard tuning. " + error.message;
+    putCameraText(ui.importStatus,"Could not load the keyboard tuning. " + error.message);
   }
 }
 window.addEventListener("hashchange", loadTuningLink);
@@ -1232,14 +1267,17 @@ songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSon
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),
   onActive(active) {
+    presetLibrary?.workspaceChanged(active);
     if (active) {
-      freeConfiguration={layout:ui.layout.value,scale:ui.scale.value,group:ui.scaleGroup.value,root:ui.root.value,
+      freeConfiguration={personal:Object.fromEntries(Object.entries(scales).filter(([id])=>id.startsWith("personal."))),
+        layout:ui.layout.value,scale:ui.scale.value,group:ui.scaleGroup.value,root:ui.root.value,
         firstDegree:ui.firstDegree.value,degreeCount:ui.degreeCount.value,bank:ui.chordBank.value,
         slots:fingerSelectors.map(select=>select.value),definitions:structuredClone(customChordDefinitions)};
       ui.songCameraSlot.append(document.querySelector(".performance"));
     } else if (freeConfiguration) {
       document.querySelector(".workspace").prepend(document.querySelector(".performance"));
       ui.layout.value=freeConfiguration.layout;
+      replacePersonalScales(freeConfiguration.personal);
       populateCollections(freeConfiguration.group); ui.scale.value=freeConfiguration.scale;
       ui.root.value=freeConfiguration.root; populatePitchRange(false);
       ui.firstDegree.value=freeConfiguration.firstDegree; ui.degreeCount.value=freeConfiguration.degreeCount;
@@ -1311,6 +1349,7 @@ function validatedInstrumentSetup(raw) {
 }
 
 async function loadPerformancePreset(request) {
+  if (request.kind==="score") return songWorkspace.selectWorkspace(true);
   if (request.kind==="song") return songWorkspace.loadPreset(request);
   let raw=request;
   if (request.kind==="factory") {
@@ -1344,4 +1383,5 @@ async function loadPerformancePreset(request) {
   changeSettings({target:ui.layout});showTuning();
 }
 
-mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
+mountCameraLanguage(ui.cameraLanguage);
+presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});

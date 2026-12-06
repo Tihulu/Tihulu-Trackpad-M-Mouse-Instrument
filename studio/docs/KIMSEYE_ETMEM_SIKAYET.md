@@ -1,6 +1,6 @@
 # Kimseye Etmem Sikayet song performance
 
-Hand Studio includes a playable Nihavend / Curcuna preset with the full expanded melody, three editable accompaniment styles, independent voice tuning, camera performance, a piano keyboard and phrase practice. Open **Song performance** and choose **Play song** to hear the preset through the device synth. The initial setting uses Traditional / Makam accompaniment and the score's 53-EDO reference.
+Hand Studio includes a playable Nihavend / Curcuna preset with the full expanded melody, three editable accompaniment styles, independent voice tuning, camera performance, note audition and phrase practice. Open **Song presets → World → Turkish / Ottoman → Kimseye Etmem Şikâyet → Open full score** and choose **Play song** to hear the preset through the device synth. The initial setting uses Traditional / Makam accompaniment and the score's 53-EDO reference.
 
 ## Score and source decisions
 
@@ -120,9 +120,9 @@ The Free play editor also supports individual notes and cents. Conversion among 
 | Play melody | Accompaniment | Pinch the melody hand and move through the score's exact pitch collection |
 | Play finger chords | Melody | One hand chooses 1-5 fingers. Other hand can be unused, Helpers, or melody |
 | Play melody and chords | Score clock and cues | Chord hand plus pinched melody hand |
-| Melody only | Melody | Listen, follow the piano and practise a phrase |
+| Melody only | Melody | Listen, follow the sounding pitches and practise a phrase |
 
-The current and next assignments display chord names and finger counts. Section buttons and the progression seek to the selected phrase or accompaniment change. The piano shows C2 through B5 with cent values and highlights current pitches. Keys and chord pads support held pointer input, touch and Space/Enter. Each held key owns a separate audition source.
+The current and next assignments display chord names and finger counts. Section buttons and the progression seek to the selected phrase or accompaniment change. The sounding-note readout shows the tuning of each voice. In Pro, expand **Tuning & accompaniment → Audition tuned notes**, add a pitch and hold its button to hear it. Chord pads and individual audition buttons support pointer, touch and Space/Enter. Each has its own audition source.
 
 Practice tempo ranges from 30 to 180 quarter notes per minute. A selected phrase loop uses its exact start and end ticks. Pause retains position. Stop releases camera, song and audition ownership. Panic provides the same comprehensive owned-note release from the song panel. If MIDI releases fail, the panel exposes **Retry MIDI release** and gates fresh attacks until the original destination can be cleaned up.
 
@@ -161,7 +161,7 @@ The chord hand keeps the accepted finger assignment while an enabled Helper uses
 | `song-library.mjs` | Versioned song preset, tuning references, validation and compilation |
 | `song-player.mjs` | Generic normalized score transport, timing, loops, ownership and metronome |
 | `chord-note-editor.mjs` | Reusable independent note, octave, cent and inversion editor |
-| `song-workspace.mjs` | Song controls, piano, bank display and validated editing |
+| `song-workspace.mjs` | Song controls, note auditions, bank display and validated editing |
 | `music.mjs` and `expressive-helpers.mjs` | Gesture mapping, hand continuity and Helper ownership |
 | `output.mjs` | Independent synth voices, MIDI members, sources, effects and release debt |
 
@@ -184,9 +184,9 @@ Real-browser integration tests exercise editing and saved-preset round trips, lo
 | Perspective | Implemented decision | Remaining rehearsal |
 | --- | --- | --- |
 | Turkish classical musician | Rast/Neva context, full written inflections, structural cues, dem/open fifths, exact Curcuna strokes and editable interpretation | Seyir phrasing, ornament duration, expressive intonation and accompaniment taste with a performer |
-| Pianist | Familiar note/octave controls, inversion, visible keyboard and individual cent values | Voicing balance and touch comfort during a sustained performance |
+| Pianist | Familiar note/octave controls, inversion, sounding notes and individual cent values | Voicing balance and touch comfort during a sustained performance |
 | First-time user | Device synth selected, ready song, first-screen Play, five visible finger assignments and current/next guidance | First-session usability with a new player and their browser permissions |
-| UI/UX reviewer | Free play and Song workspaces, camera beside piano when used, bounded progression, progressive disclosure and visible recovery | Physical phone/tablet orientation, screen reader flow and long-session interaction |
+| UI/UX reviewer | Free play and Song workspaces, camera beside chord assignments, bounded progression, progressive disclosure and visible recovery | Physical phone/tablet orientation, screen reader flow and long-session interaction |
 
 Automated gesture fixtures establish deterministic behavior for the tested landmarks. Physical verification still covers camera positioning, occlusion, lighting, hand crossing, actual latency, iOS/Android audio activation, trusted LAN certificates and the receiving instrument's bend/CC behavior. Native World tuning and the browser catalog share their audited data. The wider World review records all 80 references and their provenance. [World tuning audit](WORLD_TUNING_AUDIT.md)
 
