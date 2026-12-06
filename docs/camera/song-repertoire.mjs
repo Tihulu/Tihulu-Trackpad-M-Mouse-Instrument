@@ -2,7 +2,7 @@
 // Sources identify the repertoire. The voicings and playing tips are original;
 // the short public-domain comparison themes have numbered playing cues.
 // MIDI 60 is C4. cents is a signed deviation from the individual MIDI note.
-import {studioScales, scaleAliases} from "./scale-catalog.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
 
 const concert = midi => ({midi, cents: 0});
 

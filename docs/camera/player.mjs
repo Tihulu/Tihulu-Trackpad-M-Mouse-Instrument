@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs';
-import {performanceTimers} from './performance-timers.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs';
-import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
-import {createSongWorkspace} from "./song-workspace.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs';
+import {performanceTimers} from './performance-timers.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs';
+import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
+import {createSongWorkspace} from "./song-workspace.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+  helperGestureOptions} from "./expressive-helpers.f2e90084ac3d6299ce8c0866db003a04b10b7162.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -1038,15 +1038,15 @@ async function start(){
     const started=performance.now();
     let lastCallback=started, displayedLateAt=null;
     let latestCapture=null, continuousSince=null, detectionCapture=null, lastPoseDelivered=null;
-    let holdingNotes=false;
+    let waitingForMusicalPose=false;
     function pauseNotes(){
-      holdingNotes=false;
+      waitingForMusicalPose=false;
       if(!run.paused){run.paused=true;neutral(run);}
     }
     function canWaitForPose(now){
-      // A busy model may skip good video frames. Only music already sounding can
-      // bridge that gap, and only while independently timed pictures keep arriving.
-      if(!holdingNotes || noteGapMS<=freshFrameMS || run.lastPose===null ||
+      // Keep a sounding note or a pending finger count while fresh pictures
+      // keep arriving. Only a new, timely recognition can start or change music.
+      if(!waitingForMusicalPose || noteGapMS<=freshFrameMS || run.lastPose===null ||
          continuousSince>run.lastPose || latestCapture<=run.lastPose ||
          now-latestCapture>=freshFrameMS || now-lastPoseDelivered>=noteGapMS)return false;
       if(now-run.lastPose<noteGapMS)return true;
@@ -1188,7 +1188,11 @@ async function start(){
         waiting=run.output.updateControls(pitches,controls,{rearticulatePitches:plan.rearticulatePitches});
       }else waiting=run.output.update(pitches,null,{rearticulatePitches:plan.rearticulatePitches});
       run.waitingNotes=waiting;
-      holdingNotes=!waiting && plan.pitches.length>0;
+      // Finger chords need more than one observation even to play their first
+      // note. Preserve that first count under the same deadline as a held chord.
+      const countingChord=plan.hands.some(hand=>hand.role==="fingerChord" && hand.count>0 &&
+        hand.count!==hand.stableCount);
+      waitingForMusicalPose=!waiting && (plan.pitches.length>0 || countingChord);
       draw(plan,{waiting});renderHands(plan);
       songWorkspace?.updateCameraPitches(pitches);
       const n=plan.hands.filter(hand=>hand.missingUntil == null).length;

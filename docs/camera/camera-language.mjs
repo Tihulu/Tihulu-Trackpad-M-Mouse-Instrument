@@ -16,7 +16,7 @@ const turkish = {
   "Clear pen samples":"Kalem örneklerini temizle",
   "Waiting for a fresh camera frame":"Yeni kamera karesi bekleniyor",
   "Find missing pen":"Kalemi bul",
-  "A dashed number shows a saved tip. A solid number follows a live pen.":"Kesikli numara kayıtlı ucu gösterir. Dolu numara canlı kalemi izler.",
+  "A dashed number marks a saved location. A solid number follows a live pen.":"Kesikli numara kayıtlı konumu gösterir. Dolu numara canlı kalemi izler.",
   "Start the camera to use your saved pen references.":"Kayıtlı kalemleri kullanmak için kamerayı başlat.",
   "1 · searching":"1 · aranıyor",
   "2 · searching":"2 · aranıyor",
