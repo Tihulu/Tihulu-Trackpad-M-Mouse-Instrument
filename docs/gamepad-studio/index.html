@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Play up to four Xbox controllers with built-in drums and synths, editable pads and MIDI routing to Logic.">
+  <title>TIHULU — Gamepad Studio</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./calibration.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to studio</a>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="TIHULU Gamepad Studio"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>TIHULU<span>GAMEPAD STUDIO</span></strong></a>
+    <div class="topbar-center"><span class="live-dot" id="live-dot"></span><span id="session-status">Ready when you are</span></div>
+    <div class="topbar-actions"><button class="icon-button" id="guide-button" aria-label="Connection guide" title="Connection guide"></button><button class="language-button" id="language-button" lang="tr" aria-label="Türkçeye geç">Türkçe</button><button class="button primary" id="start-button"></button></div>
+  </header>
+  <div class="app-shell">
+    <section class="intro"><div><div class="eyebrow" id="intro-caption">YOUR CONTROLLERS. YOUR SOUND.</div><h1 id="page-title">From gamepad to center stage.</h1><p id="page-subtitle">Four controllers. Individual instruments. One good session.</p></div><div class="session-tools"><span class="save-status" id="save-status"></span><button class="button subtle" id="session-button"></button></div></section>
+    <section class="players" id="players" aria-label="Players"></section>
+    <div class="connect-banner" id="connect-banner"></div>
+    <nav class="workspace-nav" aria-label="Studio"><div class="view-tabs" id="view-tabs"></div><div class="nav-right"><span class="connection-count" id="connection-count"></span><button class="midi-connect" id="midi-button"></button></div></nav>
+    <main id="workspace" tabindex="-1"></main>
+    <footer class="page-footer"><span>TIHULU <span class="footer-dot">·</span> <span id="footer-caption">MADE TO PLAY TOGETHER</span></span><nav class="footer-links" aria-label="Links"><a id="instrument-link" href="https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/">TIHULU Instrument</a><a id="source-link" href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/gh-pages/docs/gamepad-studio">Source</a><button id="shortcuts-button"></button></nav></footer>
+  </div>
+  <div class="transport" id="transport"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog id="modal"><div id="modal-content"></div></dialog>
+  <input type="file" id="import-input" accept="application/json,.json" hidden>
+  <noscript><div class="noscript">Enable JavaScript to use this studio. <span lang="tr">Bu stüdyoyu kullanmak için JavaScript’i etkinleştir.</span></div></noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
