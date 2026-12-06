@@ -871,8 +871,12 @@ export function createPenTracker(options={}) {
     // for its exposed tip when the wide view is cluttered or a dark shaft was
     // explicitly marked. Uncomplicated colour-cap performances keep their path.
     const darkGuides=[0,1].map(id=>{
-      const model=outlines[id] || focusRefs[id]?.outline || focusRefs[id]?.alternate;
-      const rgb=model?.rgb || focusRefs[id]?.rgb;
+      const ref=focusRefs[id];
+      // A dark green or purple pen can have a clear hue even when it is too
+      // narrow for the wide view. Its close-up already has an outline fallback.
+      if(ref && !ref.outline && hue(...ref.rgb)!==null)return false;
+      const model=outlines[id] || ref?.outline || ref?.alternate;
+      const rgb=model?.rgb || ref?.rgb;
       return rgb && Math.max(...rgb)<145 && (!model || model.polarity<0 || model.direction);
     });
     const rayHints=tracks.every(t=>t.ray && t.point && !t.missed) ? tracks.map(t=>[t.point,predicted(t,now)]) : null;
