@@ -581,6 +581,8 @@ render();
   .remotephone .zone,.keyboard .key{min-width:0;overflow-wrap:anywhere}
   .remotephone .phonebar,.remotephone .line{flex-wrap:wrap;min-width:0}
   .footer>*{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+  /* Pairing choices such as the TLS identity need a full row on narrow screens. */
+  .pairflow + .fields{grid-template-columns:minmax(0,1fr)}
   .pairflow>div,.fields>label,.cardhead>*{min-width:0;overflow-wrap:anywhere}
   .intro>div,.statgrid>*{min-width:0;max-width:100%}
   .navfind{min-width:0}
