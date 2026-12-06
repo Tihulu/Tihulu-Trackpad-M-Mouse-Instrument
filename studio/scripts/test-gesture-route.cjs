@@ -32,8 +32,15 @@ async function rehearse(frame, scenario) {
       check(get("destination").innerText==="This device · synth","Initial output is ambiguous");
     }
     get("testSound").click();
+    get("openPresets").click();choose("presetGroup","jazz");
+    check(get("loadPreset").disabled && get("savePreset").disabled,"A running synth test unlocked preset changes");
     await new Promise(resolve => setTimeout(resolve,500));
     check(!get("start").disabled && get("synthReceipt").innerText.includes("C4"), "Local test result was lost");
+    check(get("presetDialog").open && !get("loadPreset").disabled && !get("savePreset").disabled,
+      "Finishing the synth test left the open preset dialog locked");
+    get("loadPreset").click();
+    await new Promise(resolve => setTimeout(resolve,0));
+    check(!get("presetDialog").open && get("scale").value.startsWith("jazz."),"The unlocked preset did not load");
   } else if (scenario === "tuning" || scenario === "tuningDelayed") {
     const catalogueIDs = new Set();
     for (const family of [...get("scaleFamily").options].map(option => option.value)) {

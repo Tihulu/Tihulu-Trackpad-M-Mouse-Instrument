@@ -674,7 +674,9 @@ function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   const cameraError=cameraSettingsError();
   putCameraText(ui.cameraSettingsStatus,cameraError);
+  const lockChanged=ui.layout.disabled!==locked;
   for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
+  if (lockChanged) presetLibrary?.formLockChanged(locked);
   ui.fingerSettings.hidden=!isFinger() || Boolean(songWorkspace?.active);
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
   ui.customSlots.hidden=ui.chordBank.value!=="custom";
