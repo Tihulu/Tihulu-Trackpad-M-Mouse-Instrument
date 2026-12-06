@@ -211,3 +211,7 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .song-filters label[hidden],#song-choice-row[hidden]{display:none}
 
 #mapping-fields .octave-row{display:flex;align-items:center;gap:8px;margin-top:5px}#mapping-octave{width:auto}
+@media(max-width:360px) {
+  .topbar {height:auto;min-height:72px;flex-wrap:wrap;gap:8px;padding-block:10px}
+  .topbar-actions {margin-left:auto}
+}
