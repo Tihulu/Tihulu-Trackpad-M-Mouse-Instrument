@@ -1,19 +1,20 @@
 // Interactive Xbox-style mapping diagram. Clicking a control edits its assignment.
+import { BUTTONS } from './core.js';
+import { buttonLabel, buttonName } from './instrument-labels.js';
 let diagramSequence = 0;
 const xml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 const short = (value, limit = 16) => {
   const chars = Array.from(String(value ?? '—'));
   return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
 };
-const BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →'];
 
 export function controllerSVG({ labels = {}, axisLabels = {}, lang = 'en' } = {}) {
   const id = `tihulu-pad-${++diagramSequence}`;
   const tr = lang === 'tr';
   const edit = tr ? 'Atamayı düzenle' : 'Edit assignment';
   const mapping = index => String(labels[index] ?? (tr ? 'Atanmamış' : 'Unassigned'));
-  const attr = index => `class="ctrl-hit" data-edit-button="${index}" data-controller-button="${index}" role="button" tabindex="0" aria-label="${xml(`${BUTTONS[index]}: ${mapping(index)}. ${edit}`)}"`;
-  const title = index => `<title>${xml(`${BUTTONS[index]} · ${mapping(index)}`)}</title>`;
+  const attr = index => `class="ctrl-hit" data-edit-button="${index}" data-controller-button="${index}" role="button" tabindex="0" aria-label="${xml(`${buttonName(index,lang)}: ${mapping(index)}. ${edit}`)}"`;
+  const title = index => `<title>${xml(`${buttonName(index,lang)} · ${mapping(index)}`)}</title>`;
   // A physical press lights its control and assignment label together. The two
   // share the canonical index used for performance and editing.
   const assignmentHighlights = BUTTONS.slice(0, 8).map((_, index) => {
@@ -26,10 +27,10 @@ export function controllerSVG({ labels = {}, axisLabels = {}, lang = 'en' } = {}
     <path d="M${x - 8} ${y - 9} Q${x} ${y - 15} ${x + 8} ${y - 9}" fill="none" stroke="#ffffff" stroke-opacity=".09"/>
     <text x="${x}" y="${y + 5.2}" text-anchor="middle" fill="${color}" font-family="inherit" font-size="16" font-weight="650">${letter}</text>
   </g>`;
-  const callout = (index, x, y, path, right = false, color = '#8f949f') => `<g class="map-callout" data-edit-button="${index}" role="button" tabindex="-1" aria-label="${xml(`${BUTTONS[index]}: ${mapping(index)}. ${edit}`)}">
+  const callout = (index, x, y, path, right = false, color = '#8f949f') => `<g class="map-callout" data-edit-button="${index}" role="button" tabindex="-1" aria-label="${xml(`${buttonName(index,lang)}: ${mapping(index)}. ${edit}`)}">
     ${title(index)}<path class="leader" d="${path}" fill="none" stroke="#575c69" stroke-width="1" stroke-opacity=".75" pointer-events="none"/>
     <circle cx="${right ? x - 13 : x + 153}" cy="${y + 8}" r="2" fill="${color}"/>
-    <text class="ctrl-kicker" x="${x}" y="${y}" style="fill:${color}">${xml(BUTTONS[index])}</text>
+    <text class="ctrl-kicker" x="${x}" y="${y}" style="fill:${color}">${xml(buttonLabel(index,lang))}</text>
     <text class="ctrl-name" x="${x}" y="${y + 18}">${xml(short(mapping(index)))}</text>
   </g>`;
   const axis = (key, x, y) => `<g class="map-callout" data-edit-axis="${key}" role="button" tabindex="0" aria-label="${xml(`${key.toUpperCase()}: ${axisLabels[key] ?? '—'}. ${edit}`)}"><title>${xml(axisLabels[key] ?? '—')}</title><text class="ctrl-label" x="${x}" y="${y}" style="fill:#858a98">${key.toUpperCase()}</text><text class="ctrl-name" x="${x + 29}" y="${y}">${xml(short(axisLabels[key] ?? '—', 13))}</text></g>`;
@@ -103,9 +104,9 @@ export function controllerSVG({ labels = {}, axisLabels = {}, lang = 'en' } = {}
 
   <path d="M178 174 H232 L259 157 M178 263 H278 L391 232" fill="none" stroke="#575c69" stroke-opacity=".65" stroke-width="1"/>
   <circle cx="178" cy="174" r="2" fill="#747d8f"/><circle cx="178" cy="263" r="2" fill="#747d8f"/>
-  <text class="ctrl-kicker" x="24" y="159">${tr ? 'SOL STICK' : 'LEFT STICK'}</text>
+  <text class="ctrl-kicker" x="24" y="159">${tr ? 'SOL ÇUBUK' : 'LEFT STICK'}</text>
   ${axis('lx', 24, 181)}${axis('ly', 24, 202)}
-  <text class="ctrl-kicker" x="24" y="248">${tr ? 'SAĞ STICK' : 'RIGHT STICK'}</text>
+  <text class="ctrl-kicker" x="24" y="248">${tr ? 'SAĞ ÇUBUK' : 'RIGHT STICK'}</text>
   ${axis('rx', 24, 270)}${axis('ry', 24, 291)}
   <text class="ctrl-kicker" x="380" y="317" text-anchor="middle" style="font-size:10px;letter-spacing:1.9px;fill:#545a69">TIHULU · GAMEPAD STUDIO</text>
 </svg>`;

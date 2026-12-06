@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createGamepadPolling } from './gamepad-polling.js';
+import { logicJamChannels } from './logic-jam.js';
 import { createLiveWindow } from './live-window.js';
+import { isPitched, isPedal, padDuration, withPadDuration, editorDuration } from './pad-behavior.js';
 import { SoundEngine } from './audio.js';
+import { axisName, buttonLabel, drumName } from './instrument-labels.js';
 import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, GamepadInput } from './core.js';
 import { MidiManager } from './midi.js';
 import { Performance } from './performance.js';
@@ -50,6 +53,7 @@ const icon = (name, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" fill="no
 let lang = 'en', selected = 0, view = 'play', master = .72, bpm = 110, metronome = false, beat = 0, beatTimer = null;
 let players = Array.from({length:4}, (_,i) => createPlayer(i));
 let connected = Array(4).fill(null), axisValues = Array.from({length:4},()=>({}));
+let axisOutputs = Array.from({length:4},()=>({}));
 let controls = Array.from({length:4},()=>({pitch:0,modulation:0,expression:1,brightness:.82,reverb:.08,volume:1,sustain:false}));
 let midiReady = false, inputId = '', inputTarget = 2, inputChannel = 0, storageGood = true;
 let playbackGeneration = 0, startTask = null;
@@ -65,12 +69,14 @@ function refreshPlayerNames() {
 
 function restorePlayer(raw, index) {
   const player = sanitizePlayer(raw, index);
-  player.padPreset = ['dj','chords','bass','custom'].includes(raw?.padPreset) ? raw.padPreset : 'custom';
   return withPlayerDisplay(player, lang, raw);
 }
 
 function switchLanguage() {
   cancelHands();
+  clearTimeout(toastTimer);
+  $('#toast').classList.remove('show');
+  $('#toast').textContent='';
   lang = lang === 'en' ? 'tr' : 'en';
   save();
   render();
@@ -85,6 +91,7 @@ function padPreset(p,preset){
   const copy={...p,buttons:{...p.buttons},padPreset:preset};
   const roots = preset==='bass' ? [36,38,39,41,43,46,48,50] : [60,62,64,65,67,69,71,72];
   for(let i=0;i<8;i++){
+    if(isPedal(copy.buttons[i]))continue;
     if(preset==='chords') { const root=[60,62,64,65,67,69,71,72][i],minor=[1,2,5,6].includes(i);copy.buttons[i]={type:'chord',notes:[root,root+(minor?3:4),root+7],mode:'hold'}; }
     else copy.buttons[i]={type:'note',note:preset==='dj'?36+i:roots[i],mode:preset==='dj'?'oneshot':'hold'};
   }
@@ -109,18 +116,25 @@ const midi=new MidiManager({
     if(inputId&&!midi.inputs.some(port=>port.id===inputId)){clearIncoming();inputId='';}
     // Missing ports remain explicitly selected; reconnecting must never silently select another instrument.
     if(midiReady){for(const p of players) if(!p.midiOutput&&midi.outputs.length===1)p.midiOutput=midi.outputs[0].id;}
+    performanceEngine.refreshPedals();
     render();
+    if(modalKind==='logic-jam')openLogicJam(Number($('#logic-channel').value),$('#logic-port').value);
   },
-  onStatus(message,level){ if(['error','warning','denied'].includes(level)) toast(tr('MIDI bağlantısını kontrol et: ','Check MIDI access: ')+message); },
+  onStatus(message,level){
+    if (!['error','warning','denied'].includes(level)) return;
+    if (level==='denied') toast(tr('MIDI erişimine izin verilmedi. Tarayıcının MIDI iznini kontrol et.', message));
+    else toast(tr(message.includes('input')?'Seçilen MIDI girişi açılamadı. Klavye bağlantısını kontrol et.':'MIDI açılamadı. İç seslerle çalmaya devam edebilirsin.', message));
+  },
   onMessage:handleMidiInput
 });
-const performanceEngine=new Performance({audio,midi,getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual});
+const performanceEngine=new Performance({audio,midi,getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual,onPedal:pedalVisual,onPadLatch:paintPadLatch});
 const input=new GamepadInput({
   onConnect(slot, gamepad) {
     const device = deviceProfiles.connect(slot, gamepad);
     connected[slot] = device;
     input.setDeadzone(slot, players[slot].deadzone);
     input.setProfile(slot, device.profile);
+    primeTriggerRests(slot);
     if (calibration?.slot === slot) {
       calibration.dialog.close();
       calibrate(slot);
@@ -146,12 +160,19 @@ const input=new GamepadInput({
     if (calibration?.slot === slot) calibration.dialog.feed(frame);
   },
   onReset(slot) { releaseController(slot); },
+  // Cleanup uses the player’s owned controls. A synthetic zero is not a pedal gesture.
+  onAxisReset() {},
   onButton(slot,index,pressed,value){
     if(learn&&pressed&&slot===selected){learn=false;openButtonEditor(index);return;}
-    if (pressed) liveWindow?.activity(slot, BUTTONS.find(button=>button.index===index)?.label);
+    if (pressed) liveWindow?.activity(slot, buttonLabel(index,lang));
     performanceEngine.button(slot,index,pressed,value);
   },
-  onAxis(slot,axis,value){axisValues[slot][axis]=value;performanceEngine.axis(slot,axis,value);updateAxisVisual(slot,axis,value);},
+  onAxis(slot,axis,value){
+    axisValues[slot][axis]=value;
+    const output=performanceEngine.axis(slot,axis,value);
+    if(output!==undefined)axisOutputs[slot][axis]=output;
+    updateAxisVisual(slot,axis,value);
+  },
   onActivity(slot){pulsePlayer(slot);}
 });
 players.forEach((p,i)=>{audio.setPlayerVolume(i,p.volume);audio.setKit(i,p.kit);input.setDeadzone(i,p.deadzone);});audio.setMaster(master);
@@ -169,6 +190,7 @@ function releaseController(slot) {
   performanceEngine.stopPlayer(slot);
   clearHeldButtons(slot);
   axisValues[slot] = {};
+  axisOutputs[slot] = {};
   controls[slot] = freshControls();
 }
 
@@ -215,10 +237,10 @@ function calibrate(slot) {
 }
 
 function roleName(role){return ({drums:tr('Davul seti','Drum kit'),pads:tr('Nota / Akor pad','Note / Chord pads'),helper:'MIDI Helper'})[role]||role;}
-function actionName(action){return ({off:tr('Kapalı','Off'),pitch:'Pitch bend',pitchReset:tr('Pitch sıfırla','Reset pitch'),modulation:tr('Vibrato / Mod','Vibrato / Mod'),expression:'Expression',brightness:tr('Filtre','Filter'),volume:tr('Ses seviyesi','Volume'),reverb:'Reverb',pan:'Pan',chorus:'Chorus',sustain:'Sustain',panic:tr('Notaları bırak','Release notes')})[action] || (action?.startsWith('cc:')?`CC ${action.slice(3)}`:action);}
+function actionName(action){return ({off:tr('Kapalı','Off'),pitch:tr('Perde bükme','Pitch bend'),pitchReset:tr('Perdeyi sıfırla','Reset pitch'),modulation:tr('Vibrato / modülasyon','Vibrato / Mod'),expression:tr('İfade','Expression'),brightness:tr('Filtre','Filter'),volume:tr('Ses seviyesi','Volume'),reverb:tr('Yankı','Reverb'),pan:tr('Stereo konum','Pan'),chorus:tr('Koro','Chorus'),sustain:'Sustain',panic:tr('Notaları bırak','Release notes')})[action] || (action?.startsWith('cc:')?`CC ${action.slice(3)}`:action);}
 function noteName(note){return `${['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][((note%12)+12)%12]}${Math.floor(note/12)-1}`;}
-function mappingName(m){if(!m||m.type==='off')return tr('Atanmamış','Unassigned');if(m.type==='drum')return ({kick:'Kick',snare:'Snare',closedhat:'Closed hat',openhat:'Open hat',clap:'Clap',tomlow:'Low tom',tommid:'Mid tom',tomhigh:'High tom',crash:'Crash',ride:'Ride',rim:'Rim',cowbell:'Cowbell'})[m.drum]||m.drum;if(m.type==='note')return noteName(m.note);if(m.type==='chord'){const n=m.notes||[],quality=chordQuality(n);return `${noteName(n[0])} ${({major:'maj',minor:'min',fifth:'5',sus2:'sus2',sus4:'sus4',minor7:'min7',major7:'maj7'})[quality]||tr('akor','chord')}`;}return actionName(m.action);}
-function mappingDetail(m){if(!m||m.type==='off')return '—';if(m.type==='control')return m.mode==='toggle'?tr('Aç / kapat','Toggle'):tr('Basılı tut','Hold');return `${m.type==='chord'?m.notes.join(' · '):'MIDI '+m.note}${m.type==='drum'?'':` · ${m.mode==='toggle'?tr('Kilit','Latch'):m.mode==='oneshot'?'One-shot':tr('Tut','Hold')}`}`;}
+function mappingName(m){if(!m||m.type==='off')return tr('Atanmamış','Unassigned');if(m.type==='drum')return drumName(m.drum,lang);if(m.type==='note')return noteName(m.note);if(m.type==='chord'){const n=m.notes||[],quality=chordQuality(n);return `${noteName(n[0])} ${({major:'maj',minor:'min',fifth:'5',sus2:'sus2',sus4:'sus4',minor7:'min7',major7:'maj7'})[quality]||tr('akor','chord')}`;}return actionName(m.action);}
+function mappingDetail(m){if(!m||m.type==='off')return '—';if(m.type==='control')return m.mode==='toggle'?tr('Aç / kapat','Toggle'):tr('Basılı tut','Hold');return `${m.type==='chord'?m.notes.join(' · '):'MIDI '+m.note}${m.type==='drum'?'':` · ${m.mode==='toggle'?tr('Kilit','Latch'):m.mode==='oneshot'?tr('Tek vuruş','One-shot'):tr('Tut','Hold')}`}`;}
 function options(items,value){return items.map(([id,label])=>`<option value="${escapeHTML(id)}" ${String(id)===String(value)?'selected':''}>${escapeHTML(label)}</option>`).join('');}
 function midiOptions(value){const items=[['',midiReady?tr('Çıkış seç','Choose output'):tr('Önce MIDI’yi bağla','Connect MIDI first')],...midi.outputs.map(p=>[p.id,p.name])];if(value&&!items.some(x=>x[0]===value))items.push([value,tr('Bağlantısı kesilmiş çıkış','Disconnected output')]);return options(items,value);}
 function channelOptions(value){return options(Array.from({length:16},(_,i)=>[i+1,`${i+1}`]),value);}
@@ -232,15 +254,17 @@ function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message
 
 function render(){
   document.documentElement.lang=lang;document.documentElement.style.setProperty('--accent',COLORS[selected]);
+  document.querySelector('meta[name=description]').content=tr('Dört Xbox koluyla davul, nota ve akor çal. İç sesleri kullan veya MIDI ile Logic’e bağlan.', 'Play up to four Xbox controllers with built-in drums and synths, editable pads and MIDI routing to Logic.');
   $('#page-title').textContent=tr('Oyun kolundan sahneye.','From gamepad to center stage.');
   $('#page-subtitle').textContent=tr('Dört kol. Ayrı enstrümanlar. Birlikte çal.','Four controllers. Individual instruments. One good session.');
   $('#live-window-button').innerHTML=icon('gamepad')+tr('Canlı pencere','Live window');
   $('#live-window-button').title=tr('Logic veya başka bir sekme açıkken kol girişini görünür bir pencereden al.', 'Use a visible controller window while playing in Logic or another tab.');
   $('#session-button').innerHTML=icon('save')+tr('Oturum','Session');
   const languageButton = $('#language-button');
-  languageButton.textContent = tr('English', 'Türkçe');
-  languageButton.lang = tr('en', 'tr');
-  languageButton.setAttribute('aria-label', tr('Switch to English', 'Türkçeye geç'));
+  languageButton.innerHTML = tr('Türkçe', 'English') + ' <span aria-hidden="true">⇄</span>';
+  languageButton.lang = lang;
+  languageButton.title = tr('Dil: Türkçe. İngilizceye geç.', 'Language: English. Switch to Turkish.');
+  languageButton.setAttribute('aria-label', languageButton.title);
   $('#intro-caption').textContent = tr('SENİN KOLLARIN. SENİN SESİN.', 'YOUR CONTROLLERS. YOUR SOUND.');
   $('#footer-caption').textContent = tr('BİRLİKTE ÇALMAK İÇİN', 'MADE TO PLAY TOGETHER');
   $('.skip-link').textContent = tr('Stüdyoya geç', 'Skip to studio');
@@ -248,6 +272,7 @@ function render(){
   $('.workspace-nav').setAttribute('aria-label', tr('Stüdyo', 'Studio'));
   $('#guide-button').title = tr('Bağlantı rehberi', 'Connection guide');
   $('#guide-button').innerHTML=icon('help');$('#guide-button').setAttribute('aria-label',tr('Bağlantı rehberi','Connection guide'));
+  $('#instrument-link').textContent=tr('TIHULU Enstrümanı','TIHULU Instrument');
   $('#source-link').textContent = tr('Kaynak kod', 'Source');
   $('.footer-links').setAttribute('aria-label', tr('Bağlantılar', 'Links'));
   $('#shortcuts-button').textContent=tr('Klavye kısayolları','Keyboard shortcuts');
@@ -266,6 +291,11 @@ function render(){
   $('#workspace').innerHTML=view==='mapping'?renderMappings():view==='routing'?renderRouting():view==='help'?renderHelp():renderStudio();
   renderTransport();updateMonitor();
   restoreHeldButtons();
+  if(view==='play') {
+    for (const button of BUTTONS) {
+      if (performanceEngine.isPadLatched(selected,button.index)) paintPadLatch(selected,button.index,true);
+    }
+  }
   if(view==='play')for(const [axis,value] of Object.entries(axisValues[selected]))updateAxisVisual(selected,axis,value);
 }
 function inputWarning() {
@@ -296,7 +326,7 @@ function renderPlayers(){
       : device ? tr('Kol bağlı','Controller connected') : tr('Kol bekleniyor','Waiting for controller');
     const accessibleName = [`${tr('Oyuncu','Player')} ${slot+1}`, display.title, subtitle, `MIDI ${tr('kanal','channel')} ${player.channel}`, status].filter(Boolean).join(' · ');
     return `<button class="player-card ${selected===slot?'selected':''}" style="--player:${COLORS[slot]}" data-select-player="${slot}" aria-pressed="${selected===slot}" aria-label="${escapeHTML(accessibleName)}">
-      <div class="player-top"><span class="player-label">${icon('gamepad')}PLAYER 0${slot+1}</span><span class="player-channel">CH ${String(player.channel).padStart(2,'0')}</span></div>
+      <div class="player-top"><span class="player-label">${icon('gamepad')}${tr('OYUNCU','PLAYER')} 0${slot+1}</span><span class="player-channel">${tr('KAN','CH')} ${String(player.channel).padStart(2,'0')}</span></div>
       <div class="player-bottom"><div><div class="player-name">${escapeHTML(display.title)}</div>${mode}<div class="player-status ${device?'connected':''}">${status}</div></div><div class="player-activity" aria-hidden="true">${'<i></i>'.repeat(6)}</div></div></button>`;
   }).join('');
 }
@@ -304,33 +334,74 @@ function renderStudio(){
   const p=players[selected];
   const labels=Object.fromEntries(BUTTONS.map(b=>{const axis=b.index===6?'lt':b.index===7?'rt':null;return [b.index,axis&&p.buttons[b.index]?.type==='off'&&p.axes[axis]?.action!=='off'?actionName(p.axes[axis].action):mappingName(p.buttons[b.index])];}));
   const axisLabels=Object.fromEntries(AXES.map(a=>[a.id,actionName(p.axes[a.id]?.action||'off')]));
-  return `<div class="studio-grid"><div class="left-column"><section class="panel controller-panel"><div class="panel-heading"><div><div class="eyebrow inline">PLAYER 0${selected+1} / ${escapeHTML(roleName(p.role).toUpperCase())}</div><h2><button class="name-edit" data-rename="${selected}">${escapeHTML(p.name)}${icon('edit')}</button></h2></div><span class="chip ${connected[selected]?'connected':''}">${connected[selected]?'XBOX / '+tr('BAĞLI','CONNECTED'):tr('XBOX / ÖNİZLEME','XBOX / PREVIEW')}</span></div><div class="controller-stage">${controllerSVG({labels,axisLabels,lang})}<p class="controller-caption">${icon('edit')}${tr('Atamasını değiştirmek için bir kontrole tıkla.','Click any control to change what it does.')}</p></div><div class="axis-chips">${AXES.filter(a=>['lx','ly','rx','ry'].includes(a.id)).map(a=>`<button class="axis-chip" data-edit-axis="${a.id}"><span>${a.id.toUpperCase()}</span><span>${escapeHTML(axisLabels[a.id])}</span><span class="mini-track"><i data-axis-meter="${a.id}"></i></span></button>`).join('')}</div><div class="control-selection">${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Kolda bir tuşa bas…','Press a controller button…'):tr('Ses ataması seç','Choose sound assignment')}</button></div></section>${p.role==='helper'?renderHelpers(p):renderPads(p)}</div><aside class="right-column">${renderInspector(p)}<div class="panel-note">${icon(p.role==='helper'?'keyboard':'headphones')}<div>${p.role==='helper'?tr('<b>MIDI klavyen çalsın, kolun şekillendirsin.</b> Sustain, vibrato ve filtreyi aynı anda kontrol et.','<b>Play the keyboard. Shape it with your controller.</b> Combine sustain, vibrato and filter controls.'):tr('<b>Kol olmadan da deneyebilirsin.</b> A–K tuşlarıyla veya ekrandaki pad’lerle çal.','<b>No controller? You can still play.</b> Use the A–K keys or tap the pads below.')}</div></div></aside></div>`;
+  return `<div class="studio-grid"><div class="left-column"><section class="panel controller-panel"><div class="panel-heading"><div><div class="eyebrow inline">${tr('OYUNCU','PLAYER')} 0${selected+1} / ${escapeHTML(roleName(p.role).toUpperCase())}</div><h2><button class="name-edit" data-rename="${selected}">${escapeHTML(p.name)}${icon('edit')}</button></h2></div><span class="chip ${connected[selected]?'connected':''}">${connected[selected]?'XBOX / '+tr('BAĞLI','CONNECTED'):tr('XBOX / ÖNİZLEME','XBOX / PREVIEW')}</span></div><div class="controller-stage">${controllerSVG({labels,axisLabels,lang})}<p class="controller-caption">${icon('edit')}${tr('Atamasını değiştirmek için bir kontrole tıkla.','Click any control to change what it does.')}</p></div>${p.role==='helper'?renderAnalogAssignments(p):`<div class="axis-chips">${AXES.filter(a=>['lx','ly','rx','ry'].includes(a.id)).map(a=>`<button class="axis-chip" data-edit-axis="${a.id}"><span>${a.id.toUpperCase()}</span><span>${escapeHTML(axisLabels[a.id])}</span><span class="mini-track"><i data-axis-meter="${a.id}"></i></span></button>`).join('')}</div>`}<div class="control-selection">${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Kolda bir tuşa bas…','Press a controller button…'):tr('Ses ataması seç','Choose sound assignment')}</button></div></section>${p.role==='helper'?renderHelpers(p):renderPads(p)}</div><aside class="right-column">${renderInspector(p)}<div class="panel-note">${icon(p.role==='helper'?'keyboard':'headphones')}<div>${p.role==='helper'?tr('<b>MIDI klavyen çalsın, kolun şekillendirsin.</b> Sustain, vibrato ve filtreyi aynı anda kontrol et.','<b>Play the keyboard. Shape it with your controller.</b> Combine sustain, vibrato and filter controls.'):tr('<b>Kol olmadan da deneyebilirsin.</b> A–K tuşlarıyla veya ekrandaki pad’lerle çal.','<b>No controller? You can still play.</b> Use the A–K keys or tap the pads below.')}</div></div></aside></div>`;
 }
 function renderInspector(p){
-  return `<section class="panel inspector"><div class="panel-heading"><h2>${tr('Ses & yönlendirme','Sound & routing')}</h2>${icon('sliders')}</div><div class="inspector-body"><div class="field"><label for="role-select">${tr('Bu kolun rolü','This controller’s role')}</label><select id="role-select" data-field="role" data-player="${p.id}">${roleOptions(p.role)}</select></div><div class="field"><label>${tr('Ses nereden gelsin?','Where should sound play?')}</label>${outputSegments(p)}</div><div class="route-summary">${icon(p.output==='internal'?'headphones':'routing')}<span>${routeMessage(p)}</span></div>${conflict(p)?`<div class="warning-inline">${tr('Bu MIDI kanalı başka bir oyuncuyla ortak. Pitch ve sustain de ortak etkiler.','Another player shares this MIDI channel. Pitch and sustain affect both.')}</div>`:''}${p.output!=='internal'?`<div class="two-fields"><div class="field"><label for="midi-output">MIDI ${tr('çıkışı','output')}</label><select id="midi-output" data-field="midiOutput" data-player="${p.id}">${midiOptions(p.midiOutput)}</select></div><div class="field"><label for="midi-channel">${tr('Kanal','Channel')}</label><select id="midi-channel" data-field="channel" data-player="${p.id}">${channelOptions(p.channel)}</select></div></div>${!midiReady?`<button class="button subtle small wide" data-connect-midi>${icon('midi')}${tr('MIDI erişimini aç','Enable MIDI access')}</button>`:''}`:''}</div><div class="inspector-body" style="border-top:1px solid var(--line-soft)">${p.role==='drums'?`<div class="field"><label for="kit-select">${tr('Dahili davul sesi','Built-in drum sound')}</label><select id="kit-select" data-field="kit" data-player="${p.id}">${options([['studio','Studio kit'],['electronic','Electronic kit'],['lofi','Lo-fi kit']],p.kit)}</select></div>`:p.role==='helper'?`<div class="field"><label for="helper-target">${tr('İç ses hedefi','Built-in sound target')}</label><select id="helper-target" data-field="helperTarget" data-player="${p.id}">${options(players.map(x=>[x.id,`P${x.id+1} · ${x.id===p.id?tr('Kendi synth’i','Own synth'):x.name}`]),p.helperTarget)}</select><p class="field-help">${tr('MIDI hedefini yukarıdaki çıkış ve kanal belirler.','External MIDI uses the output and channel above.')}</p></div>`:`<div class="field"><label>${tr('Dahili enstrüman','Built-in instrument')}</label><div class="route-summary" style="margin:0">${icon('spark')}${tr('Polifonik analog synth','Polyphonic analog synth')}</div></div>`}<div class="field"><div class="field-head"><label for="player-volume">${tr('İç ses seviyesi','Built-in volume')}</label><output id="volume-value">${Math.round(p.volume*100)}%</output></div><input id="player-volume" type="range" min="0" max="100" value="${Math.round(p.volume*100)}" data-field="volume" data-player="${p.id}"></div><div class="field"><div class="field-head"><label for="velocity">${tr('Vuruş gücü','Hit velocity')}</label><output id="velocity-value">${p.velocity}</output></div><input id="velocity" type="range" min="1" max="127" value="${p.velocity}" data-field="velocity" data-player="${p.id}"><p class="field-help">${tr('Tuşlar sabit güçte; tetikler basılma miktarını kullanır.','Buttons use a fixed velocity; triggers use their pressure value.')}</p></div><button class="button ghost small wide" data-view="routing">${icon('routing')}${tr('Tüm oyuncuların mikseri','Open all players in mixer')}</button></div></section>`;
+  return `<section class="panel inspector"><div class="panel-heading"><h2>${tr('Ses & yönlendirme','Sound & routing')}</h2>${icon('sliders')}</div><div class="inspector-body"><div class="field"><label for="role-select">${tr('Bu kolun rolü','This controller’s role')}</label><select id="role-select" data-field="role" data-player="${p.id}">${roleOptions(p.role)}</select></div><div class="field"><label>${tr('Ses nereden gelsin?','Where should sound play?')}</label>${outputSegments(p)}</div><div class="route-summary">${icon(p.output==='internal'?'headphones':'routing')}<span>${routeMessage(p)}</span></div>${conflict(p)?`<div class="warning-inline">${tr('Bu MIDI kanalı başka bir oyuncuyla ortak. Pitch ve sustain de ortak etkiler.','Another player shares this MIDI channel. Pitch and sustain affect both.')}</div>`:''}${p.output!=='internal'?`<div class="two-fields"><div class="field"><label for="midi-output">MIDI ${tr('çıkışı','output')}</label><select id="midi-output" data-field="midiOutput" data-player="${p.id}">${midiOptions(p.midiOutput)}</select></div><div class="field"><label for="midi-channel">${tr('Kanal','Channel')}</label><select id="midi-channel" data-field="channel" data-player="${p.id}">${channelOptions(p.channel)}</select></div></div>${!midiReady?`<button class="button subtle small wide" data-connect-midi>${icon('midi')}${tr('MIDI erişimini aç','Enable MIDI access')}</button>`:''}`:''}</div><div class="inspector-body" style="border-top:1px solid var(--line-soft)">${p.role==='drums'?`<div class="field"><label for="kit-select">${tr('Dahili davul sesi','Built-in drum sound')}</label><select id="kit-select" data-field="kit" data-player="${p.id}">${options([['studio',tr('Stüdyo seti','Studio kit')],['electronic',tr('Elektronik set','Electronic kit')],['lofi',tr('Lo-fi set','Lo-fi kit')]],p.kit)}</select></div>`:p.role==='helper'?`<div class="field"><label for="helper-target">${tr('İç ses hedefi','Built-in sound target')}</label><select id="helper-target" data-field="helperTarget" data-player="${p.id}">${options(players.map(x=>[x.id,`P${x.id+1} · ${x.id===p.id?tr('Kendi synth’i','Own synth'):x.name}`]),p.helperTarget)}</select><p class="field-help">${tr('MIDI hedefini yukarıdaki çıkış ve kanal belirler.','External MIDI uses the output and channel above.')}</p></div>`:`<div class="field"><label>${tr('Dahili enstrüman','Built-in instrument')}</label><div class="route-summary" style="margin:0">${icon('spark')}${tr('Polifonik analog synth','Polyphonic analog synth')}</div></div>`}<div class="field"><div class="field-head"><label for="player-volume">${tr('İç ses seviyesi','Built-in volume')}</label><output id="volume-value">${Math.round(p.volume*100)}%</output></div><input id="player-volume" type="range" min="0" max="100" value="${Math.round(p.volume*100)}" data-field="volume" data-player="${p.id}"></div><div class="field"><div class="field-head"><label for="velocity">${tr('Vuruş gücü','Hit velocity')}</label><output id="velocity-value">${p.velocity}</output></div><input id="velocity" type="range" min="1" max="127" value="${p.velocity}" data-field="velocity" data-player="${p.id}"><p class="field-help">${tr('Tuşlar sabit güçte; tetikler basılma miktarını kullanır.','Buttons use a fixed velocity; triggers use their pressure value.')}</p></div><button class="button ghost small wide" data-view="routing">${icon('routing')}${tr('Tüm oyuncuların mikseri','Open all players in mixer')}</button></div></section>`;
 }
+function durationOptions() {
+  return [['hold',tr('Bırakana kadar çal','Hold until release')],['oneshot',tr('Tek vuruş (300 ms)','One-shot (300 ms)')],['toggle',tr('Tekrar basana kadar çal','Latch until next press')]];
+}
+
+function renderDuration(player) {
+  const mode = padDuration(player);
+  if (!mode) return '';
+  return `<label class="duration-select" for="pad-duration">${tr('Nota ve akor süresi','Note and chord length')}
+    <select class="pad-preset" id="pad-duration">${mode==='mixed'?`<option selected disabled value="mixed">${tr('Tuşa göre değişir','Varies by button')}</option>`:''}${options(durationOptions(),mode)}</select></label>`;
+}
+
+function renderPedal(player) {
+  const state = performanceEngine.pedalState(player.id);
+  const mapped = BUTTONS.filter(button=>isPedal(player.buttons[button.index])).map(button=>{
+    const mode = player.buttons[button.index].mode;
+    return `${buttonLabel(button.index,lang)} · ${mode==='toggle'?tr('kilit','latch'):tr('basılı tut','hold')}`;
+  });
+  return `<section class="pedal-controls" aria-label="Sustain"><div class="pedal-heading"><h3>Sustain</h3>
+    <span class="pedal-state ${state.active?'active':''}" role="status" data-pedal-state>${state.active?tr('Açık','On'):tr('Kapalı','Off')}</span>
+    </div><div class="pedal-actions"><button class="button subtle small ${state.held?'active':''}" data-pedal-hold data-slot="${player.id}" aria-pressed="${state.held}">${icon('hand')}${tr('Pedalı basılı tut','Hold pedal')}</button>
+    <button class="button subtle small ${state.latched?'active':''}" id="sustain-button" aria-pressed="${state.latched}">${icon('link')}${tr('Sustain kilidi','Latch pedal')}</button>
+    <button class="button ghost small" id="assign-sustain">${icon('gamepad')}${tr('Kola sustain ata','Assign sustain')}</button></div>
+    ${mapped.length?`<p class="pedal-bindings">${mapped.map(escapeHTML).join(' &nbsp;·&nbsp; ')}</p>`:''}</section>`;
+}
+
 function renderPads(p){
   const pcolors=p.role==='drums'?['#d5fa66','#d5fa66','#b7a3ff','#b7a3ff','#ffb178','#ffb178','#85c9f8','#85c9f8']:Array(8).fill(COLORS[p.id]);
-  return `<section class="panel pad-panel"><div class="panel-heading"><div><h2>${tr('Çal ve dene','Play it your way')}</h2><p>${tr('Pad’e bas veya klavyeni kullan.','Tap a pad or use your keyboard.')}</p></div>${p.role==='pads'?`<select class="pad-preset" aria-label="${tr('Pad hazır ayarı','Pad preset')}" id="pad-preset">${options([['dj','DJ / One-shot'],['chords',tr('Akorlar','Chords')],['bass',tr('Bas / Melodi','Bass / Melody')],['custom',tr('Özel','Custom')]],p.padPreset||'custom')}</select>`:`<span class="chip">${tr('8 CANLI PAD','8 LIVE PADS')}</span>`}</div><div class="pad-grid">${Array.from({length:8},(_,i)=>{const m=p.buttons[i];return `<button class="music-pad" style="--pad:${pcolors[i]}" data-pad="${i}" data-slot="${p.id}" aria-label="${escapeHTML(mappingName(m))}, ${BUTTONS.find(b=>b.index===i)?.label}, ${tr('klavye','key')} ${KEYS[i].toUpperCase()}"><span class="pad-top"><span class="pad-xbox">${BUTTONS.find(b=>b.index===i)?.label}</span><i class="pad-dot"></i></span><span class="pad-label">${escapeHTML(mappingName(m))}</span><span class="pad-bottom"><span>${m?.type==='chord'?m.notes.join('·'):m?.note!=null?'MIDI '+m.note:m?.type==='control'?'CC':'—'}</span><kbd>${KEYS[i].toUpperCase()}</kbd></span></button>`;}).join('')}</div></section>`;
+  return `<section class="panel pad-panel"><div class="panel-heading"><div><h2>${tr('Çal ve dene','Play it your way')}</h2><p>${tr('Pad’e bas veya klavyeni kullan.','Tap a pad or use your keyboard.')}</p></div>${p.role==='pads'?`<select class="pad-preset" aria-label="${tr('Pad hazır ayarı','Pad preset')}" id="pad-preset">${options([['notes',tr('Nota padleri','Note pads')],['dj',tr('DJ / Tek vuruş','DJ / One-shot')],['chords',tr('Akorlar','Chords')],['bass',tr('Bas / Melodi','Bass / Melody')],['custom',tr('Özel','Custom')]],p.padPreset||'custom')}</select>`:`<span class="chip">${tr('8 CANLI PAD','8 LIVE PADS')}</span>`}</div>${renderDuration(p)}<div class="pad-grid">${Array.from({length:8},(_,i)=>{const m=p.buttons[i];return `<button class="music-pad" style="--pad:${pcolors[i]}" data-pad="${i}" data-slot="${p.id}" ${isPitched(m)&&m.mode==='toggle'?'aria-pressed="false"':''} aria-label="${escapeHTML(mappingName(m))}, ${buttonLabel(i,lang)}, ${tr('klavye','key')} ${KEYS[i].toUpperCase()}"><span class="pad-top"><span class="pad-xbox">${buttonLabel(i,lang)}</span><i class="pad-dot"></i></span><span class="pad-label">${escapeHTML(mappingName(m))}</span><span class="pad-bottom"><span>${m?.type==='chord'?m.notes.join('·'):m?.note!=null?'MIDI '+m.note:m?.type==='control'?'CC':'—'}</span>${isPitched(m)?`<span class="pad-behavior">${m.mode==='oneshot'?'300 ms':m.mode==='toggle'?tr('Kilit','Latch'):tr('Tut','Hold')}</span>`: ''}<kbd>${KEYS[i].toUpperCase()}</kbd></span></button>`;}).join('')}</div>${p.role==='pads'||Object.values(p.buttons).some(isPitched)?renderPedal(p):''}</section>`;
+}
+function sensitivityText(value) {
+  return Number(value??1).toLocaleString(lang,{maximumFractionDigits:2})+'×';
+}
+function axisOutputText(action,value) {
+  if(value===undefined||action==='off')return '—';
+  if(action==='pitch')return String(Math.round(value*(value<0?8192:8191)));
+  return String(Math.round(value*127));
+}
+function renderAnalogAssignments(p){
+  return `<section class="analog-assignments"><h3>${tr('Analog atamalar','Analog assignments')}</h3>
+    <div class="analog-routes">${['lt','rt','lx','ly','rx','ry'].map(id=>{
+      const m=p.axes[id];
+      const code=m.action.startsWith('cc:')?'CC '+m.action.slice(3):({modulation:'CC 1',expression:'CC 11',brightness:'CC 74',sustain:'CC 64',volume:'CC 7',reverb:'CC 91',pan:'CC 10',chorus:'CC 93'})[m.action];
+      return `<button class="analog-route" data-edit-axis="${id}"><small>${id.toUpperCase()} · ${escapeHTML(axisName(id,lang))}</small><strong>${escapeHTML(actionName(m.action))}</strong><span class="analog-detail"><span>${code?code+' · ':''}<span data-axis-output="${id}">${axisOutputText(m.action,axisOutputs[p.id][id])}</span></span><span>${sensitivityText(m.sensitivity)}</span></span><span class="mini-track"><i data-axis-meter="${id}"></i></span></button>`;
+    }).join('')}</div><p class="field-help">${tr('Her hareketin işlevini ve hassasiyetini seç. LS ve RS, çubuklara tıklayınca çalışan ayrı tuşlardır.','Select a movement to set its function and sensitivity. LS and RS are the separate stick-click buttons.')}</p></section>`;
 }
 function renderHelpers(p){
   const actions=['pitch','modulation','expression','brightness','reverb','volume'];
-  return `<section class="panel"><div class="panel-heading"><div><h2>${tr('Sesi şekillendir','Shape the sound')}</h2><p>${tr('Klavye ile nota çal; kol ile kontrol et.','Play notes on a keyboard. Shape them with the controller.')}</p></div><span class="chip">6 CONTROLS</span></div><div class="helper-grid">${actions.map(a=>`<div class="helper-control"><div class="field-head"><label for="helper-${a}">${actionName(a)}</label><output data-control-value="${a}">${a==='pitch'?`${Math.round(controls[p.id][a]*100)}%`:`${Math.round(controls[p.id][a]*100)}%`}</output></div><input id="helper-${a}" data-helper-control="${a}" type="range" min="${a==='pitch'?-100:0}" max="100" value="${Math.round(controls[p.id][a]*100)}"><p>${a==='pitch'?tr('İç synth ±2 yarım ses','Built-in synth ±2 semitones'):({modulation:'CC 1',expression:'CC 11',brightness:'CC 74',reverb:'CC 91',volume:'CC 7'})[a]}</p></div>`).join('')}</div><div class="helper-actions"><button class="button subtle small ${controls[p.id].sustain?'active':''}" id="sustain-button" aria-pressed="${controls[p.id].sustain}">${icon('link')}Sustain ${tr('kilidi','latch')}</button><button class="button ghost small" id="reset-controls">${icon('refresh')}${tr('Kontrolleri sıfırla','Reset controls')}</button></div><p class="toolbar-note">${tr(`İç synth’i dinlemek için aşağıdaki tuşları basılı tut. Hedef: <b>P${p.helperTarget+1}</b>. MIDI klavyeni Mikser’den bağlayabilirsin.`,`Hold the keys below to hear the built-in synth. Target: <b>P${p.helperTarget+1}</b>. Connect a MIDI keyboard in Mixer.`)}</p><div class="keyboard-strip">${[60,62,64,65,67,69,71,72].map(n=>`<button class="piano-key" data-test-note="${n}" aria-label="${tr('İç synth','Built-in synth')} ${noteName(n)}">${noteName(n)}</button>`).join('')}</div></section>`;
+  return `<section class="panel"><div class="panel-heading"><div><h2>${tr('Sesi şekillendir','Shape the sound')}</h2><p>${tr('Klavye ile nota çal; kol ile kontrol et.','Play notes on a keyboard. Shape them with the controller.')}</p></div><span class="chip">${tr('6 KONTROL','6 CONTROLS')}</span></div><div class="helper-grid">${actions.map(a=>`<div class="helper-control"><div class="field-head"><label for="helper-${a}">${actionName(a)}</label><output data-control-value="${a}">${a==='pitch'?`${Math.round(controls[p.id][a]*100)}%`:`${Math.round(controls[p.id][a]*100)}%`}</output></div><input id="helper-${a}" data-helper-control="${a}" type="range" min="${a==='pitch'?-100:0}" max="100" value="${Math.round(controls[p.id][a]*100)}"><p>${a==='pitch'?tr('İç synth ±2 yarım ses','Built-in synth ±2 semitones'):({modulation:'CC 1',expression:'CC 11',brightness:'CC 74',reverb:'CC 91',volume:'CC 7'})[a]}</p></div>`).join('')}</div>${renderPedal(p)}<div class="helper-actions"><button class="button ghost small" id="reset-controls">${icon('refresh')}${tr('Kontrolleri sıfırla','Reset controls')}</button></div><p class="toolbar-note">${tr(`İç synth’i dinlemek için aşağıdaki tuşları basılı tut. Hedef: <b>P${p.helperTarget+1}</b>. MIDI klavyeni Mikser’den bağlayabilirsin.`,`Hold the keys below to hear the built-in synth. Target: <b>P${p.helperTarget+1}</b>. Connect a MIDI keyboard in Mixer.`)}</p><div class="keyboard-strip">${[60,62,64,65,67,69,71,72].map(n=>`<button class="piano-key" data-test-note="${n}" aria-label="${tr('İç synth','Built-in synth')} ${noteName(n)}">${noteName(n)}</button>`).join('')}</div></section>`;
 }
 function renderMappings(){
-  const p=players[selected];return `<div class="mapping-grid"><section class="panel"><div class="panel-heading"><div><div class="eyebrow inline">PLAYER 0${p.id+1}</div><h2>${tr('Her tuşa kendi sesin','Your sound, on every button')}</h2><p>${tr('Notaları, akorları veya helper işlevlerini değiştir.','Assign notes, chords or helper functions.')}</p></div><button class="button ghost small" id="reset-mapping">${icon('refresh')}${tr('Sıfırla','Reset')}</button></div><div class="mapping-list">${BUTTONS.map(b=>`<button class="mapping-row" data-edit-button="${b.index}"><span class="mapping-key">${b.label}</span><span class="mapping-info"><strong>${escapeHTML(mappingName(p.buttons[b.index]))}</strong><small>${escapeHTML(mappingDetail(p.buttons[b.index]))}</small></span>${icon('edit')}</button>`).join('')}</div></section><div><section class="panel"><div class="panel-heading"><div><h2>${tr('Stick & tetikler','Sticks & triggers')}</h2><p>${tr('Sürekli kontrol. Her eksen ayrı bir işlev.','Continuous control. A function for every axis.')}</p></div></div><div class="axis-list">${AXES.map(a=>`<button class="axis-row" data-edit-axis="${a.id}"><span class="axis-name">${a.label||a.id.toUpperCase()}</span><div><strong>${escapeHTML(actionName(p.axes[a.id]?.action||'off'))}</strong><small>${p.axes[a.id]?.mode==='keep'?tr('Bırakınca koru','Keep on release'):tr('Bırakınca geri dön','Return on release')}${p.axes[a.id]?.invert?' · '+tr('Ters','Inverted'):''}</small></div>${icon('edit')}</button>`).join('')}</div></section><section class="panel settings-panel"><div class="field"><div class="field-head"><label for="deadzone">${tr('Stick ölü bölgesi','Stick dead zone')}</label><output id="deadzone-value">${Math.round(p.deadzone*100)}%</output></div><input id="deadzone" type="range" min="0" max="40" value="${Math.round(p.deadzone*100)}" data-field="deadzone" data-player="${p.id}"><p class="field-help">${tr('Stick’e dokunmadan değer değişiyorsa artır.','Increase this if the stick moves while untouched.')}</p></div>${needsCalibration(connected[selected])?`<p class="warning-inline">${tr('Önce kolun fiziksel düzenini tanıt.', 'Calibrate this controller’s physical layout first.')}</p>`:''}${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Bir tuşa bas…','Press a button…'):tr('Koldaki tuşla atama seç','Choose a mapping with your controller')}</button></section></div></div>`;
+  const p=players[selected];return `<div class="mapping-grid"><section class="panel"><div class="panel-heading"><div><div class="eyebrow inline">${tr('OYUNCU','PLAYER')} 0${p.id+1}</div><h2>${tr('Her tuşa kendi sesin','Your sound, on every button')}</h2><p>${tr('Notaları, akorları veya helper işlevlerini değiştir.','Assign notes, chords or helper functions.')}</p></div><button class="button ghost small" id="reset-mapping">${icon('refresh')}${tr('Sıfırla','Reset')}</button></div><div class="mapping-list">${BUTTONS.map(b=>`<button class="mapping-row" data-edit-button="${b.index}"><span class="mapping-key">${buttonLabel(b.index,lang)}</span><span class="mapping-info"><strong>${escapeHTML(mappingName(p.buttons[b.index]))}</strong><small>${escapeHTML(mappingDetail(p.buttons[b.index]))}</small></span>${icon('edit')}</button>`).join('')}</div></section><div><section class="panel"><div class="panel-heading"><div><h2>${tr('Çubuklar ve tetikler','Sticks & triggers')}</h2><p>${tr('Sürekli kontrol. Her eksen ayrı bir işlev.','Continuous control. A function for every axis.')}</p></div></div><div class="axis-list">${AXES.map(a=>`<button class="axis-row" data-edit-axis="${a.id}"><span class="axis-name">${axisName(a.id,lang)}</span><div><strong>${escapeHTML(actionName(p.axes[a.id]?.action||'off'))}</strong><small>${p.axes[a.id]?.mode==='keep'?tr('Bırakınca koru','Keep on release'):tr('Bırakınca geri dön','Return on release')}${p.axes[a.id]?.invert?' · '+tr('Ters','Inverted'):''}</small></div>${icon('edit')}</button>`).join('')}</div></section><section class="panel settings-panel"><div class="field"><div class="field-head"><label for="deadzone">${tr('Çubuk ölü bölgesi','Stick dead zone')}</label><output id="deadzone-value">${Math.round(p.deadzone*100)}%</output></div><input id="deadzone" type="range" min="0" max="40" value="${Math.round(p.deadzone*100)}" data-field="deadzone" data-player="${p.id}"><p class="field-help">${tr('Stick’e dokunmadan değer değişiyorsa artır.','Increase this if the stick moves while untouched.')}</p></div>${needsCalibration(connected[selected])?`<p class="warning-inline">${tr('Önce kolun fiziksel düzenini tanıt.', 'Calibrate this controller’s physical layout first.')}</p>`:''}${calibrationButton(selected)}<button class="learn-button ${learn?'active':''}" id="learn-button">${icon('hand')}${learn?tr('Bir tuşa bas…','Press a button…'):tr('Koldaki tuşla atama seç','Choose a mapping with your controller')}</button></section></div></div>`;
 }
 function renderRouting(){
-  return `<div class="route-grid">${players.map(p=>`<section class="panel route-card" style="--player:${COLORS[p.id]};--accent:${COLORS[p.id]}"><div class="panel-heading"><div><div class="eyebrow inline" style="color:${COLORS[p.id]}">PLAYER 0${p.id+1}</div><h2>${escapeHTML(p.name)}</h2></div>${icon(p.role==='helper'?'sliders':p.role==='pads'?'grid':'gamepad')}</div><div class="inspector-body"><div class="channel-big"><small>MIDI CH</small><strong>${String(p.channel).padStart(2,'0')}</strong></div><div class="field"><label for="route-role-${p.id}">${tr('Rol','Role')}</label><select id="route-role-${p.id}" data-field="role" data-player="${p.id}">${roleOptions(p.role)}</select></div><div class="field"><label>${tr('Çıkış','Output')}</label>${outputSegments(p)}</div><div class="two-fields"><div class="field"><label for="route-port-${p.id}">MIDI ${tr('çıkışı','output')}</label><select id="route-port-${p.id}" data-field="midiOutput" data-player="${p.id}">${midiOptions(p.midiOutput)}</select></div><div class="field"><label for="route-channel-${p.id}">${tr('Kanal','Channel')}</label><select id="route-channel-${p.id}" data-field="channel" data-player="${p.id}">${channelOptions(p.channel)}</select></div></div>${p.role==='helper'?`<div class="field"><label for="route-target-${p.id}">${tr('İç ses hedefi','Built-in target')}</label><select id="route-target-${p.id}" data-field="helperTarget" data-player="${p.id}">${options(players.map(x=>[x.id,`P${x.id+1} · ${x.id===p.id?tr('Kendi synth’i','Own synth'):x.name}`]),p.helperTarget)}</select></div>`:`<div class="field"><div class="field-head"><label for="route-volume-${p.id}">${tr('İç ses','Built-in level')}</label><output>${Math.round(p.volume*100)}%</output></div><input id="route-volume-${p.id}" type="range" min="0" max="100" value="${Math.round(p.volume*100)}" data-field="volume" data-player="${p.id}"></div>`}<div class="route-summary">${icon('routing')}<span>${routeMessage(p)}</span></div>${conflict(p)?`<p class="field-help" style="color:#e6b38d">${tr('Ortak kanal: kontroller birlikte etkiler.','Shared channel: controls affect both players.')}</p>`:''}</div></section>`).join('')}</div><div class="panel routing-note">${icon('midi')}<span>${tr('<b>Logic’te dört ayrı dünya.</b> Aynı IAC çıkışını kullanabilir, her oyuncuyu farklı MIDI kanalındaki enstrümana gönderebilirsin.','<b>Four different worlds in Logic.</b> Use one IAC output and send each player to an instrument on a different MIDI channel.')}</span><button class="button subtle small" data-view="help">${tr('Logic kurulumu','Logic setup')}</button></div><section class="panel input-panel"><h3>${icon('keyboard')} ${tr('MIDI klavye ile iç synth’i çal','Play the built-in synth from a MIDI keyboard')}</h3><div class="field"><label for="input-select">${tr('MIDI girişi','MIDI input')}</label><select id="input-select">${options([['',tr('Dinleme kapalı','Input off')],...midi.inputs.map(i=>[i.id,i.name])],inputId)}</select></div><div class="field"><label for="input-target">${tr('İç synth hedefi','Built-in synth target')}</label><select id="input-target">${options(players.map(p=>[p.id,`P${p.id+1} · ${p.name}`]),inputTarget)}</select></div><div class="field"><label for="input-channel">${tr('Giriş kanalı','Input channel')}</label><select id="input-channel">${options([[0,tr('Tüm kanallar','All channels')],...Array.from({length:16},(_,i)=>[i+1,String(i+1)])],inputChannel)}</select></div><p class="input-description">${tr('Bu giriş yalnızca site içindeki synth’i çalar. Logic’teki synth için klavyeyi Logic’e bağla; helper kolunun MIDI çıkışını aynı enstrümana yönlendir.','This input plays the site’s synth only. For a synth in Logic, connect the keyboard to Logic and route the helper controller to that same instrument.')}</p></section><section class="panel monitor"><div class="monitor-heading"><h3>${tr('Canlı olaylar','Live events')}</h3><button class="monitor-toggle" id="clear-monitor">${tr('Temizle','Clear')}</button></div><div class="monitor-list" id="monitor-list" data-empty="${tr('Çaldığında nota ve kontrol mesajları burada görünür.','Play to see note and control messages here.')}"></div></section>`;
+  return `<div class="route-grid">${players.map(p=>`<section class="panel route-card" style="--player:${COLORS[p.id]};--accent:${COLORS[p.id]}"><div class="panel-heading"><div><div class="eyebrow inline" style="color:${COLORS[p.id]}">${tr('OYUNCU','PLAYER')} 0${p.id+1}</div><h2>${escapeHTML(p.name)}</h2></div>${icon(p.role==='helper'?'sliders':p.role==='pads'?'grid':'gamepad')}</div><div class="inspector-body"><div class="channel-big"><small>${tr('MIDI KANALI','MIDI CH')}</small><strong>${String(p.channel).padStart(2,'0')}</strong></div><div class="field"><label for="route-role-${p.id}">${tr('Rol','Role')}</label><select id="route-role-${p.id}" data-field="role" data-player="${p.id}">${roleOptions(p.role)}</select></div><div class="field"><label>${tr('Çıkış','Output')}</label>${outputSegments(p)}</div><div class="two-fields"><div class="field"><label for="route-port-${p.id}">MIDI ${tr('çıkışı','output')}</label><select id="route-port-${p.id}" data-field="midiOutput" data-player="${p.id}">${midiOptions(p.midiOutput)}</select></div><div class="field"><label for="route-channel-${p.id}">${tr('Kanal','Channel')}</label><select id="route-channel-${p.id}" data-field="channel" data-player="${p.id}">${channelOptions(p.channel)}</select></div></div>${p.role==='helper'?`<div class="field"><label for="route-target-${p.id}">${tr('İç ses hedefi','Built-in target')}</label><select id="route-target-${p.id}" data-field="helperTarget" data-player="${p.id}">${options(players.map(x=>[x.id,`P${x.id+1} · ${x.id===p.id?tr('Kendi synth’i','Own synth'):x.name}`]),p.helperTarget)}</select></div>`:`<div class="field"><div class="field-head"><label for="route-volume-${p.id}">${tr('İç ses','Built-in level')}</label><output>${Math.round(p.volume*100)}%</output></div><input id="route-volume-${p.id}" type="range" min="0" max="100" value="${Math.round(p.volume*100)}" data-field="volume" data-player="${p.id}"></div>`}<div class="route-summary">${icon('routing')}<span>${routeMessage(p)}</span></div>${conflict(p)?`<p class="field-help" style="color:#e6b38d">${tr('Ortak kanal: kontroller birlikte etkiler.','Shared channel: controls affect both players.')}</p>`:''}</div></section>`).join('')}</div><div class="panel routing-note">${icon('midi')}<span>${tr('<b>Logic’te dört ayrı dünya.</b> Aynı IAC çıkışını kullanabilir, her oyuncuyu farklı MIDI kanalındaki enstrümana gönderebilirsin.','<b>Four different worlds in Logic.</b> Use one IAC output and send each player to an instrument on a different MIDI channel.')}</span><button class="button subtle small" data-view="help">${tr('Logic kurulumu','Logic setup')}</button></div><section class="panel input-panel"><h3>${icon('keyboard')} ${tr('MIDI klavye ile iç synth’i çal','Play the built-in synth from a MIDI keyboard')}</h3><div class="field"><label for="input-select">${tr('MIDI girişi','MIDI input')}</label><select id="input-select">${options([['',tr('Dinleme kapalı','Input off')],...midi.inputs.map(i=>[i.id,i.name])],inputId)}</select></div><div class="field"><label for="input-target">${tr('İç synth hedefi','Built-in synth target')}</label><select id="input-target">${options(players.map(p=>[p.id,`P${p.id+1} · ${p.name}`]),inputTarget)}</select></div><div class="field"><label for="input-channel">${tr('Giriş kanalı','Input channel')}</label><select id="input-channel">${options([[0,tr('Tüm kanallar','All channels')],...Array.from({length:16},(_,i)=>[i+1,String(i+1)])],inputChannel)}</select></div><p class="input-description">${tr('Bu giriş yalnızca site içindeki synth’i çalar. Logic’teki synth için klavyeyi Logic’e bağla; helper kolunun MIDI çıkışını aynı enstrümana yönlendir.','This input plays the site’s synth only. For a synth in Logic, connect the keyboard to Logic and route the helper controller to that same instrument.')}</p></section><section class="panel monitor"><div class="monitor-heading"><h3>${tr('Canlı olaylar','Live events')}</h3><button class="monitor-toggle" id="clear-monitor">${tr('Temizle','Clear')}</button></div><div class="monitor-list" id="monitor-list" data-empty="${tr('Çaldığında nota ve kontrol mesajları burada görünür.','Play to see note and control messages here.')}"></div></section>`;
 }
-function renderHelp(){return `<article class="guide-content"><div class="eyebrow">LET’S MAKE SOME NOISE</div><h2 class="guide-title">${tr('Kolları bağla. Grubunu kur.','Plug in. Build your band.')}</h2><p class="guide-intro">${tr('İç seslerle hemen çalabilir veya Logic’teki enstrümanlarına MIDI gönderebilirsin. Her kol bağımsızdır; Helper istediğin enstrümanın kontrolünü üstlenir.','Play with the built-in sounds or send MIDI to your instruments in Logic. Every controller is independent; a Helper shapes the instrument you choose.')}</p><div class="guide-steps">${[
+function renderHelp(){return `<article class="guide-content"><div class="eyebrow">${tr('BİRLİKTE ÇAL','LET’S MAKE SOME NOISE')}</div><h2 class="guide-title">${tr('Kolları bağla. Grubunu kur.','Plug in. Build your band.')}</h2><p class="guide-intro">${tr('İç seslerle hemen çalabilir veya Logic’teki enstrümanlarına MIDI gönderebilirsin. Her kol bağımsızdır; Helper istediğin enstrümanın kontrolünü üstlenir.','Play with the built-in sounds or send MIDI to your instruments in Logic. Every controller is independent; a Helper shapes the instrument you choose.')}</p><div class="guide-steps">${[
   ['gamepad',tr('Kolları bilgisayara bağla','Connect your controllers'),tr('USB veya Bluetooth kullan. Sayfa açıkken her kolda bir tuşa bas; dört oyuncu kartında bağlantıları göreceksin. Kolları bağlandıkları sırayla P1–P4 olarak kullan.','Use USB or Bluetooth. With this page open, press a button on each controller. They appear as P1–P4 in connection order.')],
   ['headphones',tr('Hemen ses al','Make your first sound'),tr('Sesi başlat’a bas. Bir oyuncu seç; Davul seti, Nota / Akor pad veya MIDI Helper rolünü ata. Kolun tuşları, ekran pad’leri ve A–K klavye tuşları çalmaya hazır.','Press Start playing. Choose a player and assign Drum kit, Note / Chord pads, or MIDI Helper. Use your controller, the pads or the A–K keyboard keys.')],
   ['sliders',tr('Kendi düzenini oluştur','Make it your own'),tr('Kolun üzerindeki tuşa tıklayarak MIDI notasını, akorunu veya işlevini değiştir. Atamalar bölümünde stick ve tetikleri de ayarla. Yanlış tuş yanıyorsa Kolu kalibre et düğmesini aç. Ses ataması seç ile tanınan tuşun sesini düzenleyebilirsin.','Click a control to edit its MIDI note, chord or function. Map sticks and triggers in Mappings. If the wrong button lights up, open Calibrate controller. Choose sound assignment edits what a recognized button plays.')],
   ['routing',tr('Birlikte çal','Play together'),tr('Mikser’de her kola ayrı ses çıkışı ve MIDI kanalı seç. Helper için iç ses hedefini ayrıca belirle. Oturumunu kaydetmek veya aktarmak için Oturum menüsünü kullan.','Choose an output and MIDI channel per player in Mixer. Choose a built-in target separately for Helpers. Use Session to export, import or load a group setup.')]
-].map(([i,title,desc])=>`<section class="guide-step">${icon(i,'step-icon')}<h3>${title}</h3><p>${desc}</p></section>`).join('')}</div><div class="guide-callout">${tr('<b>Örnek jam:</b> P1 modern davul · kanal 10, P2 DJ pad · kanal 2, P3 synth helper · kanal 3, P4 akor veya bas · kanal 4. Logic’te her kanala istediğin enstrümanı yükle.','<b>A ready-to-play jam:</b> P1 modern drums · channel 10, P2 DJ pads · channel 2, P3 synth helper · channel 3, P4 chords or bass · channel 4. Load any suitable instrument on each Logic track.')}</div><details class="guide-details" open><summary>${tr('Logic Pro & Mac: adım adım MIDI','Logic Pro & Mac: MIDI step by step')}</summary><div><ol><li>${tr('<b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b> yolunu aç. <b>Device is online</b> seçeneğini etkinleştir ve bir IAC bus oluştur.','Open <b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b>. Enable <b>Device is online</b> and create an IAC bus.')}</li><li>${tr('Sitede <b>MIDI’yi bağla</b> düğmesine bas ve tarayıcı iznini ver. Her oyuncunun çıkışını <b>MIDI</b> veya <b>İkisi</b> yap. IAC çıkışını ve MIDI kanalını seç.','Click <b>Connect MIDI</b> and allow access. Set each player’s output to <b>MIDI</b> or <b>Both</b>, then choose the IAC bus and MIDI channel.')}</li><li>${tr('Logic’te enstrüman track’lerini aç. Track Inspector içindeki <b>MIDI Input / MIDI In Port</b> ve <b>MIDI In Channel</b> değerlerini eşleştir. İlgili track’lerin <b>Record Enable</b> düğmelerini aç. Menüler Logic sürümüne göre değişebilir.','Create instrument tracks in Logic. Match <b>MIDI Input / MIDI In Port</b> and <b>MIDI In Channel</b> in the Track Inspector. Enable <b>Record Enable</b> on the tracks you want to play. Menu names vary by Logic version.')}</li><li>${tr('Synth helper için MIDI klavyenin notaları ile IAC’den gelen helper mesajlarının <b>aynı synth’e</b> ulaşmasını sağla. Örneğin synth track’inde <b>All MIDI Inputs</b> ve kanal <b>3</b> seç; klavyeyi de kanal 3’e ayarla. Sadece IAC girişini seçersen fiziksel klavyeyi duyamazsın.','For a synth helper, route the keyboard’s notes and the IAC helper messages to <b>the same synth</b>. For example, use <b>All MIDI Inputs</b> and channel <b>3</b> for that track, with the keyboard set to channel 3. Selecting only IAC would exclude the keyboard.')}</li></ol><p style="margin-top:16px"><a href="https://support.apple.com/guide/audio-midi-setup/ams1013/mac" target="_blank" rel="noreferrer">Apple · IAC Driver</a> &nbsp;·&nbsp; <a href="https://support.apple.com/guide/logicpro/lgcp8a4693ee/mac" target="_blank" rel="noreferrer">Apple · ${tr('Birden fazla MIDI enstrümanı','Multiple MIDI instruments')}</a></p></div></details><details class="guide-details"><summary>${tr('DJ pad, synth ve MIDI Learn','DJ pads, synths and MIDI Learn')}</summary><div><ul><li>${tr('DJ pad’leri MIDI nota gönderir. Logic’te Sampler, Drum Machine Designer veya başka bir enstrümanda notaları sample’lara eşleştir. Live Loops hücreleri otomatik atanmaz.','DJ pads send MIDI notes. Map them to samples in Sampler, Drum Machine Designer or another instrument. Live Loops cells are not assigned automatically.')}</li><li>${tr('Vibrato: CC1 · expression: CC11 · sustain: CC64 · filtre: CC74 · reverb: CC91. Plug-in bunları farklı yorumlayabilir; MIDI Learn ile eşleştir veya özel CC seç.','Vibrato: CC1 · expression: CC11 · sustain: CC64 · filter: CC74 · reverb: CC91. Plug-ins may interpret these differently; use MIDI Learn or assign a custom CC.')}</li><li>${tr('Pitch bend dahili synth’te ±2 yarım sestir. Logic’teki enstrümanın bend aralığını kendi içinde ayarla. Aynı kanalın tüm notaları pitch bend ve sustain’i paylaşır.','The built-in synth bends ±2 semitones. Set the destination plug-in’s bend range in Logic. Notes on the same MIDI channel share pitch bend and sustain.')}</li><li>${tr('Nota adlarındaki oktav, uygulamalar arasında farklı görünebilir. Eşleştirirken MIDI nota numarasını kullan.','Octave names may differ between applications. Use the MIDI note number to match assignments.')}</li></ul></div></details><details class="guide-details"><summary>${tr('Tarayıcı, bağlantı ve takılan notalar','Browsers, connections and stuck notes')}</summary><div><ul><li>${tr('Masaüstü Chrome, Edge veya Firefox MIDI’yi destekler. Safari’de iç sesleri kullanabilirsin; Web MIDI erişimi bulunmaz. Site, gerçek tarayıcı yeteneğini kontrol eder.','Desktop Chrome, Edge and Firefox support Web MIDI. Safari can play built-in sounds but does not expose Web MIDI. The site checks actual browser capabilities.')}</li><li>${tr('Dört fiziksel kolun eşzamanlı bağlantısı işletim sistemine ve Bluetooth/USB donanımına da bağlıdır. Kol görünmüyorsa sayfayı öne getir ve bir tuşa bas; gerekirse USB dene.','Four physical controller connections also depend on the operating system and Bluetooth/USB hardware. If a controller is missing, focus this page and press a button, or try USB.')}</li><li>${tr('Standart düzen bildirmeyen kollar için fiziksel tuşları kalibre et. Aynı model ve giriş düzenini bildiren birden fazla kolu, kayıtlı düzenlerini geri yüklemek için aynı sırada bağla.','Calibrate physical buttons on controllers with a nonstandard layout. If several devices report the same identity and layout, reconnect them in the same order to restore their saved profiles.')}</li><li>${tr('<b>Esc / Panik</b> tüm notaları ve sustain’i bırakır, pitch’i ortalar. Logic’e veya başka bir sekmeye geçerken Canlı pencere’yi aç. Pencereyi görünür tut ve her kolda bir tuşa bas.','<b>Esc / Panic</b> releases all notes and sustain, and centers pitch. Open Live window before switching to Logic or another tab. Keep it visible and press a button on each controller.')}</li><li>${tr('Atamalar bu tarayıcıda saklanır. Farklı cihaza geçmeden önce Oturum’dan JSON dışa aktar. Sesler sitede sentezlenir; mikrofon veya kamera izni gerekmez.','Mappings are saved in this browser. Export a session JSON before moving to another device. Sounds are synthesized locally; no microphone or camera is needed.')}</li></ul><p style="margin-top:14px"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API" target="_blank" rel="noreferrer">MDN · Web MIDI</a> &nbsp;·&nbsp; <a href="https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API" target="_blank" rel="noreferrer">MDN · Gamepad API</a></p></div></details></article>`;}
+].map(([i,title,desc])=>`<section class="guide-step">${icon(i,'step-icon')}<h3>${title}</h3><p>${desc}</p></section>`).join('')}</div><div class="guide-callout">${tr('<b>Örnek jam:</b> Oturum → Logic oturumu menüsünde klavyenin kanalını seç. Varsayılan düzende P1 modern davul · kanal 10, P2 DJ padleri · kanal 2, P3 synth helper · kanal 3, P4 akorlar · kanal 4.','<b>A ready-to-play jam:</b> Choose the keyboard channel in Session → Logic jam. The default setup routes P1 drums to channel 10, P2 DJ pads to 2, P3 synth helper to 3 and P4 chords to 4.')}</div><details class="guide-details" open><summary>${tr('Logic Pro & Mac: adım adım MIDI','Logic Pro & Mac: MIDI step by step')}</summary><div><ol><li>${tr('<b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b> yolunu aç. <b>Device is online</b> seçeneğini etkinleştir ve bir IAC bus oluştur.','Open <b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b>. Enable <b>Device is online</b> and create an IAC bus.')}</li><li>${tr('Sitede <b>MIDI’yi bağla</b> düğmesine bas ve tarayıcı iznini ver. Her oyuncunun çıkışını <b>MIDI</b> veya <b>İkisi</b> yap. IAC çıkışını ve MIDI kanalını seç.','Click <b>Connect MIDI</b> and allow access. Set each player’s output to <b>MIDI</b> or <b>Both</b>, then choose the IAC bus and MIDI channel.')}</li><li>${tr('Logic’te enstrüman track’lerini aç. Track Inspector içindeki <b>MIDI Input / MIDI In Port</b> ve <b>MIDI In Channel</b> değerlerini eşleştir. İlgili track’lerin <b>Record Enable</b> düğmelerini aç. Menüler Logic sürümüne göre değişebilir.','Create instrument tracks in Logic. Match <b>MIDI Input / MIDI In Port</b> and <b>MIDI In Channel</b> in the Track Inspector. Enable <b>Record Enable</b> on the tracks you want to play. Menu names vary by Logic version.')}</li><li>${tr('Synth helper için MIDI klavyenin notaları ile IAC’den gelen helper mesajlarının <b>aynı synth’e</b> ulaşmasını sağla. Örneğin synth track’inde <b>All MIDI Inputs</b> ve kanal <b>3</b> seç; klavyeyi de kanal 3’e ayarla. Sadece IAC girişini seçersen fiziksel klavyeyi duyamazsın.','For a synth helper, route the keyboard’s notes and the IAC helper messages to <b>the same synth</b>. For example, use <b>All MIDI Inputs</b> and channel <b>3</b> for that track, with the keyboard set to channel 3. Selecting only IAC would exclude the keyboard.')}</li></ol><p style="margin-top:16px"><a href="https://support.apple.com/guide/audio-midi-setup/ams1013/mac" target="_blank" rel="noreferrer">Apple · IAC Driver</a> &nbsp;·&nbsp; <a href="https://support.apple.com/guide/logicpro/lgcp8a4693ee/mac" target="_blank" rel="noreferrer">Apple · ${tr('Birden fazla MIDI enstrümanı','Multiple MIDI instruments')}</a></p></div></details><details class="guide-details"><summary>${tr('DJ pad, synth ve MIDI Learn','DJ pads, synths and MIDI Learn')}</summary><div><ul><li>${tr('DJ pad’leri MIDI nota gönderir. Logic’te Sampler, Drum Machine Designer veya başka bir enstrümanda notaları sample’lara eşleştir. Live Loops hücreleri otomatik atanmaz.','DJ pads send MIDI notes. Map them to samples in Sampler, Drum Machine Designer or another instrument. Live Loops cells are not assigned automatically.')}</li><li>${tr('Vibrato: CC1 · expression: CC11 · sustain: CC64 · filtre: CC74 · reverb: CC91. Plug-in bunları farklı yorumlayabilir; MIDI Learn ile eşleştir veya özel CC seç.','Vibrato: CC1 · expression: CC11 · sustain: CC64 · filter: CC74 · reverb: CC91. Plug-ins may interpret these differently; use MIDI Learn or assign a custom CC.')}</li><li>${tr('Pitch bend dahili synth’te ±2 yarım sestir. Logic’teki enstrümanın bend aralığını kendi içinde ayarla. Aynı kanalın tüm notaları pitch bend ve sustain’i paylaşır.','The built-in synth bends ±2 semitones. Set the destination plug-in’s bend range in Logic. Notes on the same MIDI channel share pitch bend and sustain.')}</li><li>${tr('Nota adlarındaki oktav, uygulamalar arasında farklı görünebilir. Eşleştirirken MIDI nota numarasını kullan.','Octave names may differ between applications. Use the MIDI note number to match assignments.')}</li></ul></div></details><details class="guide-details"><summary>${tr('Tarayıcı, bağlantı ve takılan notalar','Browsers, connections and stuck notes')}</summary><div><ul><li>${tr('Masaüstü Chrome, Edge veya Firefox MIDI’yi destekler. Safari’de iç sesleri kullanabilirsin; Web MIDI erişimi bulunmaz. Site, gerçek tarayıcı yeteneğini kontrol eder.','Desktop Chrome, Edge and Firefox support Web MIDI. Safari can play built-in sounds but does not expose Web MIDI. The site checks actual browser capabilities.')}</li><li>${tr('Dört fiziksel kolun eşzamanlı bağlantısı işletim sistemine ve Bluetooth/USB donanımına da bağlıdır. Kol görünmüyorsa sayfayı öne getir ve bir tuşa bas; gerekirse USB dene.','Four physical controller connections also depend on the operating system and Bluetooth/USB hardware. If a controller is missing, focus this page and press a button, or try USB.')}</li><li>${tr('Standart düzen bildirmeyen kollar için fiziksel tuşları kalibre et. Aynı model ve giriş düzenini bildiren birden fazla kolu, kayıtlı düzenlerini geri yüklemek için aynı sırada bağla.','Calibrate physical buttons on controllers with a nonstandard layout. If several devices report the same identity and layout, reconnect them in the same order to restore their saved profiles.')}</li><li>${tr('<b>Esc / Panik</b> tüm notaları ve sustain’i bırakır, pitch’i ortalar. Logic’e veya başka bir sekmeye geçerken Canlı pencere’yi aç. Pencereyi görünür tut ve her kolda bir tuşa bas.','<b>Esc / Panic</b> releases all notes and sustain, and centers pitch. Open Live window before switching to Logic or another tab. Keep it visible and press a button on each controller.')}</li><li>${tr('Atamalar bu tarayıcıda saklanır. Farklı cihaza geçmeden önce Oturum’dan JSON dışa aktar. Sesler sitede sentezlenir; mikrofon veya kamera izni gerekmez.','Mappings are saved in this browser. Export a session JSON before moving to another device. Sounds are synthesized locally; no microphone or camera is needed.')}</li></ul><p style="margin-top:14px"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API" target="_blank" rel="noreferrer">MDN · Web MIDI</a> &nbsp;·&nbsp; <a href="https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API" target="_blank" rel="noreferrer">MDN · Gamepad API</a></p></div></details></article>`;}
 function renderTransport(){
-  $('#transport').innerHTML=`<div class="transport-section master-section">${icon('volume','transport-icon')}<label class="label" for="master">MASTER</label><input id="master" class="master-slider" type="range" min="0" max="100" value="${Math.round(master*100)}" aria-label="${tr('Ana iç ses seviyesi','Master built-in volume')}"><output id="master-value">${Math.round(master*100)}%</output><span class="audio-status" id="audio-status">${audio.ready?`${Math.round(audio.context.sampleRate/1000)} kHz`:'WEB AUDIO'}</span></div><div class="transport-section tempo-section"><button class="metronome ${metronome?'active':''}" id="metronome-button" aria-pressed="${metronome}">${icon('metronome')}<span>${tr('Metronom','Metronome')}</span><span class="beat-lights" aria-hidden="true">${'<i></i>'.repeat(4)}</span></button><span class="transport-divider"></span><input id="bpm" class="bpm-input" type="number" min="40" max="240" value="${bpm}" aria-label="Tempo BPM"><label class="label" for="bpm">BPM</label></div><div class="transport-section panic-section"><span class="audio-status">${tr('DÖRT KOL. TEK SAHNE.','FOUR CONTROLLERS. ONE STAGE.')}</span><button class="panic-button" id="panic-button">${tr('Panik','Panic')}<kbd>ESC</kbd></button></div>`;
+  $('#transport').innerHTML=`<div class="transport-section master-section">${icon('volume','transport-icon')}<label class="label" for="master">${tr('ANA SES','MASTER')}</label><input id="master" class="master-slider" type="range" min="0" max="100" value="${Math.round(master*100)}" aria-label="${tr('Ana iç ses seviyesi','Master built-in volume')}"><output id="master-value">${Math.round(master*100)}%</output><span class="audio-status" id="audio-status">${audio.ready?`${Math.round(audio.context.sampleRate/1000)} kHz`:'WEB AUDIO'}</span></div><div class="transport-section tempo-section"><button class="metronome ${metronome?'active':''}" id="metronome-button" aria-pressed="${metronome}">${icon('metronome')}<span>${tr('Metronom','Metronome')}</span><span class="beat-lights" aria-hidden="true">${'<i></i>'.repeat(4)}</span></button><span class="transport-divider"></span><input id="bpm" class="bpm-input" type="number" min="40" max="240" value="${bpm}" aria-label="Tempo BPM"><label class="label" for="bpm">BPM</label></div><div class="transport-section panic-section"><span class="audio-status">${tr('DÖRT KOL. TEK SAHNE.','FOUR CONTROLLERS. ONE STAGE.')}</span><button class="panic-button" id="panic-button">${tr('Panik','Panic')}<kbd>ESC</kbd></button></div>`;
 }
 
 function cancelHands(){
@@ -342,7 +413,13 @@ function releaseHandInputs(){
   for(const record of keyboardKeys.values())record.down=false;
   pointerKeys.clear();keyboardKeys.clear();performanceEngine.releaseHands();clearHeldButtons(undefined,true);restoreHeldButtons();updateRunning();
 }
-function resetPlayerPerformance(slot){cancelHands();performanceEngine.stopPlayer(slot);controls[slot]=freshControls();}
+function primeTriggerRests(slot) {
+  if(!performanceEngine.running)return;
+  const applied=performanceEngine.primeTriggerRests(slot,id=>input.isTriggerResting(slot,id));
+  Object.assign(axisOutputs[slot],applied);
+  for(const id of Object.keys(applied))updateAxisVisual(slot,id,0);
+}
+function resetPlayerPerformance(slot){cancelHands();performanceEngine.stopPlayer(slot);axisOutputs[slot]={};controls[slot]=freshControls();}
 async function startPlaying(fromLiveWindow=false){
   if(performanceEngine.running)return true;
   if(document.hidden&&!fromLiveWindow)return false;
@@ -351,14 +428,14 @@ async function startPlaying(fromLiveWindow=false){
   task.promise=(async()=>{
     const ready=await audio.start();
     if(task.generation!==playbackGeneration||(document.hidden&&!fromLiveWindow))return false;
-    if(!ready){toast(tr('Ses başlatılamadı: ','Audio could not start: ')+audio.lastError);return false;}
-    performanceEngine.running=true;players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);});audio.setMaster(master);
+    if(!ready){toast(tr('Ses başlatılamadı. Tarayıcıdaki ses iznini kontrol edip yeniden dene.', 'Audio could not start: '+audio.lastError));return false;}
+    performanceEngine.running=true;players.forEach(p=>{primeTriggerRests(p.id);audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);});audio.setMaster(master);
     updateRunning();renderTransport();return true;
   })();
   try{return await task.promise;}finally{if(startTask===task){startTask=null;updateRunning();}}
 }
-function stopPlaying(message=false){cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));updateRunning();renderTransport();if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
-function panic(){cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
+function stopPlaying(message=false){cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));for(const output of $$('[data-axis-output]'))output.textContent='—';updateRunning();renderTransport();if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
+function panic(){cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
 function stopMetronome(){metronome=false;clearInterval(beatTimer);beatTimer=null;beat=0;}
 function startMetronome(){clearInterval(beatTimer);beat=0;const tick=()=>{if(!performanceEngine.running)return;audio.click(beat===0);$$('.beat-lights i').forEach((e,i)=>e.classList.toggle('beat',i===beat));beat=(beat+1)%4;};tick();beatTimer=setInterval(tick,60000/bpm);}
 async function connectMidi(){
@@ -372,7 +449,7 @@ function changePlayer(slot,key,value){
   if(routing)resetPlayerPerformance(slot);
   if(key === 'role') {
     const next = rolePreset(value, slot, p);
-    players[slot] = withPlayerDisplay(value === 'pads' ? padPreset(next, 'dj') : next, lang, p);
+    players[slot] = withPlayerDisplay(value === 'pads' ? padPreset(next, 'notes') : next, lang, p);
   }
   else if(['channel','helperTarget','velocity'].includes(key))p[key]=Number(value);
   else if(['volume','deadzone'].includes(key))p[key]=Number(value)/100;
@@ -380,6 +457,7 @@ function changePlayer(slot,key,value){
   if(key==='volume')audio.setPlayerVolume(slot,p.volume);
   if(key==='deadzone')input.setDeadzone(slot,p.deadzone);
   if(key==='kit')audio.setKit(slot,p.kit);
+  if(routing)primeTriggerRests(slot);
   save();if(routing)render();
 }
 function setView(next){cancelHands();learn=false;view=next;render();}
@@ -427,15 +505,47 @@ function buttonVisual(slot, index, down, source = 'gamepad') {
   }
   paintHeldButton(slot, index);
 }
-function controlVisual(slot,action,value,source){controls[slot][action]=value;if(slot!==selected)return;const range=$(`[data-helper-control="${action}"]`);if(range&&source!=='slider')range.value=String(Math.round(value*100));const output=$(`[data-control-value="${action}"]`);if(output)output.textContent=`${Math.round(value*100)}%`;if(action==='sustain'){const b=$('#sustain-button');b?.classList.toggle('active',value);b?.setAttribute('aria-pressed',String(value));}}
-function updateAxisVisual(slot,axis,value){if(slot!==selected)return;const bar=$(`[data-axis-meter="${axis}"]`);if(bar)bar.style.width=`${Math.abs(value)*100}%`;const stick=$(`[data-stick="${axis.startsWith('l')?'left':'right'}"]`);if(stick&&['lx','ly','rx','ry'].includes(axis)){const x=axisValues[slot][axis.startsWith('l')?'lx':'rx']||0,y=axisValues[slot][axis.startsWith('l')?'ly':'ry']||0;stick.style.transform=`translate(${x*8}px,${y*8}px)`;}}
+function controlVisual(slot,action,value,source){controls[slot][action]=value;if(slot!==selected)return;const range=$(`[data-helper-control="${action}"]`);if(range&&source!=='slider')range.value=String(Math.round(value*100));const output=$(`[data-control-value="${action}"]`);if(output)output.textContent=`${Math.round(value*100)}%`;}
+function paintPadLatch(slot,index,latched) {
+  if(slot!==selected) return;
+  const pad=$(`[data-pad="${index}"]`);
+  if(pad) {
+    pad.classList.toggle('latched',latched);
+    if(pad.hasAttribute('aria-pressed'))pad.setAttribute('aria-pressed',String(latched));
+  }
+  for (const hit of $$(`[data-controller-button="${index}"]`)) hit.classList.toggle('latched',latched);
+}
+function pedalVisual(slot,state) {
+  controls[slot].sustain=state.active;
+  if (slot!==selected) return;
+  const lamp=$('[data-pedal-state]');
+  if (lamp) {
+    lamp.textContent=state.active?tr('Açık','On'):tr('Kapalı','Off');
+    lamp.classList.toggle('active',state.active);
+  }
+  for (const [selector, pressed] of [['[data-pedal-hold]',state.held],['#sustain-button',state.latched]]) {
+    const button=$(selector);
+    if(button) {button.setAttribute('aria-pressed',String(pressed));button.classList.toggle('active',pressed);}
+  }
+}
+function updateAxisVisual(slot,axis,value){
+  if(slot!==selected||view!=='play')return;
+  const meter=$(`[data-axis-meter="${axis}"]`);
+  if(meter)meter.style.width=`${Math.abs(value)*100}%`;
+  const readout=$(`[data-axis-output="${axis}"]`);
+  if(readout)readout.textContent=axisOutputText(players[slot].axes[axis]?.action,axisOutputs[slot][axis]);
+  if(['lx','ly','rx','ry'].includes(axis)){
+    const left=axis.startsWith('l'),stick=$(`[data-stick="${left?'left':'right'}"]`);
+    if(stick)stick.style.transform=`translate(${(axisValues[slot][left?'lx':'rx']||0)*8}px,${(axisValues[slot][left?'ly':'ry']||0)*8}px)`;
+  }
+}
 function recordEvent(e){
   if(e.kind==='release')return;pulsePlayer(e.slot);
   if(e.kind==='control'){const key=`${e.slot}:${e.action}`,last=eventLogTimes.get(key)||0;if(Date.now()-last<180)return;eventLogTimes.set(key,Date.now());}
   eventLog.unshift({...e,time:new Date().toLocaleTimeString(lang==='tr'?'tr-TR':'en-GB',{hour12:false})});if(eventLog.length>50)eventLog.length=50;
   if(view==='routing')updateMonitor();
 }
-function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`NOTE ${e.notes.join('+')} · VEL ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · CH ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
+function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`${tr('NOTA','NOTE')} ${e.notes.join('+')} · ${tr('ŞİDDET','VEL')} ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · ${tr('KAN','CH')} ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
 const incoming=new Map();
 function clearIncoming(){audio.releasePrefix('input:');incoming.clear();performanceEngine.releaseLocalOwner('midi-input:');}
 function handleMidiInput(message){
@@ -455,25 +565,48 @@ function showModal(title,subtitle,body,footer=''){
 function closeModal(){ $('#modal').close();modalKind='';editor=null; }
 function openButtonEditor(index){
   const p=players[selected];editor={slot:selected,index,mapping:structuredClone(p.buttons[index]||{type:'off'}),kind:'button'};modalKind='button';
-  const label=BUTTONS.find(b=>b.index===index)?.label||String(index);
-  showModal(`${label} · ${tr('Tuş ataması','Button assignment')}`,`PLAYER 0${selected+1} · ${p.name}`,`<div class="field"><label for="mapping-type">${tr('Bu tuş ne yapsın?','What should this button do?')}</label><select id="mapping-type">${options([['drum',tr('Davul sesi','Drum voice')],['note',tr('Tek nota / sample pad','Single note / sample pad')],['chord',tr('Akor','Chord')],['control',tr('Helper kontrolü','Helper control')],['off',tr('Atamasız','Unassigned')]],editor.mapping.type)}</select></div><div id="mapping-fields"></div>`,`<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="save-mapping">${icon('check')}${tr('Atamayı kaydet','Save assignment')}</button>`);
+  const label=buttonLabel(index,lang);
+  showModal(`${label} · ${tr('Tuş ataması','Button assignment')}`,`${tr('OYUNCU','PLAYER')} 0${selected+1} · ${p.name}`,`<div class="field"><label for="mapping-type">${tr('Bu tuş ne yapsın?','What should this button do?')}</label><select id="mapping-type">${options([['drum',tr('Davul sesi','Drum voice')],['note',tr('Tek nota / sample pad','Single note / sample pad')],['chord',tr('Akor','Chord')],['control',tr('Helper kontrolü','Helper control')],['off',tr('Atamasız','Unassigned')]],editor.mapping.type)}</select></div><div id="mapping-fields"></div>`,`<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="save-mapping">${icon('check')}${tr('Atamayı kaydet','Save assignment')}</button>`);
   renderMappingFields();
 }
 function renderMappingFields(){
   if(!editor)return;const type=$('#mapping-type').value,m=editor.mapping;
   let html='';
-  if(type==='drum')html=`<div class="field"><label for="drum-choice">${tr('İç davul sesi','Built-in drum voice')}</label><select id="drum-choice">${options(DRUMS.map(d=>[d.id,d.name]),m.drum||'kick')}</select></div><div class="field"><label for="mapping-note">${tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="127" value="${m.type==='drum'?m.note:36}"><p class="field-help">${tr('Logic’teki davul sesinin notasını buraya gir. İç davul sesi yukarıdaki seçimden gelir.','Match the note of the drum in Logic. The built-in voice follows the selection above.')}</p></div>`;
+  if(type==='drum')html=`<div class="field"><label for="drum-choice">${tr('İç davul sesi','Built-in drum voice')}</label><select id="drum-choice">${options(DRUMS.map(d=>[d.id,drumName(d.id,lang)]),m.drum||'kick')}</select></div><div class="field"><label for="mapping-note">${tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="127" value="${m.type==='drum'?m.note:36}"><p class="field-help">${tr('Logic’teki davul sesinin notasını buraya gir. İç davul sesi yukarıdaki seçimden gelir.','Match the note of the drum in Logic. The built-in voice follows the selection above.')}</p></div>`;
   if(type==='note'||type==='chord'){
-    html=`<div class="modal-two"><div class="field"><label for="mapping-note">${type==='chord'?tr('Kök MIDI notası','Root MIDI note'):tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="${type==='chord'?115:127}" value="${m.type==='chord'?m.notes[0]:m.note??60}"><p class="field-help" id="note-preview">${noteName(m.type==='chord'?m.notes[0]:m.note??60)}</p></div><div class="field"><label for="mapping-mode">${tr('Çalma şekli','Play behavior')}</label><select id="mapping-mode">${options([['hold',tr('Basılı tut','Hold')],['toggle',tr('Aç / kapat (kilit)','Toggle / latch')],['oneshot','One-shot']],m.mode||'hold')}</select></div></div>`;
-    if(type==='chord'){const notes=m.type==='chord'?m.notes:[60,64,67],quality=chordQuality(notes);html+=`<div class="field"><label for="chord-quality">${tr('Akor türü','Chord type')}</label><select id="chord-quality">${options([['major',tr('Majör','Major')],['minor',tr('Minör','Minor')],['fifth',tr('Açık beşli','Open fifth')],['sus2','Sus2'],['sus4','Sus4'],['minor7','Minor 7'],['major7','Major 7'],['custom',tr('Özel notalar','Custom notes')]],quality)}</select><p class="field-help">${tr('Akorun tüm notaları seçilen MIDI kanalına gönderilir.','All chord notes use this player’s selected MIDI channel.')}</p></div><div id="custom-notes-field" class="field ${quality==='custom'?'':'hidden'}"><label for="custom-notes">${tr('MIDI notaları (virgülle ayır)','MIDI notes (comma-separated)')}</label><input id="custom-notes" type="text" inputmode="numeric" value="${escapeHTML(notes.join(', '))}"><p class="field-help">${tr('1–8 nota, her biri 0–127. Özel notalarda kök değeri kullanılmaz.','1–8 notes, each 0–127. Custom notes use these exact pitches instead of the root field.')}</p></div>`;}
-    html+=`<p class="field-help">${tr('One-shot, 300 ms sonra Note Off gönderir. Sample’ın tam süresini hedef enstrümanın one-shot ayarı belirler.','One-shot sends Note Off after 300 ms. The destination instrument’s one-shot setting determines the full sample length.')}</p>`;
+    html=`<div class="modal-two"><div class="field"><label for="mapping-note">${type==='chord'?tr('Kök MIDI notası','Root MIDI note'):tr('MIDI nota numarası','MIDI note number')}</label><input id="mapping-note" type="number" min="0" max="${type==='chord'?115:127}" value="${m.type==='chord'?m.notes[0]:m.note??60}"><p class="field-help" id="note-preview">${noteName(m.type==='chord'?m.notes[0]:m.note??60)}</p></div><div class="field"><label for="mapping-mode">${tr('Çalma şekli','Play behavior')}</label><select id="mapping-mode">${options(durationOptions(),editorDuration(m,type))}</select></div></div>`;
+    if(type==='chord'){const notes=m.type==='chord'?m.notes:[60,64,67],quality=chordQuality(notes);html+=`<div class="field"><label for="chord-quality">${tr('Akor türü','Chord type')}</label><select id="chord-quality">${options([['major',tr('Majör','Major')],['minor',tr('Minör','Minor')],['fifth',tr('Açık beşli','Open fifth')],['sus2','Sus2'],['sus4','Sus4'],['minor7',tr('Minör 7','Minor 7')],['major7',tr('Majör 7','Major 7')],['custom',tr('Özel notalar','Custom notes')]],quality)}</select><p class="field-help">${tr('Akorun tüm notaları seçilen MIDI kanalına gönderilir.','All chord notes use this player’s selected MIDI channel.')}</p></div><div id="custom-notes-field" class="field ${quality==='custom'?'':'hidden'}"><label for="custom-notes">${tr('MIDI notaları (virgülle ayır)','MIDI notes (comma-separated)')}</label><input id="custom-notes" type="text" inputmode="numeric" value="${escapeHTML(notes.join(', '))}"><p class="field-help">${tr('1–8 nota, her biri 0–127. Özel notalarda kök değeri kullanılmaz.','1–8 notes, each 0–127. Custom notes use these exact pitches instead of the root field.')}</p></div>`;}
+    html+=`<p id="oneshot-info" class="field-help" ${editorDuration(m,type)==='oneshot'?'':'hidden'}>${tr('One-shot, 300 ms sonra Note Off gönderir. Sample’ın tam süresini hedef enstrümanın one-shot ayarı belirler.','One-shot sends Note Off after 300 ms. The destination instrument’s one-shot setting determines the full sample length.')}</p>`;
   }
   if(type==='control')html=`<div class="field"><label for="control-action">${tr('İşlev','Function')}</label><select id="control-action">${controlOptions(m.action||'sustain',true)}</select></div><div id="custom-cc-field" class="field ${m.action?.startsWith('cc:')?'':'hidden'}"><label for="custom-cc">${tr('Özel CC numarası','Custom CC number')}</label><input id="custom-cc" type="number" min="0" max="119" value="${m.action?.startsWith('cc:')?m.action.slice(3):20}"><p class="field-help">${tr('Özel CC yalnızca MIDI’ye gönderilir.','Custom CC is sent to MIDI only.')}</p></div><div class="field"><label for="mapping-mode">${tr('Davranış','Behavior')}</label><select id="mapping-mode">${options([['hold',tr('Basılı tut','Hold')],['toggle',tr('Aç / kapat','Toggle')]],m.mode||'hold')}</select></div>`;
   if(type==='off')html=`<p class="empty-note">${tr('Bu tuş nota veya kontrol mesajı göndermeyecek.','This button will not send notes or control messages.')}</p>`;
   $('#mapping-fields').innerHTML=html;
 }
+function openPedalAssignment() {
+  const p=players[selected];
+  const preferred=BUTTONS.find(button=>isPedal(p.buttons[button.index]) && p.buttons[button.index].mode==='hold') ||
+    BUTTONS.find(button=>p.buttons[button.index]?.type==='off') || BUTTONS.find(button=>button.index===11);
+  const choices=BUTTONS.map(button=>[button.index,`${buttonLabel(button.index,lang)} · ${mappingName(p.buttons[button.index])}`]);
+  editor={slot:selected,kind:'pedal'};modalKind='pedal';
+  showModal(tr('Kola sustain ata','Assign sustain'),`P${selected+1} · ${p.name}`,
+    `<div class="field"><label for="pedal-button-select">${tr('Xbox tuşu ve mevcut ataması','Xbox button and current assignment')}</label><select id="pedal-button-select">${options(choices,preferred.index)}</select></div>
+    <div class="field"><label for="pedal-mode-select">${tr('Pedal davranışı','Pedal behavior')}</label><select id="pedal-mode-select">${options([['hold',tr('Basılı tuttuğunda açık','Hold to sustain')],['toggle',tr('Bir basışta aç, tekrar basınca kapat','Press to latch, press again to release')]],'hold')}</select></div><p class="field-help">${tr('Kaydettiğinde seçtiğin tuş sustain görevini alır.', 'Saving makes the selected button a sustain pedal.')}</p>`,
+    `<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="save-pedal-binding">${tr('Sustain ata','Assign pedal')}</button>`);
+}
+
+function savePedalAssignment() {
+  if(editor?.kind!=='pedal')return;
+  const {slot}=editor, index=Number($('#pedal-button-select').value), mode=$('#pedal-mode-select').value;
+  if(!BUTTONS.some(button=>button.index===index)||!['hold','toggle'].includes(mode))return;
+  const p=players[slot];
+  resetPlayerPerformance(slot);
+  p.buttons[index]={type:'control',action:'sustain',mode};
+  if(index<8 && p.role==='pads')p.padPreset='custom';
+  save();closeModal();render();
+  toast(tr('Sustain ataması kaydedildi.','Sustain assignment saved.'));
+}
 function controlOptions(action,buttons=false){
-  const actions=buttons?['sustain','modulation','expression','brightness','volume','reverb','pitchReset','panic']:['off','pitch','modulation','expression','brightness','volume','reverb','pan','chorus'];
+  const actions=buttons?['sustain','modulation','expression','brightness','volume','reverb','pitchReset','panic']:['off','pitch','modulation','expression','brightness','sustain','volume','reverb','pan','chorus'];
   return options([...actions.map(a=>[a,actionName(a)]),['custom',tr('Özel MIDI CC','Custom MIDI CC')]],action?.startsWith('cc:')?'custom':action);
 }
 function saveButtonMapping(){
@@ -487,11 +620,11 @@ function saveButtonMapping(){
 }
 function openAxisEditor(axis){
   const p=players[selected],m=p.axes[axis]||{action:'off',invert:false,mode:'spring'};editor={kind:'axis',slot:selected,axis};modalKind='axis';
-  showModal(`${axis.toUpperCase()} · ${tr('Eksen ataması','Axis assignment')}`,`PLAYER 0${selected+1} · ${p.name}`,`<div class="field"><label for="axis-action">${tr('Kontrol edeceği işlev','Control function')}</label><select id="axis-action">${controlOptions(m.action)}</select></div><div id="custom-cc-field" class="field ${m.action.startsWith('cc:')?'':'hidden'}"><label for="custom-cc">${tr('CC numarası','CC number')}</label><input id="custom-cc" type="number" min="0" max="119" value="${m.action.startsWith('cc:')?m.action.slice(3):20}"><p class="field-help">${tr('Özel CC yalnızca MIDI’ye gönderilir.','Custom CC is sent to MIDI only.')}</p></div><div class="field"><label for="axis-mode">${tr('Bırakınca ne olsun?','What happens on release?')}</label><select id="axis-mode">${options([['spring',tr('Nötr değere dön','Return to neutral')],['keep',tr('Son değeri koru','Keep the last value')]],m.mode)}</select></div><div class="check-row"><input id="axis-invert" type="checkbox" ${m.invert?'checked':''}><label for="axis-invert">${tr('Yönü ters çevir','Invert direction')}</label></div><p class="field-help">${tr('Pitch merkezde sıfırlanır; vibrato merkezde kapanır. Expression ve ses seviyesi normalde tam açık, filtre ve reverb başlangıç değerindedir. Tetikler 0–127 aralığını kullanır.','Pitch centers at zero; modulation centers at off. Expression and volume return to full, filter and reverb to their initial values. Triggers use the full 0–127 range.')}</p>`,`<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="save-axis">${icon('check')}${tr('Atamayı kaydet','Save assignment')}</button>`);
+  showModal(`${axis.toUpperCase()} · ${axisName(axis,lang)}`,`${tr('OYUNCU','PLAYER')} 0${selected+1} · ${p.name}`,`<div class="field"><label for="axis-action">${tr('Kontrol edeceği işlev','Control function')}</label><select id="axis-action">${controlOptions(m.action)}</select></div><div id="custom-cc-field" class="field ${m.action.startsWith('cc:')?'':'hidden'}"><label for="custom-cc">${tr('CC numarası','CC number')}</label><input id="custom-cc" type="number" min="0" max="119" value="${m.action.startsWith('cc:')?m.action.slice(3):20}"><p class="field-help">${tr('Özel CC yalnızca MIDI’ye gönderilir.','Custom CC is sent to MIDI only.')}</p></div><div class="field"><div class="field-head"><label for="axis-sensitivity">${tr('Hassasiyet','Sensitivity')}</label><output id="axis-sensitivity-value" for="axis-sensitivity">${sensitivityText(m.sensitivity)}</output></div><input id="axis-sensitivity" type="range" min="0.25" max="2" step="0.05" value="${m.sensitivity??1}"><p class="field-help">${tr('1× doğrusal tepki verir. Düşük değer ince ayarı, yüksek değer küçük harekette daha büyük değişimi sağlar. Tam hareket her ayarda uç değere ulaşır.','1× is linear. Lower values give finer control near rest. Higher values respond sooner. Full travel still reaches the endpoint.')}</p></div><div class="field"><label for="axis-mode">${tr('Bırakınca ne olsun?','What happens on release?')}</label><select id="axis-mode">${options([['spring',tr('Nötr değere dön','Return to neutral')],['keep',tr('Son değeri koru','Keep the last value')]],m.mode)}</select></div><div class="check-row"><input id="axis-invert" type="checkbox" ${m.invert?'checked':''}><label for="axis-invert">${tr('Yönü ters çevir','Invert direction')}</label></div><p class="field-help">${axis==='lt'||axis==='rt'?tr('Tetiklerde pitch merkezden tek yöne bükülür. Diğer işlevlerde yönü ters çevirmek, basılı ve bırakılmış uçların değerlerini değiş tokuş eder.','Trigger pitch bends in one direction from center. For other functions, inverting a trigger swaps its released and pressed values.'):tr('Pitch için çubuğun iki yanı aşağı ve yukarı büker. Merkeze döndüğünde nötr değere dönebilir veya son değeri koruyabilirsin.','For pitch, the two sides of a stick bend down and up. Centering can restore the neutral value or keep the last value.')}</p>`,`<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="save-axis">${icon('check')}${tr('Atamayı kaydet','Save assignment')}</button>`);
 }
 function saveAxisMapping(){
   if(!editor)return;const {slot,axis}=editor;let action=$('#axis-action').value;if(action==='custom')action=`cc:${clamp(Math.round($('#custom-cc').value),0,119)}`;
-  resetPlayerPerformance(slot);players[slot].axes[axis]={action,mode:$('#axis-mode').value,invert:$('#axis-invert').checked};save();closeModal();render();toast(tr('Eksen ataması kaydedildi.','Axis assignment saved.'));
+  resetPlayerPerformance(slot);players[slot].axes[axis]={action,mode:$('#axis-mode').value,invert:$('#axis-invert').checked,sensitivity:clamp($('#axis-sensitivity').value,.25,2)};primeTriggerRests(slot);save();closeModal();render();toast(tr('Eksen ataması kaydedildi.','Axis assignment saved.'));
 }
 function backupSection() {
   const device = connected[selected];
@@ -533,7 +666,35 @@ function restoreCalibrationBackup() {
   toast(persisted ? tr(`P${slot+1} kalibrasyonu yedekten yüklendi ve kaydedildi.`, `P${slot+1} calibration restored and saved.`) : tr('Kalibrasyon bu sekmeye yüklendi. Tarayıcı kalıcı kayda izin vermedi.', 'Restored for this tab. Browser storage was unavailable.'));
 }
 
-function openSession(){modalKind='session';showModal(tr('Senin grubun, senin oturumun','Your band, your session'),tr('Atamalar otomatik olarak bu tarayıcıya kaydedilir.','Mappings are automatically saved in this browser.'),`<button class="session-preset" data-preset="jam">${icon('gamepad')}<span><strong>${tr('Dört kişilik jam','Four-player jam')}</strong><small>${tr('Davul + DJ pad + synth helper + akor','Drums + DJ pads + synth helper + chords')}</small></span></button><button class="session-preset" data-preset="drums">${icon('grid')}<span><strong>${tr('Dört davulcu','Four drummers')}</strong><small>${tr('Dört ayrı kit, dört ayrı MIDI kanalı','Four independent kits and MIDI channels')}</small></span></button><button class="session-preset" data-preset="helpers">${icon('sliders')}<span><strong>${tr('Dört MIDI Helper','Four MIDI Helpers')}</strong><small>${tr('Dört ayrı enstrüman için sürekli kontrol','Continuous control for four separate instruments')}</small></span></button><p class="field-help">${tr('Hazır oturum seçmek mevcut atamalarını değiştirir. Önce dışa aktararak saklayabilirsin.','Loading a preset replaces current assignments. Export your session first if you want to keep it.')}</p><div class="session-buttons"><button class="button subtle" id="export-session">${icon('download')}${tr('JSON dışa aktar','Export JSON')}</button><button class="button subtle" id="import-session">${icon('upload')}${tr('Oturum yükle','Import session')}</button></div>${backupSection()}`);}
+function openSession(){modalKind='session';showModal(tr('Senin grubun, senin oturumun','Your band, your session'),tr('Atamalar otomatik olarak bu tarayıcıya kaydedilir.','Mappings are automatically saved in this browser.'),`<button class="session-preset" id="logic-jam">${icon('midi')}<span><strong>${tr('Logic oturumu','Logic jam')}</strong><small>${tr('Bir MIDI çıkışı üzerinden ayrı Logic enstrümanları çal.','Play separate Logic instruments through one MIDI output.')}</small></span></button><button class="session-preset" data-preset="jam">${icon('gamepad')}<span><strong>${tr('Dört kişilik jam','Four-player jam')}</strong><small>${tr('Davul + DJ pad + synth helper + akor','Drums + DJ pads + synth helper + chords')}</small></span></button><button class="session-preset" data-preset="drums">${icon('grid')}<span><strong>${tr('Dört davulcu','Four drummers')}</strong><small>${tr('Dört ayrı kit, dört ayrı MIDI kanalı','Four independent kits and MIDI channels')}</small></span></button><button class="session-preset" data-preset="helpers">${icon('sliders')}<span><strong>${tr('Dört MIDI Helper','Four MIDI Helpers')}</strong><small>${tr('Dört ayrı enstrüman için sürekli kontrol','Continuous control for four separate instruments')}</small></span></button><p class="field-help">${tr('Hazır oturum seçmek mevcut atamalarını değiştirir. Önce dışa aktararak saklayabilirsin.','Loading a preset replaces current assignments. Export your session first if you want to keep it.')}</p><div class="session-buttons"><button class="button subtle" id="export-session">${icon('download')}${tr('JSON dışa aktar','Export JSON')}</button><button class="button subtle" id="import-session">${icon('upload')}${tr('Oturum yükle','Import session')}</button></div>${backupSection()}`);}
+function logicJamTable(channel) {
+  const names=[tr('Modern davul','Modern drums'),tr('DJ padleri','DJ pads'),tr('Synth helper + USB klavye','Synth helper + USB keyboard'),tr('Akor ve melodi','Chords and melody')];
+  return `<table class="logic-channel-table"><thead><tr><th>${tr('Oyuncu','Player')}</th><th>${tr('Logic enstrümanı','Logic instrument')}</th><th>${tr('Kanal','Channel')}</th></tr></thead><tbody>${logicJamChannels(channel).map((ch,i)=>`<tr><td>P${i+1}</td><td>${names[i]}</td><td>CH ${ch}</td></tr>`).join('')}</tbody></table>`;
+}
+function openLogicJam(channel=3,previousPort='') {
+  modalKind='logic-jam';
+  const port=midi.outputs.some(p=>p.id===previousPort)?previousPort:midi.outputs.length===1?midi.outputs[0].id:'';
+  const items=Array.from({length:16},(_,i)=>[i+1,`CH ${i+1}`]);
+  showModal(tr('Logic oturumu','Logic jam'),tr('Her oyuncu kendi enstrümanını kontrol eder.','Each player controls a separate instrument.'),`
+    <div class="field"><label for="logic-port">${tr('Logic’e giden MIDI çıkışı','MIDI output to Logic')}</label><select id="logic-port">${midiOptions(port)}</select>${!midi.outputs.length?`<button class="button subtle small" id="logic-connect">${icon('midi')}${tr('MIDI çıkışlarını bul','Find MIDI outputs')}</button><p class="field-help">${tr('Mac’te Audio MIDI Setup → MIDI Studio → IAC Driver altında sürücüyü çevrimiçi yap ve bir bus etkinleştir.','On your Mac, open Audio MIDI Setup → MIDI Studio → IAC Driver, bring the driver online and enable a bus.')}</p>`:''}</div>
+    <div class="field"><label for="logic-channel">${tr('USB klavyenin gönderdiği MIDI kanalı','USB keyboard transmit channel')}</label><select id="logic-channel">${options(items,channel)}</select></div><div id="logic-channel-table">${logicJamTable(channel)}</div>
+    <p class="field-help">${tr('Logic’te her enstrüman için ayrı bir yazılım enstrümanı izi aç. Davul ve pad izleri IAC girişini ve tablodaki kanalı dinlesin. Synth izinde hem USB klavyeyi hem IAC’yi alan girişi (All) ve klavyenin kanalını seç. Birlikte çalacağınız izlerde Record Enable (R) açık olsun.','In Logic, create a software instrument track for each sound. Set the drums and pads to the IAC input and the channels above. For the synth, select an input that receives both the keyboard and IAC (All), and select the keyboard channel. Record-enable the tracks you play together.')}</p>
+    <p class="field-help">${tr('Bu hazır ayar dört oyuncunun müzik atamalarını değiştirir. Mevcut oturumu saklamak için önce Oturum menüsünden dışa aktar.','This preset replaces all four players’ music assignments. To keep your current session, export it from the Session menu first.')}</p>`,
+    `<button class="button ghost" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="apply-logic-jam" ${port?'':'disabled'}>${tr('Logic oturumunu uygula','Apply Logic jam')}</button>`);
+}
+function applyLogicJam() {
+  const port=$('#logic-port').value, channels=logicJamChannels($('#logic-channel').value);
+  if(!midi.outputs.some(p=>p.id===port)){openLogicJam(channels[2]);return;}
+  stopPlaying();
+  initDefaults();
+  for(const p of players) {
+    p.output='midi';p.midiOutput=port;p.channel=channels[p.id];
+    input.setDeadzone(p.id,p.deadzone);audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);
+  }
+  selected=2;view='routing';learn=false;
+  save();closeModal();render();
+  toast(tr('Logic yönlendirmesi hazır. Başlatıp kolları çalabilirsin.','Logic routing is ready. Press Start playing to use the controllers.'));
+}
 function loadPreset(preset){
   stopPlaying();clearIncoming();
   if(preset==='jam')initDefaults();else players=Array.from({length:4},(_,i)=>({...rolePreset(preset==='drums'?'drums':'helper',i,createPlayer(i)),namePreset:preset,name:tr(preset==='drums'?`Davulcu ${i+1}`:`Helper ${i+1}`,preset==='drums'?`Drummer ${i+1}`:`Helper ${i+1}`),channel:[10,2,3,4][i],output:'internal',helperTarget:i,kit:['studio','electronic','lofi','studio'][i]}));
@@ -550,7 +711,7 @@ async function importSession(file){
     const next=data.players.map(restorePlayer);stopPlaying();clearIncoming();players=next;master=clamp(data.master??.72,0,1);bpm=clamp(data.bpm??110,40,240);players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);input.setDeadzone(p.id,p.deadzone);});audio.setMaster(master);save();closeModal();render();toast(tr('Oturum yüklendi. MIDI çıkışlarını kontrol edip çalmaya başla.','Session imported. Check MIDI outputs, then start playing.'));
   }catch{toast(tr('Oturum yüklenemedi. Geçerli bir TIHULU oturum JSON dosyası seç.','Could not load the session. Choose a valid TIHULU session JSON file.'));}
 }
-function openShortcuts(){modalKind='shortcuts';showModal(tr('Ellerin zaten hazır','Your hands already know the way'),tr('Seçili oyuncunun pad’lerini çalar.','These keys play the selected player’s pads.'),`<div class="shortcut-grid">${KEYS.map((k,i)=>`<div class="shortcut-row"><kbd>${k.toUpperCase()}</kbd><span>${BUTTONS.find(b=>b.index===i)?.label} · ${escapeHTML(mappingName(players[selected].buttons[i]))}</span></div>`).join('')}<div class="shortcut-row"><kbd>Space</kbd><span>${tr('Başlat / durdur','Start / stop')}</span></div><div class="shortcut-row"><kbd>Esc</kbd><span>${tr('Panik: tüm notaları bırak','Panic: release all notes')}</span></div><div class="shortcut-row"><kbd>1–4</kbd><span>${tr('Oyuncuyu seç','Select player')}</span></div></div><p class="field-help" style="margin-top:22px">${tr('Kısayollar, bir alan düzenlerken devre dışıdır.','Shortcuts are inactive while editing a form field.')}</p>`);}
+function openShortcuts(){modalKind='shortcuts';showModal(tr('Ellerin zaten hazır','Your hands already know the way'),tr('Seçili oyuncunun pad’lerini çalar.','These keys play the selected player’s pads.'),`<div class="shortcut-grid">${KEYS.map((k,i)=>`<div class="shortcut-row"><kbd>${k.toUpperCase()}</kbd><span>${buttonLabel(i,lang)} · ${escapeHTML(mappingName(players[selected].buttons[i]))}</span></div>`).join('')}<div class="shortcut-row"><kbd>${tr('Boşluk','Space')}</kbd><span>${tr('Başlat / durdur','Start / stop')}</span></div><div class="shortcut-row"><kbd>Esc</kbd><span>${tr('Panik: tüm notaları bırak','Panic: release all notes')}</span></div><div class="shortcut-row"><kbd>1–4</kbd><span>${tr('Oyuncuyu seç','Select player')}</span></div></div><p class="field-help" style="margin-top:22px">${tr('Kısayollar, bir alan düzenlerken devre dışıdır.','Shortcuts are inactive while editing a form field.')}</p>`);}
 
 document.addEventListener('click',async e=>{
   const target=e.target.closest('button,[data-edit-button],[data-edit-axis]');if(!target)return;
@@ -582,6 +743,14 @@ document.addEventListener('click',async e=>{
     case 'metronome-button':if(metronome)stopMetronome();else if(await startPlaying()){metronome=true;startMetronome();}renderTransport();break;
     case 'learn-button':if(needsCalibration(connected[selected])){calibrate(selected);break;}learn=!learn;render();if(learn)toast(tr('Seçili oyuncunun kolunda düzenlemek istediğin tuşa bas.','Press the button you want to edit on the selected player’s controller.'));break;
     case 'save-mapping':saveButtonMapping();break;
+    case 'logic-jam':openLogicJam();break;
+    case 'logic-connect':{
+      const ch=Number($('#logic-channel').value);
+      await connectMidi();
+      if(modalKind==='logic-jam')openLogicJam(ch);
+      break;
+    }
+    case 'apply-logic-jam':applyLogicJam();break;
     case 'save-axis':saveAxisMapping();break;
     case 'save-name':{
       const slot=editor.slot;
@@ -598,7 +767,13 @@ document.addEventListener('click',async e=>{
     case 'apply-calibration-backup':restoreCalibrationBackup();break;
     case 'export-session':exportSession();break;
     case 'import-session':$('#import-input').click();break;
-    case 'sustain-button':if(await startPlaying())performanceEngine.control(selected,'sustain',!controls[selected].sustain,'sustain-latch');break;
+    case 'assign-sustain':openPedalAssignment();break;
+    case 'save-pedal-binding':savePedalAssignment();break;
+    case 'sustain-button':{
+      const slot=selected;
+      if(await startPlaying())performanceEngine.togglePedalLatch(slot);
+      break;
+    }
     case 'reset-controls':resetPlayerPerformance(selected);render();break;
     case 'reset-mapping':resetPlayerPerformance(selected);players[selected]=withPlayerDisplay(rolePreset(players[selected].role,selected,players[selected]),lang,players[selected]);save();render();toast(tr('Rolün varsayılan atamaları yüklendi.','Default mappings for this role loaded.'));break;
     case 'clear-monitor':eventLog=[];updateMonitor();break;
@@ -608,10 +783,22 @@ document.addEventListener('change',async e=>{
   const el=e.target;
   if(el.dataset.field&&!['volume','velocity','deadzone'].includes(el.dataset.field)){changePlayer(Number(el.dataset.player),el.dataset.field,el.value);return;}
   switch(el.id){
+    case 'logic-port':$('#apply-logic-jam').disabled=!midi.outputs.some(p=>p.id===el.value);break;
+    case 'logic-channel':$('#logic-channel-table').innerHTML=logicJamTable(el.value);break;
+    case 'mapping-mode':{
+      const hint=$('#oneshot-info');
+      if(hint)hint.hidden=el.value!=='oneshot';
+      break;
+    }
     case 'mapping-type':renderMappingFields();break;
     case 'chord-quality':$('#custom-notes-field')?.classList.toggle('hidden',el.value!=='custom');break;
     case 'control-action':case 'axis-action':$('#custom-cc-field')?.classList.toggle('hidden',el.value!=='custom');break;
     case 'drum-choice':$('#mapping-note').value=DRUMS.find(d=>d.id===el.value)?.note??36;break;
+    case 'pad-duration':{
+      const p=players[selected], next=withPadDuration(p,el.value);
+      if(next!==p){resetPlayerPerformance(selected);players[selected]=next;save();render();}
+      break;
+    }
     case 'pad-preset':{
       if(el.value==='custom') players[selected].padPreset='custom';
       else {resetPlayerPerformance(selected);players[selected]=padPreset(players[selected],el.value);}
@@ -629,22 +816,45 @@ document.addEventListener('input',async e=>{
   if(el.dataset.field&&['volume','velocity','deadzone'].includes(el.dataset.field)){
     changePlayer(Number(el.dataset.player),el.dataset.field,el.value);const output=el.closest('.field')?.querySelector('output');if(output)output.textContent=el.value+(el.dataset.field==='velocity'?'':'%');return;
   }
+  if(el.id==='axis-sensitivity'){$('#axis-sensitivity-value').textContent=sensitivityText(el.value);return;}
   if(el.id==='master'){master=Number(el.value)/100;audio.setMaster(master);$('#master-value').textContent=el.value+'%';save();return;}
   if(el.hasAttribute('data-helper-control')){const slot=selected,action=el.dataset.helperControl,value=Number(el.value)/100;if(await startPlaying())performanceEngine.control(slot,action,value,'slider');return;}
   if(el.id==='mapping-note'&&$('#note-preview'))$('#note-preview').textContent=noteName(clamp(el.value,0,127));
 });
 
 async function pointerDown(e){
-  const pad=e.target.closest('[data-pad],[data-test-note]');if(!pad||e.button>0)return;
-  e.preventDefault();const slot=Number(pad.dataset.slot??selected),index=pad.hasAttribute('data-pad')?Number(pad.dataset.pad):null,note=pad.hasAttribute('data-test-note')?Number(pad.dataset.testNote):null;
-  const key=`pointer:${e.pointerId}`,record={slot,index,note,down:true,started:false,key,pad};pointerKeys.set(e.pointerId,record);pad.classList.add('pressed');
+  const pad=e.target.closest('[data-pad],[data-test-note],[data-pedal-hold]');
+  if(!pad || e.button>0) return;
+  e.preventDefault();
+  const slot=Number(pad.dataset.slot??selected), pedal=pad.hasAttribute('data-pedal-hold');
+  const index=pad.hasAttribute('data-pad')?Number(pad.dataset.pad):null;
+  const note=pad.hasAttribute('data-test-note')?Number(pad.dataset.testNote):null;
+  const key=`pointer:${e.pointerId}`,record={slot,index,note,pedal,down:true,started:false,key,pad};
+  pointerKeys.set(e.pointerId,record);
+  if(!pedal)pad.classList.add('pressed');
   try{pad.setPointerCapture(e.pointerId);}catch{}
   if(await startPlaying()){
-    if(!record.down)return;record.started=true;
-    if(index!==null)performanceEngine.button(slot,index,true,1,key);else performanceEngine.localTest(slot,note,true,key);
+    if(!record.down)return;
+    record.started=true;
+    if(pedal)performanceEngine.setPedal(slot,true,key);
+    else if(index!==null)performanceEngine.button(slot,index,true,1,key);
+    else performanceEngine.localTest(slot,note,true,key);
   }
 }
-function pointerUp(e){const record=pointerKeys.get(e.pointerId);if(!record)return;record.down=false;record.pad.classList.remove('pressed');if(record.started){if(record.index!==null)performanceEngine.button(record.slot,record.index,false,1,record.key);else performanceEngine.localTest(record.slot,record.note,false,record.key);}else if(record.index!==null)paintHeldButton(record.slot,record.index);pointerKeys.delete(e.pointerId);}
+function pointerUp(e){
+  const record=pointerKeys.get(e.pointerId);
+  if(!record)return;
+  record.down=false;pointerKeys.delete(e.pointerId);
+  if(record.pedal){
+    if(record.started)performanceEngine.setPedal(record.slot,false,record.key);
+    return;
+  }
+  record.pad.classList.remove('pressed');
+  if (record.started){
+    if(record.index!==null) performanceEngine.button(record.slot,record.index,false,1,record.key);
+    else performanceEngine.localTest(record.slot,record.note,false,record.key);
+  } else if(record.index!==null)paintHeldButton(record.slot,record.index);
+}
 document.addEventListener('pointerdown',pointerDown);
 document.addEventListener('pointerup',pointerUp);document.addEventListener('pointercancel',pointerUp);document.addEventListener('lostpointercapture',pointerUp);
 document.addEventListener('keydown',async e=>{
@@ -653,6 +863,12 @@ document.addEventListener('keydown',async e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   const target=e.target,editing=target.matches('input,select,textarea,[contenteditable=true]');if(editing||$('#modal').open)return;
   if((e.key==='Enter'||e.key===' ')&&target.matches('[data-edit-button],[data-edit-axis]')){e.preventDefault();target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return;}
+  if((e.key==='Enter'||e.key===' ')&&target.matches('[data-pedal-hold]')){
+    e.preventDefault();const slot=selected,key=e.key===' '?'Space':'Enter',source=`keyboard-pedal:${key}`;
+    const record={slot,pedal:true,down:true,source};keyboardKeys.set(key,record);
+    if(await startPlaying() && record.down)performanceEngine.setPedal(slot,true,source);
+    return;
+  }
   if((e.key==='Enter'||e.key===' ')&&target.matches('[data-pad],[data-test-note]')){
     e.preventDefault();const slot=selected,key=e.key===' '?'Space':'Enter',index=target.hasAttribute('data-pad')?Number(target.dataset.pad):null,note=Number(target.dataset.testNote),record={slot,index,note,down:true,source:'accessible'};keyboardKeys.set(key,record);target.classList.add('pressed');if(await startPlaying()){if(!record.down)return;if(index!==null)performanceEngine.button(slot,index,true,1,'accessible');else performanceEngine.localTest(slot,note,true,'accessible');}return;
   }
@@ -663,7 +879,9 @@ document.addEventListener('keydown',async e=>{
   if(await startPlaying()){if(record.down)performanceEngine.button(slot,index,true,1,'keyboard');}
 });
 document.addEventListener('keyup',e=>{
-  const key=e.code==='Space'?'Space':e.key==='Enter'?'Enter':e.code,record=keyboardKeys.get(key);if(!record)return;record.down=false;if(record.index!==null)performanceEngine.button(record.slot,record.index,false,1,record.source);else performanceEngine.localTest(record.slot,record.note,false,'accessible');keyboardKeys.delete(key);$$(`[data-test-note="${record.note}"]`).forEach(el=>el.classList.remove('pressed'));
+  const key=e.code==='Space'?'Space':e.key==='Enter'?'Enter':e.code,record=keyboardKeys.get(key);if(!record)return;record.down=false;
+  if(record.pedal){keyboardKeys.delete(key);performanceEngine.setPedal(record.slot,false,record.source);return;}
+  if(record.index!==null)performanceEngine.button(record.slot,record.index,false,1,record.source);else performanceEngine.localTest(record.slot,record.note,false,'accessible');keyboardKeys.delete(key);$$(`[data-test-note="${record.note}"]`).forEach(el=>el.classList.remove('pressed'));
 });
 window.addEventListener('blur',releaseHandInputs);
 document.addEventListener('visibilitychange',()=>{
@@ -698,6 +916,7 @@ gamepadPolling = createGamepadPolling({
         paintHeldButton(slot,button);
       }
       axisValues[slot]={};
+      axisOutputs[slot]={};
       for (const axis of AXES) updateAxisVisual(slot,axis.id,0);
     }
   },

@@ -17,6 +17,7 @@ export class MidiManager {
     this._notes = new Map(); this._ownerNotes = new Map(); this._controls = new Map();
     this._channels = new Map(); this._pendingSilence = new Map(); this._knownOutputs = new Set();
     this._sequence = 0; this.sentCount = 0; this.lastSent = null;
+    this._pedalsDown = new Set();
     this._stateChange = event => this._refresh(event);
     this._inputMessage = event => {
       const data = Array.from(event.data || []);
@@ -65,10 +66,19 @@ export class MidiManager {
     if (!port || port.state === 'disconnected') return false;
     try {
       port.send(bytes);
+      if ((bytes[0] & 0xf0) === 0xb0 && bytes[1] === 64) {
+        const key = destinationKey(port.id, (bytes[0] & 15) + 1, 'sustain');
+        if (bytes[2] >= 64) this._pedalsDown.add(key);
+        else this._pedalsDown.delete(key);
+      }
       this.sentCount++; this.lastSent = { portId: port.id, data: [...bytes], timestamp: now() };
       this.onSend(this.lastSent);
       return true;
     } catch { return false; }
+  }
+  sustainActive(outputId, channel) {
+    if (!outputId || !this._port(outputId)) return false;
+    return this._pedalsDown.has(destinationKey(outputId, channel, 'sustain'));
   }
   send(outputId, bytes) {
     const data = Array.from(bytes || []);
@@ -166,6 +176,9 @@ export class MidiManager {
     channel = int(channel, 1, 16, 1);
     value = this._controlValue(action, value);
     if (!this._controlBytes(channel, action, value)) return false;
+    // Named pedal switches and a mapped CC64 axis address the same physical
+    // pedal. Preserve the axis's half-pedal value when a full switch releases.
+    if (/^cc:0?64$/.test(action)) action = 'sustain';
     const key = destinationKey(port.id, channel, action);
     if (!this._controls.has(key)) this._controls.set(key, { portId: port.id, channel, action, owners: new Map(), lastEncoded: '' });
     const control = this._controls.get(key);
@@ -234,6 +247,7 @@ export class MidiManager {
   _refresh(event) {
     const connected = new Set(this.outputs.map(port => port.id));
     for (const id of this._knownOutputs) if (!connected.has(id)) {
+      for (const channel of this._channels.get(id) || []) this._pedalsDown.delete(destinationKey(id, channel, 'sustain'));
       for (const [key, active] of [...this._notes]) if (active.portId === id) {
         this._rememberSilence(id, active.channel, active.note);
         for (const owner of [...active.owners]) this._releaseNoteOwner(owner, key);
@@ -265,6 +279,7 @@ export class MidiManager {
   }
   dispose() {
     this.panic();
+    this._pedalsDown.clear();
     if (this.access) this.access.onstatechange = null;
     if (this._inputPort) this._inputPort.onmidimessage = null;
     this._inputPort = null; this.selectedInput = ''; this._requestedInput = ''; this._inputGeneration++;

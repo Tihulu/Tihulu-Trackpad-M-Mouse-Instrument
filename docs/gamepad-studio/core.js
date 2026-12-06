@@ -52,7 +52,7 @@ function drum(id) {
   return { type: 'drum', drum: found.id, note: found.note, mode: 'oneshot' };
 }
 function control(action, mode = 'hold') { return { type: 'control', action, mode }; }
-function axis(action = 'off', invert = false, mode = 'spring') { return { action, invert, mode }; }
+function axis(action = 'off', invert = false, mode = 'spring') { return { action, invert, mode, sensitivity: 1 }; }
 
 function mappings(role) {
   const buttons = Object.fromEntries(BUTTONS.map(({ index }) => [index, { type: 'off' }]));
@@ -66,7 +66,7 @@ function mappings(role) {
     axes.rx = axis('brightness', false, 'keep');
     axes.ry = axis('expression', true, 'keep');
   } else if (role === 'pads') {
-    [60, 62, 64, 67, 48, 55, 57, 59].forEach((note, i) => { buttons[i] = { type: 'note', note, mode: 'hold' }; });
+    [60, 62, 64, 65, 67, 69, 71, 72].forEach((note, i) => { buttons[i] = { type: 'note', note, mode: 'hold' }; });
     buttons[8] = control('sustain', 'toggle'); buttons[9] = control('panic');
     buttons[10] = control('pitchReset'); buttons[11] = control('sustain');
     buttons[12] = { type: 'chord', notes: [60, 64, 67], mode: 'hold' };
@@ -94,6 +94,7 @@ export function createPlayer(index = 0) {
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,
     inputChannel: channels[id], midiThru: false,
+    ...(role === 'pads' ? {padPreset: 'notes'} : {}),
     ...mappings(role),
   };
 }
@@ -102,7 +103,8 @@ export function createPlayer(index = 0) {
 export function rolePreset(role, index = 0, currentConfig) {
   const base = currentConfig ? sanitizePlayer(currentConfig, index) : createPlayer(index);
   const nextRole = enumValue(role, ['drums', 'pads', 'helper'], base.role);
-  return { ...base, role: nextRole, ...mappings(nextRole) };
+  const { padPreset: _previousLayout, ...routing } = base;
+  return { ...routing, role: nextRole, ...(nextRole === 'pads' ? {padPreset: 'notes'} : {}), ...mappings(nextRole) };
 }
 
 function sanitizeButton(value, fallback) {
@@ -142,10 +144,12 @@ export function sanitizePlayer(raw, index = 0) {
       action: validAction(value.action) ? value.action : preset.axes[id].action,
       invert: value.invert === true,
       mode: enumValue(value.mode, ['spring', 'keep'], preset.axes[id].mode),
+      sensitivity: clamp(value.sensitivity, 0.25, 2, 1),
     } : copy(preset.axes[id])];
   }));
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
+    ...(role === 'pads' ? {padPreset: enumValue(source.padPreset, ['notes', 'dj', 'chords', 'bass', 'custom'], source.buttons ? 'custom' : 'notes')} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
     kit: enumValue(source.kit, ['studio', 'electronic', 'lofi'], defaults.kit),
     output: enumValue(source.output, ['both', 'internal', 'midi'], defaults.output),
@@ -173,8 +177,13 @@ export function sanitizeConfig(raw) {
 }
 
 const EPSILON = 0.012;
+// Preserve fine stick motion for 14-bit pitch bends. Performance deduplicates at MIDI resolution.
+const AXIS_CHANGE_STEP = 1 / 32768;
 const RELEASE = 0.35;
 const ARM_REST = 0.05;
+// Analog triggers have a calibrated zero and no stick deadzone. An already
+// displaced trigger, including light pressure, must release before it can play.
+const armTolerance = id => id === 'lt' || id === 'rt' ? 0 : EPSILON;
 const isSlot = slot => Number.isInteger(slot) && slot >= 0 && slot < 4;
 const silentAxes = () => ({lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0});
 
@@ -191,9 +200,9 @@ function frameChanged(previous, next) {
 
 /** Assign browser devices to four stable players, translating physical input before play. */
 export class GamepadInput {
-  constructor({onConnect = () => {}, onDisconnect = () => {}, onButton = () => {}, onAxis = () => {}, onActivity = () => {}, onRawFrame = () => {}, onReset = () => {}} = {}) {
+  constructor({onConnect = () => {}, onDisconnect = () => {}, onButton = () => {}, onAxis = () => {}, onAxisReset = onAxis, onActivity = () => {}, onRawFrame = () => {}, onReset = () => {}} = {}) {
     this.onConnect = onConnect; this.onDisconnect = onDisconnect;
-    this.onButton = onButton; this.onAxis = onAxis; this.onActivity = onActivity;
+    this.onButton = onButton; this.onAxis = onAxis; this.onAxisReset = onAxisReset; this.onActivity = onActivity;
     this.onRawFrame = onRawFrame; this.onReset = onReset;
     this.slots = Array(4).fill(null);
     this.deadzones = Array(4).fill(0.12);
@@ -203,6 +212,19 @@ export class GamepadInput {
     if (isSlot(slot)) this.deadzones[slot] = clamp(value, 0, 0.45, 0.12);
   }
   latestRaw(slot) { return this.slots[slot]?.raw || null; }
+  /** A real, released analog trigger can initialize its inverted CC endpoint on Start. */
+  isTriggerResting(slot, id) {
+    const state = this.slots[slot];
+    if (!state || state.capture || (id !== 'lt' && id !== 'rt') || state.blockedAxes?.has(id)) return false;
+    const logicalIndex = id === 'lt' ? 6 : 7;
+    const binding = state.profile
+      ? (state.profile.buttons[logicalIndex] ?? state.profile.axes[id])
+      : (state.raw.mapping === 'standard' ? {kind:'button', index:logicalIndex} : null);
+    if (!binding) return false;
+    const readings = binding.kind === 'button' ? state.raw.buttons : state.raw.axes;
+    if (binding.index >= readings.length) return false;
+    return translateRawFrame(state.raw, state.profile, this.deadzones[slot]).axes[id] === 0;
+  }
   setProfile(slot, profile) {
     const state = this.slots[slot];
     if (!state) return false;
@@ -221,7 +243,7 @@ export class GamepadInput {
   _release(slot, state, emitAxisRelease = true) {
     state.pressed.forEach((down, index) => { if (down) this.onButton(slot, index, false, 0); });
     if (emitAxisRelease) {
-      for (const [id, value] of Object.entries(state.axes)) if (value !== 0) this.onAxis(slot, id, 0);
+      for (const [id, value] of Object.entries(state.axes)) if (value !== 0) this.onAxisReset(slot, id, 0);
     }
     state.pressed.fill(false); state.axes = silentAxes();
   }
@@ -235,7 +257,7 @@ export class GamepadInput {
     state.blockedButtons = new Set();
     state.blockedAxes = new Set();
     logical.buttons.forEach((value, index) => { if (value > ARM_REST) state.blockedButtons.add(index); });
-    for (const [id, value] of Object.entries(logical.axes)) if (Math.abs(value) > EPSILON) state.blockedAxes.add(id);
+    for (const [id, value] of Object.entries(logical.axes)) if (Math.abs(value) > armTolerance(id)) state.blockedAxes.add(id);
     state.revision++;
     if ((reason === 'profile' || reason === 'capture') && !state.connecting) this.onReset(slot, reason);
   }
@@ -274,11 +296,11 @@ export class GamepadInput {
     }
     for (const [id, value] of Object.entries(logical.axes)) {
       if (state.blockedAxes.has(id)) {
-        if (Math.abs(value) <= EPSILON) state.blockedAxes.delete(id);
+        if (Math.abs(value) <= armTolerance(id)) state.blockedAxes.delete(id);
         continue;
       }
       const old = state.axes[id];
-      if (Math.abs(value - old) < EPSILON && (value !== 0 || old === 0)) continue;
+      if (Math.abs(value - old) < AXIS_CHANGE_STEP && (value !== 0 || old === 0)) continue;
       state.axes[id] = value;
       this.onAxis(slot, id, value);
       if (state.revision !== revision || this.slots[slot] !== state) return;

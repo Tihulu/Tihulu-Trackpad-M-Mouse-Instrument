@@ -7,6 +7,7 @@ const labels = {
   electronic:  ['Electronic drums', 'Elektronik davul'],
   lofi:        ['Lo-fi drums', 'Lo-fi davul'],
   pads:        ['Note / Chord pads', 'Nota / akor padleri'],
+  notes:       ['Note pads', 'Nota padleri'],
   dj:          ['DJ pads', 'DJ padleri'],
   chords:      ['Chord pads', 'Akor padleri'],
   bass:        ['Bass / Melody pads', 'Bas / melodi padleri'],
@@ -15,7 +16,7 @@ const labels = {
   player:      ['Player', 'Oyuncu'],
 };
 const drumKits = ['studio', 'electronic', 'lofi'];
-const padPresets = ['dj', 'chords', 'bass', 'custom'];
+const padPresets = ['notes', 'dj', 'chords', 'bass', 'custom'];
 const generatedPresets = ['jam', 'drums', 'helpers'];
 
 function instrumentLabelKeys(player) {

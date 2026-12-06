@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Physical Xbox layout calibration. Musical assignments are separate and stay with their logical controls.
+import { BUTTONS } from './core.js';
+import { buttonLabel, buttonName } from './instrument-labels.js';
 import { standardInputProfile, sanitizeInputProfile, translateRawFrame } from './input-map.js';
 
-const buttonNames = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →'];
 const stickNames = {
   lx: ['Left stick →', 'Sol çubuk →'], ly: ['Left stick ↓', 'Sol çubuk ↓'],
   rx: ['Right stick →', 'Sağ çubuk →'], ry: ['Right stick ↓', 'Sağ çubuk ↓'],
 };
-const steps = [...buttonNames.map((_, index) => String(index)), ...Object.keys(stickNames)];
+const steps = [...BUTTONS.map(button => String(button.index)), ...Object.keys(stickNames)];
 const group = step => step in stickNames ? 'axes' : 'buttons';
 const isTrigger = step => step === '6' || step === '7';
 const isDpad = step => ['12', '13', '14', '15'].includes(step);
-const nameOf = (step, lang) => stickNames[step]?.[lang === 'tr' ? 1 : 0] || buttonNames[Number(step)];
+const nameOf = (step, lang) => stickNames[step]?.[lang === 'tr' ? 1 : 0] || (Number(step) >= 12 ? buttonName(Number(step),lang) : buttonLabel(Number(step),lang));
 const direction = n => Math.sign(n);
 const clone = value => structuredClone(value);
 const numeric = v => typeof v === 'number' && Number.isFinite(v) ? v : 0;
@@ -24,7 +25,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const textBinding = (b, lang) => {
   if (!b) return lang === 'tr' ? 'Eşlenmedi' : 'Unmapped';
   if (b.kind === 'button') return `B${b.index}`;
-  return `${b.kind === 'hat' ? 'Hat' : 'Axis'} ${b.index} (${Number(b.rest ?? 0).toFixed(2)} → ${Number(b.end ?? 1).toFixed(2)})`;
+  return `${b.kind === 'hat' ? (lang === 'tr' ? 'Yön ekseni' : 'Hat') : (lang === 'tr' ? 'Eksen' : 'Axis')} ${b.index} (${Number(b.rest ?? 0).toFixed(2)} → ${Number(b.end ?? 1).toFixed(2)})`;
 };
 
 function rawEquivalent(a, b) {

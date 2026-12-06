@@ -161,11 +161,32 @@ export class SoundEngine {
     } else this._updateBus(player);
   }
 
+  _makeRoom(voices, index, kind) {
+    // Preserve held and pedalled notes while a release envelope or drum can be reclaimed.
+    // Among equal-priority notes, steal from the requesting player first, oldest first.
+    let candidate = null;
+    let best = kind === 'note' ? Infinity : 2;
+    for (const voice of voices) {
+      let priority = 1;
+      if (voice.releasing) priority = 0;
+      else if (voice.kind === 'note') {
+        priority = this._players[voice.player].sustained.has(voice) ? 2 : 4;
+        if (voice.player !== index) priority++;
+      }
+      if (priority >= best) continue;
+      candidate = voice;
+      best = priority;
+      if (best === 0) break;
+    }
+    if (!candidate) return false;
+    this._dispose(candidate);
+    return true;
+  }
+
   _voice(index, kind, key = null, note = null) {
     const player = this._players[index];
-    // Bound the entire graph, including envelopes that are currently releasing.
-    if (player) while (player.voices.size >= 48) this._dispose(player.voices.values().next().value);
-    while (this._voices.size >= 160) this._dispose(this._voices.values().next().value);
+    if (player?.voices.size >= 48 && !this._makeRoom(player.voices, index, kind)) return null;
+    if (this._voices.size >= 160 && !this._makeRoom(this._voices, index, kind)) return null;
     const gain = this.context.createGain();
     gain.gain.value = .0001;
     gain.connect(player?.input || this._masterInput);
@@ -283,6 +304,7 @@ export class SoundEngine {
       for (const hat of [...player.hats]) this._release(hat, .018);
     }
     const voice = this._voice(index, instrument, key);
+    if (!voice) return false;
     const out = voice.gain;
     let decay = .3;
     if (instrument === 'kick') {
@@ -379,6 +401,7 @@ export class SoundEngine {
     key = String(key);
     if (player.keys.has(key)) this._release(player.keys.get(key), .015);
     const voice = this._voice(index, 'note', key, note);
+    if (!voice) return false;
     player.keys.set(key, voice);
     const now = this.context.currentTime;
     const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * .24;
@@ -438,6 +461,7 @@ export class SoundEngine {
     if (!this.ready) return false;
     const now = this.context.currentTime;
     const voice = this._voice(-1, 'click');
+    if (!voice) return false;
     this._envelope(voice, accent ? .19 : .13, .045, .001);
     this._osc(voice, 'sine', accent ? 1450 : 1000, voice.gain, now + .06);
     return true;
