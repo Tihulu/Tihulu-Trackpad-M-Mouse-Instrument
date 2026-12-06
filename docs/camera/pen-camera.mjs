@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline} from "./pen-tracker.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {mountPenKit} from "./pen-kit.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {performanceTimers} from './performance-timers.274584053c73a748c9a5761ea240dec45b029c94.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline} from "./pen-tracker.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {mountPenKit} from "./pen-kit.274584053c73a748c9a5761ea240dec45b029c94.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -76,7 +76,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       if(color)el.style.setProperty("--pen-swatch","rgb("+color.join(",")+")");else el.style.removeProperty("--pen-swatch");
     });
     get("penClearColors").hidden=!profiles[facing.value].some(Boolean);
-    resetTracking();kit.setCameraActive(Boolean(run?.stream));persist();
+    resetTracking();kit.setCameraActive(Boolean(run?.ratio));persist();
   }
   function sample(index,point,pixels,barrel=null) {
     if(!pixels || !run || (index!==0 && index!==1)) return false;
@@ -91,7 +91,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   function show(key) {
     cameraText=key;message("penCameraStatus",key);
     startButton.disabled=Boolean(run);stopButton.disabled=!run;
-    kit.setCameraActive(Boolean(run?.stream));
+    kit.setCameraActive(Boolean(run?.ratio));
     onChange();
   }
   get("penClearColors").addEventListener("click",()=>{
@@ -117,7 +117,10 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
     const width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
     if(canvas.width!==width || canvas.height!==height || s.ratio!==ratio){
-      canvas.width=width;canvas.height=height;s.ratio=ratio;kit.setAspect(ratio);kit.cancelSampling();resetTracking();
+      canvas.width=width;canvas.height=height;s.ratio=ratio;
+      kit.setAspect(ratio);kit.cancelSampling();resetTracking();
+      // Sampling coordinates and the frozen frame now share the preview geometry.
+      kit.setCameraActive(true);
     }
     if(kit.sampling!==null)return;
     context??=canvas.getContext("2d",{willReadFrequently:true});

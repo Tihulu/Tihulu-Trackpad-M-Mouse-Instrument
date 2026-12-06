@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs';
-import {performanceTimers} from './performance-timers.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs';
-import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
-import {createSongWorkspace} from "./song-workspace.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.274584053c73a748c9a5761ea240dec45b029c94.mjs';
+import {performanceTimers} from './performance-timers.274584053c73a748c9a5761ea240dec45b029c94.mjs';
+import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.274584053c73a748c9a5761ea240dec45b029c94.mjs";
+import {createSongWorkspace} from "./song-workspace.274584053c73a748c9a5761ea240dec45b029c94.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.274584053c73a748c9a5761ea240dec45b029c94.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+  helperGestureOptions} from "./expressive-helpers.274584053c73a748c9a5761ea240dec45b029c94.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
