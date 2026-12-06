@@ -10,11 +10,12 @@ const roles = ['pads', 'drums', 'helper'];
 const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
 
 function musicalSettings(player) {
-  const {role, kit, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment} =
+  const {role, kit, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch} =
     sanitizePlayer(player, player.id);
   const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
   return {
     role, kit, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
+    ...(chordPadLatch ? {chordPadLatch:true} : {}),
     ...(accompaniment ? {accompaniment:{...accompaniment,source:accompaniment.source===player.id?'self':accompaniment.source}} : {}),
     ...(sequence ? {sequence: {...sequence, source: sequence.source === player.id ? 'self' : sequence.source}} : {})
   };
@@ -25,7 +26,7 @@ export function applyPersonal(player, record) {
   const {scale, tonic, voicing, role, kit, transpose, velocity, buttons, axes, padPreset, sequence, accompaniment} = record.settings;
   const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
   return sanitizePlayer({
-    ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank,
+    ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
     accompaniment:accompaniment && {...accompaniment,source:accompaniment.source==='self'?player.id:accompaniment.source},
     sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
   }, player.id);

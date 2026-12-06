@@ -163,3 +163,34 @@ test('one chord per player latches across keyboard and controller, with independ
   perf.releaseBindings(0,[2,3]);assert.equal(perf.controlButtons.size,0);assert.equal(perf.active.has('p0:gamepad:2'),false);
   perf.panic();
 });
+
+test('a source pad feeds two sequencers after release, independently of its dry voice and other players',()=>{
+  const players=[0,1,2,3].map(createPlayer),audible=new Set();
+  const studio=new Performance({getPlayers:()=>players,midi:new MidiManager(),audio:{
+    noteOn:(_n,_v,_slot,key)=>audible.add(key),noteOff:(_n,_slot,key)=>audible.delete(key),
+    releasePrefix(){},setControl(){},panic(){},
+  }});
+  studio.running=true;
+  const clock=new Sequencer(dummyTime);studio.setSequenceTransport(clock);
+  clock.configure(0,{enabled:true,source:2,part:'bass',pattern:'root'});
+  clock.configure(1,{enabled:true,source:2,part:'synth',pattern:'up'});
+  clock.configure(3,{enabled:true,source:3,part:'bass',pattern:'root'});
+  const notes=[55,57.9433962264151,62.0188679245283];
+  players[2].buttons[0]={type:'chord',mode:'hold',notes};
+  players[2].buttons[1]={type:'chord',mode:'hold',notes:[62,65,69]};
+  players[3].buttons[0]={type:'chord',mode:'hold',notes:[71,74,78]};
+  clock.start();studio.setChordPadLatch(2,true);studio.setChordPadLatch(3,true);
+  const tap=(slot,i,source)=>{studio.button(slot,i,true,1,source);studio.button(slot,i,false,1,source);};
+  tap(2,0,'gamepad');tap(3,0,'keyboard');
+  assert.deepEqual(clock.state(0).chord,notes);assert.deepEqual(clock.state(1).chord,notes);
+  assert.equal(audible.size,0,'dry voices obey the pad gate');
+  studio.releaseGamepad(2,{keepLatchedNotes:true});assert.deepEqual(clock.state(0).chord,notes);
+  tap(2,1,'keyboard');assert.deepEqual(clock.state(1).chord,[62,65,69]);
+  tap(2,1,'accessible');assert.deepEqual(clock.state(1).chord,[]);
+  tap(2,0,'gamepad');studio.releaseBindings(2,[0,1]);assert.deepEqual(clock.state(0).chord,[]);
+  tap(2,0,'gamepad');studio.releaseGamepad(2);assert.deepEqual(clock.state(0).chord,[]);
+  assert.deepEqual(clock.state(3).chord,[71,74,78],'disconnect scoped to original input player');
+  studio.setChordPadLatch(3,false);assert.deepEqual(clock.state(3).chord,[]);
+  studio.setChordPadLatch(3,true);tap(3,0,'keyboard');studio.panic();
+  assert.equal(studio.latchedPads.size,0);assert.deepEqual(clock.state(3).chord,[]);
+});

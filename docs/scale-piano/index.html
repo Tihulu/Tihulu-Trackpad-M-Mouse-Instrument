@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a4038"><meta name="description" content="Play a microtonal piano with world scales, per-key tuning, Turkish instruments and expressive MIDI.">
+<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css"></head>
+<body><header class="top"><div class="wrap nav">
+<a class="brand" href="../"><i class="mark" aria-hidden="true"></i>Tihulu Instrument</a>
+<div class="nav-actions"><button id="lang" lang="tr">Türkçe</button><button id="panic" class="panic"><i aria-hidden="true"></i><span data-i="panic">All notes off</span></button></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><div><h1>Scale Piano<span>.</span></h1><p data-i="intro">Play and tune individual keys, or lock the keyboard to a scale.</p></div>
+<label class="sound"><span data-i="sound">Instrument</span><select id="preset"></select></label></div>
+<section class="console" aria-labelledby="keyboardTitle">
+<div class="console-head"><div class="heading"><span class="led" aria-hidden="true"></span><h2 id="keyboardTitle" data-i="keyboard">Keyboard</h2></div><div class="meter" id="noteDisplay" aria-label="Note">—</div></div>
+<div class="strip"><div><span id="familyName" class="kicker"></span><div id="scaleTitle"></div></div>
+<div class="octave"><button id="octDown" aria-label="Previous octave">−</button><output id="octRange"></output><button id="octUp" aria-label="Next octave">+</button></div></div>
+<div id="keyScroll" class="key-scroll"><div id="keys" class="keys" role="group" aria-labelledby="keyboardTitle"></div></div>
+<div class="console-foot"><div class="legend"><i></i><span data-i="inScale">Scale note</span><i class="locked"></i><span data-i="muted">Locked key</span></div>
+<button id="editMode" type="button" aria-pressed="false" data-i="edit">Edit a key</button></div></section>
+<section class="editor card" id="keyEditor" hidden aria-labelledby="editorTitle">
+<div class="card-title"><h2 id="editorTitle" data-i="tuneKey">Key tuning</h2><output id="selection"></output></div>
+<p id="editorHelp" data-i="editorHelp">Select a piano key, including a locked one, to edit its tuning.</p>
+<div class="fields"><label><span data-i="whichKey">Physical key</span><select id="editKey"></select></label>
+<label><span data-i="scope">Apply to</span><select id="scope"><option value="one" data-i="only">Only this key</option><option value="repeat" data-i="every">Every octave</option></select></label>
+<label><span data-i="offset">Tuning in cents</span><input id="cents" type="number" min="-1200" max="1200" step="any" inputmode="decimal"></label></div>
+<div class="edit-actions"><label class="check"><input type="checkbox" id="allowed"><span data-i="enableKey">Allow this key to sound</span></label>
+<button id="applyCents" type="button" data-i="apply">Apply tuning</button><button id="restore" type="button" data-i="restore">Restore key</button></div>
+<p id="editInfo" class="detail" aria-live="polite"></p></section>
+<div class="settings">
+<section class="card" aria-labelledby="scaleHead"><div class="card-title"><h2 id="scaleHead" data-i="scales">Scale library</h2><label class="check"><input id="lock" type="checkbox"><span data-i="lock">Scale lock</span></label></div>
+<div id="families" class="segmented" role="group" aria-labelledby="scaleHead"><button data-family="world" data-i="world">World</button><button data-family="jazz" data-i="jazz">Jazz</button><button data-family="classical" data-i="classical">Classical</button></div>
+<div class="scale-fields"><label id="groupField"><span data-i="tradition">Tradition</span><select id="group"></select></label>
+<label class="scaleField"><span data-i="scale">Scale / makam</span><select id="scale"></select></label>
+<label><span data-i="tonic">Tonic</span><select id="tonic"></select></label></div>
+<p id="mapHint" class="detail"></p></section>
+<section class="card" aria-labelledby="controlHead"><div class="card-title"><h2 id="controlHead" data-i="performance">Performance</h2><label class="check"><input type="checkbox" id="sustain"><span data-i="sustain">Sustain</span></label></div>
+<div id="wheels"><label><span data-i="bend">Pitch bend</span><input id="pitch" type="range" min="-1" max="1" step="0.001" value="0"><output id="pitchVal">0</output></label>
+<label><span data-i="expression">Expression</span><input id="expression" type="range" min="0" max="127" value="127"><output id="expressionVal">127</output></label>
+<label><span data-i="vibrato">Vibrato</span><input id="modulation" type="range" min="0" max="127" value="0"><output id="modulationVal">0</output></label></div></section>
+</div>
+<section class="card routing" aria-labelledby="routeHead"><div class="card-title"><h2 id="routeHead" data-i="routing">Sound &amp; MIDI</h2><button id="connect" data-i="connect">Connect MIDI</button></div>
+<div class="fields"><label><span data-i="route">Play through</span><select id="mode"><option value="internal" data-i="internal">Instrument only</option><option value="both" data-i="both">Instrument + MIDI</option><option value="midi" data-i="midi">MIDI only</option></select></label>
+<label><span data-i="input">Keyboard input</span><select id="input"></select></label><label><span data-i="output">MIDI destination</span><select id="output"></select></label></div>
+<p id="routeHint" class="detail"></p><p id="status" role="status" aria-live="polite"></p></section>
+<footer><span data-i="local">Tuning edits are saved on this device.</span><a href="./samples/CREDITS.md" data-i="credits">Kanun recording credits</a></footer>
+</main><script type="module" src="./app.js"></script></body></html>
