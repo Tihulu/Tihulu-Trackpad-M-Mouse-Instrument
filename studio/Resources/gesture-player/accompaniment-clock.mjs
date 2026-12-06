@@ -146,11 +146,12 @@ export class Sequencer {
   }
 
   /** Most recent manual chord on sourceSlot. An empty array immediately releases every follower. */
-  setChord(sourceSlot, values, {retrigger = false, keepMuted = false} = {}) {
+  setChord(sourceSlot, values, {retrigger = false, keepMuted = false, gridEnabled = this.gridEnabled} = {}) {
     if (!validSlot(sourceSlot)) return false;
     const next = snapshot(values), previous = this.chords[sourceSlot];
     const changed = next.length !== previous.length || next.some((n,i) => n !== previous[i]);
-    if (!changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
+    const gridChanged = this._grid(gridEnabled);
+    if (!gridChanged && !changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
     this.chords[sourceSlot] = next;
     for (const part of this.parts) {
       if (!part.config.enabled || part.config.source !== sourceSlot) continue;
@@ -181,12 +182,15 @@ export class Sequencer {
   refreshClock() { if (this.running) this._pump(); }
 
   setGridEnabled(enabled) {
+    if (!this._grid(enabled)) return false;
+    this._pump(); return true;
+  }
+  _grid(enabled) {
     const next = Boolean(enabled);
     if (this.gridEnabled === next) return false;
     this.gridEnabled = next;
     this.nextGridTick = Math.ceil(this._phase(this.clock()) - EPSILON);
     if (this.nextGridTick === this.lastGridTick) this.nextGridTick++;
-    this._pump();
     return true;
   }
   setMetronome(enabled) {

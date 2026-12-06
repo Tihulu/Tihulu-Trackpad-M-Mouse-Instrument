@@ -289,8 +289,13 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     // Calibrate against the decoded cyan and pink pixels through two real
     // pointer presses. No tracker candidate, hand landmark or hit is injected.
     await chooseSetting('penTrackMode');await select('penTrackMode','color');
+    await until('penEvidence.frame()>=1 && penEvidence.frame()<15 && '+trackingBoth,'Automatic colour mode did not detect two pens before sampling',12000);
+    await select('penTrackMode','shape'); // Sampling is available from the default mode too.
     for(const [button,x] of [['sampleLeft',LEFT],['sampleRight',RIGHT]]){
-      await chooseSetting(button);await click(button);
+      await chooseSetting(button);
+      await until('penEvidence.frame()>=1 && penEvidence.frame()<15','Coloured tip calibration window',12000);
+      await click(button);
+      assert.equal(await evaluate('document.querySelector("#penSampleFrame").hidden'),false,'A sample must freeze the camera image');
       await evaluate("document.getElementById('penScene').scrollIntoView({block:'center'})");
       if(button==='sampleLeft'){
         const background=await zoneRect('#penScene');
@@ -298,11 +303,14 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
         assert.ok(await evaluate("document.getElementById('sampleLeft').getAttribute('aria-pressed')==='true' && document.getElementById('sampleLeft').dataset.sampled==='false'"),
           'An uncoloured background pixel must allow a retry in sample mode');
       }
-      await until('penEvidence.frame()>=1 && penEvidence.frame()<15','Coloured tip calibration window',12000);
+      // Physical pens move while the player reaches for the preview. Sample
+      // the original coloured cap even though the live input is now dark.
+      await until('penEvidence.frame()>=106 && penEvidence.frame()<118','Input did not change behind the frozen picture',12000);
       const box=await zoneRect('#penScene');
       await pointer({x:box.x+x*box.w,y:box.y+(.46-4/240)*box.h});
       await until('document.getElementById('+JSON.stringify(button)+').dataset.sampled==="true"','Colour was not sampled from live video');
     }
+    assert.equal(await evaluate('document.getElementById("penTrackMode").value'),"color");
     await until('penEvidence.frame()>=1 && penEvidence.frame()<15 && '+trackingBoth,'Calibrated tracks did not reacquire both colours',12000);
     const raw=await evaluate("[document.getElementById('penTip0'),document.getElementById('penTip1')].map(t=>Number(t.dataset.x))");
     assert.ok(Math.abs(raw[0]-LEFT)<.06 && Math.abs(raw[1]-RIGHT)<.06,'Calibrated stick identities '+JSON.stringify(raw));
@@ -373,6 +381,30 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     await click('stopPenCamera');await until('penEvidence.tracks.every(t=>t.readyState==="ended")','Last capture stayed open');
     const stored=await evaluate("document.querySelector(\"[data-zone][data-sound='snare']\").style.left");
     assert.deepEqual(await evaluate('penEvidence.errors'),[]);
+    // Manual kit voicing is independent of a moved region and of the sequence.
+    // Measure the actual local synth sources synchronously around each pad hit.
+    const voices=await evaluate(`(()=>{
+      const meter={osc:0,noise:0},evidence=[];
+      const originalOsc=AudioContext.prototype.createOscillator,originalNoise=AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createOscillator=function(...args){meter.osc++;return originalOsc.apply(this,args);};
+      AudioContext.prototype.createBufferSource=function(...args){meter.noise++;return originalNoise.apply(this,args);};
+      try{
+        for(const style of ['studio','house','jazz','hand']){
+          const select=document.getElementById('penKitSound');
+          select.value=style;select.dispatchEvent(new Event('change'));
+          const zone=document.querySelector('[data-zone="snare"]');
+          penEvidence.messages.length=0;meter.osc=0;meter.noise=0;zone.click();
+          evidence.push([style,zone.dataset.sound,penEvidence.noteOns()[0]?.bytes[1],meter.osc,meter.noise,zone.style.left]);
+        }
+      }finally{AudioContext.prototype.createOscillator=originalOsc;AudioContext.prototype.createBufferSource=originalNoise;}
+      return evidence;
+    })()`);
+    assert.deepEqual(voices,[
+      ['studio','snare',38,1,1,stored],['house','clap',39,0,2,stored],
+      ['jazz','rim',37,1,1,stored],['hand','clap',39,0,2,stored]
+    ]);
+    await select('penKitSound','jazz');await click('penEdit');await select('zoneChoice','snare');await select('zoneSound','ride');
+    await select('penKitSound','house');
     const peak=await evaluate('penEvidence.peak');
     testContext.diagnostic(JSON.stringify({
       camera:process.env.PEN_CANVAS_CAMERA==='1'?'canvas capture':'Chromium file-backed camera', url,
@@ -381,7 +413,13 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       editedKitNotes:shifted
     }));
     await send('Page.reload');await until("document.querySelector('[data-zone]') && window.penEvidence",'Reload after editing');
-    assert.equal(await evaluate("document.querySelector(\"[data-zone][data-sound='snare']\").style.left"),stored);
+    assert.equal(await evaluate("document.querySelector('#penKitSound').value"),'house');
+    assert.equal(await evaluate("document.querySelector('[data-zone=snare]').dataset.sound"),'clap');
+    await select('penKitSound','jazz');
+    assert.equal(await evaluate("document.querySelector('[data-zone=snare]').dataset.sound"),'ride');
+    await select('penKitSound','studio');
+    assert.equal(await evaluate("document.querySelector('[data-zone=snare]').dataset.sound"),'snare');
+    assert.equal(await evaluate("document.querySelector('[data-zone=snare]').style.left"),stored);
     assert.equal(await evaluate('penEvidence.requests.length'),0,'Reload started capture without a gesture');
     assert.deepEqual(await evaluate('penEvidence.errors'),[]);
   } finally {

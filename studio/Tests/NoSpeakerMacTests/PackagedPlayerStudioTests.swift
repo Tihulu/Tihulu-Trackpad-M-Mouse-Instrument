@@ -234,6 +234,18 @@ import Testing
         """)
     try await waitForStudio(gamepad, "document.getElementById('world-scale').value === 'classical.Major'")
 
+    // Verify the new loop module was served through the native asset whitelist.
+    #expect(try await studioBool(gamepad, """
+        (() => {
+            const bars = document.querySelector('#session-loop [data-loop-bars]');
+            bars.value = '7';
+            return bars.checkValidity() && bars.valueAsNumber === 7 &&
+                document.querySelector('#session-loop [data-loop-state]').dataset.loopState === 'idle';
+        })()
+        """))
+    #expect(try await studioBool(camera, "!document.getElementById('grooveMetronome').checked"))
+    try await act(camera, "click('grooveMetronome');")
+
     // A navigation resets JS memory. The chosen UI level and named records must survive it.
     _ = try await studioBool(camera, "window.packagedRepertoireDocument = true; true")
     _ = try await studioBool(gamepad, "window.packagedRepertoireDocument = true; true")
@@ -246,6 +258,7 @@ import Testing
     try await waitForStudio(gamepad, """
         !window.packagedRepertoireDocument && document.querySelectorAll('[data-select-player]').length === 4
         """)
+    #expect(try await studioBool(camera, "document.getElementById('grooveMetronome').checked"))
     try await act(camera, """
         click('openPresets'); select('presetGroup', 'mine');
         named('presetChoice', 'WK camera rehearsal'); click('loadPreset');
@@ -256,6 +269,16 @@ import Testing
         """)
     try await waitForStudio(camera, cameraBank)
     try await waitForStudio(gamepad, gamepadBank)
+
+    // A separate page uses the same bundled pen kit the musician can open from Hand Studio.
+    let drums = makeView("gesture/drums.html", port: cameraPort)
+    defer { drums.stopLoading() }
+    try await waitForStudio(drums, "document.querySelector('[data-zone=snare]') !== null")
+    try await act(drums, "select('penKitSound', 'house');")
+    #expect(try await studioBool(drums, """
+        document.querySelector('[data-zone=snare]').textContent.includes('Clap') &&
+        document.getElementById('penSampleFrame').hidden
+        """))
 }
 
 

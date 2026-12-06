@@ -225,6 +225,39 @@ async function rehearse(frame,scenario) {
     check(notesOff().length>0 && !get("songStyle").disabled && get("songPitches").textContent==="Ready",
       "Stop retained song ownership or left the editor locked");
     check(get("songStatus").textContent==="Song stopped.","Stop left a stale playing label in the song workspace");
+  } else if (scenario==="groove") {
+    const fields=get("accompanimentFields"), key=get("auditionNotes").querySelector("button");
+    const change=(input,value)=>{input.value=value;input.dispatchEvent(new win.Event("change"));};
+    const checkBox=(input,checked)=>{input.checked=checked;input.dispatchEvent(new win.Event("change"));};
+    const drumCount=()=>notesOn().filter(bytes=>bytes[0]===153).length;
+    const waitBeat=()=>new Promise(resolve=>setTimeout(resolve,260));
+    const control=name=>fields.querySelector('[aria-label="'+name+'"]');
+    const [style,trigger]=fields.querySelectorAll(".groove-picker select");
+    check(trigger.value==="notes" && !get("grooveMetronome").checked && !get("songMetronome").checked,"Drums or metronome started in continuous mode");
+    change(style,"house");check(control("Drum voice 2").value==="clap","House did not apply its kit");
+    choose("accompanimentBpm","300");checkBox(fields.querySelector(".drum-enable:has(+.drum-pattern-grid) input"),true);
+    await waitBeat();check(!drumCount(),"Idle sequencer sent percussion");
+    const press=()=>key.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+    const lift=()=>key.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
+    press();await waitBeat();lift();let previous=drumCount();check(previous>0,"Repertoire note did not trigger percussion");
+    await waitBeat();check(drumCount()===previous,"Note lift left the drum gate running");
+    const latch=fields.querySelector(".drum-gate-lock input");checkBox(latch,true);
+    press();await settle();lift();previous=drumCount();await waitBeat();check(drumCount()>previous,"Latched groove stopped on lift");
+    checkBox(latch,false);previous=drumCount();await waitBeat();check(drumCount()===previous,"Unlatching retained the groove");
+    change(trigger,"continuous");previous=drumCount();await waitBeat();check(drumCount()>previous,"Continuous rhythm needs a note");
+    for(const mute of fields.querySelectorAll(".drum-lane-tools input"))checkBox(mute,true);
+    previous=drumCount();await waitBeat();check(drumCount()===previous,"Silent lanes produced a click");
+    const clicks=()=>notesOn().filter(bytes=>bytes[0]===153 && bytes[1]===76).length;
+    check(!clicks(),"Deselecting the metronome did not suppress its MIDI voice");
+    checkBox(get("grooveMetronome"),true);await waitBeat();
+    check(clicks()>0 && !get("songMetronome").checked,"Sequencer metronome failed or enabled the score metronome");
+    change(trigger,"notes");previous=clicks();await waitBeat();
+    check(clicks()===previous,"Metronome continued after the note gate closed");
+    press();await waitBeat();lift();check(clicks()>previous,"Metronome did not follow the triggered groove");
+    checkBox(get("grooveMetronome"),false);
+    change(trigger,"continuous");previous=drumCount();await waitBeat();
+    check(drumCount()===previous,"Disabling the click left a sounding lane");
+    get("accompanimentStop").click();await settle();
   } else if (scenario==="audition") {
     choose("auditionNote","58");
     const keys=[...get("auditionNotes").querySelectorAll("button")];
@@ -273,6 +306,7 @@ for (const [scenario,title] of Object.entries({
   layout:"song preset starts with local sound and keeps its camera and chord workspace responsive",
   editing:"song voices, cents, inversions and banks edit independently and round-trip through a validated preset",
   transport:"song melody and accompaniment share independent MIDI voices through tempo, loop, pause and Stop",
+  groove:"played repertoire notes gate, latch and release style-based channel-ten percussion without an automatic metronome",
   audition:"song tuning supports independent held notes and accessible keyboard audition",
   releaseDebt:"song pause release failure retains scoped MIDI debt and allows recovery without a stuck closing state",
   seekReleaseDebt:"song section seeking recovers a failed release through the visible MIDI retry control",

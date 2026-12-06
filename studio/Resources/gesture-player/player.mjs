@@ -898,10 +898,12 @@ async function findPorts(preferLogic){
 }
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
+  const keyboardSource=Symbol();
   return {mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:null,
     controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && onlyHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
+    onKeyboardNotes:notes=>cameraAccompaniment?.harmony(keyboardSource,[],notes,session?.output ?? songRun?.output),
     onKeyboardError:message=>void stopAll(message,true),
     onAudioState:refreshAudio,
     helperTarget:!test && (songWorkspace?.active || ["expressiveChords","fingerChordMelody"].includes(ui.layout.value))?"camera":(!test?(mixedMIDITarget()??"primary"):"primary"),tone:ui.tone.value,synth:synthSettings};
@@ -1161,7 +1163,7 @@ async function start(){
       const chordSlots=plan.hands.filter(h=>h.role==="chord" || h.role==="fingerChord").map(h=>h.slot);
       const hasChordRole=roles().some(role=>role==="chord" || role==="fingerChord");
       const harmony=plan.pitches.filter(n=>!hasChordRole || chordSlots.includes(n.slot)).map(n=>n.pitch);
-      const dry=cameraAccompaniment.harmony("camera",harmony);
+      const dry=cameraAccompaniment.harmony("camera",harmony,plan.pitches,run.output);
       const pitches=plan.pitches.filter(n=>dry.length || (hasChordRole && !chordSlots.includes(n.slot))).map(n=>n.pitch);
       let waiting;
       if(run.expressive){
@@ -1281,7 +1283,7 @@ async function acquireSongOutput() {
 cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acquireOutput:acquireSongOutput,
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
-songWorkspace=createSongWorkspace({onAuditionChord:(source,pitches)=>cameraAccompaniment.harmony(source,pitches),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
+songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
   canStartCamera:()=>!ui.start.disabled,
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),

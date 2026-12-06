@@ -65,6 +65,7 @@ function hit(id, velocity = .8, owner = "pad") {
     if (local) synth.hit(id,velocity);
     if (!local && !wired) return false;
     const button = buttons.get(id);
+    if (!button) return true; // The pen kit also offers voices without a quick-play pad.
     clearTimeout(highlights.get(id));
     button.dataset.hit = "true";
     highlights.set(id, setTimeout(() => { button.dataset.hit = "false"; highlights.delete(id); }, 100));

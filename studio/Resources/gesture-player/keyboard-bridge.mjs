@@ -18,7 +18,7 @@ function combine(id, keyboard, camera) {
   return Math.min(maximum(id),Math.max(0,value)) / maximum(id);
 }
 
-export function bridgeKeyboard(engine, {input, port, channel, controllers, onError}) {
+export function bridgeKeyboard(engine, {input, port, channel, controllers, onNotes, onError}) {
   if (input.type !== "input" || input.state !== "connected" || typeof input.addEventListener !== "function")
     throw Error("Choose a connected keyboard input.");
   const inputName = input.name?.trim().toLowerCase();
@@ -58,7 +58,7 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
     }
   }
   function detach() {
-    stopped = true;
+    stopped = true;onNotes?.([]);
     input.removeEventListener("midimessage",message);
     input.removeEventListener("statechange",state);
   }
@@ -77,14 +77,14 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
     if (status < 0x80 || status >= 0xf0 || (status & 0x0f) !== main) return;
     try {
       if (kind === 0x90 && b>0) {
-        owned.set(a,(owned.get(a)||0)+1); send([status,a,b]);
+        owned.set(a,(owned.get(a)||0)+1); send([status,a,b]);onNotes?.([...owned.keys()]);
       } else if (kind === 0x80 || kind === 0x90) {
         const count=owned.get(a);
         if (count) {
-          send([status,a,b]); if (count===1) owned.delete(a); else owned.set(a,count-1);
+          send([status,a,b]); if (count===1) owned.delete(a); else owned.set(a,count-1);onNotes?.([...owned.keys()]);
         }
       } else if (kind===0xb0 && (a===120 || a===123)) {
-        releaseKeys();
+        releaseKeys();onNotes?.([]);
         if (a===120) { physical.delete("sustain"); releaseForwarded("sustain"); render(); }
       } else if (kind===0xb0 && a===121) {
         physical.clear();

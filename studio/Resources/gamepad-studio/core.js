@@ -159,7 +159,7 @@ export function sanitizePlayer(raw, index = 0) {
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
-    kit: enumValue(source.kit, ['studio', 'electronic', 'lofi'], defaults.kit),
+    kit: enumValue(source.kit, ['studio', 'electronic', 'lofi', 'jazz', 'funk'], defaults.kit),
     output: enumValue(source.output, ['both', 'internal', 'midi'], defaults.output),
     midiOutput: text(source.midiOutput, '', 512), channel: integer(source.channel, 1, 16, defaults.channel),
     volume: clamp(source.volume, 0, 1, defaults.volume),

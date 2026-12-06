@@ -4,7 +4,9 @@ const DRUMS = new Set(['kick', 'snare', 'closedhat', 'openhat', 'clap', 'tomlow'
 const KITS = {
   studio: { pitch: 1, decay: 1, noise: 1, tone: 1 },
   electronic: { pitch: .91, decay: 1.22, noise: .82, tone: 1.16 },
-  lofi: { pitch: .86, decay: .75, noise: 1.15, tone: .85 }
+  lofi: { pitch: .86, decay: .75, noise: 1.15, tone: .85 },
+  jazz: { pitch: 1.16, decay: 1.3, noise: .72, tone: 1.14 },
+  funk: { pitch: 1.09, decay: .69, noise: .96, tone: 1.22 }
 };
 const freshControls = () => ({ pitch: 0, modulation: 0, expression: 1, volume: 1, brightness: .82, reverb: .08, sustain: false });
 const NOTE_VOICES = {
@@ -143,7 +145,7 @@ export class SoundEngine {
 
   setKit(index, kit) {
     const player = this._players[index];
-    if (!player || !KITS[kit]) return;
+    if (!player || !Object.hasOwn(KITS, kit)) return;
     player.kit = kit;
     this._updateBus(player);
   }

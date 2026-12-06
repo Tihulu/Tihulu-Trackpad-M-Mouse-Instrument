@@ -47,6 +47,7 @@
 <div class="songSetup">
 <label>Performance<select id="songMode"><option value="listen">Listen · melody &amp; accompaniment</option><option value="melody">Play melody · automatic accompaniment</option><option value="chords">Play finger chords · automatic melody</option><option value="both">Play melody &amp; chords · two hands</option><option value="melodyOnly">Melody only</option></select></label>
 <label data-score-control>Accompaniment<select id="songStyle"></select></label>
+<label class="check"><input id="songMetronome" type="checkbox">Metronome</label>
 <label id="songOtherHandBox" hidden>Other hand<select id="songOtherHand"><option value="unused">Unused · one hand</option><option value="helper">Helpers</option><option value="melody">Melody · two hands</option></select></label>
 </div>
 
@@ -63,7 +64,6 @@
 </div></div>
 <details class="songPractice"><summary>Practice</summary>
 <div class="songSetup"><label>Tempo · quarter notes/min<input id="songTempo" type="number" min="30" max="180" step="1" value="102"></label><label>Phrase loop<select id="songLoop"><option value="">Whole song</option></select></label><label data-score-control>Curcuna pattern<select id="songMeter"></select></label></div>
-<label class="check"><input id="songMetronome" type="checkbox">Metronome</label>
 <div id="songBeats" class="songBeats" aria-label="Curcuna strokes"></div>
 </details>
 <details class="songEdit"><summary id="songEditTitle">Tuning &amp; accompaniment</summary>
@@ -180,6 +180,7 @@
 </section></div>
 <details id="cameraAccompaniment" class="panel"><summary id="accompanimentTitle">Accompaniment</summary>
 <div id="accompanimentFields"></div><label><span id="accompanimentTempo">Tempo (BPM)</span><input id="accompanimentBpm" type="number" min="30" max="300" value="110"></label>
+<label class="check"><input id="grooveMetronome" type="checkbox"><span id="grooveMetronomeLabel">Drum sequencer metronome</span></label>
 <div class="midiActions"><button type="button" id="accompanimentStart">Start accompaniment</button><button type="button" id="accompanimentStop">Stop accompaniment</button></div>
 <p role="status" id="accompanimentState"></p></details>
 </main>

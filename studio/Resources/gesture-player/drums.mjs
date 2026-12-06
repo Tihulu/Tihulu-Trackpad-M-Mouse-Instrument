@@ -101,7 +101,7 @@ export function createDrumSynth(audioFactory = () => new (globalThis.AudioContex
   function hit(id, velocity = .8) {
     if (closed) throw Error("Enable sound to play again.");
     if (context.state !== "running") throw Error("Audio paused. Tap Enable sound to resume.");
-    if (!drumKit.some(drum => drum.id === id) || !Number.isFinite(velocity) || velocity < 0 || velocity > 1)
+    if ((!drumKit.some(drum => drum.id === id) && !["rim","clap","ride","cowbell"].includes(id)) || !Number.isFinite(velocity) || velocity < 0 || velocity > 1)
       throw Error("Invalid drum hit.");
     if (id === "hat" || id === "openHat") {
       for (const voice of voices) if (voice.id === "openHat") release(voice);
@@ -111,6 +111,18 @@ export function createDrumSynth(audioFactory = () => new (globalThis.AudioContex
     } else if (id === "snare") {
       sound(id, velocity * .7, {noisy:true, cutoff:1400, duration:.18});
       sound(id, velocity * .35, {frequency:180, end:95, duration:.12});
+    } else if (id === "clap") {
+      sound(id,velocity*.7,{noisy:true,cutoff:1000,duration:.10});
+      sound(id,velocity*.25,{noisy:true,cutoff:2200,duration:.18});
+    } else if (id === "rim") {
+      sound(id,velocity*.55,{frequency:840,end:490,duration:.045});
+      sound(id,velocity*.3,{noisy:true,cutoff:1800,duration:.025});
+    } else if (id === "ride") {
+      sound(id,velocity*.32,{frequency:1070,end:1040,duration:.3});
+      sound(id,velocity*.28,{noisy:true,cutoff:4200,duration:.45});
+    } else if (id === "cowbell") {
+      sound(id,velocity*.5,{frequency:540,end:525,duration:.16});
+      sound(id,velocity*.32,{frequency:800,end:780,duration:.13});
     } else if (id === "crash") {
       sound(id, velocity * .55, {noisy:true, cutoff:2500, duration:.8});
     } else {
