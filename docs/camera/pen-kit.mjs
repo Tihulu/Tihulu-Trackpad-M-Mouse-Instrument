@@ -1,5 +1,5 @@
-import {drumKit} from "./drums.5834331a57d99c5bb23738826a63c07a2f892f73.mjs";
-import {cameraText,putCameraText} from "./camera-language.5834331a57d99c5bb23738826a63c07a2f892f73.mjs";
+import {drumKit} from "./drums.2236974624b6601ad458a24b195089f0cd87b380.mjs";
+import {cameraText,putCameraText} from "./camera-language.2236974624b6601ad458a24b195089f0cd87b380.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
