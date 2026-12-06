@@ -4,6 +4,8 @@ import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, Gamepad
 import { MidiManager } from './midi.js';
 import { Performance } from './performance.js';
 import { openCalibration } from './calibration.js';
+import { playerDisplay, withPlayerDisplay, renamePlayer } from './player-display.js';
+import { createCalibrationBackup, readCalibrationBackup } from './calibration-backup.js';
 import { DeviceProfiles } from './device-profiles.js';
 import { controllerSVG } from './controller-view.js';
 
@@ -51,22 +53,31 @@ let midiReady = false, inputId = '', inputTarget = 2, inputChannel = 0, storageG
 let playbackGeneration = 0, startTask = null;
 let toastTimer, learn = false, modalKind = '', editor = null, pointerKeys = new Map(), keyboardKeys = new Map(), eventLog = [], eventLogTimes = new Map();
 const tr = (turkish, english) => lang === 'tr' ? turkish : english;
-function initialNames(){ return [tr('Modern davul','Modern drums'), tr('DJ pad','DJ pads'), tr('Synth helper','Synth helper'),tr('Akor & melodi','Chords & melody')]; }
+function refreshPlayerNames() {
+  for (const player of players) {
+    const display = playerDisplay(player, lang);
+    player.name = display.title;
+    player.nameMode = display.nameMode;
+  }
+}
+
+function restorePlayer(raw, index) {
+  const player = sanitizePlayer(raw, index);
+  player.padPreset = ['dj','chords','bass','custom'].includes(raw?.padPreset) ? raw.padPreset : 'custom';
+  return withPlayerDisplay(player, lang, raw);
+}
+
 function switchLanguage() {
   cancelHands();
   lang = lang === 'en' ? 'tr' : 'en';
-  const jamNames = initialNames();
-  for (const player of players) {
-    if (player.namePreset === 'jam') player.name = jamNames[player.id];
-    if (player.namePreset === 'drums') player.name = tr('Davulcu', 'Drummer') + ' ' + (player.id + 1);
-  }
   save();
   render();
 }
 function initDefaults(){
   const roles=['drums','pads','helper','pads'];
-  players=roles.map((role,i)=>({...rolePreset(role,i,createPlayer(i)), name:initialNames()[i],namePreset:'jam',output:'internal',helperTarget:i}));
+  players=roles.map((role,i)=>({...rolePreset(role,i,createPlayer(i)), namePreset:'jam',output:'internal',helperTarget:i}));
   players[1]=padPreset(players[1],'dj'); players[3]=padPreset(players[3],'chords');
+  refreshPlayerNames();
 }
 function padPreset(p,preset){
   const copy={...p,buttons:{...p.buttons},padPreset:preset};
@@ -81,7 +92,7 @@ initDefaults();
 try {
   const saved=JSON.parse(localStorage.getItem(STORE)||'null');
   if(saved?.version===1&&Array.isArray(saved.players)&&saved.players.length===4){
-    lang=saved.lang==='tr'?'tr':'en';players=saved.players.map((p,i)=>({...sanitizePlayer(p,i),padPreset:p.padPreset||'custom'}));
+    lang=saved.lang==='tr'?'tr':'en';players=saved.players.map(restorePlayer);
     master=clamp(saved.master??.72,0,1);bpm=clamp(saved.bpm??110,40,240);selected=clamp(saved.selected??0,0,3);
   }
 } catch { storageGood=false; }
@@ -113,15 +124,19 @@ const input=new GamepadInput({
       calibrate(slot);
     }
     render();
-    toast(needsCalibration(device)
-      ? tr(`P${slot+1} bağlandı. Fiziksel tuşları tanıtmak için kalibrasyonu aç.`, `P${slot+1} connected. Calibrate its physical controls before playing.`)
-      : tr(`P${slot+1} bağlandı. Çalmak için tuşa yeniden bas.`, `P${slot+1} connected. Press again to play.`));
+    if (modalKind === 'session') openSession();
+    if (device.profile) toast(tr(`P${slot+1} bağlandı. Kayıtlı tuş düzeni yüklendi.`, `P${slot+1} connected. Saved controller layout restored.`));
+    else if (device.draft) toast(tr(`P${slot+1} bağlandı. Yarım kalan kalibrasyona devam edebilirsin.`, `P${slot+1} connected. You can resume its calibration.`));
+    else if (needsCalibration(device)) toast(tr(`P${slot+1} bağlandı. Fiziksel tuşları tanıtmak için kalibrasyonu aç.`, `P${slot+1} connected. Calibrate its physical controls before playing.`));
+    else toast(tr(`P${slot+1} bağlandı. Çalmak için tuşa yeniden bas.`, `P${slot+1} connected. Press again to play.`));
   },
   onDisconnect(slot) {
     if (calibration?.slot === slot) calibration.dialog.disconnect();
     releaseController(slot);
     deviceProfiles.disconnect(slot);
     connected[slot] = null;
+    if (modalKind === 'calibration-import' && editor?.slot === slot) closeModal();
+    if (modalKind === 'session') openSession();
     render();
     toast(tr(`P${slot+1} ayrıldı. Notaları bırakıldı.`, `P${slot+1} disconnected. Its notes were released.`));
   },
@@ -154,8 +169,12 @@ function releaseController(slot) {
   controls[slot] = freshControls();
 }
 
+function calibrationLabel(device) {
+  return device?.draft ? tr('Kalibrasyona devam et', 'Resume calibration') : tr('Kolu kalibre et', 'Calibrate controller');
+}
+
 function calibrationButton(slot) {
-  return `<button class="learn-button hardware-calibrate" data-calibrate="${slot}">${icon('sliders')}${tr('Kolu kalibre et', 'Calibrate controller')}</button>`;
+  return `<button class="learn-button hardware-calibrate" data-calibrate="${slot}">${icon('sliders')}${calibrationLabel(connected[slot])}</button>`;
 }
 
 function calibrate(slot) {
@@ -163,18 +182,24 @@ function calibrate(slot) {
   learn = false;
   const device = connected[slot];
   if (device) input.setCapture(slot, true);
-  function apply(profile) {
-    if (!device || connected[slot] !== device) return;
+  function apply(profile, info) {
+    if (!device || connected[slot] !== device) return false;
     const persisted = deviceProfiles.save(slot, device, profile);
     input.setProfile(slot, device.profile);
     if (!persisted) toast(tr('Bu değişiklik yalnızca açık sekmede geçerli.', 'This change applies only to this tab.'));
+    else if (profile && info?.automatic) toast(tr(`P${slot+1} kalibrasyonu otomatik kaydedildi.`, `Calibration saved automatically for P${slot+1}.`));
     else if (profile) toast(tr(`P${slot+1} için tuş düzeni kaydedildi.`, `Controller layout saved for P${slot+1}.`));
     else toast(tr('Kolun kalibrasyonu sıfırlandı.', 'Controller calibration reset.'));
+    return persisted;
   }
   const session = {slot, dialog:null};
   calibration = session;
   session.dialog = openCalibration({
-    slot, device, lang, frame:input.latestRaw(slot), profile:device?.profile,
+    slot, device, lang, frame:input.latestRaw(slot), profile:device?.profile, draft:device?.draft,
+    onDraftChange(draft) {
+      if (!device || connected[slot] !== device) return false;
+      return deviceProfiles.saveDraft(slot, device, draft);
+    },
     onSave:apply, onReset:() => apply(null),
     onClose() {
       if (calibration !== session) return;
@@ -198,7 +223,7 @@ function roleOptions(value){return options(['drums','pads','helper'].map(r=>[r,r
 function outputSegments(p){return `<div class="segmented" aria-label="${tr('Ses çıkışı','Sound output')}">${[['internal',tr('İç ses','Built-in')],['midi','MIDI'],['both',tr('İkisi','Both')]].map(([v,n])=>`<button class="segment ${p.output===v?'active':''}" data-output="${v}" data-player="${p.id}" aria-pressed="${p.output===v}">${n}</button>`).join('')}</div>`;}
 function routeMessage(p){if(p.output==='internal')return tr('Ses doğrudan bu tarayıcıdan çalıyor.','Sound plays directly from this browser.');if(!p.midiOutput||!midi.outputs.some(o=>o.id===p.midiOutput))return p.output==='both'?tr('İç ses hazır. MIDI için bir çıkış seç.','Built-in sound ready. Choose a MIDI output.'):tr('Çalmak için bir MIDI çıkışı seç.','Choose a MIDI output to play.');return `${escapeHTML(midi.outputs.find(o=>o.id===p.midiOutput)?.name||'MIDI')} · ${tr('Kanal','Channel')} ${p.channel}${p.output==='both'?tr(' + iç ses',' + built-in sound'):''}`;}
 function conflict(p){return p.output!=='internal'&&p.midiOutput&&players.some(o=>o.id!==p.id&&o.output!=='internal'&&o.midiOutput===p.midiOutput&&o.channel===p.channel);}
-function save(){try{localStorage.setItem(STORE,JSON.stringify({version:1,players,lang,master,bpm,selected}));storageGood=true;}catch{storageGood=false;}updateSaveStatus();}
+function save(){refreshPlayerNames();try{localStorage.setItem(STORE,JSON.stringify({version:1,players,lang,master,bpm,selected}));storageGood=true;}catch{storageGood=false;}updateSaveStatus();}
 function updateSaveStatus(){const el=$('#save-status');if(el)el.innerHTML=icon(storageGood?'check':'help')+tr(storageGood?'Bu tarayıcıya kaydedildi':'Oturum geçici; dışa aktarabilirsin',storageGood?'Saved in this browser':'Temporary session; export to save');}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200);}
 
@@ -225,7 +250,7 @@ function render(){
   const n=connected.filter(Boolean).length;
   const uncalibrated = connected.findIndex(needsCalibration);
   if (uncalibrated >= 0) {
-    $('#connect-banner').innerHTML = icon('gamepad') + `<span>${tr(`<strong>P${uncalibrated+1} kalibrasyon bekliyor.</strong> Çalmadan önce koldaki fiziksel tuşları tanıt.`, `<strong>P${uncalibrated+1} needs calibration.</strong> Identify its physical controls before playing.`)}</span><button data-calibrate="${uncalibrated}">${tr('Kolu kalibre et', 'Calibrate controller')}</button>`;
+    $('#connect-banner').innerHTML = icon('gamepad') + `<span>${tr(`<strong>P${uncalibrated+1} kalibrasyon bekliyor.</strong> Çalmadan önce koldaki fiziksel tuşları tanıt.`, `<strong>P${uncalibrated+1} needs calibration.</strong> Identify its physical controls before playing.`)}</span><button data-calibrate="${uncalibrated}">${calibrationLabel(connected[uncalibrated])}</button>`;
   } else {
     $('#connect-banner').innerHTML=icon(n?'check':'bluetooth')+`<span>${n?tr(`<strong>${n} kol hazır.</strong> Her kolun rolünü ve MIDI hedefini ayrı seçebilirsin.`,`<strong>${n} controller${n>1?'s':''} ready.</strong> Give each one its own role and MIDI destination.`):tr('<strong>Kolunu bağla, ritme katıl.</strong> USB veya Bluetooth ile bağla, sonra her kolda bir tuşa bas.','<strong>Connect a controller. Make some noise.</strong> Pair via USB or Bluetooth, then press a button on each controller.')}</span><button data-view="help">${tr('Kurulum','Setup')}</button>`;
   }
@@ -244,7 +269,20 @@ function updateRunning(){
   $('#live-dot').classList.toggle('active',running);$('#session-status').textContent=tr(running?'Oturum canlı':'Çalmaya hazır',running?'Session is live':'Ready when you are');
 }
 function renderPlayers(){
-  $('#players').innerHTML=players.map((p,i)=>`<button class="player-card ${selected===i?'selected':''}" style="--player:${COLORS[i]}" data-select-player="${i}" aria-pressed="${selected===i}" aria-label="${tr('Oyuncu','Player')} ${i+1}: ${escapeHTML(p.name)}"><div class="player-top"><span class="player-label">${icon('gamepad')}PLAYER 0${i+1}</span><span class="player-channel">CH ${String(p.channel).padStart(2,'0')}</span></div><div class="player-bottom"><div><div class="player-name">${escapeHTML(p.name)}</div><div class="player-status ${connected[i]?'connected':''}">${needsCalibration(connected[i])?tr('Kalibrasyon gerekli','Calibration needed'):connected[i]?.profile?tr('Kalibre edildi','Calibrated'):connected[i]?tr('Kol bağlı','Controller connected'):tr('Kol bekleniyor','Waiting for controller')}</div></div><div class="player-activity" aria-hidden="true">${'<i></i>'.repeat(6)}</div></div></button>`).join('');
+  $('#players').innerHTML = players.map((player, slot) => {
+    const device = connected[slot];
+    const display = playerDisplay(player, lang);
+    const subtitle = display.nameMode === 'custom' ? display.subtitle : '';
+    const mode = subtitle ? `<div class="player-mode">${escapeHTML(subtitle)}</div>` : '';
+    const status = device?.draft ? tr('Kalibrasyon yarım kaldı','Calibration in progress')
+      : needsCalibration(device) ? tr('Kalibrasyon gerekli','Calibration needed')
+      : device?.profile ? tr('Kalibrasyon etkin','Calibration active')
+      : device ? tr('Kol bağlı','Controller connected') : tr('Kol bekleniyor','Waiting for controller');
+    const accessibleName = [`${tr('Oyuncu','Player')} ${slot+1}`, display.title, subtitle, `MIDI ${tr('kanal','channel')} ${player.channel}`, status].filter(Boolean).join(' · ');
+    return `<button class="player-card ${selected===slot?'selected':''}" style="--player:${COLORS[slot]}" data-select-player="${slot}" aria-pressed="${selected===slot}" aria-label="${escapeHTML(accessibleName)}">
+      <div class="player-top"><span class="player-label">${icon('gamepad')}PLAYER 0${slot+1}</span><span class="player-channel">CH ${String(player.channel).padStart(2,'0')}</span></div>
+      <div class="player-bottom"><div><div class="player-name">${escapeHTML(display.title)}</div>${mode}<div class="player-status ${device?'connected':''}">${status}</div></div><div class="player-activity" aria-hidden="true">${'<i></i>'.repeat(6)}</div></div></button>`;
+  }).join('');
 }
 function renderStudio(){
   const p=players[selected];
@@ -313,7 +351,10 @@ function changePlayer(slot,key,value){
   const p=players[slot];if(!p)return;
   const routing=['role','output','midiOutput','channel','helperTarget','kit'].includes(key);
   if(routing)resetPlayerPerformance(slot);
-  if(key==='role') {players[slot]={...rolePreset(value,slot,p),name:p.name,output:p.output,midiOutput:p.midiOutput,channel:p.channel,helperTarget:p.helperTarget};if(value==='pads')players[slot]=padPreset(players[slot],'dj');}
+  if(key === 'role') {
+    const next = rolePreset(value, slot, p);
+    players[slot] = withPlayerDisplay(value === 'pads' ? padPreset(next, 'dj') : next, lang, p);
+  }
   else if(['channel','helperTarget','velocity'].includes(key))p[key]=Number(value);
   else if(['volume','deadzone'].includes(key))p[key]=Number(value)/100;
   else p[key]=value;
@@ -433,7 +474,47 @@ function saveAxisMapping(){
   if(!editor)return;const {slot,axis}=editor;let action=$('#axis-action').value;if(action==='custom')action=`cc:${clamp(Math.round($('#custom-cc').value),0,119)}`;
   resetPlayerPerformance(slot);players[slot].axes[axis]={action,mode:$('#axis-mode').value,invert:$('#axis-invert').checked};save();closeModal();render();toast(tr('Eksen ataması kaydedildi.','Axis assignment saved.'));
 }
-function openSession(){modalKind='session';showModal(tr('Senin grubun, senin oturumun','Your band, your session'),tr('Atamalar otomatik olarak bu tarayıcıya kaydedilir.','Mappings are automatically saved in this browser.'),`<button class="session-preset" data-preset="jam">${icon('gamepad')}<span><strong>${tr('Dört kişilik jam','Four-player jam')}</strong><small>${tr('Davul + DJ pad + synth helper + akor','Drums + DJ pads + synth helper + chords')}</small></span></button><button class="session-preset" data-preset="drums">${icon('grid')}<span><strong>${tr('Dört davulcu','Four drummers')}</strong><small>${tr('Dört ayrı kit, dört ayrı MIDI kanalı','Four independent kits and MIDI channels')}</small></span></button><button class="session-preset" data-preset="helpers">${icon('sliders')}<span><strong>${tr('Dört MIDI Helper','Four MIDI Helpers')}</strong><small>${tr('Dört ayrı enstrüman için sürekli kontrol','Continuous control for four separate instruments')}</small></span></button><p class="field-help">${tr('Hazır oturum seçmek mevcut atamalarını değiştirir. Önce dışa aktararak saklayabilirsin.','Loading a preset replaces current assignments. Export your session first if you want to keep it.')}</p><div class="session-buttons"><button class="button subtle" id="export-session">${icon('download')}${tr('JSON dışa aktar','Export JSON')}</button><button class="button subtle" id="import-session">${icon('upload')}${tr('Oturum yükle','Import session')}</button></div>`);}
+function backupSection() {
+  const device = connected[selected];
+  if (!device) return '';
+  return `<section class="profile-backup"><h3>${tr('Kol kalibrasyonu', 'Controller calibration')} · P${selected+1}</h3><p class="field-help">${tr('Bu kolun tuş düzenini dosyada saklayabilir veya bir yedekten yükleyebilirsin.', 'Save this controller’s button layout to a file or restore a backup.')}</p><div class="session-buttons"><button class="button subtle" id="export-calibration" ${device.profile?'':'disabled'}>${icon('download')}${tr('Yedeği indir', 'Download backup')}</button><button class="button subtle" id="import-calibration">${icon('upload')}${tr('Yedek yükle', 'Restore backup')}</button></div></section>`;
+}
+
+function downloadCalibration() {
+  const data = createCalibrationBackup(connected[selected]);
+  if (!data) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url; link.download = `tihulu-p${selected+1}-calibration.json`; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function previewCalibrationBackup(file, slot, device) {
+  if (!file || !device || connected[slot] !== device) return;
+  try {
+    if (file.size > 65536) throw new Error('file');
+    const data = readCalibrationBackup(JSON.parse(await file.text()), device);
+    if (connected[slot] !== device || modalKind !== 'session') return;
+    modalKind = 'calibration-import';
+    editor = {slot, device, profile:data.profile};
+    showModal(tr('Kalibrasyon yedeğini yükle', 'Restore a calibration backup'), `P${slot+1} · ${device.id}`,
+      `<p>${tr('Yedekteki kol', 'Controller in backup')} · ${escapeHTML(data.name)}</p><p>${tr(`Bu kolda ${data.count} kontrolün kayıtlı düzeni uygulanacak. Bu işlem devam eden kalibrasyon taslağını da kaldırır.`, `Apply the saved layout for ${data.count} controls to this controller. This also clears any unfinished calibration for it.`)}</p>`,
+      `<button class="button subtle" data-close-modal>${tr('Vazgeç','Cancel')}</button><button class="button primary" id="apply-calibration-backup">${tr('Bu kola uygula','Apply to this controller')}</button>`);
+  } catch (error) {
+    toast(error.message === 'layout' ? tr('Bu yedeğin tuş ve eksen düzeni bağlı kolla uyuşmuyor.', 'This backup uses a different controller layout.') : tr('Geçerli bir TIHULU kol kalibrasyonu JSON dosyası seç.', 'Choose a valid TIHULU controller calibration JSON file.'));
+  }
+}
+
+function restoreCalibrationBackup() {
+  if (modalKind !== 'calibration-import' || !editor || connected[editor.slot] !== editor.device) return;
+  const {slot, device, profile} = editor;
+  const persisted = deviceProfiles.save(slot, device, profile);
+  input.setProfile(slot, device.profile);
+  closeModal(); render();
+  toast(persisted ? tr(`P${slot+1} kalibrasyonu yedekten yüklendi ve kaydedildi.`, `P${slot+1} calibration restored and saved.`) : tr('Kalibrasyon bu sekmeye yüklendi. Tarayıcı kalıcı kayda izin vermedi.', 'Restored for this tab. Browser storage was unavailable.'));
+}
+
+function openSession(){modalKind='session';showModal(tr('Senin grubun, senin oturumun','Your band, your session'),tr('Atamalar otomatik olarak bu tarayıcıya kaydedilir.','Mappings are automatically saved in this browser.'),`<button class="session-preset" data-preset="jam">${icon('gamepad')}<span><strong>${tr('Dört kişilik jam','Four-player jam')}</strong><small>${tr('Davul + DJ pad + synth helper + akor','Drums + DJ pads + synth helper + chords')}</small></span></button><button class="session-preset" data-preset="drums">${icon('grid')}<span><strong>${tr('Dört davulcu','Four drummers')}</strong><small>${tr('Dört ayrı kit, dört ayrı MIDI kanalı','Four independent kits and MIDI channels')}</small></span></button><button class="session-preset" data-preset="helpers">${icon('sliders')}<span><strong>${tr('Dört MIDI Helper','Four MIDI Helpers')}</strong><small>${tr('Dört ayrı enstrüman için sürekli kontrol','Continuous control for four separate instruments')}</small></span></button><p class="field-help">${tr('Hazır oturum seçmek mevcut atamalarını değiştirir. Önce dışa aktararak saklayabilirsin.','Loading a preset replaces current assignments. Export your session first if you want to keep it.')}</p><div class="session-buttons"><button class="button subtle" id="export-session">${icon('download')}${tr('JSON dışa aktar','Export JSON')}</button><button class="button subtle" id="import-session">${icon('upload')}${tr('Oturum yükle','Import session')}</button></div>${backupSection()}`);}
 function loadPreset(preset){
   stopPlaying();clearIncoming();
   if(preset==='jam')initDefaults();else players=Array.from({length:4},(_,i)=>({...rolePreset(preset==='drums'?'drums':'helper',i,createPlayer(i)),namePreset:preset,name:tr(preset==='drums'?`Davulcu ${i+1}`:`Helper ${i+1}`,preset==='drums'?`Drummer ${i+1}`:`Helper ${i+1}`),channel:[10,2,3,4][i],output:'internal',helperTarget:i,kit:['studio','electronic','lofi','studio'][i]}));
@@ -447,7 +528,7 @@ async function importSession(file){
   try{
     if(file.size>250000)throw new Error('size');
     const data=JSON.parse(await file.text());if(data.format!=='tihulu-gamepad-studio'||data.version!==1||!Array.isArray(data.players)||data.players.length!==4)throw new Error('format');
-    const next=data.players.map((p,i)=>({...sanitizePlayer(p,i),padPreset:p.padPreset||'custom'}));stopPlaying();clearIncoming();players=next;master=clamp(data.master??.72,0,1);bpm=clamp(data.bpm??110,40,240);players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);input.setDeadzone(p.id,p.deadzone);});audio.setMaster(master);save();closeModal();render();toast(tr('Oturum yüklendi. MIDI çıkışlarını kontrol edip çalmaya başla.','Session imported. Check MIDI outputs, then start playing.'));
+    const next=data.players.map(restorePlayer);stopPlaying();clearIncoming();players=next;master=clamp(data.master??.72,0,1);bpm=clamp(data.bpm??110,40,240);players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);input.setDeadzone(p.id,p.deadzone);});audio.setMaster(master);save();closeModal();render();toast(tr('Oturum yüklendi. MIDI çıkışlarını kontrol edip çalmaya başla.','Session imported. Check MIDI outputs, then start playing.'));
   }catch{toast(tr('Oturum yüklenemedi. Geçerli bir TIHULU oturum JSON dosyası seç.','Could not load the session. Choose a valid TIHULU session JSON file.'));}
 }
 function openShortcuts(){modalKind='shortcuts';showModal(tr('Ellerin zaten hazır','Your hands already know the way'),tr('Seçili oyuncunun pad’lerini çalar.','These keys play the selected player’s pads.'),`<div class="shortcut-grid">${KEYS.map((k,i)=>`<div class="shortcut-row"><kbd>${k.toUpperCase()}</kbd><span>${BUTTONS.find(b=>b.index===i)?.label} · ${escapeHTML(mappingName(players[selected].buttons[i]))}</span></div>`).join('')}<div class="shortcut-row"><kbd>Space</kbd><span>${tr('Başlat / durdur','Start / stop')}</span></div><div class="shortcut-row"><kbd>Esc</kbd><span>${tr('Panik: tüm notaları bırak','Panic: release all notes')}</span></div><div class="shortcut-row"><kbd>1–4</kbd><span>${tr('Oyuncuyu seç','Select player')}</span></div></div><p class="field-help" style="margin-top:22px">${tr('Kısayollar, bir alan düzenlerken devre dışıdır.','Shortcuts are inactive while editing a form field.')}</p>`);}
@@ -467,7 +548,7 @@ document.addEventListener('click',async e=>{
   if(target.hasAttribute('data-output')){changePlayer(Number(target.dataset.player),'output',target.dataset.output);return;}
   if(target.hasAttribute('data-connect-midi')){await connectMidi();return;}
   if(target.hasAttribute('data-preset')){loadPreset(target.dataset.preset);return;}
-  if(target.hasAttribute('data-rename')){modalKind='rename';editor={slot:Number(target.dataset.rename)};showModal(tr('Oyuncuna bir ad ver','Name your player'),' ',`<div class="field"><label for="player-name-input">${tr('Oyuncu / enstrüman adı','Player / instrument name')}</label><input id="player-name-input" type="text" maxlength="32" value="${escapeHTML(players[editor.slot].name)}"></div>`,`<button class="button primary" id="save-name">${tr('Kaydet','Save')}</button>`);return;}
+  if(target.hasAttribute('data-rename')){modalKind='rename';editor={slot:Number(target.dataset.rename)};showModal(tr('Oyuncuna bir ad ver','Name your player'),' ',`<div class="field"><label for="player-name-input">${tr('Oyuncu / enstrüman adı','Player / instrument name')}</label><input id="player-name-input" type="text" maxlength="32" value="${escapeHTML(players[editor.slot].name)}"><p class="field-help">${tr('Etkin modu başlık olarak kullanmak için adı boş bırak.','Leave the name blank to use the active mode as the title.')}</p></div>`,`<button class="button primary" id="save-name">${tr('Kaydet','Save')}</button>`);return;}
   switch(target.id){
     case 'start-button':performanceEngine.running||startTask?stopPlaying(true):await startPlaying();break;
     case 'language-button':switchLanguage();break;
@@ -480,12 +561,24 @@ document.addEventListener('click',async e=>{
     case 'learn-button':if(needsCalibration(connected[selected])){calibrate(selected);break;}learn=!learn;render();if(learn)toast(tr('Seçili oyuncunun kolunda düzenlemek istediğin tuşa bas.','Press the button you want to edit on the selected player’s controller.'));break;
     case 'save-mapping':saveButtonMapping();break;
     case 'save-axis':saveAxisMapping();break;
-    case 'save-name':delete players[editor.slot].namePreset;players[editor.slot].name=$('#player-name-input').value.trim().slice(0,32)||`Player ${editor.slot+1}`;save();closeModal();render();break;
+    case 'save-name':{
+      const slot=editor.slot;
+      players[slot]=renamePlayer(players[slot],$('#player-name-input').value,lang);
+      save();closeModal();render();break;
+    }
+    case 'export-calibration':downloadCalibration();break;
+    case 'import-calibration':{
+      const picker = document.createElement('input'), slot = selected, device = connected[slot];
+      picker.type = 'file'; picker.accept = 'application/json,.json';
+      picker.addEventListener('change', () => previewCalibrationBackup(picker.files[0], slot, device), {once:true});
+      picker.click(); break;
+    }
+    case 'apply-calibration-backup':restoreCalibrationBackup();break;
     case 'export-session':exportSession();break;
     case 'import-session':$('#import-input').click();break;
     case 'sustain-button':if(await startPlaying())performanceEngine.control(selected,'sustain',!controls[selected].sustain,'sustain-latch');break;
     case 'reset-controls':resetPlayerPerformance(selected);render();break;
-    case 'reset-mapping':resetPlayerPerformance(selected);players[selected]=rolePreset(players[selected].role,selected,players[selected]);save();render();toast(tr('Rolün varsayılan atamaları yüklendi.','Default mappings for this role loaded.'));break;
+    case 'reset-mapping':resetPlayerPerformance(selected);players[selected]=withPlayerDisplay(rolePreset(players[selected].role,selected,players[selected]),lang,players[selected]);save();render();toast(tr('Rolün varsayılan atamaları yüklendi.','Default mappings for this role loaded.'));break;
     case 'clear-monitor':eventLog=[];updateMonitor();break;
   }
 });
@@ -497,7 +590,11 @@ document.addEventListener('change',async e=>{
     case 'chord-quality':$('#custom-notes-field')?.classList.toggle('hidden',el.value!=='custom');break;
     case 'control-action':case 'axis-action':$('#custom-cc-field')?.classList.toggle('hidden',el.value!=='custom');break;
     case 'drum-choice':$('#mapping-note').value=DRUMS.find(d=>d.id===el.value)?.note??36;break;
-    case 'pad-preset':if(el.value!=='custom'){resetPlayerPerformance(selected);players[selected]=padPreset(players[selected],el.value);save();render();}break;
+    case 'pad-preset':{
+      if(el.value==='custom') players[selected].padPreset='custom';
+      else {resetPlayerPerformance(selected);players[selected]=padPreset(players[selected],el.value);}
+      save();render();break;
+    }
     case 'bpm':bpm=Math.round(clamp(el.value,40,240));el.value=String(bpm);if(metronome)startMetronome();save();break;
     case 'input-select':clearIncoming();inputId=el.value;if(!await midi.setInput(inputId)){inputId=midi.selectedInput;render();toast(tr('Seçilen MIDI girişi açılamadı.','The selected MIDI input could not be opened.'));}break;
     case 'input-target':clearIncoming();inputTarget=Number(el.value);break;

@@ -15,3 +15,10 @@
   .page-footer { flex-wrap: wrap; gap: .8rem; }
   .footer-links { gap: .8rem; }
 }
+
+.profile-backup { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line, #34373e); }
+.profile-backup h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.profile-backup .field-help { margin: .35rem 0 .65rem; }
+
+.player-mode { color: var(--player); font-size: .8125rem; margin-top: .25rem; }
+.player-bottom > div:first-child { min-width: 0; overflow-wrap: anywhere; }

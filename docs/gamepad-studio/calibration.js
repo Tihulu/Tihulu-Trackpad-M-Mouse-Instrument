@@ -156,14 +156,33 @@ export class GestureCapture {
   }
 }
 
+/** Validate a persisted wizard checkpoint before offering to resume. */
+export function sanitizeCalibrationDraft(raw) {
+  if (!raw || raw.version !== 1 || !['quick', 'full'].includes(raw.mode) || !['choose','capture'].includes(raw.phase)) return null;
+  const limit = raw.mode === 'full' ? steps.length : 1;
+  if (!Number.isInteger(raw.cursor) || raw.cursor < 0 || raw.cursor > limit || !steps.includes(raw.step)) return null;
+  if (raw.phase === 'capture' && (raw.cursor === limit || (raw.mode === 'full' && raw.step !== steps[raw.cursor]))) return null;
+  const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!isMap(raw.profile?.buttons) || !isMap(raw.profile?.axes)) return null;
+  const result = sanitizeInputProfile(raw.profile);
+  if (!result) return null;
+  const history = (Array.isArray(raw.history) ? raw.history.slice(-steps.length) : []).flatMap(record => {
+    if (!steps.includes(record?.step) || !isMap(record.profile?.buttons) || !isMap(record.profile?.axes)) return [];
+    const profile = sanitizeInputProfile(record.profile);
+    return profile ? [{profile, step: record.step}] : [];
+  });
+  return { version:1, mode:raw.mode, cursor:raw.cursor, step:raw.step, phase:raw.phase, profile:result, history };
+}
+
 /** Native modal; the caller suspends the selected gamepad's musical input for the duration. */
-export function openCalibration({ slot = 0, device = null, frame = null, lang = 'en', profile = null, onSave = () => {}, onReset = () => {}, onClose = () => {} } = {}) {
+export function openCalibration({ slot = 0, device = null, frame = null, lang = 'en', profile = null, draft: storedDraft = null, onDraftChange = () => {}, onSave = () => {}, onReset = () => {}, onClose = () => {} } = {}) {
   const t = (en, tr) => lang === 'tr' ? tr : en;
   const standard = device?.mapping === 'standard';
   const original = sanitizeInputProfile(profile || (standard ? standardInputProfile() : { buttons: {}, axes: {} }));
   let draft = clone(original), previewProfile = sanitizeInputProfile(draft), latest = frame || (device?.buttons && device?.axes ? device : null);
   let online = Boolean(device), selected = '0', queue = [], cursor = 0, capture = null, notice = '', lastCaptureState = '', closed = false;
-  let view = 'choose', lastActive = '—';
+  let checkpoint = sanitizeCalibrationDraft(storedDraft);
+  let mode = 'quick', view = checkpoint ? 'resume' : 'choose', lastActive = '—', draftDurable = true;
   const history = [];
   const dialog = document.createElement('dialog');
   dialog.className = 'calibration-dialog';
@@ -177,6 +196,38 @@ export function openCalibration({ slot = 0, device = null, frame = null, lang = 
   function bindingFor(step) { return draft[group(step)][step]; }
   function current() { return queue[cursor]; }
   function screenReady() { return online && Boolean(latest); }
+  function writeCheckpoint(phase) {
+    const limit = mode === 'full' ? steps.length : 1;
+    checkpoint = { version:1, mode, cursor:Math.min(cursor,limit), step:selected, phase,
+      profile:clone(draft), history:history.slice(-steps.length).map(item=>({profile:clone(item.draft),step:item.step})) };
+    try { draftDurable = onDraftChange(checkpoint) !== false; } catch { draftDurable = false; }
+  }
+  function clearCheckpoint() {
+    checkpoint = null;
+    try { onDraftChange(null); } catch { draftDurable = false; }
+  }
+  function resume() {
+    if (!checkpoint || !screenReady()) return;
+    mode=checkpoint.mode; cursor=checkpoint.cursor; selected=checkpoint.step;
+    draft=clone(checkpoint.profile); previewProfile=sanitizeInputProfile(draft);
+    history.splice(0,history.length,...checkpoint.history.map(record=>({draft:clone(record.profile),step:record.step})));
+    queue=mode === 'full' ? [...steps] : [selected];
+    notice='';
+    if (checkpoint.phase === 'capture') return startStep();
+    view='choose'; writeCheckpoint('choose'); render();
+  }
+  function discard() {
+    clearCheckpoint(); capture=null; history.length=0; draft=clone(original); previewProfile=sanitizeInputProfile(draft);
+    mode='quick'; queue=[]; cursor=0; selected='0'; view='choose';
+    notice=t('Draft discarded.','Taslak silindi.'); render();
+  }
+  function commit(automatic) {
+    const result = sanitizeInputProfile(draft);
+    if (!online || !steps.some(step=>result?.[group(step)]?.[step])) return;
+    try { onSave(result,{mode,automatic}); }
+    catch { view='choose'; capture=null; writeCheckpoint('choose'); notice=t('Could not apply the mapping. Your draft is ready to retry.','Eşleme uygulanamadı. Taslakla yeniden deneyebilirsin.'); render(); return; }
+    clearCheckpoint(); finish();
+  }
   function liveText(frame) {
     const f = frameOf(frame);
     const buttons = f.buttons.map((n, i) => n > .05 ? `B${i} ${Math.round(n * 100)}%` : '').filter(Boolean);
@@ -203,25 +254,42 @@ export function openCalibration({ slot = 0, device = null, frame = null, lang = 
     return `<p>${t('Choose the name printed on your controller. Release all controls, start learning, then press and release only the requested control.','Kolunun üzerindeki fiziksel kontrolü seç. Tüm kontrolleri bırak, öğrenmeyi başlat ve yalnızca istenen kontrolü hareket ettirip bırak.')}</p>
       <label for="cal-control">${t('Physical control', 'Fiziksel kontrol')}</label>
       <select id="cal-control" data-cal-select>${steps.map(step => `<option value="${step}" ${selected === step ? 'selected' : ''}>${esc(label(step))} · ${esc(textBinding(bindingFor(step), lang))}</option>`).join('')}</select>
-      <div class="cal-actions">${btn('one', t('Learn this control','Bu kontrolü öğren'), {primary:true,disabled:!screenReady()})}${btn('all',t('Learn full layout','Tüm kolu eşle'),{disabled:!screenReady()})}</div>`;
+      <div class="cal-actions">${btn('one', t('Learn this control','Bu kontrolü öğren'), {primary:true,disabled:!screenReady()})}${btn('all',t('Learn full layout','Tüm kolu eşle'),{disabled:!screenReady()})}</div>
+      <p>${t('A full walkthrough saves automatically after its last step. Use Save mapping after a single-control repair.','Tam kalibrasyon son adımda otomatik kaydedilir. Tek kontrol düzeltmesinde Eşlemeyi kaydet’e bas.')}</p>`;
   }
   function captureBody() {
     const step = current();
-    const prompt = group(step) === 'axes' ? t('Push the stick fully in the shown direction, then release.','Çubuğu gösterilen yönde sonuna kadar it ve bırak.') : isTrigger(step) ? t('Squeeze this trigger fully, then release. Leave the other trigger at rest.','Bu tetiği sonuna kadar sıkıp bırak. Diğer tetiğe dokunma.') : t('Press and release this physical control.','Kol üzerindeki bu kontrole basıp bırak.');
+    const clickPrompts = {
+      '10': t('Press the left thumbstick straight down until it clicks, then release. Keep it centered.','Sol analog çubuğu ortada tut. Düğme gibi dikine bastır, tıklayınca bırak.'),
+      '11': t('Press the right thumbstick straight down until it clicks, then release. Keep it centered.','Sağ analog çubuğu ortada tut. Düğme gibi dikine bastır, tıklayınca bırak.')
+    };
+    const prompt = clickPrompts[step] || (group(step) === 'axes' ? t('Push the stick fully in the shown direction, then release.','Çubuğu gösterilen yönde sonuna kadar it ve bırak.') : isTrigger(step) ? t('Squeeze this trigger fully, then release. Leave the other trigger at rest.','Bu tetiği sonuna kadar sıkıp bırak. Diğer tetiğe dokunma.') : t('Press and release this physical control.','Kol üzerindeki bu kontrole basıp bırak.'));
     return `<div class="cal-prompt"><span>${queue.length > 1 ? `${cursor + 1} / ${queue.length} · ` : ''}${t('Waiting for','Beklenen kontrol')}</span><h3>${esc(label(step))}</h3><p>${prompt}</p><p data-cal-state role="status"></p></div>
-      <div class="cal-actions">${btn('retry',t('Retry','Yeniden dene'))}${queue.length > 1 ? btn('skip',t('Skip','Atla')) : ''}${btn('stop-learn', t('Back to map','Haritaya dön'))}</div>`;
+      <div class="cal-actions">${btn('retry',t('Retry','Yeniden dene'))}${queue.length > 1 ? btn('skip',t('Skip','Atla')) : ''}${btn('pause', t('Pause and close','Duraklat ve kapat'))}</div>`;
+  }
+  function resumeBody() {
+    const pending = checkpoint.phase === 'capture';
+    let detail = pending ? `${t('Next control','Sıradaki kontrol')}: ${label(checkpoint.step)}` : t('The draft is ready to test and save.','Taslağı deneyip kaydedebilirsin.');
+    if (pending && checkpoint.mode === 'full') detail += ` · ${checkpoint.cursor + 1}/20`;
+    return `<section class="cal-prompt"><h3>${t('Continue calibration?','Kalibrasyona devam edilsin mi?')}</h3><p>${esc(detail)}</p><div class="cal-actions">${btn('resume',t('Resume','Devam et'),{primary:true,disabled:!screenReady()})}${btn('discard',t('Discard draft','Taslağı sil'),{disabled:!online})}</div></section>`;
   }
   function render() {
     if (closed) return;
     const count = steps.filter(step => bindingFor(step)).length;
     const deviceName = device?.id || t('No controller connected', 'Kol bağlı değil');
     const offline = !online ? `<p class="cal-notice">${t('Connect the controller through USB or Bluetooth. Return to the studio, press a button on the controller, then reopen calibration for that player.','Kolu USB veya Bluetooth ile bağla. Stüdyoya dön, kolda bir tuşa bas ve o oyuncu için kalibrasyonu tekrar aç.')}</p>` : '';
-    const options = view === 'capture' ? captureBody() : view === 'reset' ? `<p>${standard ? t('Remove the saved calibration and use the browser’s standard Xbox layout?','Kayıtlı kalibrasyon silinsin ve tarayıcının standart Xbox düzeni kullanılsın mı?') : t('Remove this saved layout? A nonstandard controller will need calibration to play again.','Kayıtlı düzen silinsin mi? Standart dışı bir kolu tekrar çalmak için kalibrasyon gerekir.')}</p><div class="cal-actions">${btn('reset-yes',t('Remove calibration','Kalibrasyonu sil'))}${btn('reset-no',t('Go back','Geri dön'))}</div>` : chooseBody();
+    const gated = ['reset','resume','discard'].includes(view);
+    let options;
+    if (view === 'resume') options=resumeBody();
+    else if (view === 'discard') options=`<p>${t('Discard the unfinished changes and return to your active layout?','Yarım kalan değişiklikleri silip etkin düzene dönmek istiyor musun?')}</p><div class="cal-actions">${btn('discard-yes',t('Discard draft','Taslağı sil'))}${btn('discard-no',t('Keep draft','Taslağı koru'))}</div>`;
+    else if (view === 'reset') options=`<p>${standard ? t('Remove the saved calibration and draft and use the browser’s standard Xbox layout?','Kayıtlı kalibrasyon ve taslak silinsin, tarayıcının standart Xbox düzeni kullanılsın mı?') : t('Remove this saved layout and its draft? A nonstandard controller will need calibration to play again.','Kayıtlı düzen ve taslağı silinsin mi? Standart dışı bir kolu tekrar çalmak için kalibrasyon gerekir.')}</p><div class="cal-actions">${btn('reset-yes',t('Remove calibration','Kalibrasyonu sil'))}${btn('reset-no',t('Go back','Geri dön'))}</div>`;
+    else options=view === 'capture' ? captureBody() : chooseBody();
+    const progress = checkpoint && !gated ? `<p class="cal-progress">${draftDurable ? t('Progress saved. You can close and resume later.','İlerlemen kaydedildi. Kapatıp daha sonra devam edebilirsin.') : t('Progress is available in this tab only.','İlerlemen yalnızca bu sekmede kullanılabilir.')}</p>` : '';
     dialog.innerHTML = `<div class="cal-head"><div><p>${t('Player','Oyuncu')} ${slot + 1}</p><h2 id="cal-heading">${title}</h2></div>${btn('close',t('Close','Kapat'))}</div><div class="cal-content"><p class="cal-device">${esc(deviceName)}</p>${offline}
       ${online && !latest ? `<p>${t('Waiting for this controller’s input…','Bu koldan veri bekleniyor…')}</p>` : ''}
-      ${options}<div class="cal-notice" role="status">${esc(notice)}</div>
+      ${options}${progress}<div class="cal-notice" role="status">${esc(notice)}</div>
       <section class="cal-preview"><h3>${t('Test your mapping','Eşlemeyi dene')}</h3><p>${t('Move a control to see its Xbox label. The test is silent.','Xbox adını görmek için bir kontrolü hareket ettir. Bu deneme sessizdir.')}</p><output data-cal-test>—</output><details><summary>${t('Raw buttons and axes','Ham tuş ve eksen değerleri')}</summary><div data-cal-raw>—</div></details></section>
-      </div><div class="cal-foot"><span>${count}/20 ${t('controls mapped','kontrol eşlendi')}</span><div class="cal-actions">${btn('undo',t('Undo','Geri al'),{disabled:!history.length||view==='reset'})}${btn('reset',t('Reset layout','Düzeni sıfırla'),{disabled:!profile||!online||view==='reset'})}${btn('save',t('Save mapping','Eşlemeyi kaydet'),{primary:true,disabled:!online||!dirty()||view==='capture'||view==='reset'})}</div></div>`;
+      </div><div class="cal-foot"><span>${count}/20 ${t('controls mapped','kontrol eşlendi')}</span><div class="cal-actions">${!gated && checkpoint ? btn('discard',t('Discard draft','Taslağı sil')) : ''}${btn('undo',t('Undo','Geri al'),{disabled:!history.length||gated||!online})}${btn('reset',t('Reset layout','Düzeni sıfırla'),{disabled:!profile||!online||gated})}${btn('save',t('Save mapping','Eşlemeyi kaydet'),{primary:true,disabled:!online||(!dirty()&&!history.length)||view!=='choose'})}</div></div>`;
     updateLive();
     if (capture) status(lastCaptureState || 'ready');
   }
@@ -238,15 +306,28 @@ export function openCalibration({ slot = 0, device = null, frame = null, lang = 
     const message = lines[state] || '';
     if (output.textContent !== message) output.textContent = message;
   }
-  function startStep() {
-    if (cursor >= queue.length) { view = 'choose'; capture = null; render(); return; }
+  function startStep(persist = true) {
+    if (cursor >= queue.length) {
+      view = 'choose'; capture = null;
+      if (mode === 'full' && history.length && steps.some(step => bindingFor(step))) {
+        commit(true); return;
+      }
+      if (mode === 'full' && !history.length) {
+        notice = t('No controls learned in this walkthrough.','Bu turda hiçbir kontrol öğrenilmedi.');
+        if (!dirty()) clearCheckpoint(); else writeCheckpoint('choose');
+      } else if (persist) writeCheckpoint('choose');
+      render(); return;
+    }
     view = 'capture'; selected = current();
     capture = new GestureCapture(selected, latest);
     lastCaptureState = capture.waitButtons ? 'release' : 'ready';
+    if (persist) writeCheckpoint('capture');
     render();
   }
   function listen(all) {
     if (!screenReady()) return;
+    if (all) history.length = 0;
+    mode = all ? 'full' : 'quick';
     queue = all ? [...steps] : [selected]; cursor = 0; notice = ''; startStep();
   }
   function feed(next) {
@@ -263,7 +344,9 @@ export function openCalibration({ slot = 0, device = null, frame = null, lang = 
           notice = t('This signal is used more than once. Remove the old calibration or retry with a different control.','Bu sinyal birden fazla kontrole atanmış. Eski kalibrasyonu kaldır veya farklı bir kontrolle tekrar dene.');
           startStep(); return;
         }
-        history.push({ draft, step }); draft = assigned.profile; previewProfile = sanitizeInputProfile(draft);
+        history.push({ draft, step });
+        if (history.length > steps.length) history.shift();
+        draft = assigned.profile; previewProfile = sanitizeInputProfile(draft);
         notice = `${label(step)} ← ${textBinding(result.binding,lang)}${assigned.swapped ? ` · ${t('Updated','Güncellendi')} ${label(assigned.swapped)} ← ${textBinding(bindingFor(assigned.swapped),lang)}` : ''}`;
         if (assigned.removed.length) notice += ` · ${t('Same raw axis. Learn separately','Aynı ham eksen. Ayrı olarak eşle')}: ${assigned.removed.map(label).join(', ')}`;
         cursor++; startStep(); return;
@@ -282,23 +365,35 @@ export function openCalibration({ slot = 0, device = null, frame = null, lang = 
   dialog.addEventListener('click', e => {
     const action = e.target.closest('[data-cal]')?.dataset.cal;
     if (!action) return;
-    if (action === 'close') return finish();
+    if (action === 'close' || action === 'pause') return finish();
+    if (action === 'resume') return resume();
+    if (action === 'discard') { capture=null; view='discard'; notice=''; return render(); }
+    if (action === 'discard-yes') return discard();
+    if (action === 'discard-no') { view=checkpoint?'resume':'choose'; return render(); }
     if (action === 'one' || action === 'all') return listen(action === 'all');
-    if (action === 'retry') { notice=''; return startStep(); }
+    if (action === 'retry') { notice=''; return startStep(false); }
     if (action === 'skip') { cursor++; notice=''; return startStep(); }
-    if (action === 'stop-learn') { capture=null; view='choose'; notice=''; return render(); }
     if (action === 'undo' && history.length) {
       const previous = history.pop(); draft = previous.draft; previewProfile = sanitizeInputProfile(draft); selected = previous.step;
-      capture=null; view='choose'; notice=t('Last change undone.','Son değişiklik geri alındı.'); return render();
+      notice=t('Last change undone.','Son değişiklik geri alındı.');
+      if (mode === 'full') { cursor = steps.indexOf(previous.step); return startStep(); }
+      capture=null; view='choose'; cursor=0; queue=[selected];
+      if (!dirty() && !history.length) clearCheckpoint(); else writeCheckpoint('choose');
+      return render();
     }
     if (action === 'reset') { capture=null; view='reset'; notice=''; return render(); }
-    if (action === 'reset-no') { view='choose'; return render(); }
-    if (action === 'reset-yes' && online) { try { onReset(); } finally { finish(); } return; }
-    if (action === 'save' && online && !capture && dirty()) { try { onSave(sanitizeInputProfile(draft)); } finally { finish(); } }
+    if (action === 'reset-no') { view=checkpoint?'resume':'choose'; return render(); }
+    if (action === 'reset-yes' && online) { onReset(); clearCheckpoint(); finish(); return; }
+    if (action === 'save' && online && view==='choose' && (dirty() || history.length)) return commit(false);
   });
   dialog.addEventListener('cancel', e => { e.preventDefault(); finish(); });
   dialog.addEventListener('close', finish);
   for (const eventName of ['keydown','keyup']) dialog.addEventListener(eventName,e => e.stopPropagation());
   render(); dialog.showModal();
-  return { feed, close:finish, disconnect() { if (closed) return; online=false; latest=null; capture=null; view='choose'; notice=t('Controller disconnected. The draft was not saved.','Kolun bağlantısı kesildi. Taslak kaydedilmedi.'); render(); } };
+  return { feed, close:finish, disconnect() {
+    if (closed) return;
+    online=false; latest=null; capture=null; view=checkpoint?'resume':'choose';
+    notice=checkpoint ? t('Controller disconnected. Reconnect it to resume.','Kolun bağlantısı kesildi. Devam etmek için tekrar bağla.') : t('Controller disconnected.','Kolun bağlantısı kesildi.');
+    render();
+  } };
 }
