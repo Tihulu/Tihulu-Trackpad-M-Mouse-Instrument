@@ -1,13 +1,13 @@
-import {loadPlayerTracker} from "./standalone-tracker.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {createChordNoteEditor} from "./chord-note-editor.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {createSongWorkspace} from "./song-workspace.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {createChordNoteEditor} from "./chord-note-editor.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {createSongWorkspace} from "./song-workspace.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {createExpressiveHelperBank, defaultExpressiveControllers} from "./expressive-helpers.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {createExpressiveHelperBank, defaultExpressiveControllers} from "./expressive-helpers.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);

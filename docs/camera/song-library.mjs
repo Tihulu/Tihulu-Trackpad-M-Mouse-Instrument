@@ -1,7 +1,7 @@
-import {studioScales} from "./scale-catalog.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {kimseyeScore} from "./kimseye-score.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {studioScales} from "./scale-catalog.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {kimseyeScore} from "./kimseye-score.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
 
 export const songID = "kimseye-etmem-sikayet";
 export const songTitle = "Kimseye Etmem Şikâyet — Nihavend / Curcuna";
