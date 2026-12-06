@@ -1,5 +1,5 @@
-import {createDrumSynth} from "./drums.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
-import {maximumOutputNotes} from "./output.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createDrumSynth} from "./drums.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
+import {maximumOutputNotes} from "./output.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
 
 const finite=(value,min,max,label)=>{
   if (!Number.isFinite(value) || value<min || value>max) throw Error("Invalid song "+label+".");
