@@ -1,10 +1,10 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
+const {spawn} = require("node:child_process");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 
 async function rehearse(frame, scenario) {
   const win = frame.contentWindow, doc = frame.contentDocument;
@@ -67,19 +67,25 @@ async function rehearse(frame, scenario) {
     get("scaleRange").closest("details").open=true;
     check(doc.documentElement.scrollWidth <= 320, "Tuning details overflow a narrow phone at " + doc.documentElement.scrollWidth + "px");
     const originalFileText = win.File.prototype.text;
-    let fileReads = 0, delayedReadCompleted = false;
+    let fileReads = 0, imports = 0, delayedReadCompleted = false;
+    const progress = message => fetch("/progress", {method:"POST",body:message});
     if (scenario === "tuningDelayed") win.File.prototype.text = async function() {
       const read = ++fileReads;
+      void progress("Reading file " + read);
       const text = await originalFileText.call(this);
       if (read === 3) {
         // A real File read can finish after the old one-second virtual-time
         // polling window. The product must still replace the collection.
+        void progress("Delaying file 3 delivery by 1500 ms");
         await new Promise(resolve => win.setTimeout(resolve,1500));
         delayedReadCompleted = true;
       }
+      void progress("Delivering file " + read);
       return text;
     };
     async function importJSON(value) {
+      const current = ++imports;
+      void progress("Waiting for import " + current);
       const transfer = new win.DataTransfer();
       transfer.items.add(new win.File([JSON.stringify(value)], "scale.json", {type:"application/json"}));
       get("importScales").files = transfer.files;
@@ -96,6 +102,7 @@ async function rehearse(frame, scenario) {
       // The unchanged browser/command budgets bound a missing completion.
       // Pending IO must not be mistaken for a completed, incorrect import.
       await complete;
+      void progress("Completed import " + current + ": " + get("importStatus").textContent);
     }
     const scale = {name:"My Rast", intervals:[0,2,4], centOffsets:{"2":-19}, allowEqualTemperedMIDI:false};
     await importJSON([{id:"cff8be34-823e-4ec3-98db-201840e09b9d",scale,root:36,favorite:true}]);
@@ -308,26 +315,69 @@ for (const [scenario,title] of [
   ["routes","visiting Helper preserves the chosen instrument output and feedback follows the actual MIDI port"],
   ["cameraHelper","mixed microtonal MIDI defaults to camera notes and explains pitch range only for pitch bend"],
   ["keyboardHelper","keyboard target follows the primary channel across swap, Helper-only, synth and MIDI"]
-]) test(title, () => {
+]) test(title, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-first-sound-"));
+  let server, browser, timer;
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
     for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs",
       "chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
-    const driver = 'const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+
-      JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
+    const driver = 'const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+
+      'const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+
+      JSON.stringify(scenario)+').then(()=>report({result:"pass"}),e=>report({result:e.stack || e.message}));';
     const file = path.join(directory,"fixture.html");
     fs.writeFileSync(file,'<!doctype html><body><iframe src="index.html" allow="autoplay"></iframe><script>'+driver+'</script></body>');
     const exe = [process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium",
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(p => p && fs.existsSync(p));
     assert.ok(exe,"Chromium is required to test the player");
-    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--allow-file-access-from-files",
+    // File.text runs asynchronously outside the virtual clock. A DOM snapshot
+    // can precede its completion even after the virtual-time budget is spent.
+    // Require an explicit receipt from the completed rehearsal, as audio does.
+    let finish, fail, phase="Loading route fixture", diagnostic="";
+    const completion=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});
+    const files=new Map(fs.readdirSync(directory).map(name=>["/"+name,path.join(directory,name)]));
+    server=http.createServer((request,response)=>{
+      if(request.method==="POST" && ["/result","/progress"].includes(request.url)) {
+        let body="";
+        request.setEncoding("utf8");
+        request.on("data",chunk=>{body+=chunk;});
+        request.on("end",()=>{
+          response.end("ok");
+          if(request.url==="/progress") {phase=body;return;}
+          try {finish(JSON.parse(body));} catch(error) {fail(error);}
+        });
+        return;
+      }
+      const source=files.get(request.url);
+      if(!source) {response.writeHead(404);response.end();return;}
+      const type=source.endsWith(".css")?"text/css":source.endsWith(".mjs")?"text/javascript":"text/html";
+      response.setHeader("Content-Type",type+"; charset=utf-8");
+      response.end(fs.readFileSync(source));
+    });
+    await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking",
       "--autoplay-policy=no-user-gesture-required","--window-size=1400,1200","--force-device-scale-factor=1",
-      "--virtual-time-budget=4000","--user-data-dir="+path.join(directory,"profile"),"--dump-dom",pathToFileURL(file).href];
+      "--virtual-time-budget=4000","--user-data-dir="+path.join(directory,"profile"),
+      "http://127.0.0.1:"+server.address().port+"/fixture.html"];
     if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
-    const dom = execFileSync(exe,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
-    assert.equal(dom.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass");
-  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+    browser=spawn(exe,args,{stdio:["ignore","ignore","pipe"]});
+    browser.stderr.setEncoding("utf8");
+    browser.stderr.on("data",chunk=>{diagnostic=(diagnostic+chunk).slice(-20000);});
+    browser.once("error",fail);
+    browser.once("exit",(code,signal)=>fail(Error("Browser ended before route receipt "+(signal??code)+
+      " · "+phase+"\n"+diagnostic)));
+    timer=setTimeout(()=>fail(Error("Timed out waiting for route receipt · "+phase+"\n"+diagnostic)),20000);
+    const result=await completion;
+    assert.equal(result.result,"pass");
+  } finally {
+    clearTimeout(timer);
+    if(browser && browser.exitCode===null && browser.signalCode===null) {
+      const exited=new Promise(resolve=>browser.once("exit",resolve));
+      browser.kill();await exited;
+    }
+    if(server) await new Promise(resolve=>server.close(resolve));
+    fs.rmSync(directory,{recursive:true,force:true});
+  }
 });
