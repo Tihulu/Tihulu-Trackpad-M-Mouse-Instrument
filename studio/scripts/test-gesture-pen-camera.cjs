@@ -479,6 +479,49 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     assert.equal(await evaluate("document.getElementById('penSampleMethod0').textContent"),'Şekil kaydedildi');
     await click('penClearColors');
     assert.deepEqual(await evaluate("['sampleLeft','sampleRight'].map(id=>document.getElementById(id).dataset.sampled)"),['false','false']);
+    // Return the snare moved earlier in this session to the left player's column.
+    await click('penEdit');await select('zoneChoice','snare');await select('zoneX','20');await click('penPlay');
+    // Two two-pixel-wide pens on a 640px camera. The close-up samples source
+    // video, so it can preserve features absent from the 240px full-room pass.
+    await evaluate(`(()=>{
+      const c=document.createElement('canvas');c.width=640;c.height=480;
+      const ctx=c.getContext('2d');window.thinRig={y:230,show:[true,true]};
+      const paint=()=>{
+        ctx.fillStyle='rgb(196,197,194)';ctx.fillRect(0,0,640,480);
+        for(const [i,x,ink] of [[0,448,'rgb(57,117,83)'],[1,141,'rgb(145,69,118)']]){
+          if(thinRig.show[i]){ctx.fillStyle=ink;ctx.fillRect(x,thinRig.y-42,2,43);}
+        }
+      };
+      navigator.mediaDevices.getUserMedia=async()=>{
+        paint();const stream=c.captureStream(30),track=stream.getVideoTracks()[0],stop=track.stop.bind(track);
+        const timer=setInterval(paint,32);track.stop=()=>{clearInterval(timer);stop();};return stream;
+      };
+    })()`);
+    await select('drumOutput','both');await click('scanDrumMIDI');
+    await until("document.getElementById('drumPort').value==='verified-kit-out'",'No MIDI receiver after reload');
+    await click('startPenCamera');await until("!document.querySelector('#penFind').disabled",'Find missing pen did not become available');
+    async function locateThin(x,slot) {
+      await click('penFind');
+      if(await evaluate("document.querySelector('#"+slot+"').getAttribute('aria-pressed')!=='true'"))await click(slot);
+      const screenX=1-(x+.5)/640,centerY=.444;
+      await tapPreview(screenX,centerY);
+      await tapPreview(.5,.5+3*(230/480-centerY));
+      await tapPreview(.5,.5+3*(202/480-centerY));
+      await until("document.querySelector('#"+slot+"').dataset.method==='closeup'",'Magnified tip and shaft did not produce a close-up reference');
+    }
+    await locateThin(448,'sampleLeft');await locateThin(141,'sampleRight');
+    await until(trackingBoth,'Close-ups did not put live cursors on both thin tips');
+    assert.match(await evaluate("document.getElementById('penFrameStatus').textContent"),/640 × 480/);
+    await evaluate("penEvidence.messages.length=0;true");
+    for(const y of [238,250,263,277,292,308]){
+      await evaluate('thinRig.y='+y);await pause(65);
+    }
+    await until("penEvidence.noteOns().some(e=>e.bytes[1]===38) && penEvidence.noteOns().some(e=>e.bytes[1]===45)",'The recovered cursors did not strike two actual drum outputs');
+    await evaluate("thinRig.show=[false,false];true");
+    await until("document.querySelectorAll('.penSearchWindow:not([hidden])').length===2",'Lost tips lack a visible return area');
+    await evaluate("thinRig.show=[true,true];true");await until(trackingBoth,'Returning pens failed to reacquire');
+    await click('stopPenCamera');await send('Page.reload');
+    await until("document.querySelector('#sampleLeft')?.dataset.method==='closeup' && document.querySelector('#sampleRight')?.dataset.method==='closeup'",'Close-up references were not restored');
     assert.deepEqual(await evaluate('penEvidence.errors'),[]);
   } finally {
     if(chrome && chrome.exitCode===null && !chrome.signalCode){

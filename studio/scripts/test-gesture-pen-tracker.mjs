@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPenTracker,samplePenColor,samplePenOutline,validPenOutline} from '../Resources/gesture-player/pen-tracker.mjs';
+import {createPenTracker,samplePenColor,samplePenOutline,validPenOutline,samplePenFocus,validPenFocus,cropPenPixels} from '../Resources/gesture-player/pen-tracker.mjs';
 
 const black=[35,38,42], cyan=[5,212,210], pink=[232,43,143];
 const zones=[{id:'left',x:.05,y:.6,width:.42,height:.28},{id:'right',x:.53,y:.6,width:.42,height:.28}];
@@ -320,4 +320,46 @@ test('a camera exposure change cannot acquire the stationary edge of a faint obj
   const bright={...dim,data:Uint8ClampedArray.from(dim.data,(n,i)=>i%4===3 ? n : n+18)};
   assert.deepEqual(tracker.update(dim,0,zones),{pens:[null,null],hits:[]});
   assert.deepEqual(tracker.update(bright,33,zones),{pens:[null,null],hits:[]});
+});
+
+function roomFrame(sticks=[],clutter=true){
+  const w=640,h=480,wall=[197,198,195],green=[65,115,95],marks=[[0,0,w,h,wall]];
+  if(clutter)for(let i=0;i<23;i++)marks.push([280+i%11*32,40+Math.floor(i/11)*128,6,68,green]);
+  for(const [x,y,color=green] of sticks)marks.push([x,y-42,2,43,color]);
+  return scene([],marks,w,h);
+}
+
+test('nearby source pixels recover a two-pixel pen rejected by full-room colour and outline sampling',()=>{
+  const full=roomFrame([[155,244]]),tip={x:155.5/640,y:244/480},middle={x:155.5/640,y:218/480};
+  assert.equal(samplePenColor(full,middle.x,middle.y),null);
+  assert.equal(samplePenOutline(full,tip,middle),null);
+  assert.equal(samplePenFocus(full,{x:.10,y:.3},{x:.10,y:.2}),null,'A marked wall is still a wall');
+  const ref=samplePenFocus(full,tip,middle);
+  assert.ok(validPenFocus(ref));assert.equal(ref.upper,false);
+  const tr=createPenTracker({mode:'color',focusRefs:[ref,null]});
+  const blank=scene(),hits=[];
+  const run=(sticks,time)=>{
+    const room=roomFrame(sticks);
+    const result=tr.update(blank,time,zones,box=>cropPenPixels(room,box));
+    hits.push(...result.hits);return result;
+  };
+  for(const [i,y] of [244,252,262,275,295,309].entries()){
+    const pen=run([[155+i*3,y]],i*29).pens[0];
+    assert.ok(pen);close(pen.x,(155+i*3)/640,.008);close(pen.y,y/480,.008);
+  }
+  assert.deepEqual(hits.map(h=>[h.pen,h.zoneId]),[[0,'left']]);
+  assert.deepEqual(run([],200).pens,[null,null]);assert.ok(tr.regions[0]);
+  assert.deepEqual(run([[170,300]],230).hits,[],'Reacquisition below a pad cannot create a strike');
+});
+
+test('a narrow moving pen can be acquired automatically in native-resolution windows before sampling',()=>{
+  const tracker=createPenTracker(),wide=scene();
+  const on=(x,t)=>{
+    const room=roomFrame(x===null ? [] : [[x,195]],false);
+    return tracker.update(wide,t,[],box=>cropPenPixels(room,box));
+  };
+  for(let t=0;t<360;t+=60)assert.deepEqual(on(null,t).pens,[null,null]);
+  let found=null;
+  for(let t=360;t<1050;t+=60)found=on(125+Math.floor((t-360)/60)*2,t).pens.find(Boolean)||found;
+  assert.ok(found);close(found.y,195/480,.012);
 });

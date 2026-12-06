@@ -48,6 +48,7 @@ export class Performance {
     this.loopDrumLocks = new Set();
     this.inputNotes = new Map();
     this.sourceChords = [[], [], [], []];
+    this.latchedPads = new Map();
   }
   target(p) { return p.role === 'helper' ? p.helperTarget : p.id; }
   canInternal(p) { return p.output !== 'midi'; }
@@ -99,12 +100,27 @@ export class Performance {
   // A mapped chord is one gesture. Individually held notes (including a MIDI
   // keyboard) form their own chord. Releasing the newest gesture reveals the
   // harmony that is still held underneath it. Generated notes never feed back.
+  setChordPadLatch(slot, enabled) {
+    const player=this.getPlayers()[slot];
+    if (!player) return;
+    player.chordPadLatch=enabled;
+    this.latchedPads.delete(slot);
+    if (enabled) {
+      const held=[...this.active.values()].filter(r=>r.slot===slot && Number.isInteger(r.index) && r.harmonyOrder);
+      const newest=held.sort((a,b)=>b.harmonyOrder-a.harmonyOrder)[0];
+      if (newest) this.latchedPads.set(slot,newest);
+    }
+    this._syncChord(slot);
+    this.onSourceLatch?.(slot);
+  }
+
   _syncChord(slot, retrigger = false, source = 'live') {
     if (!this.sequenceTransport) return;
-    let chord = null, lastSingle = -1;
+    const lockPads=this.getPlayers()[slot]?.chordPadLatch===true;
+    let chord = lockPads ? this.latchedPads.get(slot) : null, lastSingle = -1;
     const singles = new Set();
     for (const records of [this.active, this.inputNotes]) for (const record of records.values()) {
-      if (record.slot !== slot || !record.harmonyOrder) continue;
+      if (record.slot !== slot || !record.harmonyOrder || (lockPads && Number.isInteger(record.index))) continue;
       if (record.isChord) {
         if (!chord || record.harmonyOrder > chord.harmonyOrder) chord = record;
       } else {
@@ -283,8 +299,14 @@ export class Performance {
         sameChordPad ||= record.index === index;
         this._release(owner, false);
       }
-      if (sameChordPad) { this._syncChord(slot); return; }
-    } else if (mode === 'toggle' && this.active.has(key)) { this._release(key); return; }
+      if (sameChordPad) {
+        if (this.latchedPads.get(slot)?.index===index) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
+        this._syncChord(slot);return;
+      }
+    } else if (mode === 'toggle' && this.active.has(key)) {
+      if (this.latchedPads.get(slot)?.index===index) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
+      this._release(key);return;
+    }
     this._release(key);
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
     const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isFinite(note) && note >= 0 && note <= 127))];
@@ -331,6 +353,11 @@ export class Performance {
       capture:index!==null && !drum, harmonyOrder:drum ? 0 : ++this.clock,isChord};
     const firstLatch=mode==='toggle' && !this.isPadLatched(slot,index);
     this.active.set(key,record);
+    if (Number.isInteger(index) && !drum && p.chordPadLatch) {
+      if (this.latchedPads.get(slot)?.index===index) this.latchedPads.delete(slot);
+      else this.latchedPads.set(slot,record);
+      this.onSourceLatch?.(slot);
+    }
     if (firstLatch) this.onPadLatch(slot,index,true);
     for (const note of notes) {
       if (record.midi) this.sendPitch(p,note,velocity,`${key}:n${note}`);
@@ -568,6 +595,7 @@ export class Performance {
     this._syncChord(slot,true);
   }
   releaseBindings(slot, indices) {
+    if (indices.includes(this.latchedPads.get(slot)?.index)) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
     for (const [key, record] of this.active) {
       if (record.slot === slot && indices.includes(record.index)) this._release(key, false);
     }
@@ -594,6 +622,9 @@ export class Performance {
   releaseGamepad(slot, {keepLatchedNotes=false}={}) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= 4) return;
     const prefix = `p${slot}:gamepad:`;
+    if (!keepLatchedNotes && this.latchedPads.get(slot)?.key.startsWith(prefix)) {
+      this.latchedPads.delete(slot);this.onSourceLatch?.(slot);
+    }
     for (const [key,record] of this.active) if (key.startsWith(prefix) && !(keepLatchedNotes && record.mode==='toggle')) this._release(key,false);
     this._syncChord(slot);
     for (const key of this.downKeys) if (key.startsWith(prefix)) this.downKeys.delete(key);
@@ -617,6 +648,7 @@ export class Performance {
     this.onEvent({slot, kind: 'release', source: 'gamepad'});
   }
   stopPlayer(slot, waitForChord = false) {
+    this.latchedPads.delete(slot);this.onSourceLatch?.(slot);
     this.clearDrumLock(slot);this.resetDrumSource(slot);
     if (waitForChord) {
       this.mutedDrums.add(slot);
@@ -647,6 +679,7 @@ export class Performance {
     this.onEvent({ slot, kind: 'release' });
   }
   panic() {
+    this.latchedPads.clear();this.onSourceLatch?.();
     this.mutedDrums=new Set([0,1,2,3]);this.drumLocks.clear();this.loopDrumLocks.clear();
     this.sequenceTransport?.stop();
     for (const key of this.sequenceNotes.keys()) this._releaseSequence(key);
