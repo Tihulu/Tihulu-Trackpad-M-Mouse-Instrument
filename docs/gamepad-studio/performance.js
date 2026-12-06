@@ -45,6 +45,7 @@ export class Performance {
     this.sequenceNotes = new Map();
     this.mutedDrums = new Set();
     this.drumLocks = new Set();
+    this.loopDrumLocks = new Set();
     this.inputNotes = new Map();
     this.sourceChords = [[], [], [], []];
   }
@@ -68,25 +69,37 @@ export class Performance {
   drumGateOpen(slot) {
     const config=this.getPlayers()[slot]?.accompaniment, drums=config?.drums;
     if (!this.running || !drums?.enabled || this.mutedDrums.has(slot)) return false;
-    return drums.trigger!=='notes' || Boolean(this.sourceChords[config.source ?? slot]?.length) || (drums.latch && this.drumLocks.has(slot));
+    return drums.trigger!=='notes' || Boolean(this.sourceChords[config.source ?? slot]?.length) || (drums.latch && (this.drumLocks.has(slot) || this.loopDrumLocks.has(slot)));
   }
   anyDrumGateOpen(){return this.getPlayers().some(p=>this.drumGateOpen(p.id));}
+  clearDrumLock(slot) {
+    this.drumLocks.delete(slot);
+    this.loopDrumLocks.delete(slot);
+  }
   resetDrumSource(slot){
-    for (const player of this.getPlayers()) if ((player.accompaniment?.source ?? player.id)===slot) this.drumLocks.delete(player.id);
+    for (const player of this.getPlayers()) if ((player.accompaniment?.source ?? player.id)===slot) this.clearDrumLock(player.id);
     this.sequenceTransport?.setGridEnabled?.(this.anyDrumGateOpen());
     this.onDrumGate?.();
   }
   setDrumGate(slot, previous){
     const next=this.getPlayers()[slot]?.accompaniment, drums=next?.drums;
     if(!drums) return;
-    if(!drums.enabled || !drums.latch || drums.trigger!=='notes' || previous?.source!==next.source) this.drumLocks.delete(slot);
-    if(drums.enabled && drums.latch && drums.trigger==='notes' && this.sourceChords[next.source ?? slot]?.length) this.drumLocks.add(slot);
+    if (!drums.enabled || !drums.latch || drums.trigger !== 'notes' || previous?.source !== next.source) this.clearDrumLock(slot);
+    if (drums.enabled && drums.latch && drums.trigger === 'notes') {
+      const source = next.source ?? slot;
+      for (const records of [this.active, this.inputNotes]) for (const record of records.values()) {
+        if (record.slot === source && record.harmonyOrder) {
+          const locks = record.mode === 'loop' ? this.loopDrumLocks : this.drumLocks;
+          locks.add(slot);
+        }
+      }
+    }
     this.onDrumGate?.();
   }
   // A mapped chord is one gesture. Individually held notes (including a MIDI
   // keyboard) form their own chord. Releasing the newest gesture reveals the
   // harmony that is still held underneath it. Generated notes never feed back.
-  _syncChord(slot, retrigger = false) {
+  _syncChord(slot, retrigger = false, fromLoop = false) {
     if (!this.sequenceTransport) return;
     let chord = null, lastSingle = -1;
     const singles = new Set();
@@ -107,7 +120,7 @@ export class Performance {
       const cfg=player.accompaniment, pattern=cfg?.drums;
       if (cfg?.source!==slot || !pattern?.enabled) continue;
       this.mutedDrums.delete(player.id);
-      if (pattern.trigger==='notes' && pattern.latch) this.drumLocks.add(player.id);
+      if (pattern.trigger==='notes' && pattern.latch) (fromLoop ? this.loopDrumLocks : this.drumLocks).add(player.id);
     }
     this.sequenceTransport.setChord(slot,[...notes],{retrigger,keepMuted:!retrigger,gridEnabled:this.anyDrumGateOpen()});
     this.onDrumGate?.();
@@ -295,6 +308,9 @@ export class Performance {
       this.audio.releasePrefix(prefix);
       this.midi.releasePrefix(prefix);
     }
+    this.loopDrumLocks.clear();
+    this.sequenceTransport?.setGridEnabled(this.anyDrumGateOpen());
+    this.onDrumGate?.();
   }
 
   _startGesture(key,gesture,mode,index) {
@@ -312,7 +328,7 @@ export class Performance {
     }
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel:p.channel});
-    if (!drum) this._syncChord(slot,true);
+    if (!drum) this._syncChord(slot,true,mode==='loop');
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
     },drum ? 90 : 300);
@@ -582,7 +598,7 @@ export class Performance {
     this.onEvent({slot, kind: 'release', source: 'gamepad'});
   }
   stopPlayer(slot, waitForChord = false) {
-    this.drumLocks.delete(slot);this.resetDrumSource(slot);
+    this.clearDrumLock(slot);this.resetDrumSource(slot);
     if (waitForChord) {
       this.mutedDrums.add(slot);
       for (const lane of [4+slot*2,5+slot*2]) this.sequenceTransport?.muteUntilNextChord(lane);
@@ -612,7 +628,7 @@ export class Performance {
     this.onEvent({ slot, kind: 'release' });
   }
   panic() {
-    this.mutedDrums=new Set([0,1,2,3]);this.drumLocks.clear();
+    this.mutedDrums=new Set([0,1,2,3]);this.drumLocks.clear();this.loopDrumLocks.clear();
     this.sequenceTransport?.stop();
     for (const key of this.sequenceNotes.keys()) this._releaseSequence(key);
     for (const key of [...this.active.keys()]) this._release(key,false);

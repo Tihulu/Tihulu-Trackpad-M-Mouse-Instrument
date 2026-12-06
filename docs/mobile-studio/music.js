@@ -46,7 +46,7 @@ export class MusicEngine {
     this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
     this.chordActive = [false,false];
     this.chordSource = [null,null];
-    this.drumLatched = [null,null];
+    this.drumLatched = [new Set(),new Set()];
     this.drumMuted = [false,false];
     this.keys = new Map();
     this.keyOrder = 0;
@@ -134,8 +134,8 @@ export class MusicEngine {
   setDrumPattern(seat, pattern) {
     if (!FOLLOWERS[seat]) return;
     const next=normalizeDrumPattern(pattern), prior=this.drumPatterns[seat];
-    if (!next.enabled || !next.latch || next.trigger!=='notes' || next.trigger!==prior.trigger) this.drumLatched[seat]=null;
-    if (next.enabled && next.trigger==='notes' && next.latch && this.chordActive[seat]) this.drumLatched[seat]=this.chordSource[seat];
+    if (!next.enabled || !next.latch || next.trigger!=='notes' || next.trigger!==prior.trigger) this.drumLatched[seat].clear();
+    if (next.enabled && next.trigger==='notes' && next.latch && this.chordActive[seat]) this.drumLatched[seat].add(this.chordSource[seat]);
     this.drumPatterns[seat] = next;
     this.drumMuted[seat]=false;
     this._syncDrumClock();
@@ -145,7 +145,7 @@ export class MusicEngine {
   }
   _drumActive(seat) {
     const pattern=this.drumPatterns[seat];
-    return pattern.enabled && !this.drumMuted[seat] && (pattern.trigger==='continuous' || this.chordActive[seat] || this.drumLatched[seat]);
+    return pattern.enabled && !this.drumMuted[seat] && (pattern.trigger==='continuous' || this.chordActive[seat] || this.drumLatched[seat].size > 0);
   }
 
   setRoute(part, settings = {}) {
@@ -277,8 +277,8 @@ export class MusicEngine {
     for(const [seat,active] of sources.entries()) {
       this.chordSource[seat]=!active?null:active.fromLoop?'loop':active.usb?'usb':'manual';
       const pattern=this.drumPatterns[seat];
-      if(active && !this.drumMuted[seat] && pattern.enabled && pattern.trigger==='notes' && pattern.latch) this.drumLatched[seat]=this.chordSource[seat];
-      if(this.chordActive[seat] && !active && pattern.enabled && pattern.trigger!=='continuous' && !this.drumLatched[seat])this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
+      if(active && !this.drumMuted[seat] && pattern.enabled && pattern.trigger==='notes' && pattern.latch) this.drumLatched[seat].add(this.chordSource[seat]);
+      if(this.chordActive[seat] && !active && pattern.enabled && pattern.trigger!=='continuous' && !this.drumLatched[seat].size)this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
     }
     this.chordActive = sources.map(Boolean);
     const gridEnabled=this.drumPatterns.some((_,seat)=>this._drumActive(seat));
@@ -334,8 +334,7 @@ export class MusicEngine {
     }
   }
   _releaseLoop() {
-    for (const [seat,source] of this.drumLatched.entries()) if (source==='loop') {
-      this.drumLatched[seat]=null;
+    for (const [seat,locks] of this.drumLatched.entries()) if (locks.delete('loop')) {
       if (!this._drumActive(seat)) this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
     }
     this._syncDrumClock();
@@ -501,14 +500,14 @@ export class MusicEngine {
       this._off('chords', 'usb:' + id, key.note);
       this.keys.delete(id);
     }
-    if (this.drumLatched[0]==='usb') this.drumLatched[0]=null;
+    this.drumLatched[0].delete('usb');
     this._follow();
   }
 
   panic() {
     ++this.epoch;
     this.seq.stop();
-    this.chordActive.fill(false);this.chordSource.fill(null);this.drumLatched.fill(null);this.drumMuted.fill(true);
+    this.chordActive.fill(false);this.chordSource.fill(null);this.drumLatched.forEach(locks=>locks.clear());this.drumMuted.fill(true);
     this._syncDrumClock();
     this.gestures.clear(); this.keys.clear();
     this._clearDrums();

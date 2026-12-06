@@ -92,6 +92,12 @@ test('note-triggered grid follows the chosen player, USB input and replay, while
   const chord={slot:1,isChord:true,notes:nihavend.chords[2].notes.map(v=>v.midi+v.cents/100),velocity:95};
   perf.replayGesture('take-a',chord);assert.deepEqual(hits.at(-1),[0,0]);perf.releaseLoopGesture('take-a',chord);
   assert.equal(perf.drumGateOpen(0),true);assert.equal(perf.drumGateOpen(2),false);
+  perf.releaseLoopVoices();
+  assert.equal(clock.gridEnabled,false,'Stop loop clears a latch acquired by replay');
+  perf.inputNote(1,67,85,'manual');perf.inputNote(1,67,0,'manual');
+  perf.replayGesture('take-b',chord);perf.releaseLoopGesture('take-b',chord);
+  perf.releaseLoopVoices();
+  assert.equal(clock.gridEnabled,true,'a separately latched live part continues');
   const keep=ps[0].accompaniment;ps[0].accompaniment=normalizeAccompaniment({...keep,drums:{...keep.drums,latch:false}},0);
   perf.setDrumGate(0,keep);syncAccompaniment(clock,ps,perf.anyDrumGateOpen());
   assert.equal(clock.gridEnabled,false);

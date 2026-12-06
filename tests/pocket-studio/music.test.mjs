@@ -428,3 +428,21 @@ test('per-seat note trigger, continuous groove and drum latch survive other seat
   engine.panic();const quiet=local.length;advance(600);assert.equal(local.length,quiet);
   engine.setDrumPattern(1,rhythm('snare','continuous',false));advance(250);assert.ok(local.length>quiet);
 });
+
+test('stopping a Pocket loop withdraws only its own drum latch',async t=>{
+  const {engine,advance,local}=setup(t);
+  await engine.start();
+  engine.setTempo(120);
+  engine.setDrumPattern(0,{enabled:true,trigger:'notes',latch:true});
+  const hits=()=>local.filter(e=>e[0]==='playDrum').length;
+  engine.loop.record(1);
+  engine.chordOn('pad',[60]);advance(100);engine.chordOff('pad');
+  engine.setDrumPattern(0,{enabled:true,trigger:'notes',latch:false});
+  engine.setDrumPattern(0,{enabled:true,trigger:'notes',latch:true});
+  advance(2100);
+  engine.loop.stop();
+  const stopped=hits();advance(500);assert.equal(hits(),stopped);
+  engine.chordOn('live',[67]);engine.chordOff('live');
+  engine.loop.play();advance(3000);engine.loop.stop();
+  const live=hits();advance(500);assert.ok(hits()>live,'the live latch still owns the groove');
+});
