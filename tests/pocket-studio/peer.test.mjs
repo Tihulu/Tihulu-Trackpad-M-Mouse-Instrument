@@ -1,0 +1,164 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {MidiPeer, validMidiPacket} from '../../docs/mobile-studio/peer.js';
+
+const sdp = [
+  'v=0', 'o=- 0 0 IN IP4 127.0.0.1', 's=-', 't=0 0',
+  'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'a=ice-ufrag:test',
+  'a=ice-pwd:0123456789abcdefghijklmnop',
+  'a=fingerprint:sha-256 ' + Array(32).fill('A0').join(':'),
+  'a=candidate:1 1 UDP 12345 laptop.local 41320 typ host', 'a=sctp-port:5000', ''
+].join('\r\n');
+const event = (type,fields = {})=>Object.assign(new Event(type),fields);
+const withPayload = (code,payload) => {
+  const parts=code.split('.');
+  parts[3]=Buffer.from(payload).toString('base64url');
+  return parts.join('.');
+};
+
+class Endpoint extends EventTarget {
+  constructor(label,opts){
+    super();
+    Object.assign(this, {label,...opts,readyState:'connecting',bufferedAmount:0,maxRetransmits:null,
+      maxPacketLifeTime:null,other:null,sent:[]});
+  }
+  open() {this.readyState='open';this.dispatchEvent(event('open'));}
+  send(data) {
+    this.sent.push(data);
+    if (!this.other || this.other.readyState!=='open') return;
+    const copy = typeof data === 'string' ? data : Uint8Array.from(data).buffer;
+    this.other.dispatchEvent(event('message',{data:copy}));
+  }
+  close() {
+    if (this.readyState === 'closed') return;
+    this.readyState='closed';this.dispatchEvent(event('close'));
+    this.other?.close();
+  }
+}
+
+let id=0;
+function machine({gather=true}={}) {
+  const env=new EventTarget(),connections=[],timers=new Map(),rtcConfig=[];
+  let now=0,next=0;
+  const timer=(fn,delay,repeat)=>{const key=++next;timers.set(key,{fn,due:now+delay,delay,repeat});return key;};
+  class PC extends EventTarget {
+    constructor(cfg){super();connections.push(this);rtcConfig.push(cfg);this.iceGatheringState=gather?'complete':'new';}
+    async createOffer(){return {type:'offer',sdp};}
+    async createAnswer(){return {type:'answer',sdp};}
+    async setLocalDescription(value){this.localDescription=value;}
+    async setRemoteDescription(value){this.remoteDescription=value;}
+    createDataChannel(label,opts){this.data=new Endpoint(label,opts);return this.data;}
+    close(){this.closed=true;}
+  }
+  Object.assign(env,{isSecureContext:true,crypto:{getRandomValues:array=>array.fill(++id)},RTCPeerConnection:PC,
+    performance:{now:()=>now},setTimeout:(fn,ms)=>timer(fn,ms,false),clearTimeout:k=>timers.delete(k),
+    setInterval:(fn,ms)=>timer(fn,ms,true),clearInterval:k=>timers.delete(k)});
+  const trace={states:[],roles:[],bytes:[],closed:0};
+  const peer=new MidiPeer({env,onState:s=>trace.states.push(s),onOpen:r=>trace.roles.push(r),
+    onBytes:b=>trace.bytes.push(b),onClose:()=>trace.closed++});
+  function tick(ms) {
+    const until=now+ms;
+    while(true){
+      const entry=[...timers.entries()].filter(([,t])=>t.due<=until).sort((a,b)=>a[1].due-b[1].due)[0];
+      if(!entry)break;
+      const [k,t]=entry;now=t.due;
+      if(t.repeat)t.due+=t.delay; else timers.delete(k);
+      t.fn();
+    }
+    now=until;
+  }
+  return {env,connections,rtcConfig,timers,trace,peer,tick};
+}
+
+async function pair() {
+  const r=machine(),s=machine();
+  const offer=await r.peer.makeOffer(),answer=await s.peer.answer(offer);
+  await r.peer.accept(answer);
+  const rc=r.connections[0].data,sc=new Endpoint(rc.label,{protocol:rc.protocol,ordered:true});
+  s.connections[0].dispatchEvent(event('datachannel',{channel:sc}));
+  rc.other=sc;sc.other=rc;rc.open();sc.open();
+  return {r,s,rc,sc};
+}
+
+test('supports all and only complete MIDI channel-voice packets',()=>{
+  for (let ch=0;ch<16;ch++) {
+    for (const high of [0x80,0x90,0xa0,0xb0,0xe0])assert.equal(validMidiPacket([high+ch,0,127]),true);
+    for (const high of [0xc0,0xd0])assert.equal(validMidiPacket(Uint8Array.from([high+ch,100])),true);
+  }
+  for (const invalid of [null,{},[],[0xf0,0,0],[0xf8],[0x92,60],[0x92,-1,9],[0x92,128,9],
+    [0x92,2,NaN],[0x92,2,2.5],[0x92,2,9,0],[0xc2,8,7],[128.5,1,1],{0:144,1:12,2:65,length:3}]) {
+    assert.equal(validMidiPacket(invalid),false);
+  }
+});
+
+test('manual receiver offer and mobile answer forward exact ordered channel MIDI and close once',async()=>{
+  const {r,s}=await pair();
+  assert.deepEqual(r.rtcConfig,[{iceServers:[],iceCandidatePoolSize:0}]);
+  assert.deepEqual(r.trace.roles,['receiver']);assert.deepEqual(s.trace.roles,['sender']);
+  assert.deepEqual(r.trace.states,['gathering','waiting','connecting','connected']);
+  for (const bytes of [[0x92,60,102],[0xb2,11,92],[0xe2,0,64],[0xc2,5],[0x82,60,0]]) {
+    assert.equal(s.peer.send(bytes),true);assert.deepEqual(r.trace.bytes.at(-1),bytes);
+  }
+  assert.equal(s.peer.send([0xf0,0,0xf7]),false);assert.equal(r.peer.send([0x92,60,99]),false);
+  r.tick(4500);s.tick(4500);assert.equal(r.trace.bytes.length,5);
+  s.peer.close();s.peer.close();
+  assert.equal(r.peer.state,'closed');assert.equal(r.trace.closed,1);assert.equal(s.trace.closed,1);
+  assert.equal(s.peer.send([0x82,60,0]),false);assert.equal(r.timers.size+s.timers.size,0);
+});
+
+test('SDP codes reject corrupt, mismatched, audio-bearing and non-local candidate payloads without disturbing a pending offer',async()=>{
+  const r=machine(),s=machine();const offer=await r.peer.makeOffer(),answer=await s.peer.answer(offer);
+  assert.match(offer,/^TM1\.O\.[a-f0-9]{24}\.[A-Za-z0-9_-]+$/);
+  await assert.rejects(r.peer.accept(offer),/wrong-role/);
+  const different=machine(),differentOffer=await different.peer.makeOffer(),other=machine(),otherAnswer=await other.peer.answer(differentOffer);
+  await assert.rejects(r.peer.accept(otherAnswer),/invalid-code/);
+  for (const bad of ['bad-code',' '.repeat(24000),withPayload(offer,sdp+'m=audio 9 UDP/TLS/RTP/SAVPF 96\r\n'),
+    withPayload(offer,sdp.replace('typ host','typ relay')),withPayload(offer,sdp.replace('a=fingerprint:','a=unknown:')),
+    withPayload(offer,sdp.replace('v=0','v=1')),withPayload(offer,sdp+'a=x:\x00')]) {
+    await assert.rejects(s.peer.answer(bad),/invalid-code/);
+  }
+  assert.equal(r.peer.state,'waiting');assert.equal(s.peer.state,'waiting');
+  await r.peer.accept(answer);assert.equal(r.peer.state,'connecting');
+  await assert.rejects(r.peer.accept(answer),/wrong-role/);
+  for(const m of [r,s,different,other])m.peer.close();
+});
+
+test('cancelling pending ICE releases resources and stale events cannot close a replacement',async()=>{
+  const m=machine({gather:false});
+  const opening=m.peer.makeOffer();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(m.timers.size,1);const pc=m.connections[0];m.peer.close();
+  await assert.rejects(opening,/closed/);
+  assert.equal(m.timers.size,0);assert.equal(pc.closed,true);assert.equal(m.trace.closed,0);
+  const next=m.peer.makeOffer();await new Promise(resolve=>setImmediate(resolve));m.tick(9500);
+  await assert.rejects(next,/gather-timeout/);assert.equal(m.peer.state,'failed');
+  pc.dispatchEvent(event('iceconnectionstatechange'));assert.equal(m.peer.state,'failed');
+});
+
+test('network failure, event loss and backpressure release the receiver and suppress stale packets',async()=>{
+  const {r,s,rc}=await pair();
+  const pc=r.connections[0];pc.iceConnectionState='disconnected';pc.dispatchEvent(event('iceconnectionstatechange'));
+  r.tick(500);pc.iceConnectionState='connected';pc.dispatchEvent(event('iceconnectionstatechange'));r.tick(2000);
+  assert.equal(r.peer.state,'connected');
+  pc.iceConnectionState='disconnected';pc.dispatchEvent(event('iceconnectionstatechange'));r.tick(1800);
+  assert.equal(r.peer.state,'failed');assert.equal(r.trace.closed,1);assert.equal(s.trace.closed,1);
+  rc.dispatchEvent(event('message',{data:Uint8Array.from([0x90,60,80]).buffer}));assert.equal(r.trace.bytes.length,0);
+  const other=await pair();other.sc.bufferedAmount=100000;
+  assert.equal(other.s.peer.send([0xe3,0,64]),false);assert.equal(other.r.trace.closed,1);
+  const silent=await pair();silent.rc.other=null;silent.r.tick(7600);
+  assert.equal(silent.r.peer.state,'failed');assert.equal(silent.r.timers.size,0);silent.s.peer.close();
+});
+
+test('malformed incoming MIDI and reversed channel direction end the pair without forwarding them',async()=>{
+  for(const invalid of [[0xf0,1,0xf7],[0x90,1],[0x90,128,80],[0x90,60,89,1]]) {
+    const {r,sc}=await pair();sc.send(Uint8Array.from(invalid));
+    assert.equal(r.trace.closed,1);assert.equal(r.trace.bytes.length,0);
+  }
+  const {r,rc,s}=await pair();rc.send(Uint8Array.from([0x90,60,90]));assert.equal(s.peer.state,'failed');assert.equal(r.trace.bytes.length,0);
+});
+
+test('page departure and accept timeout close the peer; insecure context has a precise error',async()=>{
+  const {r,s}=await pair();s.env.dispatchEvent(event('pagehide'));assert.equal(r.trace.closed,1);assert.equal(s.timers.size,0);
+  const a=machine(),b=machine();await a.peer.accept(await b.peer.answer(await a.peer.makeOffer()));
+  a.tick(16001);assert.equal(a.peer.state,'failed');assert.equal(a.trace.closed,0);b.peer.close();
+  const c=machine();c.env.isSecureContext=false;await assert.rejects(c.peer.makeOffer(),/unsupported/);assert.equal(c.connections.length,0);
+});

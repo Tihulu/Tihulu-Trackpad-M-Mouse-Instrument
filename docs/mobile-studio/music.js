@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
+import { SoundEngine } from './audio.js';
+import { MidiManager } from './midi.js';
+
+export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
+export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1});
+export const DRUM_NOTES = Object.freeze({
+  kick: 36, snare: 38, clap: 39, closedhat: 42, openhat: 46, tomlow: 45,
+  tommid: 48, tomhigh: 50, crash: 49, ride: 51, rim: 37, cowbell: 56,
+});
+
+const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).map(([name, pitch]) => [pitch, name]));
+const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0};
+const SEQUENCE_PART = {1: 'arp', 2: 'bass'};
+const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
+const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
+const bound = (value, min, max) => Math.max(min, Math.min(max, value));
+const isPitch = n => Number.isInteger(n) && n >= 0 && n <= 127;
+const owns = (object, key) => Object.hasOwn(object, key);
+const keyOf = (...parts) => JSON.stringify(parts);
+const internal = route => route.mode !== 'midi';
+const external = route => route.mode !== 'internal' && Boolean(route.output);
+
+/** Touch, USB and optical/gyro input share one clock and independently routed buses. */
+export class MusicEngine {
+  constructor({onStep = () => {}, onPorts = () => {}, onInput = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
+    this.audio = audio ?? new SoundEngine();
+    this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
+      [part, {mode: 'internal', channel, output: ''}]));
+    this.running = false;
+    this.epoch = 0;
+    this.onInput = onInput;
+    this.gestures = new Map();
+    this.keys = new Map();
+    this.keyOrder = 0;
+    this.inputPort = '';
+    this.stepOrder = 0;
+    this.voices = new Map();
+    this.controls = new Map();
+    this.drumTimers = new Map();
+    this.airAnchor = null;
+    this.peerSender = null;
+    this.midi = new MidiManager({
+      requestMIDIAccess,
+      onChange: ports => {
+        if (this.inputPort && this.midi.selectedInput !== this.inputPort) this._clearKeyboard();
+        if (!ports.outputs.some(port => port.id === this.routes.air.output)) this.airAnchor = null;
+        this.inputPort = this.midi.selectedInput;
+        onPorts(ports);
+      },
+      onMessage: message => this._input(message.data),
+    });
+    this.seq = new Sequencer({
+      ...clock,
+      onStep: (slot, step, notes) => onStep(SEQUENCE_PART[slot], step, notes),
+      onNoteOn: (slot, note, velocity, owner) => this._on(SEQUENCE_PART[slot], owner, note, velocity),
+      onNoteOff: (slot, note, owner) => this._off(SEQUENCE_PART[slot], owner, note),
+    });
+    this.setSequence('arp', {enabled: false, pattern: 'up'});
+    this.setSequence('bass', {enabled: false, pattern: 'groove'});
+  }
+
+  async start() {
+    const epoch = this.epoch;
+    const ready = await this.audio.start();
+    if (epoch !== this.epoch) return false;
+    this.running = ready || this.midi.ready || this.midi.outputs.length > 0;
+    if (this.running) this.seq.start();
+    return this.running;
+  }
+
+  ports() { return {inputs: this.midi.inputs, outputs: this.midi.outputs}; }
+  async connectMIDI() {
+    if (!await this.midi.connect()) throw Object.assign(new Error(this.midi.state), {code: this.midi.state});
+    return this.ports();
+  }
+  setPeerOutput(sendOrNull) {
+    const sender = typeof sendOrNull === 'function' ? sendOrNull : null;
+    if (sender === this.peerSender) return;
+    if (this.routes.air.output === 'peer-midi') this.airAnchor = null;
+    this.peerSender = sender;
+    this.midi.setPeerOutput(sender);
+  }
+
+  async setInput(id = '') {
+    this._clearKeyboard();
+    return this.midi.setInput(id);
+  }
+
+  setVolume(value) {
+    if (Number.isFinite(value)) this.audio.setMaster(bound(value, 0, 1));
+  }
+  setTempo(bpm) { return this.seq.setBpm(bpm); }
+  setSequence(part, settings = {}) {
+    if (!owns(PATTERNS, part)) return false;
+    return this.seq.configure(BUS[part], {...settings, part: part === 'arp' ? 'synth' : 'bass', source: 0, follow: true});
+  }
+
+  setRoute(part, settings = {}) {
+    if (!owns(this.routes, part)) return false;
+    const old = this.routes[part];
+    const next = {
+      mode: ['internal', 'midi', 'both'].includes(settings.mode) ? settings.mode : old.mode,
+      channel: Number.isInteger(settings.channel) ? bound(settings.channel, 1, 16) : old.channel,
+      output: typeof settings.output === 'string' ? settings.output : old.output,
+    };
+    if (old.mode === next.mode && old.channel === next.channel && old.output === next.output) return false;
+    // Release using the old captured destination. Other parts can still own the same MIDI pitch.
+    if (part === 'air') this.airOff();
+    for (const voice of [...this.voices.values()]) {
+      if (voice.part === part) this._off(part, voice.owner, voice.note);
+    }
+    for (const control of [...this.controls.values()]) {
+      if (control.part === part) this.releaseControl(part, control.owner);
+    }
+    if (part === 'drums') this._clearDrums();
+    if (part !== 'helper') {
+      this.audio.stopPlayer(BUS[part]);
+      for (const action of Object.keys(NEUTRAL)) this._applyLocal(BUS[part], action);
+    }
+    this.routes[part] = next;
+    return true;
+  }
+
+  _on(part, owner, note, velocity, localOnly = false) {
+    if (!this.running || !isPitch(note)) return;
+    const key = keyOf(part, owner, note);
+    if (this.voices.has(key)) return;
+    const route = this.routes[part], bus = BUS[part];
+    const local = internal(route), wire = !localOnly && external(route);
+    const timbre = part === 'arp' ? 'synth' : part === 'bass' ? 'bass' : 'keys';
+    if (local) this.audio.noteOn(note, velocity, bus, key, timbre);
+    if (wire) this.midi.noteOn(route.output, route.channel, note, velocity, key);
+    this.voices.set(key, {part, owner, note, local, wire, bus, output: route.output, channel: route.channel});
+  }
+
+  _off(part, owner, note) {
+    const key = keyOf(part, owner, note), voice = this.voices.get(key);
+    if (!voice) return;
+    this.voices.delete(key);
+    if (voice.local) this.audio.noteOff(note, voice.bus, key);
+    if (voice.wire) this.midi.noteOff(voice.output, voice.channel, note, key);
+  }
+
+  chordOn(owner, notes, velocity = 100) {
+    if (!this.running || !Array.isArray(notes) || owner == null) return;
+    const next = [...new Set(notes.filter(isPitch))];
+    if (!next.length || velocity <= 0) { this.chordOff(owner); return; }
+    const id = String(owner), voiceOwner = 'touch:' + id;
+    const prior = this.gestures.get(id)?.notes ?? [];
+    for (const note of prior) if (!next.includes(note)) this._off('chords', voiceOwner, note);
+    this.gestures.set(id, {notes: next, order: ++this.stepOrder});
+    for (const note of next) this._on('chords', voiceOwner, note, velocity);
+    this._follow();
+  }
+
+  chordOff(owner) {
+    const id = String(owner), gesture = this.gestures.get(id);
+    if (!gesture) return;
+    this.gestures.delete(id);
+    for (const note of gesture.notes) this._off('chords', 'touch:' + id, note);
+    this._follow();
+  }
+
+  helperTestOn(owner, note = 60) {
+    if (owner == null || !isPitch(note)) return;
+    this.helperTestOff(owner);
+    this._on('helper', 'test:' + String(owner), note, 100);
+  }
+
+  helperTestOff(owner) {
+    const key = 'test:' + String(owner);
+    for (const voice of this.voices.values()) {
+      if (voice.part === 'helper' && voice.owner === key) this._off('helper', key, voice.note);
+    }
+  }
+
+  _follow() {
+    // The latest pad or USB chord wins; releasing it reveals the previous held gesture.
+    let active = this.keys.size ? {notes: [...new Set([...this.keys.values()].map(key => key.note))].sort((a,b) => a-b), order: this.keyOrder} : null;
+    for (const gesture of this.gestures.values()) {
+      if (!active || gesture.order > active.order) active = gesture;
+    }
+    this.seq.setChord(0, active?.notes ?? []);
+  }
+
+  drum(pitch, velocity = 110) {
+    const note = typeof pitch === 'string' ? DRUM_NOTES[pitch] : pitch;
+    const name = DRUM_IDS.get(note);
+    if (!name || velocity <= 0 || !this.running) return;
+    const route = this.routes.drums;
+    if (internal(route)) this.audio.playDrum(name, velocity, BUS.drums);
+    if (!external(route)) return;
+    // A second hit must articulate even if it arrives within the previous gate.
+    const owner = 'drum:' + note;
+    clearTimeout(this.drumTimers.get(note));
+    this.midi.releaseOwner(owner);
+    this.midi.noteOn(route.output, route.channel, note, velocity, owner);
+    this.drumTimers.set(note, setTimeout(() => {
+      this.midi.releaseOwner(owner);
+      this.drumTimers.delete(note);
+    }, 85));
+  }
+
+  _clearDrums() {
+    for (const [note, timer] of this.drumTimers) {
+      clearTimeout(timer);
+      this.midi.releaseOwner('drum:' + note);
+    }
+    this.drumTimers.clear();
+  }
+
+  control(part, target, value, owner = 'touch') {
+    if (!this.running || !owns(this.routes, part) || !owns(CONTROL, target) || !Number.isFinite(value)) return;
+    const action = CONTROL[target], route = this.routes[part], bus = BUS[part];
+    const key = keyOf('control', part, owner, action);
+    const normalized = bound(value, action === 'pitch' ? -1 : 0, 1);
+    this.controls.set(key, {part, owner, action, bus, local: internal(route), value: normalized, order: ++this.stepOrder});
+    if (internal(route)) this._applyLocal(bus, action);
+    if (external(route)) this.midi.control(route.output, route.channel, action, normalized, key);
+  }
+
+  _applyLocal(bus, action) {
+    let value = NEUTRAL[action], order = -1;
+    for (const claim of this.controls.values()) {
+      if (!claim.local || claim.bus !== bus || claim.action !== action) continue;
+      if (action === 'sustain') value = Math.max(value, claim.value);
+      else if (claim.order > order) { value = claim.value; order = claim.order; }
+    }
+    this.audio.setControl(bus, action, action === 'sustain' ? value >= .5 : value);
+  }
+
+  releaseControl(part, owner = 'touch') {
+    for (const [key, claim] of this.controls) {
+      if (claim.part !== part || claim.owner !== owner) continue;
+      this.controls.delete(key);
+      this.midi.releaseOwner(key);
+      if (claim.local) this._applyLocal(claim.bus, claim.action);
+    }
+  }
+
+  /** Fractional MIDI pitch drives the local oscillator continuously and the external
+   *  synth through note plus pitch bend (receiver range ±2 semitones). */
+  air(pitch, level = .8) {
+    if (!this.running || !Number.isFinite(pitch) || !Number.isFinite(level)) return;
+    if (level <= 0) { this.airOff(); return; }
+    pitch = bound(pitch, 0, 127); level = bound(level, 0, 1);
+    const route = this.routes.air;
+    if (internal(route)) this.audio.glideAir(pitch, level, BUS.air, 'air:local');
+    if (!external(route) || !this.midi.outputs.some(port => port.id === route.output)) return;
+    if (this.airAnchor === null || Math.abs(pitch - this.airAnchor) > 1.98) {
+      if (this.airAnchor !== null) this.midi.releaseOwner('air:key');
+      this.airAnchor = Math.round(pitch);
+      this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
+      this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+      this.midi.noteOn(route.output, route.channel, this.airAnchor, 106, 'air:key');
+    } else {
+      this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
+      this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+    }
+  }
+
+  airOff() {
+    this.audio.noteOff(0, BUS.air, 'air:local');
+    this.midi.releaseOwner('air:key');
+    this.midi.releaseOwner('air:bend');
+    this.midi.releaseOwner('air:level');
+    this.airAnchor = null;
+  }
+
+  _input(bytes) {
+    if (bytes.length < 2) return;
+    const [status, note, velocity = 0] = bytes;
+    const channel = (status & 15) + 1, kind = status & 240;
+    if ((kind === 144 || kind === 128) && isPitch(note)) {
+      this.onInput({channel, note, velocity: kind === 144 ? velocity : 0});
+    }
+    // Channel discovery works as soon as the keyboard is selected, even
+    // before the separate audio gesture unlocks the performance engine.
+    if (!this.running) return;
+    if (kind === 176 && (note === 120 || note === 123)) {
+      this._clearKeyboard(channel, {resetControls: note === 120});
+      return;
+    }
+    const controller = kind === 224 ? 'pitch' : kind === 176 ?
+      ({1: 'modulation', 11: 'expression', 64: 'sustain', 74: 'brightness'}[note]) : null;
+    if (controller) {
+      const key = keyOf('usbControl', channel, controller);
+      const value = controller === 'pitch' ? (((velocity << 7) | note) - 8192) / 8192 : velocity / 127;
+      this.controls.set(key, {part: 'chords', owner: 'usb:' + channel, inputChannel: channel, action: controller,
+        bus: BUS.chords, local: true, value, order: ++this.stepOrder});
+      this._applyLocal(BUS.chords, controller);
+      return;
+    }
+    if (!isPitch(note) || (kind !== 144 && kind !== 128)) return;
+    const id = keyOf(channel, note), owner = 'usb:' + id;
+    if (kind === 144 && velocity > 0) {
+      if (this.keys.has(id)) this._off('chords', owner, note);
+      this.keys.set(id, {note, channel});
+      this.keyOrder = ++this.stepOrder;
+      this._on('chords', owner, note, velocity, true);
+    } else {
+      this.keys.delete(id);
+      this._off('chords', owner, note);
+    }
+    this._follow();
+  }
+
+  _clearKeyboard(channel, {resetControls = true} = {}) {
+    if (resetControls) {
+      for (const [key, claim] of this.controls) {
+        if (!claim.inputChannel || (channel && channel !== claim.inputChannel)) continue;
+        this.controls.delete(key);
+        this._applyLocal(claim.bus, claim.action);
+      }
+    }
+    for (const [id, key] of this.keys) {
+      if (channel && key.channel !== channel) continue;
+      this._off('chords', 'usb:' + id, key.note);
+      this.keys.delete(id);
+    }
+    this._follow();
+  }
+
+  panic() {
+    ++this.epoch;
+    this.seq.stop();
+    this.gestures.clear(); this.keys.clear();
+    this._clearDrums();
+    this.airOff();
+    this.midi.panic();
+    this.voices.clear(); this.controls.clear();
+    this.audio.panic();
+    if (this.running) this.seq.start();
+  }
+}

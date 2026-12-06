@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {MidiReceiver} from '../../docs/mobile-studio/receiver.js';
+
+function rig() {
+  const sent = {one:[], two:[], 'peer-midi':[]};
+  const ports = Object.fromEntries(Object.keys(sent).map(id =>
+    [id, {id, state:'connected', send:bytes=>sent[id].push([...bytes])}]));
+  const rx = new MidiReceiver(id=>ports[id]);
+  rx.select('one');
+  return {rx,sent,ports};
+}
+test('receiver cleanup touches only owned pitches and modified MIDI controls', () => {
+  const {rx,sent} = rig();
+  rx.receive([0x92,62,100]); rx.receive([0x92,65,100]); rx.receive([0x82,65,0]);
+  rx.receive([0x80,44,0]); // another instrument's note-off
+  rx.receive([0xe2,20,80]); rx.receive([0xb2,64,127]); rx.receive([0xb2,74,36]);
+  const before = sent.one.length;
+  rx.silence();
+  assert.deepEqual(sent.one.slice(before),[[0x82,62,0],[0xe2,0,64],[0xb2,64,0],[0xb2,74,104]]);
+  assert.ok(sent.one.every(([status])=>(status&15)===2));
+  assert.ok(sent.one.every(([s,cc])=>(s&240)!==176 || ![120,123].includes(cc)));
+  rx.silence(); assert.equal(sent.one.length,before+4);
+});
+
+test('receiver port edits release on the old port and never forward to a peer', () => {
+  const {rx,sent} = rig();
+  rx.receive([0x99,36,111]); rx.select('two');
+  assert.deepEqual(sent.one,[[0x99,36,111],[0x89,36,0]]);
+  rx.receive([0x90,60,99]); rx.select('peer-midi');
+  assert.deepEqual(sent.two,[[0x90,60,99],[0x80,60,0]]);
+  assert.equal(rx.receive([0x90,65,100]),false);
+  assert.deepEqual(sent['peer-midi'],[]);
+});
+
+test('on USB loss pending note and pedal cleanup is delivered once if the same output returns', () => {
+  const {rx,sent,ports} = rig();
+  rx.receive([0x94,45,112]); rx.receive([0xb4,64,127]);
+  ports.one.state = 'disconnected'; rx.refresh(); rx.select('two');
+  rx.receive([0x91,72,112]);
+  ports.one.state = 'connected';
+  rx.refresh(); rx.refresh();
+  assert.deepEqual(sent.one,[[0x94,45,112],[0xb4,64,127],[0x84,45,0],[0xb4,64,0]]);
+  assert.deepEqual(sent.two,[[0x91,72,112]]);
+});
+
+test('incoming channel-mode panic is scoped; unrelated channels and unsupported packets stay isolated', () => {
+  const {rx,sent} = rig();
+  rx.receive([0x92,67,100]); rx.receive([0x9a,34,110]); rx.receive([0xb2,1,50]);
+  rx.receive([0xb2,123,0]);
+  assert.deepEqual(sent.one.slice(3),[[0x82,67,0],[0xb2,1,0]]);
+  assert.equal(rx.receive([0xb0,127,0]),false);
+  assert.equal(rx.receive([0xf0,3,2]),false);
+  assert.equal(rx.receive([0x90,128,2]),false);
+  rx.silence();
+  assert.deepEqual(sent.one.at(-1),[0x8a,34,0]);
+});
