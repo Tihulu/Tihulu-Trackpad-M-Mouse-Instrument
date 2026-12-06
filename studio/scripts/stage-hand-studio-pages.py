@@ -20,6 +20,32 @@ SOURCE_PATHS = ("studio/Resources/gesture-player", "studio/scripts/package-hand-
 POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
           "style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; "
           "worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+VERSIONED_SUFFIXES = {".mjs", ".js", ".css"}
+
+
+def versioned_assets(files, revision):
+    """Keep every first-party dependency in the entry page's source revision."""
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Asset filenames require the complete source revision.")
+    versions = {name: str(Path(name).with_name(Path(name).stem + "." + revision + Path(name).suffix))
+                for name in files if not name.startswith("vendor/") and Path(name).suffix in VERSIONED_SUFFIXES}
+    references = re.compile(r'''(["'])(\./[^"'\r\n]+)\1''')
+
+    def rewrite(body):
+        def replace(match):
+            name = match[2][2:]
+            return match[1] + "./" + versions[name] + match[1] if name in versions else match[0]
+        return references.sub(replace, body.decode("utf-8")).encode("utf-8")
+
+    result = dict(files)
+    for name in versions:
+        body = rewrite(files[name])
+        result[name] = body
+        result[versions[name]] = body
+    for name in files:
+        if Path(name).suffix == ".html":
+            result[name] = rewrite(files[name])
+    return result, versions
 
 
 def public_html(body, revision, drums=False):
@@ -71,10 +97,13 @@ def stage(ref, vendor, site_root):
         files["drums.html"] = public_html(files["drums.html"], revision, drums=True)
         files["pages.css"] = (".publicInfo{max-width:1240px;margin:auto;padding:0 clamp(15px,4vw,60px) 24px;"
                               "color:#bdcdc3;font-size:.85rem;line-height:1.55}.publicInfo a{white-space:nowrap}\n").encode()
+        files, versions = versioned_assets(files, revision)
         manifest = {"sourceRevision":revision, "sourceURL":SOURCE_URL + "/tree/" + revision,
+                    "versionedAssets":versions,
                     "files":{name:hashlib.sha256(body).hexdigest() for name, body in sorted(files.items())}}
         files["source.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     camera = site_root / "camera"
+    # Older revisioned modules remain available to tabs opened before this publish.
     for name, body in files.items():
         destination = camera / name
         destination.parent.mkdir(parents=True, exist_ok=True)

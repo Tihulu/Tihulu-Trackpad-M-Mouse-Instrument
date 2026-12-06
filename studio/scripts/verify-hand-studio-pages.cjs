@@ -12,6 +12,21 @@ async function main() {
   for (const [file,digest] of Object.entries(manifest.files)) {
     assert.equal(createHash("sha256").update(fs.readFileSync(path.join(root,"camera",file))).digest("hex"),digest,file);
   }
+  const versions = manifest.versionedAssets;
+  assert.ok(versions && Object.keys(versions).length>0,"Missing revisioned player assets.");
+  const cohort = new Set(Object.values(versions));
+  for (const [alias,versioned] of Object.entries(versions)) {
+    const extension=path.extname(alias);
+    assert.equal(versioned,alias.slice(0,-extension.length)+"."+manifest.sourceRevision+extension,alias);
+    assert.ok(!versioned.startsWith("vendor/") && manifest.files[alias] && manifest.files[versioned],versioned);
+    const body=fs.readFileSync(path.join(root,"camera",versioned),"utf8");
+    assert.equal(body,fs.readFileSync(path.join(root,"camera",alias),"utf8"),alias);
+    for (const match of body.matchAll(/(["'])(\.\/[^"'\r\n]+)\1/g)) {
+      const target=match[2].slice(2);
+      if (!target.startsWith("vendor/") && /\.(?:mjs|js|css)$/.test(target))
+        assert.ok(cohort.has(target),versioned+" imports an unversioned or missing dependency: "+target);
+    }
+  }
   const types = {".html":"text/html", ".css":"text/css", ".mjs":"text/javascript", ".js":"text/javascript",
     ".wasm":"application/wasm", ".task":"application/octet-stream", ".json":"application/json"};
   const executable = [process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium"].find(value=>value && fs.existsSync(value));
@@ -36,13 +51,23 @@ async function main() {
   try {
     browser = await chromium.launch({executablePath:executable,headless:true,args,timeout:15000});
     const context = await browser.newContext({viewport:{width:1280,height:900}});
-    const errors = [], external = [], vendor = [];
+    const errors = [], policyErrors = [], external = [], vendor = [], firstParty = new Set();
+    context.on("request",request=>{
+      const url=new URL(request.url()),base=prefix+"/camera/";
+      if (url.origin===origin && url.pathname.startsWith(base)) {
+        const name=url.pathname.slice(base.length);
+        if (!name.startsWith("vendor/") && /\.(?:mjs|js|css)$/.test(name)) firstParty.add(name);
+      }
+    });
     await context.route("**/*",route=>{
       if (new URL(route.request().url()).origin===origin) return route.continue();
       external.push(route.request().url()); return route.abort();
     });
     const page = await context.newPage();
     page.on("pageerror",error=>errors.push(error.message));
+    page.on("console",message=>{
+      if (message.type()==="error" && /content.security.policy/i.test(message.text())) policyErrors.push(message.text());
+    });
     page.on("response",response=>{
       if (response.url().includes("/vendor/")) vendor.push({url:response.url(),status:response.status(),type:response.headers()["content-type"]});
     });
@@ -50,7 +75,8 @@ async function main() {
     await page.locator("#cameraPlayerLink").click();
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
-    const scales = await page.evaluate(async()=>Object.keys((await import(new URL("./scale-catalog.mjs",location.href).href)).studioScales).length);
+    const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
+      "./"+versions["scale-catalog.mjs"]);
     assert.equal(scales,113);
     for (const name of ["chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md"]) {
@@ -76,6 +102,18 @@ async function main() {
     assert.match(running.audio,/ready/i);
     await page.locator("#stop").click();
     await page.waitForFunction(()=>!document.querySelector("#start").disabled);
+    await page.locator("#songWorkspace").click();
+    await page.locator("#songPlay").click();
+    await page.waitForFunction(()=>document.querySelector("#songStatus").textContent.startsWith("Playing"));
+    assert.match(await page.locator("#audioStatus").textContent(),/ready/i);
+    await page.locator("#songStop").click();
+    await page.waitForFunction(()=>document.querySelector("#songStatus").textContent==="Song stopped." &&
+      !document.querySelector("#songPlay").disabled && document.querySelector("#songPause").disabled &&
+      document.querySelector("#songPitches").textContent==="Ready");
+    const stoppedPosition=await page.locator("#songSeek").inputValue();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator("#songSeek").inputValue(),stoppedPosition,"Stopped song position advanced.");
+    await page.locator("#freeWorkspace").click();
     await page.getByRole("link",{name:"Drum Pads & Air Drums",exact:true}).click();
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/drums.html");
     await page.locator("#pads .pad").first().waitFor({state:"attached"});
@@ -92,10 +130,15 @@ async function main() {
     assert.ok(vendor.some(item=>item.url.endsWith(".wasm") && item.type==="application/wasm"),"WASM did not load correctly");
     assert.ok(vendor.some(item=>item.url.endsWith("hand_landmarker.task")),"Camera model was not loaded");
     assert.ok(vendor.every(item=>item.status===200),JSON.stringify(vendor));
+    for (const name of firstParty) assert.ok(cohort.has(name),"The entry loaded an asset from another revision: "+name);
+    for (const alias of ["player.mjs","song-workspace.mjs","song-player.mjs","music.mjs","drum-player.mjs","style.css","drums.css","pages.css"])
+      assert.ok(firstParty.has(versions[alias]),"The entry did not exercise "+alias);
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
+    assert.deepEqual(policyErrors,[]);
     console.log(JSON.stringify({result:"PASS",sourceRevision:manifest.sourceRevision,scales,running,vendor,
-      widths:[320,390,768,1280],navigation:"Home → camera → drums → camera"},null,2));
+      versionedAssets:[...firstParty].sort(),songStop:"Song stopped. · Ready · position retained",
+      widths:[320,390,768,1280],navigation:"Home → camera → song → drums → camera"},null,2));
   } finally {
     await browser?.close();
     await new Promise(resolve=>server.close(resolve));

@@ -34,7 +34,7 @@ async function rehearse(frame, scenario) {
     get("testSound").click();
     await new Promise(resolve => setTimeout(resolve,500));
     check(!get("start").disabled && get("synthReceipt").innerText.includes("C4"), "Local test result was lost");
-  } else if (scenario === "tuning") {
+  } else if (scenario === "tuning" || scenario === "tuningDelayed") {
     const catalogueIDs = new Set();
     const groups = [...get("scaleGroup").options].map(option => option.value);
     for (const group of groups) {
@@ -66,15 +66,36 @@ async function rehearse(frame, scenario) {
     frame.style.width="320px"; frame.style.height="568px";
     get("scaleRange").closest("details").open=true;
     check(doc.documentElement.scrollWidth <= 320, "Tuning details overflow a narrow phone at " + doc.documentElement.scrollWidth + "px");
+    const originalFileText = win.File.prototype.text;
+    let fileReads = 0, delayedReadCompleted = false;
+    if (scenario === "tuningDelayed") win.File.prototype.text = async function() {
+      const read = ++fileReads;
+      const text = await originalFileText.call(this);
+      if (read === 3) {
+        // A real File read can finish after the old one-second virtual-time
+        // polling window. The product must still replace the collection.
+        await new Promise(resolve => win.setTimeout(resolve,1500));
+        delayedReadCompleted = true;
+      }
+      return text;
+    };
     async function importJSON(value) {
       const transfer = new win.DataTransfer();
       transfer.items.add(new win.File([JSON.stringify(value)], "scale.json", {type:"application/json"}));
       get("importScales").files = transfer.files;
+      get("importStatus").textContent = "";
+      const complete = new Promise(resolve => {
+        const observer = new win.MutationObserver(() => {
+          if (!get("importStatus").textContent) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(get("importStatus"), {childList:true,subtree:true,characterData:true});
+      });
       get("importScales").dispatchEvent(new win.Event("change"));
-      for (let i=0; i<100; i++) {
-        if (get("importStatus").textContent) break;
-        await new Promise(resolve=>setTimeout(resolve,10));
-      }
+      // The unchanged browser/command budgets bound a missing completion.
+      // Pending IO must not be mistaken for a completed, incorrect import.
+      await complete;
     }
     const scale = {name:"My Rast", intervals:[0,2,4], centOffsets:{"2":-19}, allowEqualTemperedMIDI:false};
     await importJSON([{id:"cff8be34-823e-4ec3-98db-201840e09b9d",scale,root:36,favorite:true}]);
@@ -90,6 +111,8 @@ async function rehearse(frame, scenario) {
     await importJSON({...scale,name:"Other"});
     check(get("scale").value==="personal.single" && get("scale").options.length===1 &&
       get("root").value==="36", "Raw CustomScale import failed or old library remained");
+    if (scenario === "tuningDelayed")
+      check(delayedReadCompleted, "Raw CustomScale was asserted before its delayed file read completed");
     const keyboard = {format:"com.tihulu.instrument.hand-studio-keyboard",version:1,
       name:"Uşşak · applied",tonic:60,firstInput:60,commaDivisions:53,source:"Native World editor",note:"Applied key cents",
       keys:[{input:48,pitch:48},{input:60,pitch:60},{input:62,pitch:61.64875},{input:61,pitch:62.5025},{input:74,pitch:73.905}]};
@@ -110,6 +133,7 @@ async function rehearse(frame, scenario) {
     await new Promise(resolve=>setTimeout(resolve,30));
     check(get("scale").value==="personal.keyboard" && !win.location.hash &&
       get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
+    win.File.prototype.text = originalFileText;
   } else if (scenario === "customChords") {
     choose("layout","expressiveChords");
     choose("chordBank","jazz");
@@ -278,6 +302,7 @@ async function rehearse(frame, scenario) {
 for (const [scenario,title] of [
   ["layout","Hand Studio offers a reachable synth test and camera start on phone, tablet and desktop"],
   ["tuning","Studio collections, finite ranges, comma variants and personal scales reach the camera on a narrow phone"],
+  ["tuningDelayed","personal scale import waits for a delayed real file read before replacing the collection"],
   ["customChords","five finger chords open from the selected progression and retain custom microtonal edits with validation"],
   ["soundSettings","ADSR, filter, delay, compressor and arpeggiator settings are accessible and update the live synth"],
   ["routes","visiting Helper preserves the chosen instrument output and feedback follows the actual MIDI port"],
