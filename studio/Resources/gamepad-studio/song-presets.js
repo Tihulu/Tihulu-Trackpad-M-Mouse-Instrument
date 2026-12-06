@@ -107,6 +107,8 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const $ = selector => document.querySelector(selector);
   const body = `<div class="field"><label for="song-choice">${say('Repertoire & my presets','Repertuvar ve presetlerim')}</label>
     <select id="song-choice"></select></div><div id="song-preview"></div>
+    <div class="song-actions song-delete" hidden><button class="button ghost small" type="button" id="song-delete">${say('Delete selected preset','Seçili preseti sil')}</button>
+      <button class="button subtle small" type="button" id="song-delete-confirm" hidden>${say('Confirm deletion','Silmeyi onayla')}</button></div>
     <details class="world-bank song-save"><summary>${saveLabel}</summary>
       <form id="song-save-form"><label class="field" for="song-name">${say('Preset name','Preset adı')}
         <input id="song-name" type="text" maxlength="72" required autocomplete="off"></label>
@@ -129,6 +131,9 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     const song = factory.get(selected), saved = personal.find(s => s.id === selected);
     const mapped = song ? applyRepertoire(player, song) : saved ? applyPersonal(player, saved) : null;
     replace.hidden = !saved;
+    $('.song-delete').hidden = !saved;
+    $('#song-delete').hidden = false;
+    $('#song-delete-confirm').hidden = true;
     load.disabled = !mapped;
     name.value = saved?.name ?? '';
     status.textContent = '';
@@ -177,6 +182,25 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
       status.textContent = errors[error.message] || say('Could not save on this device. Check browser storage.', 'Bu cihaza kaydedilemedi. Tarayıcı depolama ayarlarını kontrol et.');
     }
   }
+  $('#song-delete').addEventListener('click', () => {
+    const saved = personal.find(s => s.id === selected);
+    if (!saved) return;
+    $('#song-delete').hidden = true;
+    $('#song-delete-confirm').hidden = false;
+    status.textContent = say('Delete “', '“') + saved.name + say('” from My presets?', '” presetlerimden silinsin mi?');
+    $('#song-delete-confirm').focus();
+  });
+  $('#song-delete-confirm').addEventListener('click', () => {
+    if (!personal.some(s => s.id === selected)) return;
+    try {
+      storage.removeItem(keyPrefix + selected);
+      selected = '';
+      personal = personalSongs(storage);
+      populate(); update();
+      status.textContent = say('Preset deleted.', 'Preset silindi.');
+      choice.focus();
+    } catch {status.textContent = say('Could not delete this preset.', 'Bu preset silinemedi.');}
+  });
   choice.addEventListener('change', update);
   $('#song-save-form').addEventListener('submit', event => { event.preventDefault(); store(); });
   replace.addEventListener('click', () => store(selected));
@@ -187,5 +211,5 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     else if (saved) apply(applyPersonal(player, saved), saved.name);
     else {personal = personalSongs(storage); selected = ''; populate(); update();}
   });
-  populate();
+  populate(); update();
 }

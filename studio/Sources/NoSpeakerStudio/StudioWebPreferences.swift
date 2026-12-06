@@ -46,9 +46,18 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
             }
             sessionStorage.setItem(stamp, '\#(installation)');
           }
+          // Surface a native preference limit to the studio before its Save confirmation.
+          // An existing song can still be updated, or removed, when the library is full.
+          const utf8 = new TextEncoder();
           proto.setItem = function(key, value) {
-            setItem.call(this,key,value);
-            if (this === local && owns(String(key))) mirror(String(key),String(value));
+            if (this !== local || !owns(String(key))) return setItem.call(this,key,value);
+            const name = String(key), text = String(value);
+            if (utf8.encode(name).length > 512 || utf8.encode(text).length > 256 * 1024 ||
+                (local.getItem(name) === null && names().length >= 128)) {
+              throw new DOMException('Studio preference storage is full.', 'QuotaExceededError');
+            }
+            setItem.call(this,name,text);
+            mirror(name,text);
           };
           proto.removeItem = function(key) {
             removeItem.call(this,key);

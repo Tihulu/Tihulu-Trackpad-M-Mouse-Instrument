@@ -21,7 +21,7 @@ function open({studio, port, actualPort = port, saved = {}, pathname, frame = tr
   win.top = frame ? win : {};
   const source = injected.replaceAll('\\#(port)',port).replaceAll('\\#(gamepad)',String(studio==='gamepad'))
     .replaceAll('\\#(installation)','one-window').replaceAll('\\#(payload)',Buffer.from(JSON.stringify(saved)).toString('base64'));
-  const context = {window:win, Storage, localStorage, sessionStorage, TextDecoder, Uint8Array, atob,
+  const context = {window:win, Storage, localStorage, sessionStorage, TextDecoder, TextEncoder, DOMException, Uint8Array, atob,
     location:{origin:'http://127.0.0.1:'+actualPort,pathname}};
   vm.runInNewContext(source,context);
   return {local:localStorage, session:sessionStorage, writes};
@@ -99,4 +99,27 @@ test('named camera and controller presets remain separate across launches', () =
     assert.equal(again.local.getItem(firstKey),null);
     assert.equal(again.local.getItem(secondKey),bank);
   }
+});
+
+test('named records report native storage limits before a save can claim success', () => {
+  const prefix = 'tihulu-gamepad-song-v1:', saved = {};
+  const options = {studio:'gamepad',pathname:'/gamepad-studio/index.html',saved};
+  const first = open({...options,port:43001});
+  for (let i=0; i<128; i++) first.local.setItem(prefix+i,'initial');
+  first.local.setItem(prefix+'0','updated');
+  first.local.setItem('unrelated','web only');
+  const quota = e => e.name==='QuotaExceededError';
+  const denied = prefix+'extra';
+  assert.throws(()=>first.local.setItem(denied,'unavailable'),quota);
+  assert.equal(first.local.getItem(denied),null);
+  assert.equal(saved[denied],undefined);
+  assert.throws(()=>first.local.setItem(prefix+'1','🎵'.repeat(65537)),quota);
+  assert.equal(first.local.getItem(prefix+'1'),'initial');
+  first.local.removeItem(prefix+'127');
+  assert.throws(()=>first.local.setItem(prefix+'é'.repeat(256),'long key'),quota);
+  first.local.setItem(denied,'accepted');
+  const next = open({...options,port:43002});
+  assert.equal(next.local.getItem(prefix+'0'),'updated');
+  assert.equal(next.local.getItem(prefix+'127'),null);
+  assert.equal(next.local.getItem(denied),'accepted');
 });

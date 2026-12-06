@@ -192,4 +192,5 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .song-grid li{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;color:var(--text);font-size:.88rem}
 .song-grid kbd{min-width:2.1rem;padding:4px 6px;text-align:center;border:1px solid var(--line);border-radius:5px;color:var(--accent)}
 .song-save form{display:grid;gap:10px;padding-top:14px}.song-actions,.control-selection{flex-wrap:wrap}.song-actions{display:flex;gap:8px}
-.song-save [hidden]{display:none}
+.song-save [hidden],.song-delete[hidden],.song-delete [hidden]{display:none}
+.song-delete{margin-top:8px}
