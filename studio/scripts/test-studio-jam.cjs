@@ -39,7 +39,7 @@ async function rehearse() {
   await wait(()=>camera.fixtureGesture && doc.querySelector("#role-select"),"studio startup");
   const camOut=(await camera.navigator.requestMIDIAccess()).outputs.get("studio-out");
   const hands=await camera.fixtureGesture({mode:"midi",port:camOut,channel:4});
-  click("#midi-button"); await wait(()=>doc.querySelector('#midi-output option[value="studio-out"]'),"Gamepad MIDI");
+  click("#midi-button"); await wait(()=>doc.querySelector("#toast").textContent.includes("MIDI ready"),"Gamepad MIDI");
   const player=i=>click('[data-select-player="'+i+'"]');
   for (const [i,preset,style] of [[1,"bass-seq","root"],[2,"synth-seq","up"]]) {
     player(i); choose("#role-select","pads"); choose("#pad-preset",preset);
@@ -61,8 +61,9 @@ async function rehearse() {
     if (noteOns(2,start).some(n=>n!==root) || noteOns(3,start).some(n=>!notes.includes(n))) throw Error("Previous chord leaked");
   }
   await chord([60,64,67],36);
-  const key=(type)=>doc.dispatchEvent(new gamepad.KeyboardEvent(type,{key:"a",code:"KeyA",bubbles:true}));
-  key("keydown"); await wait(()=>noteOns(10).includes(36),"independent kick"); key("keyup");
+  const pad=doc.querySelector('[data-pad="0"]');
+  const hit=type=>pad.dispatchEvent(new gamepad.PointerEvent(type,{pointerId:1,button:0,bubbles:true}));
+  hit("pointerdown"); await wait(()=>noteOns(10).includes(36),"independent kick"); hit("pointerup");
   await chord([62,65,69],38);
   hands.update([]); await pause(180);
   const length=gamepad.wire.length;
