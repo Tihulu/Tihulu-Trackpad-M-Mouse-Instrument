@@ -29,6 +29,7 @@ import NoSpeakerCore
         #expect(value.label == expected.label && value.group == expected.group)
         #expect(value.kind == expected.kind && value.octavePeriodic == expected.octavePeriodic)
         #expect(value.source == expected.source && value.note == expected.note)
+        #expect(value.equalDivisions == expected.equalDivisions)
         try #require(value.steps.count == expected.steps.count)
         // Platforms can differ by a few ULPs when computing historical fifth chains via log2.
         #expect(zip(value.steps, expected.steps).allSatisfy { abs($0.0 - $0.1) < 1e-10 },

@@ -6,6 +6,12 @@ For now the optional output reserves the motor, like haptic chords. Chord haptic
 
 ## Controller behavior on lift
 
-Open **Touch Bar & Tilt → Touch Bar setup and customization → Controller behavior on lift**. Pitch Bend, Vibrato, Expression, Filter Cutoff and Wah each have a **Return on Lift** or **Keep Last Value** setting on the native and on-screen bars. Save the profile to recall the choices together. Older profiles use the original defaults, with Pitch Bend returning and the other four holding their last value.
+Open **Touch Bar & Tilt → Touch Bar setup and customization → Controller behavior on lift**. Fretless Glide, Pitch Bend, Vibrato, Expression, Filter Cutoff and Wah each have a **Return on Lift** or **Keep Last Value** setting on the native and on-screen bars. Save the profile to recall the choices together. Older profiles use the original defaults, with Fretless Glide and Pitch Bend returning and the other four holding their last value.
 
-Return centers Pitch Bend, restores Expression to full level, and clears Vibrato, Filter Cutoff and Wah to zero. Fretless Glide still releases its note and centers the bend on lift. Focus loss, Stop and Panic keep their existing cleanup behavior.
+Return centers Fretless Glide and Pitch Bend, restores Expression to full level, and clears Vibrato, Filter Cutoff and Wah to zero. Fretless Glide releases its owned note on lift under either choice, following the selected sustain behavior. Keep Last Value retains the glide position and bend, including for a sustained note. Focus loss, Stop and Panic reset held controller values. A Standard/World keyboard accepts the five keyboard Helper controls. Fretless Glide owns its note as a separate instrument.
+
+## Glide length
+
+With Fretless Glide enabled, **Touch Bar layout → Horizontal glide length** adjusts its travel from **1× to 4×** in quarter steps. At 1×, the native strip has a preferred width of 114 points and the on-screen slider fills its row. Longer native strips reserve more physical Touch Bar space. macOS customization and the enabled items determine what fits. Longer on-screen strips scroll horizontally within their row. The length setting controls the physical travel distance.
+
+The length is saved with the profile and profile library. Profiles saved before this setting default to 1× and Return on Lift for Fretless Glide. Changing the profile uses the release/reinstall path. Output activation requires its explicit Start action.

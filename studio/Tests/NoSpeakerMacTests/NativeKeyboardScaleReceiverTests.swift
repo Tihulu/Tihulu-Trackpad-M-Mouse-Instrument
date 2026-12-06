@@ -311,7 +311,7 @@ import NoSpeakerCore
     #expect(!host.setTouchBarControl(.fretless, position: 1, session: barSession))
     try inject(input, [0x95, 60, 99, 0x95, 64, 88, 0xb5, 64, 93])
     try await waitFor { barTrace.snapshot().last?.word == 0x20b0405d }
-    for zone in TouchBarProfile.liftConfigurableZones {
+    for zone in TouchBarProfile.keyboardControlZones {
         let position = zone == .expression ? 0.0 : 1.0
         try #require(host.setTouchBarControl(zone, position: position, session: barSession))
         try #require(host.setTouchBarControl(zone, position: position, session: barSession))

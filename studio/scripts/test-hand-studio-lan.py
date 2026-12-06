@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 import http.client
 import importlib.util
 from pathlib import Path
+import re
+import runpy
 import socket
 import ssl
 import tempfile
@@ -11,10 +13,11 @@ from threading import Thread
 import unittest
 
 LAUNCHER = Path(__file__).resolve().parents[1] / "Resources/mac-camera-launcher"
+STUDIO = LAUNCHER.parents[1]
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name, LAUNCHER / (name + ".py"))
+def load(name, directory=LAUNCHER):
+    spec = importlib.util.spec_from_file_location(name, directory / (name + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -94,6 +97,66 @@ class LocalCameraLAN(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(5)
+
+    def test_packaged_module_graph_and_song_credit_are_reachable(self):
+        package = runpy.run_path(str(STUDIO / "scripts/package-hand-studio.py"))
+        names = set(package["GESTURE_ASSETS"])
+        source = (STUDIO / "Sources/NoSpeakerCore/RemotePageRequest.swift").read_text()
+        native = set(re.findall(r'case \w+ = "([^\"]+)"', source))
+        self.assertEqual(names, {name for name in native if not name.startswith("vendor/")})
+        build = (STUDIO / "scripts/build-app.sh").read_text()
+        asset_loop = re.search(r"for asset in (index\.html .*?); do", build)
+        self.assertIsNotNone(asset_loop)
+        self.assertEqual(names, set(asset_loop.group(1).split()))
+        player = STUDIO / "Resources/gesture-player"
+        for name in names:
+            if not name.endswith(".mjs"):
+                continue
+            module = (player / name).read_text()
+            for imported in re.findall(r'''(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\./[^"']+)["']''', module):
+                relative = (Path(name).parent / imported).as_posix()
+                self.assertTrue(relative in names or relative.startswith("vendor/"), (name, imported))
+
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = Path(scratch)
+            (directory / "serve.py").write_bytes((LAUNCHER / "serve.py").read_bytes())
+            (directory / "gesture").mkdir()
+            for name in names:
+                (directory / "gesture" / name).write_bytes((player / name).read_bytes())
+            (directory / "gesture/README.md").write_text("This is not a public asset.")
+            local = load("serve", directory)
+            server = local.PlayerServer(("127.0.0.1", 0), local.Player)
+            server.authority = "127.0.0.1:" + str(server.server_port)
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def request(path):
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                try:
+                    connection.request("GET", path)
+                    response = connection.getresponse()
+                    return response.status, response.getheader("Content-Type"), response.read()
+                finally:
+                    connection.close()
+
+            try:
+                for name in names:
+                    status, content_type, body = request("/gesture/" + name)
+                    self.assertEqual(status, 200, name)
+                    self.assertEqual(body, (player / name).read_bytes(), name)
+                    if name.endswith(".mjs"):
+                        self.assertEqual(content_type, "text/javascript; charset=utf-8", name)
+                status, content_type, body = request("/gesture/SONG_DATA_LICENSE.md")
+                self.assertEqual(status, 200)
+                self.assertEqual(content_type, "text/plain; charset=utf-8")
+                self.assertIn(b"Attribution-NonCommercial-ShareAlike", body)
+                for path in ("/gesture/README.md", "/gesture/SONG_DATA_LICENSE.md?raw=1",
+                             "/SONG_DATA_LICENSE.md", "/gesture/../serve.py"):
+                    self.assertEqual(request(path)[0], 404, path)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(5)
 
     def test_simultaneous_launches_reuse_one_consistent_identity(self):
         with tempfile.TemporaryDirectory() as scratch:

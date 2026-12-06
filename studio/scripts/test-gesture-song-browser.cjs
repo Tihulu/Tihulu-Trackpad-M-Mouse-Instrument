@@ -1,0 +1,262 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {execFileSync}=require("node:child_process");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const {pathToFileURL}=require("node:url");
+
+async function rehearse(frame,scenario) {
+  const win=frame.contentWindow,doc=frame.contentDocument;
+  const get=id=>doc.getElementById(id);
+  const check=(condition,message)=>{ if (!condition) throw Error(message); };
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,30));
+  const choose=(id,value)=>{ get(id).value=value; get(id).dispatchEvent(new win.Event("change")); };
+  const sent=[],errors=[];
+  let failRelease=false;
+  win.addEventListener("error",event=>errors.push(event.message));
+  win.addEventListener("unhandledrejection",event=>errors.push(String(event.reason)));
+  const access=new win.EventTarget();
+  const port={id:"song",name:"Logic Pro Virtual In",state:"connected",send(bytes) {
+    if (failRelease && ((bytes[0]&240)===128 || ((bytes[0]&240)===176 && bytes[1]===64 && bytes[2]===0)))
+      throw Error("Simulated receiver release failure");
+    sent.push([...bytes]);
+  }};
+  access.outputs=new Map([[port.id,port]]); access.inputs=new Map();
+  win.navigator.requestMIDIAccess=async()=>access;
+  const notesOn=()=>sent.filter(bytes=>(bytes[0]&240)===144 && bytes[2]>0);
+  const notesOff=()=>sent.filter(bytes=>(bytes[0]&240)===128);
+  if (scenario!=="layout") {
+    choose("output","midi"); await get("logic").onclick();
+  }
+  const originalScale=get("scale").value;
+  get("songWorkspace").click(); await settle();
+  check(!get("songPanel").hidden && get("songStyle").options.length===3,"Song preset or three styles unavailable");
+  check(get("songTempo").value==="102" && get("songFingerBank").children.length===5 &&
+    get("songSections").children.length===10 && get("songProgression").querySelectorAll("button").length===74,
+    "Score duration, phrase structure or finger guide incomplete");
+
+  if (scenario==="layout") {
+    for (const [width,height] of [[320,568],[390,844],[768,1024],[1280,900]]) {
+      frame.style.width=width+"px"; frame.style.height=height+"px";
+      check(doc.documentElement.scrollWidth<=width,"Song overflow at "+width);
+      const button=get("songPlay"),rect=button.getBoundingClientRect();
+      check(!button.disabled && rect.height>=44 && rect.top>=0 && rect.bottom<=height,
+        "Song start requires scrolling at "+width+"×"+height+" (bottom "+rect.bottom+")");
+      choose("songMode","both");
+      check(get("layout").value==="fingerChordMelody" && !get("songCameraSlot").hidden &&
+        get("songCameraSlot").contains(get("stage")),"Two-hand camera is outside the song performance area");
+      check(doc.documentElement.scrollWidth<=width,"Two-hand performance overflow at "+width);
+      choose("songMode","listen");
+    }
+    get("songPlay").click(); await settle();
+    check(get("songPlay").disabled && !get("songPause").disabled && get("audioStatus").textContent.includes("ready"),
+      "Song requires MIDI configuration or local sound did not start");
+    get("songStop").click(); await settle();
+  } else if (scenario==="editing") {
+    choose("songStyle","western");
+    check(get("songFingerBank").textContent.includes("Gm") && get("songFingerBank").textContent.includes("D7"),
+      "Provisional Western assignments were lost");
+    choose("song-chord-voice-2-cents","-31.25");
+    choose("song-chord-voice-1-octave","2");
+    choose("song-chord-inversion","1");
+    choose("songChordName","My independently tuned G chord");
+    check(get("songChordPreview").textContent.includes("B♭3 -31.25¢") &&
+      get("songFingerBank").textContent.includes("My independently tuned G chord"),"Voice edits did not reach the playing bank");
+    choose("song-chord-voice-2-cents","");
+    check(get("songPlay").disabled && get("songSave").disabled,"Invalid voice armed song playback");
+    choose("songMode","chords");
+    check(get("songCamera").disabled,"Invalid chord still armed camera playback");
+    choose("songEditFinger","2");
+    check(!get("songPlay").disabled && !get("songSave").disabled,"Discarded invalid row permanently blocks the valid bank");
+    choose("song-tuning-6","201");
+    choose("songEditFinger","1");
+    check(get("songPlay").disabled && get("song-tuning-6").value==="201","Changing chord hid an invalid tuning value");
+    choose("song-tuning-6","200");
+    check(!get("songPlay").disabled,"Final +200-cent endpoint rejected by relative adjustment bounds");
+    choose("song-tuning-6","-13.20754716981132");
+    let saved;
+    const create=win.URL.createObjectURL,click=win.HTMLAnchorElement.prototype.click;
+    win.URL.createObjectURL=blob=>{ saved=blob; return "blob:fixture"; };
+    win.HTMLAnchorElement.prototype.click=function() {};
+    get("songSave").click();
+    win.URL.createObjectURL=create; win.HTMLAnchorElement.prototype.click=click;
+    check(saved,"Song preset was not downloadable");
+    const snapshot=JSON.parse(await saved.text());
+    check(snapshot.format==="com.tihulu.instrument.song" && snapshot.banks.western.main[0].name==="My independently tuned G chord",
+      "Saved preset omitted its editable banks");
+    const transfer=new win.DataTransfer();
+    transfer.items.add(new win.File([JSON.stringify(snapshot)],"my-song.json",{type:"application/json"}));
+    get("songReset").click();
+    get("songLoad").files=transfer.files; get("songLoad").dispatchEvent(new win.Event("change")); await settle();
+    check(get("songStyle").value==="western" && get("songFingerBank").textContent.includes(snapshot.banks.western.main[0].name),
+      "Saved preset did not restore its individual voicing");
+    choose("songTuning","aeu");
+    check(get("song-tuning-6").value==="-13.69","The exact ratio alternative was replaced by53EDO");
+  } else if (scenario==="transport") {
+    get("songPlay").click(); await settle();
+    check(notesOn().length>=3 && new Set(notesOn().map(bytes=>bytes[0]&15)).size>=3,
+      "Melody and accompaniment did not receive independent MIDI voices");
+    choose("songTempo","80"); choose("songLoop","meyan");
+    check(get("songPhrase").textContent==="Meyan" && get("songFingerBank").textContent.includes("Acem"),
+      "Loop seeking did not select the meyan bank");
+    get("songPause").click(); await settle();
+    const paused=get("songSeek").value; await settle();
+    check(get("songSeek").value===paused && !get("songPlay").disabled,"Pause changed the song position");
+    get("songPlay").click(); await settle();
+    check(get("songPlay").disabled,"Resume failed");
+    get("songStop").click(); await settle();
+    check(notesOff().length>0 && !get("songStyle").disabled && get("songPitches").textContent==="Ready",
+      "Stop retained song ownership or left the editor locked");
+  } else if (scenario==="audition") {
+    const keys=[...get("songPiano").querySelectorAll("button")];
+    const first=keys.find(button=>button.getAttribute("aria-label").startsWith("G3 "));
+    const second=keys.find(button=>button.getAttribute("aria-label").startsWith("B♭3 "));
+    first.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true})); await settle();
+    second.dispatchEvent(new win.KeyboardEvent("keydown",{key:" ",bubbles:true})); await settle();
+    check(notesOn().length===2 && notesOff().length===0,"Two held piano keys replaced each other's source");
+    first.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
+    check(notesOff().length===1 && notesOff()[0][1]===55,"Releasing one key also released its neighbor");
+    second.dispatchEvent(new win.KeyboardEvent("keyup",{key:" ",bubbles:true}));
+    check(notesOff().length===2,"The second key retained ownership after lift");
+    get("songStop").click(); await settle();
+  } else if (["releaseDebt","seekReleaseDebt","auditionReleaseDebt"].includes(scenario)) {
+    const key=get("songPiano").querySelector("button");
+    if (scenario==="auditionReleaseDebt") key.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+    else get("songPlay").click();
+    await settle();
+    check(notesOn().length>0,"Release fixture did not sound a song note");
+    failRelease=true;
+    if (scenario==="auditionReleaseDebt") key.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
+    else if (scenario==="seekReleaseDebt") get("songSections").querySelectorAll("button")[6].click();
+    else get("songPause").click();
+    await settle();
+    check(get("stop").textContent==="Retry MIDI release" && !get("stop").disabled,
+      "Song disposal failure bypassed release debt or left closing stuck");
+    check(get("songStop").textContent==="Retry MIDI release" && get("songPlay").disabled,
+      "Song release recovery is hidden or new attacks remain enabled");
+    const attacks=notesOn().length;
+    get("songPlay").click(); await settle();
+    check(notesOn().length===attacks,"Pending release debt allowed fresh song attacks");
+    failRelease=false; get("songStop").click(); await settle();
+    check(get("stop").disabled && !get("songPlay").disabled,"Successful release retry left the song blocked");
+  }
+  get("freeWorkspace").click(); await settle();
+  check(get("songPanel").hidden && get("scale").value===originalScale &&
+    doc.querySelector(".workspace").contains(get("stage")),"Returning to free play lost the earlier instrument");
+  check(errors.length===0,"Browser error · "+errors.join(" · "));
+}
+
+for (const [scenario,title] of Object.entries({
+  layout:"song preset starts with local sound and keeps its camera, chord and piano workspace responsive",
+  editing:"song voices, cents, inversions and banks edit independently and round-trip through a validated preset",
+  transport:"song melody and accompaniment share independent MIDI voices through tempo, loop, pause and Stop",
+  audition:"the song piano supports independent held keys and accessible keyboard audition",
+  releaseDebt:"song pause release failure retains scoped MIDI debt and allows recovery without a stuck closing state",
+  seekReleaseDebt:"song section seeking recovers a failed release through the visible MIDI retry control",
+  auditionReleaseDebt:"song piano lift recovers a failed MIDI release without retaining an inaudible ownership debt"
+})) test(title,()=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-browser-"));
+  try {
+    const resources=path.join(__dirname,"../Resources/gesture-player");
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
+      fs.copyFileSync(path.join(resources,name),path.join(directory,name));
+    fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
+    const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+
+      JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
+    const file=path.join(directory,"fixture.html");
+    fs.writeFileSync(file,'<!doctype html><body><iframe src="index.html" allow="autoplay"></iframe><script>'+driver+'</script></body>');
+    const binary=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium",
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(value=>value && fs.existsSync(value));
+    assert.ok(binary,"Chromium is required for song integration tests");
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--allow-file-access-from-files",
+      "--autoplay-policy=no-user-gesture-required","--window-size=1400,1200","--force-device-scale-factor=1",
+      "--virtual-time-budget=5000","--user-data-dir="+path.join(directory,"profile"),"--dump-dom",pathToFileURL(file).href];
+    if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
+    const dom=execFileSync(binary,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
+    assert.equal(dom.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass");
+  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
+
+async function cancelledAudition(createSongWorkspace,createGestureOutput) {
+  const check=(condition,message)=>{ if (!condition) throw Error(message); };
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
+  const sent=[],errors=[];
+  addEventListener("error",event=>errors.push(event.message));
+  addEventListener("unhandledrejection",event=>errors.push(String(event.reason)));
+  const output=await createGestureOutput({mode:"midi",microtonal:true,
+    port:{id:"current",state:"connected",send:bytes=>sent.push([...bytes])}});
+  const obsoleteOutput=await createGestureOutput({mode:"midi",microtonal:true,
+    port:{id:"obsolete",state:"connected",send:()=>{}}});
+  let workspace,nextAcquisition=null,acquisitions=0,stops=0;
+  workspace=createSongWorkspace({element:document.getElementById("songPanel"),
+    acquireOutput() {
+      acquisitions++;
+      const pending=nextAcquisition; nextAcquisition=null;
+      return pending ?? Promise.resolve(output);
+    },
+    async stopAll() { stops++; await workspace?.stop(); },
+    startCamera:()=>{},onConfiguration:()=>{},onBank:()=>{},onActive:()=>{},isBusy:()=>false});
+  await workspace.selectWorkspace(true);
+  const get=id=>document.getElementById(id);
+  const key=name=>[...get("songPiano").querySelectorAll("button")]
+    .find(button=>button.getAttribute("aria-label").startsWith(name+" "));
+  const press=button=>button.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+  const lift=button=>button.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
+  const attacks=()=>sent.filter(bytes=>(bytes[0]&240)===144 && bytes[2]>0);
+  const releases=()=>sent.filter(bytes=>(bytes[0]&240)===128);
+  for (const cancellation of ["stop","lift"]) for (const completion of ["reject","resolve"]) {
+    const label=cancellation+" / "+completion;
+    let resolveOld,rejectOld;
+    nextAcquisition=new Promise((resolve,reject)=>{ resolveOld=resolve; rejectOld=reject; });
+    const beforeAcquisition=acquisitions;
+    press(key("G3"));
+    check(acquisitions===beforeAcquisition+1,label+": the old audition was not pending");
+    if (cancellation==="stop") get("songStop").click(); else lift(key("G3"));
+    await settle();
+    get("songPlay").click(); await settle();
+    press(key("C2")); await settle();
+    check(workspace.snapshot.playing && attacks().some(bytes=>bytes[1]===36),
+      label+": the replacement song and held piano note did not start");
+    const expectedStops=stops,expectedReleases=releases().length;
+    if (completion==="reject") rejectOld(Error("Obsolete audition acquisition failed"));
+    else resolveOld(obsoleteOutput);
+    await settle();
+    check(stops===expectedStops && workspace.snapshot.playing,
+      label+": a cancelled acquisition stopped the newer performance");
+    check(releases().length===expectedReleases && !get("songStatus").textContent.includes("Obsolete"),
+      label+": an obsolete result released current notes or replaced the current status");
+    lift(key("C2"));
+    check(releases().length===expectedReleases+1 && releases().at(-1)[1]===36,
+      label+": an obsolete output replaced the current audition owner");
+    get("songStop").click(); await settle();
+    check(!workspace.snapshot.playing && attacks().length===releases().length,
+      label+": final Stop retained song or audition notes");
+  }
+  await output.close(); await obsoleteOutput.close();
+  check(errors.length===0,"Browser error · "+errors.join(" · "));
+}
+
+test("cancelled piano acquisitions cannot stop a newer song or replace its held-note output after late rejection or success",()=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-cancel-"));
+  try {
+    const resources=path.join(__dirname,"../Resources/gesture-player");
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css)$/.test(name)))
+      fs.copyFileSync(path.join(resources,name),path.join(directory,name));
+    const markup=fs.readFileSync(path.join(resources,"index.html"),"utf8")
+      .replace('<script type="module" src="./player.mjs"></script>',"");
+    const driver='import {createSongWorkspace} from "./song-workspace.mjs";'+
+      'import {createGestureOutput} from "./output.mjs";'+
+      '('+cancelledAudition+')(createSongWorkspace,createGestureOutput).then('+
+      '()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
+    const file=path.join(directory,"fixture.html");
+    fs.writeFileSync(file,markup.replace("</body>",'<script type="module">'+driver+'</script></body>'));
+    const binary=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium",
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(value=>value && fs.existsSync(value));
+    assert.ok(binary,"Chromium is required for song cancellation tests");
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--allow-file-access-from-files",
+      "--autoplay-policy=no-user-gesture-required","--virtual-time-budget=5000",
+      "--user-data-dir="+path.join(directory,"profile"),"--dump-dom",pathToFileURL(file).href];
+    if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
+    const dom=execFileSync(binary,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
+    assert.equal(dom.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass");
+  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});

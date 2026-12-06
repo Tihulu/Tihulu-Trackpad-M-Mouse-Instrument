@@ -51,7 +51,16 @@ async function main() {
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async()=>Object.keys((await import(new URL("./scale-catalog.mjs",location.href).href)).studioScales).length);
-    assert.equal(scales,107);
+    assert.equal(scales,113);
+    for (const name of ["chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
+      "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md"]) {
+      assert.ok(manifest.files[name],"Missing published song asset: "+name);
+      const response = await context.request.get(new URL(name,page.url()).href);
+      assert.equal(response.status(),200,name);
+      assert.match(response.headers()["content-type"],name.endsWith(".md") ? /^text\/plain/ : /^text\/javascript/,name);
+    }
+    const credits = await page.locator('a[href="./SONG_DATA_LICENSE.md"]').first().getAttribute("href");
+    assert.equal(new URL(credits,page.url()).pathname,prefix+"/camera/SONG_DATA_LICENSE.md");
     for (const width of [320,390,768,1280]) {
       await page.setViewportSize({width,height:900});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Camera overflow at "+width);

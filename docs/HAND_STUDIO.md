@@ -8,31 +8,39 @@ Open **Webcam Music** on the Mac and choose **Play camera with built-in sound** 
 2. Open your hand until its card says **pinch to play**. Bring the tip of your thumb to the tip of your index finger to start a note. Move the whole hand upwards to play higher. Separate your fingertips to release.
 3. Choose **Stop & release** to change roles, tuning or output. **Mirror view** lets your on-screen movement follow your own left and right. Keep the playing tab visible. You can focus your DAW while this page remains visible. Hiding or closing the page stops its notes and camera. During a brief loss of video the player releases camera notes and returns its Helper controls to neutral. When fresh frames return, open the hand and pinch again. The camera stays open through a delivery gap or slow recognition. It resumes on fresh video. If the device ends the stream, choose **Start camera** again. **Camera settings** shows received video frames, completed hand checks and the duration of the latest check. A delayed hand can be recognized while its musical output is paused.
 
+The **Play with** menu has eleven layouts:
+
 | Play with | Movement and sound |
-|---|---|
-| Melody or Chords | One open hand arms the instrument. Pinch to play the selected degree or chord. |
+| --- | --- |
+| Melody | Open the hand, then pinch to play the selected degree. |
+| Chords | Open the hand, then pinch to play the selected chord shape. |
 | Two melodies | Arm each hand separately. Each can hold its own note. When both hands share a pitch, it sounds until the last hand releases. |
-| Melody + Helper / Chords + Helper | Start the playing hand on the left of the visible frame and the Helper hand on the right. Use the swap option to reverse the roles. The Helper is continuously active while visible. |
-| Helper only | Play notes on a real keyboard. Tick any combination of the five Camera effects directly beneath Play with. Each selected effect shows its movement. |
-| Helper · one height control / Two Helpers | Each visible Helper's height controls its own assignment. Pick two different assignments for Two Helpers. |
+| Melody + Helpers | Start the melody hand on the left of the visible frame and the Helper hand on the right. Swap reverses the roles. |
+| Chords + Helpers | Pinch chords with one hand and control the selected effects with the other. |
+| Helpers | Play notes on a keyboard and select any combination of the nine effects beneath Play with. Each effect shows its gesture. |
+| Two Helpers | Each hand has its own effect checkboxes. Assign each controller to one hand. |
+| Finger chords · 1–5 | Show a stable finger count to play its displayed chord. Make a fist to release. |
+| Finger chords + Helpers · one hand | Finger count selects the chord; that same hand also controls its selected effects. |
+| Finger chords + Helpers · two hands | The chord hand and the separate Helper hand each have an effect bank. Assign each effect to one bank. |
+| Finger chords + Melody · two hands | The hand starting on the left plays finger chords and their selected Helpers. The hand starting on the right pinches independent melody notes. Swap reverses the roles. |
 
 The built-in synth sends sound to this device's selected speaker or audio interface. During playback, **Device synth ready** confirms that the browser audio context is running. If the browser interrupts audio, **Enable sound** restores it from a new tap. An unanswered audio-activation request leaves the camera and **Stop & release** available. The test receipt appears after its C4 has been generated. Check the device's output volume to listen to it.
 
-Choose CC1 modulation, CC74 filter, CC11 expression, CC64 sustain or pitch bend. The receiving instrument must respond to that message. An open palm can engage a Helper immediately; for sustain, start with the hand low. Leaving the frame releases that hand's controls. Widely separated hands are easiest to distinguish. If tracking loses their identities during overlap, separate and reopen them before the next note.
+Choose vibrato, pitch bend, expression, volume, sustain, portamento, filter, wah or modulation. An external instrument determines how it responds to the corresponding MIDI messages. The device synth implements these controls locally. An open palm engages continuous Helpers. The selected lift policy determines whether their values return or hold after a gesture ends. Sustain releases on hand loss. Widely separated hands are easiest to distinguish. If tracking loses their identities during overlap, separate and reopen them before the next note.
 
 ## Pitch and chords
 
-Choose **Scale collection → Scale or makam**. The camera and the Mac use the same 16 chord scales, 17 jazz presets and 74 World references. The World collections include Turkish/Ottoman makam, Persian and Arabic references, historical tunings and equal divisions up to 128-EDO. **Tuning details & personal scales** shows the degrees in cents, tuning notes and the source. Turkish 53-part references also show their comma positions. Eight finite references stop at their documented last degree. The other 99 collections repeat at the octave.
+Choose **Scale collection → Scale or makam**. The camera and the Mac use the same 113 collections: 16 chord scales, 17 jazz presets and 80 World references. The World collections include Turkish/Ottoman makam, Persian and Arabic references, historical tunings and equal divisions up to 128-EDO. **Tuning details & personal scales** shows the degrees in cents, tuning notes and the source. Turkish 53-part references also show their comma positions. Eight finite references stop at their documented last degree. The other 105 collections repeat at the octave.
 
 For an audible comparison, choose **Turkish / Ottoman → Uşşak · 53-comma**, set the root to C4 and pinch the second degree in **Melody**. Stop and select either Uşşak second-degree variant. The theoretical model uses 8/53 of an octave above the tonic, and the two variants use 7/53 and 6/53. Each has its own pitch on the camera guide and in the output. The separate **Classical & chord scales** collection also includes the Mac's 12-TET makam-inspired arranging choices.
 
 To play your own saved scales, use **Scale workspace → My scales & favorites → Export saved scales for Hand Studio…** on the Mac. Open the JSON file under **Tuning details & personal scales** on each device where you want to use it. **My scales** includes the saved names, tonics and individual cent offsets for this session.
 
-For applied World keyboard edits, select **Scale lock** in the Mac's keyboard scale panel and choose **Play this tuning with camera** below the piano octave. Hand Studio opens with the keyboard's permitted pitches, individual-key cent edits and original input-key labels. This snapshot includes every mapped keyboard octave and preserves different edits in different octaves. **Save camera tuning for phone…** writes the same snapshot as JSON for importing on a phone or tablet. Reopen or export the tuning after applying new keyboard edits. The imported collection is finite and its **Transpose** control shifts the whole snapshot. Turkish snapshots also show fractional 53-comma positions after individual cent edits.
+For applied World keyboard edits, select **Scale lock** in the Mac's keyboard scale panel and choose **Play this tuning with camera** below the piano octave. Hand Studio opens with the keyboard's permitted pitches, individual-key cent edits and original input-key labels. This snapshot includes every mapped keyboard octave and preserves different edits in different octaves. **Save camera tuning for phone…** writes the same snapshot as JSON for importing on a phone or tablet. Reopen or export the tuning after applying new keyboard edits. The imported collection is finite and its **Transpose** control shifts the whole snapshot. Snapshots of 53-division references also show fractional comma positions after individual cent edits; AEU ratio references retain their distinct cent values.
 
 **Starting degree** and **Visible notes** choose the camera's playing range. Dense tunings start with eight broad note bands. Select a later starting degree to reach all 53-EDO or 128-EDO pitches. Imported keyboard snapshots start near the piano octave displayed on the Mac. Finger-chord assignments follow the selected starting degree, and the guide shows their sounding pitches before playback.
 
-Scale-degree chords use degrees 1, 3 and 5 above the chosen position in the scale. Fixed major, minor, sus4 and dominant seventh shapes apply their intervals above the selected root. The built-in synth renders fractional pitches directly. For example, MIDI pitch 69 is 440 Hz and 69.5 is approximately 452.89 Hz.
+Scale-degree chords use degrees 1, 3 and 5 above the chosen position in the scale. Fixed major, minor, sus4 and dominant seventh shapes apply their intervals above the selected root. **Individual notes & cents** gives every voice its own written note, octave and tuning offset. The built-in synth renders fractional pitches directly. For example, MIDI pitch 69 is 440 Hz and 69.5 is approximately 452.89 Hz. The [World tuning audit](../studio/docs/WORLD_TUNING_AUDIT.md) identifies the source models and distinguishes 53-EDO, AEU ratios, measured collections and idealized references.
 
 ## MIDI for Logic or other instruments
 
@@ -40,9 +48,9 @@ On the Mac, choose **MIDI · Logic or another instrument**. **Use Logic Pro Virt
 
 Microtonal MIDI gives each distinct camera pitch its own channel, starting after the selected primary channel and skipping channel 10. Use a receiver that handles pitch bend on each channel independently with a ±2-semitone range. Reserve those channels or give each player its own MIDI destination.
 
-In **Chords + Helper** or **Melody + Helper**, choose **Camera notes** to control the camera instrument. Each held note receives modulation, filter, expression or sustain on its own channel. Pitch bend moves the entire chord by up to 150 cents in either direction, leaving room for each note’s tuning offset. Releasing this Helper returns the chord to its original tuning. When camera sustain is active, a lifted note keeps its pitch and channel until pedal-up. If all member channels are busy, new gestures wait for a free channel.
+In **Chords + Helpers** or **Melody + Helpers**, choose **Camera notes** to control the camera instrument. Each held note receives the selected effects on its own channel. Pitch bend moves the entire chord by up to 150 cents in either direction, leaving room for each note's tuning offset. **Return on Lift** restores the selected tuning after the bend pinch ends. **Keep Last Value** holds that bend. When camera sustain is active, a lifted note keeps its pitch and channel until pedal-up. If all member channels are busy, new gestures wait for a free channel.
 
-Choose **Keyboard on the primary channel** to direct the Helper to that channel and release camera keys when the playing hand opens. An instrument that treats the primary channel as an MPE master may itself distribute master controls. **Helper only** targets the keyboard directly. Local synth mode applies the Helper to its own sound.
+Choose **Keyboard on the primary channel** to direct Helpers to that channel and release camera keys when the playing hand opens. An instrument that treats the primary channel as an MPE master may itself distribute master controls. **Helpers** targets the keyboard directly. Local synth mode applies Helpers to its own sound.
 
 ## Mobile use
 
@@ -53,27 +61,86 @@ The lightweight Mac player contains the pinned MediaPipe runtime, WASM and model
 
 ## Camera guide and finger chords
 
-The note bands follow the palm center from low to high. If a playing hand briefly disappears, its skeleton disappears while its notes and same-hand expression can continue. Under **Camera settings → When a playing hand briefly disappears**, choose **Release immediately**, **Hold briefly · 120 ms**, or **Hold short gaps · 250 ms** (default). The hold window runs from the last sighting. The player releases notes on the next tracking or watchdog check when it expires. The default can cover two missed hand predictions on a continuing video stream. The stale-frame guard releases music when the last accepted capture becomes 150 ms old, and rejects observations already that old when delivered. Consecutive captures use their capture timestamps to measure the gap, so ordinary recognition time is counted once. Repeated capture timestamps cannot renew that deadline or change the current gesture. Opening a pinch, confirming a fist in a finger-chord layout, or pressing Stop still releases the notes. Preview a band with an open hand, pinch thumb and index together to sound it, and separate them to release. The finger-chord layouts use the five numbered chord names on camera. Hold up the number, make a fist to release and open that number again to reattack. The Jazz progression starts with ii7, V7 and Imaj7 in a major scale. My five chords assigns each number independently. Choose a root and scale to transpose the guide and the generated pitches together.
+The note bands follow the palm center from low to high. Preview a band with an open hand, pinch thumb and index together to sound it, and separate them to release. The finger-chord layouts use the five numbered chord names on camera. Hold up the number, make a fist to release and open that number again to reattack. The Jazz progression starts with ii7, V7 and Imaj7 in a major scale. **My five chords** assigns each number independently.
 
-### Choose the camera effects
+If a playing hand briefly disappears, its skeleton disappears while its notes and same-hand continuous controls can continue. Under **Camera settings → When a playing hand briefly disappears**, choose **Release immediately**, **120 ms**, **250 ms** (default), **500 ms**, or **1 second**. The hold window runs from the last sighting and requires fresh camera frames throughout. The player releases notes on the next tracking or watchdog check when it expires. The stale-frame guard still releases music when the last accepted capture becomes 150 ms old and rejects observations already that old when delivered. Consecutive captures use their capture timestamps, so ordinary recognition time is counted once; repeated timestamps cannot renew the deadline. Opening a pinch, confirming a fist or pressing Stop releases the notes. Missing hands release sustain even during a note hold window.
 
-Choose **Helper only** under **Play with**. **Camera effects** opens directly beneath it, with checkboxes for **Vibrato**, **Expression**, **Filter**, **Pitch bend** and **Sustain**. Select one effect or several together before starting the camera. The selected rows are highlighted, and each row shows the movement that controls it. The descriptions update when expression and vibrato use separate height and proximity movements. **Stop & release** makes the checkboxes editable again.
+**Finger-count debounce** accepts 40–500 ms, and **Matching hand checks** accepts 1–5. The defaults are 100 ms and two matching checks. Both conditions must be satisfied before a new finger count selects a chord. Increasing either setting gives transient finger shapes more time to settle and delays a deliberate change. **Legato chord changes** keeps common pitches sounding between chords. Turning it off rearticulates newly confirmed chord changes while preserving a pitch still held by another playing source.
 
-**Helper · one height control** keeps the single palm-height assignment available. Its **Choose multiple effects…** button opens the combined-gesture checkboxes with the current assignment selected. A separate set of checkbox choices is remembered for **Finger chords + Helpers · one hand**, where the chord hand can control expression, vibrato and filter together.
+### Choose Helpers in every combination
+
+Choose **Helpers**, **Melody + Helpers**, **Chords + Helpers**, **Two Helpers**, or a finger-chord layout with Helpers under **Play with**. The **Helpers** fieldset opens directly beneath it, with all nine effect checkboxes. Select one effect or combine several before starting. Each selected row explains its current gesture. **Two Helpers** and **Finger chords + Helpers · two hands** show two banks. In the latter, one bank belongs to the chord hand itself and the other to the separate Helper hand. A controller assigned to one bank becomes available to the other when cleared. **Stop & release** makes assignments editable again.
+
+Each layout remembers its checkbox selections during the page session. Each Helper hand also has **Return on Lift** and **Keep Last Value** choices. Return resets continuous values when the hand disappears and centers a released bend pinch. Keep retains the last continuous values and continues a new bend pinch from its retained position. Missing hands release sustain. A stale video stream, camera interruption, page hiding or Stop resets owned controls under both policies.
+
+Each bank has **Gesture sensitivity** from 0.25× to 4× and **Smoothing** from 0 to 0.95, displayed as 0–95%. The defaults are 1× and 0%. Greater sensitivity reaches the control extremes with less movement; greater smoothing makes continuous changes more gradual. Smoothing uses elapsed capture time so the response does not depend on a fixed camera frame rate. These settings apply to that bank's selected continuous controls. Sustain remains a hold or latch gesture.
 
 | Effect | Gesture |
 | --- | --- |
-| Vibrato · mod wheel CC1 | Raise your palm for more modulation. For audible vibrato, select a receiving patch that maps its mod wheel to vibrato depth. |
-| Expression · CC11 | Raise your palm. With vibrato also selected in keyboard Helper, move your palm closer to the camera for more expression while height continues to control vibrato. The tracker estimates proximity from apparent palm size. |
+| Vibrato · CC76/77 | Move the palm closer to the camera. The device synth adds vibrato rate and depth to its sound settings; external MIDI sends rate and depth controllers. |
+| Pitch bend | Pinch thumb and index finger, then slide sideways. The lift policy determines the bend value after opening the pinch. |
+| Expression · CC11 | Raise your palm. In a separate or keyboard Helper bank with Modulation also selected, move closer to the camera while height controls Modulation. |
+| Volume · CC7 | Raise your palm to change volume. It can share height with another selected effect. |
+| Sustain · CC64 | On a Helper hand, open to arm and hold a fist; on a finger-chord hand, hold thumb and middle finger together. Select the bank's latch option to toggle with each gesture. |
+| Portamento · CC5/65 | Open thumb and index farther apart to lengthen the glide. A fist turns glide off. The local synth glides between departing and arriving pitches. |
 | Filter · CC74 | Rotate your wrist to sweep the filter. |
-| Pitch bend | Pinch your thumb and index finger, then slide sideways. Open the pinch to release the camera bend. |
-| Sustain · CC64 | Show an open hand, then hold a fist for sustain. With **Latch sustain on each fist** selected, make and reopen a fist to toggle the pedal. |
+| Wah · CC4 | Move the palm sideways. The device synth sweeps its wah filter; the receiving MIDI instrument determines its CC4 response. |
+| Modulation · CC1 | Raise the palm on a Helper hand. On a finger-chord hand with Expression also selected, move closer to the camera while height controls Expression. |
 
-For example, select only **Expression** and **Pitch bend**. Raise the hand to swell a held keyboard note, then pinch and slide sideways to bend it. Camera tracking loss and Stop release the effects the camera owns. To combine physical wheel and pedal input with the camera, choose your physical keyboard in **Keyboard input to combine with camera controls**, use the same MIDI channel and select only the merged output on the Logic track.
+The tracker estimates proximity from apparent palm size. Several selected effects can share a movement; the displayed hints describe that bank's assignments. Local **Vibrato** adds up to 40 cents of depth and 4 Hz to the configured vibrato, while **Modulation** independently adds up to 42 cents of depth. Pitch bend and vibrato retain each voice's underlying tuning. Portamento is the control that deliberately moves between baseline pitches.
 
-For same-hand chords, choose **Finger chords + Helpers · one hand**. Finger count selects the chord and a fist releases it. Tick any combination of **Vibrato**, **Expression** and **Filter**. With both vibrato and expression active, raising your hand increases expression and moving closer increases vibrato. With just one of those two active, height controls it. **Finger chords + Helper · two hands** assigns a separate hand to one Helper.
+For example, select **Expression** and **Pitch bend**. Raise the hand to swell a keyboard note, then pinch and slide sideways to bend it. To combine physical wheel and pedal input with camera Helpers, choose the keyboard in **Keyboard input to combine with camera controls**, use the same MIDI channel and select the merged output on the Logic track.
 
-The paired Jam camera displays its host-advertised playing surface. Open Hand Studio to use all eleven layouts with the device synth or a browser MIDI output.
+For **Finger chords + Helpers · one hand**, finger count selects the chord. Pinch thumb and index to bend, or thumb and middle finger for sustain. The selected chord is held while either selected effect gesture is engaged. Release the pinch and show a stable finger shape to choose the next chord. A confirmed fist releases the chord and sustain. These same chord-hand controls remain available in **Finger chords + Helpers · two hands** and **Finger chords + Melody · two hands**. In the latter, the other hand can move and release its melody independently.
+
+The paired Jam camera displays its host-advertised playing surface. Open Hand Studio to use its eleven visible layouts with the device synth or a browser MIDI output.
+
+### Edit the five finger chords
+
+Select **First five degrees in range** or **Jazz progression**, then choose **Edit these five chords**. This opens an editable copy of all five assignments. Each finger can use a factory chord or **Custom notes…**. Choose **Edit notes** beside an assignment to change its name and representation.
+
+| Choose notes by | What the editor preserves |
+| --- | --- |
+| Scale degrees | Increasing degrees beginning with 1, such as `1, 3, 5`. Each degree takes its exact pitch from the selected scale or makam. Root degree 1 starts at the selected **Starting degree**. |
+| Semitone intervals | Increasing intervals beginning with 0, such as `0, 3.8, 7.02`, measured above the selected root degree. Decimal intervals retain fractional pitches. |
+| Individual notes & cents | Each voice has its own **Note**, **Octave** and **Cents** value, with offsets from −200 to +200 cents. **Add note** and **Remove** change the voicing. These absolute notes keep their pitches when the Free play scale or root changes. |
+
+**Inversion** is available for individual notes. It raises the chosen number of lowest sounding voices by one octave and preserves their cent offsets. Each chord supports 1–12 distinct sounding pitches within MIDI 0–127. The preview shows every resulting pitch. Invalid values, duplicate voices or an out-of-range inversion prevent playback until corrected.
+
+Changing representation preserves the sounding pitches at the moment of conversion. Converting to individual notes resolves the current scale and root into note-and-cent rows. Returning to scale degrees succeeds only when each pitch exactly matches that scale; returning from absolute notes also requires the bass to match a degree in the selected range. An incompatible conversion leaves the existing definition in place and explains the mismatch.
+
+The camera guide and output use the same edited definitions. Any fractional voice selects per-note microtonal MIDI, including when the selected scale is equal-tempered. A running session keeps its own copy of the five definitions; Free play edits remain in the current page session.
+
+## Song performance
+
+Choose **Song performance** beside **Free play** to open *Kimseye Etmem Şikâyet*. **Listen · melody & accompaniment → Play song** starts the score with the selected accompaniment through the current output. The default output is the device synth. The other performance choices combine automatic score parts with live playing:
+
+| Performance | Automatic part and live action |
+| --- | --- |
+| Play melody · automatic accompaniment | The arrangement supplies accompaniment. Choose **Start camera**, arm the melody hand and pinch notes in the song's tuning. |
+| Play finger chords · automatic melody | The score supplies the melody. Show 1–5 fingers for the displayed main or meyan bank. **Other hand** can remain unused, control Helpers, or play the melody itself. Choosing Melody switches off the automatic melody. |
+| Play melody & chords · two hands | One hand selects finger chords; the other pinches melody notes. **Play song** advances the score position and section cues while you supply both musical parts. |
+| Melody only | Listen to the score melody and follow the tuned piano, without accompaniment. |
+
+The camera, piano, five assignments and **Current / Next / Phrase** displays share the performance area. Piano keys and chord buttons support held audition without stealing a pitch still owned by another lane. Main and meyan chord banks follow the score position. **Pause** releases the automatic parts and retains the position; **Stop & release** or **Panic** releases all owned playback and controls. Choose **Play song** to resume from the current position, or select a phrase or position explicitly.
+
+**Practice** provides tempo, phrase loops and Curcuna metronome patterns. **Accompaniment** offers **Traditional / Makam**, **Turkish Quartal Harmony** and **Western Minor Harmony**. These accompaniment choices are editable arrangements. Under **Tuning & accompaniment**, choose the score's 53-EDO reference, the AEU ratio reference, the labelled initial F-sharp proposal, or 12 equal divisions. Edit pitch-class cents and individual chord voices separately. Stop playback to change tuning or voicings. **Save my preset** exports the song settings and both chord banks; **Load a song preset** validates and restores them.
+
+See the [song performance and tuning guide](../studio/docs/KIMSEYE_ETMEM_SIKAYET.md) for the score structure, source decisions, chord-bank reasoning and practice details. **Score & credits** opens the separate song-data attribution and CC BY-NC-SA 4.0 terms. The player software retains the repository's existing software license policy.
+
+## Shape the built-in sound
+
+Choose **This device · synth** and open **Shape sound & effects**. The controls work while the local synth is running. Their values show seconds, milliseconds, percentages or the relevant frequency units. **Reset sound settings** restores the initial sound.
+
+| Section | Controls |
+| --- | --- |
+| Envelope | Attack, decay, sustain level and release. Sustain level sets the held note's amplitude. |
+| Filter & vibrato | Low-pass or band-pass, cutoff, resonance, vibrato rate and depth in cents. Camera modulation and filter gestures combine with these sound settings. |
+| Delay | Time, feedback and mix. Feedback is bounded below unity. |
+| Compressor | Threshold, ratio, attack and release. A ratio of 1 uses the uncompressed signal. |
+| Arpeggiator | Off, Up, Down, Up & down or As played, with 0.5–12 notes per second. It follows exact chord pitches and the selected sustain gesture. |
+
+Ordinary note release follows the selected envelope. Stop and camera interruption retire voices, scheduled arpeggio steps and delay echoes promptly. The initial parameter values reproduce the earlier built-in synth sound. The waveform selector offers Triangle, Sine and Sawtooth.
 
 ## Lightweight private Wi-Fi player
 

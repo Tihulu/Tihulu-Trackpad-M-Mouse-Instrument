@@ -1,7 +1,9 @@
 // This bridge owns a single chosen keyboard channel. Listening to only this output in
 // the instrument lets us combine the keyboard's pedal and wheel with camera changes.
-const midiCC = {1:"modulation", 11:"expression", 64:"sustain", 74:"filter"};
-const neutral = {modulation:0, expression:127, sustain:0, filter:64, pitch:8192};
+const midiCC = {1:"modulation",4:"wah",5:"portamento",7:"volume",11:"expression",64:"sustain",
+  65:"portamentoGate",74:"filter",76:"vibratoRate",77:"vibrato"};
+const neutral = {modulation:0,vibrato:0,vibratoRate:64,wah:0,portamento:0,portamentoGate:0,
+  volume:127,expression:127,sustain:0,filter:64,pitch:8192};
 const maximum = id => id === "pitch" ? 16383 : 127;
 function combine(id, keyboard, camera) {
   if (keyboard == null && camera == null) return null;
@@ -10,8 +12,8 @@ function combine(id, keyboard, camera) {
   const live = Math.round(camera * maximum(id));
   let value;
   if (id === "sustain") value = (base >= 64 || live >= 64) ? 127 : 0;
-  else if (id === "modulation") value = Math.max(base,live);
-  else if (id === "expression") value = base * live / 127;
+  else if (["modulation","vibrato","portamento"].includes(id)) value = Math.max(base,live);
+  else if (id === "expression" || id === "volume") value = base * live / 127;
   else value = base + live - neutral[id];
   return Math.min(maximum(id),Math.max(0,value)) / maximum(id);
 }
@@ -28,14 +30,17 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
   // The camera never writes these unselected controllers. Track physical non-neutral
   // messages forwarded through this bridge so stopping it cannot strand the wheel or pedal.
   const forwarded = new Map();
-  let camera = [], cameraPitches = [], destination = port, stopped = false, failed = false;
+  let camera = [], cameraPitches = [], cameraOptions={}, destination = port, stopped = false, failed = false;
   function send(bytes) {
     if (destination.state !== "connected") throw Error("Keyboard MIDI destination disconnected.");
     destination.send(bytes);
   }
   function render() {
-    const values = controllers.map((id,i) => combine(id,physical.get(id),camera[i]));
-    return engine.update(cameraPitches,values);
+    const values = controllers.map((id,i) => combine(id,
+      id==="portamento" && (physical.get("portamentoGate") ?? 0)<64 ? 0 : physical.get(id),camera[i]));
+    const options=cameraOptions;
+    cameraOptions={...cameraOptions,rearticulatePitches:new Set()};
+    return engine.update(cameraPitches,values,options);
   }
   function releaseForwarded(id) {
     if (!forwarded.has(id)) return;
@@ -88,7 +93,9 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
       } else {
         const id = kind===0xe0 ? "pitch" : kind===0xb0 ? midiCC[a] : null;
         const value = kind===0xe0 ? a + (b << 7) : b;
-        if (id && controllers.includes(id)) {
+        if (id==="portamentoGate" && controllers.includes("portamento")) {
+          physical.set(id,value>=64 ? 127 : 0);render();
+        } else if (id && controllers.includes(id)) {
           physical.set(id,value); render();
         } else {
           if (id && value !== neutral[id]) forwarded.set(id,a);
@@ -115,13 +122,13 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onErr
   input.addEventListener("midimessage",message);
   input.addEventListener("statechange",state);
   return {
-    update(pitches,values) {
+    update(pitches,values,options={}) {
       if (stopped) throw Error("Keyboard input closed.");
-      cameraPitches=pitches; camera=values; return render();
+      cameraPitches=pitches;camera=values;cameraOptions=options;return render();
     },
     silence(reconnected) {
       if (stopped) return close(reconnected);
-      cameraPitches=[]; camera=[];
+      cameraPitches=[];camera=[];cameraOptions={};
       render();
     },
     close, fail

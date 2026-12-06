@@ -47,7 +47,8 @@ import NoSpeakerCore
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let html = "<title>Hand Studio</title><link href=\"./style.css\"><script src=\"./player.mjs\"></script>"
+    let html = "<title>Hand Studio</title><link href=\"./style.css\"><script src=\"./player.mjs\"></script>" +
+        "<a href=\"./SONG_DATA_LICENSE.md\">Score credits</a>"
     for asset in HandStudioAsset.allCases {
         let file = folder.appendingPathComponent(asset.rawValue)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,6 +63,7 @@ import NoSpeakerCore
     let entry = String(decoding: entryData, as: UTF8.self)
     #expect(entry.contains("href=\"/gesture/style.css\""))
     #expect(entry.contains("src=\"/gesture/player.mjs\""))
+    #expect(entry.contains("href=\"/gesture/SONG_DATA_LICENSE.md\""))
     let policy = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Security-Policy") ?? ""
     #expect(policy.contains("connect-src 'self'"))
     #expect(policy.contains("'wasm-unsafe-eval'"))
@@ -83,7 +85,7 @@ import NoSpeakerCore
     defer { try? FileManager.default.removeItem(at: folder) }
     let cameraHTML = "<title>Hand Studio</title><link href=\"./style.css\"><script src=\"./player.mjs\"></script>"
     let drumLink = "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums</a>"
-    for asset in HandStudioAsset.allCases where !asset.isDrumAsset {
+    for asset in HandStudioAsset.allCases where !asset.isDrumAsset && !asset.isSongAsset && asset != .chordNoteEditor {
         let file = folder.appendingPathComponent(asset.rawValue)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data((asset == .index ? cameraHTML + drumLink : asset.rawValue).utf8).write(to: file)
@@ -107,5 +109,29 @@ import NoSpeakerCore
     await #expect(throws: URLError.self) {
         _ = try await session.data(from: root.appendingPathComponent("gesture/drums.html"))
     }
+}
+
+@Test(arguments: [HandStudioAsset.songDataLicense, .songLibrary, .drums, .chordNoteEditor])
+func songCameraBundleRequiresItsDataCreditAndImportedModules(missing: HandStudioAsset) async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for asset in HandStudioAsset.allCases where asset != missing {
+        let file = folder.appendingPathComponent(asset.rawValue)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let body = asset == .player ? "import {createSongWorkspace} from \"./song-workspace.mjs\";" : asset.rawValue
+        try Data(body.utf8).write(to: file)
+    }
+    let server = RemoteLoopbackPageServer(handStudioDirectory: folder)
+    defer { server.stop() }
+    let root = try await server.startStandalone()
+    let config = URLSessionConfiguration.ephemeral
+    config.connectionProxyDictionary = [:]
+    config.timeoutIntervalForRequest = 5
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let entry = String(decoding: try await session.data(from: root).0, as: UTF8.self)
+    #expect(entry.contains("<body class=\"localWebcam\">"))
+    #expect(!entry.contains("src=\"/gesture/player.mjs\""))
 }
 #endif

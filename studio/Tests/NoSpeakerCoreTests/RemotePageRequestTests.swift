@@ -34,7 +34,11 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
         #expect(request("/gesture/" + file.rawValue, host: "example.test") == .rejected)
     }
     for path in ["/gesture/unknown.js", "/gesture/index.html?profile=abc", "/gesture/../index.html",
-                 "/gesture/%2e%2e/index.html", "/gesture//style.css", "/gesture/vendor/"] {
+                 "/gesture/%2e%2e/index.html", "/gesture//style.css", "/gesture/vendor/",
+                 "/gesture/README.md", "/gesture/SONG_DATA_LICENSE.md?raw=1",
+                 "/SONG_DATA_LICENSE.md", "/gesture/../SONG_DATA_LICENSE.md"] {
         #expect(request(path) == .rejected)
     }
+    #expect(HandStudioAsset.songDataLicense.contentType == "text/plain; charset=utf-8")
+    #expect(HandStudioAsset.songLibrary.contentType == "text/javascript; charset=utf-8")
 }

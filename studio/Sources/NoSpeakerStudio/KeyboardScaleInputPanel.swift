@@ -503,7 +503,7 @@ private struct KeyboardScaleSessionControls: View {
         if filter.usesWorldMPE, let preset = family.world {
             let snapshot = HandStudioKeyboardTuning(name: preset.name, filter: filter,
                 firstInput: start, source: preset.source, note: preset.note,
-                commaDivisions: preset.region == .turkish ? 53 : nil)
+                commaDivisions: preset.equalDivisions == 53 ? 53 : nil)
             HStack {
                 Button("Play this tuning with camera") {
                     guard let snapshot else { return }

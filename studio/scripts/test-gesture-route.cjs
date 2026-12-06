@@ -51,7 +51,7 @@ async function rehearse(frame, scenario) {
       get("scaleSource").textContent.includes("Panteli"), "Uşşak comma variant or source lost");
     choose("scaleGroup", "Levant / Arabic"); choose("scale", "ar.jins-sikah");
     check(get("guideLanes").querySelectorAll(".pitchBand").length === 3 &&
-      get("scaleRange").textContent.includes("finite") && get("scaleCommas").hidden, "Finite profile wrapped or stale commas shown");
+      get("scaleRange").textContent.includes("finite") && get("scaleCommas").textContent.includes("24-EDO positions · 0 · 3 · 7"), "Finite profile wrapped or its documented division model was lost");
     choose("layout","fingerChords"); choose("chordBank","custom");
     check(get("fingerSlot1").querySelector('option[value="4/3"]').disabled, "Out-of-range finger slot enabled");
     choose("layout","note"); choose("scaleGroup","Mathematical / experimental"); choose("scale","edo.128");
@@ -110,32 +110,116 @@ async function rehearse(frame, scenario) {
     await new Promise(resolve=>setTimeout(resolve,30));
     check(get("scale").value==="personal.keyboard" && !win.location.hash &&
       get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
+  } else if (scenario === "customChords") {
+    choose("layout","expressiveChords");
+    choose("chordBank","jazz");
+    const before = get("fingerLegend").textContent;
+    get("editChordBank").click();
+    check(get("chordBank").value==="custom" && get("fingerLegend").textContent===before &&
+      [...doc.querySelectorAll(".chordNotesEditor")].every(editor=>!editor.hidden),
+      "Editing a selected progression changed its chords or hid a finger editor");
+    check(get("finger1-degree").value==="2" && get("finger1-notes").value==="1, 3, 5, 7",
+      "Jazz root or scale-aware seventh was lost when opening the editor");
+    choose("finger1-degree","1");
+    choose("finger1-mode","intervals");
+    choose("finger1-notes","0, 3.8, 7.02");
+    choose("finger1-name","My microtonal chord");
+    check(get("finger1-preview").textContent.includes("E4 -20¢") &&
+      get("finger1-preview").textContent.includes("G4 +2¢") &&
+      get("fingerLegend").textContent.includes("My microtonal chord"),
+      "Custom finger chord lost its name or fractional pitches");
+    choose("output","midi");
+    await get("logic").onclick();
+    check(get("channelLabel").textContent==="Primary channel" && !get("start").disabled,
+      "Fractional custom chords over Major did not enable microtonal MIDI");
+    choose("finger1-notes","0, 7, 3");
+    check(get("start").disabled && get("chordEditStatus").textContent.includes("Finger 1"),
+      "An invalid chord silently armed playback");
+    choose("layout","note");
+    check(!get("start").disabled,"An unfinished finger chord blocks the melody layout");
+    choose("layout","expressiveChords");
+    check(get("start").disabled,"Returning to the editor lost its validation state");
+    choose("finger1-notes","0, 3.8, 7.02");
+    choose("finger2-mode","degrees");
+    choose("finger2-notes","1, 2, 4");
+    choose("scaleGroup","Turkish / Ottoman");
+    choose("scale","tr.ussak-lower2");
+    check(get("fingerSlot1").value==="custom" && get("finger1-name").value==="My microtonal chord" &&
+      !get("chordEditStatus").textContent, "Changing makam discarded the edited finger assignments");
+    for (const width of [320,390,768,1280]) {
+      frame.style.width=width+"px";
+      check(doc.documentElement.scrollWidth<=width,"Custom chord editor overflows at "+width);
+    }
+  } else if (scenario === "soundSettings") {
+    get("synthControls").open=true;
+    const sliders=[...get("synthSections").querySelectorAll('input[type="range"]')];
+    check(sliders.length===16 && get("sound-filterType") && get("sound-arpMode"),
+      "Synth sound controls are incomplete");
+    for (const width of [320,390,768,1280]) {
+      frame.style.width=width+"px";
+      check(doc.documentElement.scrollWidth<=width,"Synth controls overflow at "+width);
+      for (const slider of sliders) check(slider.getBoundingClientRect().height>=44,
+        "A sound control has a short touch target");
+    }
+    function sound(key,value) {
+      const input=get("sound-"+key);
+      input.value=String(value);
+      input.dispatchEvent(new win.Event("input"));
+    }
+    sound("attack",.7);sound("delayMix",.35);sound("compressorRatio",4);sound("arpMode","upDown");
+    check(get("sound-attack").getAttribute("aria-valuetext")==="700 ms" &&
+      get("sound-delayMix").getAttribute("aria-valuetext")==="35%", "Sound values lack readable units");
+    get("testSound").click();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    check(!get("sound-release").disabled,"Live synth settings are locked during sound");
+    sound("release",.8);sound("vibratoDepth",35);
+    check(!get("soundSettingsStatus").textContent,"Live sound settings failed");
+    get("stop").click();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    get("resetSound").click();
+    check(get("sound-attack").value==="0.012" && get("sound-delayMix").value==="0" &&
+      get("sound-arpMode").value==="off", "Reset did not restore the sound defaults");
+    choose("output","midi");
+    check(get("synthControls").hidden && sliders.every(slider=>slider.disabled),
+      "Local sound settings appear active for an external MIDI receiver");
   } else if (scenario === "routes") {
-    const helperChoice=[...get("layout").options].find(option=>option.textContent==="Helper only");
+    const helperChoice=[...get("layout").options].find(option=>option.textContent==="Helpers");
     check(helperChoice?.value==="multiHelper","The normal Helper choice does not open selectable effects");
     choose("layout",helperChoice.value);
-    check(!get("cameraEffects").hidden && get("cameraEffects").previousElementSibling.querySelector("#layout") &&
-      get("expandHelper").hidden,"Helper effects require an extra disclosure or appear below unrelated tuning");
+    check(!get("cameraEffects").hidden && get("cameraEffects").previousElementSibling.querySelector("#layout"),
+      "Helper effects require an extra disclosure or appear below unrelated tuning");
     for (const [width,height] of [[320,568],[390,844],[1280,800]]) {
       frame.style.width=width+"px";frame.style.height=height+"px";
       const choices=[...doc.querySelectorAll("#effectChoices label")].filter(label=>!label.hidden);
-      check(choices.length===5 && doc.documentElement.scrollWidth<=width,"Helper effects overflow the viewport");
+      check(choices.length===9 && doc.documentElement.scrollWidth<=width,"Helper effects overflow the viewport");
       for (const label of choices) {
         const bounds=label.getBoundingClientRect();
         check(bounds.width>0 && bounds.height>=44 && bounds.left>=0 && bounds.right<=width &&
           label.querySelector("small").textContent.length>0,"An effect lacks a readable gesture or tap target");
       }
     }
-    choose("layout","helper");
-    check(get("layout").selectedOptions[0].textContent.includes("one height control"),"The positional Helper is indistinguishable from combined gestures");
     check(get("output").value==="midi" && get("start").disabled,"Helper without a port should wait");
-    check(!get("expandHelper").hidden && !get("expandHelper").disabled, "Simple Helper has no route to multiple effects");
-    choose("helperA","expression");
-    get("expandHelper").click();
+    for (const checkbox of doc.querySelectorAll('#effectChoices input:checked')) checkbox.click();
     const expression=doc.querySelector('#effectChoices input[value="expression"]');
-    check(get("layout").value==="multiHelper" && expression.checked && doc.activeElement===expression &&
-      doc.querySelectorAll('#effectChoices input:checked').length===1 && get("expandHelper").hidden,
-      "Simple Helper failed to carry its active effect to the checkboxes");
+    expression.click();
+    for (const layout of ["noteHelper","chordHelper","fingerChordHelper","expressiveChords","fingerChordMelody","twoHelpers"]) {
+      choose("layout",layout);
+      check(!get("cameraEffects").hidden && get("cameraEffects").querySelector("legend").textContent==="Helpers",
+        layout+" lacks the Helpers selector");
+      check([...get("effectChoices").querySelectorAll("input")].every(input=>!input.closest("label").hidden),
+        layout+" hides a required effect");
+      check(get("helperGroupB").hidden === (!["twoHelpers","fingerChordHelper"].includes(layout)), "Second hand choices disagree with the layout");
+    }
+    const secondModulation=doc.querySelector('#effectChoicesB input[value="modulation"]');
+    check(secondModulation.disabled,"Two hands can own the same modulation control");
+    doc.querySelector('#effectChoices input[value="modulation"]').click();
+    check(!secondModulation.disabled,"Releasing the first hand's assignment did not free the effect");
+    secondModulation.click();
+    check(doc.querySelector('#effectChoices input[value="modulation"]').disabled,
+      "The newly assigned effect is available to two hands");
+    choose("layout","multiHelper");
+    check(expression.checked && doc.querySelectorAll('#effectChoices input:checked').length===1,
+      "Other combinations overwrote the selected Helper effects");
     choose("layout","note");
     check(get("output").value==="synth" && !get("start").disabled,"Melody lost its selected synth after Helper");
     choose("output","midi");
@@ -163,9 +247,9 @@ async function rehearse(frame, scenario) {
       check(get("helperTarget").value==="camera","Camera chords need the Helper by default");
       check(get("destination").innerText.includes("notes start on channel 11 · Helper on camera notes"),
         "Camera note channels are unclear");
-      choose("helperA","pitch");
+      doc.querySelector('#effectChoices input[value="pitch"]').click();
       check(get("route").innerText.includes("150 cents"),"Camera pitch range is unclear");
-      choose("helperA","modulation");
+      doc.querySelector('#effectChoices input[value="pitch"]').click();
       check(!get("route").innerText.includes("150 cents"),"Modulation shows the pitch range");
       choose("layout","chord");
       check(get("helperTargetBox").hidden && !get("destination").innerText.includes("Helper"),
@@ -175,7 +259,7 @@ async function rehearse(frame, scenario) {
       check(get("destination").innerText.includes("notes start on channel 11 · Helper on keyboard channel 9"),
         "Keyboard and camera channels are unclear");
       get("swap").click();
-      choose("layout","helper");
+      choose("layout","multiHelper");
       check(get("helperTargetBox").hidden && get("channelLabel").innerText==="MIDI channel" &&
         get("destination").innerText===names[0]+" · channel 9",
         "Keyboard-only Helper still shows per-note camera channels");
@@ -194,6 +278,8 @@ async function rehearse(frame, scenario) {
 for (const [scenario,title] of [
   ["layout","Hand Studio offers a reachable synth test and camera start on phone, tablet and desktop"],
   ["tuning","Studio collections, finite ranges, comma variants and personal scales reach the camera on a narrow phone"],
+  ["customChords","five finger chords open from the selected progression and retain custom microtonal edits with validation"],
+  ["soundSettings","ADSR, filter, delay, compressor and arpeggiator settings are accessible and update the live synth"],
   ["routes","visiting Helper preserves the chosen instrument output and feedback follows the actual MIDI port"],
   ["cameraHelper","mixed microtonal MIDI defaults to camera notes and explains pitch range only for pitch bend"],
   ["keyboardHelper","keyboard target follows the primary channel across swap, Helper-only, synth and MIDI"]
@@ -201,7 +287,8 @@ for (const [scenario,title] of [
   const directory = fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-first-sound-"));
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
-    for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs"])
+    for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs",
+      "chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame,'+

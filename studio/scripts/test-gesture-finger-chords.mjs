@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   layouts, scales, createGestureMapper, createPairedGestureMapper,
-  getGestureLegend, getFingerChordChoices, defaultFingerSlots, jazzFingerSlots
+  getGestureLegend, getFingerChordChoices, defaultFingerSlots, jazzFingerSlots,
+  normalizeChordSlot, convertChordSlot, maximumChordNotes, replacePersonalScales
 } from "../Resources/gesture-player/music.mjs";
+import {createExpressiveHelperBank} from "../Resources/gesture-player/expressive-helpers.mjs";
+import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
+import {createSongDraft,compileSong} from "../Resources/gesture-player/song-library.mjs";
 
-function landmarks(count, {angle=0, mirror=false, cx=.5, cy=.62, width=640, height=480} = {}) {
+function landmarks(count, {angle=0, mirror=false, cx=.5, cy=.62, width=640, height=480,bentPinch=null} = {}) {
   const p = Array.from({length:21}, () => [0,0]);
   p[1]=[-.24,-.3];p[2]=[-.47,-.48];
   p[3]=count===5?[-.67,-.65]:[-.44,-.65];
@@ -16,6 +20,11 @@ function landmarks(count, {angle=0, mirror=false, cx=.5, cy=.62, width=640, heig
     p[i]=[x,y];p[i+1]=[x,y-.32];
     p[i+2]=[x+.025,y-(f<count?.54:.19)];
     p[i+3]=[x+.02,y-(f<count?.78:.04)];
+  }
+  if (bentPinch) {
+    const target=bentPinch==="bend"?8:12;
+    p[target]=target===8?[-.28,-1.2]:[.12,-1.21];
+    p[4]=[...p[target]];
   }
   return p.map(([x,y]) => {
     const rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);
@@ -179,4 +188,357 @@ test("moving a three-finger chord nearer changes the depth control independently
   const a=far.hands[0], b=near.hands[0];
   approx(a.expression,b.expression); approx(a.filter,b.filter);
   assert.ok(b.proximity-a.proximity > .5);
+});
+
+test("every Helper combination supplies all gesture measurements while keeping the paired height protocol", () => {
+  for (const layout of ["helper","multiHelper","noteHelper","chordHelper","twoHelpers","fingerChordHelper"]) {
+    for (const swap of [false,true]) {
+      const map=createGestureMapper({layout,mirror:false,swap});
+      const roles=swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
+      const points=roles.map((_,slot)=>landmarks(4,{cx:roles.length===1?.5:slot===0?.25:.75}));
+      const sides=roles.map((_,slot)=>[{categoryName:slot===0?"Left":"Right",score:.98}]);
+      const result={landmarks:points,handedness:sides};
+      map.update(result,{timestamp:0});
+      const frame=map.update(result,{timestamp:120});
+      for (const helper of frame.hands.filter(hand=>["helper","multiHelper"].includes(hand.role))) {
+        assert.equal(helper.stableCount,4,layout);
+        assert.ok(Number.isFinite(helper.expression) && Number.isFinite(helper.proximity) && Number.isFinite(helper.filter),layout);
+        assert.equal(typeof helper.pinched,"boolean");
+        assert.equal(typeof helper.sustainPinched,"boolean");
+        assert.deepEqual(helper.pitches,[]);
+      }
+    }
+  }
+  const paired=createPairedGestureMapper(2,"helper",8);
+  const frame=paired({landmarks:[landmarks(4,{cx:.25}),landmarks(4,{cx:.75})]},{timestamp:0});
+  assert.ok(frame.hands.every(hand=>hand && Object.keys(hand).sort().join()==="height,key"));
+});
+
+test("same-hand bend and sustain gestures hold the selected chord, then debounce a fresh shape; fist still releases", async () => {
+  const controllers=["modulation","expression","filter","pitch","sustain"];
+  const assignments=[{slot:0,mode:"chord",controllers,sustainMode:"latch"}];
+  const map=createGestureMapper({layout:"expressiveChords",mirror:false,helperAssignments:assignments});
+  const bank=createExpressiveHelperBank({assignments});
+  const port={id:"chord",state:"connected",sent:[],send(bytes){this.sent.push([...bytes]);}};
+  const output=await createGestureOutput({mode:"midi",port,controllers,helperTarget:"camera"});
+  function perform(count,time,gesture,cx=.5) {
+    const points=landmarks(count,{cx});
+    if (gesture) points[4]={...points[gesture==="bend"?8:12]};
+    const frame=map.update({landmarks:[points]},{timestamp:time});
+    output.updateControls(pitches(frame),bank.update(frame.hands));
+    return frame;
+  }
+  perform(4,0);const initial=perform(4,120);
+  assert.deepEqual(pitches(initial),[65,69,72]);
+  const bend=perform(1,180,"bend");
+  assert.equal(bend.hands[0].count,1);assert.equal(bend.hands[0].chordFrozen,true);
+  assert.deepEqual(pitches(bend),pitches(initial));
+  const moved=perform(1,320,"bend",.61);
+  assert.deepEqual(pitches(moved),pitches(initial));
+  assert.ok(moved.hands[0].controls.pitch>.5);
+  const pedal=perform(3,380,"sustain");
+  assert.equal(pedal.hands[0].sustainPinched,true);
+  assert.equal(pedal.hands[0].pinched,false);
+  assert.equal(pedal.hands[0].controls.sustain,1);
+  assert.deepEqual(pitches(pedal),pitches(initial));
+  perform(3,520,"sustain");
+  assert.equal(port.sent.filter(([s])=>(s>>4)===9).length,3,"an effect gesture reattacked the chord");
+  assert.equal(port.sent.filter(([s])=>(s>>4)===8).length,0,"an effect gesture cut the chord");
+  assert.deepEqual(pitches(perform(2,560)),pitches(initial));
+  assert.deepEqual(pitches(perform(2,640)),pitches(initial));
+  const changed=perform(2,670);
+  assert.deepEqual(pitches(changed),[62,65,69]);
+  assert.equal(changed.hands[0].controls.sustain,1);
+  perform(0,720);
+  const fist=perform(0,830);
+  assert.deepEqual(pitches(fist),[]);assert.equal(fist.hands[0].controls.sustain,0);
+  await output.close();
+});
+
+test("a curled pinch stays distinct from a tucked fist across rotation, mirroring and camera aspect", () => {
+  for (const bentPinch of ["bend","sustain"]) for (const angle of [-1,0,1]) for (const mirror of [false,true])
+    for (const [width,height] of [[640,480],[320,586]]) {
+      const map=createGestureMapper({layout:"expressiveChords",mirror,controllers:["pitch","sustain"]});
+      const opts={angle,mirror,width,height};
+      sample(map,1,0,opts);const selected=sample(map,1,120,opts);
+      const pinched=sample(map,0,180,{...opts,bentPinch});
+      assert.equal(pinched.hands[0].count,0);
+      assert.equal(pinched.hands[0].chordFrozen,true);
+      assert.equal(pinched.hands[0].fist,false);
+      assert.deepEqual(pitches(sample(map,0,400,{...opts,bentPinch})),pitches(selected));
+      const opened=sample(map,1,440,opts);
+      assert.equal(opened.hands[0].chordFrozen,false);
+      assert.equal(opened.hands[0].sustainPinched,false);
+      sample(map,0,480,opts);const closed=sample(map,0,590,opts);
+      assert.deepEqual(pitches(closed),[]);assert.equal(closed.hands[0].fist,true);
+    }
+});
+
+test("custom finger chords preserve preset pitch arrays and keep edits independent of the active mapper", () => {
+  for (const chordSlots of [defaultFingerSlots,jazzFingerSlots,["1/major","2/minor","3/sus4","4/maj7","5/dom7"]]) {
+    const custom=chordSlots.map(normalizeChordSlot);
+    const options={scale:"ussak53",root:57,firstDegree:1};
+    assert.deepEqual(getGestureLegend({...options,chordSlots:custom}).fingers,getGestureLegend({...options,chordSlots}).fingers);
+  }
+  assert.deepEqual(normalizeChordSlot("2/7"),{name:"",degree:1,degreeOffsets:[0,2,4,6]});
+  const slot={name:"My intervals",degree:0,intervals:[0,3.8,7.02]};
+  const chordSlots=[slot,...defaultFingerSlots.slice(1)];
+  const map=createGestureMapper({layout:"fingerChords",chordSlots});
+  slot.intervals[1]=4;slot.name="Later draft";
+  sample(map,1,0);const active=sample(map,1,120);
+  assert.deepEqual(pitches(active),[60,63.8,67.02]);
+  assert.equal(active.hands[0].chordLabel,"My intervals");
+});
+
+test("custom scale degrees keep exact tuning, explicit intervals stay bounded and a chord cannot exceed voice capacity", async () => {
+  const offsets={name:"",degree:1,degreeOffsets:[0,1,3]};
+  const options={scale:"ussak53",root:57,chordSlots:[offsets,...defaultFingerSlots.slice(1)]};
+  const actual=getGestureLegend(options).fingers[0].pitches;
+  assert.deepEqual(actual,[1,2,4].map(index=>57+scales.ussak53.steps[index]));
+  const finite=getGestureLegend({scale:"ar.jins-sikah",chordSlots:[
+    {degree:0,degreeOffsets:[0,1,2]}, {degree:0,intervals:[0,1.5,7]},
+    {degree:3,intervals:[0]}, "4/3", "5/3"
+  ]}).fingers;
+  assert.deepEqual(finite[0].pitches,[60,61.5,63.5]);
+  assert.deepEqual(finite[1].pitches,[60,61.5]);
+  assert.deepEqual(finite[2].pitches,[]);
+  assert.deepEqual(getGestureLegend({root:127,chordSlots:[{degree:0,intervals:[0,.5,1]},...defaultFingerSlots.slice(1)]}).fingers[0].pitches,[127]);
+  const maxSlot={degree:0,intervals:Array.from({length:maximumChordNotes},(_,index)=>index)};
+  const notes=getGestureLegend({chordSlots:[maxSlot,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+  const port={id:"custom",state:"connected",sent:[],send(bytes){this.sent.push([...bytes]);}};
+  const output=await createGestureOutput({mode:"midi",port,helper:null});
+  output.update(notes);assert.equal(port.sent.filter(([status])=>(status>>4)===9).length,12);
+  await output.close();
+});
+
+test("custom finger chord validation rejects ambiguous, repeated, nonfinite and oversized definitions", () => {
+  const invalid=[null,[],{},"8/3",{degree:-1,intervals:[0]}, {degree:.5,intervals:[0]},
+    {degree:129,intervals:[0]}, {degree:0,degreeOffsets:[0],intervals:[0]},
+    {degree:0,degreeOffsets:[0,.5]}, {degree:0,degreeOffsets:[0,129]},
+    {degree:0,intervals:[]}, {degree:0,intervals:[1,3]}, {degree:0,intervals:[0,4,4]},
+    {degree:0,intervals:[0,7,4]}, {degree:0,intervals:[0,NaN]}, {degree:0,intervals:[0,Infinity]},
+    {degree:0,intervals:[0,128]}, {degree:0,intervals:Array.from({length:13},(_,index)=>index)},
+    {degree:0,intervals:[0],name:"x".repeat(81)}, {degree:0,intervals:[0],name:"x\ny"},
+    {degree:0,intervals:[0],unsupported:true}];
+  for (const slot of invalid) {
+    assert.throws(()=>normalizeChordSlot(slot),RangeError);
+    assert.throws(()=>getGestureLegend({chordSlots:[slot,...defaultFingerSlots.slice(1)]}),RangeError);
+    assert.throws(()=>createGestureMapper({layout:"fingerChords",chordSlots:[slot,...defaultFingerSlots.slice(1)]}),RangeError);
+  }
+});
+
+test("switching chord representation preserves jazz sevenths and exact fractional notes without quantization", () => {
+  const seventh=convertChordSlot("2/7","intervals");
+  assert.deepEqual(seventh,{name:"",degree:1,intervals:[0,3,7,10]});
+  assert.deepEqual(convertChordSlot(seventh,"degrees"),normalizeChordSlot("2/7"));
+  const original={name:"My cents",degree:0,intervals:[0,3.8,7.02]};
+  assert.throws(()=>convertChordSlot(original,"degrees"),/exact degrees/);
+  assert.deepEqual(original,{name:"My cents",degree:0,intervals:[0,3.8,7.02]});
+  const tuning={scale:"ussak53",firstDegree:1};
+  const degrees={name:"Makam chord",degree:1,degreeOffsets:[0,1,3]};
+  const intervals=convertChordSlot(degrees,"intervals",tuning);
+  assert.deepEqual(convertChordSlot(intervals,"degrees",tuning),degrees);
+  const before=getGestureLegend({...tuning,root:57,chordSlots:[degrees,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+  const after=getGestureLegend({...tuning,root:57,chordSlots:[intervals,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+  assert.equal(after.length,before.length);before.forEach((pitch,index)=>approx(after[index],pitch));
+});
+
+test("chord representation conversion rejects notes beyond a finite reference instead of dropping them", () => {
+  const tuning={scale:"ar.jins-sikah"};
+  const degrees={name:"Finite",degree:0,degreeOffsets:[0,1,2]};
+  const intervals=convertChordSlot(degrees,"intervals",tuning);
+  assert.deepEqual(intervals,{name:"Finite",degree:0,intervals:[0,1.5,3.5]});
+  assert.deepEqual(convertChordSlot(intervals,"degrees",tuning),degrees);
+  for (const slot of ["1/3",{degree:3,intervals:[0]},{degree:2,intervals:[0,1]}])
+    for (const mode of ["degrees","intervals"])
+      assert.throws(()=>convertChordSlot(slot,mode,tuning),/outside this finite/);
+  assert.throws(()=>convertChordSlot("1/3","round"),RangeError);
+});
+
+test("individual chord voices preserve their own octave and cents independently of the melody root and scale", () => {
+  const definition={name:"Independent voicing",notes:[{midi:62,cents:2},{midi:55,cents:0},{midi:59,cents:-13.7}]};
+  const original=structuredClone(definition), chordSlots=[definition,...defaultFingerSlots.slice(1)];
+  const expected=[62.02,55,58.863];
+  for (const options of [{root:67,scale:"major"},{root:57,scale:"ussak53",firstDegree:2},
+    {root:90,scale:"ar.jins-sikah"}]) {
+    const actual=getGestureLegend({...options,chordSlots}).fingers[0].pitches;
+    assert.deepEqual(actual,expected);
+    assert.equal(getGestureLegend({...options,chordSlots}).fingers[0].degree,null);
+  }
+  assert.deepEqual(definition,original);
+  const inverted=getGestureLegend({root:67,chordSlots:[{...definition,inversion:1},...defaultFingerSlots.slice(1)]}).fingers[0];
+  assert.deepEqual(inverted.pitches,[58.863,62.02,67]);
+  const map=createGestureMapper({layout:"fingerChords",root:67,chordSlots});
+  definition.notes[0].cents=0;definition.notes[1].midi=67;definition.name="Changed draft";
+  sample(map,1,0);const active=sample(map,1,120);
+  assert.deepEqual(pitches(active),expected);assert.equal(active.hands[0].chordLabel,"Independent voicing");
+  assert.deepEqual(normalizeChordSlot({notes:[{midi:60,cents:-20},{midi:60,cents:20}]}).notes,
+    [{midi:60,cents:-20},{midi:60,cents:20}]);
+});
+
+test("individual voice and inversion validation rejects ambiguous notes without rounding or dropping voices", () => {
+  const invalid=[
+    {notes:[]},{notes:[{midi:60,cents:NaN}]},{notes:[{midi:60,cents:Infinity}]},
+    {notes:[{midi:60,cents:200.01}]},{notes:[{midi:60,cents:-200.01}]},
+    {notes:[{midi:60.5}]},{notes:[{midi:128}]},{notes:[{midi:-1}]},
+    {notes:[{midi:0,cents:-.01}]},{notes:[{midi:127,cents:.01}]},
+    {notes:[{midi:60},{midi:61,cents:-100}]},{notes:[{midi:60,unknown:true}]},
+    {notes:[{midi:60}],degree:0},{notes:[{midi:60}],intervals:[0]},
+    {notes:[{midi:60}],inversion:1},{notes:[{midi:60},{midi:64}],inversion:-1},
+    {notes:[{midi:60},{midi:64}],inversion:.5},
+    {notes:[{midi:120},{midi:124}],inversion:1},
+    {notes:[{midi:60},{midi:72}],inversion:1},
+    {notes:Array.from({length:13},(_,index)=>({midi:60+index}))}
+  ];
+  for (const slot of invalid) assert.throws(()=>normalizeChordSlot(slot),RangeError,JSON.stringify(slot));
+  assert.deepEqual(normalizeChordSlot({notes:[{midi:2,cents:-200},{midi:125,cents:200}]}).notes,
+    [{midi:2,cents:-200},{midi:125,cents:200}]);
+  assert.equal(normalizeChordSlot({notes:Array.from({length:12},(_,index)=>({midi:60+index}))}).notes.length,12);
+});
+
+test("conversion to individual notes preserves the complete tuning and inversion cannot silently transpose a bass", () => {
+  for (const tuning of [{scale:"major",root:67},{scale:"ussak53",root:57,firstDegree:1}]) {
+    const original={name:"Exact seventh",degree:1,degreeOffsets:[0,2,4,6]};
+    const individual=convertChordSlot(original,"notes",tuning);
+    const expected=getGestureLegend({...tuning,chordSlots:[original,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+    const actual=getGestureLegend({scale:"major",root:100,chordSlots:[individual,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+    expected.forEach((value,index)=>approx(actual[index],value));
+    assert.deepEqual(convertChordSlot(individual,"degrees",tuning),original);
+  }
+  const individual=convertChordSlot({name:"Cents",degree:0,intervals:[0,3.8,7.02]},"notes",{root:60});
+  assert.deepEqual(individual.notes.map(note=>note.midi),[60,64,67]);
+  approx(individual.notes[1].cents,-20);approx(individual.notes[2].cents,2);
+  const restored=convertChordSlot(individual,"intervals",{root:60});
+  restored.intervals.forEach((value,index)=>approx(value,[0,3.8,7.02][index]));
+  assert.throws(()=>convertChordSlot(individual,"degrees",{root:60}),/exact degrees/);
+  assert.throws(()=>convertChordSlot({notes:[{midi:55},{midi:59},{midi:62}]},"intervals",{root:67}),/absolute bass/);
+  assert.deepEqual(convertChordSlot({name:"Inverted",notes:[{midi:60},{midi:64},{midi:67}],inversion:1},"intervals"),
+    {name:"Inverted",degree:2,intervals:[0,3,8]});
+});
+
+test("live chord-bank replacement is atomic, keeps tracking and does not refresh missing-hand notes", () => {
+  const map=createGestureMapper({layout:"fingerChords",noteGapMS:1000});
+  sample(map,1,0);const initial=sample(map,1,120), track=initial.hands[0].trackID;
+  const replacement={name:"Song bank",notes:[{midi:55},{midi:59,cents:-13.7},{midi:62}]};
+  map.setChordSlots([replacement,...defaultFingerSlots.slice(1)]);
+  const absent=map.update({landmarks:[]},{timestamp:300});
+  assert.deepEqual(pitches(absent),pitches(initial));assert.equal(absent.hands[0].missingUntil,1120);
+  assert.equal(map.expireMissing(1119),null);
+  assert.deepEqual(pitches(map.update({landmarks:[]},{timestamp:600})),pitches(initial));
+  const fresh=sample(map,1,700);
+  assert.equal(fresh.hands[0].trackID,track);assert.deepEqual(pitches(fresh),[55,58.863,62]);
+  replacement.notes[0].midi=67;
+  assert.deepEqual(pitches(sample(map,1,750)),[55,58.863,62]);
+  assert.throws(()=>map.setChordSlots(["2/7",null,...defaultFingerSlots.slice(2)]),RangeError);
+  assert.deepEqual(pitches(sample(map,1,800)),[55,58.863,62]);
+  map.update({landmarks:[]},{timestamp:900});
+  map.setChordSlots(defaultFingerSlots);
+  assert.equal(map.expireMissing(1799),null);
+  assert.deepEqual(pitches(map.expireMissing(1800)),[]);
+  assert.deepEqual(pitches(sample(map,1,1850)),[]);
+  assert.deepEqual(pitches(sample(map,1,1970)),[60,64,67]);
+});
+
+test("a live bank uses the active tuning snapshot after the personal-scale library changes", () => {
+  const id="personal.test-live-bank";
+  replacePersonalScales({[id]:{name:"Live test",steps:[0,1.8,3.9,5,7,8.8,10.8],octavePeriodic:true}});
+  try {
+    const map=createGestureMapper({layout:"fingerChords",scale:id});
+    sample(map,1,0);sample(map,1,120);
+    replacePersonalScales({[id]:{name:"Edited test",steps:[0,2,4,5,7,9,11],octavePeriodic:true}});
+    map.setChordSlots(["2/3",...defaultFingerSlots.slice(1)]);
+    assert.deepEqual(pitches(sample(map,1,200)),[61.8,65,68.8]);
+  } finally {replacePersonalScales({});}
+});
+
+test("finger confirmation requires the selected elapsed time and stable frames; the note gap has a fixed upper bound", () => {
+  const map=createGestureMapper({layout:"fingerChords",fingerDebounceMS:200,fingerStableFrames:4,noteGapMS:1000});
+  assert.deepEqual(pitches(sample(map,2,0)),[]);
+  assert.deepEqual(pitches(sample(map,2,100)),[]);
+  assert.deepEqual(pitches(sample(map,2,250)),[]);
+  assert.deepEqual(pitches(sample(map,2,300)),[62,65,69]);
+  sample(map,3,320);sample(map,3,520);sample(map,3,540);
+  assert.deepEqual(pitches(sample(map,2,560)),[62,65,69],"an unconfirmed shape replaced the chord");
+  const absent=map.update({landmarks:[]},{timestamp:900});
+  assert.equal(absent.hands[0].missingUntil,1560);
+  assert.equal(map.expireMissing(1559),null);assert.deepEqual(map.expireMissing(1560).pitches,[]);
+  for (const config of [{fingerDebounceMS:39},{fingerDebounceMS:501},{fingerDebounceMS:NaN},
+    {fingerStableFrames:0},{fingerStableFrames:6},{fingerStableFrames:2.5},{legato:1},{noteGapMS:1001}])
+    assert.throws(()=>createGestureMapper(config),RangeError);
+});
+
+test("finger chords and a separate melody keep their roles through swapping and non-legato protects shared pitches", () => {
+  for (const swap of [false,true]) {
+    const chordSlot=swap?1:0,melodySlot=swap?0:1, chordX=swap?.75:.25,melodyX=swap?.25:.75;
+    const map=createGestureMapper({layout:"fingerChordMelody",swap,mirror:false,legato:false,helperAssignments:[
+      {slot:chordSlot,mode:"chord",controllers:["pitch","sustain"]}
+    ]});
+    const melody=landmarks(5,{cx:melodyX});
+    const palmY=[0,5,9,13,17].reduce((sum,index)=>sum+melody[index].y,0)/5;
+    const lane=getGestureLegend().lanes.find(item=>item.pitch===67);
+    melody.forEach(point=>point.y+=lane.y-palmY);
+    const perform=(count,time,bentPinch=null)=>map.update({landmarks:[landmarks(count,{cx:chordX,bentPinch}),melody]},
+      {timestamp:time,width:640,height:480});
+    perform(1,0);melody[4]={...melody[8]};const first=perform(1,120);
+    assert.deepEqual(first.hands.find(hand=>hand.slot===chordSlot).pitches,[60,64,67]);
+    assert.deepEqual(first.hands.find(hand=>hand.slot===melodySlot).pitches,[67]);
+    const frozen=perform(0,200,"bend");
+    assert.equal(frozen.hands.find(hand=>hand.slot===chordSlot).chordFrozen,true);
+    assert.deepEqual(frozen.pitches,first.pitches);
+    perform(3,240);const changed=perform(3,360);
+    assert.deepEqual(changed.hands.find(hand=>hand.slot===chordSlot).pitches,[64,67,71]);
+    assert.deepEqual(changed.rearticulatePitches,[64]);
+    assert.equal(perform(3,400).rearticulatePitches,undefined);
+    map.setChordSlots(["1/3","2/3",{notes:[{midi:64},{midi:67},{midi:71}]},"4/3","5/3"]);
+    assert.equal(perform(3,430).rearticulatePitches,undefined,"an unchanged pitch set was retriggered");
+  }
+  const legato=createGestureMapper({layout:"fingerChords"});
+  sample(legato,1,0);sample(legato,1,120);sample(legato,3,200);
+  assert.equal(sample(legato,3,320).rearticulatePitches,undefined);
+});
+
+test("all twenty directed finger changes and five holds preserve exact song voicings and shared-tone legato in every style and bank",async()=>{
+  let changes=0,holds=0;
+  for(const style of ["traditional","quartal","western"]) {
+    const song=compileSong({...createSongDraft(),style});
+    for(const bank of Object.values(song.banks)) for(let from=1;from<=5;from++) for(let to=1;to<=5;to++) {
+      const map=createGestureMapper({layout:"fingerChords",root:100,chordSlots:bank});
+      const port={id:"matrix",state:"connected",sent:[],send(bytes){this.sent.push([...bytes]);}};
+      const output=await createGestureOutput({mode:"midi",port,microtonal:true,controllers:[],helperTarget:"camera"});
+      const perform=(count,time)=>{
+        const frame=sample(map,count,time);
+        output.updateControls(pitches(frame),{});
+        return pitches(frame);
+      };
+      perform(from,0);const initial=perform(from,120),initialSet=new Set(initial);
+      const before=port.sent.length;
+      assert.deepEqual(perform(to,180),initial,"a single changed shape bypassed debounce");
+      const next=perform(to,300),nextSet=new Set(next);
+      const expected=bank[to-1].notes.map(note=>note.midi+note.cents/100);
+      assert.deepEqual(next,expected,`${style} ${from}→${to} changed a voice's tuning or octave`);
+      const transition=port.sent.slice(before);
+      assert.equal(transition.filter(([s])=>(s>>4)===9).length,next.filter(pitch=>!initialSet.has(pitch)).length,
+        `${style} ${from}→${to} reattacked a common tone`);
+      assert.equal(transition.filter(([s])=>(s>>4)===8).length,initial.filter(pitch=>!nextSet.has(pitch)).length,
+        `${style} ${from}→${to} cut a common tone`);
+      const bends=new Map(),active=new Map();
+      for(const [status,a,b] of port.sent) {
+        const channel=status&15,key=channel+":"+a;
+        if((status>>4)===14)bends.set(channel,(a+(b<<7)-8192)*2/8192);
+        if((status>>4)===9)active.set(key,{channel,pitch:a});
+        if((status>>4)===8)active.delete(key);
+      }
+      const actual=[...active.values()].map(note=>note.pitch+(bends.get(note.channel)||0)).sort((a,b)=>a-b);
+      const sorted=[...expected].sort((a,b)=>a-b);
+      assert.equal(actual.length,sorted.length);
+      actual.forEach((value,index)=>assert.ok(Math.abs(value-sorted[index])<.001,`${style} ${from}→${to} MIDI cents`));
+      const attacks=port.sent.filter(([s])=>(s>>4)===9).length;
+      perform(to,420);perform(to,540);
+      assert.equal(port.sent.filter(([s])=>(s>>4)===9).length,attacks,"holding a recognized assignment reattacked it");
+      await output.close();
+      assert.equal(port.sent.filter(([s])=>(s>>4)===8).length,attacks,"transition cleanup retained an owned voice");
+      if(from===to)holds++;else changes++;
+    }
+  }
+  assert.equal(changes,120);assert.equal(holds,30);
 });

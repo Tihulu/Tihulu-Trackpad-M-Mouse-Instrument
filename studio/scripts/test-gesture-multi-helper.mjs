@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
-import {createExpressiveHelpers} from "../Resources/gesture-player/expressive-helpers.mjs";
+import {createExpressiveHelpers, createExpressiveHelperBank, expressiveControllerIDs} from "../Resources/gesture-player/expressive-helpers.mjs";
 
 function port() {
   return {type:"output",state:"connected",id:"logic",sent:[],send(bytes){this.sent.push([...bytes]);}};
@@ -103,7 +103,7 @@ test("the same named virtual MIDI bus cannot feed itself through the keyboard br
   assert.deepEqual(p.sent,[]);
 });
 
-test("every keyboard Helper selection sends only its chosen controllers, with independent expression and vibrato", () => {
+test("every legacy keyboard Helper selection sends only its chosen controllers, with independent expression and modulation", () => {
   const all = ["modulation","expression","filter","pitch","sustain"];
   for (let mask=0; mask<32; mask++) {
     const selected = all.filter((_,index) => mask & (1<<index));
@@ -117,7 +117,7 @@ test("every keyboard Helper selection sends only its chosen controllers, with in
   }
 });
 
-test("held finger chord can combine height-expression, distance-vibrato and wrist-filter through a brief lost frame", () => {
+test("held finger chord can combine height-expression, distance-modulation and wrist-filter through a brief lost frame", () => {
   const mapper = createExpressiveHelpers({mode:"chord",controllers:["modulation","expression","filter"]});
   const pose = hand({identity:"Left",proximity:.25,expression:.8});
   assert.deepEqual(mapper.update(pose), {expression:.8,modulation:.25,filter:.4});
@@ -125,6 +125,80 @@ test("held finger chord can combine height-expression, distance-vibrato and wris
   assert.deepEqual(mapper.update({identity:"Left",missingUntil:250}), {expression:.8,modulation:.75,filter:.4});
   assert.deepEqual(mapper.update(null),{});
   assert.deepEqual(mapper.update({identity:"Right",missingUntil:250}),{});
+});
+
+test("every combination of the nine effects has only its selected outputs in keyboard and chord modes", () => {
+  const all=expressiveControllerIDs;
+  for (const mode of ["keyboard","chord"]) for (let mask=0;mask<2**all.length;mask++) {
+    const controllers=all.filter((_,index)=>mask & (1<<index));
+    const helper=createExpressiveHelpers({mode,controllers});
+    const controls=helper.update(hand({pinched:true,x:.33,expression:.78,proximity:.22,aperture:.6}));
+    assert.deepEqual(Object.keys(controls).sort(),[...controllers].sort(),mode+" "+controllers.join(","));
+    if (controllers.includes("vibrato")) assert.equal(controls.vibrato,.22);
+    if (controllers.includes("volume")) assert.equal(controls.volume,.78);
+    if (controllers.includes("wah")) assert.equal(controls.wah,.33);
+    if (controllers.includes("portamento")) assert.equal(controls.portamento,.6);
+    assert.deepEqual(helper.update(null),{});
+  }
+});
+
+test("two banks can divide all nine effects with separate responses and a single owner per controller", () => {
+  const left=hand({slot:0,trackID:1,expression:.9,proximity:.3,aperture:.8,x:.2});
+  const right=hand({slot:1,trackID:2,expression:.6,proximity:.4,aperture:.7,x:.8,pinched:true});
+  const bank=createExpressiveHelperBank({assignments:[
+    {slot:0,mode:"keyboard",controllers:["vibrato","volume","wah","portamento"],releasePolicy:"keep"},
+    {slot:1,mode:"chord",controllers:["modulation","expression","filter","pitch","sustain"],sensitivity:2}
+  ]});
+  const all=bank.update([right,left]);
+  assert.deepEqual(Object.keys(all).sort(),[...expressiveControllerIDs].sort());
+  assert.deepEqual(left.controls,{vibrato:.3,volume:.9,wah:.2,portamento:.8});
+  assert.equal(right.controls.expression,.7);
+  assert.ok(Math.abs(right.controls.modulation-.3)<1e-12);
+  assert.deepEqual(bank.update([]),left.controls);
+  bank.reset();assert.deepEqual(bank.update([]),{});
+  for (const controller of expressiveControllerIDs)
+    assert.throws(()=>createExpressiveHelperBank({assignments:[
+      {slot:0,mode:"keyboard",controllers:[controller]},{slot:1,mode:"chord",controllers:[controller]}
+    ]}),/only one hand/);
+});
+
+test("smoothing uses elapsed time, bend sensitivity is relative and pedal releases stay immediate", () => {
+  const controllers=["vibrato","pitch","volume","portamento","sustain"];
+  const fast=createExpressiveHelpers({mode:"keyboard",controllers,sensitivity:2,smoothing:.8});
+  const slow=createExpressiveHelpers({mode:"keyboard",controllers,sensitivity:2,smoothing:.8});
+  const start=hand({timestamp:0,pinched:true,x:.2,expression:.5,proximity:.5,aperture:.5});
+  fast.update(start);slow.update(start);
+  const target=hand({pinched:true,x:.3,expression:.7,proximity:.65,aperture:.8});
+  fast.update({...target,timestamp:50});
+  const quicker=fast.update({...target,timestamp:100}), slower=slow.update({...target,timestamp:100});
+  for (const id of controllers) assert.ok(Math.abs(quicker[id]-slower[id])<1e-12,id);
+  assert.ok(quicker.pitch>.75 && quicker.pitch<.91);
+  assert.ok(quicker.volume>.75 && quicker.volume<.9);
+  const fist=fast.update({...target,timestamp:101,stableCount:0});
+  assert.equal(fist.sustain,1);assert.equal(fist.pitch,undefined);assert.equal(fist.portamento,0);
+  assert.equal(fast.update({...target,timestamp:102}).sustain,0);
+  assert.deepEqual(fast.update(null),{});
+  for (const options of [{sensitivity:.24},{sensitivity:4.01},{sensitivity:NaN},{sensitivity:"1"},
+    {smoothing:-.01},{smoothing:.951},{smoothing:Infinity}])
+    assert.throws(()=>createExpressiveHelpers({mode:"keyboard",...options}),/valid/);
+});
+
+test("Keep Last Value retains each new continuous effect but resets the pedal, track and explicit stop", () => {
+  const helper=createExpressiveHelpers({mode:"keyboard",controllers:expressiveControllerIDs,
+    releasePolicy:"keep",sustainMode:"latch",smoothing:.9});
+  const pose=hand({trackID:1,timestamp:0,pinched:true,x:.4,proximity:.25,aperture:.8});
+  helper.update(pose);
+  const latched=helper.update({...pose,timestamp:100,stableCount:0});
+  assert.equal(latched.sustain,1);
+  const retained=helper.update(null);
+  assert.deepEqual(Object.keys(retained).sort(),expressiveControllerIDs.filter(id=>id!=="sustain").sort());
+  assert.equal(retained.vibrato,.25);assert.equal(retained.portamento,0);
+  const newTrack=helper.update({...pose,trackID:2,proximity:.9,timestamp:200,stableCount:0,pinched:false});
+  assert.equal(newTrack.sustain,0);
+  // A new observation after lifting can continue the intentionally kept value;
+  // Stop clears that value even when Keep was selected.
+  helper.reset();assert.deepEqual(helper.update(null),{});
+  assert.equal(helper.update({...pose,trackID:3,proximity:.9}).vibrato,.9);
 });
 
 test("unchecked controls pass physical pedal and wheel exactly; hand loss leaves them and stop releases only forwarded controls", async () => {
@@ -153,4 +227,91 @@ test("passthrough sustain cleanup retries on the same output without repeating s
   await assert.rejects(out.close({...port(),id:"elsewhere"}),/original MIDI/);
   const restored=port(); await out.close(restored);
   assert.deepEqual(restored.sent,[[176,64,0]]);
+});
+
+test("two Helper banks own independent controllers and one missing hand cannot reset the other", () => {
+  const bank = createExpressiveHelperBank({assignments:[
+    {slot:0,mode:"keyboard",controllers:["modulation","filter"],releasePolicy:"keep"},
+    {slot:1,mode:"keyboard",controllers:["expression","pitch","sustain"]}
+  ]});
+  const left=hand({slot:0,trackID:1,expression:.2,filter:.7});
+  const right=hand({slot:1,trackID:2,expression:.9,pinched:true});
+  assert.deepEqual(bank.update([right,left]),{modulation:.2,filter:.7,expression:.9,sustain:0,pitch:.5});
+  assert.deepEqual(left.controls,{modulation:.2,filter:.7});
+  assert.deepEqual(right.controls,{expression:.9,sustain:0,pitch:.5});
+  const moved=hand({slot:1,trackID:2,expression:.4,pinched:true,x:.6});
+  const one=bank.update([moved]);
+  assert.equal(one.modulation,.2);assert.equal(one.filter,.7);
+  assert.equal(one.expression,.4);assert.ok(one.pitch>.5);
+  assert.deepEqual(bank.update([]),{modulation:.2,filter:.7});
+  assert.deepEqual(bank.reset(),{});
+  assert.deepEqual(bank.update([]),{});
+  assert.throws(()=>createExpressiveHelperBank({assignments:[
+    {slot:0,mode:"keyboard",controllers:["pitch"]}, {slot:1,mode:"keyboard",controllers:["pitch"]}
+  ]}),/only one hand/);
+  assert.doesNotThrow(()=>createExpressiveHelperBank({assignments:[
+    {slot:0,mode:"keyboard",controllers:[]}, {slot:1,mode:"keyboard",controllers:["filter"]}
+  ]}));
+});
+
+test("Keep Last Value retains continuous effects and resumes bend from that value, but never keeps the pedal", () => {
+  const selected=["modulation","expression","filter","pitch","sustain"];
+  for (const releasePolicy of ["return","keep"]) {
+    const helper=createExpressiveHelpers({mode:"keyboard",controllers:selected,releasePolicy,sustainMode:"latch"});
+    helper.update(hand({pinched:true,proximity:.3,x:.4}));
+    const bent=helper.update(hand({pinched:true,proximity:.3,x:.55})).pitch;
+    const opened=helper.update(hand({proximity:.3}));
+    assert.equal(opened.pitch,releasePolicy === "keep" ? bent : undefined);
+    assert.equal(helper.update(hand({stableCount:0,proximity:.3})).sustain,1);
+    const lifted=helper.update(null);
+    assert.equal(lifted.sustain,undefined);
+    assert.deepEqual(lifted,releasePolicy === "keep" ? {modulation:.6,expression:.3,filter:.4,pitch:bent} : {});
+    const resumed=helper.update(hand({x:.25,pinched:true,proximity:.3}));
+    assert.equal(resumed.pitch,releasePolicy === "keep" ? bent : .5);
+    assert.equal(resumed.sustain,0);
+    helper.reset();assert.deepEqual(helper.update(null),{});
+  }
+});
+
+test("same-hand chord sustain uses thumb-middle pinch, and a fist or missing observation clears its latch", () => {
+  const helper=createExpressiveHelpers({mode:"chord",controllers:["pitch","sustain"],sustainMode:"latch"});
+  assert.equal(helper.update(hand({sustainPinched:true})).sustain,0);
+  helper.update(hand());
+  const pedal=helper.update(hand({sustainPinched:true,pinched:true}));
+  assert.deepEqual(pedal,{sustain:1});
+  assert.equal(helper.update(hand()).sustain,1);
+  assert.equal(helper.update(hand({stableCount:0,sustainPinched:true})).sustain,0);
+  helper.update(hand());helper.update(hand({sustainPinched:true}));
+  assert.equal(helper.update({missingUntil:250}).sustain,undefined);
+  assert.equal(helper.update(hand({sustainPinched:true})).sustain,0);
+  helper.update(hand());
+  assert.equal(helper.update(hand({sustainPinched:true})).sustain,1);
+  assert.deepEqual(helper.update(null),{});
+});
+
+test("a new camera track cannot inherit an old hand's pedal latch or bend anchor", () => {
+  const helper=createExpressiveHelpers({mode:"keyboard",controllers:["sustain","pitch"],releasePolicy:"keep",sustainMode:"latch"});
+  helper.update(hand({identity:"Left",trackID:1,pinched:true,x:.2}));
+  helper.update(hand({identity:"Left",trackID:1,pinched:true,x:.4}));
+  assert.equal(helper.update(hand({identity:"Left",trackID:1,stableCount:0})).sustain,1);
+  const replacement=helper.update(hand({identity:"Left",trackID:2,stableCount:0}));
+  assert.deepEqual(replacement,{sustain:0});
+  assert.throws(()=>createExpressiveHelpers({mode:"keyboard",releasePolicy:"indefinitely"}),/valid/);
+});
+
+test("Stop releases retained continuous MIDI controls and held notes under Keep Last Value", async () => {
+  const p=port(),selected=["modulation","expression","filter","pitch","sustain"];
+  const helper=createExpressiveHelpers({mode:"keyboard",controllers:selected,releasePolicy:"keep"});
+  const out=await createGestureOutput({mode:"midi",port:p,controllers:selected});
+  out.updateControls([60],helper.update(hand({pinched:true,x:.2,proximity:.3})));
+  out.updateControls([60],helper.update(hand({pinched:true,x:.4,proximity:.3})));
+  const start=p.sent.length;
+  out.updateControls([60],helper.update(null));
+  assert.equal(p.sent.length,start,"lifting the hand reset a continuous controller");
+  helper.reset();out.silence();
+  const released=p.sent.slice(start);
+  for (const message of [[176,1,0],[176,11,127],[176,74,64],[224,0,64],[128,60,0]])
+    assert.ok(released.some(value=>JSON.stringify(value)===JSON.stringify(message)),JSON.stringify(message));
+  assert.deepEqual(helper.update(null),{});
+  await out.close();
 });

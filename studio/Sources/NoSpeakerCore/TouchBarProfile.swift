@@ -177,7 +177,9 @@ public enum TouchBarLayoutPreset:String,CaseIterable,Identifiable,Sendable {
     }
 }
 public struct TouchBarProfile: Codable, Equatable, Sendable {
-    public static let liftConfigurableZones: [TouchBarZone] = [.pitchBend, .vibrato, .expression, .filter, .wah]
+    /// The fretless instrument owns a note; it is not an attached keyboard Helper.
+    public static let keyboardControlZones: [TouchBarZone] = [.pitchBend, .vibrato, .expression, .filter, .wah]
+    public static let liftConfigurableZones: [TouchBarZone] = [.fretless] + keyboardControlZones
 
     public var zones: [TouchBarZone]
     public var sustainMode: TouchBarSustainMode
@@ -188,6 +190,13 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     /// Optional for backward compatibility with saved eight-key profiles.
     public var visibleKeyCount: Int?
     public var effectiveKeyCount:Int {min(13,max(2,visibleKeyCount ?? 8))}
+    /// Horizontal travel multiplier. Missing values retain the original layout.
+    public var fretlessLengthScale: Double?
+    public var effectiveFretlessLengthScale: Double {
+        guard let value = fretlessLengthScale, value.isFinite else { return 1 }
+        return min(4, max(1, value))
+    }
+    public var nativeFretlessWidth: Double { 114 * effectiveFretlessLengthScale }
     public var tiltTarget: TiltMIDITarget
     public var tiltMinDegrees: Double
     public var tiltMaxDegrees: Double
@@ -229,7 +238,7 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
     /// apply when the player returns to a keyboard after using another layout.
     public var keyboardHelperProfile: TouchBarProfile {
         var copy = self
-        copy.zones = [.sustain] + Self.liftConfigurableZones
+        copy.zones = [.sustain] + Self.keyboardControlZones
         copy.musicalOutput = .midi
         copy.synthBank = nil
         copy.tiltTarget = .disabled
@@ -285,6 +294,9 @@ public struct TouchBarProfile: Codable, Equatable, Sendable {
         copy.baseNote = max(0, min(115, baseNote))
         copy.noteVelocity = max(1, min(127, noteVelocity))
         if visibleKeyCount != nil {copy.visibleKeyCount=effectiveKeyCount}
+        if fretlessLengthScale != nil {
+            copy.fretlessLengthScale = effectiveFretlessLengthScale == 1 ? nil : effectiveFretlessLengthScale
+        }
         let range = calibratedTiltRange
         copy.tiltMinDegrees = range.lowerBound
         copy.tiltMaxDegrees = range.upperBound

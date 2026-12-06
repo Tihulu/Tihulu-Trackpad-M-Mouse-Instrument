@@ -63,6 +63,7 @@ rm -rf "$APP"
 mkdir -p "$MACOS" "$RESOURCES"
 cp "$BIN" "$MACOS/NoSpeakerStudio"
 cp LICENSE LICENSE-MIT LICENSING.md NOTICE ATTRIBUTION.md "$RESOURCES/"
+sed 's|(Resources/gesture-player/SONG_DATA_LICENSE.md)|(gesture-player/SONG_DATA_LICENSE.md)|g' LICENSING.md > "$RESOURCES/LICENSING.md"
 ICON_SOURCE="Resources/TihuluTrackpadMouseIcon.svg"
 [ -s "$ICON_SOURCE" ] || {
     echo "ERROR: the approved TIHULU SVG logo is missing; refusing an unbranded app bundle." >&2
@@ -119,7 +120,7 @@ if [ "$BUILD_CHANNEL" = preview ] || [ -d "$hand_source/vendor" ]; then
     else
         python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
     fi
-    for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs; do
+    for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs chord-note-editor.mjs song-workspace.mjs song-player.mjs song-library.mjs kimseye-score.mjs kimseye-arrangement.mjs SONG_DATA_LICENSE.md; do
         cp "$hand_source/$asset" "$hand_dest/$asset"
     done
     python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"

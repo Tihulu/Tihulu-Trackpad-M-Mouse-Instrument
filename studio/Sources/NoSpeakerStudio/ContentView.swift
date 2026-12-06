@@ -3810,6 +3810,9 @@ private struct TouchBarModeView: View {
                                               set:{value in setProfile{$0.visibleKeyCount=value}}),in:2...13)
                             Text("Fewer keys leave more space for helpers. Physical Touch Bar space depends on the Mac and enabled zones.").font(.caption).foregroundStyle(.secondary)
                         }
+                        if studio.touchBarProfile.zones.contains(.fretless) {
+                            fretlessLengthControl
+                        }
                         Stepper("Piano note velocity \(studio.touchBarProfile.noteVelocity)",
                             value:Binding(get:{studio.touchBarProfile.noteVelocity},
                                           set:{value in setProfile{$0.noteVelocity=value}}),in:1...127)
@@ -3830,10 +3833,25 @@ private struct TouchBarModeView: View {
                         }
                         Text("Applies to the native and on-screen controls. Stop and Panic still reset the controllers.")
                             .font(.caption).foregroundStyle(.secondary)
+                        Text("Fretless Glide releases its note on lift. Keep Last Value retains its pitch position, and sustain follows the selected pedal behavior.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }
 
                 TouchBarSynthPanel()
+        }
+    }
+
+    private var fretlessLengthControl: some View {
+        let length = studio.touchBarProfile.effectiveFretlessLengthScale
+        let label = "Horizontal glide length " + String(format: "%.2f", length) + "×"
+        return VStack(alignment: .leading, spacing: 5) {
+            Stepper(label, value: Binding(
+                get: { studio.touchBarProfile.effectiveFretlessLengthScale },
+                set: { value in setProfile { $0.fretlessLengthScale = value == 1 ? nil : value } }
+            ), in: 1...4, step: 0.25)
+            Text("Choose 1× to 4× the original travel distance. Longer native strips use more Touch Bar space. Longer on-screen strips scroll horizontally.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -4136,22 +4154,11 @@ private struct TouchBarSliderPad: View {
     var body: some View {
         HStack {
             Text(zone.rawValue).frame(width: 115, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: { next in
-                guard studio.touchBarGestureEpoch.permitsSample(captured:gesture) else { return }
-                value = next
-                studio.touchBarValue(zone, normalized: next)
-            }), in: 0...1, onEditingChanged: { editing in
-                if editing {
-                    guard gesture == nil else { return }
-                    gesture = studio.touchBarGestureEpoch.revision
-                    if zone == .fretless {
-                        studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: true, owner: .screenRibbon)
-                    }
-                } else {
-                    finishGesture()
-                }
-            })
-            .accessibilityLabel(zone.rawValue)
+            if zone == .fretless && studio.touchBarProfile.effectiveFretlessLengthScale > 1 {
+                extendedGlide
+            } else {
+                controlSlider
+            }
             Text("\(Int(value * 100))%").monospacedDigit().frame(width: 60)
         }
         .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
@@ -4159,6 +4166,42 @@ private struct TouchBarSliderPad: View {
             value = zone.initialPosition
         }
         .onDisappear { finishGesture() }
+    }
+
+    private var controlSlider: some View {
+        Slider(value: Binding(get: { value }, set: { next in
+            guard studio.touchBarGestureEpoch.permitsSample(captured:gesture) else { return }
+            value = next
+            studio.touchBarValue(zone, normalized: next)
+        }), in: 0...1, onEditingChanged: { editing in
+            if editing {
+                guard gesture == nil else { return }
+                gesture = studio.touchBarGestureEpoch.revision
+                if zone == .fretless {
+                    studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: true, owner: .screenRibbon)
+                }
+            } else {
+                finishGesture()
+            }
+        })
+        .accessibilityLabel(zone.rawValue)
+    }
+
+    private var extendedGlide: some View {
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: true) {
+                    controlSlider
+                        .frame(width: max(1, geometry.size.width) * CGFloat(studio.touchBarProfile.effectiveFretlessLengthScale), height: 26)
+                        .padding(.bottom, 10)
+                        .id("extended-fretless-glide")
+                }
+                .onAppear { proxy.scrollTo("extended-fretless-glide", anchor: .center) }
+                .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
+                    proxy.scrollTo("extended-fretless-glide", anchor: .center)
+                }
+            }
+        }.frame(height: 38)
     }
 
     private func finishGesture() {

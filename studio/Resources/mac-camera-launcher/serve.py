@@ -16,6 +16,9 @@ types = {".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8",
 for file in (root / "gesture").rglob("*"):
     if file.is_file() and file.suffix in types:
         assets["/" + file.relative_to(root).as_posix()] = (types[file.suffix], file)
+song_license = root / "gesture/SONG_DATA_LICENSE.md"
+if song_license.is_file():
+    assets["/gesture/SONG_DATA_LICENSE.md"] = ("text/plain; charset=utf-8", song_license)
 
 
 class Player(BaseHTTPRequestHandler):
@@ -124,6 +127,9 @@ def main():
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
         "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
         "gesture/drums.html", "gesture/drums.css", "gesture/drums.mjs", "gesture/drum-player.mjs",
+        "gesture/chord-note-editor.mjs", "gesture/song-workspace.mjs", "gesture/song-player.mjs",
+        "gesture/song-library.mjs", "gesture/kimseye-score.mjs", "gesture/kimseye-arrangement.mjs",
+        "gesture/SONG_DATA_LICENSE.md",
         "gesture/vendor/hand_landmarker.task", "gesture/vendor/vision_bundle.mjs",
         "gesture/vendor/wasm/vision_wasm_internal.js",
         "gesture/vendor/wasm/vision_wasm_nosimd_internal.js",

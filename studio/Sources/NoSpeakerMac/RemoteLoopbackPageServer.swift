@@ -25,7 +25,19 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private var boundPort: UInt16?
 
     private static func completeHandStudio(at directory: URL?) -> URL? {
-        guard let directory, HandStudioAsset.allCases.filter({ !$0.isDrumAsset }).allSatisfy({
+        guard let directory,
+              let player = try? String(contentsOf: directory.appendingPathComponent(HandStudioAsset.player.rawValue),
+                                       encoding: .utf8) else { return nil }
+        // Earlier camera bundles do not import the optional song workspace. The
+        // current workspace needs its complete data/credit set and drum synth.
+        let importsSongs = player.contains("./song-workspace.mjs")
+        let importsChordEditor = importsSongs || player.contains("./chord-note-editor.mjs")
+        let required = HandStudioAsset.allCases.filter { asset in
+            if asset.isSongAsset || asset.isDrumAsset { return importsSongs }
+            if asset == .chordNoteEditor { return importsChordEditor }
+            return true
+        }
+        guard required.allSatisfy({
             FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
         }) else { return nil }
         return directory
@@ -229,6 +241,8 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             if atRoot {
                 html = html.replacingOccurrences(of: "href=\"./style.css\"", with: "href=\"/gesture/style.css\"")
                     .replacingOccurrences(of: "src=\"./player.mjs\"", with: "src=\"/gesture/player.mjs\"")
+                    .replacingOccurrences(of: "href=\"./SONG_DATA_LICENSE.md\"",
+                                          with: "href=\"/gesture/SONG_DATA_LICENSE.md\"")
             }
             if !isStandalone {
                 html = html.replacingOccurrences(of: "<a href=\"/classic\">Keyboard &amp; MIDI tools</a>",

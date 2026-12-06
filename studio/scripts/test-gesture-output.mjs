@@ -54,7 +54,7 @@ test("reject incompatible or malformed pitches and release the playing MIDI note
   assert.deepEqual(port.messages,[[0x90,60,90],[0x80,60,0]]);
   assert.throws(()=>out.update([128]),/range/);
   assert.throws(()=>out.update([NaN]),/range/);
-  assert.throws(()=>out.update(Array.from({length:13},(_,i)=>i)),/Too many/);
+  assert.throws(()=>out.update(Array.from({length:25},(_,i)=>i)),/Too many/);
   assert.throws(()=>out.update([60],NaN),/Invalid helper value/);
   assert.equal(port.messages.length,2);
 });

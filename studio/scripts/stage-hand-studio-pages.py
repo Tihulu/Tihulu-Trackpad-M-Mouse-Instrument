@@ -65,6 +65,8 @@ def stage(ref, vendor, site_root):
             files["vendor/" + name] = (vendor / name).read_bytes()
         for name in NOTICE_NAMES:
             files[name] = (studio / name).read_bytes()
+        files["LICENSING.md"] = files["LICENSING.md"].replace(
+            b"(Resources/gesture-player/SONG_DATA_LICENSE.md)", b"(./SONG_DATA_LICENSE.md)")
         files["index.html"] = public_html(files["index.html"], revision)
         files["drums.html"] = public_html(files["drums.html"], revision, drums=True)
         files["pages.css"] = (".publicInfo{max-width:1240px;margin:auto;padding:0 clamp(15px,4vw,60px) 24px;"
