@@ -146,7 +146,7 @@ jobs:
           for fixture in \
             nativeKeyboardScaleReceiverVerifiesScopedCleanup \
             nativeWebcamLogicReceiverObservesNotesAndHelperRelease \
-            studioCameraOutputFeedsOnlyGamepadInput \
+            nativeStudioCameraOutputFeedsOnlyGamepadInput \
             nativeFourCameraPlayersReachIndependentMIDIInputs \
             nativeFretlessReceiverKeepsSustainedPitchBetweenFingers \
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \

@@ -36,7 +36,7 @@ import Testing
 
 @Test(.enabled(if:ProcessInfo.processInfo.environment["TIHULU_NATIVE_OBSERVER_FIXTURE"] == "1" &&
                   ProcessInfo.processInfo.environment["CI"] == "true"))
-@MainActor func studioCameraOutputFeedsOnlyGamepadInput() async throws {
+@MainActor func nativeStudioCameraOutputFeedsOnlyGamepadInput() async throws {
     let cameraName = "Tihulu Hand Studio Out", gamepadName = "Tihulu Gamepad Studio Out"
     let camera = NativeStudioMIDIBridge(outputName:cameraName)
     let gamepad = NativeStudioMIDIBridge(outputName:gamepadName)

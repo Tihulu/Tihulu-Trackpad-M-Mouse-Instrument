@@ -92,7 +92,7 @@ import Testing
     init(name: String) { midi = NativeStudioMIDIBridge(outputName: name) }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping (Any?, String?) -> Void) {
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else {
             replyHandler(nil, "Invalid fixture request")
             return

@@ -289,7 +289,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let scripts = handStudio || pairedHandsAvailable ? "'self' 'wasm-unsafe-eval'" : "'self'"
         let styles = handStudio ? "'self' 'unsafe-inline'" : "'unsafe-inline'"
         let workers = handStudio || pairedHandsAvailable ? "'self'" : "'none'"
-        let gamepadPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",
