@@ -76,6 +76,37 @@ private func pedalFrame(a:Bool = false,b:Bool = false,trigger:Double = 0) throws
     #expect(router.panic().isEmpty)
 }
 
+@Test func sustainHoldAndLockAssignmentsShareCC64AndReleaseTheirOwnPedal() throws {
+    let sustain = SensorDestination(.sustain,channel:2)
+    for mode: GamepadPedalMode? in [nil, .hold] {
+        let hold = try GamepadMappingEditor.replace(in:.init(routes:[]),source:.gamepad1,signal:.padA,
+                                                    destinations:[sustain],pedalMode:mode)
+        let patch = try GamepadMappingEditor.replace(in:hold,source:.gamepad1,signal:.padB,
+                                                     destinations:[sustain],pedalMode:.toggle)
+        let restored = try InstrumentPatch.read(patch.archive())
+        #expect(restored == patch)
+        let labels = GamepadMapPresentation.assignments(in:restored,source:.gamepad1)
+        #expect(labels[.padA]?.compact == "Sustain Hold")
+        #expect(labels[.padB]?.compact == "Sustain Lock")
+        #expect(labels[.padB]?.detail == "Sustain Lock · CC64 · Ch 3")
+        var runtime = PhysicalPatchRuntime()
+        try runtime.configure(restored)
+        let idle = try pedalFrame(), a = try pedalFrame(a:true), b = try pedalFrame(b:true)
+        let both = try pedalFrame(a:true,b:true)
+        _ = runtime.receiveGamepad(source:.gamepad1,frame:idle,now:1)
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:a,now:1.01) == [.init(sustain,value:127)])
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:both,now:1.02).isEmpty)
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:idle,now:1.03).isEmpty)
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:b,now:1.04) == [.init(sustain,value:0)])
+        _ = runtime.receiveGamepad(source:.gamepad1,frame:idle,now:1.05)
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:b,now:1.06) == [.init(sustain,value:127)])
+        #expect(runtime.releaseGamepad(.gamepad1) == [.init(sustain,value:0)])
+        _ = runtime.receiveGamepad(source:.gamepad1,frame:idle,now:2)
+        #expect(runtime.receiveGamepad(source:.gamepad1,frame:b,now:2.01) == [.init(sustain,value:127)])
+        #expect(runtime.stop() == [.init(sustain,value:0)])
+    }
+}
+
 @Test func pedalMappingRejectsAnalogConflictsAndUnsafeTargets() throws {
     let route = pedalRoute("drive")
     for invalid in [pedalRoute("stick",.gamepad1,.padLSX),

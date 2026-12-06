@@ -6,7 +6,9 @@ struct GamepadMappingPanel: View {
     @Binding var patch: InstrumentPatch
     @Binding var physical: Bool
     private enum Action: String, CaseIterable, Identifiable {
-        case note = "Note", drum = "GM drum", chord = "Chord", sustain = "Sustain", bend = "Pitch bend", cc = "MIDI CC", pedal = "Effect pedal / switch", clear = "Unmapped"
+        case note = "Note", drum = "GM drum", chord = "Chord"
+        case sustainHold = "Sustain Hold", sustainLock = "Sustain Lock"
+        case bend = "Pitch bend", cc = "MIDI CC", pedal = "Effect pedal / switch", clear = "Unmapped"
         var id: String { rawValue }
     }
     @Binding var slot: SensorSource
@@ -16,7 +18,6 @@ struct GamepadMappingPanel: View {
     @State private var number = 74
     @State private var pedalMode = GamepadPedalMode.hold
     @State private var pedalCC = 80
-    @State private var pedalSustain = false
     @State private var noteText = "C4"
     @State private var drumNumber = 38
     @State private var chord = "C4,E4,G4"
@@ -48,11 +49,22 @@ struct GamepadMappingPanel: View {
             return [.init(.note,channel:channel,number:notes[0])]
         case .drum: return [.init(.note, channel: GMDrumPads.midiChannel, number: drumNumber)]
         case .chord: return GamepadMappingEditor.parseNotes(chord)?.map { .init(.note,channel:channel,number:$0) }
-        case .sustain: return [.init(.sustain,channel:channel)]
+        case .sustainHold, .sustainLock: return [.init(.sustain,channel:channel)]
         case .bend: return [.init(.pitchBend,channel:channel)]
         case .cc: return [.init(.controlChange,channel:channel,number:number)]
-        case .pedal: return [pedalSustain ? .init(.sustain,channel:channel) : .init(.controlChange,channel:channel,number:pedalCC)]
+        case .pedal: return [.init(.controlChange,channel:channel,number:pedalCC)]
         case .clear: return []
+        }
+    }
+    private var selectedPedalMode: GamepadPedalMode? {
+        switch action {
+        case .sustainHold:
+            // A legacy momentary route may have a custom trigger calibration.
+            if let route = selectedRoutes.first, route.destination.kind == .sustain, route.pedalMode == nil { return nil }
+            return .hold
+        case .sustainLock: return .toggle
+        case .pedal: return pedalMode
+        default: return nil
         }
     }
     private var assignmentSummaries: [SensorSignal: GamepadMapPresentation.Assignment] {
@@ -84,11 +96,10 @@ struct GamepadMappingPanel: View {
             axisCalibration = first.calibration
             axisResponse = first.response
         }
-        if let mode = first.pedalMode {
+        if kind == .controlChange, let mode = first.pedalMode {
             action = .pedal
             pedalMode = mode
-            pedalSustain = kind == .sustain
-            if !pedalSustain { pedalCC = first.destination.number }
+            pedalCC = first.destination.number
             return
         }
         switch kind {
@@ -104,7 +115,7 @@ struct GamepadMappingPanel: View {
                 action = .chord
                 chord = routes.map { (try? MusicTheory.noteName(midi:$0.destination.number)) ?? String($0.destination.number) }.joined(separator:", ")
             }
-        case .sustain: action = .sustain
+        case .sustain: action = first.pedalMode == .toggle ? .sustainLock : .sustainHold
         case .pitchBend: action = .bend
         case .controlChange: action = .cc; number = first.destination.number
         }
@@ -310,18 +321,19 @@ struct GamepadMappingPanel: View {
                     if analog && (action == .bend || action == .cc) {
                         axisPanel
                     }
-                    if action == .pedal {
+                    if action == .sustainHold {
+                        Text("Hold the control to sustain (CC64). Release it to lift the pedal.").font(.caption)
+                    } else if action == .sustainLock {
+                        Text("Press once to sustain (CC64). Press again to lift the pedal.").font(.caption)
+                    } else if action == .pedal {
                         Picker("Behavior",selection:$pedalMode) {
                             ForEach(GamepadPedalMode.allCases) { Text($0.rawValue).tag($0) }
                         }.pickerStyle(.segmented)
-                        Toggle("Sustain (CC64)",isOn:$pedalSustain)
-                        if !pedalSustain {
-                            Stepper("Effect CC \(pedalCC)",value:$pedalCC,in:0...119)
-                            HStack {
-                                Button("Drive / switch 1 (80)") { pedalCC = 80 }
-                                Button("Switch 2 (81)") { pedalCC = 81 }
-                                Button("Switch 3 (82)") { pedalCC = 82 }
-                            }
+                        Stepper("Effect CC \(pedalCC)",value:$pedalCC,in:0...119)
+                        HStack {
+                            Button("Drive / switch 1 (80)") { pedalCC = 80 }
+                            Button("Switch 2 (81)") { pedalCC = 81 }
+                            Button("Switch 3 (82)") { pedalCC = 82 }
                         }
                         Text(pedalMode == .hold ? "Press = 127, release = 0." : "First press = 127, next press = 0. Release rearms the switch. Stop or disconnect clears its ownership.")
                             .font(.caption)
@@ -340,7 +352,7 @@ struct GamepadMappingPanel: View {
                                 patch = try GamepadXYMapping.replaceAxis(in:patch,source:slot,signal:signal,target:target,
                                     calibration:axisCalibration,response:axisResponse)
                             } else {
-                                patch = try GamepadMappingEditor.replace(in:patch,source:slot,signal:signal,destinations:destinations,velocity:velocity,pedalMode:action == .pedal ? pedalMode : nil)
+                                patch = try GamepadMappingEditor.replace(in:patch,source:slot,signal:signal,destinations:destinations,velocity:velocity,pedalMode:selectedPedalMode)
                             }
                             physical = true
                             loadSelection()

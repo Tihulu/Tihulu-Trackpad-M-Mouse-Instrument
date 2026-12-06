@@ -40,7 +40,7 @@ public enum GamepadMapPresentation {
             }
             let compact: String
             if targets.count == 1, let first = targets.first {
-                compact = name(first)
+                compact = name(first, pedalMode: items[0].pedalMode)
             } else if targets.allSatisfy({ $0.kind == .note }),
                       Set(targets.map(\.channel)).count == 1 {
                 compact = "\(targets.count) notes"
@@ -52,17 +52,19 @@ public enum GamepadMapPresentation {
                 switch target.kind {
                 case .note: description = name(target) + " · MIDI \(target.number)"
                 case .pitchBend: description = "Pitch bend"
-                case .controlChange, .sustain:
+                case .sustain:
+                    description = name(target, pedalMode: route.pedalMode) + " · CC64"
+                case .controlChange:
                     description = GamepadQuickPerformance.label(for: target)
                 }
                 return description + " · Ch \(target.channel+1)" +
-                    (route.pedalMode.map { " · " + $0.rawValue } ?? "")
+                    (target.kind == .controlChange ? route.pedalMode.map { " · " + $0.rawValue } ?? "" : "")
             }.joined(separator: "\n")
             return Assignment(compact: compact, detail: detail)
         }
     }
 
-    private static func name(_ target: SensorDestination) -> String {
+    private static func name(_ target: SensorDestination, pedalMode: GamepadPedalMode? = nil) -> String {
         switch target.kind {
         case .note:
             if target.channel == GMDrumPads.midiChannel {
@@ -71,7 +73,7 @@ public enum GamepadMapPresentation {
             }
             return (try? MusicTheory.noteName(midi: target.number)) ?? "MIDI \(target.number)"
         case .pitchBend: return "Pitch bend"
-        case .sustain: return "Sustain"
+        case .sustain: return pedalMode == .toggle ? "Sustain Lock" : "Sustain Hold"
         case .controlChange:
             switch target.number {
             case 1: return "Modulation"
