@@ -1,7 +1,7 @@
-import {studioScales} from "./scale-catalog.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
-import {kimseyeScore} from "./kimseye-score.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
+import {studioScales} from "./scale-catalog.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+import {kimseyeScore} from "./kimseye-score.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
 
 export const songID = "kimseye-etmem-sikayet";
 export const songTitle = "Kimseye Etmem Şikâyet — Nihavend / Curcuna";
@@ -176,4 +176,37 @@ export function compileSong(input) {
     sections,melody,accompaniment:arranged,style:draft.style,tuning:draft.tuning,
     banks:Object.fromEntries(["main","meyan"].map(bankId => [bankId,
       Array.from({length:5},(_,index) => songChordDefinition(draft,bankId,index+1))]))};
+}
+
+// Original pad exercise: each of the five finger assignments sounds for one bar.
+// The listed piece is a reference; only the published Kimseye score has a transcription.
+export function compileRepertoireBank(item, assignments, tempo=90) {
+  if (!Array.isArray(assignments) || assignments.length!==5 || !Number.isFinite(tempo) || tempo<30 || tempo>180)
+    throw Error("Invalid repertoire bank.");
+  const bank=assignments.map(normalizeChordSlot);
+  const meterText=String(item.meter??"").match(/\b(\d{1,2})\/(2|4|8|16)\b/);
+  const numerator=meterText ? Number(meterText[1]) : 4, denominator=meterText ? Number(meterText[2]) : 4;
+  const unit=96*4/denominator, barTicks=unit*numerator;
+  const sequence=item.practicePhrase??bank.map((_,index)=>[index+1,barTicks/96]);
+  if (!Array.isArray(sequence) || !sequence.length || sequence.length>512) throw Error("Invalid practice phrase.");
+  let lengthTicks=0;
+  const chordPitches=bank.map(chord=>{
+    const pitches=songChordPitches(chord);
+    if (pitches.some(pitch=>pitch<0 || pitch>127)) throw Error("Chord outside the MIDI range.");
+    return pitches;
+  });
+  const accompaniment=sequence.map(([finger,beats],index)=>{
+    const duration=Math.round(beats*96);
+    if (!Number.isInteger(finger) || finger<1 || finger>5 || !Number.isFinite(beats) ||
+        duration<=0 || Math.abs(duration-beats*96)>1e-7) throw Error("Invalid practice phrase step.");
+    const tick=lengthTicks;lengthTicks+=duration;
+    return {id:"pad-"+index,tick,duration,pitches:chordPitches[finger-1],velocity:72,bankId:"main",finger,
+      label:bank[finger-1].name,rearticulate:true};
+  });
+  return {id:item.id,title:item.title,scaleId:item.scaleId,tonicMidi:item.tonicMidi,
+    ticksPerQuarter:96,tempo,lengthTicks,banks:{main:bank},melody:[],accompaniment,
+    meter:{numerator,denominator,pattern:Array.from({length:numerator},(_,i)=>({tick:i*unit,label:String(i+1),tone:i?"tek":"dum",accent:i ? .5 : .9}))},
+    sections:[{id:"five-pads",label:item.practicePhrase?"Practice phrase":"Five-pad exercise",
+      cue:item.practicePhrase?"Follow the numbered pad cues":"Hold each pad for one bar",bankId:"main",startTick:0,endTick:lengthTicks,
+      firstBar:1,lastBar:Math.ceil(lengthTicks/barTicks)}]};
 }

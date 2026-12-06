@@ -2,7 +2,7 @@
 // Sources identify the repertoire. The voicings and playing tips are original;
 // the short public-domain comparison themes have numbered playing cues.
 // MIDI 60 is C4. cents is a signed deviation from the individual MIDI note.
-import {studioScales, scaleAliases} from "./scale-catalog.a09bea600b0d8a2060594f53e5aa42d78656b305.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
 
 const concert = midi => ({midi, cents: 0});
 
@@ -170,6 +170,10 @@ function comparisonBank(scaleId, scale) {
     tradition: scale.group, scaleId, title: theme + " · " + scale.label,
     titleTR: (historical ? "Neşeye Övgü" : theme) + " · " + scale.label,
     root: "C", tonicMidi: 60, meter: historical ? "4/4" : "3/4", source,
+    ...(historical ? {practicePhrase: [
+      [3,1], [3,1], [4,1], [5,1], [5,1], [4,1], [3,1], [2,1],
+      [1,1], [1,1], [2,1], [3,1], [3,1.5], [2,0.5], [2,2]
+    ]} : {}),
     description: {
       en: "Melody pads in " + scale.label + ", arranged for tuning comparison. Play the opening with pads 1–5 in this order: " + phrase + ".",
       tr: "Akortları karşılaştırmak için " + scale.label + " ile düzenlenmiş ezgi padleri. Girişi 1–5 numaralı padlerde şu sırayla çal: " + phrase + "."
@@ -180,7 +184,7 @@ function comparisonBank(scaleId, scale) {
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const originalTraditions = {"auld-lang-syne": "Scotland", greensleeves: "England", "la-bamba": "Mexico"};
 
-function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR}) {
+function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR, practicePhrase}) {
   const scale = studioScales[scaleId];
   const chords = degrees.map(degreeOrChord => {
     const degrees = Array.isArray(degreeOrChord) ? degreeOrChord : [degreeOrChord];
@@ -198,7 +202,8 @@ function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, e
   return {
     id: "repertoire-" + scaleId, title, titleTR, tonicMidi, root: pitchNames[tonicMidi % 12], scaleId,
     category: scaleId.startsWith("tr.") ? "turkish" : scaleId.startsWith("jazz.") ? "jazz" : "world",
-    tradition: scale.group, kind, meter, source, description: {en, tr}, chords
+    tradition: scale.group, kind, meter, source, description: {en, tr}, chords,
+    ...(practicePhrase ? {practicePhrase} : {})
   };
 }
 
@@ -322,7 +327,8 @@ const worldExamples = [
     tr: "Buka bir susla başlar. Ardından 2 4 3 | 1 2 3 4 sırasıyla çal. Birinci pad pes 6 sesidir. Bu düzenleme katalogdaki sléndro çalgı akordunu kullanır."
   },
   {
-    scaleId: "asia.koto-m0420", title: "Sakura Sakura", tonicMidi: 62, degrees: [1,2,3,4,5],
+    scaleId: "asia.koto-m0420", title: "Sakura Sakura", tonicMidi: 62, degrees: [1,2,3,4,5], meter: "4/4",
+    practicePhrase: [[1,1], [1,1], [2,2], [1,1], [1,1], [2,2]],
     source: {label: "National Museum of Ethnology, Japan · P01708B01", url: "https://htq-fs.minpaku.ac.jp/trackInfo/P01708B01"},
     en: "Play the opening 1 1 2 | 1 1 2. Five measured koto pitches supply A, B, C, E, F in this transposition. The museum recording documents a separate performance.",
     tr: "Girişi 1 1 2 | 1 1 2 sırasıyla çal. Bu transpozisyonda La, Si, Do, Mi, Fa için beş ölçülmüş koto perdesi kullanılır. Müze kaydı eserin ayrı bir icrasıdır."
@@ -437,10 +443,47 @@ const katibimOpening = {
   ...degreePreset({
     scaleId: "tr.nihavend", title: "Kâtibim · vocal opening", titleTR: "Kâtibim · sözlü giriş", tonicMidi: 55,
     kind: "song", meter: "Nîm Sofyan · 2/4", degrees: [0,4,5,6,3],
+    practicePhrase: [[1,.75], [2,.25], [2,.5], [2,.5], [3,.25], [2,.25], [3,.25], [4,.25], [2,.5], [2,.5]],
     source: {label: "TRT 10888 · Üsküdar’a Gider İken", url: originalSongs[3].source.url},
     en: "Start the sung line on G: 1 2 2 2 | 3 2 3 4 2 2. Pad 5 is C for the next phrase. Follow the linked notation for durations.",
     tr: "Sözlü bölüme Sol ile gir. 1 2 2 2 | 3 2 3 4 2 2 sırasıyla çal. Sonraki cümlenin Do sesi beşinci paddir. Süreleri kaynak notadan takip et."
   }), id: "katibim-vocal-opening"
+};
+
+// Five original performance voicings or response notes per listening reference.
+// Only the source recordings carry the composers' original performances.
+const twoRivers = {label:"Pi Recordings · Amir ElSaffar, Two Rivers", url:"https://pirecordings.com/albums/two-rivers/"};
+const microtonalJazz = [
+  {
+    id:"menba-bayat", title:"Menba’ / Jourjina · Bayat", country:"Iraq / United States",
+    scaleId:"ar.bayati",tonicMidi:62,source:twoRivers,degrees:[[0,4],1,[0,1,4],[3,6],[0,2,4]],
+    practicePhrase: [[1,2], [2,1], [3,1], [4,2], [5,2]],
+    en:"Hold the D–A drone on pad 1, answer with the neutral second on pad 2, then combine them on pad 3. This response to ElSaffar’s Bayat uses the studio’s Bayati reference.",
+    tr:"1. padde Re–La demi tut, 2. padde nötr ikinci dereceyle cevap ver, 3. padde sesleri birleştir. ElSaffar’ın Bayat icrasına bu cevap, stüdyonun Bayati akordunu kullanır."
+  },
+  {
+    id:"e-half-flat-blues", title:"Blues in E Half-Flat · quarter-tone blues", titleTR:"Blues in E Half-Flat · çeyrek sesli blues",
+    country:"Iraq / United States",scaleId:"edo.24",tonicMidi:64,source:twoRivers,
+    degrees:[[-1,13,19],[9,17,23],[-1,5,13],[13,21,27],[-1,6,13]],
+    practicePhrase: [1,1,1,1,2,2,1,3,4,2,5,4].map(finger => [finger,4]),
+    en:"The E grid places the tonic on pad 1 half a semitone below E. Play 1–2–1–4 as a blues response. Compare the thirds on 3 and 5; only the inner voice rises by 50 cents. These voicings are an original exercise.",
+    tr:"Mi ızgarasında 1. padin kararı Mi’nin 50 sent altındadır. Blues cevabı için 1–2–1–4 çal. 3 ve 5’i karşılaştır: yalnız iç ses 50 sent yükselir. Akorlar bu alıştırma için yazıldı."
+  },
+  {
+    id:"lost-spirit-31",title:"Lost Spirit · 31-EDO improvisation",titleTR:"Lost Spirit · 31-EDO doğaçlama",
+    country:"Australia",scaleId:"edo.31",tonicMidi:60,
+    source:{label:"Budjarn Lambeth · Lost Spirit (Microtonal Improvisation in 31EDO)",url:"https://budjarnlambeth.bandcamp.com/track/lost-spirit-microtonal-improvisation-in-31edo"},
+    degrees:[[0,8,18],[0,9,18],[0,10,18],[5,13,23],[0,18,26]],
+    practicePhrase: [[1,2], [2,1], [3,1], [4,2], [5,2]],
+    en:"Hold the C bass and listen to the middle voice climb by one 31-EDO step across pads 1, 2 and 3. Answer on 4 and settle on 5. The pad progression is a new response to Lambeth’s recorded improvisation.",
+    tr:"Do basını tut. 1, 2 ve 3. padlerde iç ses her adımda oktavın 31’de biri kadar yükselir. 4. padle cevap verip 5’te dinlen. Bu eşlik, Lambeth’in kaydedilmiş doğaçlamasına özgün bir cevaptır."
+  }
+].map(entry=>({...degreePreset(entry),id:entry.id,category:"jazz",style:"microtonal-jazz",country:entry.country}));
+
+const exampleCountries = {
+  "asia.thai-7":"Thailand","asia.slendro-m0001":"Indonesia","asia.pelog-m0002":"Indonesia",
+  "asia.koto-m0420":"Japan","asia.korea-m0240":"Korea","africa.likembe-m0196":"Angola",
+  "americas.peru-m0153":"Peru","americas.bolivia-m0045":"Bolivia","americas.brazil-m0154":"Brazil"
 };
 
 const comparisonBanks = Object.entries(studioScales)
@@ -452,7 +495,8 @@ export const SONG_REPERTOIRE = [
     ...song, kind: "song", tradition: originalTraditions[song.id] ?? studioScales[song.scaleId].group
   })),
   katibimOpening, ...ottoman, ...ottomanVariants, ...radif, ...arabicRepertoire, ...byzantine,
-  ...worldExamples, ...jazzExamples, ...comparisonBanks
+  ...worldExamples.map(entry=>({...entry,country:exampleCountries[entry.scaleId]})),
+  ...jazzExamples, ...microtonalJazz, ...comparisonBanks
 ];
 
 export function repertoireForScale(scaleId) {

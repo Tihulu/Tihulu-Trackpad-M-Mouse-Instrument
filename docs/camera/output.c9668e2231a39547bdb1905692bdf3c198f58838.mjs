@@ -1,0 +1,737 @@
+import {bridgeKeyboard} from "./keyboard-bridge.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+// MIDI pitch values can contain fractional semitones. Each helper owns one controller.
+const effects = {
+  modulation: {cc:1, neutral:0},
+  vibrato: {cc:77, neutral:0},
+  filter: {cc:74, neutral:64},
+  wah: {cc:4, neutral:0},
+  expression: {cc:11, neutral:127},
+  volume: {cc:7, neutral:127},
+  portamento: {cc:5, neutral:0},
+  sustain: {cc:64, neutral:0},
+  pitch: {neutral:8192}
+};
+const voiceLimit = 12;
+export const maximumOutputNotes = 24;
+export const maximumNoteSources = 64;
+
+// Times are seconds, cutoff/rate are Hz (arpRate is notes/second), vibrato is
+// cents, and mix/sustain/feedback are unit intervals. A ratio of 1 bypasses the
+// compressor; zero delay mix bypasses the entire delay graph.
+export const defaultSynthSettings = Object.freeze({
+  attack:.012, decay:.15, sustain:1, release:.035,
+  filterType:"lowpass", cutoff:250*2**(64/127*6), resonance:.7,
+  vibratoRate:5.3, vibratoDepth:0,
+  delayTime:.25, delayFeedback:.25, delayMix:0,
+  compressorThreshold:-24, compressorRatio:1, compressorAttack:.003, compressorRelease:.25,
+  arpMode:"off", arpRate:4
+});
+const synthRanges = {
+  attack:[0,4], decay:[0,4], sustain:[0,1], release:[0,4],
+  cutoff:[20,16000], resonance:[.1,12], vibratoRate:[.1,12], vibratoDepth:[0,100],
+  delayTime:[.01,1], delayFeedback:[0,.85], delayMix:[0,1],
+  compressorThreshold:[-60,0], compressorRatio:[1,20], compressorAttack:[0,1], compressorRelease:[.01,1],
+  arpRate:[.5,12]
+};
+const synthChoices = {filterType:["lowpass","bandpass"], arpMode:["off","up","down","upDown","asPlayed"]};
+
+export function normalizeSynthSettings(patch={}, base=defaultSynthSettings) {
+  for (const value of [base,patch]) {
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        Object.keys(value).some(key=>!Object.hasOwn(defaultSynthSettings,key)))
+      throw Error("Choose valid synth settings.");
+  }
+  const result={...defaultSynthSettings,...base,...patch};
+  for (const [key,[min,max]] of Object.entries(synthRanges)) {
+    if (!Number.isFinite(result[key])) throw Error("Invalid synth setting: "+key+".");
+    result[key]=Math.max(min,Math.min(max,result[key]));
+  }
+  for (const [key,choices] of Object.entries(synthChoices))
+    if (!choices.includes(result[key])) throw Error("Invalid synth setting: "+key+".");
+  return Object.freeze(result);
+}
+
+function helperLevel(id, value, previous) {
+  const neutral = effects[id].neutral;
+  if (value == null) return neutral;
+  if (!Number.isFinite(value) || value < 0 || value > 1) throw Error("Invalid helper value.");
+  if (id === "sustain") return value >= (previous === 127 ? .45 : .55) ? 127 : 0;
+  if (id === "pitch") return Math.round(value * 16383);
+  return Math.round(value * 127);
+}
+
+function pitchSet(pitches) {
+  if (!Array.isArray(pitches)) throw Error("Expected camera pitches.");
+  const notes = new Set();
+  for (const n of pitches) {
+    if (!Number.isFinite(n) || n < 0 || n > 127) throw Error("Pitch outside the MIDI range.");
+    notes.add(n);
+  }
+  if (notes.size > maximumOutputNotes) throw Error("Too many simultaneous camera notes.");
+  return notes;
+}
+
+function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget) {
+  if (port?.state !== "connected" || typeof port.send !== "function" || !port.id)
+    throw Error("Choose a connected MIDI destination.");
+  if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Choose MIDI channel 1–16.");
+  if (!["primary","camera","keyboard"].includes(helperTarget)) throw Error("Choose a valid MIDI helper target.");
+
+  const main = channel - 1;
+  const members = Array.from({length:15}, (_, i) => (main + i + 1) % 16).filter(ch => ch !== 9);
+  const cameraControls = microtonal && helperTarget === "camera";
+  const voices = new Map(), levels = new Map();
+  let destination = port, blocked = false;
+
+  function send(bytes) {
+    if (destination.state !== "connected") throw Error("MIDI destination disconnected.");
+    destination.send(bytes);
+  }
+  function control(ch, id, value) {
+    if (id === "pitch") send([0xe0 | ch, value & 127, value >> 7]);
+    else if (id === "vibrato") {
+      // One logical owner retains debt until both companion CCs are delivered.
+      if (value===0) { send([0xb0 | ch,77,0]); send([0xb0 | ch,76,64]); }
+      else { send([0xb0 | ch,76,64+Math.round(value*63/127)]); send([0xb0 | ch,77,value]); }
+    } else if (id === "portamento") {
+      if (value===0) { send([0xb0 | ch,65,0]); send([0xb0 | ch,5,0]); }
+      else { send([0xb0 | ch,5,value]); send([0xb0 | ch,65,127]); }
+    }
+    else send([0xb0 | ch, effects[id].cc, value]);
+  }
+  // Mark uncertain deliveries before sending. Cleanup can then restore even a
+  // partial attack on exactly its original channel and destination.
+  function setControl(ch, state, id, value) {
+    if (value == null && !state.has(id)) return;
+    const desired = value ?? effects[id].neutral;
+    if (state.get(id) !== desired) {
+      state.set(id,null);
+      control(ch,id,desired);
+      state.set(id,desired);
+    }
+    if (value == null) state.delete(id);
+  }
+  function setBend(voice, value) {
+    if (voice.bend === value) return;
+    voice.bend = null;
+    control(voice.ch,"pitch",value);
+    voice.bend = value;
+  }
+  function prepareMember(voice) {
+    if (!microtonal) return;
+    const wheel = cameraControls ? (levels.get("pitch") ?? 8192) : 8192;
+    // Leave 50 cents of the receiver's ±2 range for tuning. A common ±150
+    // cents of expression preserves intervals even at the two wheel extremes.
+    const expression = Math.round((wheel - 8192) * 0.75);
+    setBend(voice,8192 + voice.offset + expression);
+    if (!cameraControls) return;
+    for (const id of helpers) {
+      if (id !== "pitch") setControl(voice.ch,voice.controls,id,levels.get(id));
+    }
+  }
+  function keyOn(voice) {
+    voice.keyDown = true;
+    send([0x90 | voice.ch,voice.key,voice.velocity]);
+  }
+  function keyOff(voice) {
+    if (!voice.keyDown) return;
+    send([0x80 | voice.ch,voice.key,0]);
+    voice.keyDown = false;
+  }
+  function releaseVoice(pitch, voice) {
+    // If pedal-up fails, this member must keep both its key and its bend until retry.
+    setControl(voice.ch,voice.controls,"sustain",null);
+    keyOff(voice);
+    if (voice.bend !== undefined && voice.bend !== 8192) setBend(voice,8192);
+    for (const id of voice.controls.keys()) setControl(voice.ch,voice.controls,id,null);
+    voices.delete(pitch);
+  }
+  function silence(reconnectedPort) {
+    if (reconnectedPort != null) {
+      if (reconnectedPort.id !== port.id) throw Error("Reconnect the original MIDI destination to release.");
+      destination = reconnectedPort;
+    }
+    // A receiving MPE master may propagate the primary pedal to every member.
+    if (cameraControls) levels.clear();
+    else if (microtonal) {
+      try { setControl(main,levels,"sustain",null); } catch {}
+    }
+    const masterPedalPending = microtonal && helperTarget === "primary" && levels.has("sustain");
+    if (!masterPedalPending) {
+      for (const [pitch,voice] of voices) {
+        try { releaseVoice(pitch,voice); } catch {}
+      }
+    }
+    for (const id of levels.keys()) {
+      if (microtonal && id === "sustain") continue;
+      try { setControl(main,levels,id,null); } catch {}
+    }
+    blocked = Boolean(voices.size || levels.size);
+    if (blocked) throw Error("Release pending. Reconnect " + (port.name || "the original MIDI destination") + " and retry.");
+  }
+
+  function update(pitches, values, {velocities=new Map(),rearticulatePitches=new Set(),owners=new Map(),releaseSources=new Set()}={}) {
+    if (blocked) throw Error("Release the previous MIDI notes before playing.");
+    const wanted = pitchSet(pitches);
+    if (!microtonal && [...wanted].some(n => !Number.isInteger(n)))
+      throw Error("Choose microtonal MIDI to send fractional pitches.");
+    const nextLevels = helpers.map((id,i) => values[i] == null ? null : helperLevel(id,values[i],levels.get(id)));
+    helpers.forEach((id,i) => {
+      const value = nextLevels[i];
+      if (!cameraControls) setControl(main,levels,id,value);
+      else if (value == null) levels.delete(id);
+      else levels.set(id,value);
+    });
+
+    const sustainMembers = microtonal && helperTarget !== "keyboard" && levels.get("sustain") === 127;
+    for (const [pitch,voice] of voices) {
+      for (const source of releaseSources) voice.sources.delete(source);
+      if (!voice.sources.size && !owners.has(pitch)) {releaseVoice(pitch,voice);continue;}
+      if (owners.has(pitch)) voice.sources=sustainMembers
+        ? new Set([...voice.sources,...owners.get(pitch)]) : new Set(owners.get(pitch));
+      if (!wanted.has(pitch) && !sustainMembers) {
+        releaseVoice(pitch,voice);
+        continue;
+      }
+      prepareMember(voice);
+      if (!wanted.has(pitch)) voice.lifted = true;
+      else if (voice.lifted || rearticulatePitches.has(pitch)) {
+        // Reattack a latched pitch without accumulating duplicate sustained voices.
+        const cyclePedal = voice.controls.get("sustain") === 127;
+        if (cyclePedal) setControl(voice.ch,voice.controls,"sustain",null);
+        keyOff(voice);
+        if (cyclePedal) setControl(voice.ch,voice.controls,"sustain",127);
+        voice.velocity=velocities.get(pitch) ?? 90; keyOn(voice);
+        voice.lifted = false;
+      }
+    }
+
+    let waiting = 0;
+    const occupied = new Set([...voices.values()].map(voice => voice.ch));
+    for (const pitch of wanted) {
+      if (voices.has(pitch)) continue;
+      const key = Math.round(pitch);
+      const ch = microtonal ? members.find(candidate => !occupied.has(candidate)) : splitHelper ? members[0] : main;
+      if (ch === undefined) { waiting++; continue; }
+      const voice={ch,key,offset:Math.round((pitch-key)*4096),velocity:velocities.get(pitch) ?? 90,
+        controls:new Map(),sources:new Set(owners.get(pitch) ?? ["camera"]),lifted:false,keyDown:false};
+      voices.set(pitch,voice);
+      prepareMember(voice);
+      keyOn(voice);
+      occupied.add(ch);
+    }
+    return waiting;
+  }
+  return {update,silence,close:silence};
+}
+
+function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
+  if (!["sine","triangle","sawtooth"].includes(tone)) throw Error("Choose a synth tone.");
+  let settings=normalizeSynthSettings(initialSettings);
+  const context=audioFactory();
+  function requireEffects(next) {
+    if (next.delayMix>0 && typeof context.createDelay!=="function")
+      throw Error("This browser cannot create the synth delay.");
+    if (next.compressorRatio>1 && typeof context.createDynamicsCompressor!=="function")
+      throw Error("This browser cannot create the synth compressor.");
+  }
+  try { requireEffects(settings); }
+  catch (error) { void Promise.resolve(context.close?.()).catch(()=>{}); throw error; }
+  const mixer=context.createGain();
+  let filter=context.createBiquadFilter();
+  const vibrato=context.createOscillator(), depth=context.createGain();
+  filter.type=settings.filterType; filter.Q.value=settings.resonance;
+  filter.frequency.value=settings.cutoff; mixer.gain.value=.085;
+  vibrato.frequency.value=settings.vibratoRate; depth.gain.value=settings.vibratoDepth;
+  vibrato.connect(depth); vibrato.start(); filter.connect(mixer);
+  const voices=new Map(), fading=new Set(), levels=new Map(), arpKeys=new Map(), arpOwners=new Map(), arpVelocities=new Map();
+  let closed=false, effectsMuted=false, delay=null, compressor=null, wah=null, lastWanted=new Set(), velocities=new Map(), sourceOwners=new Map(), sourceVelocities=new Map(), capacity=voiceLimit;
+  let arpTimer=null, arpSequence=[], arpStep=0, arpNext=0, arpGate=null, arpKeySignature="";
+
+  function hold(param, now=context.currentTime) {
+    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+    else param.cancelScheduledValues(now);
+  }
+  function smooth(param, value, seconds=.012) {
+    const now=context.currentTime;
+    hold(param,now); param.setTargetAtTime(value,now,seconds);
+  }
+  function filterCutoff(level=levels.get("filter") ?? 64) {
+    const ceiling=Math.min(16000,(context.sampleRate || 48000)*.475);
+    return Math.max(20,Math.min(ceiling,settings.cutoff*2**((level-64)/127*6)));
+  }
+  function vibratoDepth(level=levels.get("modulation") ?? 0) {
+    return settings.vibratoDepth+42*level/127+40*(levels.get("vibrato") ?? 0)/127;
+  }
+  function vibratoRate() {
+    return settings.vibratoRate+4*(levels.get("vibrato") ?? 0)/127;
+  }
+  function mixerLevel() {
+    return .085*Math.min(1,voiceLimit/capacity)*(levels.get("expression") ?? 127)/127*(levels.get("volume") ?? 127)/127;
+  }
+  function setWah(level) {
+    if (!level) {
+      if (wah) { filter.disconnect(); wah.disconnect(); wah=null; filter.connect(mixer); }
+      return;
+    }
+    if (!wah) {
+      wah=context.createBiquadFilter();wah.type="bandpass";wah.Q.value=2;
+      wah.frequency.value=300*2**(4*level/127);
+      filter.disconnect();filter.connect(wah);wah.connect(mixer);
+    } else smooth(wah.frequency,300*2**(4*level/127));
+  }
+  function disconnectEffects() {
+    mixer.disconnect();
+    if (delay) for (const node of Object.values(delay)) node.disconnect();
+    compressor?.disconnect(); delay=null; compressor=null;
+  }
+  function rebuildEffects() {
+    disconnectEffects();
+    if (!effectsMuted && settings.compressorRatio>1) {
+      compressor=context.createDynamicsCompressor();
+      compressor.threshold.value=settings.compressorThreshold;
+      compressor.ratio.value=settings.compressorRatio;
+      compressor.attack.value=settings.compressorAttack;
+      compressor.release.value=settings.compressorRelease;
+      compressor.connect(context.destination);
+    }
+    const destination=compressor || context.destination;
+    if (!effectsMuted && settings.delayMix>0) {
+      const node=context.createDelay(1), feedback=context.createGain();
+      const dry=context.createGain(), wet=context.createGain();
+      node.delayTime.value=settings.delayTime; feedback.gain.value=settings.delayFeedback;
+      dry.gain.value=1-settings.delayMix;
+      // Normalize the sum of echoes: raising feedback cannot create an unbounded
+      // level increase. The feedback loop itself always stays below unity.
+      wet.gain.value=settings.delayMix*(1-settings.delayFeedback);
+      mixer.connect(dry); dry.connect(destination);
+      mixer.connect(node); node.connect(feedback); feedback.connect(node);
+      node.connect(wet); wet.connect(destination);
+      delay={node,feedback,dry,wet};
+    } else mixer.connect(destination);
+  }
+  function refreshEffects(previous) {
+    const wantsDelay=!effectsMuted && settings.delayMix>0;
+    const wantsCompressor=!effectsMuted && settings.compressorRatio>1;
+    if (wantsDelay!==Boolean(delay) || wantsCompressor!==Boolean(compressor)) {
+      rebuildEffects(); return;
+    }
+    if (delay) {
+      if (settings.delayTime!==previous.delayTime) smooth(delay.node.delayTime,settings.delayTime);
+      if (settings.delayFeedback!==previous.delayFeedback) smooth(delay.feedback.gain,settings.delayFeedback);
+      if (settings.delayMix!==previous.delayMix || settings.delayFeedback!==previous.delayFeedback) {
+        smooth(delay.dry.gain,1-settings.delayMix);
+        smooth(delay.wet.gain,settings.delayMix*(1-settings.delayFeedback));
+      }
+    }
+    if (compressor) for (const [key,param] of [["compressorThreshold","threshold"],["compressorRatio","ratio"],
+      ["compressorAttack","attack"],["compressorRelease","release"]])
+      if (settings[key]!==previous[key]) smooth(compressor[param],settings[key]);
+  }
+  function wakeEffects() {
+    if (!effectsMuted) return;
+    // Silence may still be finishing its short dry fade. Neither those voices
+    // nor the filter's retained samples may enter the next gesture's delay.
+    for (const voice of fading) detach(voice,true);
+    filter.disconnect(); filter=context.createBiquadFilter();
+    filter.type=settings.filterType; filter.Q.value=settings.resonance;
+    filter.frequency.value=filterCutoff();
+    if (wah) { wah.disconnect(); wah=null; }
+    filter.connect(mixer); setWah(levels.get("wah") ?? 0);
+    effectsMuted=false; refreshEffects(settings);
+  }
+  rebuildEffects();
+
+  function detach(voice, stopNow=false) {
+    if (!fading.delete(voice)) return;
+    voice.osc.onended=null;
+    if (stopNow) voice.osc.stop(context.currentTime);
+    depth.disconnect(voice.osc.detune);
+    voice.osc.disconnect(); voice.amp.disconnect();
+  }
+  function release(pitch, duration=settings.release) {
+    const voice=voices.get(pitch);
+    if (!voice) return;
+    voices.delete(pitch); fading.add(voice);
+    const now=context.currentTime, interrupted=context.state!=="running";
+    hold(voice.amp.gain,now);
+    if (interrupted || duration===0) voice.amp.gain.value=0;
+    else voice.amp.gain.setTargetAtTime(0,now,duration/7);
+    voice.osc.onended=()=>detach(voice);
+    voice.osc.stop(now+(interrupted ? 0 : duration));
+    if (interrupted || duration===0) detach(voice);
+    while (fading.size>capacity) detach(fading.values().next().value,true);
+  }
+  function releaseAll(duration=settings.release) {
+    for (const pitch of voices.keys()) release(pitch,duration);
+  }
+  function envelope(voice, at) {
+    // Attack/decay describe a 95% transition. The default attack retains the
+    // original .004s exponential constant; unity sustain adds no extra event.
+    voice.amp.gain.setTargetAtTime(voice.velocity/90,at,settings.attack/3);
+    if (settings.sustain!==1)
+      voice.amp.gain.setTargetAtTime(settings.sustain*voice.velocity/90,at+settings.attack,settings.decay/3);
+  }
+  function start(pitch) {
+    const osc=context.createOscillator(), amp=context.createGain(), now=context.currentTime;
+    osc.type=tone; osc.frequency.value=440*2**((pitch-69)/12);
+    osc.detune.value=((levels.get("pitch") ?? 8192)-8192)/8192*200;
+    amp.gain.value=0;
+    const arpStrengths=settings.arpMode!=="off" ? arpVelocities.get(pitch) : null;
+    const velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
+    const voice={osc,amp,held:true,velocity,
+      sources:new Set(arpOwners.get(pitch) ?? sourceOwners.get(pitch) ?? ["camera"])}; envelope(voice,now);
+    depth.connect(osc.detune); osc.connect(amp); amp.connect(filter); osc.start();
+    voices.set(pitch,voice);
+  }
+  function control(id,level) {
+    if (levels.get(id)===level) return;
+    levels.set(id,level);
+    if (id==="modulation") smooth(depth.gain,vibratoDepth(level));
+    if (id==="vibrato") { smooth(depth.gain,vibratoDepth());smooth(vibrato.frequency,vibratoRate()); }
+    if (id==="expression" || id==="volume")
+      smooth(mixer.gain,mixerLevel());
+    if (id==="filter") smooth(filter.frequency,filterCutoff(level));
+    if (id==="wah") setWah(level);
+    if (id==="pitch") for (const {osc} of voices.values()) smooth(osc.detune,(level-8192)/8192*200);
+  }
+  function stopArp() {
+    if (arpTimer!==null) clearInterval(arpTimer);
+    arpTimer=null;arpKeys.clear();arpOwners.clear();arpVelocities.clear();arpSequence=[];arpStep=0;arpNext=0;arpGate=null;arpKeySignature="";
+  }
+  function tickArp() {
+    if (closed) return;
+    if (context.state!=="running") { silence(); return; }
+    if (!arpSequence.length) return;
+    const now=context.currentTime, period=1/settings.arpRate;
+    if (now>=arpNext) {
+      // Background stalls skip elapsed steps instead of queuing an audible burst.
+      const missed=Math.floor((now-arpNext)/period);
+      arpStep=(arpStep+missed)%arpSequence.length;
+      releaseAll(); start(arpSequence[arpStep]);
+      arpStep=(arpStep+1)%arpSequence.length;
+      arpNext+=(missed+1)*period; arpGate=now+period*.8;
+    } else if (arpGate!==null && now>=arpGate) {
+      releaseAll(); arpGate=null;
+    }
+  }
+  function updateArp(wanted) {
+    function strengths(pitch) {
+      const values=levels.get("sustain")===127 ? new Map(arpVelocities.get(pitch)) : new Map();
+      for (const owner of sourceOwners.get(pitch) ?? ["camera"])
+        values.set(owner,sourceVelocities.get(pitch)?.get(owner) ?? velocities.get(pitch) ?? 90);
+      arpVelocities.set(pitch,values);
+    }
+    for (const pitch of arpKeys.keys()) {
+      if (wanted.has(pitch)) {
+        arpKeys.set(pitch,true);
+        arpOwners.set(pitch,levels.get("sustain")===127 ? new Set([...(arpOwners.get(pitch) ?? []),...(sourceOwners.get(pitch) ?? [])])
+          : new Set(sourceOwners.get(pitch) ?? ["camera"]));
+        strengths(pitch);
+      }
+      else if (levels.get("sustain")===127) arpKeys.set(pitch,false);
+      else {arpKeys.delete(pitch);arpOwners.delete(pitch);arpVelocities.delete(pitch);}
+    }
+    function discard(pitch){arpKeys.delete(pitch);arpOwners.delete(pitch);arpVelocities.delete(pitch);}
+    while (arpKeys.size>capacity) discard([...arpKeys.keys()].find(pitch=>!wanted.has(pitch)));
+    for (const pitch of wanted) if (!arpKeys.has(pitch)) {
+      if (arpKeys.size===capacity) discard([...arpKeys.keys()].find(old=>!wanted.has(old)));
+      arpKeys.set(pitch,true);
+      arpOwners.set(pitch,new Set(sourceOwners.get(pitch) ?? ["camera"]));
+      strengths(pitch);
+    }
+    const keys=[...arpKeys.keys()];
+    if (!keys.length) { stopArp(); releaseAll(); return; }
+    const keySignature=keys.join(","),changed=keySignature!==arpKeySignature;
+    arpKeySignature=keySignature;
+    if (changed) {
+      arpSequence=settings.arpMode==="asPlayed" ? keys : [...keys].sort((a,b)=>a-b);
+      if (settings.arpMode==="down") arpSequence.reverse();
+      if (settings.arpMode==="upDown" && keys.length>2)
+        arpSequence.push(...arpSequence.slice(1,-1).reverse());
+      releaseAll(); arpStep=0; arpNext=context.currentTime; arpGate=null;
+    }
+    tickArp();
+    if (arpTimer===null) {
+      arpTimer=setInterval(tickArp,20);
+      arpTimer.unref?.();
+    }
+  }
+  function play(wanted, rearticulatePitches=new Set()) {
+    if (settings.arpMode!=="off") {
+      updateArp(wanted);
+      for (const [pitch,voice] of voices) if(arpOwners.has(pitch))voice.sources=new Set(arpOwners.get(pitch));
+      return;
+    }
+    // Reuse only departing voices. Common or separately-owned pitches cannot be
+    // stolen by a glide, and frequency remains independent from wheel/LFO cents.
+    if ((levels.get("portamento") ?? 0)>0 && levels.get("sustain")!==127) {
+      const departing=[...voices.keys()].filter(pitch=>!wanted.has(pitch));
+      for (const pitch of wanted) if (!voices.has(pitch) && departing.length) {
+        departing.sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch));
+        const old=departing.shift(),voice=voices.get(old),now=context.currentTime;
+        voices.delete(old);voices.set(pitch,voice);voice.held=true;
+        const frequency=voice.osc.frequency.value;
+        hold(voice.osc.frequency,now);
+        voice.osc.frequency.setValueAtTime(frequency,now);
+        const duration=.6*levels.get("portamento")/127;
+        voice.osc.frequency.exponentialRampToValueAtTime(440*2**((pitch-69)/12),now+duration);
+      }
+    }
+    for (const [pitch,voice] of voices) {
+      if (sourceOwners.has(pitch)) voice.sources=levels.get("sustain")===127
+        ? new Set([...voice.sources,...sourceOwners.get(pitch)]) : new Set(sourceOwners.get(pitch));
+      if (wanted.has(pitch)) continue;
+      voice.held=false;
+      if (levels.get("sustain")!==127) release(pitch);
+    }
+    while (voices.size>capacity) release([...voices.keys()].find(pitch=>!wanted.has(pitch)));
+    for (const pitch of wanted) {
+      const voice=voices.get(pitch);
+      if (voice) {
+        if (!voice.held || rearticulatePitches.has(pitch)) {
+          // Rearticulate a latched pitch on its original oscillator.
+          voice.held=true;voice.velocity=velocities.get(pitch) ?? 90;
+          const now=context.currentTime;
+          hold(voice.amp.gain,now);
+          voice.amp.gain.setTargetAtTime(0,now,.002);
+          envelope(voice,now+.008);
+        } else if (voice.velocity!==(velocities.get(pitch) ?? 90)) {
+          voice.velocity=velocities.get(pitch) ?? 90;
+          smooth(voice.amp.gain,settings.sustain*voice.velocity/90);
+        }
+        continue;
+      }
+      if (voices.size===capacity) release([...voices.keys()].find(old=>!wanted.has(old)));
+      start(pitch);
+    }
+  }
+  function update(pitches,values,options={}) {
+    const wanted=pitchSet(pitches);
+    const nextCapacity=Math.max(voiceLimit,wanted.size);
+    if(capacity!==nextCapacity){capacity=nextCapacity;smooth(mixer.gain,mixerLevel());}
+    if (context.state!=="running") { silence(); return; }
+    lastWanted=wanted;
+    velocities=options.velocities ?? new Map();
+    sourceOwners=options.owners ?? new Map();
+    sourceVelocities=options.ownerVelocities ?? new Map();
+    for (const [pitch,owners] of arpOwners) {
+      for (const source of options.releaseSources ?? []) {owners.delete(source);arpVelocities.get(pitch)?.delete(source);}
+      if (!owners.size && !sourceOwners.has(pitch)) {arpOwners.delete(pitch);arpKeys.delete(pitch);arpVelocities.delete(pitch);}
+    }
+    for (const [pitch,voice] of voices) {
+      if (settings.arpMode!=="off" && arpOwners.has(pitch))
+        voice.sources=new Set([...arpOwners.get(pitch),...(sourceOwners.get(pitch) ?? [])]);
+      for (const source of options.releaseSources ?? []) voice.sources.delete(source);
+      if (!voice.sources.size && !sourceOwners.has(pitch)) release(pitch,0);
+    }
+    for (const voice of fading) {
+      for (const source of options.releaseSources ?? []) voice.sources.delete(source);
+      if (!voice.sources.size) detach(voice,true);
+    }
+    if (wanted.size) wakeEffects();
+    helpers.forEach((id,i)=>control(id,helperLevel(id,values[i],levels.get(id))));
+    play(wanted,options.rearticulatePitches);
+  }
+  function configureSynth(patch) {
+    if (closed) throw Error("This output is closed.");
+    const next=normalizeSynthSettings(patch,settings);
+    requireEffects(next);
+    const previous=settings; settings=next;
+    if (settings.filterType!==previous.filterType) filter.type=settings.filterType;
+    if (settings.cutoff!==previous.cutoff) smooth(filter.frequency,filterCutoff());
+    if (settings.resonance!==previous.resonance) smooth(filter.Q,settings.resonance);
+    if (settings.vibratoRate!==previous.vibratoRate) smooth(vibrato.frequency,vibratoRate());
+    if (settings.vibratoDepth!==previous.vibratoDepth) smooth(depth.gain,vibratoDepth());
+    if (settings.sustain!==previous.sustain)
+      for (const voice of voices.values()) smooth(voice.amp.gain,settings.sustain*voice.velocity/90,Math.max(.001,settings.decay/3));
+    refreshEffects(previous);
+    if (settings.arpMode!==previous.arpMode) {
+      stopArp(); releaseAll(defaultSynthSettings.release);
+      if (context.state==="running") play(lastWanted);
+    } else if (settings.arpRate!==previous.arpRate && arpSequence.length) {
+      arpNext=context.currentTime+1/settings.arpRate;
+      arpGate=context.currentTime+.8/settings.arpRate;
+    }
+    return settings;
+  }
+  function silence() {
+    if (closed) return;
+    stopArp(); lastWanted=new Set();
+    // Panic/tracking loss never waits for a long user release or delayed echoes.
+    // Normal note-off still uses the selected envelope release.
+    for (const voice of fading) detach(voice,true);
+    releaseAll(defaultSynthSettings.release);
+    if (context.state!=="running") for (const voice of fading) detach(voice);
+    effectsMuted=true;
+    if (delay || compressor) rebuildEffects();
+    for (const id of helpers) control(id,effects[id].neutral);
+  }
+  function stateChanged() {
+    if (closed) return;
+    // Suspended audio clocks must not replay a gesture, arpeggio or echo later.
+    if (context.state!=="running") silence();
+    onAudioState?.(context.state);
+  }
+  async function resumeAudio() {
+    if (closed || context.state==="closed") throw Error("Start the synth again to enable sound.");
+    if (context.state!=="running") await context.resume();
+    if (closed) return false;
+    stateChanged();
+    return context.state==="running";
+  }
+  async function close() {
+    if (closed) return;
+    silence(); vibrato.stop();
+    for (const voice of fading) detach(voice);
+    vibrato.disconnect(); depth.disconnect(); filter.disconnect(); wah?.disconnect(); wah=null; disconnectEffects();
+    closed=true;
+    context.removeEventListener?.("statechange",stateChanged);
+    if (context.state!=="closed") await context.close();
+  }
+  context.addEventListener?.("statechange",stateChanged);
+  // Retain ownership while resume is pending so Stop/Enable sound remain usable.
+  void resumeAudio().catch(stateChanged);
+  return {update,silence,close,resumeAudio,configureSynth,
+    get synthSettings(){return settings;},get audioState(){return context.state;},get audioClock(){return context.currentTime;}};
+}
+
+/**
+ * The primary channel receives helpers by default. In standard tuning, camera notes share that channel
+ * unless splitHelper is set. In split mode, notes use the next melodic channel (skipping CH10).
+ * With microtonal MIDI, each camera pitch has its own other melodic channel; reserve those channels
+ * for this player and set the receiver bend range to ±2. In microtonal mode, helperTarget "camera"
+ * applies expression to owned members and "keyboard" controls the primary channel independently.
+ * In the legacy primary and camera modes, own sustain retains lifted notes on
+ * those channels until pedal-up; additional pitches wait if all channels are occupied. update()
+ * returns the number waiting in this frame. Creating an output sends no MIDI.
+ * A failed release retains the original port's debt; retry silence/close with its reconnected port.
+ */
+export async function createGestureOutput({mode, port, channel=1, microtonal=false, splitHelper=false, helperTarget="primary",
+  helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardError, onAudioState, tone="triangle", synth,
+  audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
+  if (!["midi","synth"].includes(mode)) throw Error("Choose a sound or MIDI destination.");
+  if (helper == null && secondHelper != null) throw Error("Choose a first helper assignment.");
+  if (controllers != null && !Array.isArray(controllers)) throw Error("Choose a valid set of controllers.");
+  const helpers=controllers == null ? [helper,secondHelper].filter(id => id != null) : [...controllers];
+  if (helpers.some(id => !Object.hasOwn(effects,id)) || new Set(helpers).size !== helpers.length)
+    throw Error("Choose distinct helper assignments.");
+  if (keyboardInput && (mode !== "midi" || microtonal || splitHelper || helperTarget === "camera"))
+    throw Error("Use the keyboard input with a primary-channel MIDI helper.");
+  let closed=false, closing=null, sources=new Map(), controls=helpers.map(()=>null), panicEpoch=0;
+  function audioChanged(state) {
+    if (state!=="running") {
+      sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+    }
+    onAudioState?.(state);
+  }
+  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
+  if (keyboardInput) {
+    const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onError:onKeyboardError});
+    try { await keyboardInput.open?.(); }
+    catch (error) { bridge.close(); throw error; }
+    output = bridge;
+  }
+  function assertOpen() {
+    if (closed || closing) throw Error("This output is closed.");
+  }
+  function sourceName(name) {
+    if (typeof name!=="string" || !/^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,63}$/.test(name))
+      throw Error("Choose a valid note source.");
+  }
+  function notesFor(pitches, velocity=90) {
+    if (!Array.isArray(pitches) || !Number.isInteger(velocity) || velocity<0 || velocity>127)
+      throw Error("Choose valid source notes and velocity.");
+    const notes=new Map();
+    for (const note of pitches) {
+      const pitch=typeof note==="number" ? note : note?.pitch;
+      const strength=typeof note==="number" ? velocity : note?.velocity ?? velocity;
+      pitchSet([pitch]);
+      if (!Number.isInteger(strength) || strength<0 || strength>127) throw Error("Choose velocity 0–127.");
+      if (strength>0) notes.set(pitch,Math.max(notes.get(pitch) ?? 0,strength));
+    }
+    pitchSet([...notes.keys()]);return notes;
+  }
+  function panic(reconnectedPort) {
+    sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+    output.silence(reconnectedPort);
+  }
+  function updateSources(changes, nextControls=controls) {
+    assertOpen();
+    if (!changes || typeof changes!=="object" || Array.isArray(changes)) throw Error("Choose valid note sources.");
+    const next=new Map(sources), requested=new Map(), releaseSources=new Set();
+    for (const [name,change] of Object.entries(changes)) {
+      sourceName(name);
+      if (change==null) {next.delete(name);releaseSources.add(name);continue;}
+      if (typeof change!=="object" || Array.isArray(change)) throw Error("Choose valid source notes.");
+      const notes=notesFor(change.pitches,change.velocity);
+      const retrigger=change.rearticulate ? new Set(notes.keys()) : new Set();
+      if (change.rearticulatePitches!=null)
+        for (const pitch of pitchSet(change.rearticulatePitches)) if (notes.has(pitch)) retrigger.add(pitch);
+      requested.set(name,retrigger);
+      if (notes.size) next.set(name,notes);else next.delete(name);
+    }
+    if (next.size>maximumNoteSources) throw Error("Too many simultaneous note sources.");
+    const velocities=new Map(), owners=new Map(), ownerVelocities=new Map();
+    for (const [source,notes] of next) for (const [pitch,velocity] of notes) {
+      velocities.set(pitch,Math.max(velocities.get(pitch) ?? 0,velocity));
+      if (!owners.has(pitch)) owners.set(pitch,new Set());
+      owners.get(pitch).add(source);
+      if(!ownerVelocities.has(pitch))ownerVelocities.set(pitch,new Map());
+      ownerVelocities.get(pitch).set(source,velocity);
+    }
+    const pitches=[...velocities.keys()];pitchSet(pitches);
+    const rearticulatePitches=new Set();
+    for (const [owner,pitches] of requested) for (const pitch of pitches)
+      if (![...next].some(([name,notes])=>name!==owner && notes.has(pitch))) rearticulatePitches.add(pitch);
+    if (output.audioState && output.audioState!=="running") {panic();return 0;}
+    sources=next;controls=nextControls;
+    try {return output.update(pitches,controls,{velocities,rearticulatePitches,owners,ownerVelocities,releaseSources}) ?? 0;}
+    catch (error) {panic();throw error;}
+  }
+  function update(pitches, values, options={}) {
+    assertOpen();
+    const epoch=panicEpoch;
+    try {
+      if (values.some(value=>value!=null && (!Number.isFinite(value) || value<0 || value>1)))
+        throw Error("Invalid helper value.");
+      return updateSources({camera:{...options,pitches}},values);
+    } catch (error) {if(panicEpoch===epoch)panic();throw error;}
+  }
+  return {
+    get audioState() {return output.audioState ?? null;},
+    get audioClock() {return output.audioClock ?? null;},
+    get panicEpoch() {return panicEpoch;},
+    get synthSettings() {return output.synthSettings ?? null;},
+    configureSynth(settings) {
+      assertOpen();
+      if (!output.configureSynth) throw Error("Synth controls require the device synth output.");
+      return output.configureSynth(settings);
+    },
+    async resumeAudio() {
+      assertOpen();return output.resumeAudio ? output.resumeAudio() : false;
+    },
+    update(pitches, value=null, secondValue=null, options={}) {
+      if (secondValue && typeof secondValue==="object") {options=secondValue;secondValue=null;}
+      return update(pitches,[value,secondValue],options);
+    },
+    updateControls(pitches, values={}, options={}) {
+      if (!values || typeof values!=="object" || Object.keys(values).some(id=>!helpers.includes(id)))
+        throw Error("A camera control is not assigned to this output.");
+      return update(pitches,helpers.map(id=>values[id]),options);
+    },
+    updateSource(name,pitches,options={}) {sourceName(name);return updateSources({[name]:{...options,pitches}});},
+    updateSources,
+    releaseSource(name) {sourceName(name);return updateSources({[name]:null});},
+    silence(reconnectedPort) {if(!closed)panic(reconnectedPort);},
+    async close(reconnectedPort) {
+      if (closed) return;
+      if (!closing) {
+        sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+        closing=Promise.resolve().then(()=>output.close(reconnectedPort))
+          .then(()=>{closed=true;}).finally(()=>{closing=null;});
+      }
+      await closing;
+    }
+  };
+}
