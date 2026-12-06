@@ -1,6 +1,6 @@
-import {performanceTimers} from './performance-timers.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
-import {createDrumSynth} from "./drums.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {maximumOutputNotes} from "./output.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {performanceTimers} from './performance-timers.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs';
+import {createDrumSynth} from "./drums.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {maximumOutputNotes} from "./output.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
 
 const finite=(value,min,max,label)=>{
   if (!Number.isFinite(value) || value<min || value>max) throw Error("Invalid song "+label+".");

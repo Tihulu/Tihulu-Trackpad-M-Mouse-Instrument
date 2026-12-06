@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs';
-import {cameraLanguage} from "./camera-language.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {createPenTracker, samplePenColor} from "./pen-tracker.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {mountPenKit} from "./pen-kit.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {performanceTimers} from './performance-timers.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline} from "./pen-tracker.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {mountPenKit} from "./pen-kit.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -12,7 +12,7 @@ const strings = {
   noCamera:["No camera found. Connect a camera and try again.","Kamera bulunamadı. Kamerayı bağlayıp yeniden dene."],
   failed:["Could not read the camera. Check the selected camera and try again.","Kameradan görüntü alınamadı. Seçili kamerayı kontrol edip yeniden dene."],
   weak:["Tap the center of the barrel or cap.","Gövdenin veya kapağın ortasına dokun."],
-  waiting:["Move a pen into view. If no numbered cursor appears, open Tracking & calibration and sample its color.","Kalemi görüntüde hareket ettir. Numaralı imleç çıkmazsa Takip ve kalibrasyon’u açıp kalemin rengini örnekle."], one:["Tracking one pen","Bir kalem izleniyor"], two:["Tracking two pens","İki kalem izleniyor"],
+  waiting:["Move a pen into view. If no numbered cursor appears, choose Sample pen 1 or 2 and tap the shaft.","Kalemi görüntüde hareket ettir. Numaralı imleç çıkmazsa 1. veya 2. kalemi örneklemeyi seçip gövdeye dokun."], one:["Tracking one pen","Bir kalem izleniyor"], two:["Tracking two pens","İki kalem izleniyor"],
   editing:["Editing kit · waiting for a pen","Set düzenleniyor · kalem bekleniyor"],
   editingOne:["Tracking one pen · editing is silent","Bir kalem izleniyor · düzenleme sessiz"],
   editingTwo:["Tracking two pens · editing is silent","İki kalem izleniyor · düzenleme sessiz"],
@@ -40,8 +40,13 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   });
   const profiles={};
   for(const dir of ["user","environment"]) profiles[dir]=[0,1].map(i=>cleanRGB(saved.colors?.[dir]?.[i]));
+  const outlines={};
+  for(const dir of ["user","environment"])outlines[dir]=[0,1].map(i=>{
+    const model=saved.outlines?.[dir]?.[i];
+    return validPenOutline(model) ? model : null;
+  });
   function persist() {
-    try {localStorage.setItem(preference,JSON.stringify({mode:mode.value,sensitivity:sensitivity.value,facing:facing.value,colors:profiles,anchors,ends}));} catch {}
+    try {localStorage.setItem(preference,JSON.stringify({mode:mode.value,sensitivity:sensitivity.value,facing:facing.value,colors:profiles,anchors,outlines,ends}));} catch {}
   }
   let run=null, cameraText="off", info="";
   const tracker=createPenTracker();
@@ -60,21 +65,28 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if (run) {kit.clearTips();tracking(kit.editing?"editing":"waiting");}
   }
   function settings() {
-    tracker.configure({mode:mode.value,tipEnd:tipEnd.value,sensitivity:sensitivity.value,colors:profiles[facing.value]});
+    tracker.configure({mode:mode.value,tipEnd:tipEnd.value,sensitivity:sensitivity.value,colors:profiles[facing.value],outlines:outlines[facing.value]});
     [get("sampleLeft"),get("sampleRight")].forEach((el,i)=>{
       const color=profiles[facing.value][i];
       el.dataset.sampled=String(Boolean(color));
+      el.dataset.method=color ? (outlines[facing.value][i] ? "outline" : "color") : "";
+      const label=get("penSampleMethod"+i);
+      label.hidden=!color;
+      putCameraText(label,color ? (outlines[facing.value][i] ? "Outline saved" : "Color saved") : "");
       if(color)el.style.setProperty("--pen-swatch","rgb("+color.join(",")+")");else el.style.removeProperty("--pen-swatch");
     });
     get("penClearColors").hidden=!profiles[facing.value].some(Boolean);
     resetTracking();kit.setCameraActive(Boolean(run?.stream));persist();
   }
-  function sample(index,point,pixels) {
+  function sample(index,point,pixels,barrel=null) {
     if(!pixels || !run || (index!==0 && index!==1)) return false;
-    const rgb=samplePenColor(pixels,point.x,point.y);
+    let rgb=barrel ? null : samplePenColor(pixels,point.x,point.y);
+    const outline=rgb ? null : samplePenOutline(pixels,point,barrel);
+    rgb??=outline?.rgb;
     if(!rgb){tracking("weak");return false;}
     profiles[facing.value][index]=cleanRGB(rgb);anchors[facing.value][index]={x:point.x,y:point.y};mode.value="color";
-    settings();return true;
+    outlines[facing.value][index]=outline;
+    settings();return outline ? "outline" : "color";
   }
   function show(key) {
     cameraText=key;message("penCameraStatus",key);
@@ -83,7 +95,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     onChange();
   }
   get("penClearColors").addEventListener("click",()=>{
-    kit.cancelSampling();profiles[facing.value]=[null,null];anchors[facing.value]=[null,null];settings();
+    kit.cancelSampling();profiles[facing.value]=[null,null];outlines[facing.value]=[null,null];anchors[facing.value]=[null,null];settings();
   });
   function stop(key="off") {
     const old=run;run=null;

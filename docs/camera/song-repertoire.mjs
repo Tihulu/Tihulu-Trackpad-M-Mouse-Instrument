@@ -2,7 +2,7 @@
 // Sources identify the repertoire. The voicings and playing tips are original;
 // the short public-domain comparison themes have numbered playing cues.
 // MIDI 60 is C4. cents is a signed deviation from the individual MIDI note.
-import {studioScales, scaleAliases} from "./scale-catalog.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
 
 const concert = midi => ({midi, cents: 0});
 
@@ -490,13 +490,86 @@ const comparisonBanks = Object.entries(studioScales)
   .filter(([id]) => id.startsWith("eu.") || id.startsWith("edo."))
   .map(([id, scale]) => comparisonBank(id, scale));
 
+// Editable accompaniment voicings in concert pitch. Each phrase is a short
+// practice loop. The fifth pad offers a variation or a transition.
+const popularVoicings = {
+  "G": [43, 55, 59, 62], "B": [47, 54, 59, 63], "C": [48, 55, 60, 64],
+  "Cm": [48, 55, 60, 63], "G5": [43, 50, 55], "Em": [52, 55, 59, 64],
+  "D": [50, 57, 62, 66], "D/F♯": [42, 50, 57, 62], "Am": [45, 52, 57, 60],
+  "G/B": [47, 55, 59, 62], "F": [41, 53, 57, 60], "Dm": [50, 57, 62, 65],
+  "A♭": [44, 51, 56, 60], "Fm": [41, 53, 56, 60], "B♭": [46, 53, 58, 62],
+  "Cm/E♭": [51, 55, 60, 63], "B♭m": [46, 53, 58, 61], "G♭add9": [42, 54, 56, 58, 61],
+  "E♭m": [51, 54, 58, 63], "E♭sus2": [51, 53, 58, 63], "Am/E": [40, 52, 57, 60],
+  "E": [40, 52, 56, 59], "A": [45, 52, 57, 61], "C♯m7/G♯": [44, 49, 52, 59],
+  "F♯m7": [42, 52, 57, 61], "Bm7": [47, 54, 57, 62], "E/G♯": [44, 52, 59, 64]
+};
+
+const popularSongs = [
+  {id:"radiohead-creep", artist:"Radiohead", title:"Creep", tonic:55, mode:"Major",
+    pads:["G","B","C","Cm","G5"], phrase:[1,2,3,4],
+    en:"Hold each chord for a bar. Listen to the third fall from E to E-flat as C turns to C minor. Pad 5 gives you an open G.",
+    tr:"Her akoru bir ölçü tut. Do majörden Do minöre geçerken Mi sesinin Mi bemole inişini dinle. Beşinci pad açık Sol beşlisini verir.",
+    source:["GrooveSheet","https://www.groovesheet.net/explore/creep-radiohead-efb23b07/chords"]},
+  {id:"cranberries-zombie", artist:"The Cranberries", title:"Zombie", tonic:52, mode:"Natural Minor",
+    pads:["Em","C","G","D","D/F♯"], phrase:[1,2,3,4],
+    en:"Play the four-bar loop on pads 1–4. For a descending bass line back to E, substitute pad 5 for pad 4.",
+    tr:"Dört ölçülük döngüyü 1–4. padlerle çal. Mi’ye dönerken basta Sol–Fa diyez–Mi inişi için 4 yerine 5’i kullan.",
+    source:["Open Guitar Chords","https://openguitarchords.com/songs/zombie-chords"]},
+  {id:"kavinsky-nightcall", artist:"Kavinsky", title:"Nightcall", tonic:57, mode:"Natural Minor",
+    pads:["Am","G/B","F","Dm","Em"], phrase:[1,2,3,4],
+    en:"Arpeggiate pads 1–4 for the verse. The B bass of pad 2 rises out of A while the upper voices move down.",
+    tr:"Kıta eşliği için 1–4. padleri arpejle çal. İkinci padde bas La’dan Si’ye çıkarken üst sesler iner.",
+    source:["GuitarTabs · Nightcall","https://www.guitartabs.cc/tabs/k/kavinsky/nightcall_tab_ver_3.html"]},
+  {id:"kavinsky-pacific-coast-highway", artist:"Kavinsky", title:"Pacific Coast Highway", tonic:48, mode:"Natural Minor",
+    pads:["A♭","Cm","Fm","B♭","Cm/E♭"], phrase:[1,2,1,3],
+    en:"For this synth accompaniment study, cycle 1–2–1–3 over a steady kick. Use pad 5 to bring E-flat into the bass of C minor.",
+    tr:"Bu synth eşlik alıştırmasında sabit bir kick üzerinde 1–2–1–3 çal. Do minörün basına Mi bemol getirmek için 5’i kullan.",
+    source:["Chordify","https://chordify.net/chords/kavinsky-songs/pacific-coast-highway-chords"]},
+  {id:"daft-punk-within", artist:"Daft Punk", title:"Within", tonic:58, mode:"Natural Minor",
+    pads:["B♭m","G♭add9","E♭m","A♭","E♭sus2"], phrase:[1,2,3,4],
+    en:"Follow the chorus harmony on pads 1–4. Alternate 5 and 3 to hear the suspended second resolve into the minor third.",
+    tr:"Nakaratın eşliğini 1–4. padlerle çal. 5’ten 3’e geçerken ikinci derecenin minör üçlüye çözülmesini dinle.",
+    source:["Chords and Tabs · Within","https://www.chords-and-tabs.net/song/name/daft-punk-within"]},
+  {id:"daft-punk-giorgio-by-moroder", artist:"Daft Punk", title:"Giorgio by Moroder", tonic:57, mode:"Natural Minor",
+    pads:["Am","Em","F","G","Am/E"], phrase:[1,2,1,2,3,4,2,2],
+    en:"Start the synth section by alternating A minor and E minor. Move to F and G, then hold E minor before restarting the exercise.",
+    tr:"Synth bölümüne La minör ve Mi minörü değiştirerek gir. Fa ve Sol’e geç, ardından döngüye dönmeden Mi minörü tut.",
+    source:["VChords","https://vchords.com/en/chords/daft-punk/giorgio-by-moroder-22941"]},
+  {id:"daft-punk-veridis-quo", artist:"Daft Punk", title:"Veridis Quo", tonic:57, mode:"Natural Minor",
+    pads:["Dm","G","Am","F","E"], phrase:[1,2,3,4],
+    en:"Play the repeating four-chord synth accompaniment. Try short arpeggios on 1 and 2 and sustained chords on 3 and 4.",
+    tr:"Tekrarlanan dört akorlu synth eşliğini çal. 1 ve 2’de kısa arpejler, 3 ve 4’te uzun akorlar dene.",
+    source:["Chordlines","https://www.chordlines.com/daft-punk/veridis-quo"]},
+  {id:"a-ha-take-on-me", artist:"a-ha", title:"Take On Me", tonic:57, mode:"Major",
+    pads:["A","C♯m7/G♯","F♯m7","D","E"], phrase:[1,2,3,4],
+    en:"Use pads 1–4 for a chorus exercise. The first three bass notes descend A, G-sharp, F-sharp.",
+    tr:"Nakarat alıştırmasında 1–4. padleri kullan. İlk üç bas sesi La, Sol diyez, Fa diyez olarak iner.",
+    source:["MuseScore","https://musescore.com/news/features/a-has-take-on-me-chords-and-the-riff-furuholmen-wrote-at-15/"]},
+  {id:"depeche-mode-enjoy-the-silence", artist:"Depeche Mode", title:"Enjoy the Silence", tonic:48, mode:"Natural Minor",
+    pads:["Fm","A♭","Cm","B♭","Cm/E♭"], phrase:[1,2,3,4],
+    en:"Play the chorus changes on 1–4. For the repeat, switch pad 3 to pad 5 to lift the bass under C minor.",
+    tr:"Nakarat akorlarını 1–4 ile çal. Tekrarda Do minörün basını yükseltmek için 3 yerine 5’i kullan.",
+    source:["Pro Guitar Chords","https://www.proguitarchords.com/enjoy-the-silence-chords-and-lyrics-depeche-mode/"]},
+  {id:"daft-punk-get-lucky", artist:"Daft Punk", title:"Get Lucky", tonic:59, mode:"Dorian",
+    pads:["Bm7","D","F♯m7","E","E/G♯"], phrase:[1,2,3,4],
+    en:"Cycle 1–4 and play short offbeat chords over the bass. Pad 5 is an alternate E chord with G-sharp in the bass.",
+    tr:"1–4 döngüsünde basın üzerine kısa akorlarla ters vuruşlar çal. Beşinci pad basta Sol diyez bulunan Mi majör akorudur.",
+    source:["RSL Awards · Bass Grade 5","https://cloud.rslawards.com/file/download/bass-grade-five-2018-sample.pdf"]}
+].map(({id,artist,title,tonic,mode,pads,phrase,en,tr,source}) => ({
+  id, title: title + " · " + artist, category: "popular", tradition: "Rock / synth / electronic",
+  kind: "song", tonicMidi: tonic, root: pitchNames[tonic % 12], scaleId: "classical." + mode, meter: "4/4",
+  source: {label: source[0], url: source[1]}, description: {en,tr},
+  chords: bank(concert, pads.map(label => [label, ...popularVoicings[label]])),
+  practicePhrase: phrase.map(finger => [finger,4])
+}));
+
 export const SONG_REPERTOIRE = [
   ...originalSongs.map(song => ({
     ...song, kind: "song", tradition: originalTraditions[song.id] ?? studioScales[song.scaleId].group
   })),
   katibimOpening, ...ottoman, ...ottomanVariants, ...radif, ...arabicRepertoire, ...byzantine,
   ...worldExamples.map(entry=>({...entry,country:exampleCountries[entry.scaleId]})),
-  ...jazzExamples, ...microtonalJazz, ...comparisonBanks
+  ...jazzExamples, ...microtonalJazz, ...comparisonBanks, ...popularSongs
 ];
 
 export function repertoireForScale(scaleId) {

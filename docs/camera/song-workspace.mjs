@@ -1,10 +1,10 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {studioScales} from "./scale-catalog.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {createSongTransport} from "./song-player.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {studioScales} from "./scale-catalog.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {createSongTransport} from "./song-player.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.6ea000e80fb2732caf1ba7351fd5a3a9a4d8ce5a.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.58f8dcaf601ce78cf9329e815e0c904b6899e422.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -576,7 +576,11 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     refresh,
     selectWorkspace,
     configureCamera,
-    updateCameraPitches(pitches) { cameraPitches=[...pitches]; if (active) renderState(transport?.snapshot || {tick:position,playing:false}); },
+    updateCameraPitches(pitches) {
+      if (pitches.length===cameraPitches.length && pitches.every((pitch,i)=>pitch===cameraPitches[i])) return;
+      cameraPitches=[...pitches];
+      if (active) renderSounding();
+    },
     async stop(message="Stopped · press Play song to continue") {
       generation++;
       for (const note of auditionNotes.values()) note.release();
