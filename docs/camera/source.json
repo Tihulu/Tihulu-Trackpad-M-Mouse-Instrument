@@ -9,11 +9,11 @@
     "chord-note-editor.mjs": "15773bf08210ee0d8c9ce5b78c0a203b7046142207d34b4031551cdcdac0a0de",
     "drum-player.mjs": "be017fb2d9d80d3569c0ae6553ce832edd5b59281a4d661e51d7551c25ddb406",
     "drums.css": "e81cb3ed7ce8f058cc73ae63ad24a48d7379a017c4c7f027cd7f885b5ad9539e",
-    "drums.html": "74cdfff9b3cb3b33556af6985c234771b297fa67910653ace2385e17e0546262",
+    "drums.html": "39dbe055d58fdc55f6f1ffa03bdae9d26536d6c17f0249a802c6f48231887eae",
     "drums.mjs": "c8a718632e8bf00725e3f38761e075280ab02d9310f3e18e792a535c44989d2b",
     "expressive-helpers.mjs": "8f69dc7a41b382083080ac92d07179df7506aeeb235ded82548813e056b1658f",
     "hand-tracker.mjs": "c8d5f2a45432ff7134c725361a57b991d9d73b29518f08861599c2e3d1a671df",
-    "index.html": "e81f8cc4276066c66bea5776e0961b5a963d214de89d78dd0851be934524e673",
+    "index.html": "7c003aa06b7c99d3fe35cff48d7e6651341d857221fe014147d217a2b93be75c",
     "keyboard-bridge.mjs": "da3c280fe070be0d72d4371c15349bea7b5e195bcbcbc7c3902ff8f77268fed8",
     "kimseye-arrangement.mjs": "8439171967579990bd573acf9aad27884e9d7599b932a6d623b7e84fd4b70d03",
     "kimseye-score.mjs": "88bc33d69cddfeebad67b144acda8ccc20b0dde680518f7fcdfb35414d42b54e",
@@ -22,12 +22,12 @@
     "output.mjs": "2cb40238a718555dd4fc11a8f32f4d58a72b0dff676c3d49d09e94c160925291",
     "pages.css": "94dfb1a3e569a62a04faa1d514b7920ab32f43c06abb4524d28caee8df4a7909",
     "paired-hands-worker.js": "2feae1ca63478f68ef8244295dcb13e3c4cc4241a45d0f49cd6bd6a02f7d8554",
-    "player.mjs": "4423d8e8ef271d6d15c225b9f66fdc2be35adbb02cff0104c06a1178958cba42",
+    "player.mjs": "d4b357209e1e1a7faf921298acf414c07756aaa67f731aca3e98662f4cc99d9d",
     "practice-scales.mjs": "6a41d93bf5ee4a6770b4f6bee51bddf12808a026b9e7c4cbc772c325a0144db5",
     "scale-catalog.mjs": "a02f23f6c684565ef8304c38c028869eefeaf0cf9f53a7ca22f273ae6c51facc",
     "song-library.mjs": "795a8b21abc539cb6a04301caa79ec56b69e6d1eddbf0b50ac8a9c216c113982",
     "song-player.mjs": "a29f5ded1362126f239bd7cc4055d523b2d5365784775acf68543ba3804b1da6",
-    "song-workspace.mjs": "a9b82a578c6609747f69fb005dad92c05ca7297663ca28940efe625dbe483457",
+    "song-workspace.mjs": "1b4f48a620d5f586d73aa40843dd01f862305f4c8193abfb3ad2a8e93b0647aa",
     "standalone-tracker.mjs": "461eb3c95006f9a88f631015ac284796eef72094661787888119644bd96d7a04",
     "style.css": "80a1bf0f3c70a7e929153266e1fa07978fc3a5deb62d4a07fb734c28bf6964a1",
     "vendor/LICENSE-MediaPipe.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
@@ -39,6 +39,6 @@
     "vendor/wasm/vision_wasm_nosimd_internal.js": "927def7b465c51b86e4b3060f93646aca4e27121f4b8fc0483786e407ea9cf1f",
     "vendor/wasm/vision_wasm_nosimd_internal.wasm": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4"
   },
-  "sourceRevision": "4edbc6fc171362ccbd353ee37ecdf1df2767ab4c",
-  "sourceURL": "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/4edbc6fc171362ccbd353ee37ecdf1df2767ab4c"
+  "sourceRevision": "431cfe7a0b922bbfef614d59b1a83f143604e5df",
+  "sourceURL": "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/431cfe7a0b922bbfef614d59b1a83f143604e5df"
 }

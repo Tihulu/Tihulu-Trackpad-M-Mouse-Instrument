@@ -429,12 +429,15 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     selectWorkspace,
     configureCamera,
     updateCameraPitches(pitches) { cameraPitches=[...pitches]; if (active) renderState(transport?.snapshot || {tick:position,playing:false}); },
-    async stop() {
+    async stop(message="Stopped · press Play song to continue") {
       generation++;
       [...pianoReleases,...bankReleases].forEach(release => release());
       const previous=transport; transport=null; starting=false; output=null; cameraPitches=[];
       try { await previous?.dispose(); }
-      finally { renderState({tick:position,playing:false}); }
+      finally {
+        renderState({tick:position,playing:false});
+        ui.songStatus.textContent=message;
+      }
     }
   };
 }
