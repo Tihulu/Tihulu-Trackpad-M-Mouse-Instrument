@@ -1,9 +1,12 @@
-import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
 
-import {mountCameraLanguage,putCameraText} from "./camera-language.c9668e2231a39547bdb1905692bdf3c198f58838.mjs";
+import {mountPenCamera} from "./pen-camera.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {mountDrumMidi} from "./drum-midi.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
+import {mountCameraLanguage,putCameraText} from "./camera-language.2dd677ff2d9e2da537de740ca2448cb8d688c367.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
 const buttons = new Map(), highlights = new Map();
+let penCamera = null, midiRoute = null, lastLocal = true;
 let synth = null, audioPending = null, audioEpoch = 0, motionState = "off", motionEpoch = 0, lastMotion = null, lastAudioState = null;
 
 function status(id, value) {
@@ -11,24 +14,30 @@ function status(id, value) {
 }
 
 function sync() {
-  const ready = synth?.state === "running";
+  const local = midiRoute?.local !== false;
+  if (lastLocal && !local) synth?.silence();
+  if (!lastLocal && local) status("soundStatus",synth?.state==="running" ? "Sound ready · this device" : "This device · percussion");
+  lastLocal = local;
+  const ready = (local && synth?.state === "running") || midiRoute?.ready === true;
   if (synth && synth.state !== lastAudioState) {
     lastAudioState = synth.state;
     if (!ready && !audioPending) {
       synth.silence();
-      if (motionState === "on") stopMotion("Audio paused · enable sound and start the air stick again.");
+      if (motionState === "on" && !midiRoute?.ready) stopMotion("Audio paused · enable sound and start the air stick again.");
       status("soundStatus", "Audio paused · tap Enable sound to resume.");
     }
   }
-  get("enableSound").disabled = false;
-  putCameraText(get("enableSound"),ready ? "Test drum sound" : "Enable sound");
-  get("stop").disabled = !synth && !audioPending && motionState === "off";
+  if (!local) status("soundStatus", ready ? "MIDI drums ready" : "Choose a drum MIDI destination below.");
+  get("enableSound").disabled = !local && !ready;
+  putCameraText(get("enableSound"),ready || !local ? "Test drum sound" : "Enable sound");
+  get("stop").disabled = !synth && !audioPending && !midiRoute?.held && !penCamera?.active && motionState === "off";
   for (const button of buttons.values()) button.disabled = !ready;
   get("startMotion").disabled = motionState !== "off";
   get("stopMotion").disabled = motionState === "off";
 }
 
 async function enableSound() {
+  if (midiRoute?.local === false) return midiRoute.ready;
   const attempt = ++audioEpoch, epoch = motionEpoch;
   try {
     // Keep ownership before resume, which some browsers leave pending until a new tap.
@@ -49,15 +58,19 @@ async function enableSound() {
   }
 }
 
-function hit(id, velocity = .8) {
-  if (!synth || document.hidden) return;
+function hit(id, velocity = .8, owner = "pad") {
+  if (document.hidden) return false;
   try {
-    synth.hit(id, velocity);
+    const wired = midiRoute?.hit(id,velocity,owner);
+    const local = midiRoute?.local !== false && synth?.state === "running";
+    if (local) synth.hit(id,velocity);
+    if (!local && !wired) return false;
     const button = buttons.get(id);
     clearTimeout(highlights.get(id));
     button.dataset.hit = "true";
     highlights.set(id, setTimeout(() => { button.dataset.hit = "false"; highlights.delete(id); }, 100));
-  } catch (error) { status("soundStatus", error.message); stopMotion(); sync(); }
+    return true;
+  } catch (error) { status("soundStatus", error.message); stopMotion(); sync(); return false; }
 }
 
 for (const drum of drumKit) {
@@ -118,7 +131,7 @@ function motion(event) {
   }
   lastMotion = now;
   if (result.state === "hit") {
-    hit(get("strikePad").value, result.velocity);
+    hit(get("strikePad").value, result.velocity,"motion");
     status("motionStatus", "Strike played · hold still to re-arm.");
   } else {
     status("motionStatus", result.state === "ready" ? "Ready · make a small controlled strike." : "Hold still to arm.");
@@ -127,6 +140,8 @@ function motion(event) {
 
 function stopAll() {
   audioEpoch++;
+  penCamera?.stop();
+  midiRoute?.silence();
   if (audioPending) {
     const closing = synth;
     synth = null;
@@ -171,6 +186,10 @@ setInterval(() => {
   }
   sync();
 }, 200);
+midiRoute=mountDrumMidi(sync);
+penCamera=mountPenCamera({activateSound:enableSound,hit,release:owner=>midiRoute.silence(owner),onChange:sync});
+window.addEventListener("tihulu-camera-pause", stopAll);
+window.addEventListener("pageshow",sync);
 sync();
 
 mountCameraLanguage(get("cameraLanguage"));
