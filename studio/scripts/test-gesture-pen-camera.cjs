@@ -237,7 +237,13 @@ test('camera pen pixels reach independently positioned kit zones, real local aud
     const zoneRect=selector=>evaluate('(()=>{const b=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()');
     async function pointer(from,to) {
       await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...from});
-      if(to)await send('Input.dispatchMouseEvent',{type:'mouseMoved',buttons:1,...to});
+      if(to){
+        for(let step=1;step<=6;step++){
+          const point={x:from.x+(to.x-from.x)*step/6,y:from.y+(to.y-from.y)*step/6};
+          await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...point});
+          await evaluate('new Promise(done=>requestAnimationFrame(()=>done(true)))');
+        }
+      }
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...(to||from)});
     }
     await until("document.querySelector('#penZones [data-zone]') && window.penEvidence",'Two-pen controls unavailable');
@@ -310,12 +316,14 @@ test('camera pen pixels reach independently positioned kit zones, real local aud
     // the same video, exit edit mode and verify that only the right tom sounds.
     await click('penEdit');
     const snare="[data-zone][data-sound='snare']";
-    await evaluate("document.getElementById('penScene').scrollIntoView({block:'center'})");
+    await evaluate("document.querySelector("+JSON.stringify(snare)+").scrollIntoView({block:'center',behavior:'instant'});new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
     const stage=await zoneRect('#penScene'),before=await zoneRect(snare);
     const position={x:before.x+.45*before.w,y:before.y+.45*before.h};
+    const pointerSound=await evaluate('document.elementFromPoint('+position.x+','+position.y+')?.closest("[data-zone]")?.dataset.sound');
+    assert.equal(pointerSound,'snare','A different surface blocked the snare pointer');
     await pointer(position,{x:position.x-stage.w*.18,y:position.y});
     const moved=await zoneRect(snare);
-    assert.ok(moved.x<before.x-stage.w*.15,'Dragging did not update the live region');
+    assert.ok(moved.x<before.x-stage.w*.15,'Dragging did not update the live region: '+JSON.stringify({before,moved,stage}));
     await select('penTrackMode','shape');
     await evaluate('penEvidence.messages.length=0;true');
     await until('penEvidence.frame()%104>=17 && penEvidence.frame()%104<21','No stroke in edit mode',6000);
