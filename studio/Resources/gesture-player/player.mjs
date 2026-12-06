@@ -1040,15 +1040,15 @@ async function start(){
     const started=performance.now();
     let lastCallback=started, displayedLateAt=null;
     let latestCapture=null, continuousSince=null, detectionCapture=null, lastPoseDelivered=null;
-    let holdingNotes=false;
+    let waitingForMusicalPose=false;
     function pauseNotes(){
-      holdingNotes=false;
+      waitingForMusicalPose=false;
       if(!run.paused){run.paused=true;neutral(run);}
     }
     function canWaitForPose(now){
-      // A busy model may skip good video frames. Only music already sounding can
-      // bridge that gap, and only while independently timed pictures keep arriving.
-      if(!holdingNotes || noteGapMS<=freshFrameMS || run.lastPose===null ||
+      // Keep a sounding note or a pending finger count while fresh pictures
+      // keep arriving. Only a new, timely recognition can start or change music.
+      if(!waitingForMusicalPose || noteGapMS<=freshFrameMS || run.lastPose===null ||
          continuousSince>run.lastPose || latestCapture<=run.lastPose ||
          now-latestCapture>=freshFrameMS || now-lastPoseDelivered>=noteGapMS)return false;
       if(now-run.lastPose<noteGapMS)return true;
@@ -1190,7 +1190,11 @@ async function start(){
         waiting=run.output.updateControls(pitches,controls,{rearticulatePitches:plan.rearticulatePitches});
       }else waiting=run.output.update(pitches,null,{rearticulatePitches:plan.rearticulatePitches});
       run.waitingNotes=waiting;
-      holdingNotes=!waiting && plan.pitches.length>0;
+      // Finger chords need more than one observation even to play their first
+      // note. Preserve that first count under the same deadline as a held chord.
+      const countingChord=plan.hands.some(hand=>hand.role==="fingerChord" && hand.count>0 &&
+        hand.count!==hand.stableCount);
+      waitingForMusicalPose=!waiting && (plan.pitches.length>0 || countingChord);
       draw(plan,{waiting});renderHands(plan);
       songWorkspace?.updateCameraPitches(pitches);
       const n=plan.hands.filter(hand=>hand.missingUntil == null).length;

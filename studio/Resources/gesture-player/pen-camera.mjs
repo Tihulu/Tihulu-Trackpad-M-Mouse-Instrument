@@ -1,6 +1,6 @@
 import {performanceTimers} from './performance-timers.mjs';
 import {cameraLanguage,putCameraText} from "./camera-language.mjs";
-import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.mjs";
 import {mountPenKit} from "./pen-kit.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
@@ -53,6 +53,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     try {localStorage.setItem(preference,JSON.stringify({mode:mode.value,sensitivity:sensitivity.value,facing:facing.value,colors:profiles,anchors,outlines,focusRefs,ends}));} catch {}
   }
   let run=null, cameraText="off", info="";
+  let referencePoints=[null,null];
   const tracker=createPenTracker();
   const canvas=document.createElement("canvas");
   let context=null;
@@ -63,8 +64,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   }
   function tracking(key) {info=key;message("penTrackingStatus",key);}
   function showAcquisition(pens){
-    const saved=mode.value==="color" ? focusRefs[facing.value] : [];
-    const missing=[0,1].filter(i=>saved[i] && !pens[i]);
+    const missing=[0,1].filter(i=>referencePoints[i] && !pens[i]);
     if(missing.length){
       const live=[0,1].filter(i=>pens[i]).map(i=>String(i+1)).join(", ");
       const wanted=missing.map(i=>String(i+1)).join(", ");
@@ -79,7 +79,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   }
   function resetTracking() {
     tracker.reset();
-    if(mode.value==="color")anchors[facing.value].forEach((p,i)=>tracker.anchor(i,p));
+    referencePoints.forEach((point,i)=>tracker.anchor(i,point));
     // mountPenKit may make its first layout before returning its interface.
     if (run) {kit.clearTips();showAcquisition([]);}
   }
@@ -95,7 +95,8 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       if(color)el.style.setProperty("--pen-swatch","rgb("+color.join(",")+")");else el.style.removeProperty("--pen-swatch");
     });
     get("penClearColors").hidden=!profiles[facing.value].some(Boolean);
-    kit.setReferences(mode.value==="color" ? focusRefs[facing.value] : []);
+    referencePoints=focusRefs[facing.value].map((ref,i)=>ref?.tip ?? anchors[facing.value][i]);
+    kit.setReferences(referencePoints);
     resetTracking();kit.setCameraActive(Boolean(run?.ratio));persist();
   }
   function sample(index,point,pixels,barrel=null,closeup=false) {
@@ -144,7 +145,9 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   function frame(s,now,mediaTime) {
     if(run!==s || s.stream?.getVideoTracks()[0]?.muted || video.readyState<2 || !video.videoWidth || !video.videoHeight) return;
     if(!Number.isFinite(mediaTime) || mediaTime===s.mediaTime)return;
-    if(now-s.lastDraw>230 || mediaTime<s.mediaTime)resetTracking();
+    const elapsed=now-s.lastDraw;
+    if(elapsed>penReacquireGapMs || mediaTime<s.mediaTime)resetTracking();
+    if(elapsed>0 && elapsed<=penReacquireGapMs)s.staleAfter=Math.max(260,Math.min(penReacquireGapMs,elapsed*1.65));
     s.lastDraw=now;s.mediaTime=mediaTime;s.stale=false;
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
     const width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
@@ -197,7 +200,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if(run || document.hidden)return;
     if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){show("unavailable");return;}
     const session={stream:null,frame:null,watch:null,frames:0,meterTime:0,lastDraw:-Infinity,mediaTime:-1,stale:false,
-      videoCallback:typeof video.requestVideoFrameCallback==="function"};
+      staleAfter:260,videoCallback:typeof video.requestVideoFrameCallback==="function"};
     run=session;show("starting");
     try {
       // Both permission-sensitive operations start in the original click.
@@ -220,8 +223,8 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
           try { frame(session,performance.now(),video.currentTime); } catch {stop("failed");return;}
         }
         session.decoded=decoded;
-        if(run!==session || session.stale || performance.now()-session.lastDraw<260)return;
-        tracker.reset();kit.clearTips();tracking("waiting");session.stale=true;
+        if(run!==session || session.stale || performance.now()-session.lastDraw<session.staleAfter)return;
+        kit.clearTips();showAcquisition([]);session.stale=true;
         putCameraText(get("penFrameStatus"),"Waiting for a fresh camera frame");
       },45);
     } catch(error) {

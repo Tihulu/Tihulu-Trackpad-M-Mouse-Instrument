@@ -294,6 +294,34 @@ test('marking the exposed upper tip overrides the default lower end for this sha
   assert.deepEqual(hits,[]);
 });
 
+test('Automatic restores a close-up and an outline on two stationary low-contrast shafts',()=>{
+  const frame=faintFrame([[38,67,darkGrey],[119,62,lightGrey]]);
+  const tip=imagePoint(38,43),mid=imagePoint(38,56);
+  const closeup=samplePenFocus(frame,tip,mid);
+  const outline=samplePenOutline(frame,imagePoint(119,38),imagePoint(119,53));
+  assert.ok(closeup && outline);
+  const tracker=createPenTracker({mode:'shape',focusRefs:[closeup,null],outlines:[null,outline]});
+  const {pens,hits}=tracker.update(frame,0,zones);
+  close(pens[0].x,tip.x);close(pens[0].y,tip.y);
+  close(pens[1].x,119/159);close(pens[1].y,38/119);
+  assert.deepEqual(hits,[]);
+});
+
+test('Automatic uses one marked pen and continues to find an unmarked pen in its own slot',()=>{
+  const frame=faintFrame([[115,65,darkGrey]],[[35,33,4,32,black]]);
+  const outline=samplePenOutline(frame,imagePoint(115,41),imagePoint(115,55));
+  assert.ok(outline);
+  for(const slot of [0,1]){
+    const outlines=[null,null];outlines[slot]=outline;
+    const tracker=createPenTracker({mode:'shape',outlines});
+    const {pens,hits}=tracker.update(frame,0,zones);
+    close(pens[slot].x,115/159);close(pens[slot].y,41/119);
+    close(pens[1-slot].x,37/159);assert.deepEqual(hits,[]);
+    const alone=tracker.update(faintFrame([[115,65,darkGrey]]),32,zones);
+    assert.ok(alone.pens[slot]);assert.equal(alone.pens[1-slot],null);
+  }
+});
+
 test('flat walls, a single boundary and two points marked across different faint shafts do not calibrate',()=>{
   const blank=faintFrame([],[[0,0,76,120,darkGrey]]);
   for(const x of [30,75,80])assert.equal(samplePenOutline(blank,imagePoint(x,45),imagePoint(x,65)),null);
@@ -364,6 +392,27 @@ test('a narrow moving pen can be acquired automatically in native-resolution win
   assert.ok(found);close(found.y,195/480,.012);
 });
 
+test('a slow camera can search for a moved reference across frames without inventing a drum crossing',()=>{
+  const original=roomFrame([[155,244]],false),wide=scene();
+  const ref=samplePenFocus(original,{x:155.5/640,y:244/480},{x:155.5/640,y:216/480});
+  const tracker=createPenTracker({mode:'color',focusRefs:[ref,null]});
+  const at=(x,y,t)=>{
+    const frame=roomFrame([[x,y]],false);
+    return tracker.update(wide,t,zones,box=>cropPenPixels(frame,box));
+  };
+  const movedX=470;
+  let found,now=0;
+  for(;now<30000;now+=300){
+    const result=at(movedX,200,now);
+    assert.deepEqual(result.hits,[]);
+    if(result.pens[0]){found=result.pens[0];break;}
+  }
+  assert.ok(found,'slow but fresh frames must advance the search');
+  close(found.x,movedX/640,.012);
+  const next=at(movedX,305,now+300);
+  assert.deepEqual(next.hits,[],'a 300ms hole cannot establish a strike');
+});
+
 test('a stationary marked pen anywhere in the camera is confirmed from new frames after a large move during calibration',()=>{
   const original=roomFrame([[155,244]],false),zero=scene(),empty=roomFrame([],false);
   const ref=samplePenFocus(original,{x:155.5/640,y:244/480},{x:155.5/640,y:216/480});
@@ -416,5 +465,41 @@ test('a focused colour pen keeps its tip when its hue fades and only its outline
     assert.deepEqual(hits,[]);
     if(model.alternate){assert.ok(pens[0]);close(pens[0].x,155.5/640,.008);close(pens[0].y,244/480,.008);}
     else assert.equal(pens[0],null);
+  }
+});
+
+test('two glossy dark barrels crossing a patterned background keep their marked free ends, including legacy highlight samples',()=>{
+  const w=240,h=180,positions=[[50,42, .13],[134,44,-.60]];
+  function rehearsal(drop,visible=true,exposure=1){
+    const frame=scene([],[],w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      let v=185+x*.12;
+      if(x>105 && x<179 && y>66)v=76+16*Math.sin(x*.27);
+      if((x>12 && x<17 && y<52) || (x>180 && x<187 && y<78))v=80;
+      if(visible)for(const [px,py,slope] of positions){
+        const depth=y-py-drop,offset=x-(px+slope*depth);
+        if(depth<0 || depth>49 || Math.abs(offset)>Math.min(3.3,1.3+depth*.42))continue;
+        v=depth<9 ? 45 : depth<17 ? 86 : 53;
+        if(offset>1 && depth>12 && depth<37)v=139;
+      }
+      const p=4*(y*w+x);frame.data[p]=v*exposure;frame.data[p+1]=(v-5)*exposure;frame.data[p+2]=(v-9)*exposure;
+    }
+    return frame;
+  }
+  const first=rehearsal(0),tips=positions.map(([x,y])=>({x:x/w,y:y/h}));
+  const models=positions.map(([x,y,slope],id)=>samplePenOutline(first,tips[id],{x:(x+slope*22)/w,y:(y+22)/h}));
+  assert.ok(models.every(validPenOutline));
+  for(const mode of ['shape','color']){
+    const tracker=createPenTracker({mode,outlines:[models[0],{...models[1],contrast:3,polarity:1}]});
+    tips.forEach((p,id)=>tracker.anchor(id,p));
+    for(const [i,dy] of [0,1,4,10,16].entries()){
+      const result=tracker.update(rehearsal(dy,true,.92),i*33);
+      assert.deepEqual(result.hits,[]);
+      for(const [id,p] of result.pens.entries()){
+        assert.ok(p);close(p.x,tips[id].x,.025);close(p.y,tips[id].y+dy/h,.030);
+      }
+    }
+    const gone=tracker.update(rehearsal(16,false,.92),180);
+    assert.deepEqual(gone,{pens:[null,null],hits:[]});
   }
 });

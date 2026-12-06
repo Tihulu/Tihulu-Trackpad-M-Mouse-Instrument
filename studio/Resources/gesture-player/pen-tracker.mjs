@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
+// A slower camera can still confirm a saved tip on successive decoded frames.
+export const penReacquireGapMs = 650;
 const speeds = {soft:0.30, normal:0.52, firm:0.85};
 const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -105,6 +107,17 @@ export function samplePenOutline(frame,point,barrel=null) {
     direction={x:dx/len,y:dy/len};
     mid={x:(point.x+barrel.x)/2,y:(point.y+barrel.y)/2};
   }
+  // With two explicit marks, verify that a dark free end points back through
+  // the barrel. It can cross hair or a patterned wall without staying one blob.
+  if(barrel){
+    const exposed=detector.exposedShafts(frame).find(c=>distance(c,point)<.025 && distanceToShaft(barrel,c)<.024
+      && (c.x-c.otherX)*direction.x+(c.y-c.otherY)*direction.y>0);
+    if(exposed){
+      const rgb=shaftSignature(frame,exposed)[1];
+      return {rgb,channel:3,radius:exposed.minor,contrast:12,polarity:-1,
+        length:Math.hypot(exposed.x-exposed.otherX,exposed.y-exposed.otherY),direction};
+    }
+  }
   const at=(x,y)=>4*(clamp(Math.round(y*(frame.height-1)),0,frame.height-1)*frame.width
     +clamp(Math.round(x*(frame.width-1)),0,frame.width-1));
   const unit=Math.min(frame.width,frame.height);
@@ -203,6 +216,110 @@ class Candidates {
       }
     }
     return out;
+  }
+  // Trace a dark barrel from an exposed end. A metal clip, a hand behind the pen,
+  // or a reflection can divide the barrel into several colour components. Test
+  // its two flanks along an axis instead of requiring one connected colour.
+  exposedShafts(frame,hints=null) {
+    this.buffers(frame);
+    const {width:w,height:h}=this,unit=Math.min(w,h);
+    if(this.rayWidth!==w || this.rayHeight!==h){
+      this.rayWidth=w;this.rayHeight=h;
+      this.rayGrey=new Uint8Array(w*h);this.lumaBins=new Uint32Array(256);
+      this.rays=[];
+      const scale=unit/180;
+      for(let degrees=0;degrees<360;degrees+=7.5){
+        const angle=degrees*Math.PI/180,dx=Math.cos(angle),dy=Math.sin(angle);
+        if(Math.abs(dy)<.50)continue; // flatter pens remain on the component detector
+        const offset=(along,across=0)=>Math.round(scale*(along*dx-across*dy))+w*Math.round(scale*(along*dy+across*dx));
+        for(const radius of [3,5,7]){
+          const stations=[3,6,9,12,15,18,22,26,30,34,38,42,46,50];
+          this.rays.push({dx,dy,radius,bucket:Math.round(degrees/45)%8,
+            before:[offset(-2),offset(-4,-radius),offset(-4,radius),offset(-6)],
+            start:[offset(1),offset(2),offset(3)],sides:[offset(2,-radius),offset(2,radius)],
+            shoulders:[offset(-1,-radius*.82),offset(-1,radius*.82),offset(-2,-radius*1.3),offset(-2,radius*1.3)],
+            stations:stations.map(s=>({length:s*scale,at:offset(s),left:offset(s,-radius),right:offset(s,radius)}))
+          });
+        }
+      }
+    }
+    const lum=this.rayGrey,src=frame.data,bins=this.lumaBins;
+    bins.fill(0);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const p=4*(Math.floor((y+.5)*frame.height/h)*frame.width+Math.floor((x+.5)*frame.width/w));
+      const value=(77*src[p]+150*src[p+1]+29*src[p+2])>>8;
+      lum[y*w+x]=value;bins[value]++;
+    }
+    // Keep contrast thresholds consistent across the camera's exposure changes.
+    // The bright-room percentile is robust to a single lamp or specular highlight.
+    let bright=0,count=0;
+    while(bright<255 && count+bins[bright]<lum.length*.90)count+=bins[bright++];
+    const gain=clamp(217/Math.max(1,bright),.8,1.5);
+    if(Math.abs(gain-1)>.025)for(let i=0;i<lum.length;i++)lum[i]=Math.min(255,Math.round(lum[i]*gain));
+    const margin=Math.ceil(unit*.06),step=Math.max(1,Math.round(unit/90));
+    const directions=Array.from({length:8},(_,i)=>{
+      const a=i*Math.PI/4;
+      const along=Math.round(step*Math.cos(a))+w*Math.round(step*Math.sin(a));
+      const cross=Math.round(step*Math.sin(a))-w*Math.round(step*Math.cos(a));
+      return {along,cross,seeds:[]};
+    });
+    // Once both tips are established, follow their current and predicted
+    // positions. A missed observation reopens the wide search on the next frame.
+    const windows=hints?.map(([last,next])=>({
+      left:Math.max(margin,Math.floor((Math.min(last.x,next.x)-.11)*w)),
+      right:Math.min(w-margin,Math.ceil((Math.max(last.x,next.x)+.11)*w)),
+      top:Math.max(margin,Math.floor((Math.min(last.y,next.y)-.17)*h)),
+      bottom:Math.min(h-margin,Math.ceil((Math.max(last.y,next.y)+.17)*h))
+    })) || [{left:margin,right:w-margin,top:margin,bottom:h-margin}];
+    for(const box of windows)for(let y=box.top;y<box.bottom;y++)for(let x=box.left;x<box.right;x++){
+      const p=y*w+x,a=lum[p-step],b=lum[p+step],c=lum[p-step*w],d=lum[p+step*w];
+      if(Math.min(a,b,c,d)>=115 || Math.max(a,b,c,d)-Math.min(a,b,c,d)<=13)continue;
+      for(const {along,cross,seeds} of directions){
+        const back=lum[p-along],front=lum[p+along];
+        if(back-front>6 && Math.abs(lum[p-2*along-cross]-lum[p-2*along+cross])<26)seeds.push(p);
+      }
+    }
+    const found=[];
+    for(const ray of this.rays){
+      const {dx,dy,start,before,shoulders,sides}=ray;
+      for(const p of directions[ray.bucket].seeds){
+        const a=lum[p+before[0]],b=lum[p+before[1]],c=lum[p+before[2]],d=lum[p+before[3]];
+        const background=Math.min(a,b,c,d),spread=Math.max(a,b,c,d)-background;
+        if(spread>=9)continue;
+        const ink=(lum[p+start[0]]+lum[p+start[1]]+lum[p+start[2]])/3,contrast=background-ink;
+        if(contrast<=13 || ink>=110 || Math.min(lum[p+sides[0]],lum[p+sides[1]])-ink<=8 ||
+            shoulders.some(i=>lum[p+i]<background-12))continue;
+        const x=p%w,y=(p-x)/w;
+        let support=0,ridge=0,side=0,variation=0,low=255,high=0,best=0,extent=0;
+        for(let i=0;i<ray.stations.length;i++){
+          const s=ray.stations[i],xx=x+s.length*dx,yy=y+s.length*dy;
+          if(xx<margin || xx>=w-margin || yy<margin || yy>=h-margin)break;
+          const value=lum[p+s.at],left=lum[p+s.left]-value,right=lum[p+s.right]-value;
+          const weak=Math.min(left,right),strong=Math.max(left,right),n=i+1;
+          support+=.5*Number(weak>9)+.5*Number(strong>16 && weak>=-28);
+          ridge+=clamp(weak,-10,48);side+=clamp(strong,-10,64);variation+=Math.abs(value-ink);
+          if(value<145 && weak>4 && strong>16){low=Math.min(low,value);high=Math.max(high,value);}
+          // A uniform strip may be a blind or trim. The ordinary motion detector
+          // can still acquire it when it moves. This path looks for mixed material.
+          if((i!==6 && i!==8 && i!==10 && i!==13) || support/n<=.66 || high-low<16)continue;
+          const score=Math.sqrt(s.length*180/unit)*(support/n)*(5+Math.min(ridge/n,40)*.12+Math.min(side/n,50)*.11)
+            +Math.min(contrast,80)*.13-variation/n*.14-spread*.15;
+          if(score>best){best=score;extent=s.length;}
+        }
+        if(best<58)continue;
+        found.push({x:(x+.5)/w,y:(y+.5)/h,otherX:(x+extent*dx+.5)/w,otherY:(y+extent*dy+.5)/h,
+          upper:dy>0,minor:ray.radius/180,shaft:true,band:0,group:3,confidence:.96,activity:0,strength:best});
+      }
+    }
+    const distinct=[];
+    for(const c of found.sort((a,b)=>b.strength-a.strength)){
+      if(distinct.some(other=>distance(c,other)<.035 || (distanceToShaft(c,other)<.045 && distanceToShaft(other,c)<.085)
+        || (distanceToShaft(c,other)<.035 && distanceToShaft({x:c.otherX,y:c.otherY},other)<.09)
+        || sameShaft(c,other) || sameShaft(other,c)))continue;
+      distinct.push(c);
+      if(distinct.length===8)break;
+    }
+    return distinct;
   }
   faintShafts(tipEnd) {
     const {grey,mask,width:w,height:h}=this;
@@ -370,6 +487,53 @@ class Candidates {
   }
 }
 
+// Keep a short greyscale description of a confirmed exposed tip and the first
+// part of its barrel. Comparing measured pixels lets a fast stroke cross hair
+// or a hand even while one of its two flanks blends into the new background.
+function rememberTip(frame,c) {
+  const {width:w,height:h,data}=frame,unit=Math.min(w,h);
+  const dx=(c.otherX-c.x)*w,dy=(c.otherY-c.y)*h,length=Math.hypot(dx,dy);
+  if(!length)return null;
+  const ux=dx/length,uy=dy/length,x=Math.floor(c.x*w),y=Math.floor(c.y*h),points=[];
+  for(const along of [-2,0,2,4,7,10,14,18,22]){
+    for(const cross of [-1,0,1]){
+      const sx=Math.round((along*ux-cross*uy)*unit/180),sy=Math.round((along*uy+cross*ux)*unit/180);
+      if(x+sx<0 || x+sx>=w || y+sy<0 || y+sy>=h)return null;
+      const i=4*((y+sy)*w+x+sx);
+      points.push({offset:4*(sy*w+sx),value:(77*data[i]+150*data[i+1]+29*data[i+2])>>8});
+    }
+  }
+  const values=points.map(p=>p.value);
+  if(Math.max(...values)-Math.min(...values)<20)return null;
+  return {points,w,h,tip:c};
+}
+
+function followTip(frame,template,prior,next) {
+  const {w,h,tip,points}=template,{data}=frame;
+  if(frame.width!==w || frame.height!==h)return null;
+  const margin=Math.ceil(.14*Math.min(w,h));
+  const x0=Math.max(margin,Math.floor(Math.min(prior.x,next.x)*w-w*.075)),x1=Math.min(w-margin,Math.ceil(Math.max(prior.x,next.x)*w+w*.075));
+  const y0=Math.max(margin,Math.floor(Math.min(prior.y,next.y)*h-h*.13)),y1=Math.min(h-margin,Math.ceil(Math.max(prior.y,next.y)*h+h*.13));
+  let best=Infinity,match=null;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const base=4*(y*w+x);let sum=0;
+    for(const p of points){
+      const i=base+p.offset,luma=(77*data[i]+150*data[i+1]+29*data[i+2])>>8;
+      sum+=Math.min(45,Math.abs(luma-p.value));
+      if(sum>points.length*12)break;
+    }
+    const nx=(x+.5)/w,ny=(y+.5)/h,cost=sum/points.length+8*Math.hypot(nx-next.x,ny-next.y);
+    if(cost>=12 || cost>=best)continue;
+    best=cost;match={...tip,x:nx,y:ny,otherX:nx+tip.otherX-tip.x,otherY:ny+tip.otherY-tip.y};
+  }
+  return match;
+}
+
+function selectPenEnd(c,choice) {
+  if(choice==='auto' || (choice==='upper')===c.upper)return c;
+  return {...c,x:c.otherX,y:c.otherY,otherX:c.x,otherY:c.y,upper:!c.upper};
+}
+
 function sameShaft(a,b) {
   const dx=b.otherX-b.x,dy=b.otherY-b.y,len=Math.hypot(dx,dy);
   if(!len)return false;
@@ -407,9 +571,12 @@ function choose(candidates,tracks,now,anchors) {
   const predictions=tracks.map(t=>t.point?predicted(t,now):null);
   const scores=tracks.map((t,id)=>candidates.map(c=>{
     if(!(c.group&(1<<id)))return -Infinity;
+    // If both lanes see one shaft, its saved outline or close-up keeps the
+    // number assigned by the player. A second matching shaft is still free.
+    const guideBonus=(c.guide & (1<<id)) ? 3 : 0;
     if(!t.point) {
       const fromTap=anchors[id]?distanceToShaft(anchors[id],c):0;
-      return 1+c.confidence*.20+c.activity*.5+(c.colourShaft ? .20 : 0)-Math.min(1,fromTap*5)
+      return 1+guideBonus+c.confidence*.20+c.activity*.5+(c.colourShaft ? .20 : 0)-Math.min(1,fromTap*5)
         +(id===0 ? .006 : 0)+(id===0 ? 1-c.x : c.x)*.002;
     }
     if(t.band && c.band && Math.min(Math.abs(t.band-c.band),7-Math.abs(t.band-c.band))>1)return -Infinity;
@@ -420,7 +587,7 @@ function choose(candidates,tracks,now,anchors) {
     const sameColor=c.group!==3 || (c.band && c.band===t.band);
     const reach=.095+Math.min(elapsed,.13)*(sameColor ? 6.5 : 3.8);
     if(Math.min(d,distance(t.point,c))>reach)return -Infinity;
-    return 2.5-d*4+c.confidence*.15;
+    return 2.5+guideBonus-d*4+c.confidence*.15;
   }));
   // Never guess which indistinguishable pen remained in a merged blob. Preserve
   // both predicted identities for a short occlusion; reappearances must arm again.
@@ -531,7 +698,7 @@ class FocusSearch {
       const seed=this.pending;this.pending=null;
       const nearby=inspect(seed.box,true).filter(c=>!occupied(c) && distance(c,seed.point)<.075)
         .sort((a,b)=>distance(a,seed.point)-distance(b,seed.point));
-      if(nearby.length && now-seed.time<=230)return nearby[0];
+      if(nearby.length && now-seed.time<=penReacquireGapMs)return nearby[0];
     }
     if(now<this.next)return null;
     this.next=now+34;
@@ -618,10 +785,12 @@ export function createPenTracker(options={}) {
   const closeDetectors=[new Candidates(),new Candidates()],searchers=[new FocusSearch(),new FocusSearch()];
   let focusRefs=[null,null],regions=[null,null],foundAt=[null,null];
   let autoRefs=[null,null],tiles=[],tileIndex=0,nextSweep=0;
+  let tipTemplates=[null,null];
   let tracks,lastTime,lastPens,frameWidth,frameHeight;
   let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
+    tipTemplates=[null,null];
     searchers.forEach(search=>search.reset());autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
     foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
     frameWidth=0;frameHeight=0;detector.hasHistory=false;
@@ -637,26 +806,29 @@ export function createPenTracker(options={}) {
   }
   function update(frame,now,zones=[],readArea=null) {
     if(!validFrame(frame)||!Number.isFinite(now)){reset();return {pens:[null,null],hits:[]};}
-    if(Number.isFinite(lastTime) && (now<lastTime || now-lastTime>180 || frame.width!==frameWidth || frame.height!==frameHeight))reset();
+    if(Number.isFinite(lastTime)){
+      const elapsed=now-lastTime;
+      if(elapsed<0 || elapsed>penReacquireGapMs || frame.width!==frameWidth || frame.height!==frameHeight)reset();
+      else if(elapsed>180){
+        // Distant frames cannot prove a drum crossing. Keep the camera search
+        // position and its pending appearance check, but disarm both sticks.
+        anchors=lastPens.map((pen,i)=>pen ?? anchors[i]);
+        tracks=[track(),track()];
+      }
+    }
     if(now===lastTime)return {pens:lastPens,hits:[]};
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
     for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
-    const useOutlines=mode==='color' && outlines.some(Boolean);
-    const useFocus=mode==='color' && focusRefs.some(Boolean);
-    const autoColors=mode==='color' && !colors.some(Boolean) && !useOutlines && !useFocus;
-    detector.label(frame,useOutlines ? colors.map((rgb,i)=>outlines[i] ? null : rgb) : colors,mode==='shape' || autoColors);
-    let candidates=detector.components(mode==='shape' || autoColors,tipEnd);
-    if(useOutlines){
-      detector.prepareOutline(frame);
-      for(const [id,model] of outlines.entries()){
-        if(!model)continue;
-        for(const c of detector.outlines(model,tipEnd)){
-          const same=candidates.find(existing=>sameShaft(c,existing) || sameShaft(existing,c));
-          if(same)same.group|=1<<id;
-          else candidates.push({...c,group:1<<id});
-        }
-      }
-    }
+    // In Automatic, a marked outline or close-up identifies that particular pen.
+    // Free slots still use shape and motion, including when a bare shaft loses
+    // the colour of its cap. Two marked pens need only the sampled detector.
+    const guidedMask=(outlines[0] || focusRefs[0] ? 1 : 0) | (outlines[1] || focusRefs[1] ? 2 : 0);
+    const shape=mode==='shape' && guidedMask!==3;
+    const useOutlines=outlines.some(Boolean);
+    const autoColors=mode==='color' && !colors.some(Boolean) && !guidedMask;
+    detector.label(frame,useOutlines ? colors.map((rgb,i)=>outlines[i] ? null : rgb) : colors,shape || autoColors);
+    let candidates=detector.components(shape || autoColors,tipEnd);
+    const roomShaftCount=candidates.length;
     if(autoColors) {
       const shafts=candidates;
       const coloured=detector.components(false,tipEnd,true,true);
@@ -666,7 +838,7 @@ export function createPenTracker(options={}) {
         shafts.some(s=>Math.min(distance(c,s),Math.hypot(c.x-s.otherX,c.y-s.otherY))<.033))) ||
         tracks.some(t=>t.point && t.band===c.band && distance(t.point,c)<.035));
     }
-    if(mode==='shape') {
+    if(shape) {
       const coloured=detector.components(true,tipEnd,true);
       // A reflection or a dark groove in a coloured shaft produces a second
       // narrow component inside it. Suppress duplicate views of one pen.
@@ -675,7 +847,7 @@ export function createPenTracker(options={}) {
     }
     // A door frame or a narrow music stand can resemble a stationary pen. Let
     // newly moving shafts acquire slots occupied by objects that have never moved.
-    if(mode==='shape' && candidates.some(c=>c.activity>.45 && tracks.every(t=>!t.point || distance(t.point,c)>.05))){
+    if(shape && candidates.some(c=>c.activity>.45 && tracks.every(t=>!t.point || distance(t.point,c)>.05))){
       for(let i=0;i<2;i++){
         const t=tracks[i];
         if(t.point && !t.moved && now-t.born>=220 &&
@@ -685,17 +857,55 @@ export function createPenTracker(options={}) {
     // In a busy room more than two straight background edges can resemble
     // pens. A distinct coloured shaft or a moving dark shaft can acquire a
     // slot. A previously confirmed pen can hold still without dropping out.
-    if(mode==='shape' && candidates.length>2) candidates=candidates.filter(c=>c.colourShaft || c.activity>.24 ||
+    const complexRoom=(shape || autoColors) && (roomShaftCount>2 || candidates.length>2);
+    if(shape && candidates.length>2) candidates=candidates.filter(c=>c.colourShaft || c.activity>.24 ||
       tracks.some(t=>t.point && t.moved && distance(t.point,trackedEnd(c,t))<.06));
-    if((mode==='shape' || autoColors) && candidates.length<2){
+    if((shape || autoColors) && candidates.length<2){
       const extra=detector.faintShafts(tipEnd).filter(c=>
         (c.activity>.25 || tracks.some(t=>t.outline && t.point && distance(t.point,trackedEnd(c,t))<.065))
         && !candidates.some(other=>sameShaft(c,other) || sameShaft(other,c)
           || (!other.shaft && distanceToShaft(other,c)<.035)));
       candidates.push(...extra);
     }
-    if(readArea && (mode==='shape' || autoColors) && candidates.length<2 && now>=nextSweep){
-      const slot=autoRefs.findIndex((ref,id)=>!ref && (!tracks[id].point || tracks[id].missed));
+    // A long reflective pen can span several disconnected colour regions. Scan
+    // for its exposed tip when the wide view is cluttered or a dark shaft was
+    // explicitly marked. Uncomplicated colour-cap performances keep their path.
+    const darkGuides=[0,1].map(id=>{
+      const model=outlines[id] || focusRefs[id]?.outline || focusRefs[id]?.alternate;
+      const rgb=model?.rgb || focusRefs[id]?.rgb;
+      return rgb && Math.max(...rgb)<145 && (!model || model.polarity<0 || model.direction);
+    });
+    const rayHints=tracks.every(t=>t.ray && t.point && !t.missed) ? tracks.map(t=>[t.point,predicted(t,now)]) : null;
+    const traced=(complexRoom || darkGuides.some(Boolean)) ? detector.exposedShafts(frame,rayHints) : [];
+    if(complexRoom && traced.length){
+      const colors=candidates.filter(c=>c.colourShaft && (c.band===4 || c.band>=7) && c.minor>.013);
+      const dark=traced.filter(ray=>!colors.some(c=>distanceToShaft(c,ray)<.045 || distanceToShaft(ray,c)<.045));
+      const other=candidates.filter(c=>!colors.includes(c) && (c.activity>.25 || c.saturated) &&
+        !traced.some(ray=>distanceToShaft(c,ray)<.065 || distanceToShaft(ray,c)<.065));
+      candidates=[...colors,...dark.map(c=>selectPenEnd(c,tipEnd)),...other];
+    }
+    if(complexRoom)candidates=candidates.filter(c=>{
+      // A clipped, nearly horizontal band along the frame boundary is common
+      // on clothing and furniture. It has no free end visible to acquire.
+      const atBorder=[c.x,c.y,c.otherX,c.otherY].some(n=>n<.014 || n>.986);
+      return !c.shaft || !atBorder || Math.abs(c.y-c.otherY)>Math.abs(c.x-c.otherX)*.24;
+    });
+    const roomCandidates=shape ? candidates : [];
+    if(shape && guidedMask)candidates=candidates.map(c=>({...c,group:c.group & ~guidedMask})).filter(c=>c.group);
+    if(useOutlines){
+      detector.prepareOutline(frame);
+      for(const [id,model] of outlines.entries()){
+        if(!model)continue;
+        for(const c of detector.outlines(model,tipEnd)){
+          const same=candidates.find(existing=>sameShaft(c,existing) || sameShaft(existing,c));
+          if(same && shape)Object.assign(same,c,{group:same.group | (1<<id),guide:1<<id});
+          else if(same)same.group|=1<<id;
+          else candidates.push({...c,group:1<<id,guide:shape ? 1<<id : 0});
+        }
+      }
+    }
+    if(readArea && (shape || autoColors) && candidates.length<2 && now>=nextSweep){
+      const slot=autoRefs.findIndex((ref,id)=>!ref && !(guidedMask & (1<<id)) && (!tracks[id].point || tracks[id].missed));
       if(slot>=0){
         const index=tileIndex++%6,x=[.19,.50,.81][index%3],y=index<3 ? .31 : .69;
         const box=penWindow(.38,.62,x,y);
@@ -707,12 +917,12 @@ export function createPenTracker(options={}) {
         nextSweep=now+48;
       }
     }
-    const searchRefs=useFocus ? focusRefs : autoRefs;
+    const searchRefs=focusRefs.map((ref,id)=>ref || autoRefs[id]);
     if(searchRefs.some(Boolean)){
       for(const [id,ref] of searchRefs.entries()){
         if(!ref)continue;
-        const bit=1<<id;
-        const whole=useFocus ? candidates.filter(c=>c.group&bit) : [];
+        const bit=1<<id,useFocus=Boolean(focusRefs[id]);
+        const whole=shape && useFocus ? roomCandidates : useFocus ? candidates.filter(c=>c.group&bit) : [];
         if(useFocus)candidates=candidates.map(c=>({...c,group:c.group&~bit})).filter(c=>c.group);
         const t=tracks[id],last=foundAt[id] || ref.tip;
         const cx=t.point && !t.missed ? predicted(t,now) : last;
@@ -759,7 +969,9 @@ export function createPenTracker(options={}) {
         if(useFocus && !seen.length){
           const occupied=c=>{
             const other=tracks[1-id];
-            return other.point && !other.missed && distance(other.point,c)<.032;
+            // A free lane can notice a moved pen before its saved close-up
+            // confirms it. Only another calibrated lane can claim that object.
+            return (!shape || (guidedMask & (1<<(1-id)))) && other.point && !other.missed && distance(other.point,c)<.032;
           };
           const confirmed=searchers[id].relocate(ref,whole,now,inspect,occupied);
           if(confirmed){
@@ -770,9 +982,61 @@ export function createPenTracker(options={}) {
         for(const c of seen){
           const same=candidates.find(other=>sameShaft(c,other) || sameShaft(other,c)
             || (!c.shaft && !other.shaft && distance(c,other)<.015));
-          if(same)same.group|=bit;else candidates.push({...c,group:bit});
+          if(same && shape && useFocus)Object.assign(same,c,{group:same.group | bit,guide:bit});
+          else if(same){
+            if(!(shape && !useFocus && same.guide))same.group|=bit;
+          }else candidates.push({...c,group:bit,guide:shape && useFocus ? bit : 0});
         }
       }
+    }
+    for(let id=0;id<2;id++){
+      if(!darkGuides[id]){
+        const t=tracks[id],template=tipTemplates[id];
+        if(!template || !t.point || !t.ray)continue;
+        const matched=followTip(frame,template,t.point,predicted(t,now));
+        if(matched){
+          const bit=1<<id;
+          candidates=candidates.filter(c=>!sameShaft(c,matched) && !sameShaft(matched,c))
+            .map(c=>({...c,group:c.group & ~bit})).filter(c=>c.group);
+          candidates.push({...matched,group:bit});
+        }
+        continue;
+      }
+      const ref=focusRefs[id],model=outlines[id] || ref?.outline || ref?.alternate;
+      const prior=tracks[id].point || anchors[id] || ref?.tip || tipTemplates[id]?.tip;
+      // Without a recent position, leave global reacquisition to its two-frame
+      // confirmation. A remembered swatch alone can also match decor.
+      if(!prior)continue;
+      const bit=1<<id,expected=model?.rgb || ref.rgb;
+      // Reject a jump to an unrelated fragment even if it has the saved
+      // highlight colour. A subsequent local observation may resume immediately.
+      const t=tracks[id];
+      const projected=t.point ? predicted(t,now) : prior;
+      const reach=t.point ? .09+Math.min(.09,(now-t.time)/1000)*1.1 : .16;
+      const near=c=>Math.min(distance(c,prior),distance(c,projected))<reach;
+      if(model?.direction && !ref){
+        candidates=candidates.map(c=>{
+          if(!(c.group&bit))return c;
+          const dx=c.x-c.otherX,dy=c.y-c.otherY,length=Math.hypot(dx,dy);
+          const aligned=length && Math.abs(dx*model.direction.x+dy*model.direction.y)/length>.42;
+          return near(c) && aligned ? c : {...c,group:c.group & ~bit};
+        }).filter(c=>c.group);
+      }
+      let match=traced.filter(c=>near(c) &&
+        (!model?.direction || (c.x-c.otherX)*model.direction.x+(c.y-c.otherY)*model.direction.y>0) &&
+        appearanceCost(shaftSignature(frame,c)[1],expected)<39)
+        .sort((a,b)=>distance(a,prior)-distance(b,prior))[0];
+      const template=tipTemplates[id];
+      if(template){
+        const observed=followTip(frame,template,prior,projected);
+        if(observed && (!match || distance(match,observed)>.035))match=observed;
+        if(!observed && !match && t.ray)candidates=candidates.map(c=>({...c,group:c.group & ~bit})).filter(c=>c.group);
+      }
+      if(match && !template)tipTemplates[id]=rememberTip(frame,match);
+      if(!match)continue;
+      candidates=candidates.filter(c=>c!==match && !sameShaft(c,match) && !sameShaft(match,c))
+        .map(c=>({...c,group:c.group & ~bit})).filter(c=>c.group);
+      candidates.push({...selectPenEnd(match,tipEnd),group:bit,guide:bit});
     }
     const picks=choose(candidates,tracks,now,anchors);
     const pens=[null,null],hits=[];
@@ -795,7 +1059,8 @@ export function createPenTracker(options={}) {
       } else {t.vx=0;t.vy=0;}
       if(c.activity>.24)t.moved=true;
       if(t.born===null)t.born=now;
-      t.outline=Boolean(c.outline);t.band=c.band;t.upper=endpoint.upper;t.point=point;t.time=now;t.missed=false;pens[id]=point;
+      if(c.strength && !darkGuides[id] && (!tipTemplates[id] || !t.ray))tipTemplates[id]=rememberTip(frame,c);
+      t.ray=Boolean(c.strength);t.outline=Boolean(c.outline);t.band=c.band;t.upper=endpoint.upper;t.point=point;t.time=now;t.missed=false;pens[id]=point;
     }
     lastPens=pens;
     return {pens,hits};
