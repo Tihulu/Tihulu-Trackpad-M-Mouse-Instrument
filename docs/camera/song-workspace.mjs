@@ -1,8 +1,8 @@
-import {putCameraText,translateControls} from "./camera-language.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createSongTransport} from "./song-player.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+import {putCameraText,translateControls} from "./camera-language.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createSongTransport} from "./song-player.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

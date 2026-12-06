@@ -1,16 +1,16 @@
-import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {mountCameraPresets} from "./camera-presets.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {createSongWorkspace} from "./song-workspace.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {mountCameraPresets} from "./camera-presets.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {createSongWorkspace} from "./song-workspace.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+  helperGestureOptions} from "./expressive-helpers.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -674,7 +674,9 @@ function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   const cameraError=cameraSettingsError();
   putCameraText(ui.cameraSettingsStatus,cameraError);
+  const lockChanged=ui.layout.disabled!==locked;
   for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
+  if (lockChanged) presetLibrary?.formLockChanged(locked);
   ui.fingerSettings.hidden=!isFinger() || Boolean(songWorkspace?.active);
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
   ui.customSlots.hidden=ui.chordBank.value!=="custom";

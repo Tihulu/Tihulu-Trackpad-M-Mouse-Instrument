@@ -1,6 +1,6 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
-import {studioScales} from "./scale-catalog.6cc9edb2717d95ec120ad7b8c1d6eb43f3c412ef.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
+import {studioScales} from "./scale-catalog.32aa4e233cfd0134f6b67dfe6d627fa8c5f5555c.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
@@ -61,7 +61,10 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
   ui.basicView.addEventListener("click",()=>view("basic",true));
   ui.proView.addEventListener("click",()=>view("pro",true));
 
+  const lockMessage="Stop & release to load or save a setup.";
+  let showingLockMessage=false;
   function notice(message,error=false) {
+    showingLockMessage=message===lockMessage;
     putCameraText(ui.presetNotice,message);
     ui.presetNotice.dataset.error=String(error);
   }
@@ -71,18 +74,20 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
   }
   function selected() { return options.find(item=>item.id===ui.presetChoice.value); }
   const songTitle = item => cameraLanguage==="tr" && item.titleTR ? item.titleTR : item.title;
+  function setActionState(isLocked) {
+    const disabled=pending || isLocked;
+    for (const button of [ui.loadPreset,ui.songWorkspace,ui.updatePreset,ui.savePreset]) button.disabled=disabled;
+  }
   function describe() {
     const item=selected(), mine=ui.presetGroup.value==="mine";
     ui.presetChoiceBox.hidden=!options.length;
     ui.loadPreset.hidden=!item;
-    ui.loadPreset.disabled=pending || locked();
+    setActionState(locked());
     putCameraText(ui.loadPreset,mine ? "Load preset" : "Load finger assignments");
     ui.songWorkspace.hidden=mine || item?.id!=="kimseye-etmem-sikayet";
-    ui.songWorkspace.disabled=pending || locked();
     ui.deletePreset.hidden=!mine || !item;
     ui.confirmDeletePreset.hidden=true;
     ui.updatePreset.hidden=!loadedID || !store?.list().some(item=>item.id===loadedID);
-    ui.updatePreset.disabled=ui.savePreset.disabled=locked() || pending;
     ui.presetDescription.textContent=!item ? (mine ? cameraText("Your named song and instrument setups will appear here.") : "")
       : mine ? cameraText(item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
       : item.meter+" · "+(item.description[cameraLanguage] || item.description.en);
@@ -150,7 +155,7 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
       const mine=store?.list() || [];
       if (loadedID || (!ui.presetGroup.value && mine.length)) ui.presetGroup.value="mine";
       list(loadedID);
-      if(locked()) notice("Stop & release to load or save a setup.");
+      if(locked()) notice(lockMessage);
     } catch(problem){store=null;ui.presetGroup.value="";list();showError(problem);}
     ui.presetDialog.showModal();
   });
@@ -203,6 +208,12 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     if(ui.presetDialog.open && ui.presetGroup.value==="mine") list(ui.presetChoice.value);
   });
   return {
+    formLockChanged(isLocked) {
+      if (!ui.presetDialog.open) return;
+      setActionState(isLocked);
+      if (isLocked) notice(lockMessage);
+      else if (showingLockMessage) notice("");
+    },
     workspaceChanged(active) {
       if (active) {
         freePreset={id:loadedID,label:ui.activePreset.textContent,name:ui.presetName.value};
