@@ -29,6 +29,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
           if (!validPath) return;
           const owns = key => gamepad ? key === 'tihulu-gamepad-studio-v1' || key.startsWith('tihulu-input-v1:') || key.startsWith('tihulu-gamepad-song-v1:') :
             (key === 'tihulu.handStudio.fingerBank.v1' || key === 'tihulu.handStudio.chordRegister.v1' || key.startsWith('tihulu.handStudio.helpers.v1.') ||
+             ['tihulu.airDrums.penKit.v1','tihulu.handStudio.penCamera.v1','tihulu.handStudio.drumOutput.v1','tihulu.handStudio.language.v1'].includes(key) ||
              key === 'tihulu.handStudio.view.v1' || key.startsWith('tihulu.handStudio.presets.v1.'));
           const destination = window.webkit.messageHandlers.studioPreferences;
           const mirror = (key, value) => destination.postMessage({key, value});
@@ -81,6 +82,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
         let allowed = studio == "gamepad"
             ? key == "tihulu-gamepad-studio-v1" || key.hasPrefix("tihulu-input-v1:") || key.hasPrefix("tihulu-gamepad-song-v1:")
             : key == "tihulu.handStudio.fingerBank.v1" || key == "tihulu.handStudio.chordRegister.v1" || key.hasPrefix("tihulu.handStudio.helpers.v1.")
+              || ["tihulu.airDrums.penKit.v1", "tihulu.handStudio.penCamera.v1", "tihulu.handStudio.drumOutput.v1", "tihulu.handStudio.language.v1"].contains(key)
               || key == "tihulu.handStudio.view.v1" || key.hasPrefix("tihulu.handStudio.presets.v1.")
         guard allowed else { return }
         var saved = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]

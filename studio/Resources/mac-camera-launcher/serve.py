@@ -128,6 +128,7 @@ def main():
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
         "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
         "gesture/drums.html", "gesture/drums.css", "gesture/drums.mjs", "gesture/drum-player.mjs",
+        "gesture/pen-tracker.mjs", "gesture/pen-kit.mjs", "gesture/pen-camera.mjs", "gesture/drum-midi.mjs",
         "gesture/camera-language.mjs", "gesture/camera-presets.mjs", "gesture/song-repertoire.mjs",
         "gesture/chord-note-editor.mjs", "gesture/song-workspace.mjs", "gesture/song-player.mjs",
         "gesture/song-library.mjs", "gesture/kimseye-score.mjs", "gesture/kimseye-arrangement.mjs",
@@ -172,7 +173,7 @@ def main():
         print("Hand Studio · " + url, flush=True)
         if args.lan:
             print("Aynı özel Wi-Fi ağındaki telefon ve tabletlerde bu HTTPS adresini aç.", flush=True)
-            print("Her cihaz kendi kamerasını ve ses çıkışını kullanır. Bateri için Drum Pads & Air Drums aç.", flush=True)
+            print("Her cihaz kendi kamerasını ve ses çıkışını kullanır. Bateri için davul ve iki kalemli kamera setini aç.", flush=True)
             print("İlk bağlantı için Telefon-Tablet.txt içindeki sertifika güven adımlarını tamamla.", flush=True)
             print("Sertifika · " + str(public_root), flush=True)
             print(openssl("x509", "-inform", "DER", "-in", public_root, "-noout", "-fingerprint", "-sha256").strip(), flush=True)

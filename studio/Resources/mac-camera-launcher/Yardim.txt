@@ -20,8 +20,9 @@ My presets içinden yükle. Başlatıcı her açılışta aynı adresi kullanır
 Telefon veya tablet için Mac-Telefon-Tablet.command dosyasını aç. Aynı özel
 Wi-Fi ağındaki cihazlarda Terminal'in gösterdiği HTTPS adresini aç.
 İlk bağlantıdaki sertifika adımları Telefon-Tablet.txt içinde. Her cihaz
-kendi kamerasıyla ve kendi ses çıkışıyla çalar. Drum Pads & Air Drums
-bölümünde dokunmatik bateri ve telefon baget hareketi bulunur.
+kendi kamerasıyla ve kendi ses çıkışıyla çalar. İki kalemli kamera setinde Düzenle ile davulları
+taşıyabilir, Çal ile uçları aşağı bakan iki kalemle bölgelerin üst kenarını
+geçerek vurabilirsin. Dokunmatik pedler ve telefon bageti de buradadır.
 Mac'e MIDI göndermek için Tihulu-Mac-Mobil Preview'ın eşleşme davetini kullan.
 
 İlk nota: Melody, Major ve This device · synth seç. Test synth sound ile

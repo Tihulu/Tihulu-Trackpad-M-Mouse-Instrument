@@ -80,6 +80,10 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case drumsStyle = "drums.css"
     case drums = "drums.mjs"
     case drumPlayer = "drum-player.mjs"
+    case penTracker = "pen-tracker.mjs"
+    case penKit = "pen-kit.mjs"
+    case penCamera = "pen-camera.mjs"
+    case drumMidi = "drum-midi.mjs"
     case runtime = "vendor/vision_bundle.mjs"
     case simdLoader = "vendor/wasm/vision_wasm_internal.js"
     case scalarLoader = "vendor/wasm/vision_wasm_nosimd_internal.js"
@@ -87,10 +91,17 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case scalarBinary = "vendor/wasm/vision_wasm_nosimd_internal.wasm"
     case model = "vendor/hand_landmarker.task"
 
+    public var isPenDrumAsset: Bool {
+        switch self {
+        case .penTracker, .penKit, .penCamera, .drumMidi: return true
+        default: return false
+        }
+    }
+
     public var isDrumAsset: Bool {
         switch self {
         case .drumsPage, .drumsStyle, .drums, .drumPlayer: return true
-        default: return false
+        default: return isPenDrumAsset
         }
     }
 

@@ -123,3 +123,20 @@ test('named records report native storage limits before a save can claim success
   assert.equal(next.local.getItem(prefix+'127'),null);
   assert.equal(next.local.getItem(denied),'accepted');
 });
+
+test('the drum page restores its kit, per-camera swatches, routing and language after relaunch', () => {
+  const options = {studio:'camera', pathname:'/gesture/drums.html', saved:{}};
+  const browser = open({...options, port:42013});
+  const data = {
+    'tihulu.airDrums.penKit.v1': '{"version":1,"mirror":false,"zones":[]}',
+    'tihulu.handStudio.penCamera.v1': '{"mode":"color","colors":{"user":[[220,0,40],[0,230,90]]}}',
+    'tihulu.handStudio.drumOutput.v1': '{"mode":"both","port":"studio-out"}',
+    'tihulu.handStudio.language.v1': 'tr',
+  };
+  for (const [key,value] of Object.entries(data)) browser.local.setItem(key,value);
+  browser.local.setItem('tihulu.airDrums.penKit.v1.unrelated','local only');
+  assert.deepEqual(browser.writes,Object.keys(data));
+  const next = open({...options, port:51003});
+  for (const [key,value] of Object.entries(data)) assert.equal(next.local.getItem(key),value);
+  assert.equal(next.local.getItem('tihulu.airDrums.penKit.v1.unrelated'),null);
+});

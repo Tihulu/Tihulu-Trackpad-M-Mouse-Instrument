@@ -11,6 +11,7 @@ on:
       - studio/scripts/verify-hand-studio-pages.cjs
       - studio/scripts/test-gesture-*.mjs
       - studio/scripts/test-gesture-song-*.cjs
+      - studio/scripts/test-gesture-pen-camera.cjs
       - studio/docs/WORLD_TUNING_AUDIT.md
       - studio/docs/KIMSEYE_ETMEM_SIKAYET.md
       - studio/LICENSE
@@ -74,6 +75,12 @@ jobs:
         env:
           CHROME_BIN: /usr/bin/google-chrome
         run: node --test scripts/test-gesture-song-*.cjs
+      - name: Play the camera kit through a virtual video device
+        working-directory: source/studio
+        timeout-minutes: 3
+        env:
+          PEN_CHROME_BIN: /usr/bin/google-chrome
+        run: node --test scripts/test-gesture-pen-camera.cjs
       - uses: actions/checkout@v4
         with:
           path: site
@@ -130,6 +137,10 @@ jobs:
               raise SystemExit('GitHub Pages has not served the requested source revision yet.')
           for asset, allowed in [
               ('player.mjs', {'text/javascript', 'application/javascript'}),
+              ('pen-tracker.mjs', {'text/javascript', 'application/javascript'}),
+              ('pen-kit.mjs', {'text/javascript', 'application/javascript'}),
+              ('pen-camera.mjs', {'text/javascript', 'application/javascript'}),
+              ('drum-midi.mjs', {'text/javascript', 'application/javascript'}),
               ('chord-note-editor.mjs', {'text/javascript', 'application/javascript'}),
               ('song-workspace.mjs', {'text/javascript', 'application/javascript'}),
               ('song-player.mjs', {'text/javascript', 'application/javascript'}),
