@@ -1,6 +1,6 @@
-import {getGestureLegend, layouts} from "./music.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {getGestureLegend, layouts} from "./music.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
 
-import {defaultExpressiveControllers, expressiveAxes} from "./expressive-helpers.c4aa50be1942c10d7726980dd61b0f1f0d0b3b32.mjs";
+import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
 
 export const effectNames = {
   vibrato:"Vibrato · CC76/77", pitch:"Pitch bend", expression:"Expression · CC11", volume:"Volume · CC7",
@@ -9,22 +9,31 @@ export const effectNames = {
 };
 const shortNames = {vibrato:"Vibrato",pitch:"Bend",expression:"Expression",volume:"Volume",sustain:"Sustain",
   portamento:"Portamento",filter:"Filter",wah:"Wah",modulation:"Modulation"};
-export function effectGesture(mode, id, selected, latch) {
-  const prospective = selected.includes(id) ? selected : [...selected, id];
-  const {height, distance} = expressiveAxes(mode, prospective);
-  if (id === height) return "Raise your palm";
-  if (id === distance) return "Move your palm closer to the camera";
-  if (id === "vibrato") return "Move your palm closer to the camera";
-  if (id === "volume") return "Raise your palm";
-  if (id === "wah") return "Move your palm sideways";
-  if (id === "portamento") return "Open thumb + index farther apart; fist turns glide off";
-  if (id === "filter") return "Rotate your wrist";
-  if (id === "pitch") return "Pinch thumb + index, then slide sideways";
-  if (mode === "chord") return latch ? "Pinch thumb + middle finger to toggle" : "Hold thumb + middle finger together";
-  return latch ? "Make a fist to toggle" : "Hold a fist";
+const movementDirections = {
+  height:"Raise your palm", sideways:"Move your palm sideways", proximity:"Move your palm closer to the camera",
+  wrist:"Rotate your wrist", aperture:"Open thumb + index farther apart",
+  pinchSlide:"Pinch thumb + index, then slide sideways", indexPinch:"Hold thumb + index finger together",
+  middlePinch:"Hold thumb + middle finger together", fist:"Hold a fist"
+};
+const switchToggles = {
+  indexPinch:"Pinch thumb + index finger to toggle", middlePinch:"Pinch thumb + middle finger to toggle",
+  fist:"Make a fist to toggle"
+};
+export function effectGesture(mode, id, selected, latch, gestures = {}) {
+  const movement = gestures[id] ?? defaultHelperGesture(mode,id,selected);
+  const direction = movementDirections[movement];
+  if (id === "sustain") {
+    if (switchToggles[movement]) return latch ? switchToggles[movement] : direction;
+    return direction + (latch ? " to 65% to toggle sustain. Return below 45% to rearm"
+      : " to 65% to hold sustain. Return below 45% to release");
+  }
+  if (id === "portamento" && movement === "aperture") return direction + " · fist turns glide off";
+  if (id === "pitch" && switchToggles[movement]) return direction + " to bend up. Release to center";
+  return direction;
 }
-function gestureSummary(mode, selected, latch) {
-  return selected.map(id => effectGesture(mode,id,selected,latch) + " for " + shortNames[id].toLowerCase()).join(" · ");
+function gestureSummary({mode,controllers,sustainMode,gestures}) {
+  return controllers.map(id => effectGesture(mode,id,controllers,sustainMode === "latch",gestures)
+    + " for " + shortNames[id].toLowerCase()).join(" · ");
 }
 export function effectReadout(controls, selected) {
   return selected.map(id => {
@@ -72,12 +81,12 @@ function directions(role, config, roles, slot) {
   if (role === "chord") return ["Pinch chords", "Palm height picks a chord. Pinch to play; open to release."];
   if (role === "fingerChord") {
     return effects
-      ? ["Finger chords + Helpers", "1–5 play · fist releases. " + gestureSummary(effects.mode,effects.controllers,effects.sustainMode === "latch")]
+      ? ["Finger chords + Helpers", "1–5 play · fist releases. " + gestureSummary(effects)]
       : ["Finger chords", "Show 1–5 fingers to play. Make a fist to release."];
   }
   if (effects) {
     return ["Helpers", effects.controllers.length
-      ? gestureSummary(effects.mode,effects.controllers,effects.sustainMode === "latch") : "Select a camera effect to play."];
+      ? gestureSummary(effects) : "Select a camera effect to play."];
   }
   return [helperAt(config,roles,slot).name, "Raise or lower your palm while playing."];
 }
