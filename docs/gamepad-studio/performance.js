@@ -271,12 +271,20 @@ export class Performance {
       if (action === 'pitchReset') { this.control(slot, 'pitch', 0, controlSource, source); return; }
       if (mapping.mode === 'toggle' && this.controlButtons.has(key)) { this._releaseButtonControl(key); return; }
       const owner = this.control(slot, action, action === 'sustain' ? true : 1, controlSource, source);
-      if (owner) this.controlButtons.set(key, { slot, source, owner, action, mode: mapping.mode || 'hold' });
+      if (owner) this.controlButtons.set(key, { slot, index, source, owner, action, mode: mapping.mode || 'hold' });
       return;
     }
     const mode = mapping.type === 'drum' ? 'oneshot' : mapping.mode || 'hold';
     this.mutedDrums.delete(slot);
-    if (mode === 'toggle' && this.active.has(key)) { this._release(key); return; }
+    if (mapping.type === 'chord' && mode === 'toggle') {
+      let sameChordPad = false;
+      for (const [owner, record] of this.active) {
+        if (record.slot !== slot || !record.isChord || record.mode !== 'toggle') continue;
+        sameChordPad ||= record.index === index;
+        this._release(owner, false);
+      }
+      if (sameChordPad) { this._syncChord(slot); return; }
+    } else if (mode === 'toggle' && this.active.has(key)) { this._release(key); return; }
     this._release(key);
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
     const notes = [...new Set((mapping.type === 'chord' ? mapping.notes || [] : [mapping.note]).filter(note => Number.isFinite(note) && note >= 0 && note <= 127))];
@@ -558,6 +566,15 @@ export class Performance {
     this.looper?.noteOn(key,{slot,notes:[note],velocity:92});
     if (internal) this.audio.noteOn(note, 92, target, `${key}:n${note}`);
     this._syncChord(slot,true);
+  }
+  releaseBindings(slot, indices) {
+    for (const [key, record] of this.active) {
+      if (record.slot === slot && indices.includes(record.index)) this._release(key, false);
+    }
+    for (const [key, control] of this.controlButtons) {
+      if (control.slot === slot && indices.includes(control.index)) this._releaseButtonControl(key);
+    }
+    this._syncChord(slot);
   }
   releaseHands() {
     const slots = new Set();

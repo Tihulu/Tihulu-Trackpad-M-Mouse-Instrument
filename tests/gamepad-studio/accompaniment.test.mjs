@@ -138,3 +138,28 @@ test('a MIDI chord replacement at a due tick never sounds a partially released c
   key(72,95);perf.panic();now=170;runDue();
   assert.deepEqual(clock.state(0).chord,[],'panic cancelled the pending attack');
 });
+
+test('one chord per player latches across keyboard and controller, with independent held notes and sustain',()=>{
+  const players=[0,1,2,3].map(createPlayer);
+  for (const p of players) {
+    p.buttons[0]={type:'chord',notes:[55,57.9433962264151,62.0188679245283],mode:'toggle'};
+    p.buttons[1]={type:'chord',notes:[62,65,69],mode:'toggle'};
+    p.buttons[2]={type:'chord',notes:[72,76],mode:'hold'};
+    p.buttons[3]={type:'control',action:'sustain',mode:'toggle'};
+  }
+  const audio={noteOn(){},noteOff(){},setControl(){},releasePrefix(){},panic(){}};
+  const perf=new Performance({audio,midi:new MidiManager(),getPlayers:()=>players});
+  perf.running=true;
+  const tap=(slot,i,via)=>{perf.button(slot,i,true,1,via);perf.button(slot,i,false,1,via);};
+  tap(1,0,'gamepad');tap(0,0,'keyboard');perf.button(0,2,true,1,'gamepad');tap(0,3,'gamepad');
+  tap(0,1,'gamepad');
+  assert.equal(perf.isPadLatched(0,0),false);assert.equal(perf.isPadLatched(0,1),true);
+  assert.equal(perf.isPadLatched(1,0),true);assert.ok(perf.active.has('p0:gamepad:2'));assert.equal(perf.controlButtons.size,1);
+  tap(0,1,'keyboard');
+  assert.equal(perf.isPadLatched(0,1),false);
+  tap(0,0,'keyboard');perf.releaseBindings(0,[0,1]);
+  assert.equal(perf.isPadLatched(0,0),false);assert.equal(perf.isPadLatched(1,0),true);
+  assert.ok(perf.active.has('p0:gamepad:2'));assert.equal(perf.controlButtons.size,1);
+  perf.releaseBindings(0,[2,3]);assert.equal(perf.controlButtons.size,0);assert.equal(perf.active.has('p0:gamepad:2'),false);
+  perf.panic();
+});

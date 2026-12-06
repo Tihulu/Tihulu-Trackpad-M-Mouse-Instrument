@@ -131,7 +131,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const collection = $('#song-collection'), tradition = $('#song-tradition'), scale = $('#song-scale');
   let family = personal.length ? 'mine' : '', region = '', scaleId = '', jazzStyle = '';
   function populate() {
-    const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['mine',say('My presets','Presetlerim')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')]];
+    const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['mine',say('My presets','Presetlerim')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')],['popular',say('Rock / synth / electronic','Rock / synth / elektronik')]];
     if (SONG_REPERTOIRE.some(song=>song.category==='experimental')) familyOptions.push(['experimental',say('Experimental','Deneysel')]);
     collection.innerHTML = options(familyOptions,family);
     const candidates = SONG_REPERTOIRE.filter(song=>collectionOf(song)===family);

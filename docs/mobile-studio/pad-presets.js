@@ -80,7 +80,7 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
     part=partToOpen;
     if (part!=='chords' && part!=='drums') return;
     try {personal=readPresets(localStorage,part);} catch {personal=[];}
-    options(family,asOptions(part==='drums'?['mine','kits']:['mine','world','jazz','experimental'],t),'mine');
+    options(family,asOptions(part==='drums'?['mine','kits']:['mine','world','jazz','popular','experimental'],t),'mine');
     el('library-family-row').hidden=false;
     groupChanged();
     const active=loaded(part);

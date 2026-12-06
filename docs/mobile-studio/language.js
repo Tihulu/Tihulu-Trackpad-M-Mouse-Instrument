@@ -8,7 +8,7 @@ export const copy = {
   tableHoldNote:['Hold a note','Nota tut'],
   allJazz:['All jazz','Tüm caz'],jazzStandards:['Jazz standards','Caz standartları'],microJazz:['Microtonal jazz','Mikrotonal caz'],
   chooseTradition:['Choose a tradition','Bir gelenek seç'],scalePads:['Use scale pads','Dizi padlerine dön'],
-  collection:['Collection','Koleksiyon'],tradition:['Tradition','Gelenek'],classical:['Classical','Klasik'],jazz:['Jazz','Caz'],world:['World','Dünya'],experimental:['Experimental','Deneysel'],
+  collection:['Collection','Koleksiyon'],tradition:['Tradition','Gelenek'],classical:['Classical','Klasik'],jazz:['Jazz','Caz'],world:['World','Dünya'],popular:['Rock / synth / electronic','Rock / synth / elektronik'],experimental:['Experimental','Deneysel'],
   kits:['Factory kits','Fabrika setleri'],
   mine:['My presets','Presetlerim'],allScales:['All scales','Tüm diziler'],padPresets:['Pad presets','Pad presetleri'],preset:['Preset','Preset'],
   presetName:['Preset name','Preset adı'],saveNew:['Save new preset','Yeni preset kaydet'],updateBank:['Update loaded preset','Yüklü preseti güncelle'],loadBank:['Load preset','Preseti yükle'],
