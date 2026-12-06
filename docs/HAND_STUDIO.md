@@ -28,6 +28,12 @@ The built-in synth sends sound to this device's selected speaker or audio interf
 
 Choose vibrato, pitch bend, expression, volume, sustain, portamento, filter, wah or modulation. An external instrument determines how it responds to the corresponding MIDI messages. The device synth implements these controls locally. An open palm engages continuous Helpers. The selected lift policy determines whether their values return or hold after a gesture ends. Sustain releases on hand loss. Widely separated hands are easiest to distinguish. If tracking loses their identities during overlap, separate and reopen them before the next note.
 
+## Choose a chord octave
+
+In Free play, choose a finger-chord layout and open **Edit these five chords**. On the finger you want to change, use **Chord octave · bass note**. The menu labels show the lowest sounding note. For example, moving a root-position C-major chord from C4 to C3 moves E4 and G4 to E3 and G3. Each other finger keeps its own register. Custom per-note tuning and inversions carry across the move.
+
+In **Song**, choose the accompaniment style, section bank and finger before adjusting that chord’s octave. The edited pitches appear in the chord preview. Save the song preset to reuse the assignment. In the **Chords** and **Chords + Helpers** layouts, the chord octave control sets the register of the chord part across its pitch lanes.
+
 ## Pitch and chords
 
 Choose **Scale collection → Scale or makam**. The camera and the Mac use the same 113 collections: 16 chord scales, 17 jazz presets and 80 World references. The World collections include Turkish/Ottoman makam, Persian and Arabic references, historical tunings and equal divisions up to 128-EDO. **Tuning details & personal scales** shows the degrees in cents, tuning notes and the source. Turkish 53-part references also show their comma positions. Eight finite references stop at their documented last degree. The other 105 collections repeat at the octave.

@@ -268,5 +268,5 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 .chordNotesEditor { margin:.5rem 0; padding:.5rem; background:#142019; border-radius:6px; }
 .chordNotesEditor input[type=text] { min-width:0; width:100%; min-height:44px; margin-top:.35rem; padding:.55rem .7rem; border:1px solid #57655f; border-radius:7px; color:inherit; background:#25312c; }
 .chordNotesEditor p { font-size:.78rem; }
-.chordNotesEditor .chordPreview { color:#b5edca; }
+.chordPreview { color:#b5edca; font-size:.82rem; }
 #chordEditStatus[data-error=true] { color:#ffc793; }

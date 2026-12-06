@@ -94,8 +94,9 @@ export function normalizeSongDraft(input) {
         const notes = chord.notes.map(note => ({midi:note.midi,
           cents:offsets[note.midi % 12] + centAdjustments[note.midi % 12] +
             finite(note.adjustment,-400,400,"Keep the final voice value between −200 and +200 cents.")}));
-        const checked = normalizeChordSlot({name:chord.name,notes,inversion:chord.inversion});
-        return {name:checked.name,inversion:checked.inversion,
+        const register = Object.hasOwn(chord,"octaveOffset") ? {octaveOffset:chord.octaveOffset} : {};
+        const checked = normalizeChordSlot({...register,name:chord.name,notes,inversion:chord.inversion});
+        return {...(checked.octaveOffset ? {octaveOffset:checked.octaveOffset} : {}),name:checked.name,inversion:checked.inversion,
           notes:chord.notes.map(note => ({midi:note.midi,adjustment:note.adjustment}))};
       });
     }
@@ -109,7 +110,7 @@ export function songChordDefinition(draft,bankId,finger) {
   const chord = draft.banks[draft.style][bankId]?.[finger - 1];
   if (!chord) throw new RangeError("Choose a song chord assignment.");
   const offsets = tuningOffsets(draft.tuning);
-  return normalizeChordSlot({name:chord.name,inversion:chord.inversion,notes:chord.notes.map(note => ({
+  return normalizeChordSlot({octaveOffset:chord.octaveOffset??0,name:chord.name,inversion:chord.inversion,notes:chord.notes.map(note => ({
     midi:note.midi,cents:offsets[note.midi % 12] + draft.centAdjustments[note.midi % 12] + note.adjustment
   }))});
 }
@@ -118,13 +119,13 @@ export function songChordPitches(definition) {
   const chord = normalizeChordSlot(definition);
   if (!chord.notes) throw new RangeError("Song voicings require individual notes and cent values.");
   const pitches = chord.notes.map(note => note.midi + note.cents / 100).sort((a,b) => a-b);
-  return pitches.map((pitch,index) => pitch + (index < chord.inversion ? 12 : 0)).sort((a,b) => a-b);
+  return pitches.map((pitch,index) => pitch + 12*(chord.octaveOffset??0) + (index < chord.inversion ? 12 : 0)).sort((a,b) => a-b);
 }
 
 export function setSongChord(draft,bankId,finger,definition) {
   const chord = normalizeChordSlot(definition), offsets = tuningOffsets(draft.tuning);
   const updated = structuredClone(draft);
-  updated.banks[draft.style][bankId][finger - 1] = {name:chord.name,inversion:chord.inversion,
+  updated.banks[draft.style][bankId][finger - 1] = {...(chord.octaveOffset ? {octaveOffset:chord.octaveOffset}:{}),name:chord.name,inversion:chord.inversion,
     notes:chord.notes.map(note => ({midi:note.midi,
       adjustment:note.cents-offsets[note.midi % 12]-draft.centAdjustments[note.midi % 12]}))};
   return normalizeSongDraft(updated);

@@ -43,6 +43,7 @@
 <p id="songTuningHint"></p><div id="songTuningNotes" class="songTuningNotes"></div>
 <details><summary>Edit the five finger assignments</summary>
 <div class="songSetup"><label>Section bank<select id="songEditBank"><option value="main">Aranağme, zemin &amp; nakarat</option><option value="meyan">Meyan</option></select></label><label>Finger assignment<select id="songEditFinger"></select></label><label>Chord name<input id="songChordName" type="text" maxlength="80"></label></div>
+<p>Chord octave moves every voice together. Individual note fields show the original voicing. C4 is MIDI 60.</p>
 <div id="songChordEditor"></div><p id="songChordPreview"></p>
 </details>
 <div class="songSave"><button id="songSave" type="button">Save my preset</button><label>Load a song preset<input id="songLoad" type="file" accept=".json,application/json"></label><button id="songReset" type="button">Reset song settings</button></div>
@@ -108,10 +109,12 @@
 <p id="importStatus" role="status"></p>
 </details></div>
 <label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
+<div id="laneChordRegisterBox" hidden><p id="laneChordPreview" class="chordPreview"></p></div>
 <div id="fingerSettings" hidden>
 <label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
 <button id="editChordBank" type="button">Edit these five chords</button>
 <fieldset id="customSlots" hidden><legend>My five chords</legend>
+<p>Choose a bass register for each chord. C4 is MIDI 60. All voices move together and keep their tuning.</p>
 <label>1 finger<select id="fingerSlot1"></select></label>
 <label>2 fingers<select id="fingerSlot2"></select></label>
 <label>3 fingers<select id="fingerSlot3"></select></label>

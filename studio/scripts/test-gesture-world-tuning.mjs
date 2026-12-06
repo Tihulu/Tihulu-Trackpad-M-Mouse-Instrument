@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {getGestureLegend,defaultFingerSlots} from "../Resources/gesture-player/music.mjs";
 import {studioScales} from "../Resources/gesture-player/scale-catalog.mjs";
 import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
 
@@ -101,4 +102,37 @@ test(id+" preserves all chord-member tunings through bend, vibrato and sustain",
     }
     assert.ok(fixture.oscillators.slice(1).every(oscillator=>oscillator.stops>0));
   } finally {await midi.close();await synth.close();}
+});
+
+test("per-finger octave changes double each synth frequency while retaining every MIDI cent offset",async()=>{
+  const slot={name:"Independent voices",notes:[
+    {midi:60,cents:-17},{midi:64,cents:13.25},{midi:67,cents:-4.125}
+  ],inversion:1};
+  const chord = octaveOffset => getGestureLegend({
+    chordSlots:[{...slot,octaveOffset},...defaultFingerSlots.slice(1)]
+  }).fingers[0].pitches;
+  const base=chord(0),high=chord(1);
+  const fixture=audio(),port=receiver();
+  const synth=await createGestureOutput({mode:"synth",helper:null,audioFactory:()=>fixture.context});
+  const midi=await createGestureOutput({mode:"midi",microtonal:true,helper:null,port});
+  try {
+    midi.update(base);synth.update(base);
+    const first=fixture.oscillators.slice(1).map(osc=>osc.frequency.value);
+    midi.update(high);synth.update(high);
+    const frequencies=fixture.oscillators.slice(-high.length).map(osc=>osc.frequency.value);
+    assert.equal(first.length,high.length);
+    for (const [index,pitch] of high.entries()) {
+      assert.ok(Math.abs(frequencies[index]-2*first[index])<1e-8);
+      assert.ok(Math.abs(frequencies[index]-440*2**((pitch-69)/12))<1e-8);
+    }
+    assert.equal(port.messages.filter(msg=>isKind(msg,8)).length,base.length);
+    const attacks=port.messages.filter(msg=>isKind(msg,9)).slice(-high.length);
+    assert.equal(new Set(attacks.map(msg=>msg[0]&15)).size,high.length);
+    for(const [index,msg] of attacks.entries()) {
+      const channel=msg[0]&15;
+      const bend=port.messages.filter(m=>m[0]===(0xe0|channel)).at(-1);
+      assert.ok(Math.abs(msg[1]+(bendValue(bend)-8192)/4096-high[index])<.00013);
+    }
+  } finally {await midi.close();await synth.close();}
+  assert.equal(port.messages.filter(m=>isKind(m,8)).length,base.length+high.length);
 });

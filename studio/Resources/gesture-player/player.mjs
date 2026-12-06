@@ -1,8 +1,8 @@
 import {loadPlayerTracker} from "./standalone-tracker.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
 import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
-import {createChordNoteEditor} from "./chord-note-editor.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
 import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -313,6 +313,20 @@ ui.resetSound.addEventListener("click", () => {
   ui.soundSettingsStatus.textContent = "Sound settings reset.";
 });
 const customChordDefinitions = defaultFingerSlots.map(normalizeChordSlot);
+const factoryRegisters = Array(5).fill(0); // preset choices inside My five chords
+const fingerBankKey = "tihulu.handStudio.fingerBank.v1";
+const laneRegisterKey="tihulu.handStudio.chordRegister.v1";
+let laneOffset=0;
+try {
+  const stored=Number(localStorage.getItem(laneRegisterKey));
+  if(Number.isInteger(stored) && Math.abs(stored)<=10) laneOffset=stored;
+} catch { /* Storage is optional. */ }
+const laneRegister=createChordOctavePicker({id:"laneChordOctave",onChange(offset) {
+  laneOffset=offset;
+  try { localStorage.setItem(laneRegisterKey,String(offset)); } catch {}
+  changeSettings({target:laneRegister.select});
+}});
+ui.laneChordRegisterBox.prepend(laneRegister.element);
 let chordEditError = "";
 const chordEditors = fingerSelectors.map((selector,index) => {
   const row = document.createElement("div");
@@ -359,8 +373,15 @@ const chordEditors = fingerSelectors.map((selector,index) => {
   const preview = document.createElement("p");
   preview.id = "finger" + (index + 1) + "-preview";
   preview.className = "chordPreview";
-  editor.append(individual.element,hint,preview);
-  row.append(edit,editor);
+  const register=createChordOctavePicker({id:"finger"+(index+1)+"-octave",onChange(offset) {
+    if (selector.value==="custom") {
+      customChordDefinitions[index]=normalizeChordSlot({...customChordDefinitions[index],octaveOffset:offset});
+      individual.setOctaveOffset(offset);
+    } else factoryRegisters[index]=offset;
+    changeSettings({target:register.select});
+  }});
+  editor.append(individual.element,hint);
+  row.append(register.element,edit,editor,preview);
   function showDefinition() {
     const definition = customChordDefinitions[index];
     fields.name.value = definition.name;
@@ -379,7 +400,7 @@ const chordEditors = fingerSelectors.map((selector,index) => {
   }
   edit.addEventListener("click", () => {
     if (edit.disabled) return;
-    if (selector.value !== "custom") customChordDefinitions[index] = normalizeChordSlot(selector.value);
+    if (selector.value !== "custom") customChordDefinitions[index] = normalizeChordSlot(selectedChordSlots()[index]);
     selector.value = "custom";
     showDefinition();
     changeSettings({target:selector});
@@ -399,7 +420,7 @@ const chordEditors = fingerSelectors.map((selector,index) => {
   for (const input of [fields.name,fields.degree,fields.notes])
     input.addEventListener("change", event => changeSettings(event));
   showDefinition();
-  return {row,edit,editor,fields,individual,hint,preview,showDefinition};
+  return {row,edit,editor,fields,individual,register,hint,preview,showDefinition};
 });
 function readCustomChords() {
   chordEditError = "";
@@ -418,7 +439,7 @@ function readCustomChords() {
       if (!tokens.length || tokens.some(value => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)))
         throw Error("Enter a comma-separated sequence of numbers.");
       const values = tokens.map(Number);
-      const slot = {name:fields.name.value,degree:Number(fields.degree.value)-1};
+      const slot = {name:fields.name.value,degree:Number(fields.degree.value)-1,octaveOffset:customChordDefinitions[index].octaveOffset??0};
       if (fields.mode.value === "degrees") slot.degreeOffsets = values.map(value => value - 1);
       else slot.intervals = values;
       customChordDefinitions[index] = normalizeChordSlot(slot);
@@ -443,13 +464,56 @@ ui.editChordBank.addEventListener("click", () => {
 });
 function selectedChordSlots() {
   if (ui.chordBank.value==="custom") return fingerSelectors.map((el, i)=>
-    el.value === "custom" ? customChordDefinitions[i] : el.value || defaultFingerSlots[i]);
+    el.value === "custom" ? customChordDefinitions[i] : factoryRegisters[i]
+      ? {...normalizeChordSlot(el.value || defaultFingerSlots[i]),octaveOffset:factoryRegisters[i]}
+      : el.value || defaultFingerSlots[i]);
   return ui.chordBank.value==="jazz" ? jazzFingerSlots : defaultFingerSlots;
+}
+function saveFingerBank() {
+  if (ui.chordBank.value!=="custom" && !fingerBankRestored) return;
+  try {
+    const snapshot={layout:ui.layout.value,bank:ui.chordBank.value,scale:ui.scale.value,
+      root:Number(ui.root.value),firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),
+      choices:fingerSelectors.map((el,i)=>el.value || defaultFingerSlots[i]),definitions:customChordDefinitions,
+      registers:factoryRegisters};
+    localStorage.setItem(fingerBankKey,JSON.stringify(snapshot)); fingerBankRestored=true; pendingBankScale=null;
+  } catch { /* Musical edits continue when persistent storage is unavailable. */ }
+}
+let fingerBankRestored=false, pendingBankScale=null;
+function restoreFingerBank() {
+  try {
+    const raw=localStorage.getItem(fingerBankKey);
+    if(!raw || raw.length>16000) return;
+    const data=JSON.parse(raw);
+    if(!Object.hasOwn(layouts,data.layout) || !layouts[data.layout].roles.includes("fingerChord") ||
+       !["custom","degrees","jazz"].includes(data.bank) ||
+       ![data.choices,data.definitions,data.registers].every(list=>Array.isArray(list) && list.length===5) ||
+       !data.choices.every(choice=>typeof choice==="string" && (choice==="custom" || normalizeChordSlot(choice))) ||
+       !data.registers.every(n=>Number.isInteger(n)&&Math.abs(n)<=10) ||
+       !Number.isInteger(data.root) || data.root<0 || data.root>127 || !Number.isInteger(data.firstDegree) ||
+       data.firstDegree<0 || data.firstDegree>128 || !Number.isInteger(data.degreeCount) ||
+       data.degreeCount<1 || data.degreeCount>129) return;
+    const definitions=data.definitions.map(normalizeChordSlot);
+    // When the bank references an imported tuning, wait until that scale is available.
+    if (!Object.hasOwn(scales,data.scale)) { pendingBankScale=data.scale; return; }
+    pendingBankScale=null;
+    populateCollections(scales[data.scale].group); ui.scale.value=data.scale; ui.root.value=String(data.root);
+    if (!ui.root.value) return;
+    populatePitchRange(true);
+    if([...ui.firstDegree.options].some(o=>Number(o.value)===data.firstDegree)) ui.firstDegree.value=String(data.firstDegree);
+    ui.degreeCount.value=String(data.degreeCount);
+    customChordDefinitions.splice(0,5,...definitions); factoryRegisters.splice(0,5,...data.registers);
+    ui.layout.value=data.layout; ui.chordBank.value=data.bank;
+    populateFingerChoices();
+    fingerSelectors.forEach((el,i)=>{el.value=data.choices[i];chordEditors[i].showDefinition();});
+    fingerBankRestored=true;
+    changeSettings({target:ui.layout});showTuning();
+  } catch { /* An incompatible saved bank leaves the initial studio usable. */ }
 }
 function guideOptions() {
   return {layout:ui.layout.value,scale:ui.scale.value,chord:ui.chord.value,root:Number(ui.root.value),
     firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),
-    chordSlots:selectedChordSlots(),swap:ui.swap.checked,mirror:ui.mirror.checked,
+    chordSlots:selectedChordSlots(),chordOctaveOffset:laneOffset,swap:ui.swap.checked,mirror:ui.mirror.checked,
     helperAssignments:helperAssignments(),controllers:selectedControllers(),sustainLatch:ui.sustainLatch.checked,
     fingerDebounceMS:Number(ui.fingerDebounce.value),fingerStableFrames:Number(ui.fingerFrames.value),legato:ui.legato.checked};
 }
@@ -584,13 +648,16 @@ function refreshForm() {
   ui.editChordBank.hidden=ui.chordBank.value==="custom";
   ui.chordEditStatus.textContent=chordEditError;
   ui.chordEditStatus.dataset.error=String(Boolean(chordEditError));
-  const fingerPreview = isFinger() ? getGestureLegend(guideOptions()).fingers : [];
+  const options=guideOptions();
+  const fingerPreview = isFinger() ? getGestureLegend(options).fingers : [];
   for (const [index,editor] of chordEditors.entries()) {
     editor.editor.hidden = fingerSelectors[index].value !== "custom";
     editor.edit.hidden = !editor.editor.hidden;
     editor.edit.disabled = locked;
     for (const input of Object.values(editor.fields)) input.disabled = locked;
     editor.individual.setDisabled(locked);
+    if(!ui.fingerSettings.hidden && !ui.customSlots.hidden)
+      editor.register.update(options.chordSlots[index],options,locked);
     editor.preview.textContent = fingerPreview[index]?.pitches.map(noteName).join(" · ") || "Outside the selected pitch range";
   }
   refreshEffects(locked);
@@ -601,6 +668,16 @@ function refreshForm() {
   ui.resetSound.disabled = acquiring || closing || Boolean(releaseDebt) || midiMode;
   ui.swapBox.hidden=roles().length!==2||roles()[0]===roles()[1];
   ui.chordBox.hidden=!roles().includes("chord");
+  ui.laneChordRegisterBox.hidden=ui.chordBox.hidden;
+  let laneOctaveError=false;
+  if(!ui.chordBox.hidden) {
+    const {lanes}=getGestureLegend(options);
+    const registers=laneChordOctaves(options,lanes);
+    laneRegister.updateChoices(registers,laneOffset,locked);
+    laneOctaveError=!registers.some(choice=>choice.offset===laneOffset);
+    ui.laneChordPreview.textContent=!laneOctaveError
+      ? "Lowest lane · "+lanes[0].pitches.map(noteName).join(" · ") : "Choose an octave that fits this pitch range.";
+  }
   const helperTarget=mixedMIDITarget();
   ui.helperTargetBox.hidden=helperTarget===null;
   ui.channelLabel.textContent=microtonal()?"Primary channel":"MIDI channel";
@@ -628,7 +705,7 @@ function refreshForm() {
     }
   }
   ui.destination.textContent=destination;
-  ui.start.disabled=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun?.pending)||Boolean(chordEditError||cameraError)||(onlyHelper() && !selectedControllers()?.length)||(midiMode&&(!validPort||!validChannel));
+  ui.start.disabled=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun?.pending)||Boolean(chordEditError||cameraError||laneOctaveError)||(onlyHelper() && !selectedControllers()?.length)||(midiMode&&(!validPort||!validChannel));
   ui.stop.disabled=closing||!(session||testRun||releaseDebt||songRun);
   ui.stop.textContent=releaseDebt?"Retry MIDI release":"Stop & release";
   ui.playingTip.textContent=onlyHelper()?"Play your keyboard and use the selected hand gestures to shape its sound." :
@@ -701,6 +778,7 @@ function changeSettings(event) {
   else if(event?.target===ui.layout)ui.output.value=instrumentOutput;
   ui.picture.classList.toggle("mirror",ui.mirror.checked);
   initHandRows();refreshForm();
+  if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
 }
 for(const el of [ui.layout,ui.swap,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 let importSequence = 0;
@@ -708,7 +786,8 @@ function applyImportedScales(records) {
   replacePersonalScales(records);
   customChoiceKey = "";
   populateCollections(personalGroup);
-  changeSettings({target:ui.scale});
+  if(pendingBankScale && Object.hasOwn(records,pendingBankScale)) restoreFingerBank();
+  else changeSettings({target:ui.scale});
   const count = Object.keys(records).length;
   ui.importStatus.textContent = records["personal.keyboard"]
     ? "Current keyboard pitches and applied cents loaded. Choose the starting degree, then Start camera."
@@ -1092,6 +1171,7 @@ ui.start.onclick=()=>void start();
 window.addEventListener("pagehide",()=>void stopAll("Page closed."));
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&(session||testRun||songRun))void stopAll("Page hidden. Start again when ready.");});
 changeSettings();
+restoreFingerBank();
 async function loadTuningLink() {
   if (!location.hash.startsWith("#tihuluTuning=")) return;
   const fragment=location.hash,sequence=++importSequence;

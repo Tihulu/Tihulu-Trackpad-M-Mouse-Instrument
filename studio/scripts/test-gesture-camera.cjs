@@ -314,12 +314,15 @@ async function rehearse(scenario) {
     choose("finger1-mode","intervals");
     choose("finger1-notes","0, 3.8, 7.02");
     choose("finger1-name","Edited first chord");
+    choose("finger1-octave","-1");
+    check(get("finger1-octave").value==="-1" && get("finger2-octave").value==="0",
+      "Changing the first chord register altered another finger");
     check(get("channelLabel").textContent==="Primary channel", "Custom fractional intervals left MIDI in integer-note mode");
     get("start").click();await tick();
     guidePoints=window.fingerFixture(1);frame();frame();frame();
     const ons=midi.filter(bytes=>(bytes[0]>>4)===9);
-    check(ons.map(bytes=>bytes[1]).join(",")==="60,64,67" && new Set(ons.map(bytes=>bytes[0]&15)).size===3,
-      "Edited finger chord did not allocate its exact three MIDI members");
+    check(ons.map(bytes=>bytes[1]).join(",")==="48,52,55" && new Set(ons.map(bytes=>bytes[0]&15)).size===3,
+      "Edited finger chord did not sound one octave down on its three MIDI members");
     const bends=ons.map(on=>midi.filter(bytes=>(bytes[0]>>4)===14 && (bytes[0]&15)===(on[0]&15)).at(-1));
     check(bends.map(bytes=>bytes[1]+(bytes[2]<<7)).join(",")==="8192,7373,8274",
       "Edited semitone intervals lost their cents on the MIDI wire");
