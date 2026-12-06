@@ -1007,9 +1007,11 @@ function cameraSettingsError() {
 async function start(){
   if(ui.start.disabled)return;
   midiRequest++;
+  const noteGapMS=Number(ui.noteGap.value);
+  const freshFrameMS=150;
   let mapper,expressive;
   try {
-    mapper=createGestureMapper({...guideOptions(),noteGapMS:Number(ui.noteGap.value)});
+    mapper=createGestureMapper({...guideOptions(),noteGapMS});
     expressive=helperAssignments().length?createExpressiveHelperBank({assignments:helperAssignments()}):null;
   } catch (problem) { say(problem.message,true); refreshForm(); return; }
   const run={mapper,expressive,
@@ -1035,8 +1037,23 @@ async function start(){
     const listeners=new AbortController();run.trackListeners=listeners;
     const started=performance.now();
     let lastCallback=started, displayedLateAt=null;
+    let latestCapture=null, continuousSince=null, detectionCapture=null, lastPoseDelivered=null;
+    let holdingNotes=false;
     function pauseNotes(){
+      holdingNotes=false;
       if(!run.paused){run.paused=true;neutral(run);}
+    }
+    function canWaitForPose(now){
+      // A busy model may skip good video frames. Only music already sounding can
+      // bridge that gap, and only while independently timed pictures keep arriving.
+      if(!holdingNotes || noteGapMS<=freshFrameMS || run.lastPose===null ||
+         continuousSince>run.lastPose || latestCapture<=run.lastPose ||
+         now-latestCapture>=freshFrameMS || now-lastPoseDelivered>=noteGapMS)return false;
+      if(now-run.lastPose<noteGapMS)return true;
+      // A capture made before expiry can finish its bounded inference. A stalled
+      // worker or a later capture cannot renew the hold.
+      return run.inFlight && detectionCapture>run.lastPose &&
+        detectionCapture-run.lastPose<noteGapMS && now-detectionCapture<freshFrameMS;
     }
     function showWaiting(message,prompt){
       pauseNotes();
@@ -1046,6 +1063,7 @@ async function start(){
     function onMute(){
       if(session!==run)return;
       run.muted=true;run.epoch++;run.lastPose=null;
+      latestCapture=null;continuousSince=null;
       try{showWaiting("Camera is open. Waiting for video to resume.","Waiting for video");}
       catch{void stopAll("Could not release the previous gesture.",true);}
     }
@@ -1062,7 +1080,7 @@ async function start(){
     // Video delivery, recognition, and playable observations have independent lifetimes.
     // A slow detector or temporary driver stall releases owned music, keeping the live preview open.
     function checkProgress(now){
-      if(run.lastPose!==null && now-run.lastPose>=150)pauseNotes();
+      if(run.lastPose!==null && now-run.lastPose>=freshFrameMS && !canWaitForPose(now))pauseNotes();
       if(run.muted||track.muted)return;
       const expired=run.mapper.expireMissing(now);
       if(expired)deliverPlan(expired,[]);
@@ -1129,7 +1147,8 @@ async function start(){
       if(session!==run || run.epoch!==epoch || run.muted || track.muted)return;
       const finished=performance.now();
       run.checks++;run.modelMS=Math.round(finished-run.lastDetect);
-      if(finished-observedAt>=150){
+      if(finished-observedAt>=freshFrameMS){
+        if(latestCapture>observedAt && canWaitForPose(finished))return;
         pauseNotes();
         // A delayed skeleton can explain what the model sees, but cannot arm or play a note.
         const hands=(result.landmarks||[]).filter(points=>points?.length===21).map((landmarks,slot)=>({landmarks,slot}));
@@ -1147,8 +1166,8 @@ async function start(){
       if(run.lastPose!==null && observedAt<=run.lastPose)return;
       // Compare capture cadence with capture cadence. Inference time is already
       // checked above and must not be added to the gap between two fresh frames.
-      if(run.lastPose!==null && observedAt-run.lastPose>=150)pauseNotes();
-      run.lastPose=observedAt;run.paused=false;displayedLateAt=null;
+      if(run.lastPose!==null && observedAt-run.lastPose>=freshFrameMS && !canWaitForPose(finished))pauseNotes();
+      run.lastPose=observedAt;lastPoseDelivered=finished;run.paused=false;displayedLateAt=null;
       const plan=run.mapper.update(result,{width,height,timestamp:observedAt,notesAllocated:!run.waitingNotes});
       let current=run.mapper.expireMissing(finished) || plan;
       if (current!==plan && plan.rearticulatePitches?.length) {
@@ -1168,7 +1187,9 @@ async function start(){
         const controls=run.expressive.update(plan.hands);
         waiting=run.output.updateControls(pitches,controls,{rearticulatePitches:plan.rearticulatePitches});
       }else waiting=run.output.update(pitches,null,{rearticulatePitches:plan.rearticulatePitches});
-      run.waitingNotes=waiting;draw(plan,{waiting});renderHands(plan);
+      run.waitingNotes=waiting;
+      holdingNotes=!waiting && plan.pitches.length>0;
+      draw(plan,{waiting});renderHands(plan);
       songWorkspace?.updateCameraPitches(pitches);
       const n=plan.hands.filter(hand=>hand.missingUntil == null).length;
       let tracking=n===1?"1 hand detected":n===2?"2 hands detected":"Tracking active · no hand detected";
@@ -1192,15 +1213,21 @@ async function start(){
          !(Number.isFinite(meta.presentedFrames)&&meta.presentedFrames>run.presented))return;
       run.mediaTime=meta.mediaTime;run.lastVideo=now;run.frames++;
       if(Number.isFinite(meta.presentedFrames))run.presented=meta.presentedFrames;
-      if(!run.tracker||run.inFlight||now-run.lastDetect<40)return;
       const captured=Number.isFinite(meta.captureTime)&&meta.captureTime>0&&meta.captureTime<=now?meta.captureTime:null;
+      const observedAt=Math.min(t,captured??t,now);
+      if(latestCapture===null || observedAt>latestCapture){
+        if(latestCapture===null || observedAt-latestCapture>=freshFrameMS)continuousSince=observedAt;
+        latestCapture=observedAt;
+      }
+      if(!run.tracker||run.inFlight||now-run.lastDetect<40)return;
       if(run.acceptAfter!==null){
         if(t<run.acceptAfter||(captured!==null&&captured<run.acceptAfter))return;
         run.acceptAfter=null;
         if(captured===null)return;
       }
       if(ui.overlay.width!==w||ui.overlay.height!==h){ui.overlay.width=w;ui.overlay.height=h;}
-      const observedAt=Math.min(t,captured??t,now),epoch=run.epoch;
+      const epoch=run.epoch;
+      detectionCapture=observedAt;
       run.lastDetect=now;run.inFlight=true;
       function deliver(pose){
         try{applyPose(pose,observedAt,epoch,w,h);}

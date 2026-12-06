@@ -78,6 +78,7 @@ async function rehearse(scenario) {
   };
   navigator.mediaDevices.enumerateDevices = async () => [];
   let guidePoints, guideHands, missing = false;
+  let delayPose = false, finishPose;
   window.fixtureDetection = () => {
     if(scenario==="recognitionCadence")now+=80;
     now+=inferenceDelay;
@@ -88,7 +89,9 @@ async function rehearse(scenario) {
     const points = Array.from({length:21},()=>({x:.5,y:.7}));
     points[0].y=.78;points[9].y=.62;points[4]={x:.45,y:.55};points[8]={x:pinched?.455:.64,y:.55};
     if(offscreen)for(const point of points)point.x-=1;
-    return {landmarks:[points],handedness:[[{categoryName:"Left",score:.99}]]};
+    const pose = {landmarks:[points],handedness:[[{categoryName:"Left",score:.99}]]};
+    if (delayPose) return new Promise(resolve=>{finishPose=()=>resolve(pose);});
+    return pose;
   };
   const events = kind => midi.filter(bytes => (bytes[0]>>4)===kind).length;
   function frame(age=0){
@@ -822,6 +825,49 @@ async function rehearse(scenario) {
   if(scenario==="helper") {
     get("layout").value="multiHelper";get("layout").dispatchEvent(new Event("change"));
   }
+  if(scenario==="slowLiveInference"){
+    const gap=get("noteGap");
+    async function startWithGap(value) {
+      gap.value=value;
+      gap.dispatchEvent(new Event("change"));
+      get("start").click();await tick();
+      pinched=false;frame();pinched=true;frame();
+    }
+    async function sampleWithLiveVideo(framesWhileRunning=2) {
+      // Capture every 55 ms while one inference is in flight. The usual
+      // result is 110 ms old, and consecutive analyzed captures are 165 ms apart.
+      finishPose=null;delayPose=true;frame();watch();
+      check(typeof finishPose==="function","The live camera did not send a frame for recognition");
+      for(let i=0;i<framesWhileRunning;i++){frame();watch();}
+      finishPose();await tick();delayPose=false;
+    }
+    await startWithGap("250");
+    for(let i=0;i<3;i++) {
+      await sampleWithLiveVideo();
+      check(events(9)===1 && events(8)===0,"Slow live recognition cut or retriggered a held pinch");
+    }
+    pinched=false;await sampleWithLiveVideo();
+    check(events(8)===1,"A newly recognized open hand failed to release the note");
+    pinched=true;await sampleWithLiveVideo(3);
+    check(events(9)===1,"A delayed pinch started a note from a stale picture");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===2,"Fresh open and pinch failed after delayed recognition");
+    now+=150;watch();
+    check(events(8)===2,"Frozen video retained the note beyond 150 ms");
+    pinched=false;frame();pinched=true;frame();
+    check(events(9)===3,"Fresh hand did not play after a camera freeze");
+    delayPose=true;
+    for(let i=0;i<4;i++){frame();watch();}
+    now+=29;watch();
+    check(events(8)===2,"A pending live pose released before the selected hold deadline");
+    now+=1;watch();
+    check(events(8)===3,"Advancing video extended a stuck detector past the selected hold deadline");
+    get("stop").click();await tick();
+    finishPose();await tick();delayPose=false;
+    await startWithGap("0");await sampleWithLiveVideo();
+    check(events(9)===4 && events(8)===4,"Release immediately retained the pinch through a recognition gap");
+    get("stop").click();await tick();return;
+  }
   if(scenario==="cancel") permission=true;
   get("start").click();await tick();
   if(scenario==="cancel"){
@@ -1033,6 +1079,7 @@ const cases = {
   fingerGuide:"Jazz finger guide, actual MIDI, fist release and same-hand expression agree end to end",
   qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
   recognitionCadence:"fresh consecutive captures keep their gestures through inference, with stale and discontinuous video still releasing",
+  slowLiveInference:"live camera frames bridge slow recognition without retriggering, stale attacks or delayed explicit releases",
   frozenCapture:"new callbacks with repeated capture timestamps cannot change a gesture or renew its stale deadline",
   hidden:"hidden camera responds to new gestures; freezing releases notes and closes capture",
   visibleBlur:"a visible player keeps performing when another window receives focus and retains its stale-capture deadline",
