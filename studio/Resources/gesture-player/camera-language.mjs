@@ -280,7 +280,7 @@ const turkish = {
   "Enable air stick": "Hava bagetini aç",
   "Stop air stick": "Hava bagetini durdur",
   "Motion off": "Hareket algılama kapalı",
-  "Keep a secure grip and use small movements. Keep the playing tab visible. The sound comes from this device.": "Telefonu sıkıca tut ve küçük hareketler yap. Çaldığın sekmeyi açık tut. Ses bu cihazdan gelir.",
+  "Keep a secure grip and use small movements. Motion needs fresh sensor readings.": "Telefonu sıkıca tut ve küçük hareketler yap. Hareket için güncel sensör verisi gerekir.",
   "To play a Mac MIDI instrument, open the paired Air stick in": "Mac’teki MIDI enstrümanını çalmak için eşleştirilmiş hava bagetini buradan aç:",
   "Mac pairing": "Mac eşleştirme",
   "All scales": "Tüm diziler",

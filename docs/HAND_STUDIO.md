@@ -6,7 +6,7 @@ Open **Webcam Music** on the Mac and choose **Play camera with built-in sound** 
 
 1. Select **Melody**, **Major** and **This device · synth**. Choose **Test synth sound** beside the output above the camera to hear middle C. Then choose **Start camera** and allow camera access.
 2. Open your hand until its card says **pinch to play**. Bring the tip of your thumb to the tip of your index finger to start a note. Move the whole hand upwards to play higher. Separate your fingertips to release.
-3. Choose **Stop & release** to change roles, tuning or output. **Mirror view** lets your on-screen movement follow your own left and right. Keep the playing tab visible. You can focus your DAW while this page remains visible. Hiding or closing the page stops its notes and camera. During a brief loss of video the player releases camera notes and returns its Helper controls to neutral. When fresh frames return, open the hand and pinch again. The camera stays open through a delivery gap or slow recognition. It resumes on fresh video. If the device ends the stream, choose **Start camera** again. **Camera settings** shows received video frames, completed hand checks and the duration of the latest check. A delayed hand can be recognized while its musical output is paused.
+3. Choose **Stop & release** to change roles, tuning or output. **Mirror view** lets your on-screen movement follow your own left and right. You can switch to your DAW or another tab while playing. Active MIDI and accompaniment continue as long as the browser runs the page. Camera gestures need fresh video frames. Closing or freezing the page releases its notes. During a brief loss of video the player releases camera notes and returns its Helper controls to neutral. When fresh frames return, open the hand and pinch again. The camera stays open through a delivery gap or slow recognition. It resumes on fresh video. If the device ends the stream, choose **Start camera** again. **Camera settings** shows received video frames, completed hand checks and the duration of the latest check. A delayed hand can be recognized while its musical output is paused.
 
 The **Play with** menu has eleven layouts:
 
@@ -27,6 +27,10 @@ The **Play with** menu has eleven layouts:
 The built-in synth sends sound to this device's selected speaker or audio interface. During playback, **Device synth ready** confirms that the browser audio context is running. If the browser interrupts audio, **Enable sound** restores it from a new tap. An unanswered audio-activation request leaves the camera and **Stop & release** available. The test receipt appears after its C4 has been generated. Check the device's output volume to listen to it.
 
 Choose vibrato, pitch bend, expression, volume, sustain, portamento, filter, wah or modulation. An external instrument determines how it responds to the corresponding MIDI messages. The device synth implements these controls locally. An open palm engages continuous Helpers. The selected lift policy determines whether their values return or hold after a gesture ends. Sustain releases on hand loss. Widely separated hands are easiest to distinguish. If tracking loses their identities during overlap, separate and reopen them before the next note.
+
+## Accompaniment
+
+Open **Accompaniment** to choose an arpeggiator, bass pattern, or a 16-step drum pattern and start the transport. Played chords drive the bass and arpeggiator. Turn off the direct chord to hear the accompaniment on its own. The drums can also loop independently. With a MIDI output selected they use channel 10.
 
 ## Choose a chord octave
 
@@ -81,7 +85,7 @@ To reassign a movement, check the effect and open its gesture menu. For example,
 
 The player saves Helper choices separately for each layout and hand bank in the current browser when local storage is available. Reopen the same site at the same address and port, then select the layout to recall them. For a repeatable local address, use a fixed port, for example `./Mac-Telefon-Tablet.command --port 8443` on the LAN. In a two-role layout, swapping sides moves the assignments with their role. Free play and Song performance use the assignments of their active camera layout. Configure the hands before **Start camera**, or use **Stop & release** to change a running setup.
 
-Each Helper hand has **Return on Lift** and **Keep Last Value** choices. Return resets continuous values when the hand disappears and centers a released default bend pinch. Keep retains the last continuous values and continues a new default bend pinch from its retained position. Missing hands release sustain. A stale video stream, camera interruption, page hiding or Stop resets owned controls under both policies.
+Each Helper hand has **Return on Lift** and **Keep Last Value** choices. Return resets continuous values when the hand disappears and centers a released default bend pinch. Keep retains the last continuous values and continues a new default bend pinch from its retained position. Missing hands release sustain. A stale video stream, camera interruption, page freeze or Stop resets owned controls under both policies.
 
 Each bank has **Gesture sensitivity** from 0.25× to 4× and **Smoothing** from 0 to 0.95, displayed as 0–95%. The defaults are 1× and 0%. Greater sensitivity reaches the control extremes with less movement; greater smoothing makes continuous changes more gradual. Smoothing uses elapsed capture time so the response does not depend on a fixed camera frame rate. These settings apply to that bank's selected continuous controls. Sustain remains a hold or latch gesture.
 
