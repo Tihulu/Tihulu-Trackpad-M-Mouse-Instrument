@@ -4,7 +4,13 @@ import {pitchName,validPad} from './pad-bank.js';
 export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   const $=id=>document.getElementById(id), dialog=$('pad-editor'), rows=$('voice-rows');
   const recipes={single:[0],major:[0,4,7],minor:[0,3,7],dim:[0,3,6],power:[0,7],sus4:[0,5,7],major7:[0,4,7,11],minor7:[0,3,7,10]};
-  const inputPitch=row=>Number(row.querySelector('select').value)+Number(row.querySelector('input').value)/100;
+  function inputPitch(row) {
+    const note=Number(row.querySelector('select').value), cents=Number(row.querySelector('input').value);
+    const original=Number(row.dataset.pitch);
+    // Show two decimals on a narrow screen; an unchanged offset keeps the exact catalog tuning.
+    const originalCents=(original-Math.round(original))*100;
+    return note+(cents===Number(originalCents.toFixed(2))?originalCents:cents)/100;
+  }
   function inspect() {
     const notes=[...rows.children].map(inputPitch);
     const valid=validPad({notes});
@@ -15,12 +21,12 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
     $('pad-error').textContent=error?t('invalidVoicing'):'';
   }
   function voice(pitch) {
-    const line=document.createElement('div');line.className='voice-row';
+    const line=document.createElement('div');line.className='voice-row';line.dataset.pitch=pitch;
     const note=document.createElement('select'),cents=document.createElement('input'),del=document.createElement('button');
     for(let i=0;i<128;i++)note.add(new Option(pitchName(i,settings.lang,true)+' · '+i,i));
     note.value=Math.round(pitch);
     cents.type='number';cents.min='-50';cents.max='50';cents.step='any';cents.required=true;
-    cents.value=String(+((pitch-Math.round(pitch))*100).toFixed(8));
+    cents.value=String(+((pitch-Math.round(pitch))*100).toFixed(2));
     note.setAttribute('aria-label',t('note'));cents.setAttribute('aria-label',t('cents'));
     del.type='button';del.textContent='×';del.setAttribute('aria-label',t('removeVoice'));
     del.onclick=()=>{line.remove();inspect();};
