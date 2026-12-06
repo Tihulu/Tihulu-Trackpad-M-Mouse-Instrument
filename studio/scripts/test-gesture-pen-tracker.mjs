@@ -403,3 +403,18 @@ test('a partly covered grey shaft can rotate and relocate without sounding on th
   }
   assert.fail('a change of both framing and visible shaft length prevented reacquisition');
 });
+
+test('a focused colour pen keeps its tip when its hue fades and only its outline matches',()=>{
+  const original=roomFrame([[155,244]],false),faded=roomFrame([[155,244,[90,90,90]]],false),wide=scene();
+  const ref=samplePenFocus(original,{x:155.5/640,y:244/480},{x:155.5/640,y:216/480});
+  assert.ok(ref.alternate && !ref.outline);
+  for(const model of [ref,{...ref,alternate:null}]){
+    const tracker=createPenTracker({mode:'color',focusRefs:[model,null]});
+    const step=(frame,time)=>tracker.update(wide,time,zones,box=>cropPenPixels(frame,box));
+    assert.ok(step(original,0).pens[0]);
+    const {pens,hits}=step(faded,17);
+    assert.deepEqual(hits,[]);
+    if(model.alternate){assert.ok(pens[0]);close(pens[0].x,155.5/640,.008);close(pens[0].y,244/480,.008);}
+    else assert.equal(pens[0],null);
+  }
+});
