@@ -493,14 +493,7 @@ function searchPenWindow(detector,pixels,ref,tipEnd) {
     return detector.outlines(ref.outline,tipEnd);
   }
   detector.label(pixels,[ref.rgb,null],false);
-  const candidates=detector.components(false,tipEnd,false,false,false,48);
-  if(ref.alternate){
-    detector.prepareOutline(pixels);
-    for(const c of detector.outlines(ref.alternate,tipEnd)){
-      if(!candidates.some(other=>sameShaft(c,other) || sameShaft(other,c)))candidates.push(c);
-    }
-  }
-  return candidates;
+  return detector.components(false,tipEnd,false,false,false,48);
 }
 
 // Sample the interior of the observed shaft at four stations. This compact colour
@@ -729,17 +722,32 @@ export function createPenTracker(options={}) {
         const inspect=(window,remote)=>{
           const pixels=readArea ? readArea(window) : cropPenPixels(frame,window);
           const matches=[];
-          for(const local of searchPenWindow(closeDetectors[id],pixels,ref,end)){
-            if(local.x<.012 || local.x>.988 || local.y<.012 || local.y>.988)continue;
-            const c=inScene(local,window),len=Math.hypot(c.x-c.otherX,c.y-c.otherY);
-            if(ref.length>.02 ? len<ref.length*(remote ? .32 : .28) || len>ref.length*1.95 : c.shaft)continue;
-            const cost=matchAppearance(pixels,local,ref);
-            if(useFocus && cost>(remote ? 33 : 53))continue;
-            matches.push({...c,cost:cost+12*Math.abs(Math.log((len+.01)/(ref.length+.01)))});
+          function assess(candidates){
+            for(const local of candidates){
+              if(local.x<.012 || local.x>.988 || local.y<.012 || local.y>.988)continue;
+              const c=inScene(local,window),len=Math.hypot(c.x-c.otherX,c.y-c.otherY);
+              if(!remote && !t.point && distance(c,last)>.55*Math.max(window.width,window.height))continue;
+              if(ref.length>.02 ? len<ref.length*(remote ? .32 : .28) || len>ref.length*1.95 : c.shaft)continue;
+              const cost=matchAppearance(pixels,local,ref);
+              if(useFocus && cost>(remote ? 33 : 53))continue;
+              matches.push({...c,cost:cost+12*Math.abs(Math.log((len+.01)/(ref.length+.01)))});
+            }
+          }
+          const scanner=closeDetectors[id];
+          assess(searchPenWindow(scanner,pixels,ref,end));
+          // A clean colour-and-length match already measures this shaft. Reserve the
+          // second pixel pass for faded, partially covered or otherwise uncertain pens.
+          const locked=t.point && !t.missed && !remote;
+          if(ref.alternate && !(locked && matches.some(c=>c.cost<=20))){
+            scanner.prepareOutline(pixels);
+            assess(scanner.outlines(ref.alternate,end).filter(local=>{
+              const c=inScene(local,window);
+              return !matches.some(other=>sameShaft(c,other) || sameShaft(other,c));
+            }));
           }
           return matches;
         };
-        let seen=inspect(box,false).filter(c=>(t.point || distance(c,last)<=.55*Math.max(box.width,box.height)));
+        let seen=inspect(box,false);
         if(useFocus && seen.length){
           // The closest edge to the old tap need not be the pen. Compare its
           // measured appearance with every other local candidate before any
