@@ -243,6 +243,7 @@ for (const [scenario,title] of Object.entries({
       browser.kill();await exited;
     }
     if(server)await new Promise(resolve=>server.close(resolve));
-    fs.rmSync(directory,{recursive:true,force:true});
+    // Chromium helpers can finish their last profile write after the main process exits.
+    fs.rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 });
