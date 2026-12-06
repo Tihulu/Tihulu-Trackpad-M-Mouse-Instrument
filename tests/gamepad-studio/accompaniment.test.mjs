@@ -67,10 +67,36 @@ test('two players independently follow each tuned Nihâvend chord voice; CC64, d
 
 test('saved arrangements preserve the step grid and rebind a self chord source across players',()=>{
   const slot=2, player=createPlayer(slot), settings=normalizeAccompaniment({dry:false,bass:'dub',arp:'down',drums:{enabled:true}},slot);
-  settings.drums.rows.lowTom[15]=true;player.accompaniment=settings;
+  settings.drums.rows.lowTom[15]=true;settings.drums=normalizeDrumPattern(settings.drums);player.accompaniment=settings;
   const memory=new Map(), store={get length(){return memory.size;},key:i=>[...memory.keys()][i],setItem:(k,v)=>memory.set(k,v),getItem:k=>memory.get(k)};
   const saved=saveSong(store,'Nihâvend trio',player);
   const other=applyPersonal(createPlayer(1),saved);
   assert.deepEqual(other.accompaniment,{...settings,source:1});
   assert.deepEqual(sanitizePlayer(JSON.parse(JSON.stringify(player)),2).accompaniment,settings);
+});
+
+test('note-triggered grid follows the chosen player, USB input and replay, while latch reset is scoped',()=>{
+  const ps=[0,1,2,3].map(createPlayer), hits=[];
+  for(const p of ps) p.accompaniment=normalizeAccompaniment({source:p.id,drums:{enabled:false}},p.id);
+  ps[0].accompaniment=normalizeAccompaniment({source:1,drums:{enabled:true,trigger:'notes',latch:true}},0);
+  ps[2].accompaniment=normalizeAccompaniment({source:2,drums:{enabled:true,trigger:'notes'}},2);
+  const audio={noteOn(){},noteOff(){},releasePrefix(){},setControl(){},panic(){}};
+  const perf=new Performance({audio,midi:new MidiManager(),getPlayers:()=>ps});perf.running=true;
+  const clock=new Sequencer({...dummyTime,slotCount:12,onGrid:step=>hits.push([step,...ps.filter(p=>perf.drumGateOpen(p.id)).map(p=>p.id)])});
+  perf.setSequenceTransport(clock);syncAccompaniment(clock,ps);clock.start();
+  assert.deepEqual(hits,[]);
+  perf.inputNote(2,67,85,'usb-1');assert.deepEqual(hits,[[0,2]]);
+  perf.inputNote(2,70,85,'usb-2');perf.inputNote(2,67,0,'usb-1');
+  assert.equal(perf.drumGateOpen(2),true);perf.inputNote(2,70,0,'usb-2');
+  assert.equal(clock.gridEnabled,false);
+  const chord={slot:1,isChord:true,notes:nihavend.chords[2].notes.map(v=>v.midi+v.cents/100),velocity:95};
+  perf.replayGesture('take-a',chord);assert.deepEqual(hits.at(-1),[0,0]);perf.releaseLoopGesture('take-a',chord);
+  assert.equal(perf.drumGateOpen(0),true);assert.equal(perf.drumGateOpen(2),false);
+  const keep=ps[0].accompaniment;ps[0].accompaniment=normalizeAccompaniment({...keep,drums:{...keep.drums,latch:false}},0);
+  perf.setDrumGate(0,keep);syncAccompaniment(clock,ps,perf.anyDrumGateOpen());
+  assert.equal(clock.gridEnabled,false);
+  ps[0].accompaniment=keep;
+  perf.inputNote(1,67,85,'usb-1');perf.inputNote(1,67,0,'usb-1');
+  perf.inputNote(2,63,85,'other');perf.resetDrumSource(1);assert.equal(perf.drumGateOpen(0),false);assert.equal(perf.drumGateOpen(2),true);
+  perf.stopPlayer(1,true);assert.equal(perf.drumGateOpen(2),true);perf.panic();assert.equal(clock.gridEnabled,false);
 });

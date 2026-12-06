@@ -218,3 +218,19 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 @media(min-width:860px) {
   .table-grid:is([data-count="5"],[data-count="6"]) {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.groove-picker {display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-block:.5rem;}
+.drum-lane-tools {display:flex; align-items:center; flex-wrap:wrap; gap:.6rem;}
+.drum-lane-tools select {width:auto; min-width:7rem; max-width:100%;}
+.drum-lane-tools label {display:inline-flex; align-items:center; gap:.35rem; margin:0;}
+.drum-lane-tools input {width:auto;}
+.drum-pattern-row.drum-muted {opacity:.65;}
+
+.loop-panel{margin-top:1rem;border-top:1px solid var(--line);padding-top:.75rem}
+.loop-panel summary{cursor:pointer;font-weight:650}
+.loop-controls{display:grid;gap:.6rem;margin-top:.65rem}
+.loop-controls label,.loop-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.loop-controls input{width:5rem}
+.loop-controls button,.loop-controls input{border:1px solid var(--line);border-radius:.35rem;padding:.35rem .55rem;color:inherit;background:transparent;font:inherit}
+.loop-controls button:disabled{opacity:.45}
+.loop-controls output{font-size:.85rem}

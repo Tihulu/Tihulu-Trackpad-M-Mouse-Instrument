@@ -111,16 +111,16 @@ async function run(url) {
     await page.click('#table-setup');
     assert.equal(await page.inputValue('#table-bank-group'),'1');
     await page.selectOption('#root','4');await page.click('#bass-enabled');
-    await page.locator('#drum-pattern input').check();
+    await page.locator('#drum-pattern .drum-enable input').check();
     await page.locator('#drum-pattern button[aria-label="Low tom, step 1"]').click();
     await page.selectOption('#table-bank-group','0');
     assert.equal(await page.inputValue('#root'),'7');
     assert.equal(await page.inputValue('#arp-style'),'down');
     assert.equal(await page.locator('#bass-enabled').getAttribute('aria-checked'),'false');
-    assert.equal(await page.locator('#drum-pattern input').isChecked(),false);
+    assert.equal(await page.locator('#drum-pattern .drum-enable input').isChecked(),false);
     await page.click('#arp-enabled');await page.selectOption('#table-bank-group','1');
     assert.equal(await page.inputValue('#root'),'4');
-    assert.equal(await page.locator('#drum-pattern input').isChecked(),true);
+    assert.equal(await page.locator('#drum-pattern .drum-enable input').isChecked(),true);
     assert.equal(await page.locator('#bass-enabled').getAttribute('aria-checked'),'true');
     await page.click('#table-setup');
     assert.equal(await page.locator('.table-seat:not([hidden])').count(),4);
@@ -146,7 +146,7 @@ async function run(url) {
     await page.reload();await page.waitForSelector('.table-playing');
     assert.equal(await page.locator('#table-drums2-pads [data-index="0"] .pad-degree').innerText(),'MIDI 41');
     await page.click('#table-setup');assert.equal(await page.inputValue('#table-bank-group'),'1');
-    assert.equal(await page.inputValue('#root'),'4');assert.equal(await page.locator('#drum-pattern input').isChecked(),true);
+    assert.equal(await page.inputValue('#root'),'4');assert.equal(await page.locator('#drum-pattern .drum-enable input').isChecked(),true);
     await page.click('#table-setup');
     await page.locator('.table-layout summary').click();
     await page.selectOption('[data-table-angle="chords"]','0');

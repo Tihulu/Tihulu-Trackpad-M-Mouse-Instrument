@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WORLD_SCALES,getScale} from '../../docs/shared/world-scales.js';
 import {defaultPad} from '../../docs/mobile-studio/pad-bank.js';
-import {PAD_COUNT,DEFAULT_DRUMS,SONG_REPERTOIRE,chordBank,drumBank,readPresets,writePreset,scaleFamily,songBank} from '../../docs/mobile-studio/pad-library.js';
+import {PAD_COUNT,DEFAULT_DRUMS,DRUM_KITS,SONG_REPERTOIRE,chordBank,drumBank,readPresets,writePreset,scaleFamily,songBank} from '../../docs/mobile-studio/pad-library.js';
 
 test('factory banks use the source concert octave and preserve cents for every voice',()=>{
   assert.equal(PAD_COUNT,16);
@@ -31,4 +31,18 @@ test('saving a named bank preserves pad sixteen and does not overwrite other ban
   [saved]=readPresets(storage,'chords');assert.equal(saved.name,'Reprise');assert.equal(saved.bank.pads[15].name,'Updated');
   assert.equal(map.size,3);assert.equal(map.get('other'),'routing state');
   assert.throws(()=>writePreset(storage,'chords','',bank,'id3'));
+});
+
+test('each genre kit loads sixteen independent pads and its edited copy round-trips without changing the factory kit',()=>{
+  const map=new Map(),storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:key=>map.get(key),setItem:(k,v)=>map.set(k,v)};
+  for(const kit of DRUM_KITS){
+    const editable=drumBank(kit.bank);
+    assert.equal(kit.bank.length,16);assert.deepEqual(editable,kit.bank);
+    assert.ok(kit.titleTR && kit.description.tr);
+    editable[15].note=113;editable[15].name='Final';
+    writePreset(storage,'drums','Edit '+kit.id,editable,kit.id);
+    assert.deepEqual(readPresets(storage,'drums').find(row=>row.id===kit.id).bank,editable);
+    assert.notEqual(kit.bank[15].note,113);
+  }
+  assert.equal(new Set(DRUM_KITS.map(k=>JSON.stringify(k.bank))).size,DRUM_KITS.length);
 });

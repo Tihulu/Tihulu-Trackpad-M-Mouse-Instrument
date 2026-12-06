@@ -104,6 +104,7 @@ export class Sequencer {
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
+    this.loopClock = false; this.performanceLoop = null;
     this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.running = false; this.bpm = 110;
@@ -146,11 +147,12 @@ export class Sequencer {
   }
 
   /** Most recent manual chord on sourceSlot. An empty array immediately releases every follower. */
-  setChord(sourceSlot, values, {retrigger = false, keepMuted = false} = {}) {
+  setChord(sourceSlot, values, {retrigger = false, keepMuted = false, gridEnabled = this.gridEnabled} = {}) {
     if (!validSlot(sourceSlot)) return false;
     const next = snapshot(values), previous = this.chords[sourceSlot];
     const changed = next.length !== previous.length || next.some((n,i) => n !== previous[i]);
-    if (!changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
+    const gridChanged = this._grid(gridEnabled);
+    if (!gridChanged && !changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
     this.chords[sourceSlot] = next;
     for (const part of this.parts) {
       if (!part.config.enabled || part.config.source !== sourceSlot) continue;
@@ -178,15 +180,32 @@ export class Sequencer {
     return true;
   }
   /** Move the one pending gate/beat timer between window hosts without resetting the musical clock. */
-  refreshClock() { if (this.running) this._pump(); }
+  get positionTicks() { return this._phase(this.clock()); }
+  // Loop events retain their musical timestamp even when a JS callback wakes a
+  // few milliseconds late. _pump still checks wall time and skips expired gates.
+  playAtTick(tick, play) {
+    const previous=this.inputTick;
+    this.inputTick=tick;
+    try { play(); } finally { this.inputTick=previous; }
+  }
+  keepLoopClock(active) {
+    if (this.loopClock === active) return;
+    this.loopClock = active; this._pump();
+  }
+  refreshClock() {
+    if (this.running) { this._pump(); this.performanceLoop?.refresh(); }
+  }
 
   setGridEnabled(enabled) {
+    if (!this._grid(enabled)) return false;
+    this._pump(); return true;
+  }
+  _grid(enabled) {
     const next = Boolean(enabled);
     if (this.gridEnabled === next) return false;
     this.gridEnabled = next;
-    this.nextGridTick = Math.ceil(this._phase(this.clock()) - EPSILON);
+    this.nextGridTick = Math.ceil((this.inputTick ?? this.positionTicks) - EPSILON);
     if (this.nextGridTick === this.lastGridTick) this.nextGridTick++;
-    this._pump();
     return true;
   }
   setMetronome(enabled) {
@@ -209,7 +228,7 @@ export class Sequencer {
     // A tempo edit preserves the current fractional step and rescales remaining gates.
     const now = this.clock();
     if (this.origin !== null) { this.originTick = this._phase(now); this.origin = now; }
-    this.bpm = bpm; this._pump(); return true;
+    this.bpm = bpm; this._pump(); this.performanceLoop?.refresh(); return true;
   }
 
   start() {
@@ -218,7 +237,8 @@ export class Sequencer {
     this._pump();
   }
   stop() {
-    this.running = false; this._cancelTimer(); this.origin = null; this.originTick = 0;
+    this.running = false; this.performanceLoop?.stop(); this.performanceLoop?.resetInputs();
+    this._cancelTimer(); this.origin = null; this.originTick = 0;
     this.nextBeatTick = 0; this.lastBeatTick = null;
     this.chords = Array.from({length:SLOT_COUNT}, () => []);
     for (const part of this.parts) { this._silence(part, true); part.nextTick = 0; part.waitingForChord = false; }
@@ -227,7 +247,7 @@ export class Sequencer {
 
   _join(part) {
     const stride = STRIDE[part.config.rate];
-    part.nextTick = Math.ceil((this._phase(this.clock()) - EPSILON) / stride) * stride;
+    part.nextTick = Math.ceil(((this.inputTick ?? this.positionTicks) - EPSILON) / stride) * stride;
   }
   _silence(part, resetStep) {
     const voices = part.voices.splice(0);
@@ -274,7 +294,7 @@ export class Sequencer {
     this._cancelTimer();
     if (!this.running) return;
     const ready = this.parts.filter(part => this._ready(part));
-    if (!ready.length && !this.metronome && !this.gridEnabled) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
+    if (!ready.length && !this.metronome && !this.gridEnabled && !this.loopClock) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
     const now = this.clock();
     if (this.origin === null) {
       // The first real chord starts immediately. Later parts join the same phase.
@@ -325,6 +345,7 @@ export class Sequencer {
       }
       wake = Math.min(wake, part.nextTick, part.gateEnd ?? Infinity);
     }
+    if (!Number.isFinite(wake)) return;
     const wakeTime = this.origin + (wake - this.originTick) * this._tickMs();
     this.timer = this.setTimer(() => {
       if (generation !== this.generation) return;

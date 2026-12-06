@@ -357,7 +357,8 @@ test('two chord pads drive their own arp, bass and drum tracks on one transport'
   assert.ok(!wire.slice(after).some(m=>m[0]===0x91 || (m[0]===0x99 && m[1]===36)));
   assert.deepEqual(engine.seq.state(3).chord,[64.25,67]);
   engine.chordOff('second');const count=wire.length;advance(500);
-  assert.equal(wire.length,count);assert.deepEqual(engine.chordActive,[false,false]);
+  assert.deepEqual(wire.slice(count),[[0x89,45,0]],'only the previous tom gate may finish after the last pad is released');
+  assert.deepEqual(engine.chordActive,[false,false]);
 });
 
 test('two pad banks preserve separate per-voice bends, sustain and note owners',async t=>{
@@ -382,4 +383,48 @@ test('two pad banks preserve separate per-voice bends, sustain and note owners',
   engine.chordOff('two');assert.equal(engine.tuned.voices.size,2);
   engine.releaseControl('helper','pedal');assert.equal(engine.tuned.voices.size,0);
   assert.ok(wire.some(m=>(m[0]&240)===128 && m[1]===61));
+});
+
+test('a three-bar take repeats both Pocket seats and just the played drums; Stop keeps a live pedal and live chord',async t=>{
+  const {engine,advance,wire,local,route}=setup(t);
+  await engine.start();engine.setTempo(120);route('chords','arp','bass','drums','helper');
+  const notes=[55,58-0.0566,62+0.0189];
+  engine.setSequence('arp',{enabled:true,pattern:'up'},0);
+  engine.setSequence('bass',{enabled:true,pattern:'root'},1);
+  engine.setDrumPattern(0,{enabled:true,trigger:'notes'});
+  assert.equal(engine.loop.record(3),true);
+  engine.chordOn('a',notes,95,0);
+  engine.chordOn('b',[62],84,1);
+  engine.control('helper','sustain',1,'pedal');
+  advance(40);engine.drum({voice:'rim',note:37},104);
+  advance(60);engine.chordOff('a');
+  advance(80);engine.chordOff('b');engine.releaseControl('helper','pedal');
+  assert.equal(engine.loop.take.notes.length,3);assert.equal(engine.loop.take.drums.length,1);
+  advance(5820);assert.equal(engine.loop.state,'playing');
+  const recordedLocal=local.filter(([method,,,,key])=>method==='noteOn' && key?.includes('touch:loop:'));
+  assert.deepEqual(recordedLocal.map(([,n])=>n),notes);
+  const count=note=>wire.filter(([status,n])=>status===153 && n===note).length;
+  advance(44);assert.equal(count(37),2);assert.equal(count(36),2);
+  engine.chordOn('other',[76],97,1);engine.control('helper','sustain',1,'live pedal');
+  engine.loop.stop();assert.ok(engine.gestures.has('other'));assert.equal(engine.gestures.size,1);
+  assert.equal(engine.controls.size,1);assert.equal(engine.loop.state,'idle');
+  engine.releaseControl('helper','live pedal');engine.chordOff('other');
+  assert.equal(engine.seq.state(3).chord.length,0);
+  assert.equal(engine.loop.take.notes.length,3);
+});
+
+test('per-seat note trigger, continuous groove and drum latch survive other seats releasing; panic silences both styles',async t=>{
+  const {engine,advance,local}=setup(t);await engine.start();engine.setTempo(120);
+  const rhythm=(sound,trigger,latch)=>({enabled:true,trigger,latch,
+    rows:{kick:Array(16).fill(true),snare:Array(16).fill(false),hat:Array(16).fill(false),lowTom:Array(16).fill(false)},
+    sounds:{kick:sound}});
+  const hits=voice=>local.filter(e=>e[0]==='playDrum'&&e[1]===voice).length;
+  engine.setDrumPattern(0,rhythm('kick','notes',true));engine.setDrumPattern(1,rhythm('snare','continuous',false));
+  advance(300);assert.equal(hits('kick'),0);assert.ok(hits('snare')>=2);
+  engine.chordOn('one',[55],94,0);advance(250);engine.chordOff('one');
+  const a=hits('kick'),b=hits('snare');advance(500);
+  assert.ok(hits('kick')>a);assert.ok(hits('snare')>b);
+  engine.setDrumPattern(0,rhythm('kick','notes',false));const c=hits('kick');advance(400);assert.equal(hits('kick'),c);
+  engine.panic();const quiet=local.length;advance(600);assert.equal(local.length,quiet);
+  engine.setDrumPattern(1,rhythm('snare','continuous',false));advance(250);assert.ok(local.length>quiet);
 });

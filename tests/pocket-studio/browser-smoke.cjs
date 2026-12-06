@@ -185,9 +185,12 @@ async function verifyPadPresets(browser,url) {
     await page.click('#library-close');
     await page.click('[data-tab=drums]');assert.equal(await page.locator('#pads [data-drum]').count(),16);
     await page.click('#open-pad-library');await page.selectOption('#library-family','kits');
-    assert.deepEqual(await page.locator('#library-item option').evaluateAll(items=>items.map(el=>el.value)),['','gm-studio','toms-cymbals']);
-    await page.selectOption('#library-item','toms-cymbals');await page.click('#library-load');
-    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/41/);
+    assert.deepEqual(await page.locator('#library-item option').evaluateAll(items=>items.map(el=>el.value)),['','gm-studio','toms-cymbals','house','jazz-ride','funk-percussion']);
+    for(const [id,note] of [['toms-cymbals',41],['house',36],['funk-percussion',36],['jazz-ride',51]]) {
+      await page.selectOption('#library-item',id);await page.click('#library-load');
+      assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),new RegExp(String(note)));
+      if(id!=='jazz-ride') {await page.click('#open-pad-library');await page.selectOption('#library-family','kits');}
+    }
     await page.click('#drum-edit');await page.selectOption('#drum-slot','15');
     await page.fill('#drum-name','Final hit');await page.selectOption('#drum-voice','rim');await page.fill('#drum-midi','113');
     await page.click('#drum-save');await page.click('#open-pad-library');await page.fill('#library-name','My 16');
@@ -196,7 +199,7 @@ async function verifyPadPresets(browser,url) {
     await page.click('#drum-reset');await page.click('#open-pad-library');await page.selectOption('#library-item',kit);
     await page.click('#library-load');await page.reload();await page.click('[data-tab=drums]');
     assert.equal(await page.locator('#pads [data-index="15"] strong').innerText(),'Final hit');
-    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/41/);
+    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/51/);
     assert.match(kit,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
     await page.click('#mixer-open');await page.click('#midi-connect');
     for(const part of ['drums','chords','arp','bass']) {
@@ -216,6 +219,44 @@ async function verifyPadPresets(browser,url) {
     await page.locator('#pads [data-index="2"]').click();await page.waitForFunction(()=>[55,58,62].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
     assert.deepEqual(errors,[]);
   } finally {await ctx.close();}
+}
+
+async function verifyPerformanceLoop(browser,url) {
+  const c=await browser.newContext({viewport:{width:900,height:1000}});
+  try {
+    await c.addInitScript(installVirtualDevices);
+    const page=await c.newPage();
+    await page.goto(url);
+    await page.click('#mixer-open');await page.click('#midi-connect');
+    for (const part of ['chords','bass','drums']) {
+      await page.selectOption('#route-'+part+'-mode','both');
+      await page.selectOption('#route-'+part+'-output','test-out');
+    }
+    await page.click('#mixer-close');await page.click('#audio-start');
+    await page.fill('#tempo','240');await page.locator('#tempo').press('Tab');
+    await page.click('#bass-enabled');
+    await page.locator('#drum-pattern .drum-enable input').check();
+    const panel=page.locator('.loop-panel'), field=page.locator('[data-loop-bars]');
+    await panel.locator('summary').click();
+    await field.fill('3');await page.click('[data-loop-action=record]');
+    await page.waitForSelector('[data-loop-state=recording]');
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>probe.packets.some(b=>b[0]===0x92 && b[2]>0));
+    await page.keyboard.up('a');
+    await page.click('[data-tab=drums]');await page.locator('#pads [data-drum]').nth(4).click();
+    await page.evaluate(()=>{probe.packets.length=0;});
+    await page.waitForSelector('[data-loop-state=playing]');
+    await page.waitForFunction(()=>[0x90,0x92,0x99].every(status=>probe.packets.some(b=>b[0]===status && b[2]>0)));
+    await page.waitForFunction(()=>probe.packets.some(b=>b[0]===0x80));
+    await page.click('[data-loop-action=stop]');await page.waitForSelector('[data-loop-state=idle]');
+    await page.waitForTimeout(120);
+    const before=await page.evaluate(()=>probe.packets.length);await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(()=>probe.packets.length),before);
+    await page.click('[data-loop-action=play]');await page.waitForSelector('[data-loop-state=playing]');
+    await page.click('#panic');await page.waitForSelector('[data-loop-state=idle]');
+    await page.click('[data-loop-action=clear]');assert.equal(await page.locator('[data-loop-action=play]').isDisabled(),true);
+    console.log('Passed a three-bar Pocket loop: live chord and drum, following bass/kit, repeat, Stop, replay, Panic and Clear.');
+  } finally {await c.close();}
 }
 
 async function main(url) {
@@ -318,6 +359,7 @@ async function main(url) {
     await page.selectOption('#scale-tradition','Turkish / Ottoman');
     await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
+    await verifyPerformanceLoop(browser,url);
     await verifyStandaloneAir(browser, url);
     await verifyPadPresets(browser,url);
     console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment. Both 16-pad banks reload named setups, drum timbre and MIDI note are independent, and muted latched chords still drive bass and arpeggio. Standalone Air plays without MIDI, restores axis assignments and offers camera after XR failure.');

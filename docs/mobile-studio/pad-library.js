@@ -14,6 +14,8 @@ export const DEFAULT_DRUMS = kit.map((voice,i) => ({
   voice, note: i < 12 ? DRUM_NOTES[voice] : [35,40,44,53][i-12], name: ''
 }));
 
+const kitPads = pairs => pairs.map(([voice,note])=>({voice,note,name:''}));
+
 export const DRUM_KITS = [
   {
     id:'gm-studio', title:'Studio kit · General MIDI', titleTR:'Stüdyo seti · General MIDI',
@@ -25,9 +27,35 @@ export const DRUM_KITS = [
     id:'toms-cymbals', title:'Toms & cymbals · General MIDI', titleTR:'Tomlar ve ziller · General MIDI',
     description:{en:'Six GM tom notes (41, 43, 45, 47, 48, 50) use the low, mid and high built-in toms. Pads 7–8 play rim and cowbell. The lower half plays hats, splash, crashes and rides. Splash uses the built-in crash voice.',
       tr:'Altı GM tom notası (41, 43, 45, 47, 48, 50) dahili pes, orta ve tiz tomları kullanır. 7–8. padlerde kasnak ve inek çanı var. Alt iki sıra hi-hat, splash, crash ve ride zillerini çalar. Splash için iç seste crash kullanılır.'},
-    bank:[['tomlow',41],['tomlow',43],['tommid',45],['tommid',47],['tomhigh',48],['tomhigh',50],['rim',37],['cowbell',56],
-      ['closedhat',42],['closedhat',44],['openhat',46],['crash',55],['crash',49],['crash',57],['ride',51],['ride',59]]
-      .map(([voice,note])=>({voice,note,name:''}))
+    bank:kitPads([['tomlow',41],['tomlow',43],['tommid',45],['tommid',47],['tomhigh',48],['tomhigh',50],['rim',37],['cowbell',56],
+      ['closedhat',42],['closedhat',44],['openhat',46],['crash',55],['crash',49],['crash',57],['ride',51],['ride',59]])
+  },
+  {
+    id:'house', title:'House · four on the floor', titleTR:'House · dört vuruş',
+    description:{en:'The top row pairs kick, clap, closed and open hi-hat. The second row adds an alternate kick, electric snare, pedal hat and ride. Toms, rim, cowbell and crash fill the lower rows.',
+      tr:'Üst sırada bas davul, alkış, kapalı ve açık hi-hat var. İkinci sırada alternatif bas davul, elektronik trampet, pedal hi-hat ve ride çalınır. Alt sıralarda tomlar, kasnak, inek çanı ve crash bulunur.'},
+    bank:kitPads([['kick',36],['clap',39],['closedhat',42],['openhat',46],
+      ['kick',35],['snare',40],['closedhat',44],['ride',51],
+      ['rim',37],['tomlow',41],['tommid',47],['tomhigh',50],
+      ['cowbell',56],['crash',49],['ride',53],['crash',55]])
+  },
+  {
+    id:'jazz-ride', title:'Jazz · ride and cross-stick', titleTR:'Caz · ride ve kasnak',
+    description:{en:'The first row puts ride, ride bell, pedal hi-hat and side stick under four fingers. The second row holds the acoustic kit. Alternate toms, rides and crash cymbals sit below.',
+      tr:'İlk sırada dört parmağın altında ride, ride göbeği, pedal hi-hat ve kasnak bulunur. Akustik davullar ikinci sırada, alternatif tomlar ve ziller alt sıralardadır.'},
+    bank:kitPads([['ride',51],['ride',53],['closedhat',44],['rim',37],
+      ['kick',35],['snare',38],['closedhat',42],['openhat',46],
+      ['tomlow',43],['tommid',47],['tomhigh',48],['tomhigh',50],
+      ['ride',59],['crash',55],['crash',49],['crash',57]])
+  },
+  {
+    id:'funk-percussion', title:'Funk · kit and hand percussion', titleTR:'Funk · davul ve el perküsyonu',
+    description:{en:'Play kick, snare, side stick and cowbell across the first row. The third row sends GM high/low bongos and open high/low congas (60, 61, 63, 64), voiced by the built-in toms.',
+      tr:'İlk sırada bas davul, trampet, kasnak ve inek çanı çalınır. Üçüncü sıra MIDI’de tiz ve pes bongo ile açık tiz ve pes conga (60, 61, 63, 64) gönderir. İç seste bunları tomlar çalar.'},
+    bank:kitPads([['kick',36],['snare',38],['rim',37],['cowbell',56],
+      ['closedhat',42],['closedhat',44],['openhat',46],['clap',39],
+      ['tomhigh',60],['tommid',61],['tommid',63],['tomlow',64],
+      ['kick',35],['snare',40],['crash',49],['ride',51]])
   }
 ];
 

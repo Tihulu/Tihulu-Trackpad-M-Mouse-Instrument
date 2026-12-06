@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const copy = {
-  padGroup:['Edit pad set','Düzenlenecek pad seti'],padSet1:['Chord & drum pads 1','Akor ve davul padleri 1'],padSet2:['Chord & drum pads 2','Akor ve davul padleri 2'],
+  performanceLoop:['Performance loop','Performans loop’u'],padGroup:['Edit pad set','Düzenlenecek pad seti'],padSet1:['Chord & drum pads 1','Akor ve davul padleri 1'],padSet2:['Chord & drum pads 2','Akor ve davul padleri 2'],
   lowestNote:['Lowest note','En pes nota'],highestNote:['Highest note','En tiz nota'],followRoot:['Reset to root range','Karar sesinin aralığına dön'],
   tableEnter:['Tabletop','Masa modu'],tableLeave:['Single instrument','Tek enstrüman'],tableTitle:['Tabletop ensemble','Masa topluluğu'],
   tablePanels:['Panels','Paneller'],tableSetup:['Instrument settings','Enstrüman ayarları'],tableAngle:['Panel angle','Panel açısı'],

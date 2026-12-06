@@ -1,3 +1,4 @@
+import {mountPerformanceLoop} from './performance-loop.mjs';
 import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
@@ -478,7 +479,9 @@ function panic() {
   epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
+const loopView=mountPerformanceLoop($('#performance-loop'),{loop:engine.loop,lang:()=>settings.lang,start:unlock});
 function renderText(){
+  loopView.render();
   document.documentElement.lang=settings.lang;
   all('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
   $('#lang').innerHTML='<span class="'+(settings.lang==='tr'?'dim':'')+'">EN</span> / <span class="'+(settings.lang==='en'?'dim':'')+'">TR</span>';

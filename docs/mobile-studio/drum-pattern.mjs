@@ -1,68 +1,131 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const tracks = [
-  {id:'kick', note:36, en:'Kick', tr:'Bas davul', beats:[0,8]},
-  {id:'snare', note:38, en:'Snare', tr:'Trampet', beats:[4,12]},
-  {id:'hat', note:42, en:'Hi-hat', tr:'Hi-hat', beats:[0,2,4,6,8,10,12,14]},
-  {id:'lowTom', note:45, en:'Low tom', tr:'Kalın tom', beats:[]},
-];
-export function normalizeDrumPattern(raw) {
-  const rows = {};
-  for (const {id,beats} of tracks) {
-    const row = raw?.rows?.[id];
-    rows[id] = Array.from({length:16}, (_,i) => Array.isArray(row) ? row[i] === true : beats.includes(i));
-  }
-  return {enabled:raw?.enabled === true, rows};
+// Keep the original lane keys so previously saved pad banks and step edits reopen unchanged.
+const lanes = ['kick', 'snare', 'hat', 'lowTom'];
+const voices = {
+  kick:[36,'Kick','Bas davul'], snare:[38,'Snare','Trampet'], hat:[42,'Hi-hat','Hi-hat'],
+  lowTom:[45,'Low tom','Kalın tom'], midTom:[48,'Mid tom','Orta tom'], highTom:[50,'High tom','İnce tom'],
+  openHat:[46,'Open hi-hat','Açık hi-hat'], crash:[49,'Crash','Crash'], ride:[51,'Ride','Ride'],
+  clap:[39,'Clap','Alkış'], rim:[37,'Rim click','Kenar vuruşu'], cowbell:[56,'Cowbell','Kampana'],
+};
+// Original, editable one-bar grooves. Indices are sixteenth notes starting at zero.
+const eighths = [0,2,4,6,8,10,12,14];
+const grooves = {
+  rock:{name:['Rock backbeat','Rock'], voices:lanes, beats:[[0,8],[4,12],eighths,[]]},
+  house:{name:['House','House'], voices:['kick','clap','openHat','hat'], beats:[[0,4,8,12],[4,12],[2,6,10,14],[3,11,15]]},
+  hiphop:{name:['Half-time hip-hop','Yarı zamanlı hip-hop'], voices:['kick','snare','hat','rim'], beats:[[0,3,10,14],[8],[0,2,4,6,8,10,12,14,15],[7,13]]},
+  funk:{name:['Funk','Funk'], voices:['kick','snare','hat','openHat'], beats:[[0,3,6,10],[4,7,12,15],[0,1,4,6,8,9,12,14],[2,11]]},
+  reggae:{name:['Reggae one-drop','Reggae one-drop'], voices:['kick','rim','hat','highTom'], beats:[[8],[8,15],[2,6,10,14],[13]]},
+  bossa:{name:['Bossa nova','Bossa nova'], voices:['kick','rim','hat','ride'], beats:[[0,6,8,14],[0,3,6,10,12],eighths,[2,10]]},
+  jazzfunk:{name:['Jazz funk','Caz funk'], voices:['kick','snare','ride','openHat'], beats:[[0,5,10],[4,9,12],[0,2,5,6,8,10,13,14],[3,15]]},
+  hand:{name:['Hand percussion · 8/8','El perküsyonu · 8/8'], voices:['lowTom','rim','highTom','clap'], beats:[[0,6,12],[3,9,14],[5,10,15],[6,12]]},
+};
+const validStyle = id => typeof id==='string' && Object.hasOwn(grooves,id);
+const validVoice = id => typeof id==='string' && Object.hasOwn(voices,id);
+function patternData(raw, groove) {
+  const rows={}, sounds={};
+  lanes.forEach((lane,index)=>{
+    const row=raw?.rows?.[lane];
+    rows[lane]=Array.from({length:16},(_,step)=>Array.isArray(row) ? row[step]===true : groove.beats[index].includes(step));
+    sounds[lane]=validVoice(raw?.sounds?.[lane]) ? raw.sounds[lane] : groove.voices[index];
+  });
+  return {rows,sounds};
+}
+export function normalizeDrumPattern(raw, defaultTrigger='notes') {
+  let style=validStyle(raw?.style) ? raw.style : 'rock';
+  const data=patternData(raw,grooves[style]);
+  // A legacy edited beat is its own groove, even if old data has no style field.
+  if (raw?.style==='custom' || lanes.some((lane,i)=>
+      data.rows[lane].some((v,step)=>v!==grooves[style].beats[i].includes(step)) || data.sounds[lane]!==grooves[style].voices[i])) style='custom';
+  const custom=style==='custom' ? data : raw?.custom ? patternData(raw.custom,grooves.rock) : null;
+  const trigger=['continuous','notes'].includes(raw?.trigger) ? raw.trigger : defaultTrigger;
+  return {...data,style,custom,trigger,latch:raw?.latch===true,enabled:raw?.enabled===true,
+    muted:Object.fromEntries(lanes.map(lane=>[lane,raw?.muted?.[lane]===true]))};
+}
+export function chooseDrumStyle(pattern,id) {
+  const state=normalizeDrumPattern(pattern);
+  if (id==='custom' && state.custom) return {...state,...state.custom,style:id};
+  return validStyle(id) ? {...state,...patternData(null,grooves[id]),style:id} : state;
 }
 export function drumsAtStep(pattern, step) {
   if (!pattern?.enabled || !Number.isInteger(step) || step < 0 || step >= 16) return [];
-  return tracks.filter(t => pattern.rows[t.id][step]).map(({id,note}) => ({id, note, velocity:step % 4 === 0 ? 112 : 88}));
+  // Two lanes may share a sound. Articulate a shared GM note only once per step.
+  const hits=new Map();
+  for(const lane of lanes) if(!pattern.muted?.[lane] && pattern.rows?.[lane]?.[step]) {
+    const id=validVoice(pattern.sounds?.[lane]) ? pattern.sounds[lane] : lane;
+    hits.set(id,{id,note:voices[id][0],velocity:step%4===0 ? 112 : 88});
+  }
+  return [...hits.values()];
 }
+
 export function mountDrumPattern(element, {pattern,lang='en',onChange=()=>{}}={}) {
-  let state = normalizeDrumPattern(pattern), language = lang, current = -1;
-  const enable = document.createElement('input');
-  enable.type = 'checkbox';
-  const caption = document.createElement('span'), label = document.createElement('label');
-  label.className = 'drum-enable'; label.append(enable,caption);
-  const grid = document.createElement('div');
-  grid.className = 'drum-pattern-grid';
-  element.replaceChildren(label,grid);
-  const rows = tracks.map(track => {
-    const name = document.createElement('span'), row = document.createElement('div');
-    row.className = 'drum-pattern-row';
-    const cells = Array.from({length:16}, (_,i) => {
-      const button = document.createElement('button');
-      button.type = 'button'; button.textContent = String(i+1);
-      button.addEventListener('click', () => {
-        state.rows[track.id][i] = !state.rows[track.id][i];
-        paint(); onChange(normalizeDrumPattern(state));
-      });
-      row.append(button); return button;
+  let state=normalizeDrumPattern(pattern), language=lang, current=-1;
+  const el=tag=>document.createElement(tag);
+  const enable=el('input'), caption=el('span'), label=el('label');
+  enable.type='checkbox';label.className='drum-enable';label.append(enable,caption);
+  const styleLabel=el('label'), styleTitle=el('span'), styles=el('select');
+  styleLabel.className='groove-picker';styleLabel.append(styleTitle,styles);
+  const grid=el('div');grid.className='drum-pattern-grid';
+  const triggerLabel=el('label'), triggerTitle=el('span'), triggerSelect=el('select');
+  triggerLabel.className='groove-picker';triggerLabel.append(triggerTitle,triggerSelect);
+  const latchLabel=el('label'), latchTitle=el('span'), latch=el('input');
+  latch.type='checkbox';latchLabel.className='drum-gate-lock';latchLabel.append(latch,latchTitle);
+  element.replaceChildren(styleLabel,triggerLabel,latchLabel,label,grid);
+
+  function commit(edited=false) {
+    if (edited) state.style='custom';
+    state=normalizeDrumPattern(state);paint();onChange(normalizeDrumPattern(state));
+  }
+  triggerSelect.addEventListener('change',()=>{state.trigger=triggerSelect.value;commit();});
+  latch.addEventListener('change',()=>{state.latch=latch.checked;commit();});
+  styles.addEventListener('change',()=>{state=chooseDrumStyle(state,styles.value);commit();});
+  enable.addEventListener('change',()=>{state.enabled=enable.checked;commit();});
+  const rows=lanes.map((lane,index)=>{
+    const tools=el('div'), voice=el('select'), mute=el('input'), muteTitle=el('span'), muteLabel=el('label'), row=el('div');
+    tools.className='drum-lane-tools';row.className='drum-pattern-row';mute.type='checkbox';
+    muteLabel.append(mute,muteTitle);tools.append(voice,muteLabel);
+    voice.addEventListener('change',()=>{state.sounds[lane]=voice.value;commit(true);});
+    mute.addEventListener('change',()=>{state.muted[lane]=mute.checked;commit();});
+    const cells=Array.from({length:16},(_,step)=>{
+      const cell=el('button');cell.type='button';cell.textContent=String(step+1);
+      cell.addEventListener('click',()=>{state.rows[lane][step]=!state.rows[lane][step];commit(true);});
+      row.append(cell);return cell;
     });
-    grid.append(name,row); return {track,name,cells};
+    grid.append(tools,row);
+    return {lane,index,voice,mute,muteTitle,cells,row};
   });
-  function paint() {
-    const tr = language === 'tr';
-    caption.textContent = tr ? 'Davul sekansörü' : 'Drum sequencer'; enable.checked = state.enabled;
-    for (const {track,name,cells} of rows) {
-      name.textContent = tr ? track.tr : track.en;
-      cells.forEach((button,i) => {
-        button.setAttribute('aria-label', name.textContent + (tr ? ', adım ' : ', step ') + (i+1));
-        button.setAttribute('aria-pressed', String(state.rows[track.id][i]));
-        button.classList.toggle('drum-current', state.enabled && i === current);
+  function paint(){
+    const tr=language==='tr', ix=tr?2:1;
+    styleTitle.textContent=tr?'Davul tarzı':'Drum style';
+    styles.replaceChildren(...Object.entries(grooves).map(([id,g])=>new Option(g.name[ix-1],id)));
+    if(state.custom)styles.append(new Option(tr?'Özel desen':'Custom groove','custom'));
+    styles.value=state.style;
+    triggerTitle.textContent=tr?'Ritmi başlat':'Drum trigger';
+    triggerSelect.replaceChildren(new Option(tr?'Nota veya akorla':'On note or chord','notes'),new Option(tr?'Sürekli çal':'Run continuously','continuous'));
+    triggerSelect.value=state.trigger;
+    latchLabel.hidden=state.trigger==='continuous';latch.checked=state.latch;
+    latchTitle.textContent=tr?'Kilitle · son notayı bırakınca sürdür':'Latch · keep drums after release';
+    caption.textContent=tr?'Davul sekansörü':'Drum sequencer';enable.checked=state.enabled;
+    for(const {lane,index,voice,mute,muteTitle,cells,row} of rows){
+      voice.replaceChildren(...Object.entries(voices).map(([id,v])=>new Option(v[ix],id)));
+      voice.value=state.sounds[lane];
+      voice.setAttribute('aria-label',tr?'Davul sesi '+(index+1):'Drum voice '+(index+1));
+      const name=voices[voice.value][ix];mute.checked=state.muted[lane];muteTitle.textContent=tr?'Sustur':'Mute';
+      mute.setAttribute('aria-label',muteTitle.textContent+' · '+name+' · '+(index+1));
+      row.classList.toggle('drum-muted',mute.checked);
+      cells.forEach((button,i)=>{
+        button.setAttribute('aria-label',name+(tr?', adım ':', step ')+(i+1));
+        button.setAttribute('aria-pressed',String(state.rows[lane][i]));
+        button.classList.toggle('drum-current',state.enabled && i===current);
       });
     }
   }
-  enable.addEventListener('change', () => {state.enabled = enable.checked; paint(); onChange(normalizeDrumPattern(state));});
   paint();
   return {
-    set(next, nextLang=language) {state = normalizeDrumPattern(next); language = nextLang; paint();},
-    step(index) {
-      if (index === current) return;
-      for (const {cells} of rows) {
-        cells[current]?.classList.remove('drum-current');
-        if (state.enabled) cells[index]?.classList.add('drum-current');
-      }
-      current = index;
+    set(next,nextLang=language){state=normalizeDrumPattern(next);language=nextLang;paint();},
+    step(index){
+      if(index===current)return;
+      for(const {cells} of rows){cells[current]?.classList.remove('drum-current');if(state.enabled)cells[index]?.classList.add('drum-current');}
+      current=index;
     },
   };
 }
@@ -72,13 +135,13 @@ const patternLabels = {
   pulse:['Chord pulses','Akor vuruşları'],house:['House','House'],synthwave:['Synthwave','Synthwave'],
   root:['Root','Kök'],octave:['Octaves','Oktavlar'],groove:['Groove','Groove'],arp:['Arpeggio','Arpej'],disco:['Disco','Disko'],dub:['Dub','Dub'],
 };
-export function normalizeParts(raw, patterns, slot=0) {
+export function normalizeParts(raw, patterns, slot=0, defaultTrigger='notes') {
   return {
     source:Number.isInteger(raw?.source) && raw.source>=0 && raw.source<4 ? raw.source : slot,
     dry:raw?.dry !== false,
     arp:patterns.synth.includes(raw?.arp) ? raw.arp : 'off',
     bass:patterns.bass.includes(raw?.bass) ? raw.bass : 'off',
-    drums:normalizeDrumPattern(raw?.drums),
+    drums:normalizeDrumPattern(raw?.drums,defaultTrigger),
   };
 }
 export function mountPartControls(element,{value,patterns,lang,players,onChange}) {
