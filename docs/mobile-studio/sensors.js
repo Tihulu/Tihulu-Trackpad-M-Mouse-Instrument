@@ -120,7 +120,8 @@ export class SensorInput {
     this.onStatus({source,state:'starting',code:'starting'});
     const caps = this.capabilities();
     if (!caps.secure || !['camera','motion','depth'].includes(source) || !caps[source]) {
-      this.finish(run, caps.secure ? 'unsupported' : 'insecure');
+      const unavailable = source === 'depth' ? 'depth-unavailable' : 'unsupported';
+      this.finish(run,caps.secure ? unavailable : 'insecure');
       return false;
     }
     run.listen = (target, event, fn) => {

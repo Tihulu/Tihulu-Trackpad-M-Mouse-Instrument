@@ -42,7 +42,12 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
-  const portLabel = p => p.id === PEER_ID ? tr('peerPort') : p.name;
+  const portLabel = port => {
+    if (port.id === PEER_ID) return tr('peerPort');
+    const input = engine.midi.access?.inputs.get(port.id);
+    const physical = input || engine.midi.access?.outputs.get(port.id);
+    return physical?.name || tr(input ? 'keyboard' : 'output') + ' · ' + port.id;
+  };
   const addLabel = (id, list, selected, empty) => {
     const values = [['', tr(empty)], ...list.map(p => [p.id, portLabel(p)])];
     if (selected && !list.some(p => p.id === selected)) values.push([selected, tr('missingPort')]);

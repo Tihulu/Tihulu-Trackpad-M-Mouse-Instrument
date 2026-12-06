@@ -58,12 +58,22 @@ function selectOptions(el,values,selected,label=t) {
   el.value=String(selected);
 }
 function signal(key) { signalKey=key; $('#signal-value').textContent=t(key); }
+let observedAudioContext;
 function audioUI() {
-  const button=$('#audio-start');button.classList.toggle('playing',engine.running);
-  button.querySelector('span').textContent=t(engine.running?'playing':'start');
+  const button=$('#audio-start'), context=engine.audio.context;
+  if(context!==observedAudioContext) {
+    observedAudioContext?.removeEventListener('statechange',audioUI);
+    context?.addEventListener('statechange',audioUI);
+    observedAudioContext=context;
+  }
+  button.classList.toggle('playing',engine.audio.ready);
+  button.querySelector('span').textContent=t(engine.audio.ready?'playing':'start');
+}
+function performanceReady() {
+  return engine.running && (!engine.audio.context || engine.audio.ready);
 }
 function unlock() {
-  if (engine.running) return Promise.resolve(true);
+  if (performanceReady()) return Promise.resolve(true);
   if (!pendingStart) {
     const current=epoch;
     const task=engine.start().catch(()=>false).then(ok=>{
@@ -75,7 +85,7 @@ function unlock() {
   return pendingStart;
 }
 function perform(callback) {
-  if(engine.running) {callback();return;}
+  if(performanceReady()) {callback();return;}
   const current=epoch;
   unlock().then(ok=>{if(ok && current===epoch) callback();});
 }
@@ -310,7 +320,7 @@ function touchFrame(e) {
 surface.onpointerdown=e=>{
   if(settings.source!=='touch'||surfacePointer!==null||e.button!==0)return;
   e.preventDefault();surfacePointer=e.pointerId;surface.setPointerCapture(e.pointerId);
-  const frame=touchFrame(e);handleFrame(frame);if(!engine.running)perform(()=>{if(lastFrame?.source==='touch')handleFrame(lastFrame);});
+  const frame=touchFrame(e);handleFrame(frame);if(!performanceReady())perform(()=>{if(lastFrame?.source==='touch')handleFrame(lastFrame);});
 };
 surface.onpointermove=e=>{if(surfacePointer===e.pointerId)handleFrame(touchFrame(e));};
 function endTouch(e){if(surfacePointer===e.pointerId){surfacePointer=null;releaseFrame();}}
@@ -318,7 +328,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.add
 surface.onkeydown=e=>{
   if(settings.source!=='touch'||![' ','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();const f=lastFrame||{source:'touch',active:true,x:.5,y:.5};const next={...f,x:clamp(f.x+(e.key==='ArrowRight'?.05:e.key==='ArrowLeft'?-.05:0)),y:clamp(f.y+(e.key==='ArrowUp'?.05:e.key==='ArrowDown'?-.05:0))};
-  handleFrame(next);if(!engine.running)perform(()=>{if(lastFrame)handleFrame(lastFrame);});
+  handleFrame(next);if(!performanceReady())perform(()=>{if(lastFrame)handleFrame(lastFrame);});
 };
 surface.onkeyup=e=>{if(!surfacePointer && [' ','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))releaseFrame();};
 surface.onblur=()=>{if(settings.source==='touch')releaseFrame();};

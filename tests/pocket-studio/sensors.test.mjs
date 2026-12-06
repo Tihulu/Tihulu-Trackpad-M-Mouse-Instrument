@@ -102,7 +102,7 @@ test('capability and denial errors leave the touch surface available to the call
   const p=platform(),{input,frames,statuses}=setup(p);
   p.env.isSecureContext=false;assert.equal(await input.start('motion'),false);assert.equal(statuses.at(-1).code,'insecure');
   p.env.isSecureContext=true;assert.equal(input.capabilities().depth,false);
-  assert.equal(await input.start('depth'),false);assert.equal(statuses.at(-1).code,'unsupported');
+  assert.equal(await input.start('depth'),false);assert.equal(statuses.at(-1).code,'depth-unavailable');
   p.env.DeviceOrientationEvent.requestPermission=async()=>'denied';
   assert.equal(await input.start('motion'),false);assert.equal(statuses.at(-1).code,'denied');
   assert.equal(frames.length,0);
