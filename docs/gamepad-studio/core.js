@@ -218,13 +218,17 @@ export class GamepadInput {
     this._rearm(slot, state, 'capture');
     return true;
   }
-  _release(slot, state) {
+  _release(slot, state, emitAxisRelease = true) {
     state.pressed.forEach((down, index) => { if (down) this.onButton(slot, index, false, 0); });
-    for (const [id, value] of Object.entries(state.axes)) if (value !== 0) this.onAxis(slot, id, 0);
+    if (emitAxisRelease) {
+      for (const [id, value] of Object.entries(state.axes)) if (value !== 0) this.onAxis(slot, id, 0);
+    }
     state.pressed.fill(false); state.axes = silentAxes();
   }
   _rearm(slot, state, reason) {
-    this._release(slot, state);
+    // A lost sample interval has already released its performance owners. Sending a
+    // synthetic centered axis would create another owner and override a live helper.
+    this._release(slot, state, reason !== 'sampling-gap');
     // Refresh from the most recent sample. Leaving capture while LT is held or a stick is
     // displaced must never turn the calibration gesture into a note or controller change.
     const logical = translateRawFrame(state.raw, state.profile, this.deadzones[slot]);
@@ -233,12 +237,12 @@ export class GamepadInput {
     logical.buttons.forEach((value, index) => { if (value > ARM_REST) state.blockedButtons.add(index); });
     for (const [id, value] of Object.entries(logical.axes)) if (Math.abs(value) > EPSILON) state.blockedAxes.add(id);
     state.revision++;
-    if (reason && !state.connecting) this.onReset(slot, reason);
+    if ((reason === 'profile' || reason === 'capture') && !state.connecting) this.onReset(slot, reason);
   }
-  _disconnect(slot) {
+  _disconnect(slot, emitAxisRelease = true) {
     const state = this.slots[slot];
     if (!state) return;
-    this._release(slot, state);
+    this._release(slot, state, emitAxisRelease);
     this.slots[slot] = null;
     this.onDisconnect(slot);
   }
@@ -281,7 +285,7 @@ export class GamepadInput {
       if (Math.abs(value) > 0.02) this.onActivity(slot);
     }
   }
-  poll(gamepads) {
+  poll(gamepads, {rearmIndices} = {}) {
     const current = new Map();
     for (const [arrayIndex, pad] of Array.from(gamepads || []).entries()) {
       if (!pad || pad.connected === false) continue;
@@ -291,7 +295,9 @@ export class GamepadInput {
     for (let slot = 0; slot < 4; slot++) {
       const state = this.slots[slot];
       const pad = state && current.get(state.index);
-      if (state && (!pad || String(pad.id || '') !== state.id || String(pad.mapping || '') !== state.raw.mapping)) this._disconnect(slot);
+      if (state && (!pad || String(pad.id || '') !== state.id || String(pad.mapping || '') !== state.raw.mapping)) {
+        this._disconnect(slot, !rearmIndices?.has(state.index));
+      }
     }
     for (const [index, pad] of current) {
       let slot = this.slots.findIndex(state => state?.index === index);
@@ -303,12 +309,16 @@ export class GamepadInput {
       const state = this.slots[slot];
       const raw = readRawFrame(pad, index);
       state.raw = raw;
+      // The physical index may exceed three. Only this slot uses its first fresh
+      // sample as a baseline; held and displaced controls re-arm on neutral.
+      const rearming = rearmIndices?.has(index);
+      if (rearming) this._rearm(slot, state, 'sampling-gap');
       const revision = state.revision;
       if (frameChanged(state.reported, raw)) {
         state.reported = raw;
         this.onRawFrame(slot, raw);
       }
-      if (state.capture || state.revision !== revision || this.slots[slot] !== state) continue;
+      if (rearming || state.capture || state.revision !== revision || this.slots[slot] !== state) continue;
       if (state.profile || raw.mapping === 'standard') this._play(slot, state);
     }
   }

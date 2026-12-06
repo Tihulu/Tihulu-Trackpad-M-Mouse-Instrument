@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { createGamepadPolling } from './gamepad-polling.js';
+import { createLiveWindow } from './live-window.js';
 import { SoundEngine } from './audio.js';
 import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, GamepadInput } from './core.js';
 import { MidiManager } from './midi.js';
@@ -99,7 +101,7 @@ try {
 let profileStorage;
 try { profileStorage = window.localStorage; } catch {}
 const deviceProfiles = new DeviceProfiles(profileStorage);
-let calibration = null;
+let calibration = null, liveWindow = null, gamepadPolling = null, pollingStatus = '';
 const audio=new SoundEngine();
 const midi=new MidiManager({
   onChange(info){
@@ -146,6 +148,7 @@ const input=new GamepadInput({
   onReset(slot) { releaseController(slot); },
   onButton(slot,index,pressed,value){
     if(learn&&pressed&&slot===selected){learn=false;openButtonEditor(index);return;}
+    if (pressed) liveWindow?.activity(slot, BUTTONS.find(button=>button.index===index)?.label);
     performanceEngine.button(slot,index,pressed,value);
   },
   onAxis(slot,axis,value){axisValues[slot][axis]=value;performanceEngine.axis(slot,axis,value);updateAxisVisual(slot,axis,value);},
@@ -231,6 +234,8 @@ function render(){
   document.documentElement.lang=lang;document.documentElement.style.setProperty('--accent',COLORS[selected]);
   $('#page-title').textContent=tr('Oyun kolundan sahneye.','From gamepad to center stage.');
   $('#page-subtitle').textContent=tr('Dört kol. Ayrı enstrümanlar. Birlikte çal.','Four controllers. Individual instruments. One good session.');
+  $('#live-window-button').innerHTML=icon('gamepad')+tr('Canlı pencere','Live window');
+  $('#live-window-button').title=tr('Logic veya başka bir sekme açıkken kol girişini görünür bir pencereden al.', 'Use a visible controller window while playing in Logic or another tab.');
   $('#session-button').innerHTML=icon('save')+tr('Oturum','Session');
   const languageButton = $('#language-button');
   languageButton.textContent = tr('English', 'Türkçe');
@@ -263,9 +268,20 @@ function render(){
   restoreHeldButtons();
   if(view==='play')for(const [axis,value] of Object.entries(axisValues[selected]))updateAxisVisual(selected,axis,value);
 }
+function inputWarning() {
+  if (!performanceEngine.running) return '';
+  if (pollingStatus === 'unavailable') return tr('Kol verisi bekleniyor. Canlı pencereye tıkla ve kolda bir tuşa bas.', 'Waiting for controller input. Click the live window and press a controller button.');
+  if (pollingStatus === 'interrupted') return tr('Kol girişi kesildi. Kontrolleri bırakıp tekrar dene.', 'Controller input was interrupted. Release the controls and try again.');
+  return '';
+}
+
 function updateRunning(){
   const running=performanceEngine.running,starting=Boolean(startTask&&!running);
   $('#start-button').innerHTML=icon(running||starting?'pause':'play')+(starting?tr('Başlatılıyor…','Starting…'):tr(running?'Durdur':'Sesi başlat',running?'Stop':'Start playing'));
+  gamepadPolling?.setBackgroundEnabled(running);
+  liveWindow?.update();
+  $('#gamepad-warning').textContent=inputWarning();
+  $('#gamepad-warning').hidden=!inputWarning();
   $('#live-dot').classList.toggle('active',running);$('#session-status').textContent=tr(running?'Oturum canlı':'Çalmaya hazır',running?'Session is live':'Ready when you are');
 }
 function renderPlayers(){
@@ -312,26 +328,29 @@ function renderHelp(){return `<article class="guide-content"><div class="eyebrow
   ['headphones',tr('Hemen ses al','Make your first sound'),tr('Sesi başlat’a bas. Bir oyuncu seç; Davul seti, Nota / Akor pad veya MIDI Helper rolünü ata. Kolun tuşları, ekran pad’leri ve A–K klavye tuşları çalmaya hazır.','Press Start playing. Choose a player and assign Drum kit, Note / Chord pads, or MIDI Helper. Use your controller, the pads or the A–K keyboard keys.')],
   ['sliders',tr('Kendi düzenini oluştur','Make it your own'),tr('Kolun üzerindeki tuşa tıklayarak MIDI notasını, akorunu veya işlevini değiştir. Atamalar bölümünde stick ve tetikleri de ayarla. Yanlış tuş yanıyorsa Kolu kalibre et düğmesini aç. Ses ataması seç ile tanınan tuşun sesini düzenleyebilirsin.','Click a control to edit its MIDI note, chord or function. Map sticks and triggers in Mappings. If the wrong button lights up, open Calibrate controller. Choose sound assignment edits what a recognized button plays.')],
   ['routing',tr('Birlikte çal','Play together'),tr('Mikser’de her kola ayrı ses çıkışı ve MIDI kanalı seç. Helper için iç ses hedefini ayrıca belirle. Oturumunu kaydetmek veya aktarmak için Oturum menüsünü kullan.','Choose an output and MIDI channel per player in Mixer. Choose a built-in target separately for Helpers. Use Session to export, import or load a group setup.')]
-].map(([i,title,desc])=>`<section class="guide-step">${icon(i,'step-icon')}<h3>${title}</h3><p>${desc}</p></section>`).join('')}</div><div class="guide-callout">${tr('<b>Örnek jam:</b> P1 modern davul · kanal 10, P2 DJ pad · kanal 2, P3 synth helper · kanal 3, P4 akor veya bas · kanal 4. Logic’te her kanala istediğin enstrümanı yükle.','<b>A ready-to-play jam:</b> P1 modern drums · channel 10, P2 DJ pads · channel 2, P3 synth helper · channel 3, P4 chords or bass · channel 4. Load any suitable instrument on each Logic track.')}</div><details class="guide-details" open><summary>${tr('Logic Pro & Mac: adım adım MIDI','Logic Pro & Mac: MIDI step by step')}</summary><div><ol><li>${tr('<b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b> yolunu aç. <b>Device is online</b> seçeneğini etkinleştir ve bir IAC bus oluştur.','Open <b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b>. Enable <b>Device is online</b> and create an IAC bus.')}</li><li>${tr('Sitede <b>MIDI’yi bağla</b> düğmesine bas ve tarayıcı iznini ver. Her oyuncunun çıkışını <b>MIDI</b> veya <b>İkisi</b> yap. IAC çıkışını ve MIDI kanalını seç.','Click <b>Connect MIDI</b> and allow access. Set each player’s output to <b>MIDI</b> or <b>Both</b>, then choose the IAC bus and MIDI channel.')}</li><li>${tr('Logic’te enstrüman track’lerini aç. Track Inspector içindeki <b>MIDI Input / MIDI In Port</b> ve <b>MIDI In Channel</b> değerlerini eşleştir. İlgili track’lerin <b>Record Enable</b> düğmelerini aç. Menüler Logic sürümüne göre değişebilir.','Create instrument tracks in Logic. Match <b>MIDI Input / MIDI In Port</b> and <b>MIDI In Channel</b> in the Track Inspector. Enable <b>Record Enable</b> on the tracks you want to play. Menu names vary by Logic version.')}</li><li>${tr('Synth helper için MIDI klavyenin notaları ile IAC’den gelen helper mesajlarının <b>aynı synth’e</b> ulaşmasını sağla. Örneğin synth track’inde <b>All MIDI Inputs</b> ve kanal <b>3</b> seç; klavyeyi de kanal 3’e ayarla. Sadece IAC girişini seçersen fiziksel klavyeyi duyamazsın.','For a synth helper, route the keyboard’s notes and the IAC helper messages to <b>the same synth</b>. For example, use <b>All MIDI Inputs</b> and channel <b>3</b> for that track, with the keyboard set to channel 3. Selecting only IAC would exclude the keyboard.')}</li></ol><p style="margin-top:16px"><a href="https://support.apple.com/guide/audio-midi-setup/ams1013/mac" target="_blank" rel="noreferrer">Apple · IAC Driver</a> &nbsp;·&nbsp; <a href="https://support.apple.com/guide/logicpro/lgcp8a4693ee/mac" target="_blank" rel="noreferrer">Apple · ${tr('Birden fazla MIDI enstrümanı','Multiple MIDI instruments')}</a></p></div></details><details class="guide-details"><summary>${tr('DJ pad, synth ve MIDI Learn','DJ pads, synths and MIDI Learn')}</summary><div><ul><li>${tr('DJ pad’leri MIDI nota gönderir. Logic’te Sampler, Drum Machine Designer veya başka bir enstrümanda notaları sample’lara eşleştir. Live Loops hücreleri otomatik atanmaz.','DJ pads send MIDI notes. Map them to samples in Sampler, Drum Machine Designer or another instrument. Live Loops cells are not assigned automatically.')}</li><li>${tr('Vibrato: CC1 · expression: CC11 · sustain: CC64 · filtre: CC74 · reverb: CC91. Plug-in bunları farklı yorumlayabilir; MIDI Learn ile eşleştir veya özel CC seç.','Vibrato: CC1 · expression: CC11 · sustain: CC64 · filter: CC74 · reverb: CC91. Plug-ins may interpret these differently; use MIDI Learn or assign a custom CC.')}</li><li>${tr('Pitch bend dahili synth’te ±2 yarım sestir. Logic’teki enstrümanın bend aralığını kendi içinde ayarla. Aynı kanalın tüm notaları pitch bend ve sustain’i paylaşır.','The built-in synth bends ±2 semitones. Set the destination plug-in’s bend range in Logic. Notes on the same MIDI channel share pitch bend and sustain.')}</li><li>${tr('Nota adlarındaki oktav, uygulamalar arasında farklı görünebilir. Eşleştirirken MIDI nota numarasını kullan.','Octave names may differ between applications. Use the MIDI note number to match assignments.')}</li></ul></div></details><details class="guide-details"><summary>${tr('Tarayıcı, bağlantı ve takılan notalar','Browsers, connections and stuck notes')}</summary><div><ul><li>${tr('Masaüstü Chrome, Edge veya Firefox MIDI’yi destekler. Safari’de iç sesleri kullanabilirsin; Web MIDI erişimi bulunmaz. Site, gerçek tarayıcı yeteneğini kontrol eder.','Desktop Chrome, Edge and Firefox support Web MIDI. Safari can play built-in sounds but does not expose Web MIDI. The site checks actual browser capabilities.')}</li><li>${tr('Dört fiziksel kolun eşzamanlı bağlantısı işletim sistemine ve Bluetooth/USB donanımına da bağlıdır. Kol görünmüyorsa sayfayı öne getir ve bir tuşa bas; gerekirse USB dene.','Four physical controller connections also depend on the operating system and Bluetooth/USB hardware. If a controller is missing, focus this page and press a button, or try USB.')}</li><li>${tr('Standart düzen bildirmeyen kollar için fiziksel tuşları kalibre et. Aynı model ve giriş düzenini bildiren birden fazla kolu, kayıtlı düzenlerini geri yüklemek için aynı sırada bağla.','Calibrate physical buttons on controllers with a nonstandard layout. If several devices report the same identity and layout, reconnect them in the same order to restore their saved profiles.')}</li><li>${tr('<b>Esc / Panik</b> tüm notaları ve sustain’i bırakır, pitch’i ortalar. Sayfa gizlendiğinde oturum durur; tekrar Başlat’a bas. Logic’le çalarken tarayıcı penceresini görünür tut.','<b>Esc / Panic</b> releases all notes and sustain, and centers pitch. Hiding the page stops the session; press Start again. Keep the browser window visible when playing with Logic.')}</li><li>${tr('Atamalar bu tarayıcıda saklanır. Farklı cihaza geçmeden önce Oturum’dan JSON dışa aktar. Sesler sitede sentezlenir; mikrofon veya kamera izni gerekmez.','Mappings are saved in this browser. Export a session JSON before moving to another device. Sounds are synthesized locally; no microphone or camera is needed.')}</li></ul><p style="margin-top:14px"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API" target="_blank" rel="noreferrer">MDN · Web MIDI</a> &nbsp;·&nbsp; <a href="https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API" target="_blank" rel="noreferrer">MDN · Gamepad API</a></p></div></details></article>`;}
+].map(([i,title,desc])=>`<section class="guide-step">${icon(i,'step-icon')}<h3>${title}</h3><p>${desc}</p></section>`).join('')}</div><div class="guide-callout">${tr('<b>Örnek jam:</b> P1 modern davul · kanal 10, P2 DJ pad · kanal 2, P3 synth helper · kanal 3, P4 akor veya bas · kanal 4. Logic’te her kanala istediğin enstrümanı yükle.','<b>A ready-to-play jam:</b> P1 modern drums · channel 10, P2 DJ pads · channel 2, P3 synth helper · channel 3, P4 chords or bass · channel 4. Load any suitable instrument on each Logic track.')}</div><details class="guide-details" open><summary>${tr('Logic Pro & Mac: adım adım MIDI','Logic Pro & Mac: MIDI step by step')}</summary><div><ol><li>${tr('<b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b> yolunu aç. <b>Device is online</b> seçeneğini etkinleştir ve bir IAC bus oluştur.','Open <b>Audio MIDI Setup → Window → Show MIDI Studio → IAC Driver</b>. Enable <b>Device is online</b> and create an IAC bus.')}</li><li>${tr('Sitede <b>MIDI’yi bağla</b> düğmesine bas ve tarayıcı iznini ver. Her oyuncunun çıkışını <b>MIDI</b> veya <b>İkisi</b> yap. IAC çıkışını ve MIDI kanalını seç.','Click <b>Connect MIDI</b> and allow access. Set each player’s output to <b>MIDI</b> or <b>Both</b>, then choose the IAC bus and MIDI channel.')}</li><li>${tr('Logic’te enstrüman track’lerini aç. Track Inspector içindeki <b>MIDI Input / MIDI In Port</b> ve <b>MIDI In Channel</b> değerlerini eşleştir. İlgili track’lerin <b>Record Enable</b> düğmelerini aç. Menüler Logic sürümüne göre değişebilir.','Create instrument tracks in Logic. Match <b>MIDI Input / MIDI In Port</b> and <b>MIDI In Channel</b> in the Track Inspector. Enable <b>Record Enable</b> on the tracks you want to play. Menu names vary by Logic version.')}</li><li>${tr('Synth helper için MIDI klavyenin notaları ile IAC’den gelen helper mesajlarının <b>aynı synth’e</b> ulaşmasını sağla. Örneğin synth track’inde <b>All MIDI Inputs</b> ve kanal <b>3</b> seç; klavyeyi de kanal 3’e ayarla. Sadece IAC girişini seçersen fiziksel klavyeyi duyamazsın.','For a synth helper, route the keyboard’s notes and the IAC helper messages to <b>the same synth</b>. For example, use <b>All MIDI Inputs</b> and channel <b>3</b> for that track, with the keyboard set to channel 3. Selecting only IAC would exclude the keyboard.')}</li></ol><p style="margin-top:16px"><a href="https://support.apple.com/guide/audio-midi-setup/ams1013/mac" target="_blank" rel="noreferrer">Apple · IAC Driver</a> &nbsp;·&nbsp; <a href="https://support.apple.com/guide/logicpro/lgcp8a4693ee/mac" target="_blank" rel="noreferrer">Apple · ${tr('Birden fazla MIDI enstrümanı','Multiple MIDI instruments')}</a></p></div></details><details class="guide-details"><summary>${tr('DJ pad, synth ve MIDI Learn','DJ pads, synths and MIDI Learn')}</summary><div><ul><li>${tr('DJ pad’leri MIDI nota gönderir. Logic’te Sampler, Drum Machine Designer veya başka bir enstrümanda notaları sample’lara eşleştir. Live Loops hücreleri otomatik atanmaz.','DJ pads send MIDI notes. Map them to samples in Sampler, Drum Machine Designer or another instrument. Live Loops cells are not assigned automatically.')}</li><li>${tr('Vibrato: CC1 · expression: CC11 · sustain: CC64 · filtre: CC74 · reverb: CC91. Plug-in bunları farklı yorumlayabilir; MIDI Learn ile eşleştir veya özel CC seç.','Vibrato: CC1 · expression: CC11 · sustain: CC64 · filter: CC74 · reverb: CC91. Plug-ins may interpret these differently; use MIDI Learn or assign a custom CC.')}</li><li>${tr('Pitch bend dahili synth’te ±2 yarım sestir. Logic’teki enstrümanın bend aralığını kendi içinde ayarla. Aynı kanalın tüm notaları pitch bend ve sustain’i paylaşır.','The built-in synth bends ±2 semitones. Set the destination plug-in’s bend range in Logic. Notes on the same MIDI channel share pitch bend and sustain.')}</li><li>${tr('Nota adlarındaki oktav, uygulamalar arasında farklı görünebilir. Eşleştirirken MIDI nota numarasını kullan.','Octave names may differ between applications. Use the MIDI note number to match assignments.')}</li></ul></div></details><details class="guide-details"><summary>${tr('Tarayıcı, bağlantı ve takılan notalar','Browsers, connections and stuck notes')}</summary><div><ul><li>${tr('Masaüstü Chrome, Edge veya Firefox MIDI’yi destekler. Safari’de iç sesleri kullanabilirsin; Web MIDI erişimi bulunmaz. Site, gerçek tarayıcı yeteneğini kontrol eder.','Desktop Chrome, Edge and Firefox support Web MIDI. Safari can play built-in sounds but does not expose Web MIDI. The site checks actual browser capabilities.')}</li><li>${tr('Dört fiziksel kolun eşzamanlı bağlantısı işletim sistemine ve Bluetooth/USB donanımına da bağlıdır. Kol görünmüyorsa sayfayı öne getir ve bir tuşa bas; gerekirse USB dene.','Four physical controller connections also depend on the operating system and Bluetooth/USB hardware. If a controller is missing, focus this page and press a button, or try USB.')}</li><li>${tr('Standart düzen bildirmeyen kollar için fiziksel tuşları kalibre et. Aynı model ve giriş düzenini bildiren birden fazla kolu, kayıtlı düzenlerini geri yüklemek için aynı sırada bağla.','Calibrate physical buttons on controllers with a nonstandard layout. If several devices report the same identity and layout, reconnect them in the same order to restore their saved profiles.')}</li><li>${tr('<b>Esc / Panik</b> tüm notaları ve sustain’i bırakır, pitch’i ortalar. Logic’e veya başka bir sekmeye geçerken Canlı pencere’yi aç. Pencereyi görünür tut ve her kolda bir tuşa bas.','<b>Esc / Panic</b> releases all notes and sustain, and centers pitch. Open Live window before switching to Logic or another tab. Keep it visible and press a button on each controller.')}</li><li>${tr('Atamalar bu tarayıcıda saklanır. Farklı cihaza geçmeden önce Oturum’dan JSON dışa aktar. Sesler sitede sentezlenir; mikrofon veya kamera izni gerekmez.','Mappings are saved in this browser. Export a session JSON before moving to another device. Sounds are synthesized locally; no microphone or camera is needed.')}</li></ul><p style="margin-top:14px"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API" target="_blank" rel="noreferrer">MDN · Web MIDI</a> &nbsp;·&nbsp; <a href="https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API" target="_blank" rel="noreferrer">MDN · Gamepad API</a></p></div></details></article>`;}
 function renderTransport(){
   $('#transport').innerHTML=`<div class="transport-section master-section">${icon('volume','transport-icon')}<label class="label" for="master">MASTER</label><input id="master" class="master-slider" type="range" min="0" max="100" value="${Math.round(master*100)}" aria-label="${tr('Ana iç ses seviyesi','Master built-in volume')}"><output id="master-value">${Math.round(master*100)}%</output><span class="audio-status" id="audio-status">${audio.ready?`${Math.round(audio.context.sampleRate/1000)} kHz`:'WEB AUDIO'}</span></div><div class="transport-section tempo-section"><button class="metronome ${metronome?'active':''}" id="metronome-button" aria-pressed="${metronome}">${icon('metronome')}<span>${tr('Metronom','Metronome')}</span><span class="beat-lights" aria-hidden="true">${'<i></i>'.repeat(4)}</span></button><span class="transport-divider"></span><input id="bpm" class="bpm-input" type="number" min="40" max="240" value="${bpm}" aria-label="Tempo BPM"><label class="label" for="bpm">BPM</label></div><div class="transport-section panic-section"><span class="audio-status">${tr('DÖRT KOL. TEK SAHNE.','FOUR CONTROLLERS. ONE STAGE.')}</span><button class="panic-button" id="panic-button">${tr('Panik','Panic')}<kbd>ESC</kbd></button></div>`;
 }
 
 function cancelHands(){
   playbackGeneration++;startTask=null;
+  releaseHandInputs();
+}
+function releaseHandInputs(){
   for(const record of pointerKeys.values()){record.down=false;record.pad?.classList.remove('pressed');}
   for(const record of keyboardKeys.values())record.down=false;
   pointerKeys.clear();keyboardKeys.clear();performanceEngine.releaseHands();clearHeldButtons(undefined,true);restoreHeldButtons();updateRunning();
 }
 function resetPlayerPerformance(slot){cancelHands();performanceEngine.stopPlayer(slot);controls[slot]=freshControls();}
-async function startPlaying(){
+async function startPlaying(fromLiveWindow=false){
   if(performanceEngine.running)return true;
-  if(document.hidden)return false;
+  if(document.hidden&&!fromLiveWindow)return false;
   if(startTask&&startTask.generation===playbackGeneration)return startTask.promise;
   const task={generation:playbackGeneration,promise:null};startTask=task;updateRunning();
   task.promise=(async()=>{
     const ready=await audio.start();
-    if(task.generation!==playbackGeneration||document.hidden)return false;
+    if(task.generation!==playbackGeneration||(document.hidden&&!fromLiveWindow))return false;
     if(!ready){toast(tr('Ses başlatılamadı: ','Audio could not start: ')+audio.lastError);return false;}
     performanceEngine.running=true;players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);});audio.setMaster(master);
     updateRunning();renderTransport();return true;
@@ -554,6 +573,9 @@ document.addEventListener('click',async e=>{
     case 'language-button':switchLanguage();break;
     case 'midi-button':await connectMidi();break;
     case 'guide-button':setView('help');break;
+    case 'live-window-button':
+      if (!await liveWindow.open()) toast(tr('Canlı pencere açılamadı. Bu site için açılır pencerelere izin verip tekrar dene.', 'Could not open the live window. Allow pop-ups for this site and try again.'));
+      break;
     case 'session-button':openSession();break;
     case 'shortcuts-button':openShortcuts();break;
     case 'panic-button':panic();break;
@@ -643,11 +665,54 @@ document.addEventListener('keydown',async e=>{
 document.addEventListener('keyup',e=>{
   const key=e.code==='Space'?'Space':e.key==='Enter'?'Enter':e.code,record=keyboardKeys.get(key);if(!record)return;record.down=false;if(record.index!==null)performanceEngine.button(record.slot,record.index,false,1,record.source);else performanceEngine.localTest(record.slot,record.note,false,'accessible');keyboardKeys.delete(key);$$(`[data-test-note="${record.note}"]`).forEach(el=>el.classList.remove('pressed'));
 });
-window.addEventListener('blur',cancelHands);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearIncoming();stopPlaying();}});
-window.addEventListener('pagehide',()=>{clearIncoming();stopPlaying();});
+window.addEventListener('blur',releaseHandInputs);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) releaseHandInputs();
+  else if(performanceEngine.running && audio.context && !audio.ready) audio.start().then(ok=>{
+    if (!ok && performanceEngine.running) toast(tr('Tarayıcı sesi askıya aldı. Sesi sürdürmek için Durdur, ardından Sesi başlat düğmesine bas.', 'The browser suspended audio. Press Stop, then Start playing to resume sound.'));
+  });
+});
+document.addEventListener('freeze',()=>{
+  releaseHandInputs();clearIncoming();
+});
+window.addEventListener('pagehide',()=>{stopPlaying();liveWindow?.close();});
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const b=$('#modal').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeModal();}});
 $('#modal').addEventListener('cancel',()=>{modalKind='';editor=null;});
-function poll(){try{if(!document.hidden&&typeof navigator.getGamepads==='function')input.poll(navigator.getGamepads());}catch{}requestAnimationFrame(poll);}
-render();requestAnimationFrame(poll);
+gamepadPolling = createGamepadPolling({
+  isControlActive(index) {
+    const slot=connected.findIndex(device=>device?.index===index);
+    if (slot<0) return false;
+    return [...heldButtons[slot].values()].some(sources=>sources.has('gamepad')) ||
+      Object.values(axisValues[slot]).some(value=>Math.abs(value)>.025);
+  },
+  onFrame(pads, options) { input.poll(pads, options); },
+  onGap({indices}) {
+    for (const index of indices) {
+      const slot=connected.findIndex(device=>device?.index===index);
+      if (slot<0) continue;
+      performanceEngine.releaseGamepad(slot);
+      const held=heldButtons[slot];
+      for (const [button,sources] of held) {
+        sources.delete('gamepad');
+        if (!sources.size) held.delete(button);
+        paintHeldButton(slot,button);
+      }
+      axisValues[slot]={};
+      for (const axis of AXES) updateAxisVisual(slot,axis.id,0);
+    }
+  },
+  onStatus({state}) {
+    pollingStatus=state;
+    const status=$('#gamepad-warning');
+    status.textContent=inputWarning();status.hidden=!status.textContent;
+    liveWindow?.update();
+  }
+});
+liveWindow = createLiveWindow({
+  getState:()=>({lang, running:performanceEngine.running, connected:connected.filter(Boolean).length, warning:inputWarning()}),
+  onSource:win=>gamepadPolling.setSourceWindow(win),
+  onToggle:()=>performanceEngine.running||startTask ? stopPlaying(true) : startPlaying(true),
+  onPanic:panic
+});
+render();gamepadPolling.start();
 if(!navigator.getGamepads)toast(tr('Bu tarayıcı kol girişini sunmuyor. Ekrandaki pad’ler ve klavye çalışır.','This browser does not expose gamepads. On-screen pads and keyboard remain available.'));

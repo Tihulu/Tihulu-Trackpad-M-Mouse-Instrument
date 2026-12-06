@@ -22,3 +22,6 @@
 
 .player-mode { color: var(--player); font-size: .8125rem; margin-top: .25rem; }
 .player-bottom > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+.input-warning { margin: .4rem 0 .8rem; color: #ffd391; }
+.session-tools { flex-wrap: wrap; }

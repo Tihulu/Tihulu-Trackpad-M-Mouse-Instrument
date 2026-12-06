@@ -35,10 +35,10 @@ export class Performance {
     if (!p || !this.running || !mapping || mapping.type === 'off') return;
     if (mapping.type === 'control') {
       if (mapping.action === 'panic') { this.stopPlayer(slot); return; }
-      if (mapping.action === 'pitchReset') { this.control(slot, 'pitch', 0); return; }
-      if (mapping.mode === 'toggle' && this.controlButtons.has(key)) { this._releaseButtonControl(key); return; }
       const controlSource = `button:${source}:${index}`;
-      const owner = this.control(slot, mapping.action, mapping.action === 'sustain' ? true : 1, controlSource);
+      if (mapping.action === 'pitchReset') { this.control(slot, 'pitch', 0, controlSource, source); return; }
+      if (mapping.mode === 'toggle' && this.controlButtons.has(key)) { this._releaseButtonControl(key); return; }
+      const owner = this.control(slot, mapping.action, mapping.action === 'sustain' ? true : 1, controlSource, source);
       if (owner) this.controlButtons.set(key, { slot, source, owner, action: mapping.action, mode: mapping.mode || 'hold' });
       return;
     }
@@ -67,17 +67,17 @@ export class Performance {
     }
     this.active.delete(key);
   }
-  control(slot, action, value, source = 'manual') {
+  control(slot, action, value, source = 'manual', inputSource = 'manual') {
     const p = this.getPlayers()[slot]; if (!p || action === 'off' || !this.running) return;
     const owner = `p${slot}:control:${source}:${action}`;
     const val = action === 'sustain' ? Boolean(value) : clamp(value, action === 'pitch' ? -1 : 0, 1);
     const target = this.target(p);
-    const route = { slot, target, action, internal: this.canInternal(p), midi: this.canMidi(p), output: p.midiOutput, channel: p.channel };
+    const route = { slot, target, action, inputSource, order: ++this.clock, internal: this.canInternal(p), midi: this.canMidi(p), output: p.midiOutput, channel: p.channel };
     const old = this.controlRoutes.get(owner);
     if (old && (old.target !== target || old.internal !== route.internal || old.midi !== route.midi || old.output !== route.output || old.channel !== route.channel)) this._releaseControl(owner);
     this.controlRoutes.set(owner, route);
     if (this.canInternal(p)) {
-      this.localControls.set(owner, { target, action, value: val, order: ++this.clock });
+      this.localControls.set(owner, { target, action, value: val, order: route.order });
       this._applyLocal(target, action);
     }
     if (this.canMidi(p)) this.midi.control(p.midiOutput, p.channel, action, val, owner);
@@ -85,11 +85,12 @@ export class Performance {
     this.onEvent({ slot, kind: 'control', action, value: val, channel: p.channel, midi: this.canMidi(p), internal: this.canInternal(p) });
     return owner;
   }
-  _releaseControl(owner) {
+  _releaseControl(owner, pendingLocal) {
     const old = this.controlRoutes.get(owner);
     const local = this.localControls.get(owner);
     this.localControls.delete(owner); this.controlRoutes.delete(owner);
-    if (local) this._applyLocal(local.target, local.action);
+    if (local && pendingLocal) pendingLocal.set(`${local.target}:${local.action}`, local);
+    else if (local) this._applyLocal(local.target, local.action);
     if (old?.midi) this.midi.releaseOwner(owner);
   }
   _releaseButtonControl(key) {
@@ -158,7 +159,7 @@ export class Performance {
     const signature = `${mapping.action}:${mapping.mode}:${mapping.invert}:${this.target(p)}:${p.output}:${p.midiOutput}:${p.channel}:${quantized}`;
     if (this.axisLast.get(key) === signature) return;
     this.axisLast.set(key, signature);
-    this.control(slot, mapping.action, value, axis);
+    this.control(slot, mapping.action, value, axis, 'gamepad');
   }
   localTest(slot, note, down, token = 'test') {
     const key = `p${slot}:test:${token}:${note}`;
@@ -173,6 +174,29 @@ export class Performance {
     for (const [key, record] of this.active) if (!key.includes(':gamepad:') && record.mode === 'hold') this._release(key);
     for (const [key, control] of this.controlButtons) if (control.source !== 'gamepad' && control.mode !== 'toggle') this._releaseButtonControl(key);
     for (const key of this.downKeys) if (!key.includes(':gamepad:')) this.downKeys.delete(key);
+  }
+  // A gap in this physical controller's samples invalidates its held state, including
+  // toggle notes and pedal claims. Other input sources may still use the same player.
+  releaseGamepad(slot) {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 4) return;
+    const prefix = `p${slot}:gamepad:`;
+    for (const key of this.active.keys()) if (key.startsWith(prefix)) this._release(key);
+    for (const key of this.downKeys) if (key.startsWith(prefix)) this.downKeys.delete(key);
+    for (const key of this.toggles.keys()) if (key.startsWith(prefix)) this.toggles.delete(key);
+    for (const key of this.controlButtons.keys()) if (key.startsWith(prefix)) this.controlButtons.delete(key);
+    // Axis owners and button owners have different routing keys. Ownership is
+    // recorded when the control arrives, independently of later mapping changes.
+    const routes = [...this.controlRoutes].filter(([, route]) => route.slot === slot && route.inputSource === 'gamepad');
+    const pendingLocal = new Map();
+    // Remove older claims first so a stale axis value cannot briefly regain control
+    // between two releases. Set each affected local parameter once, after all removals.
+    routes.sort(([, first], [, second]) => first.order - second.order);
+    for (const [owner] of routes) this._releaseControl(owner, pendingLocal);
+    for (const { target, action } of pendingLocal.values()) this._applyLocal(target, action);
+    this.midi.releasePrefix(prefix);
+    this.audio.releasePrefix(prefix);
+    for (const key of this.axisLast.keys()) if (key.startsWith(`${slot}:`)) this.axisLast.delete(key);
+    this.onEvent({slot, kind: 'release', source: 'gamepad'});
   }
   stopPlayer(slot) {
     for (const [key, record] of this.active) if (record.slot === slot) this._release(key);
