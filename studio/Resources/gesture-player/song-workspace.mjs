@@ -272,6 +272,10 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       try {
         const acquired=await acquireOutput();
         if (!pressed || generation!==token) return;
+        if (acquired.audioState && acquired.audioState!=="running") {
+          const ready=await acquired.resumeAudio();
+          if (!ready || !pressed || generation!==token) return;
+        }
         output=acquired;
         const sounding=pitches();
         output.updateSource("audition:"+source,onAuditionNotes(source,sounding,acquired),{velocity:80,rearticulate:true});
