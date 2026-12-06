@@ -395,6 +395,7 @@ struct ContentView: View {
             studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            PerformanceStudioWindow.closeAll()
             NativeKeyboardScaleHost.shared.stop()
             studio.stopInstrumentPatch()
             studio.stopLiveSequence()
@@ -900,6 +901,8 @@ private struct PerformanceOverview: View {
                         }
                         Text("On this Mac").font(.subheadline.bold()).padding(.top, 4)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
+                            setupLaunch("Gamepad Studio", "Play drums, chords and bass or synth sequences with up to four controllers.", "gamecontroller.fill") { PerformanceStudioWindow.open(.gamepad) }
+                            setupLaunch("Hand Studio", "Play notes, chords and expressive Helpers with the Mac camera.", "hand.raised") { PerformanceStudioWindow.open(.camera) }
                             launch("Play without a DAW", "Use the Force Touch trackpad as the instrument and sound output.", "hand.tap", .touch)
                             setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)

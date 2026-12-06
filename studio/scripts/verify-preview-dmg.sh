@@ -54,6 +54,12 @@ plutil -lint "$PLIST"
 HAND="$APP/Contents/Resources/gesture-player"
 [ -s "$HAND/player.mjs" ] && [ -s "$HAND/paired-hands-worker.js" ] || fail "missing camera player"
 python3 "$(dirname "$0")/prepare-hand-landmarker.py" --verify --output "$HAND/vendor" || fail "camera runtime or model differs from pinned assets"
+# The installed file graph must match this checkout, including every ES module
+# and the bridge injected by the two native Studio windows.
+RESOURCE_SOURCE="$(cd "$(dirname "$0")/../Resources" && pwd)"
+diff -qr "$RESOURCE_SOURCE/gamepad-studio" "$APP/Contents/Resources/gamepad-studio" || fail "Gamepad Studio differs from source"
+cmp -s "$RESOURCE_SOURCE/studio-midi.js" "$APP/Contents/Resources/studio-midi.js" || fail "missing or changed native MIDI bridge"
+[ -n "$(plist NSCameraUsageDescription)" ] || fail "missing camera usage description"
 [ -n "$(plist NSLocalNetworkUsageDescription)" ] || fail "missing local network usage description"
 [ -s "$APP/Contents/Resources/TihuluInstrument.icns" ] || fail "missing icon"
 codesign --verify --deep --strict --verbose=2 "$APP"

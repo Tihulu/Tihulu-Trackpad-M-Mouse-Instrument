@@ -20,6 +20,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     public var status: Status { lock.lock(); defer { lock.unlock() }; return state }
     private func setStatus(_ value: Status) { lock.lock(); state = value; lock.unlock() }
     private let isStandalone: Bool
+    private let gamepadStudioDirectory: URL?
     private let handStudioDirectory: URL?
     private var largeTransfers: Set<UUID> = []
     private var boundPort: UInt16?
@@ -54,6 +55,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private var stopped = false
 
     public init(identity: SecIdentity, endpoint: RemoteEndpoint = .loopback, groupNeutralHandshake:Bool = false) throws {
+        gamepadStudioDirectory = nil
         handStudioDirectory = Self.completeHandStudio(at: Self.bundledHandStudio)
         connectionBudget = .init(browserCount: endpoint.isLoopback ? 1 : PhysicalPatchRuntime.maximumRemotePeers)
         self.isStandalone = false
@@ -71,11 +73,19 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     @MainActor private static var localPlayer: RemoteLoopbackPageServer?
 
     convenience init() {
-        self.init(handStudioDirectory: Self.bundledHandStudio)
+        self.init(handStudioDirectory: Self.bundledHandStudio, gamepadStudioDirectory:
+            Bundle.main.resourceURL?.appendingPathComponent("gamepad-studio", isDirectory: true))
     }
-    init(handStudioDirectory: URL?) {
+    init(handStudioDirectory: URL?, gamepadStudioDirectory: URL? = nil) {
+        self.gamepadStudioDirectory = gamepadStudioDirectory.flatMap { directory in
+            GamepadStudioAsset.allCases.allSatisfy {
+                FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
+            } ? directory : nil
+        }
         self.handStudioDirectory = Self.completeHandStudio(at: handStudioDirectory)
-        connectionBudget = .init(browserCount: 1)
+        // Two independent WKWebViews can load their module graphs from the same Mac.
+        let localStudios = self.gamepadStudioDirectory == nil ? 1 : 2
+        connectionBudget = .init(browserCount: localStudios, browsersPerHost: localStudios)
         isStandalone = true
         endpoint = .loopback
         groupNeutralHandshake = false
@@ -99,6 +109,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             server.stop()
             throw error
         }
+    }
+
+    @MainActor public static func localGamepadStudioURL() async throws -> URL {
+        let root = try await localWebcamMusicURL()
+        guard localPlayer?.gamepadStudioDirectory != nil else { throw URLError(.fileDoesNotExist) }
+        return root.appendingPathComponent("gamepad-studio/index.html")
     }
 
     private func markReady(port: NWEndpoint.Port?) {
@@ -184,7 +200,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             } else {
                 authority = self.endpoint.pageAuthority
             }
-            switch RemotePageRequest.parse(next, authority: authority) {
+            switch RemotePageRequest.parse(next, authority: authority, gamepadStudio: self.isStandalone) {
             case .incomplete:
                 if complete { self.close(id) } else { self.read(id, accumulated: next) }
             case .page:
@@ -195,6 +211,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                 }
             case .classic:
                 self.respondWithClassicPage(id)
+            case .gamepad(let asset):
+                guard let directory = self.gamepadStudioDirectory,
+                      let data = try? Data(contentsOf: directory.appendingPathComponent(asset.rawValue)) else {
+                    self.close(id); return
+                }
+                self.respond(id, body: data, type: asset.contentType, handStudio: false, gamepad: true)
             case .gesture(let asset):
                 self.respondWithHandStudio(id, asset: asset)
             case .script:
@@ -259,7 +281,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private func respond(_ id: UUID, content: String, type: String) {
         respond(id, body: Data(content.utf8), type: type, handStudio: false)
     }
-    private func respond(_ id: UUID, body: Data, type: String, handStudio: Bool) {
+    private func respond(_ id: UUID, body: Data, type: String, handStudio: Bool, gamepad: Bool = false) {
         guard let connection = connections[id] else { return }
         var connectSources = isStandalone ? "'none'" : "wss://\(endpoint.socketAuthority)"
         if handStudio { connectSources = "'self'" }
@@ -267,12 +289,13 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let scripts = handStudio || pairedHandsAvailable ? "'self' 'wasm-unsafe-eval'" : "'self'"
         let styles = handStudio ? "'self' 'unsafe-inline'" : "'unsafe-inline'"
         let workers = handStudio || pairedHandsAvailable ? "'self'" : "'none'"
+        let gamepadPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",
             "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY",
             "Permissions-Policy: camera=(self), microphone=(), geolocation=()",
-            "Content-Security-Policy: default-src 'none'; script-src \(scripts); style-src \(styles); worker-src \(workers); connect-src \(connectSources); media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            gamepad ? "Content-Security-Policy: " + gamepadPolicy : "Content-Security-Policy: default-src 'none'; script-src \(scripts); style-src \(styles); worker-src \(workers); connect-src \(connectSources); media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         ].joined(separator: "\r\n") + "\r\n\r\n"
         if handStudio && body.count >= 1024 * 1024 {
             // The model and WASM may take longer than the request-header timeout on Wi-Fi.

@@ -56,6 +56,9 @@ struct NoSpeakerStudioApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
+                Button("Open Gamepad Studio") { PerformanceStudioWindow.open(.gamepad) }
+                Button("Open Hand Studio") { PerformanceStudioWindow.open(.camera) }
+                Divider()
                 Button("Stop Playback") { studio.stopPlayback() }.keyboardShortcut(".", modifiers: .command)
                 Divider()
                 Button("Fit Window to Screen") { StudioWindowRecovery.fit() }

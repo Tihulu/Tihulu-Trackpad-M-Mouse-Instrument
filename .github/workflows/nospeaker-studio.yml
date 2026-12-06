@@ -68,7 +68,7 @@ jobs:
           python3 ../tools/test_entrypoint_modes.py
           python3 scripts/test_render_app_icon.py
       - name: Remote browser lifecycle tests
-        run: node --test scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs
+        run: node --test scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs
       - name: Verify native fixture inventory
         run: python3 ../tools/test_native_fixture_inventory.py
       - name: Verify
@@ -146,6 +146,7 @@ jobs:
           for fixture in \
             nativeKeyboardScaleReceiverVerifiesScopedCleanup \
             nativeWebcamLogicReceiverObservesNotesAndHelperRelease \
+            studioCameraOutputFeedsOnlyGamepadInput \
             nativeFourCameraPlayersReachIndependentMIDIInputs \
             nativeFretlessReceiverKeepsSustainedPitchBetweenFingers \
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \
@@ -247,6 +248,13 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           python3 ../tools/test_app_engine_boundary.py --bundle "$APP"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Contents/Info.plist"
+      - name: Exercise bundled Gamepad and Hand Studios together in WebKit
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          export TIHULU_TEST_STUDIO_RESOURCES="$PWD/dist/Tihulu Trackpad & M. Mouse Instrument.app/Contents/Resources"
+          swift test --skip-build --filter packagedGamepadAndCameraRunTogetherInWebKit 2>&1 | tee "$RUNNER_TEMP/tihulu-packaged-webkit.log"
+          grep -F 'Test packagedGamepadAndCameraRunTogetherInWebKit() passed' "$RUNNER_TEMP/tihulu-packaged-webkit.log"
       - name: Upload unsigned development app
         uses: actions/upload-artifact@v4
         with:

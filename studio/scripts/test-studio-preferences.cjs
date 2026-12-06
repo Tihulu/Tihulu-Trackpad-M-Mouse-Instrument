@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+
+const swift = readFileSync(resolve(__dirname, '../Sources/NoSpeakerStudio/StudioWebPreferences.swift'), 'utf8');
+const injected = swift.split('let script = #"""')[1].split('"""#')[0];
+function open({studio, port, actualPort = port, saved = {}, pathname, frame = true}) {
+  const writes = [];
+  class Storage {
+    getItem(key) { return Object.hasOwn(this,key) ? this[key] : null; }
+    setItem(key,value) { this[key] = String(value); }
+    removeItem(key) { delete this[key]; }
+    clear() { for (const key of Object.keys(this)) delete this[key]; }
+  }
+  const localStorage = new Storage(), sessionStorage = new Storage();
+  const win = {localStorage, webkit:{messageHandlers:{studioPreferences:{
+    postMessage({key,value}) { writes.push(key); if(value === null) delete saved[key]; else saved[key] = value; }
+  }}}};
+  win.top = frame ? win : {};
+  const source = injected.replaceAll('\\#(port)',port).replaceAll('\\#(gamepad)',String(studio==='gamepad'))
+    .replaceAll('\\#(installation)','one-window').replaceAll('\\#(payload)',Buffer.from(JSON.stringify(saved)).toString('base64'));
+  const context = {window:win, Storage, localStorage, sessionStorage, TextDecoder, Uint8Array, atob,
+    location:{origin:'http://127.0.0.1:'+actualPort,pathname}};
+  vm.runInNewContext(source,context);
+  return {local:localStorage, session:sessionStorage, writes};
+}
+
+test('restore Gamepad session and calibration on a different port, then retain removal', () => {
+  const saved = {}, key = 'tihulu-input-v1:Wireless Controller:0', sessionKey='tihulu-gamepad-studio-v1';
+  const options = {studio:'gamepad',pathname:'/gamepad-studio/index.html',saved};
+  const first = open({...options,port:42001});
+  first.local.setItem(key,'{"layout":"çubuk"}');
+  first.local.setItem(sessionKey,'{"lang":"tr","players":4}');
+  first.local.setItem('unrelated','temporary'); first.session.setItem(key,'other');
+  assert.deepEqual(first.writes,[key,sessionKey]);
+  const next = open({...options,port:51002});
+  assert.equal(next.local.getItem(key),'{"layout":"çubuk"}');
+  assert.equal(next.local.getItem(sessionKey),'{"lang":"tr","players":4}');
+  assert.equal(next.local.getItem('unrelated'),null);
+  next.local.removeItem(key);
+  assert.equal(open({...options,port:52003}).local.getItem(key),null);
+  next.local.clear();
+  assert.deepEqual(saved,{});
+});
+
+test('only the studio main frame on its assigned origin can load or mirror Helper settings', () => {
+  const key='tihulu.handStudio.helpers.v1.twoHelpers',saved={[key]:'[{"controllers":["expression"]}]'};
+  const options={studio:'camera',pathname:'/gesture/index.html',saved,port:41001};
+  for (const override of [{actualPort:41002},{frame:false},{pathname:'/gamepad-studio/index.html'}]) {
+    const other = open({...options,...override});
+    assert.equal(other.local.getItem(key),null);
+    other.local.setItem(key,'[]');
+    assert.deepEqual(other.writes,[]);
+  }
+  const camera=open(options);
+  assert.equal(camera.local.getItem(key),saved[key]);
+  camera.local.setItem('tihulu-gamepad-studio-v1','{}'); camera.local.setItem(key,'[]');
+  assert.deepEqual(camera.writes,[key]);
+});

@@ -209,6 +209,7 @@ struct GamepadMappingPanel: View {
         let summaries = assignmentSummaries
         GroupBox("Xbox / Gamepad · custom control map") {
             VStack(alignment:.leading,spacing:10) {
+                Button("Open Gamepad Studio · four-player jam") { PerformanceStudioWindow.open(.gamepad) }
                 Picker("Controller",selection:$slot) {
                     ForEach(GamepadFrame.orderedSources,id:\.self) { source in
                         Text(GamepadFrame.slotLabel(source)).tag(source)

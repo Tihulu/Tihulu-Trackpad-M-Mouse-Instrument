@@ -20,6 +20,19 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 
 The installer selects a revision with successful product and retrieval checks, verifies the GitHub artifact, checksum, embedded revision and signature, and places the Preview in `~/Applications/Tihulu Previews`. Finder selects the installed app. GitHub Actions artifacts require GitHub sign-in. These builds are development Previews.
 
+## Play Gamepad Studio and Hand Studio in the Mac Preview
+
+Open **Studio → Open Gamepad Studio** and **Studio → Open Hand Studio**. Both players, the camera tracker and its model ship in the Preview. Each window has its own built-in audio and MIDI output. Start camera capture in Hand Studio when ready. Gamepad Studio supports four Xbox controllers and restores its session and calibration on this Mac.
+
+To play camera chords with Xbox accompaniment:
+
+1. In Hand Studio select a chord layout, choose MIDI output and click **Use Hand Studio MIDI Out**.
+2. In Gamepad Studio set P3 to **Note / Chord pads → Bass sequencer**, with P3 as its own chord source. Set P4 to **Synth sequencer**, with P3 as its chord source.
+3. Connect MIDI in Gamepad Studio. In **Mixer** choose **Tihulu Hand Studio Out** as the MIDI input and **P3** as its target. Start playing in both studios. A held camera chord now drives the two patterns. A connected Xbox controller can play drums on P1 at the same time.
+4. For a Logic jam, use **Tihulu Gamepad Studio Out** as the track input for the drum, bass and synth parts, with a different channel on each track. To hear the original camera instrument use **Tihulu Hand Studio Out** on its own track. The Gamepad and Hand Studio MIDI ports appear when MIDI is connected in their windows. The built-in instruments also play without a DAW.
+
+The camera can send individually tuned notes with its own pitch bends. The Gamepad chord follower builds its patterns from incoming MIDI note numbers. Use the camera's direct output for its original microtonal voicing.
+
 ## Find your starting point
 
 | I want to… | Start here |

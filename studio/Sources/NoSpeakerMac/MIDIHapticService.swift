@@ -1465,6 +1465,18 @@ public final class ChordMIDIOutput {
             guard (0...16383).contains(value) else { return false }
             bytes = [UInt8(0xE0 | channel), UInt8(value & 127), UInt8(value >> 7)]
         }
+        return send(bytes, endpoint: endpoint)
+    }
+
+    var registeredEndpoint: MIDIEndpointRef { endpoint }
+
+    /// Complete validated MIDI 1 channel-voice messages from a hosted instrument.
+    func sendChannelVoice(_ bytes: [UInt8]) -> Bool {
+        guard endpoint != 0, NativeStudioMIDIBridge.isChannelVoice(bytes) else { return false }
+        return Self.send(bytes, endpoint: endpoint)
+    }
+
+    private static func send(_ bytes: [UInt8], endpoint: MIDIEndpointRef) -> Bool {
         var list = MIDIPacketList()
         let packet = MIDIPacketListInit(&list)
         let added = bytes.withUnsafeBufferPointer { buffer -> Bool in

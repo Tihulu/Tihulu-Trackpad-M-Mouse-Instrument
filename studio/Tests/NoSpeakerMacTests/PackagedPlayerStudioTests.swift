@@ -1,0 +1,131 @@
+#if os(macOS)
+import AppKit
+import Foundation
+import Testing
+@preconcurrency import WebKit
+@testable import NoSpeakerMac
+
+// The product workflow runs this after signing the Preview, against its actual resources.
+// Use isolated web data so exercising the preset menus cannot change an existing jam.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["TIHULU_TEST_STUDIO_RESOURCES"] != nil))
+@MainActor func packagedGamepadAndCameraRunTogetherInWebKit() async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["TIHULU_TEST_STUDIO_RESOURCES"])
+    let resources = URL(fileURLWithPath: path, isDirectory: true)
+    let server = RemoteLoopbackPageServer(
+        handStudioDirectory: resources.appendingPathComponent("gesture-player"),
+        gamepadStudioDirectory: resources.appendingPathComponent("gamepad-studio")
+    )
+    defer { server.stop() }
+    let root = try await server.startStandalone()
+
+    _ = NSApplication.shared
+    let store = WKWebsiteDataStore.nonPersistent()
+    let bridge = try String(contentsOf: resources.appendingPathComponent("studio-midi.js"), encoding: .utf8)
+    let gamepadPort = StudioFixturePort(name: "Tihulu WK Fixture Gamepad")
+    let cameraPort = StudioFixturePort(name: "Tihulu WK Fixture Camera")
+    defer { gamepadPort.midi.close(); cameraPort.midi.close() }
+    func makeView(_ route: String, port: StudioFixturePort) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        config.userContentController.addScriptMessageHandler(port, contentWorld: .page, name: "tihuluMIDI")
+        config.userContentController.addUserScript(WKUserScript(
+            source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true
+        ))
+        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768), configuration: config)
+        view.load(URLRequest(url: root.appendingPathComponent(route)))
+        return view
+    }
+    let gamepad = makeView("gamepad-studio/index.html", port: gamepadPort)
+    let camera = makeView("gesture/index.html", port: cameraPort)
+    defer { gamepad.stopLoading(); camera.stopLoading() }
+
+    try await waitForStudio(gamepad, "document.querySelectorAll('[data-select-player]').length === 4")
+    try await waitForStudio(camera, "document.getElementById('layout')?.options.length > 1")
+
+    // Verify WebKit's reply-bearing JS handler and real CoreMIDI accept messages
+    // from both live documents. The separate native observer fixture checks input delivery.
+    for (view, channel, port) in [(gamepad, 1, gamepadPort), (camera, 3, cameraPort)] {
+        let begin = """
+            window.fixtureSent = false;
+            navigator.requestMIDIAccess().then(access => {
+                const out = access.outputs.get("studio-out");
+                out.send([144 + \(channel), 60, 92]);
+                out.send([128 + \(channel), 60, 0]);
+                window.fixtureSent = true;
+            });
+            true
+            """
+        _ = try await studioBool(view, begin)
+        try await waitForStudio(view, "window.fixtureSent === true")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while port.sent.count < 2 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(port.sent == [[144 + channel, 60, 92], [128 + channel, 60, 0]])
+    }
+
+    let changePreset = """
+        (name) => {
+            const menu = document.getElementById('pad-preset');
+            menu.value = name;
+            menu.dispatchEvent(new Event('change', {bubbles:true}));
+            return menu.value === name;
+        }
+        """
+    _ = try await studioBool(gamepad, "document.querySelector('[data-select-player=\"3\"]').click(); true")
+    #expect(try await studioBool(gamepad, "(\(changePreset))('bass-seq')"))
+    try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'disco')")
+    #expect(try await studioBool(gamepad, "(\(changePreset))('synth-seq')"))
+    try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'synthwave')")
+
+    // This switches the visible camera workspace and populates its playable arrangement without starting capture.
+    _ = try await studioBool(camera, "document.getElementById('songWorkspace').click(); true")
+    try await waitForStudio(camera, """
+        !document.getElementById('songPanel').hidden && document.getElementById('songStyle').options.length > 1
+        """)
+    #expect(try await studioBool(gamepad, "document.getElementById('pad-preset').value === 'synth-seq'"))
+}
+
+@MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
+    let midi: NativeStudioMIDIBridge
+    var sent: [[Int]] = []
+    init(name: String) { midi = NativeStudioMIDIBridge(outputName: name) }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else {
+            replyHandler(nil, "Invalid fixture request")
+            return
+        }
+        do {
+            let reply = try midi.handle(payload)
+            if payload["op"] as? String == "send", reply as? Bool == true, let bytes = payload["bytes"] as? [Int] {
+                sent.append(bytes)
+            }
+            replyHandler(reply, nil)
+        } catch {
+            replyHandler(nil, error.localizedDescription)
+        }
+    }
+}
+
+@MainActor private func studioBool(_ view: WKWebView, _ script: String) async throws -> Bool {
+    try await withCheckedThrowingContinuation { continuation in
+        view.evaluateJavaScript(script) { value, error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume(returning: value as? Bool ?? false) }
+        }
+    }
+}
+
+@MainActor private func waitForStudio(_ view: WKWebView, _ condition: String) async throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(40))
+    while ContinuousClock.now < deadline {
+        if try await studioBool(view, condition) { return }
+        try await Task.sleep(for: .milliseconds(90))
+    }
+    throw NSError(domain: "Tihulu.PackagedStudioFixture", code: 1, userInfo: [
+        NSLocalizedDescriptionKey: "Timed out waiting for \(condition) at \(view.url?.absoluteString ?? "(unloaded)")"
+    ])
+}
+#endif
