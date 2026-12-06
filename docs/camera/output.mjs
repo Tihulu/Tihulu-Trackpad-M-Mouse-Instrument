@@ -1,4 +1,6 @@
-import {bridgeKeyboard} from "./keyboard-bridge.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+import {createDrumSynth} from './drums.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs';
+import {performanceTimers} from './performance-timers.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
@@ -82,6 +84,26 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
   const cameraControls = microtonal && helperTarget === "camera";
   const voices = new Map(), levels = new Map();
   let destination = port, blocked = false;
+  const drums=new Map();
+  function releaseDrum(note) {
+    if(!drums.has(note))return;
+    performanceTimers.clearTimeout(drums.get(note));
+    // A pitched owner on channel ten can keep a shared note until its own release.
+    if(![...voices.values()].some(v=>v.keyDown && v.ch===9 && v.key===note))send([0x89,note,0]);
+    drums.delete(note);
+  }
+  function releaseDrums(){
+    for(const note of drums.keys()) {try {releaseDrum(note);} catch {}}
+    if(drums.size)throw Error('Reconnect the original MIDI destination to release its drums.');
+  }
+  function drumHit({note,velocity}){
+    if(blocked)throw Error('Release the previous MIDI notes before playing.');
+    releaseDrum(note);
+    if([...voices.values()].some(v=>v.keyDown && v.ch===9 && v.key===note))return;
+    drums.set(note,null);
+    send([0x99,note,velocity]);
+    drums.set(note,performanceTimers.setTimeout(()=>{try {releaseDrum(note);}catch{blocked=true;}},85));
+  }
 
   function send(bytes) {
     if (destination.state !== "connected") throw Error("MIDI destination disconnected.");
@@ -135,7 +157,7 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
   }
   function keyOff(voice) {
     if (!voice.keyDown) return;
-    send([0x80 | voice.ch,voice.key,0]);
+    if(voice.ch!==9 || !drums.has(voice.key))send([0x80 | voice.ch,voice.key,0]);
     voice.keyDown = false;
   }
   function releaseVoice(pitch, voice) {
@@ -166,7 +188,8 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
       if (microtonal && id === "sustain") continue;
       try { setControl(main,levels,id,null); } catch {}
     }
-    blocked = Boolean(voices.size || levels.size);
+    try {releaseDrums();} catch {}
+    blocked = Boolean(voices.size || levels.size || drums.size);
     if (blocked) throw Error("Release pending. Reconnect " + (port.name || "the original MIDI destination") + " and retry.");
   }
 
@@ -222,13 +245,14 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
     }
     return waiting;
   }
-  return {update,silence,close:silence};
+  return {update,silence,close:silence,releaseDrums,drumHit};
 }
 
 function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   if (!["sine","triangle","sawtooth"].includes(tone)) throw Error("Choose a synth tone.");
   let settings=normalizeSynthSettings(initialSettings);
   const context=audioFactory();
+  let drumSynth=null;
   function requireEffects(next) {
     if (next.delayMix>0 && typeof context.createDelay!=="function")
       throw Error("This browser cannot create the synth delay.");
@@ -396,7 +420,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     if (id==="pitch") for (const {osc} of voices.values()) smooth(osc.detune,(level-8192)/8192*200);
   }
   function stopArp() {
-    if (arpTimer!==null) clearInterval(arpTimer);
+    if (arpTimer!==null) performanceTimers.clearInterval(arpTimer);
     arpTimer=null;arpKeys.clear();arpOwners.clear();arpVelocities.clear();arpSequence=[];arpStep=0;arpNext=0;arpGate=null;arpKeySignature="";
   }
   function tickArp() {
@@ -453,7 +477,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     }
     tickArp();
     if (arpTimer===null) {
-      arpTimer=setInterval(tickArp,20);
+      arpTimer=performanceTimers.setInterval(tickArp,20);
       arpTimer.unref?.();
     }
   }
@@ -557,6 +581,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   }
   function silence() {
     if (closed) return;
+    drumSynth?.silence();
     stopArp(); lastWanted=new Set();
     // Panic/tracking loss never waits for a long user release or delayed echoes.
     // Normal note-off still uses the selected envelope release.
@@ -593,6 +618,8 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   // Retain ownership while resume is pending so Stop/Enable sound remain usable.
   void resumeAudio().catch(stateChanged);
   return {update,silence,close,resumeAudio,configureSynth,
+    drumHit({id,velocity}){drumSynth ??= createDrumSynth(()=>context);drumSynth.hit(id,velocity/127);},
+    releaseDrums(){drumSynth?.silence();},
     get synthSettings(){return settings;},get audioState(){return context.state;},get audioClock(){return context.currentTime;}};
 }
 
@@ -626,6 +653,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     onAudioState?.(state);
   }
   let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
+  const percussion=output;
   if (keyboardInput) {
     const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onError:onKeyboardError});
     try { await keyboardInput.open?.(); }
@@ -654,7 +682,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
   }
   function panic(reconnectedPort) {
     sources.clear();controls=helpers.map(()=>null);panicEpoch++;
-    output.silence(reconnectedPort);
+    try {output.silence(reconnectedPort);} finally {if(keyboardInput)percussion.releaseDrums();}
   }
   function updateSources(changes, nextControls=controls) {
     assertOpen();
@@ -702,6 +730,8 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     get audioState() {return output.audioState ?? null;},
     get audioClock() {return output.audioClock ?? null;},
     get panicEpoch() {return panicEpoch;},
+    drumHit(hit){assertOpen();percussion.drumHit(hit);},
+    releaseDrums(){if(!closed)percussion.releaseDrums();},
     get synthSettings() {return output.synthSettings ?? null;},
     configureSynth(settings) {
       assertOpen();

@@ -1,10 +1,10 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
-import {studioScales} from "./scale-catalog.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
-import {createSongTransport} from "./song-player.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
+import {studioScales} from "./scale-catalog.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
+import {createSongTransport} from "./song-player.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.c1e3c3d620cb6fe0a0268cf4a0bda7a86b77644c.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.dcda0355c2e7b8f4aff85b78f5fe222f9d45d077.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -19,7 +19,7 @@ function minutes(seconds) {
 }
 
 export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,
-  onPiece=()=>{},canStartCamera=()=>true,hasReleaseDebt=()=>false}) {
+  onAuditionChord=(source,notes)=>notes,onPiece=()=>{},canStartCamera=()=>true,hasReleaseDebt=()=>false}) {
   const ui = Object.fromEntries([...element.querySelectorAll("[id]")].map(node => [node.id,node]));
   const freeButton = document.getElementById("freeWorkspace");
   const songButton = document.getElementById("songWorkspace");
@@ -274,7 +274,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
         if (!pressed || generation!==token) return;
         output=acquired;
         const sounding=pitches();
-        output.updateSource("audition:"+source,sounding,{velocity:80,rearticulate:true});
+        output.updateSource("audition:"+source,source.startsWith("chord-")?onAuditionChord(source,sounding):sounding,{velocity:80,rearticulate:true});
         heldPitches.set(source,sounding);renderSounding();
         button.dataset.pressed="true";
       } catch (problem) {
@@ -286,7 +286,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     function up(event={type:"release"}) {
       if (event.type === "keyup" && ![" ","Enter"].includes(event.key)) return;
       pressed=false; generation++; delete button.dataset.pressed;
-      if (heldPitches.delete(source)) renderSounding();
+      if (heldPitches.delete(source)) {if(source.startsWith("chord-"))onAuditionChord(source,[]);renderSounding();}
       try { output?.releaseSource("audition:"+source); }
       catch (problem) { putCameraText(ui.songStatus,problem.message); void stopAll(problem.message,true); }
     }
