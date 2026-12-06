@@ -233,3 +233,60 @@ test('fractional pitches survive bass and arp; ordinary MIDI explicitly rounds',
   assert.ok(local.some(e=>e[0]==='noteOn'&&e[1]===63.8&&e[3]===1));
   assert.ok(wire.some(b=>b[0]===237&&b[2]===72));engine.panic();assert.equal(engine.tuned.voices.size,0);
 });
+
+test('Air plays and applies XYZ expression on the built-in bus with no MIDI endpoints or DAW', async t => {
+  let requests = 0;
+  const {engine, local, wire} = setup(t, {requestMIDIAccess: async () => { requests++; throw new Error('unavailable'); }});
+  engine.setPeerOutput(null);
+  assert.deepEqual(engine.ports(), {inputs:[],outputs:[]});
+  assert.equal(await engine.start(), true);
+  engine.air(67.25, .42, {filter:.35, vibrato:.6, sustain:1});
+  assert.deepEqual(local.filter(e => e[0] === 'setControl'), [
+    ['setControl',4,'brightness',.35], ['setControl',4,'modulation',.6], ['setControl',4,'sustain',true],
+  ]);
+  assert.deepEqual(local.at(-1), ['glideAir',67.25,.42,4,'air:local']);
+  engine.air(67.5, .65, {filter:.5});
+  assert.ok(local.some(e => e.join() === ['setControl',4,'sustain',false].join()));
+  assert.ok(local.some(e => e.join() === ['setControl',4,'modulation',0].join()));
+  engine.airOff();
+  assert.ok(local.some(e => e.join() === ['setControl',4,'brightness',.82].join()));
+  assert.equal(engine.controls.size, 0);
+  assert.equal(requests, 0);
+  assert.deepEqual(wire, []);
+});
+
+test('Air bends an unbent MIDI anchor at contact and restores a second player’s pedal and filter', async t => {
+  const {engine, wire, route} = setup(t);
+  await engine.start(); route('helper','air');
+  engine.setRoute('helper', {channel:4});
+  engine.control('helper', 'sustain', 1, 'pedal');
+  engine.control('helper', 'filter', .25, 'knob');
+  engine.air(62, .5, {pitch:1, filter:.75, sustain:1});
+  assert.deepEqual(notesFor(wire,0x93), [60]);
+  assert.ok(isMessage(wire, [0xe3,127,127]));
+  assert.ok(isMessage(wire, [0xb3,74,95]));
+  engine.air(58, .6, {pitch:-1, filter:.8, sustain:1});
+  assert.ok(isMessage(wire, [0xe3,0,0]));
+  assert.deepEqual(notesFor(wire,0x93), [60]);
+  engine.airOff();
+  assert.deepEqual(notesFor(wire,0x83), [60]);
+  assert.deepEqual(wire.filter(([s,c]) => s===0xb3 && c===74).at(-1), [0xb3,74,32]);
+  assert.deepEqual(wire.filter(([s,c]) => s===0xb3 && c===64), [[0xb3,64,127]]);
+  engine.releaseControl('helper','pedal');
+  assert.ok(isMessage(wire, [0xb3,64,0]));
+});
+
+test('a replacement MIDI destination receives active Air effects, then release clears that destination', async t => {
+  const {engine, route} = setup(t);
+  await engine.start(); route('air');
+  engine.air(60, .6, {vibrato:.75});
+  const replacement = [];
+  engine.setPeerOutput(bytes => replacement.push([...bytes]));
+  engine.air(60, .6, {vibrato:.75});
+  assert.ok(isMessage(replacement, [0xb3,1,95]));
+  assert.deepEqual(notesFor(replacement,0x93), [60]);
+  engine.setRoute('air', {mode:'internal'});
+  assert.deepEqual(notesFor(replacement,0x83), [60]);
+  assert.ok(isMessage(replacement, [0xb3,1,0]));
+  assert.equal(engine.controls.size, 0);
+});

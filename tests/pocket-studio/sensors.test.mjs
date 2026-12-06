@@ -149,11 +149,89 @@ test('camera model failure stops media and reports the appropriate recovery',asy
   assert.equal(cam.track.stopped,true);assert.equal(cam.video.srcObject,null);
 });
 
+test('switching from failed XR to a rear camera produces relative XYZ and discards pre-mute detections',async()=>{
+  const p=platform(), cam=webcam(), waiting=later();
+  let cameraRequests=0;
+  p.env.XRWebGLLayer=class {};
+  p.env.navigator.xr={requestSession:async()=>{throw new DOMException('No depth','NotSupportedError');}};
+  p.env.navigator.mediaDevices={getUserMedia:async options=>{
+    assert.equal(options.video.facingMode.ideal,'environment');
+    cameraRequests++;
+    return cam.stream;
+  }};
+  cam.track.getSettings=()=>({facingMode:'environment'});
+  let detection={landmarks:[hand(.25,.7,.12)]};
+  const {input,frames,statuses}=setup(p,{video:cam.video,loadTracker:async()=>({detect:()=>detection,close(){}})});
+  assert.equal(await input.start('depth'),false);
+  assert.equal(statuses.at(-1).code,'depth-unavailable');
+  assert.equal(cameraRequests,0);
+
+  await input.start('camera',{facingMode:'environment'});
+  await p.frame();
+  const first=frames.at(-1);
+  assert.equal(first.source,'camera');
+  assert.equal(cam.video.dataset.mirrored,'false');
+  assert.ok(first.x<.5 && first.y<.5 && first.z<.5);
+  assert.equal('meters' in first,false);
+  detection=waiting.promise;cam.video.currentTime+=.1;
+  const scanning=p.frame();
+  cam.track.muted=true;cam.track.dispatchEvent(event('mute'));
+  cam.track.muted=false;cam.track.dispatchEvent(event('unmute'));
+  waiting.resolve({landmarks:[hand(.8,.2,.3)]});
+  await scanning;
+  assert.equal(frames.at(-1).active,false);
+  detection={landmarks:[hand(.8,.2,.3)]};cam.video.currentTime+=.1;
+  await p.frame();
+  const next=frames.at(-1);
+  assert.ok(next.active && next.x>first.x && next.y>first.y && next.z>first.z);
+  assert.equal(input.calibrate(),true);
+  for(const axis of ['x','y','z']) closeTo(frames.at(-1)[axis],.5);
+  assert.equal('meters' in frames.at(-1),false);
+  input.stop();
+});
+
+test('a camera fallback waits for immersive XR to let go of the camera and can be cancelled',async()=>{
+  const p=platform(), cam=webcam(), release=later();
+  let cameraRequests=0;
+  p.env.XRWebGLLayer=class {};
+  const session=Object.assign(new EventTarget(),{depthUsage:'gpu-optimized',end:()=>release.promise});
+  p.env.navigator.xr={requestSession:async()=>session};
+  p.env.navigator.mediaDevices={getUserMedia:async()=>{cameraRequests++;return cam.stream;}};
+  const {input,statuses}=setup(p,{video:cam.video,loadTracker:async()=>({close(){}})});
+
+  assert.equal(await input.start('depth'),false);
+  assert.equal(statuses.at(-1).code,'depth-unavailable');
+  const cancelled=input.start('camera');
+  input.stop();
+  const current=input.start('camera');
+  assert.equal(cameraRequests,0);
+  release.resolve();
+  assert.equal(await cancelled,false);
+  assert.equal(await current,true);
+  assert.equal(cameraRequests,1);
+  input.stop();
+});
+
 test('XR beam requires clustered, valid in-range meter samples and rejects a lone depth speck',()=>{
   assert.equal(depthAxes({getDepthInMeters:()=>0}),null);
-  assert.equal(depthAxes({getDepthInMeters:(u,v)=>u===.22&&v===.22?.2:4}),null);
+  assert.equal(depthAxes({getDepthInMeters:(u,v)=>u<.15&&v<.15?.2:4}),null);
   const measured=depthAxes({getDepthInMeters:(u,v)=>u>=.5&&v<=.5?.44:3});
   closeTo(measured.meters,.44);assert.ok(measured.x>.5&&measured.y>.5&&measured.z>.7);
+});
+
+test('XR follows one contiguous object and rejects non-adjacent foreground specks',()=>{
+  const sample=(u,v)=>{
+    if ((u<.15 || u>.85) && v>.85) return .2; // Two separate near pixels.
+    if (u<.35 && v<.35) return .49; // Closest real object, upper left.
+    if (u>.65 && v>.55 && v<.85) return .50; // A separate object at a similar depth.
+    return 3;
+  };
+  const position=depthAxes({getDepthInMeters:sample});
+  closeTo(position.meters,.49);
+  assert.ok(position.x<.3 && position.y>.7);
+  closeTo(position.z,(1.4-.49)/1.28);
+  const moved=depthAxes({getDepthInMeters:(u,v)=>u>.65&&v>.65?.31:NaN});
+  assert.ok(moved.x>position.x && moved.y<position.y && moved.z>position.z);
 });
 
 test('XR startup uses a user-activated CPU-depth session, real depth values and cleanup on end',async()=>{

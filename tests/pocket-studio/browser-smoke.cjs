@@ -14,7 +14,8 @@ function installVirtualDevices() {
   const access = Object.assign(new EventTarget(), {
     outputs: new Map([[output.id, output]]), inputs: new Map(),
   });
-  Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => access});
+  let midiRequests = 0;
+  Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => { midiRequests++; return access; }});
   const contexts = [], meters = [], oscillators = [];
   const NativeContext = window.AudioContext;
   window.AudioContext = class extends NativeContext {
@@ -33,7 +34,7 @@ function installVirtualDevices() {
     }
     return connect.call(this, destination, ...options);
   };
-  window.probe = {packets, contexts, oscillators, hasSound() {
+  window.probe = {packets, contexts, oscillators, get midiRequests() { return midiRequests; }, hasSound() {
     return meters.some(meter => {
       const samples = new Float32Array(meter.fftSize);
       meter.getFloatTimeDomainData(samples);
@@ -47,6 +48,87 @@ async function finger(page, pad, id) {
   await element.scrollIntoViewIfNeeded();
   const {x, y, width, height} = await element.boundingBox();
   return {id, x: Math.round(x + width / 2), y: Math.round(y + height / 2)};
+}
+
+async function verifyStandaloneAir(browser, url) {
+  const context = await browser.newContext({isMobile: true, hasTouch: true, viewport: {width: 390, height: 844}});
+  try {
+    await context.addInitScript(installVirtualDevices);
+    await context.addInitScript(() => {
+      window.sensorCalls = {xr: 0, camera: 0};
+      Object.defineProperty(navigator, 'xr', {value: {
+        async requestSession() {
+          sensorCalls.xr++;
+          throw new DOMException('Depth unavailable', 'NotSupportedError');
+        },
+      }});
+      window.XRWebGLLayer ??= class {};
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
+        sensorCalls.camera++;
+        throw new DOMException('Camera permission denied', 'NotAllowedError');
+      }});
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.click('[data-tab=air]');
+    assert.equal(await page.inputValue('#air-axis-x'), 'note');
+    assert.equal(await page.inputValue('#air-axis-y'), 'expression');
+    assert.equal(await page.locator('#air-axis-z').count(), 0);
+    await page.selectOption('#air-axis-y', 'note');
+    assert.equal(await page.inputValue('#air-axis-x'), 'expression');
+    await page.reload();
+    await page.click('[data-tab=air]');
+    assert.equal(await page.inputValue('#air-axis-y'), 'note');
+    await page.locator('#surface').scrollIntoViewIfNeeded();
+    const rect = await page.locator('#surface').boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const point = {id: 1, x: Math.round(rect.x + .8 * rect.width), y: Math.round(rect.y + .5 * rect.height)};
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+    await page.waitForFunction(() => probe.hasSound());
+    const note = await page.innerText('#note-readout');
+    point.y = Math.round(rect.y + .2 * rect.height);
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[point]});
+    await page.waitForFunction(previous => document.querySelector('#note-readout').textContent !== previous, note);
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await page.waitForFunction(() => !document.querySelector('#surface').classList.contains('active'));
+    assert.equal(await page.evaluate(() => probe.midiRequests), 0);
+
+    await page.selectOption('#air-mode', 'beam');
+    assert.equal(await page.locator('#camera-fallback').isVisible(), true);
+    assert.deepEqual(await page.evaluate(() => sensorCalls), {xr:0, camera:0});
+    await page.selectOption('#source', 'depth');
+    await page.selectOption('#air-axis-x', 'filter');
+    await page.click('#sensor-start');
+    await page.locator('#camera-fallback').waitFor({state:'visible'});
+    assert.deepEqual(await page.evaluate(() => sensorCalls), {xr:1, camera:0});
+    await page.click('#camera-fallback');
+    await page.waitForFunction(() => sensorCalls.camera === 1);
+    assert.equal(await page.inputValue('#source'), 'camera');
+    assert.equal(await page.inputValue('#air-mode'), 'beam');
+    assert.equal(await page.inputValue('#air-axis-x'), 'filter');
+    assert.equal(await page.inputValue('#air-axis-z'), 'note');
+    await page.selectOption('#source', 'touch');
+    assert.equal(await page.locator('#air-axis-z').count(), 0);
+    assert.equal(await page.evaluate(() => probe.midiRequests), 0);
+
+    // A returning Logic user can enable the device synth without losing the saved destination.
+    await page.click('#mixer-open');
+    await page.click('#midi-connect');
+    await page.selectOption('#route-air-mode', 'midi');
+    await page.selectOption('#route-air-output', 'test-out');
+    await page.selectOption('#route-air-channel', '7');
+    await page.click('#mixer-close');
+    await page.reload();
+    await page.click('[data-tab=air]');
+    await page.click('#air-speaker');
+    await page.click('#mixer-open');
+    assert.equal(await page.inputValue('#route-air-mode'), 'both');
+    assert.equal(await page.inputValue('#route-air-output'), 'test-out');
+    assert.equal(await page.inputValue('#route-air-channel'), '7');
+    assert.equal(await page.evaluate(() => probe.midiRequests), 0);
+  } finally {
+    await context.close();
+  }
 }
 
 async function main(url) {
@@ -145,7 +227,8 @@ async function main(url) {
     assert.equal(await page.locator('[data-chord="3"]').isDisabled(),true);
     await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
-    console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment.');
+    await verifyStandaloneAir(browser, url);
+    console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment. Standalone Air plays without MIDI, restores axis assignments and offers camera after XR failure.');
   } finally {
     await browser.close();
   }

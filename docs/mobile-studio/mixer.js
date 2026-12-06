@@ -56,6 +56,10 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   };
 
   const routeFields = new Map();
+  function changeRoute(part, change) {
+    engine.setRoute(part,change);
+    renderRoute(part);persist();onChange();
+  }
   for (const part of parts) {
     const row = document.createElement('div');
     row.className = 'route'; row.dataset.part = part;
@@ -69,8 +73,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
       field.select.setAttribute('data-route-' + name, part);
       field.select.addEventListener('change', () => {
         const value = name === 'channel' ? Number(field.select.value) : field.select.value;
-        engine.setRoute(part,{[name]:value});
-        renderRoute(part); persist(); onChange();
+        changeRoute(part,{[name]:value});
       });
     }
     row.append(title, fields.mode.label, fields.output.label, fields.channel.label);
@@ -281,5 +284,6 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   }
   render();
   return {render,portsChanged,inputEvent,closeReceiver,
+    setRouteMode(part, mode) { changeRoute(part,{mode}); },
     get routes() { return engine.routes; }, get volume() { return volume; }};
 }

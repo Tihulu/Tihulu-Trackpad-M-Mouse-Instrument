@@ -52,29 +52,45 @@ export function cameraAxes(points, {mirror = true, aspect = 1} = {}) {
   };
 }
 
-// A small central depth grid ignores isolated invalid/near pixels. XR depth is
-// distance to scene surfaces, so a hand or another object can enter the beam.
+// Sample a single connected surface. Two hands at similar depths should not
+// put the D-Beam cursor in the empty space between them.
 export function depthAxes(depth) {
   if (!depth || typeof depth.getDepthInMeters !== 'function') return null;
+  const side = 9, margin = 0.1, span = 1 - 2 * margin;
+  const grid = Array.from({length:side}, () => Array(side));
   const hits = [];
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 5; col++) {
-      const u = 0.22 + col*0.14, v = 0.22 + row*0.14;
+  for (let row = 0; row < side; row++) {
+    for (let col = 0; col < side; col++) {
+      const u = margin + span * col / (side - 1), v = margin + span * row / (side - 1);
       const distance = depth.getDepthInMeters(u,v);
       if (Number.isFinite(distance) && distance >= 0.12 && distance <= 1.4) {
-        hits.push({distance,u,v});
+        const point = {distance,row,col};
+        grid[row][col] = point;
+        hits.push(point);
       }
     }
   }
-  if (hits.length < 2) return null;
   hits.sort((a,b) => a.distance - b.distance);
-  const reference = hits[1].distance;
-  const cluster = hits.filter(p => Math.abs(p.distance-reference) <= 0.09);
-  if (cluster.length < 2) return null;
-  const mean = key => cluster.reduce((s,p) => s+p[key],0) / cluster.length;
-  const meters = mean('distance');
-  return {x:unit((mean('u')-.22)/.56), y:unit((.78-mean('v'))/.56),
-    z:unit((1.4-meters)/1.28), meters};
+  for (const seed of hits) {
+    const surface = new Set([seed]);
+    for (const point of surface) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const neighbor = grid[point.row+dy]?.[point.col+dx];
+          if (neighbor && Math.abs(neighbor.distance - seed.distance) <= .09) surface.add(neighbor);
+        }
+      }
+    }
+    if (surface.size < 2) continue;
+    let rows = 0, cols = 0, sumMeters = 0;
+    for (const point of surface) {
+      rows += point.row; cols += point.col; sumMeters += point.distance;
+    }
+    const meters = sumMeters / surface.size;
+    return {x:cols / (surface.size * (side-1)), y:1 - rows / (surface.size * (side-1)),
+      z:unit((1.4-meters)/1.28), meters};
+  }
+  return null;
 }
 
 async function loadSharedTracker(signal) {
@@ -101,6 +117,7 @@ export class SensorInput {
     this.onFrame = onFrame;
     this.onStatus = onStatus;
     this.run = null;
+    this.closingDepth = null;
   }
 
   capabilities() {
@@ -227,6 +244,11 @@ export class SensorInput {
 
   async startCamera(run,facingMode) {
     const env = this.env;
+    // Some phones reserve the camera until an immersive AR session has ended.
+    if (this.closingDepth) {
+      await this.closingDepth;
+      if (this.run !== run) return;
+    }
     const facing = facingMode === 'environment' ? 'environment' : 'user';
     const stream = await env.navigator.mediaDevices.getUserMedia({audio:false,video:{
       facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:20,max:30},
@@ -245,7 +267,8 @@ export class SensorInput {
     });
     const track = stream.getVideoTracks()[0];
     run.listen(track,'ended',()=>this.finish(run,'interrupted'));
-    run.listen(track,'mute',()=>this.emit(run,null));
+    let cameraGeneration=0;
+    run.listen(track,'mute',()=>{ cameraGeneration++; this.emit(run,null); });
     const mirrored = (track?.getSettings?.().facingMode || facing) === 'user';
     video.dataset.mirrored=String(mirrored);
     await video.play();
@@ -267,9 +290,11 @@ export class SensorInput {
           time-lastScan>=58 && video.currentTime!==videoTime) {
         lastScan=time; videoTime=video.currentTime;
         try {
+          const generation = cameraGeneration;
           const result = await tracker.detect(video, time);
           if (this.run !== run) return;
-          const raw = cameraAxes(result?.landmarks?.[0],{mirror:mirrored,aspect:video.videoWidth/video.videoHeight});
+          const raw = generation === cameraGeneration && !track?.muted &&
+            cameraAxes(result?.landmarks?.[0],{mirror:mirrored,aspect:video.videoWidth/video.videoHeight});
           // A stalled inference response must not sound a note using an old hand position.
           if (raw && now()-time<280) { lastGood=now(); this.emit(run,raw); }
         } catch { if(this.run === run) this.finish(run,'tracker-unavailable'); return; }
@@ -278,6 +303,13 @@ export class SensorInput {
     };
     this.ready(run);
     raf=env.requestAnimationFrame(scan);
+  }
+
+  async closeDepth(session) {
+    const closing = session.end().catch(()=>{});
+    this.closingDepth = closing;
+    await closing;
+    if (this.closingDepth === closing) this.closingDepth = null;
   }
 
   async startDepth(run) {
@@ -289,10 +321,10 @@ export class SensorInput {
       depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']},
       domOverlay:{root:overlay},
     });
-    if (this.run !== run) { await session.end().catch(()=>{}); return; }
+    if (this.run !== run) { await this.closeDepth(session); return; }
     let sessionEnded=false;
     run.disposers.push(()=>{
-      if (!sessionEnded) void session.end().catch(()=>{});
+      if (!sessionEnded) void this.closeDepth(session);
     });
     run.listen(session,'end',()=>{
       sessionEnded=true;

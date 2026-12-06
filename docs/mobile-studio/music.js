@@ -15,6 +15,7 @@ const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).map(([name, pitch]) => [pitc
 const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0};
 const SEQUENCE_PART = {1: 'arp', 2: 'bass'};
 const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
+const AIR_EFFECTS = ['filter', 'vibrato', 'sustain'];
 const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
 const bound = (value, min, max) => Math.max(min, Math.min(max, value));
 const isPitch = n => Number.isFinite(n) && n >= 0 && n <= 127;
@@ -274,28 +275,46 @@ export class MusicEngine {
 
   /** Fractional MIDI pitch drives the local oscillator continuously and the external
    *  synth through note plus pitch bend (receiver range ±2 semitones). */
-  air(pitch, level = .8) {
+  air(pitch, level = .8, effects = {}) {
     if (!this.running || !Number.isFinite(pitch) || !Number.isFinite(level)) return;
     if (level <= 0) { this.airOff(); return; }
     pitch = bound(pitch, 0, 127); level = bound(level, 0, 1);
     const route = this.routes.air;
-    if (internal(route)) this.audio.glideAir(pitch, level, BUS.air, 'air:local');
-    if (!external(route) || !this.midi.outputs.some(port => port.id === route.output)) return;
-    if (this.airAnchor === null || Math.abs(pitch - this.airAnchor) > 1.98) {
-      if (this.airAnchor !== null) this.midi.releaseOwner('air:key');
-      this.airAnchor = Math.round(pitch);
-      this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
-      this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
-      this.midi.noteOn(route.output, route.channel, this.airAnchor, 106, 'air:key');
-    } else {
-      this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
-      this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+    const wired = external(route) && this.midi.outputs.some(port => port.id === route.output);
+    for (const target of AIR_EFFECTS) {
+      const owner = 'air:' + target;
+      const claim = this.controls.get(keyOf('control', 'air', owner, CONTROL[target]));
+      if (Number.isFinite(effects[target])) {
+        if (claim?.value !== effects[target] || (wired && this.airAnchor === null)) {
+          this.control('air', target, effects[target], owner);
+        }
+      } else if (claim) {
+        this.releaseControl('air', owner);
+      }
     }
+    if (internal(route)) this.audio.glideAir(pitch, level, BUS.air, 'air:local');
+    if (!wired) return;
+    const begin = this.airAnchor === null || Math.abs(pitch - this.airAnchor) > 2;
+    if (begin) {
+      if (this.airAnchor !== null) this.midi.releaseOwner('air:key');
+      // Prefer the unbent note when the bend axis is already displaced on
+      // contact. Keep the total note glide + bend within the receiver's ±2.
+      const bend = Number.isFinite(effects.pitch) ? bound(effects.pitch, -1, 1) : 0;
+      const base = Math.round(pitch - 2 * bend);
+      this.airAnchor = bound(base, Math.max(0, Math.ceil(pitch - 2)), Math.min(127, Math.floor(pitch + 2)));
+    }
+    this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
+    this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+    if (begin) this.midi.noteOn(route.output, route.channel, this.airAnchor, 106, 'air:key');
   }
 
   airOff() {
     this.audio.noteOff(0, BUS.air, 'air:local');
     this.midi.releaseOwner('air:key');
+    for (const target of AIR_EFFECTS) {
+      const owner = 'air:' + target;
+      if (this.controls.has(keyOf('control', 'air', owner, CONTROL[target]))) this.releaseControl('air', owner);
+    }
     this.midi.releaseOwner('air:bend');
     this.midi.releaseOwner('air:level');
     this.airAnchor = null;

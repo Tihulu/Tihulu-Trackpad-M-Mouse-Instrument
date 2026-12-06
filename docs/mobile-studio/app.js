@@ -4,6 +4,7 @@ import {bankKey,pitchName,resolvePad,voicings,validPad} from './pad-bank.js';
 import {makePadEditor} from './pad-editor.js';
 import {MusicEngine, PATTERNS, DRUM_NOTES} from './music.js';
 import {SensorInput} from './sensors.js';
+import {AIR_TARGETS,airMapping,assignAirAxis,mapAirFrame,normalizeAirProfiles} from './air-mapping.js';
 import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
@@ -25,6 +26,7 @@ const settings = {
   tempo: clamp(Number(saved.tempo)||110,40,240), source: 'touch',
   sensitivity: clamp(Number(saved.sensitivity)||1,.25,2), airMode: choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
   facing: choices(saved.facing,['user','environment'],'user'), axes: {}, sequences: {},
+  airProfiles: normalizeAirProfiles(saved.airProfiles),
 };
 if(saved.customBanks && typeof saved.customBanks==='object') {
   for(const [key,bank] of Object.entries(saved.customBanks)) {
@@ -194,30 +196,48 @@ function renderLanes() {
     host.append(lane);
   }
 }
+let currentAirMapping = {};
+const axisMeters = new Map();
+function airMode() { return settings.source === 'depth' ? 'beam' : settings.airMode; }
+function clearCoordinates() {
+  for (const meter of axisMeters.values()) meter.textContent = '—';
+  $('#depth-distance').hidden = true;
+  $('#xr-readout').textContent = '';
+}
 function releaseFrame() {
   engine.airOff();for(const axis of axes) engine.releaseControl('helper','axis-'+axis);
-  lastFrame=null;$('#xr-readout').textContent='';$('#surface').classList.remove('active');$('#surface-dot').style.cssText='';
+  lastFrame=null;clearCoordinates();$('#surface').classList.remove('active');$('#surface-dot').style.cssText='';
   if(mode==='air'||mode==='helper')$('#note-readout').textContent='—';lightPads();
 }
 function handleFrame(frame) {
   if(!['air','helper'].includes(mode)||frame.source!==settings.source)return;
   if(!frame.active){releaseFrame();return;}
   lastFrame=frame;
-  const x=clamp(frame.x),y=clamp(frame.y),z=clamp(frame.z??.5);
-  const tune=v=>clamp(.5+(v-.5)*settings.sensitivity);
-  const beam=settings.airMode==='beam'||frame.source==='depth';
-  const proximity=frame.source==='touch'?y:z;
-  const pitch=48+settings.root+24*tune(beam?proximity:x);
-  if(engine.running) {
-    if(mode==='air')engine.air(pitch,beam ? .78 : tune(y));
-    else for(const axis of axes){
-      if(axis==='z' && frame.source==='touch')continue;
-      const target=settings.axes[axis],v=tune(frame[axis]??.5);
+  const x=clamp(frame.x),y=clamp(frame.y);
+  for (const [axis,meter] of axisMeters) {
+    const value = Number.isFinite(frame[axis]) ? Math.round(clamp(frame[axis])*100)+'%' : '—';
+    if (meter.textContent !== value) meter.textContent = value;
+  }
+  let readout;
+  if(mode==='air') {
+    const mapped=mapAirFrame(frame,currentAirMapping,settings.root,settings.sensitivity);
+    if(engine.running) engine.air(mapped.pitch,mapped.level,mapped.controls);
+    const note=Math.round(mapped.pitch);
+    readout=noteNames[settings.lang][note%12]+(Math.floor(note/12)-1);
+  } else {
+    if(engine.running) for(const axis of axes) {
+      if(!Number.isFinite(frame[axis]))continue;
+      const target=settings.axes[axis],v=clamp(.5+(frame[axis]-.5)*settings.sensitivity);
       if(target!=='off')engine.control('helper',target,target==='pitch'?2*v-1:v,'axis-'+axis);
     }
+    readout=Math.round(x*100)+' / '+Math.round(y*100);
   }
-  const readout=Number.isFinite(frame.meters)?frame.meters.toFixed(2)+' m':mode==='air'?noteNames[settings.lang][Math.round(pitch)%12]+(Math.floor(Math.round(pitch)/12)-1):Math.round(x*100)+' / '+Math.round(y*100);
-  $('#note-readout').textContent=readout;$('#xr-readout').textContent=readout;
+  $('#note-readout').textContent=readout;
+  if(frame.source==='depth' && Number.isFinite(frame.meters)) {
+    const distance=frame.meters.toFixed(2)+' m';
+    $('#depth-distance').hidden=false;$('#depth-distance').textContent=distance;
+    $('#xr-readout').textContent=[...axisMeters].map(([axis,meter])=>axis.toUpperCase()+' '+meter.textContent).join(' · ')+' · '+distance;
+  }
   let dotX=x, dotY=1-y;
   const video=$('#camera');
   if(frame.source==='camera' && video.videoWidth && video.clientWidth && video.clientHeight) {
@@ -240,39 +260,68 @@ const sensors = new SensorInput({
 function stopSensor(){sensors.stop();surfacePointer=null;releaseFrame();sensorState='stopped';sensorMessage='';}
 function updateSensorUI() {
   const source=settings.source,active=['starting','ready'].includes(sensorState);
-  $('#sensor-start').hidden=source==='touch';$('#sensor-start').textContent=t(active?'stopSensor':'startSensor');
-  $('#sensor-calibrate').hidden=source==='touch';$('#sensor-calibrate').disabled=sensorState!=='ready';
+  const caps = sensors.capabilities();
+  const depthUnavailable = source === 'depth' && !caps.depth;
+  $('#sensor-start').hidden=source==='touch'||depthUnavailable;
+  $('#sensor-start').textContent=t(active?'stopSensor':'startSensor');
+  $('#sensor-calibrate').hidden=source==='touch'||depthUnavailable;
+  $('#sensor-calibrate').disabled=sensorState!=='ready';
+  const offerCamera=source==='depth'||(mode==='air'&&airMode()==='beam'&&source==='touch');
+  $('#camera-fallback').hidden=!caps.camera||!offerCamera;
+  $('#xr-camera-fallback').hidden=source!=='depth'||!caps.camera;
   $('#camera').hidden=source!=='camera'||!active;
-  const hint=({touch:'touchNow',camera:'cameraInfo',motion:'motionInfo',depth:'depthInfo'})[source];
-  $('#sensor-status').textContent=[t(hint),sensorMessage?t(sensorMessage):''].filter(Boolean).join(' ');
-  const beam=settings.airMode==='beam'||source==='depth';
-  const pitchLabel=beam?({touch:'touchPitch',motion:'twistPitch',camera:'zPitch',depth:'zPitch'})[source]:'xPitch';
-  $('#surface-top').textContent=mode==='helper'?'X · '+t(settings.axes.x):t(pitchLabel);
-  if(mode==='air')$('#play-title').textContent=t(beam?'beam':'theremin');
-  $('#surface-bottom').textContent=mode==='helper'?'Y · '+t(settings.axes.y):t(beam?(source==='camera'?'relative':source==='depth'?'meters':'fixedLevel'):'yLevel');
+  const hint=depthUnavailable ? 'depth-unavailable' : ({touch:'touchNow',camera:'cameraInfo',motion:'motionInfo',depth:'depthInfo'})[source];
+  $('#sensor-status').textContent=[...new Set([hint,sensorMessage].filter(Boolean))].map(t).join(' ');
   $('#surface-mode').textContent=t(source);$('#surface').setAttribute('aria-label',t('surface'));
-  if(mode==='air'||mode==='helper')$('#play-guide').textContent=t(mode==='helper'?'helperGuide':source==='depth'?'depthGuide':beam?({touch:'beamTouch',motion:'motionBeamGuide',camera:'beamGuide'})[source]:source==='motion'?'motionAirGuide':'airGuide');
+  $('#surface').setAttribute('role',source==='touch'?'button':'img');
+  $('#surface').tabIndex=source==='touch'?0:-1;
+  if(mode==='air')$('#play-title').textContent=t(airMode()==='beam'?'beam':'theremin');
+  if(mode==='air'||mode==='helper')$('#play-guide').textContent=t(mode==='helper'?'helperGuide':({camera:'cameraPlay',depth:'depthPlay',motion:'tiltPlay',touch:'touchPlay'})[source]);
 }
 function mapField(host,labelText,el) {
   const box=document.createElement('div'),label=document.createElement('label'),span=document.createElement('span');
   box.className='map-row';span.textContent=labelText;label.append(span,el);box.append(label);host.append(box);
 }
+function renderAxes() {
+  const host=$('#axis-fields');
+  host.replaceChildren();axisMeters.clear();
+  currentAirMapping=airMapping(settings.airProfiles,airMode(),settings.source);
+  const mapping=mode==='air'?currentAirMapping:settings.axes;
+  const available=Object.keys(mapping).filter(axis=>axis!=='z'||settings.source!=='touch');
+  const labels=settings.source==='motion'?{x:'tiltX',y:'tiltY',z:'tiltZ'}:
+    {x:'horizontal',y:'vertical',z:settings.source==='depth'?'distance':'handSize'};
+  const selects = new Map();
+  for (const axis of available) {
+    const field=document.createElement('div'),label=document.createElement('label');
+    const meter=document.createElement('span'),sel=document.createElement('select');
+    sel.id=(mode==='air'?'air-axis-':'axis-')+axis;
+    label.htmlFor=sel.id;label.textContent=axis.toUpperCase()+' · '+t(labels[axis]);
+    meter.id='axis-value-'+axis;meter.className='axis-value';meter.textContent='—';
+    selectOptions(sel,mode==='air'?AIR_TARGETS:targets,mapping[axis],key=>t(mode==='air'?({note:'airNote',expression:'airLevel'})[key]||key:key));
+    sel.onchange=()=>{
+      if(mode==='air'){
+        releaseFrame();
+        settings.airProfiles=assignAirAxis(settings.airProfiles,airMode(),settings.source,axis,sel.value);
+        currentAirMapping=airMapping(settings.airProfiles,airMode(),settings.source);
+        for (const [name,select] of selects) select.value=currentAirMapping[name];
+      } else {
+        engine.releaseControl('helper','axis-'+axis);
+        settings.axes[axis]=sel.value;
+      }
+      save();
+    };
+    selects.set(axis,sel);axisMeters.set(axis,meter);
+    field.append(label,meter,sel);host.append(field);
+  }
+}
 function renderMapping() {
   const host=$('#mapping-fields');host.hidden=false;host.replaceChildren();
-  if(mode==='air' && settings.source!=='depth'){
-    const sel=document.createElement('select');sel.id='air-mode';selectOptions(sel,['thereminMode','beam'],settings.airMode);
-    sel.onchange=()=>{releaseFrame();settings.airMode=sel.value;save();updateSensorUI();};
-    mapField(host,t('airMode'),sel);
-  }
+  $('#air-mode-row').hidden=mode!=='air';
+  if(mode==='air')selectOptions($('#air-mode'),['thereminMode','beam'],airMode());
+  renderAxes();
   if(settings.source==='camera'){
     const sel=document.createElement('select');sel.id='camera-facing';selectOptions(sel,['user','environment'],settings.facing,v=>t(v==='user'?'front':'rear'));
     sel.onchange=()=>{stopSensor();settings.facing=sel.value;save();updateSensorUI();};mapField(host,t('lens'),sel);
-  }
-  if(mode==='helper')for(const axis of axes){
-    if(axis==='z'&&settings.source==='touch')continue;
-    const sel=document.createElement('select');sel.id='axis-'+axis;selectOptions(sel,targets,settings.axes[axis]);
-    sel.onchange=()=>{engine.releaseControl('helper','axis-'+axis);settings.axes[axis]=sel.value;save();};const caption = settings.source==='motion' ? ' · '+t('tilt'+axis.toUpperCase()) : axis==='z' ? ' · '+t('distance') : '';
-    mapField(host,axis.toUpperCase()+caption,sel);
   }
   const slider=document.createElement('input');slider.type='range';slider.id='sensitivity';slider.min='.25';slider.max='2';slider.step='.05';slider.value=settings.sensitivity;
   slider.oninput=()=>{settings.sensitivity=Number(slider.value);save();};mapField(host,t('sensitivity'),slider);
@@ -284,6 +333,12 @@ function renderMapping() {
     },id=>{lift('test-'+id);btn.classList.toggle('active',[...held.values()].some(h=>h.mode==='test'));});
   }
 }
+function updateOutput() {
+  const route=engine.routes[mode];
+  if (route.mode==='internal') $('#deck-right').textContent=t('builtInSound');
+  else $('#deck-right').textContent=(route.mode==='both'?t('builtInAndMidi'):'MIDI')+' · CH '+String(route.channel).padStart(2,'0');
+  $('#air-speaker').hidden=mode!=='air'||route.mode!=='midi';
+}
 function renderInstrument() {
   const isKeys=mode==='chords'||mode==='drums';
   $('#instrument').dataset.mode=mode;
@@ -291,7 +346,7 @@ function renderInstrument() {
   $('#keys-pane').hidden=!isKeys;$('#sensor-pane').hidden=isKeys;$('#key-controls').hidden=mode!=='chords';$('#bank-options').hidden=mode!=='chords';
   const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad'};
   $('#play-title').textContent=t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller'})[mode]);
-  $('#deck-right').textContent='CH '+String(engine.routes[mode].channel).padStart(2,'0');
+  updateOutput();
   $('#note-readout').textContent='—';$('#latch').setAttribute('aria-pressed',String(settings.latch));
   if(isKeys) {
     selectOptions($('#root'),[...Array(12).keys()],settings.root,v=>noteNames[settings.lang][v]);fillScales();selectOptions($('#voicing'),voicings,settings.voicing);
@@ -328,12 +383,35 @@ makePadEditor({settings,t,getPad:chord,
 $('#voicing').onchange=()=>{releaseHands();unlatch();settings.voicing=$('#voicing').value;save();renderInstrument();};
 $('#root').onchange=$('#scale').onchange=()=>{releaseHands();unlatch();settings.root=Number($('#root').value);settings.scale=$('#scale').value;save();renderInstrument();};
 $('#latch').onclick=()=>{releaseHands();unlatch();settings.latch=!settings.latch;save();renderInstrument();};
-$('#source').onchange=()=>{stopSensor();releaseHands();settings.source=$('#source').value;renderInstrument();};
-$('#sensor-start').onclick=()=>{
-  if(sensorState==='starting'||sensorState==='ready'){stopSensor();updateSensorUI();return;}
+function selectSource(source) {
+  stopSensor();releaseHands();settings.source=source;renderInstrument();
+}
+$('#source').onchange=()=>selectSource($('#source').value);
+$('#air-mode').onchange=()=>{
+  const desired=$('#air-mode').value;
+  releaseFrame();settings.airMode=desired;
+  if(settings.source==='depth'&&desired!=='beam')selectSource('touch');
+  else renderInstrument();
+  save();
+};
+function startSensor() {
   const started=sensors.start(settings.source,{facingMode:settings.facing});
   void unlock().then(ok=>{if(ok && lastFrame)handleFrame(lastFrame);});
   void started.catch(()=>{sensorState='error';sensorMessage='interrupted';updateSensorUI();});
+}
+$('#sensor-start').onclick=()=>{
+  if(sensorState==='starting'||sensorState==='ready'){stopSensor();updateSensorUI();return;}
+  startSensor();
+};
+function useHandCamera() {
+  if(mode==='air')settings.airMode='beam';
+  selectSource('camera');save();startSensor();
+}
+$('#camera-fallback').onclick=useHandCamera;
+$('#xr-camera-fallback').onclick=useHandCamera;
+$('#air-speaker').onclick=()=>{
+  mixer.setRouteMode('air',engine.routes.air.output?'both':'internal');
+  void unlock();
 };
 $('#xr-stop').onclick=()=>{stopSensor();updateSensorUI();};
 $('#sensor-calibrate').onclick=()=>{sensorMessage=sensors.calibrate()?'neutralSet':'needSample';updateSensorUI();};
@@ -366,5 +444,5 @@ document.addEventListener('keyup',e=>{const i=shortcuts.indexOf(e.key.toLowerCas
 document.addEventListener('visibilitychange',()=>{if(document.hidden && !(settings.source==='depth' && ['starting','ready'].includes(sensorState)))panic();});
 window.addEventListener('blur',releaseHands);
 window.addEventListener('pagehide',()=>{panic();mixer.closeReceiver();});
-mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,onSignal:signal,onChange:()=>{$('#deck-right').textContent='CH '+String(engine.routes[mode].channel).padStart(2,'0');}});
+mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,onSignal:signal,onChange:updateOutput});
 renderText();

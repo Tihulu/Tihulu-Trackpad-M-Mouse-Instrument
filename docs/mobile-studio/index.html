@@ -12,19 +12,22 @@
 <div class="top-actions"><button id="lang" class="quiet lang" aria-label="Switch to Turkish">EN <span>/</span> TR</button><button id="mixer-open" class="outline" type="button"><i data-icon="sliders"></i><span data-t="mixer">Mixer</span></button></div>
 </div></header>
 <main>
-<div class="hero"><div><h1>Pocket Studio<span class="word-dot">.</span></h1><p data-t="intro">Play by touch, tilt or hand movement.</p></div>
+<div class="hero"><div><h1>Pocket Studio<span class="word-dot">.</span></h1><p data-t="intro">Play the built-in sounds on your device or send MIDI to a synth.</p></div>
 <div class="transport"><label class="tempo"><span>BPM</span><input id="tempo" type="number" min="40" max="240" value="110" aria-label="Tempo BPM"></label><button id="audio-start" class="start"><i data-icon="play"></i><span data-t="start">Start audio</span></button><button id="panic" class="panic" title="Release all notes" aria-label="Release all notes"><i data-icon="stop"></i></button></div></div>
 <nav class="tabs" aria-label="Instruments"><button type="button" data-tab="chords" aria-pressed="true"><i data-icon="pads"></i><span data-t="chordPads">Chord pads</span></button><button type="button" data-tab="drums" aria-pressed="false"><i data-icon="drums"></i><span data-t="drumPads">Drum pads</span></button><button type="button" data-tab="air" aria-pressed="false"><i data-icon="wave"></i><span data-t="airTitle">Air instrument</span></button><button type="button" data-tab="helper" aria-pressed="false"><i data-icon="motion"></i><span data-t="helperTitle">MIDI helper</span></button></nav>
 <div class="workspace">
 <section id="instrument" class="instrument" aria-labelledby="play-title">
-<div class="deck-header"><div class="device-label"><b class="led"></b><span id="deck-label">POLYPHONIC</span></div><div class="device-label" id="deck-right">CH 01</div></div>
+<div class="deck-header"><div class="device-label"><b class="led"></b><span id="deck-label">POLYPHONIC</span></div><div class="device-label"><span id="deck-right">Built-in sound</span><button type="button" id="air-speaker" hidden data-t="enableBuiltIn">Enable built-in sound</button></div></div>
 <div class="deck-content"><div class="deck-title-row"><h2 id="play-title">Chord bank</h2><div class="readout" id="note-readout" aria-live="off">—</div></div>
 <div id="keys-pane"><div id="key-controls" class="selectors"><label><span data-t="root">Root</span><select id="root"></select></label><label><span data-t="scale">Scale</span><select id="scale"></select></label><button id="latch" type="button" aria-pressed="false"><i data-icon="lock"></i><span data-t="latch">Latch</span></button></div>
 <div id="bank-options"><label><span data-t="voicing">Voicing</span><select id="voicing"></select></label><button type="button" id="pad-edit" data-t="editPads">Edit pads</button></div>
 <div id="pads" class="pad-grid"></div></div>
-<div id="sensor-pane" hidden><div class="sensor-select"><label><span data-t="source">Control source</span><select id="source"></select></label><button id="sensor-start" type="button"></button><button id="sensor-calibrate" type="button" data-t="calibrate">Set neutral</button></div>
-<div id="surface" tabindex="0" role="button" aria-label="Play surface"><video id="camera" playsinline muted hidden></video><div class="cross" aria-hidden="true"></div><span id="surface-dot" aria-hidden="true"></span><span id="surface-top"></span><span id="surface-bottom"></span><span id="surface-mode"></span></div>
-<div id="mapping-fields" hidden></div><p id="sensor-status" class="status" role="status"></p></div>
+<div id="sensor-pane" hidden>
+<div class="sensor-select"><label id="air-mode-row" hidden><span data-t="airMode">Playing mode</span><select id="air-mode"></select></label><label><span data-t="source">Control source</span><select id="source"></select></label></div>
+<div class="sensor-actions"><button id="sensor-start" type="button"></button><button id="sensor-calibrate" type="button" data-t="calibrate">Set neutral</button><button id="camera-fallback" type="button" data-t="useCamera" hidden>Use hand camera</button></div>
+<p id="sensor-status" class="status" role="status"></p>
+<div id="surface" tabindex="0" role="button" aria-label="Play surface"><video id="camera" playsinline muted hidden></video><div class="cross" aria-hidden="true"></div><span id="surface-dot" aria-hidden="true"></span><span id="surface-mode"></span><span id="depth-distance" hidden></span></div>
+<div id="axis-fields"></div><div id="mapping-fields" hidden></div></div>
 <div class="deck-footer"><i data-icon="hand"></i><span id="play-guide"></span></div></div>
 </section>
 <aside class="sequencing"><div class="side-heading"><h2 data-t="accompaniment">Accompaniment</h2><i data-icon="steps"></i></div><div id="lanes"></div><p class="side-note"><i data-icon="link"></i><span data-t="follow">Both parts follow the chord you play.</span></p></aside>
@@ -42,6 +45,6 @@
 <h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><div id="routes"></div><p class="help" data-t="memberHelp"></p>
 <details id="pairing"><summary data-t="pairTitle">Pair with a MIDI receiver</summary><div id="pair-panel"></div></details>
 </div></dialog>
-<div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
+<div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
 <script type="module" src="./app.js"></script>
 </body></html>
