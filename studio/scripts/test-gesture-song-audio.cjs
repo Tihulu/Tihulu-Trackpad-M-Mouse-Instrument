@@ -161,6 +161,7 @@ test("all authored chords and expressive Gm/D7 render exact tuning, additive ben
     clearTimeout(timer);
     if(browser && browser.exitCode===null && browser.signalCode===null){const exited=new Promise(resolve=>browser.once("exit",resolve));browser.kill();await exited;}
     if(server)await new Promise(resolve=>server.close(resolve));
-    fs.rmSync(directory,{recursive:true,force:true});
+    // Chrome can still flush its profile briefly after the main process exits.
+    fs.rmSync(directory,{recursive:true,force:true,maxRetries:8,retryDelay:100});
   }
 });
