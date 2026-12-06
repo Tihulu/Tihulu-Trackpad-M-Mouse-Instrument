@@ -485,11 +485,15 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     // video, so it can preserve features absent from the 240px full-room pass.
     await evaluate(`(()=>{
       const c=document.createElement('canvas');c.width=640;c.height=480;
-      const ctx=c.getContext('2d');window.thinRig={y:230,show:[true,true],shift:[0,0]};
+      const ctx=c.getContext('2d');window.thinRig={strikeAt:null,show:[true,true],shift:[0,0]};
       const paint=()=>{
+        // Drive the trajectory on the camera clock. Delays between test-driver
+        // commands must not turn a normal strike into a sub-threshold movement.
+        const elapsed=thinRig.strikeAt===null ? 0 : Math.max(0,performance.now()-thinRig.strikeAt);
+        const y=230+Math.min(78,Math.round(elapsed*.60)); // 1.25 frame heights/s on a 480px camera
         ctx.fillStyle='rgb(196,197,194)';ctx.fillRect(0,0,640,480);
         for(const [i,x,ink] of [[0,448,'rgb(57,117,83)'],[1,141,'rgb(145,69,118)']]){
-          if(thinRig.show[i]){ctx.fillStyle=ink;ctx.fillRect(x+thinRig.shift[i],thinRig.y-42,2,43);}
+          if(thinRig.show[i]){ctx.fillStyle=ink;ctx.fillRect(x+thinRig.shift[i],y-42,2,43);}
         }
       };
       navigator.mediaDevices.getUserMedia=async()=>{
@@ -527,11 +531,10 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
     await select('penTrackMode','shape');
     await until(trackingBoth,'Close-ups did not put live cursors on both thin tips');
     assert.match(await evaluate("document.getElementById('penFrameStatus').textContent"),/640 × 480/);
-    await evaluate("penEvidence.messages.length=0;true");
-    for(const y of [238,250,263,277,292,308]){
-      await evaluate('thinRig.y='+y);await pause(65);
-    }
+    await until("[0,1].every(i=>Math.abs(Number(document.getElementById('penTip'+i).dataset.y)-230/480)<.025)",'Both recovered tips must start above their drums');
+    await evaluate("penEvidence.messages.length=0;thinRig.strikeAt=performance.now();true");
     await until("penEvidence.noteOns().some(e=>e.bytes[1]===38) && penEvidence.noteOns().some(e=>e.bytes[1]===45)",'The recovered cursors did not strike two actual drum outputs');
+    assert.deepEqual((await evaluate('penEvidence.noteOns().map(e=>e.bytes[1])')).sort((a,b)=>a-b),[38,45]);
     await evaluate("thinRig.show=[false,false];true");
     await until("document.querySelectorAll('.penSearchWindow:not([hidden])').length===2",'Lost tips lack a visible return area');
     await evaluate("thinRig.show=[true,true];true");await until(trackingBoth,'Returning pens failed to reacquire');
