@@ -270,13 +270,13 @@ import Testing
     try await waitForStudio(camera, cameraBank)
     try await waitForStudio(gamepad, gamepadBank)
 
-    // A separate page uses the same bundled pen kit the musician can open from Hand Studio.
-    let drums = makeView("gesture/drums.html", port: cameraPort)
-    defer { drums.stopLoading() }
-    try await waitForStudio(drums, "document.querySelector('[data-zone=snare]') !== null")
-    try await act(drums, "select('penKitSound', 'house');")
-    #expect(try await studioBool(drums, """
-        document.querySelector('[data-zone=snare]').textContent.includes('Clap') &&
+    let cameraURL = try #require(camera.url)
+    let drumsURL = cameraURL.deletingLastPathComponent().appendingPathComponent("drums.html")
+    camera.load(URLRequest(url: drumsURL))
+    try await waitForStudio(camera, "document.querySelector('[data-zone=snare]') !== null")
+    try await act(camera, "select('penKitSound', 'house');")
+    #expect(try await studioBool(camera, """
+        document.querySelector('[data-zone=snare]').dataset.sound === 'clap' &&
         document.getElementById('penSampleFrame').hidden
         """))
 }
