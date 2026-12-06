@@ -147,11 +147,13 @@ test("all authored chords and expressive Gm/D7 render exact tuning, additive ben
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const binary=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(value=>value&&fs.existsSync(value));
     assert.ok(binary,"A Chrome or Chromium executable is required.");
-    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking",
+    const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking","--remote-debugging-pipe",
       "--autoplay-policy=no-user-gesture-required","--user-data-dir="+path.join(directory,"profile"),
       "http://127.0.0.1:"+server.address().port+"/fixture.html"];
     if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
-    browser=spawn(binary,args,{stdio:["ignore","ignore","pipe"]});
+    browser=spawn(binary,args,{stdio:["ignore","ignore","pipe","pipe","pipe"]});
+    browser.stdio[3].on("error",()=>{});
+    browser.stdio[4].resume();
     let diagnostic="";browser.stderr.setEncoding("utf8");browser.stderr.on("data",chunk=>{diagnostic=(diagnostic+chunk).slice(-20000);});
     browser.once("error",fail);browser.once("exit",(code,signal)=>fail(Error("Browser ended before song audio receipt "+(signal??code)+"\n"+diagnostic)));
     timer=setTimeout(()=>fail(Error("Timed out waiting for song audio receipt\n"+diagnostic)),20000);
@@ -159,7 +161,14 @@ test("all authored chords and expressive Gm/D7 render exact tuning, additive ben
     assert.equal(result.measurement.chordCount,30);
   } finally {
     clearTimeout(timer);
-    if(browser && browser.exitCode===null && browser.signalCode===null){const exited=new Promise(resolve=>browser.once("exit",resolve));browser.kill();await exited;}
+    if(browser?.pid && browser.exitCode===null && browser.signalCode===null) {
+      const exited=new Promise(resolve=>browser.once("exit",resolve));
+      // Ask the browser to close its profile and children before removing the directory.
+      browser.stdio[3].write(JSON.stringify({id:1,method:"Browser.close"})+"\0");
+      const fallback=setTimeout(()=>browser.kill(),3000);
+      await exited;
+      clearTimeout(fallback);
+    }
     if(server)await new Promise(resolve=>server.close(resolve));
     // Chrome can still flush its profile briefly after the main process exits.
     fs.rmSync(directory,{recursive:true,force:true,maxRetries:8,retryDelay:100});
