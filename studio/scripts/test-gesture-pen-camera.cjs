@@ -80,7 +80,8 @@ function launchChrome(directory,movie) {
   assert.ok(bin,'Chromium is required for camera video integration');
   const args=['--headless','--disable-dev-shm-usage','--no-first-run','--disable-background-timer-throttling',
     '--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream',
-    '--use-file-for-fake-video-capture='+movie,'--remote-debugging-pipe','--user-data-dir='+path.join(directory,'profile')];
+    '--remote-debugging-pipe','--user-data-dir='+path.join(directory,'profile')];
+  if(movie)args.push('--use-file-for-fake-video-capture='+movie);
   if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==='1')args.push('--no-sandbox');
   if(process.env.PEN_STUDIO_PROXY)args.push('--proxy-server='+process.env.PEN_STUDIO_PROXY);
   if(process.env.PEN_STUDIO_IGNORE_CERT_ERRORS==='1')args.push('--ignore-certificate-errors');
@@ -202,7 +203,9 @@ function installMeasurements() {
   },12);
 }
 
-test('camera pen pixels reach independently positioned kit zones, real local audio and balanced MIDI', {timeout:120000},async testContext=>{
+module.exports={localPage,launchChrome,installMeasurements};
+
+if(require.main===module)test('camera pen pixels reach independently positioned kit zones, real local audio and balanced MIDI', {timeout:120000},async testContext=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tihulu-pen-camera-'));
   const local=process.env.PEN_STUDIO_URL?null:await localPage();
   const url=process.env.PEN_STUDIO_URL||local.url;

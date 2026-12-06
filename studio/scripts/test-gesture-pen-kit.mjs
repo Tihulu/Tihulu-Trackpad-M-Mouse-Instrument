@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {defaultPenLayout,fitPenZone,rawPenZones,restorePenLayout} from "../Resources/gesture-player/pen-kit.mjs";
+import {createPenMoveGesture,defaultPenLayout,fitPenZone,rawPenZones,restorePenLayout} from "../Resources/gesture-player/pen-kit.mjs";
 
 test("the pen kit retains separately positioned copies of a sound, including an intentionally empty kit",()=>{
   const rack=[{id:"snare-left",sound:"snare",x:.1,y:.4,width:.2,height:.14},
@@ -26,4 +26,71 @@ test("a damaged local layout preserves its valid pieces and can recover the star
   assert.deepEqual(restorePenLayout({version:0,zones:[]}).zones,original);
   assert.equal(new Set(original.map(z=>z.id)).size,original.length);
   for(const z of original) assert.deepEqual(fitPenZone(z),z);
+});
+
+const snare={id:"snare",sound:"snare",x:.2,y:.6,width:.25,height:.21};
+const firstTip={id:0,x:.31,y:.67};
+const movedTip={id:0,x:.48,y:.55};
+
+function dwell(gesture,pens,from,to,zones=[snare]) {
+  let result;
+  for(let time=from;time<=to;time+=50)result=gesture.update(pens,time,zones);
+  return result;
+}
+
+test("one visible tip picks up, carries and places a piece once without changing its saved geometry early",()=>{
+  const gesture=createPenMoveGesture(),one=[firstTip,null];
+  assert.equal(gesture.update([],0,[snare]).state,"ready");
+  assert.equal(dwell(gesture,one,50,650).state,"aim");
+  assert.equal(gesture.update(one,700,[snare]).state,"carry");
+  assert.equal(dwell(gesture,one,750,1450).state,"carry","holding in place must never drop the original");
+  const moving=gesture.update([movedTip,null],1500,[snare]);
+  assert.equal(moving.state,"carry");
+  assert.deepEqual(moving.preview,{...snare,x:.37,y:.48});
+  assert.equal(dwell(gesture,[movedTip,null],1550,2000).state,"carry");
+  const dropped=gesture.update([movedTip,null],2050,[snare]);
+  assert.deepEqual(dropped,{state:"placed",commit:moving.preview});
+  assert.equal(snare.x,.2,"source layout is untouched before the caller accepts the drop");
+  const placed=[dropped.commit];
+  assert.deepEqual(dwell(gesture,[movedTip,null],2100,3500,placed),{state:"placed"},"dwelling on the dropped piece must not pick it back up");
+  assert.equal(gesture.update([{...movedTip,x:.10}],3550,placed).state,"ready");
+  assert.equal(dwell(gesture,[movedTip,null],3600,4250,placed).state,"carry");
+});
+
+test("two pens, lost tips, identity swaps, stale frames and explicit cancellation all abandon an uncommitted move",()=>{
+  for(const interrupt of ["two","lost","identity","stale","reset"]) {
+    const gesture=createPenMoveGesture(),zones=[{...snare}];
+    const second=[null,{...firstTip,id:1}];
+    assert.equal(dwell(gesture,second,0,650,zones).state,"carry","either pen alone can move a piece");
+    assert.equal(gesture.update([null,{...movedTip,id:1}],700,zones).state,"carry");
+    let result;
+    if(interrupt==="two")result=gesture.update([firstTip,{...movedTip,id:1}],750,zones);
+    if(interrupt==="lost")result=gesture.update([null,null],750,zones);
+    if(interrupt==="identity")result=gesture.update([movedTip,null],750,zones);
+    if(interrupt==="stale")result=gesture.update(second,1050,zones);
+    if(interrupt==="reset"){gesture.reset();result=gesture.update([],750,zones);}
+    assert(!result.commit && !result.preview);
+    assert.equal(result.state,interrupt==="two"?"ambiguous":interrupt==="reset"?"ready":"lost");
+    assert.deepEqual(zones,[snare]);
+    assert.equal(gesture.update(second,1100,zones).state==="carry",false);
+  }
+});
+
+test("jitter tolerance and continuous dwell apply to both picking up and placing, including overlaps and frame edges",()=>{
+  const gesture=createPenMoveGesture(),top={...snare,id:"top"},zones=[snare,top];
+  dwell(gesture,[firstTip],0,450,zones);
+  const shifted={...firstTip,x:firstTip.x+.05};
+  assert.equal(gesture.update([shifted],500,zones).state,"aim");
+  assert.equal(dwell(gesture,[shifted],550,1050,zones).state,"aim");
+  assert.equal(dwell(gesture,[{...shifted,x:shifted.x+.004}],1100,1150,zones).id,"top");
+  const boundary={id:0,x:.99,y:.03};
+  const preview=gesture.update([boundary],1200,zones);
+  assert.equal(preview.state,"carry");
+  assert.equal(preview.preview.x,.75);
+  assert.equal(preview.preview.y,0);
+  dwell(gesture,[boundary],1250,1600,zones);
+  const edge={...boundary,y:.16};
+  assert.equal(gesture.update([edge],1650,zones).state,"carry");
+  assert.equal(dwell(gesture,[edge],1700,2150,zones).state,"carry");
+  assert.equal(gesture.update([edge],2200,zones).state,"placed");
 });

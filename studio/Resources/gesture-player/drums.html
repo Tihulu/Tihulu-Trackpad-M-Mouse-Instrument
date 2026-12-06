@@ -17,6 +17,10 @@
 <div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
 <p class="hint" id="penInstructions">Point both pen tips down. Lift above a drum, then cross its upper edge to strike.</p>
 <div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
+<div id="penMoveControls" hidden>
+<button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
+<p id="penMoveStatus" class="hint" role="status" hidden></p>
+</div>
 <div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage">
 <video id="penVideo" muted playsinline autoplay></video>
 <div id="penZones" role="group" aria-label="Drum regions"></div>

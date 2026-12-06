@@ -11,7 +11,7 @@ on:
       - studio/scripts/verify-hand-studio-pages.cjs
       - studio/scripts/test-gesture-*.mjs
       - studio/scripts/test-gesture-song-*.cjs
-      - studio/scripts/test-gesture-pen-camera.cjs
+      - studio/scripts/test-gesture-pen-*.cjs
       - studio/docs/WORLD_TUNING_AUDIT.md
       - studio/docs/KIMSEYE_ETMEM_SIKAYET.md
       - studio/LICENSE
@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 3
         env:
           PEN_CHROME_BIN: /usr/bin/google-chrome
-        run: node --test scripts/test-gesture-pen-camera.cjs
+        run: node --test --test-concurrency=1 scripts/test-gesture-pen-*.cjs
       - uses: actions/checkout@v4
         with:
           path: site

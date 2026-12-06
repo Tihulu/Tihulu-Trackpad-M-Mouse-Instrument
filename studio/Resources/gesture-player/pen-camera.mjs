@@ -98,7 +98,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if(mode.value==="color" && profiles[facing.value].every(c=>!c)) {tracking("colors");return;}
     const playing=!kit.editing && kit.sampling==null;
     const result=tracker.update(lastPixels,now,playing ? kit.zones : []);
-    kit.renderTips(result.pens);
+    kit.renderTips(result.pens,now);
     if(kit.editing) tracking("editing"); else {
       const count=result.pens.filter(Boolean).length;
       tracking(count===2?"two":count===1?"one":"waiting");
