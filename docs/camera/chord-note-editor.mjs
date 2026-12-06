@@ -1,6 +1,29 @@
-import {normalizeChordSlot} from "./music.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
+import {normalizeChordSlot, chordOctaveChoices} from "./music.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
 
 const pitchClasses = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+
+// The label names the lowest sounding note so players can choose a register
+// without calculating it from the root, inversion or individual voice tuning.
+export function createChordOctavePicker({id,onChange}) {
+  const element=document.createElement("label"), select=document.createElement("select");
+  element.textContent="Chord octave · bass note"; select.id=id; element.append(select);
+  let lastChoices="";
+  select.addEventListener("change",()=>{ if (!select.disabled) onChange(Number(select.value)); });
+  function updateChoices(options,current,locked) {
+    const key=JSON.stringify([options,current]);
+    if(key!==lastChoices) {
+      const nodes=options.map(({offset,label})=>new Option(label,String(offset)));
+      if(!options.some(({offset})=>offset===current)) {
+        const invalid=new Option("Outside pitch range",String(current)); invalid.disabled=true; nodes.push(invalid);
+      }
+      select.replaceChildren(...nodes); select.value=String(current); lastChoices=key;
+    }
+    select.disabled=locked || !options.length;
+  }
+  return {element,select,updateChoices,update(slot,context,locked) {
+    updateChoices(chordOctaveChoices(slot,context),slot.octaveOffset??0,locked);
+  }};
+}
 
 export function createChordNoteEditor({id, onChange, onError = () => {}}) {
   const element = document.createElement("div");
@@ -20,12 +43,12 @@ export function createChordNoteEditor({id, onChange, onError = () => {}}) {
   status.className = "editorError";
   status.setAttribute("role", "status");
   element.append(rows, inversionLabel, add, status);
-  let name = "", disabled = false, controls = [], optionCount=-1;
+  let octaveOffset = 0, name = "", disabled = false, controls = [], optionCount=-1;
 
   function read() {
     if (controls.some(row => row.octave.value.trim() === "" || row.cents.value.trim() === ""))
       throw new RangeError("Give every note an octave and a cent value.");
-    return normalizeChordSlot({name, inversion:Number(inversion.value), notes:controls.map(row => ({
+    return normalizeChordSlot({name, octaveOffset, inversion:Number(inversion.value), notes:controls.map(row => ({
       midi:(Number(row.octave.value) + 1) * 12 + Number(row.note.value),
       cents:Number(row.cents.value)
     }))});
@@ -130,7 +153,7 @@ export function createChordNoteEditor({id, onChange, onError = () => {}}) {
     setValue(value) {
       const chord = normalizeChordSlot(value);
       if (!chord.notes) throw new RangeError("Choose individual notes for this editor.");
-      name = chord.name;
+      name = chord.name; octaveOffset = chord.octaveOffset??0;
       controls = [];
       rows.replaceChildren();
       chord.notes.forEach(appendNote);
@@ -138,6 +161,7 @@ export function createChordNoteEditor({id, onChange, onError = () => {}}) {
       inversion.value = String(chord.inversion);
       status.textContent = "";
     },
+    setOctaveOffset(value) { octaveOffset=value; },
     setName(value) { name = value; },
     setDisabled(value) {
       if (disabled === Boolean(value)) return;

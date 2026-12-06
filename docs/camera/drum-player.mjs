@@ -1,4 +1,4 @@
-import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
 
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();

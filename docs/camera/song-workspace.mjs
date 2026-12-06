@@ -1,7 +1,7 @@
-import {createSongTransport} from "./song-player.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
-import {createChordNoteEditor} from "./chord-note-editor.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
+import {createSongTransport} from "./song-player.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -33,7 +33,16 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     updateDraft(setSongChord(draft,ui.songEditBank.value,Number(ui.songEditFinger.value),
       {...definition,name:ui.songChordName.value}));
   },onError:message => { chordError=message; refresh(); }});
-  ui.songChordEditor.append(noteEditor.element);
+  const register=createChordOctavePicker({id:"song-chord-octave",onChange(offset) {
+    try {
+      noteEditor.setOctaveOffset(offset);
+      noteEditor.setName(ui.songChordName.value);
+      const next=noteEditor.read();
+      chordError="";
+      updateDraft(setSongChord(draft,ui.songEditBank.value,Number(ui.songEditFinger.value),next));
+    } catch (problem) { chordError=problem.message; refresh(); }
+  }});
+  ui.songChordEditor.append(register.element,noteEditor.element);
 
   function choices(select,values) {
     select.replaceChildren(...Object.entries(values).map(([id,label]) => new Option(label,id)));
@@ -98,6 +107,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     for (const input of [ui.songStyle,ui.songTuning,ui.songMeter,ui.songDoubling,ui.songMode,ui.songOtherHand,
       ui.songEditBank,ui.songEditFinger,ui.songChordName,ui.songLoad,ui.songReset,...tuningFields.values()]) input.disabled=locked;
     noteEditor.setDisabled(locked);
+    register.select.disabled=locked;
     ui.songPlay.disabled = starting || hasReleaseDebt() || Boolean(blockingError()) || Boolean(transport?.snapshot.playing || transport?.snapshot.pending);
     ui.songStop.textContent = hasReleaseDebt() ? "Retry MIDI release" : "Stop & release";
     ui.songPause.disabled = !transport?.snapshot.playing;
@@ -121,6 +131,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     const definition = songChordDefinition(draft,ui.songEditBank.value,Number(ui.songEditFinger.value));
     ui.songChordName.value = definition.name;
     noteEditor.setValue(definition);
+    register.update(definition,{},false);
     ui.songChordPreview.textContent = songChordPitches(definition).map(pitchLabel).join(" · ");
   }
 

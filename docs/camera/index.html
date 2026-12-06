@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hand Studio · Tihulu Instrument</title>
-<link rel="stylesheet" href="./style.bb5d43078f449b8ed6556fa130f9734b39de4450.css">
-<script type="module" src="./player.bb5d43078f449b8ed6556fa130f9734b39de4450.mjs"></script>
+<link rel="stylesheet" href="./style.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.css">
+<script type="module" src="./player.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.mjs"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./pages.bb5d43078f449b8ed6556fa130f9734b39de4450.css">
+<link rel="stylesheet" href="./pages.b9bcf9bef39d116dfbd7f166c58b4f110ce629e8.css">
 </head>
 <body>
 <header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="./drums.html">Drum Pads &amp; Air Drums</a><a href="../">Tihulu home</a></nav></header>
@@ -46,6 +46,7 @@
 <p id="songTuningHint"></p><div id="songTuningNotes" class="songTuningNotes"></div>
 <details><summary>Edit the five finger assignments</summary>
 <div class="songSetup"><label>Section bank<select id="songEditBank"><option value="main">Aranağme, zemin &amp; nakarat</option><option value="meyan">Meyan</option></select></label><label>Finger assignment<select id="songEditFinger"></select></label><label>Chord name<input id="songChordName" type="text" maxlength="80"></label></div>
+<p>Chord octave moves every voice together. Individual note fields show the original voicing. C4 is MIDI 60.</p>
 <div id="songChordEditor"></div><p id="songChordPreview"></p>
 </details>
 <div class="songSave"><button id="songSave" type="button">Save my preset</button><label>Load a song preset<input id="songLoad" type="file" accept=".json,application/json"></label><button id="songReset" type="button">Reset song settings</button></div>
@@ -111,10 +112,12 @@
 <p id="importStatus" role="status"></p>
 </details></div>
 <label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
+<div id="laneChordRegisterBox" hidden><p id="laneChordPreview" class="chordPreview"></p></div>
 <div id="fingerSettings" hidden>
 <label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
 <button id="editChordBank" type="button">Edit these five chords</button>
 <fieldset id="customSlots" hidden><legend>My five chords</legend>
+<p>Choose a bass register for each chord. C4 is MIDI 60. All voices move together and keep their tuning.</p>
 <label>1 finger<select id="fingerSlot1"></select></label>
 <label>2 fingers<select id="fingerSlot2"></select></label>
 <label>3 fingers<select id="fingerSlot3"></select></label>
@@ -145,5 +148,5 @@
 </details>
 </section></div>
 </main>
-<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/bb5d43078f449b8ed6556fa130f9734b39de4450/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/bb5d43078f449b8ed6556fa130f9734b39de4450">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
+<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/b9bcf9bef39d116dfbd7f166c58b4f110ce629e8/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/b9bcf9bef39d116dfbd7f166c58b4f110ce629e8">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
 </body></html>
