@@ -188,3 +188,9 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .sequence-dry input {width:16px;height:16px;margin:0;accent-color:var(--accent);}
 .sequence-dry[hidden] {display:none;}
 .world-bank{margin:12px 0 16px;padding:12px 14px;border:1px solid var(--line,#42434a);border-radius:10px;min-width:0}.world-bank summary,.world-midi summary{font-size:.88rem;font-weight:650;cursor:pointer}.world-fields{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.world-fields label{flex:1 1 100px;display:grid;align-content:start;gap:6px;font-size:.78rem;color:var(--muted,#b5b6bf);min-width:0}.world-fields select,.world-fields input{width:100%;min-height:38px;border:1px solid var(--line,#42434a);border-radius:6px;background:#23262b;color:#f4f4f4;padding:6px}.world-bank .field-help{margin:9px 0}.world-midi{margin-top:14px}
+.song-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;list-style:none;padding:0;margin:12px 0}
+.song-grid li{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;color:var(--text);font-size:.88rem}
+.song-grid kbd{min-width:2.1rem;padding:4px 6px;text-align:center;border:1px solid var(--line);border-radius:5px;color:var(--accent)}
+.song-save form{display:grid;gap:10px;padding-top:14px}.song-actions,.control-selection{flex-wrap:wrap}.song-actions{display:flex;gap:8px}
+.song-save [hidden],.song-delete[hidden],.song-delete [hidden]{display:none}
+.song-delete{margin-top:8px}

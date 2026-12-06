@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {sanitizePlayer} from './core.js';
+import {normalizeBank} from './world-bank.js';
+import {SONG_REPERTOIRE} from '../camera/song-repertoire.mjs';
+
+const keyPrefix = 'tihulu-gamepad-song-v1:';
+const validId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const roles = ['pads', 'drums', 'helper'];
+const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
+
+function musicalSettings(player) {
+  const {role, kit, transpose, velocity, buttons, axes, padPreset, sequence, worldBank} =
+    sanitizePlayer(player, player.id);
+  const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
+  return {
+    role, kit, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
+    ...(sequence ? {sequence: {...sequence, source: sequence.source === player.id ? 'self' : sequence.source}} : {})
+  };
+}
+
+// Port, bend channels, input calibration, player name and mix belong to the destination.
+export function applyPersonal(player, record) {
+  const {scale, tonic, voicing, role, kit, transpose, velocity, buttons, axes, padPreset, sequence} = record.settings;
+  const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
+  return sanitizePlayer({
+    ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank,
+    sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
+  }, player.id);
+}
+
+export function applyRepertoire(player, song) {
+  const buttons = {...player.buttons};
+  for (const [index, chord] of song.chords.entries()) {
+    const pitches = chord.notes.map(({midi, cents}) => midi + cents / 100);
+    const label = chord.label;
+    buttons[index] = pitches.length === 1
+      ? {type: 'note', note: pitches[0], label, mode: 'hold'}
+      : {type: 'chord', notes: pitches, label, mode: 'hold'};
+  }
+  const worldBank = normalizeBank({
+    ...normalizeBank(player.worldBank, player.id), scale: song.scaleId, tonic: song.tonicMidi
+  }, player.id);
+  return sanitizePlayer({...player, role:'pads', padPreset:'custom', transpose:0, worldBank, buttons}, player.id);
+}
+
+function readRecord(storage, key) {
+  if (!key?.startsWith(keyPrefix) || !validId.test(key.slice(keyPrefix.length))) return null;
+  try {
+    const record = JSON.parse(storage.getItem(key));
+    if (record?.version === 1 && key === keyPrefix + record.id && cleanName(record.name) &&
+        roles.includes(record.settings?.role) && record.settings.buttons && record.settings.axes) return record;
+  } catch { /* A damaged entry must not hide other saved songs. */ }
+  return null;
+}
+
+export function personalSongs(storage) {
+  const rows = [];
+  if (storage) {
+    for (let i = 0; i < storage.length; i++) {
+      const item = readRecord(storage, storage.key(i));
+      if (item) rows.push(item);
+    }
+  }
+  return rows.sort((a,b) => a.name.localeCompare(b.name));
+}
+
+function makeId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // The LAN player can run over HTTP, where randomUUID is unavailable.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+
+export function saveSong(storage, name, player, replaceId) {
+  name = cleanName(name);
+  if (!name) throw Error('name');
+  if (!storage) throw Error('storage');
+  if (replaceId && !readRecord(storage, keyPrefix + replaceId)) throw Error('gone');
+  if (personalSongs(storage).some(song => song.id !== replaceId && song.name.toLowerCase() === name.toLowerCase())) {
+    throw Error('duplicate');
+  }
+  const id = replaceId || makeId();
+  const record = {version:1, id, name, settings:musicalSettings(player)};
+  storage.setItem(keyPrefix + id, JSON.stringify(record));
+  return record;
+}
+
+export function openSongPresets({player, lang, storage, showModal, escapeHTML, options, mappingName, apply}) {
+  const say = (en, tr) => lang === 'tr' ? tr : en;
+  const factory = new Map(SONG_REPERTOIRE.map(song => [song.id, song]));
+  let personal = personalSongs(storage);
+  let selected = '';
+  const slot = player.id + 1;
+  const saveLabel = say('Save current setup', 'Mevcut düzeni kaydet');
+  const title = say('Song presets', 'Şarkı presetleri');
+  const buttonNames = ['A','B','X','Y','LB','RB','LT','RT'];
+  const groups = [
+    ['turkish', say('Turkish classical', 'Klasik Türk müziği')],
+    ['world', say('World', 'Dünya müziği')],
+    ['jazz','Jazz']
+  ];
+  const group = (label, items) => items.length
+    ? '<optgroup label="' + escapeHTML(label) + '">' + options(items, selected) + '</optgroup>' : '';
+  const $ = selector => document.querySelector(selector);
+  const body = `<div class="field"><label for="song-choice">${say('Repertoire & my presets','Repertuvar ve presetlerim')}</label>
+    <select id="song-choice"></select></div><div id="song-preview"></div>
+    <div class="song-actions song-delete" hidden><button class="button ghost small" type="button" id="song-delete">${say('Delete selected preset','Seçili preseti sil')}</button>
+      <button class="button subtle small" type="button" id="song-delete-confirm" hidden>${say('Confirm deletion','Silmeyi onayla')}</button></div>
+    <details class="world-bank song-save"><summary>${saveLabel}</summary>
+      <form id="song-save-form"><label class="field" for="song-name">${say('Preset name','Preset adı')}
+        <input id="song-name" type="text" maxlength="72" required autocomplete="off"></label>
+        <div class="song-actions"><button class="button subtle" type="submit">${say('Save new','Yeni kaydet')}</button>
+        <button class="button subtle" type="button" id="song-replace" hidden>${say('Update selected preset','Seçili preseti güncelle')}</button></div></form>
+    </details><p id="song-status" class="field-help" role="status" aria-live="polite"></p>`;
+  const footer = `<button class="button ghost" data-close-modal>${say('Close','Kapat')}</button>
+    <button class="button primary" id="song-load" disabled>${say('Load for Player','Oyuncuya yükle ·')} ${slot}</button>`;
+  showModal(title, say('Player ','Oyuncu ') + slot + ' · ' + player.name, body, footer);
+  const choice = $('#song-choice'), preview = $('#song-preview'), name = $('#song-name');
+  const status = $('#song-status'), replace = $('#song-replace'), load = $('#song-load');
+  function populate() {
+    choice.innerHTML = options([['',say('Choose a preset','Preset seç')]], selected) +
+      group(say('My presets','Presetlerim'), personal.map(s => [s.id, s.name])) +
+      groups.map(([id, label]) => group(label, SONG_REPERTOIRE.filter(s => s.category === id).map(s => [s.id,s.title]))).join('');
+    choice.value = selected;
+  }
+  function update() {
+    selected = choice.value;
+    const song = factory.get(selected), saved = personal.find(s => s.id === selected);
+    const mapped = song ? applyRepertoire(player, song) : saved ? applyPersonal(player, saved) : null;
+    replace.hidden = !saved;
+    $('.song-delete').hidden = !saved;
+    $('#song-delete').hidden = false;
+    $('#song-delete-confirm').hidden = true;
+    load.disabled = !mapped;
+    name.value = saved?.name ?? '';
+    status.textContent = '';
+    preview.innerHTML = '';
+    if (!mapped) return;
+    const info = song ? [song.root, song.meter, song.description[lang]].join(' · ') :
+      say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
+    const labels = buttonNames.slice(0, song ? song.chords.length : 8).map((button,i) =>
+      '<li><kbd>' + button + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
+    preview.innerHTML = '<p class="field-help">' + escapeHTML(info) + '</p><ul class="song-grid">' + labels.join('') + '</ul>';
+    const microtonal = Object.values(mapped.buttons).some(button => {
+      const pitches = button.type === 'chord' ? button.notes : button.type === 'note' ? [button.note] : [];
+      return pitches.some(n => !Number.isInteger(n));
+    });
+    if (microtonal && mapped.output !== 'internal' && mapped.worldBank.midi === 'nearest') {
+      const hint = document.createElement('p');
+      hint.className = 'field-help';
+      hint.textContent = say(
+        'For the same tuning in your DAW, select Per-note pitch bend under Scales, makams & pad assignments → External MIDI tuning.',
+        'DAW’da aynı akortla çalmak için Diziler, makamlar ve pad atamaları → Harici MIDI akordu bölümünde Nota başına perde bükme’yi seç.'
+      );
+      preview.append(hint);
+    }
+    if (song) {
+      const source = document.createElement('a');
+      source.href = song.source.url;
+      source.target = '_blank'; source.rel = 'noopener noreferrer'; source.className = 'field-help';
+      source.textContent = say('Source · ', 'Kaynak · ') + song.source.label;
+      preview.append(source);
+    }
+  }
+  function store(replaceId) {
+    try {
+      const saved = saveSong(storage, name.value, player, replaceId);
+      personal = personalSongs(storage);
+      selected = saved.id;
+      populate();
+      update();
+      status.textContent = say('Saved on this device.', 'Bu cihaza kaydedildi.');
+    } catch (error) {
+      const errors = {
+        name:say('Enter a preset name.', 'Preset için bir ad gir.'),
+        duplicate:say('This name is in use. Choose another name or update the saved preset.', 'Bu ad kullanımda. Başka bir ad seç veya kayıtlı preseti güncelle.'),
+        gone:say('Reopen the library to see the latest presets.', 'Güncel presetler için kütüphaneyi yeniden aç.')
+      };
+      status.textContent = errors[error.message] || say('Could not save on this device. Check browser storage.', 'Bu cihaza kaydedilemedi. Tarayıcı depolama ayarlarını kontrol et.');
+    }
+  }
+  $('#song-delete').addEventListener('click', () => {
+    const saved = personal.find(s => s.id === selected);
+    if (!saved) return;
+    $('#song-delete').hidden = true;
+    $('#song-delete-confirm').hidden = false;
+    status.textContent = say('Delete “', '“') + saved.name + say('” from My presets?', '” presetlerimden silinsin mi?');
+    $('#song-delete-confirm').focus();
+  });
+  $('#song-delete-confirm').addEventListener('click', () => {
+    if (!personal.some(s => s.id === selected)) return;
+    try {
+      storage.removeItem(keyPrefix + selected);
+      selected = '';
+      personal = personalSongs(storage);
+      populate(); update();
+      status.textContent = say('Preset deleted.', 'Preset silindi.');
+      choice.focus();
+    } catch {status.textContent = say('Could not delete this preset.', 'Bu preset silinemedi.');}
+  });
+  choice.addEventListener('change', update);
+  $('#song-save-form').addEventListener('submit', event => { event.preventDefault(); store(); });
+  replace.addEventListener('click', () => store(selected));
+  load.addEventListener('click', () => {
+    const song = factory.get(selected);
+    const saved = readRecord(storage, keyPrefix + selected);
+    if (song) apply(applyRepertoire(player, song), song.title);
+    else if (saved) apply(applyPersonal(player, saved), saved.name);
+    else {personal = personalSongs(storage); selected = ''; populate(); update();}
+  });
+  populate(); update();
+}
