@@ -30,6 +30,13 @@ async function rehearse(scenario) {
   const get = id => document.getElementById(id);
   const check = (value, message) => { if (!value) throw Error(message); };
   const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  function openScore() {
+    get("openPresets").click();
+    for (const [id,value] of [["presetGroup","world"],["presetTradition","Turkish / Ottoman"],["presetChoice","kimseye-etmem-sikayet"]]) {
+      get(id).value=value;get(id).dispatchEvent(new Event("change"));
+    }
+    get("songWorkspace").click();
+  }
   let now = 100, mediaTime = 0, callback = null, pinched = false, permission = false, givePermission;
   let requests = 0, track;
   const midi = [];
@@ -110,7 +117,7 @@ async function rehearse(scenario) {
       get("start").click();await tick();
       check(requests===0 && midi.length===0,"Invalid camera settings requested a device or sent MIDI");
     }
-    get("songWorkspace").click();await tick();choose("songMode","chords");
+    openScore();await tick();choose("songMode","chords");
     check(get("songCamera").disabled,"Song camera entry bypassed invalid finger checks");
     choose("fingerDebounce","500");choose("fingerFrames","5");
     check(!get("start").disabled && !get("songCamera").disabled && !get("cameraSettingsStatus").textContent,
@@ -130,7 +137,7 @@ async function rehearse(scenario) {
     get("importScales").files=transfer.files;get("importScales").dispatchEvent(new Event("change"));
     for(let i=0;i<50 && get("scale").value!=="personal.single";i++)await tick();
     check(get("scale").value==="personal.single","The initial personal tuning did not load");
-    get("songWorkspace").click();await tick();
+    openScore();await tick();
     choose("songStyle","western");choose("song-chord-voice-2-cents","-12.5");choose("songChordName","Remember my Gm");
     const keyboard={format:"com.tihulu.instrument.hand-studio-keyboard",version:1,
       name:"Uşşak · applied",tonic:60,firstInput:60,commaDivisions:53,source:"Native World editor",note:"Applied key cents",
@@ -161,7 +168,7 @@ async function rehearse(scenario) {
     const pitch=on[1]+(bend[1]+(bend[2]<<7)-8192)*2/8192;
     check(Math.abs(pitch-61.64875)<.001,"Native handoff camera used the Song tuning or rounded the keyboard pitch");
     get("stop").click();await tick();
-    get("songWorkspace").click();await tick();
+    openScore();await tick();
     check(get("songStyle").value==="western" && get("songChordName").value==="Remember my Gm" &&
       Number(get("song-chord-voice-2-cents").value)===-12.5,"Native handoff discarded the edited Song draft");
     get("freeWorkspace").click();await tick();
@@ -514,7 +521,7 @@ async function rehearse(scenario) {
       points.forEach(point=>point.y+=lane.y-center);
       return points;
     }
-    get("songWorkspace").click();await tick();
+    openScore();await tick();
     check(!get("songPanel").hidden && Number(get("songSeek").max)===34079,"The 71-bar Song workspace did not open");
     choose("songStyle","western");
     if(get("mirror").checked)get("mirror").click();
@@ -616,7 +623,8 @@ async function rehearse(scenario) {
     get("songCamera").click();await tick();
     guidePoints=camera;frame();camera[4]={...camera[8]};frame();
     if(scenario==="songAuditionNeutral") {
-      const key=get("songPiano").querySelector('button[aria-label^="C2 ·"]');
+      choose("auditionNote","36");
+      const key=get("auditionNotes").querySelector('button[data-note="36"]');
       check(key,"Piano audition key is missing");
       key.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true}));await tick();
       expectPitches([36-1/53,67],"Keyboard audition did not share the existing camera output");
@@ -676,7 +684,7 @@ async function rehearse(scenario) {
   }
   if (scenario === "ussakChord") {
     function choose(id, value) { get(id).value=value; get(id).dispatchEvent(new Event("change")); }
-    choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
     choose("layout","expressiveChords");
     get("start").click(); await tick();
     check(get("scaleGroup").disabled && get("importScales").disabled, "Tuning can change during playback");
@@ -989,8 +997,7 @@ const player=path.join(__dirname,"../Resources/gesture-player");
 for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
   try{
-    for(const filename of ["player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs","style.css",
-      "camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
+    for(const filename of fs.readdirSync(player).filter(name=>/\.(?:mjs|css)$/.test(name)))
       fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),'export async function loadPlayerTracker(){return {detect: window.fixtureDetection,close(){}}}');
     const index=fs.readFileSync(path.join(player,"index.html"),"utf8").replace(/<script type="module" src="\.\/player.mjs"><\/script>/,"");

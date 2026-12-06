@@ -73,10 +73,34 @@ import Testing
         }
         """
     _ = try await studioBool(gamepad, "document.querySelector('[data-select-player=\"3\"]').click(); true")
-    try await waitForStudio(gamepad, """
-        document.querySelector('#world-scale')?.options.length >= 113 &&
-        Array.from(document.querySelector('#world-scale').options).some(option => /nihavend/i.test(option.textContent))
-        """)
+    try await waitForStudio(gamepad, "document.getElementById('world-collection')?.options.length === 4")
+    #expect(try await studioBool(gamepad, """
+        (() => {
+            const field = id => document.getElementById(id);
+            const values = id => [...field(id).options].map(o => o.value);
+            const select = (id,value) => {
+                field(id).value = value;
+                field(id).dispatchEvent(new Event('change', {bubbles:true}));
+            };
+            const scales = new Set();
+            for (const collection of values('world-collection')) {
+                select('world-collection',collection);
+                if (collection === 'world') {
+                    for (const tradition of values('world-tradition')) {
+                        select('world-tradition',tradition);
+                        values('world-scale').forEach(id => scales.add(id));
+                    }
+                } else {
+                    values('world-scale').forEach(id => scales.add(id));
+                }
+            }
+            const pads = document.querySelectorAll('.pad-card [data-edit-button]');
+            pads[6].click();
+            const pedal = field('modal').open && field('modal').querySelector('h2').textContent.includes('LT');
+            field('modal').querySelector('[data-close-modal]').click();
+            return scales.size >= 113 && scales.has('tr.nihavend-song53') && pads.length === 8 && pedal;
+        })()
+        """))
     #expect(try await studioBool(gamepad, "(\(changePreset))('bass-seq')"))
     try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'disco')")
     #expect(try await studioBool(gamepad, "(\(changePreset))('synth-seq')"))
@@ -86,12 +110,12 @@ import Testing
     #expect(try await studioBool(camera, """
         document.body.dataset.view === 'basic' &&
         document.getElementById('basicView').getAttribute('aria-pressed') === 'true' &&
-        getComputedStyle(document.getElementById('songWorkspace')).display === 'none'
+        getComputedStyle(document.getElementById('fingerDebounce').closest('details')).display === 'none'
         """))
     _ = try await studioBool(camera, "document.getElementById('proView').click(); true")
     try await waitForStudio(camera, """
         document.body.dataset.view === 'pro' &&
-        getComputedStyle(document.getElementById('songWorkspace')).display !== 'none'
+        getComputedStyle(document.getElementById('fingerDebounce').closest('details')).display !== 'none'
         """)
 
     // Exercise the actual octave picker in the installed camera resources.
@@ -112,7 +136,16 @@ import Testing
         """))
 
     // This switches the visible camera workspace and populates its playable arrangement without starting capture.
-    _ = try await studioBool(camera, "document.getElementById('songWorkspace').click(); true")
+    _ = try await studioBool(camera, """
+        (() => {
+            document.getElementById('openPresets').click();
+            for (const [id,value] of [['presetGroup','world'],['presetTradition','Turkish / Ottoman'],['presetChoice','kimseye-etmem-sikayet']]) {
+                const field=document.getElementById(id); field.value=value; field.dispatchEvent(new Event('change'));
+            }
+            document.getElementById('songWorkspace').click();
+            return true;
+        })()
+        """)
     try await waitForStudio(camera, """
         !document.getElementById('songPanel').hidden && document.getElementById('songStyle').options.length > 1
         """)
@@ -167,7 +200,8 @@ import Testing
     try await waitForStudio(camera, "document.getElementById('songPanel').hidden")
     try await act(camera, """
         click('openPresets');
-        select('presetGroup', 'turkish'); select('presetChoice', 'yine-bir-gulnihal'); click('loadPreset');
+        select('presetGroup', 'world'); select('presetTradition', 'Turkish / Ottoman');
+        select('presetChoice', 'yine-bir-gulnihal'); click('loadPreset');
         """)
     try await waitForStudio(camera, cameraBank)
     try await act(camera, """
@@ -178,11 +212,14 @@ import Testing
         """)
     try await act(camera, """
         click('closePresets'); click('openPresets'); select('presetGroup', 'world');
-        select('presetChoice', 'la-bamba'); click('loadPreset');
+        select('presetTradition', 'Mexico'); select('presetChoice', 'la-bamba'); click('loadPreset');
         """)
     try await waitForStudio(camera, "document.getElementById('scale').value === 'classical.Major'")
 
-    try await act(gamepad, "click('song-presets'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');")
+    try await act(gamepad, """
+        click('song-presets'); select('song-collection', 'world');
+        select('song-tradition', 'Turkish / Ottoman'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');
+        """)
     try await waitForStudio(gamepad, gamepadBank)
     try await act(gamepad, """
         click('song-presets'); byId('song-name').value = 'WK gamepad rehearsal';
@@ -191,7 +228,10 @@ import Testing
     try await waitForStudio(gamepad, """
         [...document.getElementById('song-choice').options].some(o => o.text === 'WK gamepad rehearsal')
         """)
-    try await act(gamepad, "select('song-choice', 'la-bamba'); click('song-load');")
+    try await act(gamepad, """
+        select('song-collection', 'world'); select('song-tradition', 'Mexico');
+        select('song-choice', 'la-bamba'); click('song-load');
+        """)
     try await waitForStudio(gamepad, "document.getElementById('world-scale').value === 'classical.Major'")
 
     // A navigation resets JS memory. The chosen UI level and named records must survive it.
@@ -212,7 +252,7 @@ import Testing
         """)
     try await act(gamepad, """
         document.querySelector('[data-select-player="3"]').click(); click('song-presets');
-        named('song-choice', 'WK gamepad rehearsal'); click('song-load');
+        select('song-collection', 'mine'); named('song-choice', 'WK gamepad rehearsal'); click('song-load');
         """)
     try await waitForStudio(camera, cameraBank)
     try await waitForStudio(gamepad, gamepadBank)

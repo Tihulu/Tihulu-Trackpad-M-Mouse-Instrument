@@ -64,6 +64,9 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     }
     #expect(request("/gamepad-studio/", standalone: true) == .gamepad(.index))
     #expect(request("/gamepad-studio/app.js?v=seq-1", standalone: true) == .gamepad(.app))
+    for file in [GamepadStudioAsset.app, .style, .worldBank, .songPresets] {
+        #expect(request("/gamepad-studio/" + file.rawValue + "?v=song-banks-2", standalone: true) == .gamepad(file))
+    }
     let worldRelease: [GamepadStudioAsset] = [.app, .style, .core, .audio, .performance, .midi, .sequence]
     for file in worldRelease {
         #expect(request("/gamepad-studio/" + file.rawValue + "?v=world-1", standalone: true) == .gamepad(file))

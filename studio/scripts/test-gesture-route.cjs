@@ -36,17 +36,19 @@ async function rehearse(frame, scenario) {
     check(!get("start").disabled && get("synthReceipt").innerText.includes("C4"), "Local test result was lost");
   } else if (scenario === "tuning" || scenario === "tuningDelayed") {
     const catalogueIDs = new Set();
-    const groups = [...get("scaleGroup").options].map(option => option.value);
-    for (const group of groups) {
-      choose("scaleGroup", group);
-      for (const option of get("scale").options) {
-        check(!catalogueIDs.has(option.value), "Scale shown twice in collection menus");
-        catalogueIDs.add(option.value);
+    for (const family of [...get("scaleFamily").options].map(option => option.value)) {
+      choose("scaleFamily", family);
+      for (const group of [...get("scaleGroup").options].map(option => option.value)) {
+        choose("scaleGroup", group);
+        for (const option of get("scale").options) {
+          check(!catalogueIDs.has(option.value), "Scale shown twice in collection menus");
+          catalogueIDs.add(option.value);
+        }
       }
     }
     check(catalogueIDs.size >= 107 && ["jazz.dorian", "classical.Major", "tr.ussak-lower2", "ar.rast"]
       .every(id => catalogueIDs.has(id)), "Studio choices missing");
-    choose("scaleGroup", "Turkish / Ottoman"); choose("scale", "tr.ussak-lower2");
+    choose("scaleFamily", "World"); choose("scaleGroup", "Turkish / Ottoman"); choose("scale", "tr.ussak-lower2");
     check(get("scaleCommas").textContent.includes("0 · 6 · 13") && get("scaleCents").textContent.includes("135.85") &&
       get("scaleSource").textContent.includes("Panteli"), "Uşşak comma variant or source lost");
     choose("scaleGroup", "Levant / Arabic"); choose("scale", "ar.jins-sikah");
@@ -54,7 +56,7 @@ async function rehearse(frame, scenario) {
       get("scaleRange").textContent.includes("finite") && get("scaleCommas").textContent.includes("24-EDO positions · 0 · 3 · 7"), "Finite profile wrapped or its documented division model was lost");
     choose("layout","fingerChords"); choose("chordBank","custom");
     check(get("fingerSlot1").querySelector('option[value="4/3"]').disabled, "Out-of-range finger slot enabled");
-    choose("layout","note"); choose("scaleGroup","Mathematical / experimental"); choose("scale","edo.128");
+    choose("layout","note"); choose("scaleFamily","Experimental"); choose("scaleGroup","Mathematical / experimental"); choose("scale","edo.128");
     check(get("guideLanes").querySelectorAll(".pitchBand").length === 8 && get("firstDegree").options.length === 129,
       "Dense tuning needs a readable window and all available starting degrees");
     choose("firstDegree", "120");
@@ -132,7 +134,7 @@ async function rehearse(frame, scenario) {
       get("scaleCommas").textContent.includes("7.282"), "Current native tuning lost cents, tonic, window or fractional commas");
     choose("root","49");
     check(get("guideLanes").textContent.includes("E♭4 -35¢"), "Imported finite tuning transposition rounded its pitches");
-    choose("scaleGroup","Classical & chord scales");
+    choose("scaleFamily","Classical"); choose("scaleGroup","Classical & chord scales");
     check(get("rootLabel").textContent==="Root" && get("nativeMapping").hidden, "Native snapshot UI leaked into built-in tunings");
     const bytes = new TextEncoder().encode(JSON.stringify(keyboard));
     const encoded = win.btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
@@ -210,7 +212,8 @@ async function rehearse(frame, scenario) {
     choose("layout","expressiveChords");
     choose("chordBank","jazz");
     const before = get("fingerLegend").textContent;
-    get("editChordBank").click();
+    get("fingerLegend").querySelector('[data-finger="3"]').click();
+    check(doc.activeElement===get("finger3-name"),"Finger card did not open its own chord editor");
     check(get("chordBank").value==="custom" && get("fingerLegend").textContent===before &&
       [...doc.querySelectorAll(".chordNotesEditor")].every(editor=>!editor.hidden),
       "Editing a selected progression changed its chords or hid a finger editor");
@@ -238,7 +241,7 @@ async function rehearse(frame, scenario) {
     choose("finger1-notes","0, 3.8, 7.02");
     choose("finger2-mode","degrees");
     choose("finger2-notes","1, 2, 4");
-    choose("scaleGroup","Turkish / Ottoman");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman");
     choose("scale","tr.ussak-lower2");
     check(get("fingerSlot1").value==="custom" && get("finger1-name").value==="My microtonal chord" &&
       !get("chordEditStatus").textContent, "Changing makam discarded the edited finger assignments");
@@ -323,7 +326,7 @@ async function rehearse(frame, scenario) {
     check(get("destination").innerText.includes("Choose a MIDI destination"),"Missing destination is unexplained");
     await get("logic").onclick();
     check(get("destination").innerText===names[0]+" · channel 1","Selected Logic route is missing");
-    choose("port",names[1]); choose("channel","9"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("port",names[1]); choose("channel","9"); choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
     check(get("destination").innerText===names[1]+" · trackpad vibration · notes start on channel 11",
       "Haptic function or first microtonal note channel is misleading");
     choose("layout","twoHelpers"); choose("layout","chord");
@@ -337,7 +340,7 @@ async function rehearse(frame, scenario) {
     choose("channel","9");
     choose("layout","chordHelper");
     check(!get("helperTargetBox") || get("helperTargetBox").hidden,"Standard MIDI exposed a per-note target");
-    choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
     check(get("helperTargetBox") && !get("helperTargetBox").hidden && get("channelLabel").innerText==="Primary channel",
       "Microtonal MIDI is missing its target or primary channel");
     if (scenario === "cameraHelper") {
@@ -387,8 +390,7 @@ for (const [scenario,title] of [
   let server, browser, timer;
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
-    for (const name of ["index.html","style.css","player.mjs","music.mjs","scale-catalog.mjs","practice-scales.mjs","output.mjs","legend.mjs","keyboard-bridge.mjs","expressive-helpers.mjs",
-      "camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs","kimseye-score.mjs","kimseye-arrangement.mjs","drums.mjs"])
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+

@@ -22,7 +22,9 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
         if parts.count == 2 {
             switch file {
             case .app, .style:
-                guard ["v=world-1", "v=seq-1", "v=song-presets-1"].contains(parts[1]) else { return nil }
+                guard ["v=world-1", "v=seq-1", "v=song-presets-1", "v=song-banks-2"].contains(parts[1]) else { return nil }
+            case .songPresets, .worldBank:
+                guard parts[1] == "v=song-banks-2" else { return nil }
             case .audio, .core, .performance:
                 guard parts[1] == "v=world-1" || parts[1] == "v=seq-1" else { return nil }
             case .midi, .sequence:

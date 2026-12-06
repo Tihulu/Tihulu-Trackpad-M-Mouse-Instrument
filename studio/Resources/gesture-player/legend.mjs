@@ -185,7 +185,12 @@ export function createStageLegend(ui) {
         const chip = element("li","fingerChip");
         chip.append(element("span","fingerCount",String(count)),element("strong","fingerChord",label));
         chip.classList.toggle("unavailable", !pitches.length);
-        chip.setAttribute("aria-label",count+" "+(count === 1 ? "finger" : "fingers")+" · "+label);
+        const edit=element("button","editFinger");
+        edit.type="button";
+        edit.disabled=Boolean(ui.editChordBank?.disabled);
+        edit.dataset.finger=String(count);
+        edit.setAttribute("aria-label","Edit "+count+" "+(count===1?"finger":"fingers")+" · "+label);
+        chip.append(edit);
         ui.fingerLegend.append(chip); chips.push(chip);
       }
     }
