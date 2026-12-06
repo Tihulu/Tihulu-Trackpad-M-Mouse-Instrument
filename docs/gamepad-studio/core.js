@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {normalizeBank} from './world-bank.js';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
@@ -117,10 +118,10 @@ function sanitizeButton(value, fallback) {
   else if (value.type === 'drum') {
     const sound = DRUMS.find(item => item.id === value.drum) || DRUMS[0];
     result = { type: 'drum', drum: sound.id, note: integer(value.note, 0, 127, sound.note), mode: 'oneshot' };
-  } else if (value.type === 'note') result = { type: 'note', note: integer(value.note, 0, 127, 60), mode };
+  } else if (value.type === 'note') result = { type: 'note', note: clamp(value.note, 0, 127, 60), mode };
   else if (value.type === 'chord') {
     const raw = Array.isArray(value.notes) ? value.notes : [60, 64, 67];
-    const notes = [...new Set(raw.filter(isFiniteNumber).map(n => integer(n, 0, 127)))].slice(0, 8);
+    const notes = [...new Set(raw.filter(isFiniteNumber).map(n => clamp(n, 0, 127)))].slice(0, 8);
     result = { type: 'chord', notes: notes.length ? notes : [60, 64, 67], mode };
   } else if (value.type === 'control' && validAction(value.action)) {
     result = { type: 'control', action: value.action, mode: enumValue(value.mode, ['hold', 'toggle'], 'hold') };
@@ -153,6 +154,7 @@ export function sanitizePlayer(raw, index = 0) {
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
     ...(role === 'pads' ? {padPreset} : {}),
+    ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
     kit: enumValue(source.kit, ['studio', 'electronic', 'lofi'], defaults.kit),

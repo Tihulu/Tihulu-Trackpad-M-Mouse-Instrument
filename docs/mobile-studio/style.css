@@ -112,3 +112,10 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
   .route{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 45px;gap:4px 7px}
   .route>strong{grid-column:1/-1}
 }
+
+#key-controls{flex-wrap:wrap;margin-bottom:7px}#key-controls label{min-width:0}#key-controls label:has(#scale){flex:1 1 10em;max-width:24em}#scale{width:100%;min-width:0;text-overflow:ellipsis}
+#bank-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+#bank-options label,#bank-options button{display:flex;align-items:center;gap:7px;min-height:34px;padding:3px 8px;border:1px solid #516056;border-radius:5px;color:#edf2ec;background:#303b35;font-size:12px}
+#bank-options label span{color:#b9c7bd}#bank-options select{min-width:0;max-width:100%;font-weight:650;background:#303b35;color:#edf2ec;border:0}#bank-options button{margin-left:auto}.pad:disabled{opacity:.48}
+#pad-editor .modal-body{display:grid;gap:12px}#pad-editor label{display:grid;gap:4px;min-width:0;font-size:12px;color:#46564a}#pad-editor input,#pad-editor select,.route-tuning input[type=text]{width:100%;min-width:0;padding:7px;border:1px solid #bdc6b8;border-radius:5px;background:#fafbf5;color:#26362c}
+.editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.voice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,.55fr) 34px;gap:7px;align-items:center;margin-bottom:6px}.voice-heading{color:#526154;font-size:12px;margin:0}.voice-row button{height:34px;background:#e2e8dd;border:1px solid #bdc6b8;border-radius:5px}.edit-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}#voice-add{justify-self:start}.route-tuning,.route-warning{grid-column:1/-1}.route-tuning{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.route-tuning label{display:inline-flex;flex-direction:row;align-items:center}.route-tuning input[type=text]{max-width:98px;font:inherit}.route-warning{font-size:12px;color:#8b3625}.pad strong{overflow:hidden;text-overflow:ellipsis}

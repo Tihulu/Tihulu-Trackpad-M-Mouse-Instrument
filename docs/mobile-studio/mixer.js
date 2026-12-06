@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {defaultMembers} from './tuned-midi.js';
 import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {MidiReceiver} from './receiver.js';
@@ -73,6 +74,26 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
       });
     }
     row.append(title, fields.mode.label, fields.output.label, fields.channel.label);
+    const warning=document.createElement('p');warning.className='route-warning';warning.setAttribute('role','status');
+    const showError=()=>{warning.textContent=engine.routeError?tr(engine.routeError):'';warning.hidden=!engine.routeError;};
+    for(const field of Object.values(fields)) field.select.addEventListener('change',showError);
+    if(Object.hasOwn(defaultMembers,part)) {
+      const box=document.createElement('div');box.className='route-tuning';
+      const label=document.createElement('label'), toggle=document.createElement('input'), caption=document.createElement('span');
+      toggle.type='checkbox';toggle.id='tuned-'+part;label.append(toggle,caption);
+      const poolLabel=document.createElement('label'),pool=document.createElement('input'),poolTitle=document.createElement('span');
+      pool.type='text';pool.id='members-'+part;pool.placeholder=defaultMembers[part];pool.maxLength=48;poolLabel.append(poolTitle,pool);
+      box.append(label,poolLabel);row.append(box);
+      toggle.onchange=()=>{
+        engine.setRoute(part,{tuned:toggle.checked});renderRoute(part);showError();persist();onChange();
+      };
+      pool.onchange=()=>{
+        engine.setRoute(part,{members:pool.value.trim()});showError();
+        if(!engine.routeError){persist();onChange();}
+      };
+      fields.tuning={box,toggle,caption,poolLabel,poolTitle,pool};
+    }
+    row.append(warning);warning.hidden=true;
     $('routes').append(row);
     routeFields.set(part,{...fields,title});
   }
@@ -80,6 +101,11 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   function renderRoute(part) {
     const f = routeFields.get(part), route = engine.routes[part];
     f.title.textContent = tr(part);
+    if(f.tuning) {
+      const {box,toggle,caption,poolLabel,poolTitle,pool}=f.tuning;
+      box.hidden=route.mode==='internal';toggle.checked=Boolean(route.tuned);caption.textContent=tr('tuneOutput');
+      poolTitle.textContent=tr('memberList');pool.value=route.members??defaultMembers[part];poolLabel.hidden=!route.tuned;
+    }
     for (const [name, key] of [['mode','output'],['output','port'],['channel','channel']]) {
       f[name].caption.textContent = tr(key);
       f[name].select.setAttribute('aria-label', tr(part) + ' · ' + tr(key));

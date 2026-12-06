@@ -200,3 +200,36 @@ test('the helper test note has its own output, local bus and owner, and never st
   assert.ok(local.some(e=>e[0]==='noteOn' && e[1]===64 && e[3]===0));
   assert.deepEqual(steps,[]);
 });
+
+test('dedicated member bends preserve each custom pitch and the helper pedal owns sustained notes',async t=>{
+  const notices=[];
+  const {engine,wire,local,route}=setup(t,{onNotice:k=>notices.push(k)});await engine.start();route('chords','helper','drums');
+  assert.equal(engine.setRoute('chords',{tuned:true,members:'5-7'}),true);
+  engine.chordOn('a',[60.25,63.8,67.1]);
+  const noteOns=wire.filter(b=>(b[0]&240)===144);
+  assert.deepEqual(noteOns,[[148,60,100],[149,64,100],[150,67,100]]);
+  function bends(ch){return wire.filter(b=>b[0]===224+ch-1).map(b=>(b[2]<<7)+b[1]);}
+  assert.deepEqual(bends(5),[9216]);assert.deepEqual(bends(6),[7373]);assert.deepEqual(bends(7),[8602]);
+  assert.deepEqual(local.filter(e=>e[0]==='noteOn').map(e=>e[1]),[60.25,63.8,67.1]);
+  engine.control('helper','pitch',.1,'tilt');
+  assert.equal(bends(5).at(-1),10035);assert.equal(bends(6).at(-1),8192);
+  engine.control('helper','sustain',1,'foot');engine.chordOff('a');
+  assert.equal(wire.filter(b=>(b[0]&240)===128).length,0);
+  engine.chordOn('b',[64.3]);assert.ok(notices.includes('memberFull'));engine.chordOff('b');
+  engine.releaseControl('helper','foot');assert.deepEqual(wire.filter(b=>(b[0]&240)===128),[[132,60,0],[133,64,0],[134,67,0]]);
+  assert.equal(bends(5).at(-1),8192);
+  assert.equal(engine.setRoute('drums',{channel:6}),false);assert.equal(engine.routeError,'memberConflict');
+  assert.equal(engine.setRoute('chords',{members:'10'}),false);assert.equal(engine.setRoute('chords',{members:'garbage'}),false);
+});
+test('fractional pitches survive bass and arp; ordinary MIDI explicitly rounds',async t=>{
+  const notices=[];const {engine,wire,local,route,advance}=setup(t,{onNotice:k=>notices.push(k)});
+  await engine.start();route('chords','arp','bass');engine.setTempo(120);
+  for(const part of ['arp','bass']){
+    engine.setRoute(part,{tuned:true,members:part==='arp'?'11-13':'14-16'});
+    engine.setSequence(part,{enabled:true,rate:'1/16',pattern:part==='arp'?'up':'root'});
+  }
+  engine.chordOn('pad',[60.25,63.8,67.1]);advance(400);
+  assert.ok(notices.includes('roundedWire'));assert.ok(local.some(e=>e[0]==='noteOn'&&e[1]===36.25));
+  assert.ok(local.some(e=>e[0]==='noteOn'&&e[1]===63.8&&e[3]===1));
+  assert.ok(wire.some(b=>b[0]===237&&b[2]===72));engine.panic();assert.equal(engine.tuned.voices.size,0);
+});

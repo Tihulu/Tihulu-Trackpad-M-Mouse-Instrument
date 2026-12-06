@@ -15,10 +15,13 @@ function installVirtualDevices() {
     outputs: new Map([[output.id, output]]), inputs: new Map(),
   });
   Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => access});
-  const contexts = [], meters = [];
+  const contexts = [], meters = [], oscillators = [];
   const NativeContext = window.AudioContext;
   window.AudioContext = class extends NativeContext {
     constructor(...args) { super(...args); contexts.push(this); }
+    createOscillator() {
+      const oscillator=super.createOscillator();oscillators.push(oscillator);return oscillator;
+    }
   };
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(destination, ...options) {
@@ -30,7 +33,7 @@ function installVirtualDevices() {
     }
     return connect.call(this, destination, ...options);
   };
-  window.probe = {packets, contexts, hasSound() {
+  window.probe = {packets, contexts, oscillators, hasSound() {
     return meters.some(meter => {
       const samples = new Float32Array(meter.fftSize);
       meter.getFloatTimeDomainData(samples);
@@ -109,8 +112,40 @@ async function main(url) {
     await listenForChord([0, 4, 7], 0);
     await touch('touchEnd', []);
     await page.waitForFunction(() => [60, 64, 67].every(n => probe.packets.some(b => b[0] === 0x80 && b[1] === n)));
+    // Reserve a synth's member channels and exercise a saved custom pad on real Web Audio.
+    await page.click('#panic');
+    await page.click('#arp-enabled'); await page.click('#bass-enabled');
+    await page.click('#mixer-open'); await page.check('#tuned-chords');
+    await page.fill('#members-chords','5-9'); await page.click('#mixer-close');
+    await page.selectOption('#scale','tr.rast');
+    await page.click('#pad-edit'); await page.selectOption('#pad-slot','3');
+    await page.fill('#pad-name','My voicing'); await page.selectOption('#pad-recipe','minor');
+    const voices=page.locator('#voice-rows .voice-row');
+    for(const [index,note,cents] of [[0,60,20],[1,64,-13],[2,67,8]]) {
+      await voices.nth(index).locator('select').selectOption(String(note));
+      await voices.nth(index).locator('input').fill(String(cents));
+    }
+    await page.click('#pad-save'); await page.reload(); await page.click('#audio-start');
+    assert.equal(await page.locator('#scale').inputValue(),'tr.rast');
+    assert.equal(await page.locator('[data-chord="3"] strong').innerText(),'My voicing');
+    await page.click('#mixer-open'); await page.click('#midi-connect');
+    assert.equal(await page.locator('#tuned-chords').isChecked(),true); await page.click('#mixer-close');
+    await page.keyboard.down('f');
+    await page.waitForFunction(()=>[148,149,150].every(status=>probe.packets.some(b=>b[0]===status&&b[2]>0)));
+    await page.waitForFunction(()=>[60.2,63.87,67.08].every(pitch=>{
+      const hz=440*2**((pitch-69)/12);
+      return probe.oscillators.some(o=>Math.abs(o.frequency.value-hz)<.001);
+    }));
+    await page.keyboard.up('f');
+    const cents=await page.evaluate(()=>[228,229,230].map(s=>{
+      const bend=probe.packets.find(b=>b[0]===s);return Math.round((((bend[2]<<7)+bend[1])-8192)*200/8192);
+    }));
+    assert.deepEqual(cents,[20,-13,8]);
+    await page.selectOption('#scale','ar.jins-sikah');
+    assert.equal(await page.locator('[data-chord="3"]').isDisabled(),true);
+    await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
-    console.log('Passed responsive EN/TR UI, audio resume and multichannel chord, arpeggiator and bass gestures.');
+    console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment.');
   } finally {
     await browser.close();
   }

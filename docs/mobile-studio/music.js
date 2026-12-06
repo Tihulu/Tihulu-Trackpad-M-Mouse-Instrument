@@ -2,6 +2,7 @@
 import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
+import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
 
 export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
 export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1});
@@ -16,7 +17,7 @@ const SEQUENCE_PART = {1: 'arp', 2: 'bass'};
 const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
 const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
 const bound = (value, min, max) => Math.max(min, Math.min(max, value));
-const isPitch = n => Number.isInteger(n) && n >= 0 && n <= 127;
+const isPitch = n => Number.isFinite(n) && n >= 0 && n <= 127;
 const owns = (object, key) => Object.hasOwn(object, key);
 const keyOf = (...parts) => JSON.stringify(parts);
 const internal = route => route.mode !== 'midi';
@@ -24,10 +25,12 @@ const external = route => route.mode !== 'internal' && Boolean(route.output);
 
 /** Touch, USB and optical/gyro input share one clock and independently routed buses. */
 export class MusicEngine {
-  constructor({onStep = () => {}, onPorts = () => {}, onInput = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
+  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
     this.audio = audio ?? new SoundEngine();
     this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
       [part, {mode: 'internal', channel, output: ''}]));
+    this.notice=onNotice;
+    this.routeError='';
     this.running = false;
     this.epoch = 0;
     this.onInput = onInput;
@@ -47,10 +50,12 @@ export class MusicEngine {
         if (this.inputPort && this.midi.selectedInput !== this.inputPort) this._clearKeyboard();
         if (!ports.outputs.some(port => port.id === this.routes.air.output)) this.airAnchor = null;
         this.inputPort = this.midi.selectedInput;
+        this.tuned?.portsChanged(ports.outputs.map(p=>p.id));
         onPorts(ports);
       },
       onMessage: message => this._input(message.data),
     });
+    this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({
       ...clock,
       onStep: (slot, step, notes) => onStep(SEQUENCE_PART[slot], step, notes),
@@ -105,7 +110,15 @@ export class MusicEngine {
       channel: Number.isInteger(settings.channel) ? bound(settings.channel, 1, 16) : old.channel,
       output: typeof settings.output === 'string' ? settings.output : old.output,
     };
-    if (old.mode === next.mode && old.channel === next.channel && old.output === next.output) return false;
+    this.routeError='';
+    if (Object.hasOwn(defaultMembers,part)) {
+      next.tuned=settings.tuned ?? old.tuned ?? false;
+      next.members=settings.members ?? old.members ?? defaultMembers[part];
+      if(typeof next.tuned!=='boolean' || !parseMembers(next.members))this.routeError='invalidMembers';
+    }
+    this.routeError ||= validateRoutes({...this.routes,[part]:next});
+    if(this.routeError){this.notice(this.routeError);return false;}
+    if (old.mode === next.mode && old.channel === next.channel && old.output === next.output && old.tuned===next.tuned && old.members===next.members) return false;
     // Release using the old captured destination. Other parts can still own the same MIDI pitch.
     if (part === 'air') this.airOff();
     for (const voice of [...this.voices.values()]) {
@@ -119,6 +132,7 @@ export class MusicEngine {
       this.audio.stopPlayer(BUS[part]);
       for (const action of Object.keys(NEUTRAL)) this._applyLocal(BUS[part], action);
     }
+    this.tuned.clear(part);
     this.routes[part] = next;
     return true;
   }
@@ -131,8 +145,12 @@ export class MusicEngine {
     const local = internal(route), wire = !localOnly && external(route);
     const timbre = part === 'arp' ? 'synth' : part === 'bass' ? 'bass' : 'keys';
     if (local) this.audio.noteOn(note, velocity, bus, key, timbre);
-    if (wire) this.midi.noteOn(route.output, route.channel, note, velocity, key);
-    this.voices.set(key, {part, owner, note, local, wire, bus, output: route.output, channel: route.channel});
+    if (wire && route.tuned) this.tuned.start(key,part,route,note,velocity);
+    else if(wire) {
+      if(!Number.isInteger(note))this.notice('roundedWire');
+      this.midi.noteOn(route.output,route.channel,Math.round(note),velocity,key);
+    }
+    this.voices.set(key, {part, owner, note, local, wire, bus, output: route.output, channel: route.channel,tuned:route.tuned});
   }
 
   _off(part, owner, note) {
@@ -140,7 +158,8 @@ export class MusicEngine {
     if (!voice) return;
     this.voices.delete(key);
     if (voice.local) this.audio.noteOff(note, voice.bus, key);
-    if (voice.wire) this.midi.noteOff(voice.output, voice.channel, note, key);
+    if(voice.wire && voice.tuned)this.tuned.off(key);
+    else if (voice.wire) this.midi.noteOff(voice.output, voice.channel, Math.round(note), key);
   }
 
   chordOn(owner, notes, velocity = 100) {
@@ -218,9 +237,21 @@ export class MusicEngine {
     const normalized = bound(value, action === 'pitch' ? -1 : 0, 1);
     this.controls.set(key, {part, owner, action, bus, local: internal(route), value: normalized, order: ++this.stepOrder});
     if (internal(route)) this._applyLocal(bus, action);
-    if (external(route)) this.midi.control(route.output, route.channel, action, normalized, key);
+    if (external(route)) {
+      this.midi.control(route.output, route.channel, action, normalized, key);
+      this.tuned.update();
+    }
   }
 
+  _memberControls(output,channel) {
+    const values={};
+    for(const claim of [...this.controls.values()].sort((a,b)=>a.order-b.order)) {
+      const route=this.routes[claim.part];
+      if(claim.inputChannel || !external(route) || route.output!==output || route.channel!==channel)continue;
+      values[claim.action]=claim.action==='sustain'?Math.max(values.sustain??0,claim.value):claim.value;
+    }
+    return values;
+  }
   _applyLocal(bus, action) {
     let value = NEUTRAL[action], order = -1;
     for (const claim of this.controls.values()) {
@@ -238,6 +269,7 @@ export class MusicEngine {
       this.midi.releaseOwner(key);
       if (claim.local) this._applyLocal(claim.bus, claim.action);
     }
+    this.tuned.update();
   }
 
   /** Fractional MIDI pitch drives the local oscillator continuously and the external
@@ -329,6 +361,7 @@ export class MusicEngine {
     this.gestures.clear(); this.keys.clear();
     this._clearDrums();
     this.airOff();
+    this.tuned.clear();
     this.midi.panic();
     this.voices.clear(); this.controls.clear();
     this.audio.panic();

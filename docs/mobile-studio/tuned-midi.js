@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A member channel has one bend value. Reserve it through the entire note,
+// including sustain, so pressing another pad never retunes a sounding voice.
+export const defaultMembers = {chords:'5-9', arp:'11-13', bass:'14-16'};
+
+export function parseMembers(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const channels = new Set();
+  for (const span of text.trim().split(/\s*,\s*/)) {
+    const match = /^(\d{1,2})(?:\s*-\s*(\d{1,2}))?$/.exec(span);
+    if (!match) return null;
+    const from = Number(match[1]), to = Number(match[2] ?? match[1]);
+    if (from < 1 || to > 16 || from > to) return null;
+    for (let ch = from; ch <= to; ch++) channels.add(ch);
+  }
+  return [...channels];
+}
+
+export function validateRoutes(routes) {
+  const reservations = new Map(), bases = new Set();
+  const pair = (route, ch) => JSON.stringify([route.output,ch]);
+  const wired = Object.values(routes).filter(r=>r.mode!=='internal' && r.output);
+  for (const route of wired) bases.add(pair(route,route.channel));
+  for (const route of wired.filter(r=>r.tuned)) {
+    const members = parseMembers(route.members);
+    if (!members) return 'invalidMembers';
+    for (const ch of members) {
+      const key = pair(route,ch);
+      if (ch===10 || bases.has(key) || reservations.has(key)) return 'memberConflict';
+      reservations.set(key,true);
+    }
+  }
+  return '';
+}
+
+export class TunedMidi {
+  constructor(midi, stateFor, notice) {
+    this.midi=midi;this.stateFor=stateFor;this.notice=notice;this.voices=new Map();
+  }
+  start(key, part, route, pitch, velocity) {
+    const prior=this.voices.get(key);
+    if(prior)this.end(key,prior);
+    const occupied=new Set([...this.voices.values()].filter(v=>v.output===route.output).map(v=>v.channel));
+    const channel=parseMembers(route.members)?.find(ch=>!occupied.has(ch));
+    if(!channel){this.notice('memberFull');return;}
+    const note=Math.round(pitch), voice={part,output:route.output,base:route.channel,channel,note,bend:(pitch-note)/2,released:false};
+    const state=this.stateFor(voice.output,voice.base);
+    this.write(key,voice,state);
+    if(this.midi.noteOn(voice.output,channel,note,velocity,key)){this.voices.set(key,voice);return;}
+    this.midi.releaseOwner(key);
+  }
+  write(key,v,state) {
+    // Receiver pitch-bend sensitivity is set by the musician to ±2 semitones.
+    this.midi.control(v.output,v.channel,'pitch',Math.max(-1,Math.min(1,v.bend+(state.pitch??0))),key);
+    for(const target of ['modulation','expression','brightness']) {
+      if(state[target]!==undefined || v[target]!==undefined){
+        this.midi.control(v.output,v.channel,target,state[target]??({modulation:0,expression:1,brightness:.82})[target],key);
+        v[target]=state[target];
+      }
+    }
+  }
+  update() {
+    for(const [key,v] of this.voices) {
+      const state=this.stateFor(v.output,v.base);
+      if(v.released && !(state.sustain>=.5))this.end(key,v);
+      else this.write(key,v,state);
+    }
+  }
+  off(key) {
+    const v=this.voices.get(key);
+    if(!v)return;
+    if(this.stateFor(v.output,v.base).sustain>=.5)v.released=true;
+    else this.end(key,v);
+  }
+  end(key,v) {
+    // MidiManager sends the note-off before resetting the bend and CCs.
+    this.midi.releaseOwner(key);this.voices.delete(key);
+  }
+  clear(part) {
+    for(const [key,v] of this.voices)if(!part || v.part===part)this.end(key,v);
+  }
+  portsChanged(ids) {
+    for(const [key,v] of this.voices)if(!ids.includes(v.output))this.end(key,v);
+  }
+}

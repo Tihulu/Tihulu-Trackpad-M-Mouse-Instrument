@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
+import {bankKey,pitchName,resolvePad,voicings,validPad} from './pad-bank.js';
+import {makePadEditor} from './pad-editor.js';
 import {MusicEngine, PATTERNS, DRUM_NOTES} from './music.js';
 import {SensorInput} from './sensors.js';
 import {makeMixer} from './mixer.js';
@@ -17,11 +20,19 @@ const axes = ['x','y','z'];
 const sequenceParts = ['arp','bass'];
 const settings = {
   lang: saved.lang === 'tr' ? 'tr' : 'en', root: choices(saved.root,[...Array(12).keys()],0),
-  scale: choices(saved.scale,['major','minor'],'major'), latch: saved.latch === true,
+  scale: (getScale(saved.scale)?.id||getScale('major').id),
+  voicing:choices(saved.voicing,voicings,'stack'), customBanks: {}, latch: saved.latch === true,
   tempo: clamp(Number(saved.tempo)||110,40,240), source: 'touch',
   sensitivity: clamp(Number(saved.sensitivity)||1,.25,2), airMode: choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
   facing: choices(saved.facing,['user','environment'],'user'), axes: {}, sequences: {},
 };
+if(saved.customBanks && typeof saved.customBanks==='object') {
+  for(const [key,bank] of Object.entries(saved.customBanks)) {
+    if(!bank || typeof bank!=='object' || !key.includes('@'))continue;
+    const clean={};for(let i=0;i<8;i++){const pad=validPad(bank[i]);if(pad)clean[i]=pad;}
+    if(Object.keys(clean).length)settings.customBanks[key]=clean;
+  }
+}
 for (const [i,axis] of axes.entries()) settings.axes[axis] = choices(saved.axes?.[axis],targets,['pitch','expression','filter'][i]);
 for (const part of sequenceParts) {
   const old = saved.sequences?.[part];
@@ -31,6 +42,7 @@ for (const part of sequenceParts) {
 function save() { try { localStorage.setItem(storageKey,JSON.stringify(settings)); } catch {} }
 const t = key => translator(settings.lang)(key);
 const engine = new MusicEngine({
+  onNotice:key=>{if(signalKey!==key)signal(key);},
   onStep(part,step,notes) {
     const indicators = all('#'+part+'-steps b');
     for (const [index,el] of indicators.entries()) el.classList.toggle('current',notes.length>0 && index===step%16);
@@ -44,14 +56,22 @@ const held = new Map();
 const drums = ['kick','snare','closedhat','openhat','clap','tomlow','crash','ride'];
 const shortcuts = ['a','s','d','f','g','h','j','k'];
 const noteNames = {en:['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],tr:['Do','Re♭','Re','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si']};
-const degrees = {
-  major:{steps:[0,2,4,5,7,9,11,12],qualities:['major','minor','minor','major','major','minor','dim','major'],roman:['I','ii','iii','IV','V','vi','vii°','I↑']},
-  minor:{steps:[0,2,3,5,7,8,10,12],qualities:['minor','dim','major','minor','minor','major','major','minor'],roman:['i','ii°','III','iv','v','VI','VII','i↑']},
-};
-function chord(i) {
-  const bank=degrees[settings.scale], quality=bank.qualities[i], n=60+settings.root+bank.steps[i];
-  return {notes:[n,n+(quality==='major'?4:3),n+(quality==='dim'?6:7)],quality,degree:bank.roman[i],
-    name:noteNames[settings.lang][n%12]+(quality==='minor'?'m':quality==='dim'?'°':'')};
+function currentBank(){return bankKey(getScale(settings.scale),settings.root);}
+function chord(index) {
+  const overrides=settings.customBanks[currentBank()];
+  const pad=resolvePad(getScale(settings.scale),settings.root,index,settings.voicing,overrides,settings.lang);
+  return {...pad,customName:overrides?.[index]?.name};
+}
+function fillScales() {
+  const groups=new Map();
+  for(const preset of WORLD_SCALES){
+    if(!groups.has(preset.group)) {
+      const optgroup=document.createElement('optgroup');optgroup.label=groupLabel(preset.group,settings.lang);
+      groups.set(preset.group,optgroup);
+    }
+    groups.get(preset.group).append(new Option(scaleLabel(preset,settings.lang),preset.id));
+  }
+  $('#scale').replaceChildren(...groups.values());$('#scale').value=settings.scale;
 }
 function selectOptions(el,values,selected,label=t) {
   el.replaceChildren(...values.map(v=>new Option(label(v),v)));
@@ -111,7 +131,7 @@ function lift(owner) {
 function unlatch() {engine.chordOff('latch');latched=null;lightPads();}
 function playPad(owner,i) {
   if(held.has(owner)||!['drums','chords'].includes(mode))return;
-  const part=mode, item={mode:part,i};held.set(owner,item);
+  const part=mode, item={mode:part,i};if(part==='chords'&&!chord(i).notes.length)return;held.set(owner,item);
   if(part==='drums') perform(()=>engine.drum(drums[i]));
   else if(settings.latch) {
     if(latched===i) unlatch();
@@ -143,7 +163,7 @@ function makePads() {
   const grid=$('#pads');grid.replaceChildren();
   for(let i=0;i<8;i++) {
     const el=document.createElement('button'), isChord=mode==='chords', c=chord(i), d=drums[i];
-    el.type='button';el.className='pad';el.dataset.index=i;el.dataset[isChord?'chord':'drum']=isChord?i:d;
+    el.type='button';el.className='pad';el.disabled=isChord&&!c.notes.length;el.dataset.index=i;el.dataset[isChord?'chord':'drum']=isChord?i:d;
     el.innerHTML='<span class="pad-degree"><span></span><i></i></span><strong></strong><small></small>';
     el.querySelector('.pad-degree span').textContent=isChord?c.degree:'MIDI '+DRUM_NOTES[d];
     el.querySelector('strong').textContent=isChord?c.name:t(d);
@@ -268,13 +288,13 @@ function renderInstrument() {
   const isKeys=mode==='chords'||mode==='drums';
   $('#instrument').dataset.mode=mode;
   for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(btn.dataset.tab===mode));
-  $('#keys-pane').hidden=!isKeys;$('#sensor-pane').hidden=isKeys;$('#key-controls').hidden=mode!=='chords';
+  $('#keys-pane').hidden=!isKeys;$('#sensor-pane').hidden=isKeys;$('#key-controls').hidden=mode!=='chords';$('#bank-options').hidden=mode!=='chords';
   const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad'};
   $('#play-title').textContent=t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller'})[mode]);
   $('#deck-right').textContent='CH '+String(engine.routes[mode].channel).padStart(2,'0');
   $('#note-readout').textContent='—';$('#latch').setAttribute('aria-pressed',String(settings.latch));
   if(isKeys) {
-    selectOptions($('#root'),[...Array(12).keys()],settings.root,v=>noteNames[settings.lang][v]);selectOptions($('#scale'),['major','minor'],settings.scale);
+    selectOptions($('#root'),[...Array(12).keys()],settings.root,v=>noteNames[settings.lang][v]);fillScales();selectOptions($('#voicing'),voicings,settings.voicing);
     $('#play-guide').textContent=t(mode==='drums'?'drumGuide':settings.latch?'latchGuide':'chordGuide');makePads();
   } else {selectOptions($('#source'),['touch','motion','camera','depth'],settings.source);renderMapping();updateSensorUI();}
 }
@@ -301,6 +321,11 @@ for(const btn of all('[data-tab]'))btn.onclick=()=>{
   if(mode===btn.dataset.tab)return;
   stopSensor();releaseHands();mode=btn.dataset.tab;renderInstrument();
 };
+makePadEditor({settings,t,getPad:chord,
+  onSave(i,pad){releaseHands();unlatch();const key=currentBank();settings.customBanks[key]??={};settings.customBanks[key][i]=pad;save();renderInstrument();},
+  onReset(i){releaseHands();unlatch();const bank=settings.customBanks[currentBank()];if(bank)delete bank[i];save();renderInstrument();},
+});
+$('#voicing').onchange=()=>{releaseHands();unlatch();settings.voicing=$('#voicing').value;save();renderInstrument();};
 $('#root').onchange=$('#scale').onchange=()=>{releaseHands();unlatch();settings.root=Number($('#root').value);settings.scale=$('#scale').value;save();renderInstrument();};
 $('#latch').onclick=()=>{releaseHands();unlatch();settings.latch=!settings.latch;save();renderInstrument();};
 $('#source').onchange=()=>{stopSensor();releaseHands();settings.source=$('#source').value;renderInstrument();};

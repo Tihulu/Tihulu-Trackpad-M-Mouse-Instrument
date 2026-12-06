@@ -20,6 +20,7 @@
 <div class="deck-header"><div class="device-label"><b class="led"></b><span id="deck-label">POLYPHONIC</span></div><div class="device-label" id="deck-right">CH 01</div></div>
 <div class="deck-content"><div class="deck-title-row"><h2 id="play-title">Chord bank</h2><div class="readout" id="note-readout" aria-live="off">—</div></div>
 <div id="keys-pane"><div id="key-controls" class="selectors"><label><span data-t="root">Root</span><select id="root"></select></label><label><span data-t="scale">Scale</span><select id="scale"></select></label><button id="latch" type="button" aria-pressed="false"><i data-icon="lock"></i><span data-t="latch">Latch</span></button></div>
+<div id="bank-options"><label><span data-t="voicing">Voicing</span><select id="voicing"></select></label><button type="button" id="pad-edit" data-t="editPads">Edit pads</button></div>
 <div id="pads" class="pad-grid"></div></div>
 <div id="sensor-pane" hidden><div class="sensor-select"><label><span data-t="source">Control source</span><select id="source"></select></label><button id="sensor-start" type="button"></button><button id="sensor-calibrate" type="button" data-t="calibrate">Set neutral</button></div>
 <div id="surface" tabindex="0" role="button" aria-label="Play surface"><video id="camera" playsinline muted hidden></video><div class="cross" aria-hidden="true"></div><span id="surface-dot" aria-hidden="true"></span><span id="surface-top"></span><span id="surface-bottom"></span><span id="surface-mode"></span></div>
@@ -30,10 +31,15 @@
 </div>
 <section class="signal"><div class="signal-title"><i data-icon="activity"></i><span data-t="signal">Signal</span></div><span id="signal-value" role="status" data-t="ready">Ready to play</span><div class="signal-track" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></section>
 </main>
+<dialog id="pad-editor" aria-labelledby="pad-editor-heading"><div class="modal-heading"><h2 id="pad-editor-heading" data-t="editPads">Edit pads</h2><button id="pad-editor-close" class="close" aria-label="Close">×</button></div>
+<form class="modal-body"><p class="help" data-t="editInfo"></p><div class="editor-grid"><label><span data-t="padSlot"></span><select id="pad-slot"></select></label><label><span data-t="padName"></span><input id="pad-name" maxlength="32"></label></div>
+<label class="recipe"><span data-t="shape"></span><select id="pad-recipe"></select></label>
+<div class="voice-row voice-heading"><span data-t="note"></span><span data-t="cents"></span></div><div id="voice-rows"></div><button class="outline" id="voice-add" type="button" data-t="addVoice"></button><p class="help" id="pad-error" role="status"></p>
+<div class="edit-actions"><button class="outline" id="pad-reset" data-t="resetPad" type="button"></button><button class="start" id="pad-save" data-t="savePad" type="submit"></button></div></form></dialog>
 <dialog id="mixer"><div class="modal-heading"><h2 data-t="mixer">Mixer</h2><button class="close" id="mixer-close" aria-label="Close"><i data-icon="close"></i></button></div><div class="modal-body">
 <label class="volume"><span data-t="volume">Master volume</span><input type="range" id="volume" min="0" max="100" value="72"><output id="vol-value">72%</output></label>
 <div class="midi-head"><h3 data-t="midiDevices">MIDI devices</h3><button class="outline" id="midi-connect" data-t="connectMidi">Connect MIDI</button></div><p class="help" id="midi-status" role="status"></p><label class="midi-input"><span data-t="keyboard">Keyboard input</span><select id="midi-input"></select></label><p class="help" id="midi-note"></p>
-<h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><div id="routes"></div>
+<h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><div id="routes"></div><p class="help" data-t="memberHelp"></p>
 <details id="pairing"><summary data-t="pairTitle">Pair with a MIDI receiver</summary><div id="pair-panel"></div></details>
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
