@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.2236974624b6601ad458a24b195089f0cd87b380.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.2236974624b6601ad458a24b195089f0cd87b380.mjs";
-import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.2236974624b6601ad458a24b195089f0cd87b380.mjs";
-import {mountPenKit} from "./pen-kit.2236974624b6601ad458a24b195089f0cd87b380.mjs";
+import {performanceTimers} from './performance-timers.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+import {createPenTracker, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
+import {mountPenKit} from "./pen-kit.5e84dd549deb4bed9e4b006f552a90ee7b278632.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
