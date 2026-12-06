@@ -132,7 +132,9 @@ The Free play setup is restored when leaving the song workspace. Opening a valid
 
 Every Helper-capable layout offers independent checkboxes for Vibrato, Pitch Bend, Expression, Volume, Sustain, Portamento, Filter Cutoff, Wah and Modulation. A finger-chord hand can play and control several checked effects simultaneously. A second hand can receive its own selection. Each effect is assigned to one hand at a time.
 
-| Helper | Gesture | External message |
+In a camera performance mode, stop playback, check a Helper and use its gesture menu to assign a movement. For example, the chord hand can drive the filter with palm height and apply vibrato with a thumb-middle pinch. Several effects may share a movement. Each hand bank remembers its own choices for the selected layout in this browser. Choose the automatic option to restore a layout-dependent gesture.
+
+| Helper | Automatic gesture | External message |
 | --- | --- | --- |
 | Vibrato | Palm proximity | CC76 rate and CC77 depth |
 | Pitch Bend | Thumb-index pinch plus horizontal movement | Pitch bend added to each tuned member |
@@ -148,7 +150,7 @@ The local Vibrato Helper adds up to 40 cents of depth and 4 Hz above the sound s
 
 The default missing-hand grace is 250 ms, with 0, 120, 500 and 1,000 ms alternatives. Fresh video must continue during this interval. Finger-count confirmation defaults to two matching observations spanning at least 100 ms. Its controls accept 1-5 observations and 40-500 ms. A brief missing landmark result keeps the accepted chord within its original deadline. Reacquisition of the same voicing preserves held notes. Legato keeps common tones during a chord change. Optional non-legato rearticulates newly accepted changes once.
 
-Same-hand bend and sustain gestures freeze the accepted finger assignment during the gesture, preventing the pinch from selecting a different chord. A deliberate fist releases it. Lost-hand observations release sustain latch ownership. The independent 150 ms stale-video protection neutralizes the camera source while the page remains visible. Automatic song sources and separate held auditions retain their own ownership during that camera-only cleanup. Camera track termination, page hiding and explicit Stop release the whole performance through the shared Stop path.
+The chord hand keeps the accepted finger assignment while an enabled Helper uses a pinch. A deliberate fist releases the chord. Lost-hand observations release sustain latch ownership. The independent 150 ms stale-video protection neutralizes the camera source while the page remains visible. Automatic song sources and separate held auditions retain their own ownership during that camera-only cleanup. Camera track termination, page hiding and explicit Stop release the whole performance through the shared Stop path.
 
 ## Reusable implementation
 

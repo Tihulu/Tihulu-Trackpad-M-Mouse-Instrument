@@ -542,3 +542,28 @@ test("all twenty directed finger changes and five holds preserve exact song voic
   }
   assert.equal(changes,120);assert.equal(holds,30);
 });
+
+
+test("same-hand chord counting reserves only finger gestures bound to enabled Helpers", () => {
+  for (const [gesture,bentPinch] of [["indexPinch","bend"],["middlePinch","sustain"]]) {
+    for (const id of ["vibrato","expression","sustain"]) {
+      const assignment={slot:0,mode:"chord",controllers:[id],gestures:{[id]:gesture}};
+      const mapper=createGestureMapper({layout:"expressiveChords",helperAssignments:[assignment]});
+      const helpers=createExpressiveHelperBank({assignments:[assignment]});
+      helpers.update(sample(mapper,3,0).hands);
+      const held=sample(mapper,3,110); helpers.update(held.hands);
+      for (const t of [130,260,420]) {
+        const frame=sample(mapper,1,t,{bentPinch});
+        assert.deepEqual(pitches(frame),pitches(held));assert.equal(frame.hands[0].chordFrozen,true);
+        assert.equal(helpers.update(frame.hands)[id],1,id+" follows "+gesture);
+      }
+      sample(mapper,0,550);assert.deepEqual(pitches(sample(mapper,0,670)),[]);
+    }
+  }
+  const mapper=createGestureMapper({layout:"expressiveChords",helperAssignments:[{slot:0,mode:"chord",
+    controllers:["pitch","sustain"],gestures:{pitch:"height",sustain:"wrist",vibrato:"indexPinch"}}]});
+  sample(mapper,3,0);sample(mapper,3,110);
+  for (const [i,bentPinch] of ["sustain","bend"].entries()) {
+    const frame=sample(mapper,1,140+i*120,{bentPinch});assert.equal(frame.hands[0].chordFrozen,false);
+  }
+});

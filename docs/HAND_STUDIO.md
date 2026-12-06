@@ -71,11 +71,15 @@ If a playing hand briefly disappears, its skeleton disappears while its notes an
 
 Choose **Helpers**, **Melody + Helpers**, **Chords + Helpers**, **Two Helpers**, or a finger-chord layout with Helpers under **Play with**. The **Helpers** fieldset opens directly beneath it, with all nine effect checkboxes. Select one effect or combine several before starting. Each selected row explains its current gesture. **Two Helpers** and **Finger chords + Helpers · two hands** show two banks. In the latter, one bank belongs to the chord hand itself and the other to the separate Helper hand. A controller assigned to one bank becomes available to the other when cleared. **Stop & release** makes assignments editable again.
 
-Each layout remembers its checkbox selections during the page session. Each Helper hand also has **Return on Lift** and **Keep Last Value** choices. Return resets continuous values when the hand disappears and centers a released bend pinch. Keep retains the last continuous values and continues a new bend pinch from its retained position. Missing hands release sustain. A stale video stream, camera interruption, page hiding or Stop resets owned controls under both policies.
+To reassign a movement, check the effect and open its gesture menu. For example, choose wrist rotation for **Expression**, palm height for **Filter Cutoff**, and a thumb–middle pinch for **Vibrato**. You can now turn your wrist to shape the level of a held chord, raise your palm to open the filter, and add vibrato by touching two fingertips. Selecting the same movement for two effects controls both together. Choose the automatic option to restore an effect's original gesture for that layout.
+
+The player saves Helper choices separately for each layout and hand bank in the current browser when local storage is available. Reopen the same site at the same address and port, then select the layout to recall them. For a repeatable local address, use a fixed port, for example `./Mac-Telefon-Tablet.command --port 8443` on the LAN. In a two-role layout, swapping sides moves the assignments with their role. Free play and Song performance use the assignments of their active camera layout. Configure the hands before **Start camera**, or use **Stop & release** to change a running setup.
+
+Each Helper hand has **Return on Lift** and **Keep Last Value** choices. Return resets continuous values when the hand disappears and centers a released default bend pinch. Keep retains the last continuous values and continues a new default bend pinch from its retained position. Missing hands release sustain. A stale video stream, camera interruption, page hiding or Stop resets owned controls under both policies.
 
 Each bank has **Gesture sensitivity** from 0.25× to 4× and **Smoothing** from 0 to 0.95, displayed as 0–95%. The defaults are 1× and 0%. Greater sensitivity reaches the control extremes with less movement; greater smoothing makes continuous changes more gradual. Smoothing uses elapsed capture time so the response does not depend on a fixed camera frame rate. These settings apply to that bank's selected continuous controls. Sustain remains a hold or latch gesture.
 
-| Effect | Gesture |
+| Effect | Automatic gesture |
 | --- | --- |
 | Vibrato · CC76/77 | Move the palm closer to the camera. The device synth adds vibrato rate and depth to its sound settings; external MIDI sends rate and depth controllers. |
 | Pitch bend | Pinch thumb and index finger, then slide sideways. The lift policy determines the bend value after opening the pinch. |
@@ -91,7 +95,7 @@ The tracker estimates proximity from apparent palm size. Several selected effect
 
 For example, select **Expression** and **Pitch bend**. Raise the hand to swell a keyboard note, then pinch and slide sideways to bend it. To combine physical wheel and pedal input with camera Helpers, choose the keyboard in **Keyboard input to combine with camera controls**, use the same MIDI channel and select the merged output on the Logic track.
 
-For **Finger chords + Helpers · one hand**, finger count selects the chord. Pinch thumb and index to bend, or thumb and middle finger for sustain. The selected chord is held while either selected effect gesture is engaged. Release the pinch and show a stable finger shape to choose the next chord. A confirmed fist releases the chord and sustain. These same chord-hand controls remain available in **Finger chords + Helpers · two hands** and **Finger chords + Melody · two hands**. In the latter, the other hand can move and release its melody independently.
+For **Finger chords + Helpers · one hand**, show a stable finger count to select a chord. The chord holds its assignment during a pinch used by an enabled effect. Release the pinch and show a stable finger shape to choose the next chord. A confirmed fist releases the chord. The chord hand reserves the fist for this action. A dedicated Helper hand can assign a fist to an effect. These chord-hand controls also work in **Finger chords + Helpers · two hands** and **Finger chords + Melody · two hands**.
 
 The paired Jam camera displays its host-advertised playing surface. Open Hand Studio to use its eleven visible layouts with the device synth or a browser MIDI output.
 

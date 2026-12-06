@@ -83,17 +83,18 @@
 <div id="helperGroupA" class="helperGroup">
 <h3 id="helperHandA" hidden></h3>
 <div id="effectChoices"></div>
-<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
+<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain until the next activation</label>
 <label id="helperReleaseBox">When a control gesture is released<select id="helperRelease"><option value="return">Return on Lift</option><option value="keep">Keep Last Value</option></select></label>
 </div>
 <div id="helperGroupB" class="helperGroup" hidden>
 <h3 id="helperHandB"></h3>
 <div id="effectChoicesB"></div>
-<label class="check" id="latchBoxB" hidden><input type="checkbox" id="sustainLatchB">Latch sustain on each fist</label>
+<label class="check" id="latchBoxB" hidden><input type="checkbox" id="sustainLatchB">Latch sustain until the next activation</label>
 <label id="helperReleaseBoxB">When a control gesture is released<select id="helperReleaseB"><option value="return">Return on Lift</option><option value="keep">Keep Last Value</option></select></label>
 </div>
 <p id="vibratoHint"></p>
-<p>Stop &amp; release resets the selected controls.</p>
+<p>Helper settings are saved in this browser for each layout. Stop &amp; release resets the control values.</p>
+<p id="helperSaveStatus" role="status" hidden>Browser storage is unavailable. Your settings will last for this session.</p>
 </fieldset>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
 <div id="pitchControls">

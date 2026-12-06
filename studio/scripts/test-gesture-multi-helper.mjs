@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
-import {createExpressiveHelpers, createExpressiveHelperBank, expressiveControllerIDs} from "../Resources/gesture-player/expressive-helpers.mjs";
+import {createExpressiveHelpers, createExpressiveHelperBank, expressiveControllerIDs,
+  helperGestureOptions, defaultHelperGesture, resolveHelperGestures} from "../Resources/gesture-player/expressive-helpers.mjs";
 
 function port() {
   return {type:"output",state:"connected",id:"logic",sent:[],send(bytes){this.sent.push([...bytes]);}};
@@ -314,4 +315,75 @@ test("Stop releases retained continuous MIDI controls and held notes under Keep 
     assert.ok(released.some(value=>JSON.stringify(value)===JSON.stringify(message)),JSON.stringify(message));
   assert.deepEqual(helper.update(null),{});
   await out.close();
+});
+
+
+test("each continuous Helper can follow any measured axis or finger switch without changing another output", () => {
+  const pose=hand({expression:.91,x:.23,proximity:.74,filter:.36,aperture:.82});
+  const axes={height:.91,sideways:.23,proximity:.74,wrist:.36,aperture:.82};
+  for (const mode of ["chord","keyboard"]) {
+    for (const id of expressiveControllerIDs.filter(id=>id !== "sustain")) {
+      for (const [gesture,expected] of Object.entries(axes)) {
+        const mapper=createExpressiveHelpers({mode,controllers:[id],gestures:{[id]:gesture}});
+        assert.deepEqual(mapper.update(pose),{[id]:expected},id+" from "+gesture);
+        assert.deepEqual(mapper.update(null),{});
+      }
+      const switches={indexPinch:{pinched:true},middlePinch:{sustainPinched:true}};
+      if (mode === "keyboard") switches.fist={fist:true,stableCount:0};
+      for (const [gesture,fields] of Object.entries(switches)) {
+        const mapper=createExpressiveHelpers({mode,controllers:[id],gestures:{[id]:gesture}});
+        const resting=id === "pitch" ? .5 : 0;
+        assert.deepEqual(mapper.update(pose),{[id]:resting});
+        assert.deepEqual(mapper.update({...pose,...fields}),{[id]:1});
+        assert.deepEqual(mapper.update(pose),{[id]:resting});
+      }
+    }
+  }
+  const bank=createExpressiveHelperBank({assignments:[
+    {slot:0,mode:"chord",controllers:["expression","modulation"],gestures:{expression:"sideways",modulation:"sideways"}},
+    {slot:1,mode:"keyboard",controllers:["filter"],gestures:{filter:"height"}}
+  ]});
+  assert.deepEqual(bank.update([{...pose,slot:1},{...pose,slot:0}]),{expression:.23,modulation:.23,filter:.91});
+  assert.deepEqual(bank.update([{...pose,slot:0,x:.65}]),{expression:.65,modulation:.65});
+});
+
+test("sustain can use each axis with hysteresis, deliberate rearming, latch and safe loss", () => {
+  for (const [gesture,property] of Object.entries({height:"expression",sideways:"x",proximity:"proximity",wrist:"filter",aperture:"aperture"})) {
+    for (const mode of ["chord","keyboard"]) for (const sustainMode of ["hold","latch"]) {
+      const helper=createExpressiveHelpers({mode,controllers:["sustain"],gestures:{sustain:gesture},
+        releasePolicy:"keep",smoothing:.95,sustainMode});
+      const sample=value=>helper.update(hand({[property]:value})).sustain;
+      assert.equal(sample(.85),0,"a hand appearing over the trigger cannot start the pedal");
+      assert.equal(sample(.5),0);assert.equal(sample(.7),0);
+      assert.equal(sample(.45),0);assert.equal(sample(.64),0);assert.equal(sample(.65),1);
+      for (const value of [.6,.46,.65]) assert.equal(sample(value),1);
+      assert.equal(sample(.45),sustainMode === "latch" ? 1 : 0);
+      if (sustainMode === "latch") {assert.equal(sample(.65),0);sample(.3);assert.equal(sample(.7),1);}
+      assert.deepEqual(helper.update({missingUntil:180}),{});
+      assert.equal(sample(.8),0);assert.deepEqual(helper.update(null),{});
+    }
+  }
+  const sw=createExpressiveHelpers({mode:"chord",controllers:["pitch","sustain"],gestures:{sustain:"indexPinch"}});
+  sw.update(hand());sw.update(hand({pinched:true,x:.3}));
+  const both=sw.update(hand({pinched:true,x:.5}));assert.equal(both.sustain,1);assert.ok(both.pitch>.85);
+  assert.equal(sw.update(hand({sustainPinched:true})).sustain,0);
+  const expressionPedal=createExpressiveHelpers({mode:"keyboard",controllers:["sustain"],sensitivity:2,gestures:{sustain:"height"}});
+  expressionPedal.update(hand({expression:.45}));assert.equal(expressionPedal.update(hand({expression:.58})).sustain,1);
+});
+
+test("gesture selections accept stored inactive overrides and reject invalid or incompatible mappings", () => {
+  for (const mode of ["chord","keyboard"]) for (const id of expressiveControllerIDs) {
+    assert.ok(helperGestureOptions(mode,id).includes(defaultHelperGesture(mode,id,[])));
+    for (const gesture of helperGestureOptions(mode,id)) {
+      assert.equal(resolveHelperGestures(mode,[id],{[id]:gesture})[id],gesture);
+      assert.deepEqual(resolveHelperGestures(mode,[],{[id]:gesture}),{});
+    }
+  }
+  for (const gestures of [null,[],"height",new Date(),{filter:"pinchSlide"},{wu:"height"},{sustain:"fist"},
+    {expression:["height"]}, {pitch:"other"},JSON.parse('{"__proto__":"height"}')]) {
+    assert.throws(()=>createExpressiveHelpers({mode:"chord",controllers:["filter"],gestures}),/valid/);
+  }
+  const map={pitch:"wrist"};
+  const mapper=createExpressiveHelpers({mode:"keyboard",controllers:["pitch"],gestures:map});
+  map.pitch="sideways";assert.equal(mapper.update(hand({filter:.3,x:.7})).pitch,.3);
 });

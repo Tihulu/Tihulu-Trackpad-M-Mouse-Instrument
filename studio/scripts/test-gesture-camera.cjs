@@ -330,6 +330,55 @@ async function rehearse(scenario) {
     check(events(9)===3 && events(8)===3,"Edited finger chord was reattacked or left a member sounding");
     return;
   }
+  if (scenario === "mappedChordHelpers") {
+    function choose(id, value) {
+      const control = get(id);
+      check(control && !control.disabled, "Unavailable control: " + id);
+      control.value = value;
+      check(control.value === value, "Unavailable option: " + id + " " + value);
+      control.dispatchEvent(new Event("change"));
+    }
+    function pose(chordX, chordY, helperY) {
+      guideHands = [window.fingerFixture(3, {cx:chordX, cy:chordY}),
+        window.fingerFixture(4, {cx:.75, cy:helperY})];
+      frame(); frame(); frame();
+    }
+    const lastCC = id => midi.filter(([status, cc]) => status >> 4 === 11 && cc === id).at(-1)?.[2];
+    choose("layout", "fingerChordHelper");
+    if (get("mirror").checked) get("mirror").click();
+    for (const group of ["effectChoices", "effectChoicesB"])
+      for (const box of get(group).querySelectorAll("input:checked")) box.click();
+    for (const [group, id] of [["effectChoices","expression"], ["effectChoices","wah"], ["effectChoicesB","filter"]])
+      get(group).querySelector('input[value="' + id + '"]').click();
+    choose("helper-0-gesture-expression", "sideways");
+    choose("helper-0-gesture-wah", "sideways");
+    choose("helper-1-gesture-filter", "height");
+
+    get("start").click(); await tick();
+    pose(.24, .65, .65);
+    const attacks = events(9);
+    check(attacks === 3 && events(8) === 0, "Mapped finger chord did not start");
+    check(get("helper-0-gesture-expression").disabled && get("helper-1-gesture-filter").disabled,
+      "Armed movement settings can change during a held chord");
+    const initial = [lastCC(11), lastCC(4), lastCC(74)];
+    check(initial.every(Number.isFinite), "A checked Helper did not send its initial MIDI value");
+    pose(.24, .48, .65);
+    check(lastCC(11) === initial[0] && lastCC(4) === initial[1] && lastCC(74) === initial[2],
+      "The previous height binding still controls the chord hand, or the other hand changed");
+    pose(.36, .48, .65);
+    check(lastCC(11) > initial[0] && lastCC(4) > initial[1] && lastCC(74) === initial[2],
+      "One sideways movement did not drive both chosen outputs independently of the other hand");
+    const expression = lastCC(11), wah = lastCC(4);
+    pose(.36, .48, .46);
+    check(lastCC(74) > initial[2] && lastCC(11) === expression && lastCC(4) === wah,
+      "The second hand's height did not control its own filter");
+    missing = true; frame(); missing = false; frame();
+    check(events(9) === attacks && events(8) === 0, "Mapped movement or short tracking loss retriggered the held chord");
+    get("stop").click(); await tick();
+    check(events(8) === attacks && lastCC(11) === 127 && lastCC(4) === 0 && lastCC(74) === 64 &&
+      !get("helper-0-gesture-expression").disabled, "Stop retained a mapped output or a locked gesture selector");
+    return;
+  }
   if (scenario === "mixedHelpers") {
     const choose = (id,value) => {get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     function hand(count,cx,cy=.65,{pinch=false,angle=0,size=1}={}) {
@@ -430,7 +479,7 @@ async function rehearse(scenario) {
     check(effects.every(box=>!box.disabled && box.checked===selected.includes(box.value)),"Stop lost the selected effect combination");
     return;
   }
-  if (["songSingleHand","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
+  if (["songSingleHand","songMappedHelpers","songTwoHands","songCameraNeutral","songAuditionNeutral","songCameraReleaseDebt"].includes(scenario)) {
     const choose=(id,value)=>{get(id).value=value;get(id).dispatchEvent(new Event("change"));};
     const activePitches=()=>{
       const bends=new Map(),notes=new Map();
@@ -467,6 +516,38 @@ async function rehearse(scenario) {
     choose("songStyle","western");
     if(get("mirror").checked)get("mirror").click();
 
+    if (scenario === "songMappedHelpers") {
+      choose("songMode", "chords");
+      choose("songOtherHand", "unused");
+      for (const box of get("effectChoices").querySelectorAll('input[type="checkbox"]'))
+        if (box.checked !== ["pitch","sustain"].includes(box.value)) box.click();
+      choose("helper-0-gesture-sustain", "indexPinch");
+      choose("helper-0-gesture-pitch", "wrist");
+      get("songCamera").click(); await tick();
+      function pose(count, angle, pedal) {
+        guidePoints = window.fingerFixture(count, {angle});
+        if (pedal) guidePoints[4] = {...guidePoints[8]};
+        frame(); frame(); frame();
+      }
+      const sustain = () => midi.filter(([status, cc]) => status >> 4 === 11 && cc === 64).at(-1)?.[2] ?? 0;
+      pose(3, 0, false);
+      const original = activePitches(), attacks = events(9);
+      check(attacks === 3 && original.length === 3, "Song did not sound its tuned three-finger chord");
+      pose(3, .30, false);
+      const bent = activePitches(), movement = bent[0] - original[0];
+      check(bent.length === 3 && movement > .1 && bent.every((pitch, i) => Math.abs(pitch - original[i] - movement) < .001),
+        "Custom wrist bend failed to preserve the intervals between individually tuned Song voices");
+      pose(1, .30, true);
+      check(sustain() === 127 && events(9) === attacks && events(8) === 0,
+        "The assigned thumb-index pedal changed the Song finger chord or failed to engage");
+      pose(3, 0, false);
+      expectPitches(original, "The custom Song bend did not return to the original makam pitches");
+      check(sustain() === 0 && events(9) === attacks && events(8) === 0,
+        "Opening the custom pedal cut or retriggered the held Song chord");
+      get("songStop").click(); await tick();
+      check(events(8) === attacks && !activePitches().length, "Song Stop retained a custom-mapped voice");
+      return;
+    }
     if(scenario==="songSingleHand") {
       choose("songMode","chords");choose("songOtherHand","unused");
       choose("song-chord-voice-2-cents","-12.5");choose("songChordName","Exact Gm");
@@ -862,12 +943,14 @@ const cases = {
   numericCameraSettings:"camera numeric validation gates free and Song entries and recovers at both valid maximum settings",
   songNativeHandoff:"native tuning handoff leaves a stopped Song safely, preserves its edits and plays exact keyboard cents",
   songSingleHand:"one-hand Song camera preserves edited individual tuning through same-hand bend, sustain and missing frames",
+  songMappedHelpers:"Song camera maps wrist to per-voice pitch bend and index pinch to sustain on a held makam chord",
   songTwoHands:"two-hand Song camera follows main and meyan banks while preserving melody and missing-hand deadlines",
   songCameraNeutral:"camera stall releases only camera notes while the automatic Song accompaniment keeps playing",
   songAuditionNeutral:"camera-first Song output keeps a keyboard-held piano audition through stale camera cleanup",
   songCameraReleaseDebt:"Song and camera MIDI release failure reaches Retry and reconnects without a stuck closing state",
   legatoExpiry:"fresh non-legato chord changes survive simultaneous other-hand expiry and reattack common notes only once",
   customChordPlayback:"editing a finger chord preserves its name, exact microtonal MIDI pitches and owned release",
+  mappedChordHelpers:"custom Helper movements share an axis on a held finger chord and keep the second hand independent",
   mixedHelpers:"all five selected Helpers perform together in melody, chord and finger-chord combinations",
   allHelperEffects:"the legacy five-effect Helper combination retains its gestures and neutralizes on loss",
   nineHelperEffects:"all nine Helper effects send distinct assigned MIDI controls together and neutralize on loss",

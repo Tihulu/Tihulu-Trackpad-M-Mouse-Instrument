@@ -1,3 +1,4 @@
+import {resolveHelperGestures} from "./expressive-helpers.mjs";
 import {studioScales, scaleAliases} from "./scale-catalog.mjs";
 
 // Keep existing mapper configurations readable, with each native scale listed once in the picker.
@@ -353,10 +354,12 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
   const roles = swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
   const tracks = roles.map(() => null);
   const needsFingers = roles.some(role => ["fingerChord","multiHelper","helper"].includes(role));
-  const chordControllers = roles.map((role,slot) => role === "fingerChord"
-    ? helperAssignments.find(assignment => assignment?.slot === slot && assignment.mode === "chord")?.controllers ??
-      (["expressiveChords","fingerChordMelody"].includes(layout) ? controllers : []) : []);
-  if (chordControllers.some(selected => !Array.isArray(selected))) throw new RangeError("Invalid chord Helper mapping");
+  const chordGestures = roles.map((role,slot) => {
+    if (role !== "fingerChord") return new Set();
+    const assignment=helperAssignments.find(item => item?.slot === slot && item.mode === "chord");
+    const selected=assignment?.controllers ?? (["expressiveChords","fingerChordMelody"].includes(layout) ? controllers : []);
+    return new Set(Object.values(resolveHelperGestures("chord",selected,assignment?.gestures)));
+  });
   let legend = getGestureLegend({scale, root, chord, chordSlots, firstDegree, degreeCount});
   const tuning = {steps:[...scales[scale].steps],octavePeriodic:scales[scale].octavePeriodic};
   function setChordSlots(slots) {
@@ -454,8 +457,8 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       const counting = role === "fingerChord" || role === "multiHelper" || role === "helper";
       const effectPinched = counting ? pinched && !sustainPinched && (hand.count > 0 || hand.indexRaised) : pinched;
       const chordFrozen = role === "fingerChord" && prior?.stableCount > 0 &&
-        ((chordControllers[slot].includes("pitch") && effectPinched) ||
-         (chordControllers[slot].includes("sustain") && sustainPinched));
+        ((effectPinched && (chordGestures[slot].has("pinchSlide") || chordGestures[slot].has("indexPinch"))) ||
+         (sustainPinched && chordGestures[slot].has("middlePinch")));
       // Pinching an effect changes the visible finger count. Keep the chosen
       // chord until that gesture ends, then debounce a fresh chord shape.
       const countState = !counting ? {} : chordFrozen

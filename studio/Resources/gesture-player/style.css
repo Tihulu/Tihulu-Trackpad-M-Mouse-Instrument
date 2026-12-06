@@ -243,8 +243,12 @@ header nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.4rem 1
 #cameraEffects { min-width:0; margin:.8rem 0 1rem; padding:.4rem .7rem .6rem; border:1px solid #516259; border-radius:7px; }
 #cameraEffects legend { padding:0 .25rem; color:#dce7df; font-weight:600; }
 #effectChoices, #effectChoicesB { display:grid; gap:.4rem; margin:.6rem 0; }
-.helperGroup .effectChoice { min-height:56px; margin:0; gap:.65rem; padding:.5rem .55rem; border:1px solid #45564b; border-radius:7px; background:#17221b; cursor:pointer; }
-.helperGroup .effectChoice[data-selected="true"] { background:#234332; border-color:#8bd5ac; }
+.effectRow { container-type:inline-size; min-width:0; border:1px solid #45564b; border-radius:7px; background:#17221b; }
+.effectRow:has(input:checked) { background:#234332; border-color:#8bd5ac; }
+.helperGroup .effectChoice { display:flex; min-height:54px; margin:0; gap:.65rem; padding:.5rem .55rem; cursor:pointer; }
+.gestureAssignment { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.5rem; padding:0 .55rem .5rem; font-size:.8rem; color:#c6d3cb; }
+.gestureAssignment select { min-width:0; margin:0; font-size:.84rem; }
+@container (max-width:310px) { .gestureAssignment { grid-template-columns:minmax(0,1fr); gap:.25rem; } }
 .helperGroup .effectChoice > span { min-width:0; }
 .helperGroup small { display:block; margin-top:.2rem; font-weight:400; line-height:1.35; color:#c6d3cb; }
 .helperGroup input { flex-shrink:0; }

@@ -141,6 +141,70 @@ async function rehearse(frame, scenario) {
     check(get("scale").value==="personal.keyboard" && !win.location.hash &&
       get("guideLanes").textContent.includes("D4 -35¢"), "Native camera handoff did not apply or consume its fragment");
     win.File.prototype.text = originalFileText;
+  } else if (scenario === "savedHelperMovements") {
+    choose("layout", "fingerChordHelper");
+    const chooseGesture = (group, effect, movement) => {
+      const select = get("helper-" + group + "-gesture-" + effect);
+      check(select && !select.disabled && [...select.options].some(option => option.value === movement),
+        "Missing gesture option for " + effect + " on hand " + group);
+      choose(select.id, movement);
+    };
+    chooseGesture(0, "expression", "sideways");
+    chooseGesture(1, "modulation", "wrist");
+    const guide = get("guideHints").textContent;
+    check(guide.includes("sideways for expression") && guide.includes("wrist for modulation"),
+      "The live playing guide still describes default movements after remapping");
+    check(![...get("helper-0-gesture-expression").options].some(option => option.value === "fist") &&
+      [...get("helper-1-gesture-modulation").options].some(option => option.value === "fist"),
+      "The chord-release fist is not reserved on the chord hand");
+    for (const width of [320, 390, 768, 1280]) {
+      frame.style.width = width + "px";
+      check(doc.documentElement.scrollWidth <= width, "Gesture choices overflow at " + width);
+      for (const id of ["helper-0-gesture-expression", "helper-1-gesture-modulation"]) {
+        const rect = get(id).getBoundingClientRect();
+        check(get(id).getAttribute("aria-label") && rect.width > 0 && rect.height >= 44 && rect.left >= 0 && rect.right <= width,
+          "Gesture selector is unreachable at " + width + ": " + id);
+      }
+    }
+    get("swap").click();
+    check(get("helper-0-gesture-expression").value === "sideways" && get("helper-1-gesture-modulation").value === "wrist",
+      "Swapping starting sides reassigned the chord and Helper gestures");
+    choose("layout", "expressiveChords");
+    check(get("helper-0-gesture-expression").value === "auto", "A gesture edit leaked into a different layout");
+
+    // Reload the actual app document and set the layout through its normal UI.
+    async function reload() {
+      const loaded = new Promise(resolve => { frame.onload = resolve; });
+      frame.contentWindow.location.reload();
+      await loaded;
+    }
+    await reload();
+    const nextDoc = frame.contentDocument, nextWin = frame.contentWindow;
+    const select = (id, value) => {
+      const control = nextDoc.getElementById(id);
+      control.value = value;
+      control.dispatchEvent(new nextWin.Event("change"));
+    };
+    select("layout", "fingerChordHelper");
+    check(nextDoc.getElementById("helper-0-gesture-expression").value === "sideways" &&
+      nextDoc.getElementById("helper-1-gesture-modulation").value === "wrist",
+      "The saved per-hand assignments did not survive a normal page reload");
+    select("helper-0-gesture-expression", "auto");
+    select("layout", "expressiveChords");
+    select("layout", "fingerChordHelper");
+    check(nextDoc.getElementById("helper-0-gesture-expression").value === "auto" &&
+      nextDoc.getElementById("helper-1-gesture-modulation").value === "wrist",
+      "Returning one Helper to its automatic movement discarded the other hand's mapping");
+    const key = "tihulu.handStudio.helpers.v1.fingerChordHelper";
+    const stored = JSON.parse(nextWin.localStorage.getItem(key));
+    stored[1].gestures.modulation = "unknown-movement";
+    nextWin.localStorage.setItem(key, JSON.stringify(stored));
+    await reload();
+    const restored = frame.contentDocument;
+    restored.getElementById("layout").value = "fingerChordHelper";
+    restored.getElementById("layout").dispatchEvent(new frame.contentWindow.Event("change"));
+    check(restored.getElementById("helper-1-gesture-modulation").value === "auto" &&
+      !restored.getElementById("start").disabled, "An incompatible stored mapping left the layout unplayable");
   } else if (scenario === "customChords") {
     choose("layout","expressiveChords");
     choose("chordBank","jazz");
@@ -311,6 +375,7 @@ for (const [scenario,title] of [
   ["tuning","Studio collections, finite ranges, comma variants and personal scales reach the camera on a narrow phone"],
   ["tuningDelayed","personal scale import waits for a delayed real file read before replacing the collection"],
   ["customChords","five finger chords open from the selected progression and retain custom microtonal edits with validation"],
+  ["savedHelperMovements","per-hand Helper gesture selectors fit mobile, follow their role on swap and survive a real reload"],
   ["soundSettings","ADSR, filter, delay, compressor and arpeggiator settings are accessible and update the live synth"],
   ["routes","visiting Helper preserves the chosen instrument output and feedback follows the actual MIDI port"],
   ["cameraHelper","mixed microtonal MIDI defaults to camera notes and explains pitch range only for pitch bend"],

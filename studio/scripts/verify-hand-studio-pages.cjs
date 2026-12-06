@@ -95,6 +95,22 @@ async function main() {
         assert.ok(box && box.height>=44 && box.y+box.height<=900,id+" unreachable at "+width);
       }
     }
+    // Exercise saved bindings through the revisioned public entry on a phone-sized viewport.
+    const layout = page.locator("#layout");
+    const originalLayout = await layout.inputValue();
+    await page.setViewportSize({width:320,height:900});
+    await layout.selectOption("expressiveChords");
+    const expressionGesture = page.locator("#helper-0-gesture-expression");
+    await expressionGesture.selectOption("wrist");
+    assert.equal(await expressionGesture.isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,
+      "Configured Helper gestures overflow on a phone.");
+    await page.reload();
+    await layout.selectOption("expressiveChords");
+    assert.equal(await expressionGesture.inputValue(),"wrist","Public Helper mapping did not survive reload.");
+    await expressionGesture.selectOption("auto");
+    await layout.selectOption(originalLayout);
+    await page.setViewportSize({width:1280,height:900});
     await page.locator("#start").click();
     await page.waitForFunction(()=>/Hand checks: [1-9]/.test(document.querySelector("#cameraStats").textContent),null,{timeout:45000});
     const running = await page.evaluate(()=>({status:document.querySelector("#status").textContent,

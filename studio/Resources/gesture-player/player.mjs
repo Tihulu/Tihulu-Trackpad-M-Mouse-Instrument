@@ -7,38 +7,72 @@ import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
 import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
-import {createExpressiveHelperBank, defaultExpressiveControllers} from "./expressive-helpers.mjs";
+import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
+  helperGestureOptions} from "./expressive-helpers.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
 const isFinger = () => roles().includes("fingerChord");
 const helperConfigurations = new Map();
+const helperPreferenceKey = layout => "tihulu.handStudio.helpers.v1." + layout;
+
+// Keep settings with the playing role when the player swaps hands.
+function helperSlots(layout) {
+  const definition = layouts[layout].roles;
+  const swap = ui.swap.checked && definition.length === 2 && definition[0] !== definition[1];
+  return definition.flatMap((role,index) => {
+    if (role === "helper" || role === "multiHelper" || (role === "fingerChord" && layout !== "fingerChords"))
+      return [{mode:role === "fingerChord" ? "chord" : "keyboard",slot:swap ? 1-index : index}];
+    return [];
+  });
+}
+function initialHelperControllers(layout, mode, index) {
+  if (mode === "chord" || layout === "multiHelper") return defaultExpressiveControllers[mode];
+  if (layout === "twoHelpers" && index === 1) return ["sustain"];
+  return ["modulation"];
+}
+function readHelperPreferences(layout, slots) {
+  if (!slots.length) return null;
+  try {
+    const raw = localStorage.getItem(helperPreferenceKey(layout));
+    if (!raw || raw.length > 8192) return null;
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved) || saved.length !== slots.length) return null;
+    const restored = saved.map(({controllers,gestures,sustainMode,releasePolicy,sensitivity,smoothing}) =>
+      ({controllers,gestures,sustainMode,releasePolicy,sensitivity,smoothing}));
+    if (!restored.every(entry => Array.isArray(entry.controllers) && entry.gestures &&
+        typeof entry.gestures === "object" && !Array.isArray(entry.gestures) &&
+        ["hold","latch"].includes(entry.sustainMode) && ["return","keep"].includes(entry.releasePolicy) &&
+        Number.isFinite(entry.sensitivity) && Number.isFinite(entry.smoothing))) return null;
+    // Validate the whole layout, including gesture compatibility and exclusive controller ownership.
+    createExpressiveHelperBank({assignments:restored.map((entry,i) => ({...entry,...slots[i]}))});
+    return restored;
+  } catch { return null; }
+}
 function currentHelperConfigurations() {
   const layout = ui.layout.value;
   if (!helperConfigurations.has(layout)) {
-    let defaults = [];
-    if (["expressiveChords","fingerChordMelody"].includes(layout)) defaults = [defaultExpressiveControllers.chord];
-    else if (layout === "fingerChordHelper") defaults = [defaultExpressiveControllers.chord,["modulation"]];
-    else if (layout === "multiHelper") defaults = [defaultExpressiveControllers.keyboard];
-    else defaults = layouts[layout].roles.filter(role => role === "helper")
-      .map((_, index) => [index ? "sustain" : "modulation"]);
-    helperConfigurations.set(layout, defaults.map(controllers => ({
-      controllers:new Set(controllers), sustainMode:"hold", releasePolicy:"return",sensitivity:1,smoothing:0
-    })));
+    const slots = helperSlots(layout);
+    const entries = readHelperPreferences(layout,slots) ?? slots.map(({mode},index) => ({
+      controllers:initialHelperControllers(layout,mode,index), gestures:{},
+      sustainMode:"hold", releasePolicy:"return", sensitivity:1, smoothing:0
+    }));
+    helperConfigurations.set(layout,entries.map(entry => ({...entry,controllers:new Set(entry.controllers)})));
   }
   return helperConfigurations.get(layout);
 }
+function saveHelperConfigurations() {
+  try {
+    const saved = currentHelperConfigurations().map(entry => ({...entry,controllers:[...entry.controllers]}));
+    localStorage.setItem(helperPreferenceKey(ui.layout.value),JSON.stringify(saved));
+    ui.helperSaveStatus.hidden = true;
+  } catch {
+    ui.helperSaveStatus.hidden = false;
+  }
+}
 function helperAssignments() {
-  const slots = roles().map((role, slot) => ({role,slot})).filter(({role}) =>
-    role === "helper" || role === "multiHelper" ||
-    (role === "fingerChord" && ["expressiveChords","fingerChordMelody","fingerChordHelper"].includes(ui.layout.value)));
-  return currentHelperConfigurations().map((configuration, index) => ({
-    slot:slots[index].slot,
-    mode:slots[index].role === "fingerChord" ? "chord" : "keyboard",
-    controllers:[...configuration.controllers],
-    sustainMode:configuration.sustainMode,
-    releasePolicy:configuration.releasePolicy,sensitivity:configuration.sensitivity,smoothing:configuration.smoothing
-  }));
+  const slots = helperSlots(ui.layout.value);
+  return currentHelperConfigurations().map((entry,index) => ({...entry,...slots[index],controllers:[...entry.controllers]}));
 }
 function selectedControllers() {
   const assignments = helperAssignments();
@@ -69,8 +103,11 @@ for (const [index, group] of helperGroups.entries()) {
       currentHelperConfigurations()[index][key] = Number(input.value);
       changeSettings(event);
     });
+    input.addEventListener("change", () => { if (!input.disabled) saveHelperConfigurations(); });
   }
   group.effects = Object.entries(effectNames).map(([id, name]) => {
+    const row = document.createElement("div");
+    row.className = "effectRow";
     const label = document.createElement("label");
     label.className = "check effectChoice";
     const input = document.createElement("input");
@@ -80,24 +117,42 @@ for (const [index, group] of helperGroups.entries()) {
     const gesture = document.createElement("small");
     text.append(name, gesture);
     label.append(input, text);
-    group.choices.append(label);
+    const mapping = document.createElement("div");
+    mapping.className = "gestureAssignment";
+    const select = document.createElement("select");
+    select.id = "helper-" + index + "-gesture-" + id;
+    mapping.append("Movement",select);
+    row.append(label,mapping);
+    group.choices.append(row);
     input.addEventListener("change", event => {
       const configuration = currentHelperConfigurations()[index];
       if (!configuration || input.disabled) return;
       if (input.checked) configuration.controllers.add(id);
       else configuration.controllers.delete(id);
+      saveHelperConfigurations();
       changeSettings(event);
     });
-    return {id,label,input,gesture};
+    select.addEventListener("change", event => {
+      if (select.disabled) return;
+      const configuration = currentHelperConfigurations()[index];
+      if (select.value === "auto") delete configuration.gestures[id];
+      else if (helperGestureOptions(helperSlots(ui.layout.value)[index].mode,id).includes(select.value))
+        configuration.gestures[id] = select.value;
+      saveHelperConfigurations();
+      changeSettings(event);
+    });
+    return {id,label,input,gesture,mapping,select};
   });
   group.latch.addEventListener("change", event => {
     if (group.latch.disabled) return;
     currentHelperConfigurations()[index].sustainMode = group.latch.checked ? "latch" : "hold";
+    saveHelperConfigurations();
     changeSettings(event);
   });
   group.release.addEventListener("change", event => {
     if (group.release.disabled) return;
     currentHelperConfigurations()[index].releasePolicy = group.release.value;
+    saveHelperConfigurations();
     changeSettings(event);
   });
 }
@@ -105,28 +160,36 @@ function refreshEffects(locked) {
   const assignments = helperAssignments(), selected = selectedControllers() || [];
   ui.cameraEffects.hidden = assignments.length === 0;
   if (!assignments.length) return;
-  ui.effectsHint.textContent = locked ? "Stop & release to change the selected effects." : assignments[0].mode === "chord"
-    ? "Choose effects for the same hand that plays the chord."
-    : assignments.length === 2 ? "Choose the effects each hand controls. Each effect belongs to one hand."
-    : "Select one effect or combine several with the same hand.";
+  ui.effectsHint.textContent = locked ? "Stop & release to change effects and movements." :
+    "Check an effect, then choose its movement. One movement can control several effects.";
   for (const [index, group] of helperGroups.entries()) {
     const assignment = assignments[index];
     group.box.hidden = !assignment;
     if (!assignment) continue;
-    const {mode,controllers,sustainMode,releasePolicy,slot} = assignment;
+    const {mode,controllers,gestures,sustainMode,releasePolicy,slot} = assignment;
+    const handName = mode === "chord" ? "Chord hand" : "Helper hand";
+    const handLabel = roles().length === 1 ? handName : (slot === 0 ? "Starts left · " : "Starts right · ") + handName;
     group.heading.hidden = roles().length === 1;
-    group.heading.textContent = slot === 0 ? "Starts left · Helpers" : "Starts right · Helpers";
+    group.heading.textContent = handLabel;
     const otherControllers = assignments.filter((_, other) => other !== index).flatMap(other => other.controllers);
-    for (const {id,label,input,gesture} of group.effects) {
+    for (const {id,label,input,gesture,mapping,select} of group.effects) {
       input.checked = controllers.includes(id);
       input.disabled = locked || (!input.checked && otherControllers.includes(id));
       label.dataset.selected = String(input.checked);
-      gesture.textContent = effectGesture(mode,id,controllers,sustainMode === "latch");
+      gesture.textContent = effectGesture(mode,id,controllers,sustainMode === "latch",gestures);
+      mapping.hidden = !input.checked;
+      select.disabled = locked || !input.checked;
+      select.setAttribute("aria-label",handLabel + " · " + effectNames[id] + " movement");
+      if (select.dataset.mode !== mode) {
+        optionList(select,[["auto","Automatic"],...helperGestureOptions(mode,id).map(key => [key,helperGestureLabels[key]])]);
+        select.dataset.mode = mode;
+      }
+      select.options[0].textContent = "Automatic · " + helperGestureLabels[defaultHelperGesture(mode,id,controllers)];
+      select.value = gestures[id] ?? "auto";
     }
     group.latchBox.hidden = !controllers.includes("sustain");
     group.latch.checked = sustainMode === "latch";
     group.latch.disabled = locked;
-    group.latchBox.lastChild.textContent = mode === "chord" ? "Latch sustain on each thumb–middle pinch" : "Latch sustain on each fist";
     group.release.value = releasePolicy;
     group.release.disabled = locked;
     group.releaseBox.hidden = !controllers.some(id => id !== "sustain");
@@ -588,7 +651,7 @@ function refreshForm() {
   else if(microtonal()) {
     route="Use a multichannel instrument with independent ±2-semitone pitch bend on each channel.";
     if (helperTarget==="camera" && selectedControllers()?.includes("pitch"))
-      route+=" Pinch and move the Helper sideways to bend all camera notes together by up to 150 cents.";
+      route+=" The selected pitch movement bends all camera notes together by up to 150 cents.";
     if (helperTarget==="keyboard")
       route+=" Set the keyboard to channel "+ch+" and let its instrument receive both MIDI inputs.";
   }

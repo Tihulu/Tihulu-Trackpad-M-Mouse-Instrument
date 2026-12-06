@@ -60,28 +60,23 @@ Kısa süre sabit tuttuğunda seçilen akor çalar. Yumrukla bırakıp aynı say
 göstererek akoru tekrar vurabilirsin. Jazz progression seçimi ilk üç sayıya
 Dm7, G7 ve Cmaj7 atar (Do majör). My five chords ile beş atamayı düzenle.
 Dizi, kök ve atamalar değiştiğinde kameradaki rehber de güncellenir.
-Helper only ekranındaysan Choose multiple effects… düğmesi mevcut atamanı
-çoklu efektlere taşır. Keyboard · multi-gesture Helper → Camera effects
-altında istediğin efektleri
-işaretle. Örneğin yalnız Expression ve Pitch bend seç. Diğer elinle fiziksel
-klavyede bir nota tutarken avucunu yükseltip sesi güçlendir. Başparmakla
-işaret parmağını birleştirip yana kaydırarak notayı bük, parmakları açarak
-bend hareketini bırak. Seçimini değiştirmek için Stop & release’e bas.
+Helpers ile hareket atama
+Play with menüsünde Helpers içeren bir düzen seç. Çalım açıksa Stop & release’e
+bas. Helpers altında istediğin efekti işaretle. Hemen altında açılan Movement
+menüsünden hareketini seç. Automatic o efektin başlangıç eşlemesini geri getirir.
 
-Vibrato MIDI’de mod tekerleğini (CC1) gönderir. Logic’te mod tekerleği
-vibrato derinliğine atanmış bir ses seç. Vibrato veya Expression tek başına
-seçiliyken avucunu yükseltmek değeri artırır. Klavye Helper’ında ikisi de
-işaretliyse avuç yüksekliği vibratoyu, kameraya yaklaşmak expression’ı
-yönetir. Bileğini çevirmek filtreyi (CC74) açıp kapatır. Sustain (CC64)
-için önce açık elini göster, ardından yumruğunu kapalı tut. Latch sustain on
-each fist seçiliyse her yeni yumruk pedalı açar veya kapatır.
+Örneğin Finger chords + Helpers · one hand düzeninde Expression için Wrist
+rotation, Filter için Palm height, Vibrato için Thumb–middle pinch seç. Akoru
+tutarken bileğini çevirerek ifadeyi değiştir, elini kaldırarak filtreyi aç,
+başparmağını orta parmağına değdirerek vibratoyu devreye al. Akor elinde
+yumruk akoru bırakır. İki el kullandığında her elin ayrı eşlemeleri vardır.
+Aynı elde bir harekete birden fazla efekt bağlayabilirsin.
 
-Finger chords + Helpers · one hand modunda 1–5 parmakla akor seçilir,
-yumrukla akor bırakılır. Vibrato, Expression ve Filter seçimlerini birlikte
-kullanabilirsin. Hem expression hem vibrato seçiliyken aynı eli yükseltmek
-akorun şiddetini, kameraya yaklaştırmak vibratosunu artırır. Yerel synth’te
-vibrato doğrudan duyulur. İki elle çalacaksan Finger chords + Helper · two
-hands modunda ikinci ele ayrı bir kontrol atayabilirsin.
+Sustain için hold veya latch seçebilirsin. Vibrato harici MIDI’ye CC76/77,
+Modulation CC1, Filter CC74 ve Sustain CC64 gönderir. Ayarlar aynı tarayıcı,
+adres ve port için saklanır. Telefonda hep aynı LAN adresini kullanmak için
+Mac’te paket klasöründen ./Mac-Telefon-Tablet.command --port 8443 çalıştır.
+
 Pedal ve pitch wheel ile birlikte kullanacaksan fiziksel klavyenin girişini
 burada seç, klavyeyi aynı MIDI kanalına ayarla. Logic'te yalnız bu ortak
 çıkışı dinle. Bu seçim klavyenin iki defa çalınmasını önler. Telefon veya
