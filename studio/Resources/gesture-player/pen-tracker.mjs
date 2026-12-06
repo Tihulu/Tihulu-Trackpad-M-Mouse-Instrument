@@ -296,7 +296,7 @@ class Candidates {
       }
     }
   }
-  components(shape,tipEnd,colourShaft=false,autoColors=false,outline=false) {
+  components(shape,tipEnd,colourShaft=false,autoColors=false,outline=false,limit=14) {
     const {width:w,height:h,queue}=this,unit=Math.min(w,h);
     const mask=colourShaft ? this.colourMask : this.mask;
     const out=[];
@@ -366,7 +366,7 @@ class Candidates {
       out.push({group:colourShaft?3:group,x:(tipX+.5)/w,y:(tipY+.5)/h,confidence,activity,colourShaft,shaft,saturated:saturatedPixels>size*.5,
         otherX:(otherX+.5)/w,otherY:(otherY+.5)/h,minor:minor/unit,band:colourShaft?group:0,upper});
     }
-    return out.sort((a,b)=>(Number(b.shaft)-Number(a.shaft))*.3+b.confidence+b.activity*.5-a.confidence-a.activity*.5).slice(0,14);
+    return out.sort((a,b)=>(Number(b.shaft)-Number(a.shaft))*.3+b.confidence+b.activity*.5-a.confidence-a.activity*.5).slice(0,limit);
   }
 }
 
@@ -487,17 +487,83 @@ function inScene(c,box){
   return {...c,x:box.x+c.x*box.width,y:box.y+c.y*box.height,
     otherX:box.x+c.otherX*box.width,otherY:box.y+c.otherY*box.height,minor:c.minor*Math.min(box.width,box.height)};
 }
-function searchPenWindow(detector,pixels,reference,tipEnd) {
-  if(reference.outline){
+function searchPenWindow(detector,pixels,ref,tipEnd) {
+  if(ref.outline){
     detector.prepareOutline(pixels);
-    return detector.outlines(reference.outline,tipEnd);
+    return detector.outlines(ref.outline,tipEnd);
   }
-  detector.label(pixels,[reference.rgb,null],false);
-  return detector.components(false,tipEnd);
+  detector.label(pixels,[ref.rgb,null],false);
+  const candidates=detector.components(false,tipEnd,false,false,false,48);
+  if(ref.alternate){
+    detector.prepareOutline(pixels);
+    for(const c of detector.outlines(ref.alternate,tipEnd)){
+      if(!candidates.some(other=>sameShaft(c,other) || sameShaft(other,c)))candidates.push(c);
+    }
+  }
+  return candidates;
+}
+
+// Sample the interior of the observed shaft at four stations. This compact colour
+// signature distinguishes similar background edges without retaining the picture.
+function shaftSignature(frame,c) {
+  const {width,height,data}=frame;
+  return [.12,.30,.52,.73].map(f=>{
+    const x=clamp(Math.floor((c.x+(c.otherX-c.x)*f)*width),0,width-1);
+    const y=clamp(Math.floor((c.y+(c.otherY-c.y)*f)*height),0,height-1);
+    const i=(y*width+x)*4;return [data[i],data[i+1],data[i+2]];
+  });
+}
+function appearanceCost(a,b) {
+  const delta=a.map((channel,i)=>channel-b[i]);
+  const light=(delta[0]+delta[1]+delta[2])/3;
+  return Math.max(...delta.map(v=>Math.abs(v-light)))+.45*Math.abs(light);
+}
+function validSignature(value){return Array.isArray(value) && value.length===4 && value.every(validRGB);}
+function matchAppearance(pixels,local,ref) {
+  const measured=shaftSignature(pixels,local);
+  const compare=reverse=>measured.map((v,i)=>appearanceCost(v,ref.signature?.[reverse ? 3-i : i] ?? ref.rgb))
+    .sort((a,b)=>a-b)[2];
+  return Math.min(compare(false),compare(true));
+}
+
+// A global hint never goes directly to the strike detector. Recheck it in a
+// source-resolution window, then confirm that same physical target on a second
+// decoded frame. In the absence of a wide-view hint, overlapping tiles cover
+// the whole camera, including stationary pens that moved during calibration.
+class FocusSearch {
+  constructor(){this.reset();}
+  reset(){this.tile=0;this.wide=0;this.next=0;this.pending=null;}
+  relocate(ref,whole,now,inspect,occupied){
+    if(this.pending){
+      const seed=this.pending;this.pending=null;
+      const nearby=inspect(seed.box,true).filter(c=>!occupied(c) && distance(c,seed.point)<.075)
+        .sort((a,b)=>distance(a,seed.point)-distance(b,seed.point));
+      if(nearby.length && now-seed.time<=230)return nearby[0];
+    }
+    if(now<this.next)return null;
+    this.next=now+34;
+    const boxes=[];
+    if(whole.length){
+      const c=whole[this.wide++%whole.length];
+      boxes.push(penWindow(ref.width,ref.height,(c.x+c.otherX)/2,(c.y+c.otherY)/2));
+    }
+    const nx=1+Math.ceil((1-ref.width)/(ref.width*.64)),ny=1+Math.ceil((1-ref.height)/(ref.height*.64));
+    const i=this.tile++%(nx*ny);
+    boxes.push({x:(1-ref.width)*(i%nx)/Math.max(1,nx-1),y:(1-ref.height)*Math.floor(i/nx)/Math.max(1,ny-1),width:ref.width,height:ref.height});
+    for(const box of boxes){
+      const found=inspect(box,true).filter(c=>!occupied(c)).sort((a,b)=>a.cost-b.cost);
+      if(!found.length)continue;
+      // Equally plausible separate objects in the same region are ambiguous.
+      if(found.length>1 && found[1].cost-found[0].cost<3 && distance(found[0],found[1])>.09)continue;
+      this.pending={point:found[0],box,time:now};break;
+    }
+    return null;
+  }
 }
 export function validPenFocus(ref) {
   const unit=n=>Number.isFinite(n) && n>=0 && n<=1;
   return Boolean(ref && validRGB(ref.rgb) && (!ref.outline || validPenOutline(ref.outline))
+    && (!ref.alternate || validPenOutline(ref.alternate)) && (!ref.signature || validSignature(ref.signature))
     && [ref.width,ref.height].every(n=>unit(n) && n>=.12)
     && unit(ref.tip?.x) && unit(ref.tip?.y) && Number.isFinite(ref.dx) && Math.abs(ref.dx)<=ref.width
     && Number.isFinite(ref.dy) && Math.abs(ref.dy)<=ref.height && unit(ref.length) && ref.length>=0
@@ -524,7 +590,10 @@ export function samplePenFocus(frame,point,barrel=null) {
     const c=inScene(nearby[0],box);
     const reverse=barrel && distance(point,c)>Math.hypot(point.x-c.otherX,point.y-c.otherY);
     const tip=reverse ? {x:c.otherX,y:c.otherY} : {x:c.x,y:c.y};
-    const result={...ref,width:box.width,height:box.height,tip,dx:box.x+box.width/2-tip.x,dy:box.y+box.height/2-tip.y,
+    const alternate=rgb && shaft ? samplePenOutline(pixels,picked,shaft) : null;
+    const local=nearby[0];
+    const signature=shaftSignature(pixels,reverse ? {...local,x:local.otherX,y:local.otherY,otherX:local.x,otherY:local.y} : local);
+    const result={...ref,alternate,signature,width:box.width,height:box.height,tip,dx:box.x+box.width/2-tip.x,dy:box.y+box.height/2-tip.y,
       length:Math.hypot(c.x-c.otherX,c.y-c.otherY),upper:barrel && c.upper!==null ? (reverse ? !c.upper : c.upper) : null};
     if(validPenFocus(result))return result;
   }
@@ -553,14 +622,14 @@ function discoverThinPen(detector,pixels,box,tipEnd) {
 /** One detector per camera stream. Input uses the ImageData shape without a DOM dependency. */
 export function createPenTracker(options={}) {
   let mode='shape',tipEnd='auto',colors=[null,null],outlines=[null,null],minSpeed=speeds.normal;
-  const closeDetectors=[new Candidates(),new Candidates()];
+  const closeDetectors=[new Candidates(),new Candidates()],searchers=[new FocusSearch(),new FocusSearch()];
   let focusRefs=[null,null],regions=[null,null],foundAt=[null,null];
   let autoRefs=[null,null],tiles=[],tileIndex=0,nextSweep=0;
   let tracks,lastTime,lastPens,frameWidth,frameHeight;
   let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
-    autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
+    searchers.forEach(search=>search.reset());autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
     foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
     frameWidth=0;frameHeight=0;detector.hasHistory=false;
   }
@@ -650,20 +719,47 @@ export function createPenTracker(options={}) {
       for(const [id,ref] of searchRefs.entries()){
         if(!ref)continue;
         const bit=1<<id;
-        if(useFocus)candidates=candidates.filter(c=>{c.group&=~bit;return c.group!==0;});
+        const whole=useFocus ? candidates.filter(c=>c.group&bit) : [];
+        if(useFocus)candidates=candidates.map(c=>({...c,group:c.group&~bit})).filter(c=>c.group);
         const t=tracks[id],last=foundAt[id] || ref.tip;
         const cx=t.point && !t.missed ? predicted(t,now) : last;
         const box=penWindow(ref.width,ref.height,cx.x+ref.dx,cx.y+ref.dy);
         regions[id]=box;
-        const pixels=readArea ? readArea(box) : cropPenPixels(frame,box);
         const end=tipEnd==='auto' && ref.upper!==null ? (ref.upper?'upper':'lower') : tipEnd;
-        for(const local of searchPenWindow(closeDetectors[id],pixels,ref,end)){
-          const c=inScene(local,box),len=Math.hypot(c.x-c.otherX,c.y-c.otherY);
-          // The real tip can leave the local window on an especially fast
-          // stroke. A freshly clipped shaft edge is not a measured endpoint.
-          if(local.x<.012 || local.x>.988 || local.y<.012 || local.y>.988)continue;
-          if(ref.length>.02 ? len<ref.length*.42 || len>ref.length*1.85 : c.shaft)continue;
-          if(!t.point && distance(c,last)>.55*Math.max(box.width,box.height))continue;
+        const inspect=(window,remote)=>{
+          const pixels=readArea ? readArea(window) : cropPenPixels(frame,window);
+          const matches=[];
+          for(const local of searchPenWindow(closeDetectors[id],pixels,ref,end)){
+            if(local.x<.012 || local.x>.988 || local.y<.012 || local.y>.988)continue;
+            const c=inScene(local,window),len=Math.hypot(c.x-c.otherX,c.y-c.otherY);
+            if(ref.length>.02 ? len<ref.length*(remote ? .32 : .28) || len>ref.length*1.95 : c.shaft)continue;
+            const cost=matchAppearance(pixels,local,ref);
+            if(useFocus && cost>(remote ? 33 : 53))continue;
+            matches.push({...c,cost:cost+12*Math.abs(Math.log((len+.01)/(ref.length+.01)))});
+          }
+          return matches;
+        };
+        let seen=inspect(box,false).filter(c=>(t.point || distance(c,last)<=.55*Math.max(box.width,box.height)));
+        if(useFocus && seen.length){
+          // The closest edge to the old tap need not be the pen. Compare its
+          // measured appearance with every other local candidate before any
+          // proximity-based assignment. A weak first lock keeps searching.
+          const best=Math.min(...seen.map(c=>c.cost));
+          const ceiling=Math.min(best+10,(t.point && !t.missed) ? 55 : 34);
+          seen=seen.filter(c=>c.cost<=ceiling);
+        }
+        if(useFocus && !seen.length){
+          const occupied=c=>{
+            const other=tracks[1-id];
+            return other.point && !other.missed && distance(other.point,c)<.032;
+          };
+          const confirmed=searchers[id].relocate(ref,whole,now,inspect,occupied);
+          if(confirmed){
+            tracks[id]=track();anchors[id]=confirmed;foundAt[id]=confirmed;
+            seen=[confirmed];
+          }
+        } else if(seen.length)searchers[id].pending=null;
+        for(const c of seen){
           const same=candidates.find(other=>sameShaft(c,other) || sameShaft(other,c)
             || (!c.shaft && !other.shaft && distance(c,other)<.015));
           if(same)same.group|=bit;else candidates.push({...c,group:bit});
