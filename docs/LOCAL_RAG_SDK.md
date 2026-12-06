@@ -13,6 +13,10 @@ Status: experimental developer tooling. No dependency in the real-time engine or
 
 Scopes overlap deliberately at the package manifest and the native HTTPS server source (`RemoteLoopbackPageServer.swift`), which embeds the actual browser controller UI. Android Kotlin, XML and Gradle, iOS plist and project text are supported when tracked and allowlisted. Generated build directories, binaries, model files, private paths and symlinks are excluded; source is not scanned for secrets. Review source before sharing. The older schema-1 index without a scope is interpreted as all.
 
+JavaScript ES modules (`.mjs`) and CommonJS modules (`.cjs`) are included by the source allowlist. In the app scope, this covers the standalone camera/audio modules in `studio/Resources/gesture-player/` and their module-based tests in `studio/scripts/`. Rebuild earlier snapshots into a fresh output directory to add this coverage. Git source verification checks the exact revision and blob identity, with vendor and private paths excluded from the corpus.
+
+Source chunks use 80-line windows with a 70-line stride. A dense window, such as the generated World scale catalogue, is split at whole-line boundaries to keep each chunk within 24,000 UTF-8 bytes. Every resulting chunk retains its exact Git line range and blob identity. A single line over that limit is explicitly reported as `chunk-size`, and surrounding lines remain eligible. Rebuild snapshots created before this split behavior to recover previously omitted dense windows.
+
 ## 2. Start without dependencies
 
 Run in a checked-out repository on a trusted machine. Use new paths each time:

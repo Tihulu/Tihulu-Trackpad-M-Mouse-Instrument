@@ -7,6 +7,7 @@ sh scripts/test-diskimage-retry.sh
 
 echo "==> Testing camera LAN certificate setup"
 sh scripts/test-webcam-lan-certificates.sh
+python3 scripts/test-hand-studio-lan.py
 
 echo "==> Testing Logic World live tuning adapter"
 node logic/test-world-live.js

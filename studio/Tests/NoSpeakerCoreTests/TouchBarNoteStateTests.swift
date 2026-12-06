@@ -31,6 +31,49 @@ import Testing
     #expect(state.bend == 0)
 }
 
+@Test(arguments: [TouchBarLiftBehavior.returnToNeutral, .keepLastValue], [false, true])
+func fretlessLiftKeepsNoteOwnershipAndFullStopAlwaysResets(behavior: TouchBarLiftBehavior, sustained: Bool) {
+    for owner in [TouchBarNoteOwner.nativeRibbon, .screenRibbon] {
+        var profile = TouchBarProfile(zones: [.fretless])
+        profile.setLiftBehavior(behavior, for: .fretless)
+        var state = TouchBarNoteState()
+        var ledger = TouchBarOutputLedger()
+        var sent: [SensorCommand] = []
+        let bend = SensorDestination(.pitchBend)
+        let note = SensorDestination(.note, number: 60)
+        func send(_ command: SensorCommand) -> Bool { sent.append(command); return true }
+        for command in state.key(60, owner: owner, pressed: true, channel: 0, velocity: 100) {
+            let delivered = ledger.deliver(command, send: send)
+            #expect(delivered)
+        }
+        if sustained { _ = state.setSustain(true, channel: 0, velocity: 100) }
+        state.setBend(0.75)
+        let bent = SensorCommand(bend, value: ContinuousResponse.wireValue(0.75, target: bend))
+        let bentDelivered = ledger.deliver(bent, send: send)
+        #expect(bentDelivered)
+        let lift = state.key(60, owner: owner, pressed: false, channel: 0, velocity: 100)
+        #expect(lift == (sustained ? [] : [.init(note, value: 0)]))
+        for command in lift {
+            let delivered = ledger.deliver(command, send: send)
+            #expect(delivered)
+        }
+        if let position = profile.releasePosition(for: .fretless) {
+            state.setBend(position)
+            let delivered = ledger.deliver(.init(bend, value: ContinuousResponse.wireValue(position, target: bend)), send: send)
+            #expect(delivered)
+        }
+        #expect(state.notes == (sustained ? [60] : []))
+        #expect(state.bend == (behavior == .keepLastValue ? 6 : 0))
+        _ = state.reset(channel: 0)
+        let stopped = ledger.releaseAll(send: send)
+        #expect(stopped)
+        #expect(state.notes.isEmpty && !state.sustain && state.bend == 0)
+        #expect(ledger.isEmpty)
+        #expect(sent.last(where: { $0.destination == bend }) == .init(bend, value: 8192))
+        #expect(sent.last(where: { $0.destination == note }) == .init(note, value: 0))
+    }
+}
+
 @Test func touchBarOutputProfileBackwardCompatibility() throws {
     var profile = TouchBarProfile()
     let data = try JSONEncoder().encode(profile)

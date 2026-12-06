@@ -5,6 +5,7 @@ import SwiftUI
 // Host the shipped SwiftUI control. Only the two output callbacks are synthetic.
 @MainActor private final class Probe: ObservableObject {
     @Published var notice: String? = "MIDI note release failed"
+    @Published var pairTitle = "Set up browser pairing"
     var retries = 0
     var pairings = 0
 }
@@ -15,7 +16,7 @@ private struct Fixture: View {
     var body: some View {
         VStack {
             Button("Other control") {}
-            BuilderPairingAction(recoveryNotice: probe.notice, retry: {
+            BuilderPairingAction(recoveryNotice: probe.notice, pairTitle: probe.pairTitle, retry: {
                 probe.retries += 1
                 if probe.retries == 2 { probe.notice = nil }
             }, pair: { probe.pairings += 1 })
@@ -97,6 +98,12 @@ private struct Fixture: View {
               "successful retry keeps focus without starting pairing")
         await pressSpace()
         check(probe.retries == 2 && probe.pairings == 1, "next Space explicitly sets up pairing")
+        probe.pairTitle = "Continue with current assignment"
+        check(await waitUntil { button.title == probe.pairTitle && window.firstResponder === button },
+              "contextual next-action label retains the native focused control")
+        await pressSpace()
+        check(probe.retries == 2 && probe.pairings == 2,
+              "contextual next action preserves the explicit pairing callback")
         NSApp.terminate(nil)
     }
 }

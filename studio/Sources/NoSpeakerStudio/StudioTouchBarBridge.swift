@@ -204,7 +204,12 @@ final class StudioTouchBarBridge: NSObject, NSTouchBarDelegate {
         case .fretless, .pitchBend, .vibrato, .expression, .filter, .wah:
             let item = NSCustomTouchBarItem(identifier: identifier)
             item.customizationLabel = zone.rawValue
-            let strip = DirectTouchBarControl(zone: zone, liftBehavior: profile.liftBehavior(for: zone))
+            let strip = DirectTouchBarControl(zone: zone, liftBehavior: profile.liftBehavior(for: zone),
+                preferredWidth: zone == .fretless ? CGFloat(profile.nativeFretlessWidth) : nil)
+            if zone == .fretless && profile.effectiveFretlessLengthScale > 1 {
+                strip.translatesAutoresizingMaskIntoConstraints = false
+                strip.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(profile.nativeFretlessWidth)).isActive = true
+            }
             var gesture: UInt64?
             let note = profile.baseNote
             strip.onBegin = { [weak self] in
@@ -367,6 +372,7 @@ private final class DirectTouchBarControl: NSControl {
     let zone: TouchBarZone
     private let sustainMode: TouchBarSustainMode?
     private let liftBehavior: TouchBarLiftBehavior
+    private let preferredWidth: CGFloat?
     var onBegin: (() -> Bool)?
     var onValue: ((Double) -> Bool)?
     var onEnd: ((Bool, Bool) -> Void)?
@@ -385,10 +391,11 @@ private final class DirectTouchBarControl: NSControl {
     private var lockTarget = false { didSet { needsDisplay = true } }
 
     init(zone: TouchBarZone, sustainMode: TouchBarSustainMode? = nil,
-         liftBehavior: TouchBarLiftBehavior = .returnToNeutral) {
+         liftBehavior: TouchBarLiftBehavior = .returnToNeutral, preferredWidth: CGFloat? = nil) {
         self.zone = zone
         self.sustainMode = sustainMode
         self.liftBehavior = liftBehavior
+        self.preferredWidth = preferredWidth
         position = zone.initialPosition
         super.init(frame: .zero)
         allowedTouchTypes = [.direct]
@@ -402,7 +409,7 @@ private final class DirectTouchBarControl: NSControl {
     required init?(coder: NSCoder) { return nil }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: sustainMode == .slideLock ? 146 : (zone == .sustain ? 92 : 114), height: 30)
+        NSSize(width: preferredWidth ?? (sustainMode == .slideLock ? 146 : (zone == .sustain ? 92 : 114)), height: 30)
     }
 
     private func refreshPedalDisplay() {

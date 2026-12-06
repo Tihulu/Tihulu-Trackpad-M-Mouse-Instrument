@@ -52,8 +52,11 @@ plutil -lint "$PLIST"
 [ -x "$APP/Contents/MacOS/NoSpeakerStudio" ] || fail "missing executable"
 [ -s "$APP/Contents/Resources/prepare-webcam-lan.sh" ] || fail "missing private LAN certificate setup"
 HAND="$APP/Contents/Resources/gesture-player"
-[ -s "$HAND/player.mjs" ] && [ -s "$HAND/paired-hands-worker.js" ] || fail "missing camera player"
+[ -s "$HAND/camera-language.mjs" ] && [ -s "$HAND/player.mjs" ] && [ -s "$HAND/paired-hands-worker.js" ] || fail "missing camera player"
 python3 "$(dirname "$0")/prepare-hand-landmarker.py" --verify --output "$HAND/vendor" || fail "camera runtime or model differs from pinned assets"
+for module in pen-tracker.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
+    cmp -s "$(dirname "$0")/../Resources/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"
+done
 [ -n "$(plist NSLocalNetworkUsageDescription)" ] || fail "missing local network usage description"
 [ -s "$APP/Contents/Resources/TihuluInstrument.icns" ] || fail "missing icon"
 codesign --verify --deep --strict --verbose=2 "$APP"

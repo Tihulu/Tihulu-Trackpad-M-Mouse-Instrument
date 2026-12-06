@@ -5,6 +5,8 @@ final class TouchBarProfileTests: XCTestCase {
     func testKeyboardHelperProjectsOnlyTheFiveStripsAndKeepsThePlayersLiftSettings() throws {
         var saved = TouchBarProfile(zones: [.keys, .fretless], sustainMode: .slideLock, channel: 9, tiltTarget: .wah)
         saved.setLiftBehavior(.keepLastValue, for: .pitchBend)
+        saved.setLiftBehavior(.keepLastValue, for: .fretless)
+        saved.fretlessLengthScale = 3
         saved.setLiftBehavior(.returnToNeutral, for: .expression)
         let profile = saved.keyboardHelperProfile
         XCTAssertEqual(profile.zones, [.sustain, .pitchBend, .vibrato, .expression, .filter, .wah])
@@ -12,6 +14,9 @@ final class TouchBarProfileTests: XCTestCase {
         XCTAssertNil(profile.releasePosition(for: .pitchBend))
         XCTAssertEqual(profile.releasePosition(for: .expression), 1)
         XCTAssertEqual(profile.tiltTarget, .disabled)
+        XCTAssertFalse(profile.zones.contains(.fretless))
+        XCTAssertNil(profile.releasePosition(for: .fretless))
+        XCTAssertEqual(profile.effectiveFretlessLengthScale, 3)
         XCTAssertEqual(saved.zones, [.keys, .fretless])
         let controls: [(TouchBarZone, SensorDestination)] = [
             (.pitchBend, .init(.pitchBend)), (.vibrato, .init(.controlChange, number: 1)),
@@ -32,7 +37,7 @@ final class TouchBarProfileTests: XCTestCase {
     }
 
     func testKeptStripUsesDistinctFinalPositionWhileReturningStripSkipsIt() {
-        for zone in [TouchBarZone.pitchBend, .vibrato, .expression, .filter, .wah] {
+        for zone in TouchBarProfile.liftConfigurableZones {
             var profile = TouchBarProfile()
             profile.setLiftBehavior(.keepLastValue, for: zone)
             let keep = profile.liftBehavior(for: zone)
@@ -118,6 +123,9 @@ extension TouchBarProfileTests {
          "baseNote":60,"noteVelocity":100,"tiltTarget":"Disabled","tiltMinDegrees":50,"tiltMaxDegrees":135}
         """.utf8)
         let profile = try JSONDecoder().decode(TouchBarProfile.self, from: legacy)
+        XCTAssertNil(profile.fretlessLengthScale)
+        XCTAssertEqual(profile.effectiveFretlessLengthScale, 1)
+        XCTAssertEqual(profile.nativeFretlessWidth, 114)
         for zone in TouchBarZone.allCases {
             XCTAssertEqual(profile.releasePosition(for: zone), zone.releasePosition)
         }
@@ -145,14 +153,44 @@ extension TouchBarProfileTests {
         XCTAssertEqual(restored.releasePosition(for: .expression), 1)
         XCTAssertEqual(restored.releasePosition(for: .filter), 0)
         XCTAssertEqual(restored.releasePosition(for: .wah), 0)
-        XCTAssertEqual(restored.releasePosition(for: .fretless), 0.5)
+        XCTAssertNil(restored.releasePosition(for: .fretless))
         XCTAssertNil(restored.releasePosition(for: .sustain))
 
         restored.setLiftBehavior(.returnToNeutral, for: .pitchBend)
+        restored.setLiftBehavior(.returnToNeutral, for: .fretless)
         for zone in [TouchBarZone.vibrato, .expression, .filter, .wah] {
             restored.setLiftBehavior(.keepLastValue, for: zone)
         }
         XCTAssertEqual(restored, TouchBarProfile())
+    }
+
+    func testFretlessLengthAndLiftChoicePersistWithoutChangingOtherControls() throws {
+        var profile = TouchBarProfile(zones: [.fretless, .expression, .sustain], channel: 3)
+        profile.fretlessLengthScale = 2.5
+        profile.setLiftBehavior(.keepLastValue, for: .fretless)
+        let restored = try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(profile)).normalized()
+        XCTAssertEqual(restored, profile)
+        XCTAssertEqual(restored.effectiveFretlessLengthScale, 2.5)
+        XCTAssertEqual(restored.nativeFretlessWidth, 285)
+        XCTAssertNil(restored.releasePosition(for: .fretless))
+        XCTAssertEqual(restored.releasePosition(for: .pitchBend), 0.5)
+        XCTAssertNil(restored.releasePosition(for: .expression))
+        XCTAssertEqual(restored.baseNote, 60)
+        XCTAssertEqual(restored.channel, 3)
+    }
+
+    func testFretlessLengthNormalizesBoundsAndNonFiniteValues() throws {
+        let cases: [(Double, Double)] = [(-10, 1), (0, 1), (1, 1), (1.25, 1.25), (4, 4), (20, 4),
+                                       (.nan, 1), (.infinity, 1), (-.infinity, 1)]
+        for (requested, expected) in cases {
+            var profile = TouchBarProfile()
+            profile.fretlessLengthScale = requested
+            XCTAssertEqual(profile.effectiveFretlessLengthScale, expected)
+            let normalized = profile.normalized()
+            XCTAssertEqual(normalized.nativeFretlessWidth, expected * 114)
+            XCTAssertEqual(normalized.fretlessLengthScale, expected == 1 ? nil : expected)
+            XCTAssertEqual(try JSONDecoder().decode(TouchBarProfile.self, from: JSONEncoder().encode(normalized)), normalized)
+        }
     }
 
     func testNonFiniteTiltSettingsNormalizeToFiniteRange() {

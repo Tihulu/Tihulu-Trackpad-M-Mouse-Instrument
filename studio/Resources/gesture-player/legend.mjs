@@ -1,23 +1,39 @@
 import {getGestureLegend, layouts} from "./music.mjs";
 
-import {defaultExpressiveControllers, expressiveAxes} from "./expressive-helpers.mjs";
+import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.mjs";
 
 export const effectNames = {
-  modulation:"Vibrato · mod wheel CC1", expression:"Expression · CC11", filter:"Filter · CC74",
-  pitch:"Pitch bend", sustain:"Sustain · CC64"
+  vibrato:"Vibrato · CC76/77", pitch:"Pitch bend", expression:"Expression · CC11", volume:"Volume · CC7",
+  sustain:"Sustain · CC64", portamento:"Portamento · CC5/65", filter:"Filter · CC74", wah:"Wah · CC4",
+  modulation:"Modulation · CC1"
 };
-const shortNames = {modulation:"Vibrato", expression:"Expression", filter:"Filter", pitch:"Bend", sustain:"Sustain"};
-export function effectGesture(mode, id, selected, latch) {
-  const prospective = selected.includes(id) ? selected : [...selected, id];
-  const {height, distance} = expressiveAxes(mode, prospective);
-  if (id === height) return "Raise your palm";
-  if (id === distance) return "Move your palm closer to the camera";
-  if (id === "filter") return "Rotate your wrist";
-  if (id === "pitch") return "Pinch, then slide sideways";
-  return latch ? "Make a fist to toggle" : "Hold a fist";
+const shortNames = {vibrato:"Vibrato",pitch:"Bend",expression:"Expression",volume:"Volume",sustain:"Sustain",
+  portamento:"Portamento",filter:"Filter",wah:"Wah",modulation:"Modulation"};
+const movementDirections = {
+  height:"Raise your palm", sideways:"Move your palm sideways", proximity:"Move your palm closer to the camera",
+  wrist:"Rotate your wrist", aperture:"Open thumb + index farther apart",
+  pinchSlide:"Pinch thumb + index, then slide sideways", indexPinch:"Hold thumb + index finger together",
+  middlePinch:"Hold thumb + middle finger together", fist:"Hold a fist"
+};
+const switchToggles = {
+  indexPinch:"Pinch thumb + index finger to toggle", middlePinch:"Pinch thumb + middle finger to toggle",
+  fist:"Make a fist to toggle"
+};
+export function effectGesture(mode, id, selected, latch, gestures = {}) {
+  const movement = gestures[id] ?? defaultHelperGesture(mode,id,selected);
+  const direction = movementDirections[movement];
+  if (id === "sustain") {
+    if (switchToggles[movement]) return latch ? switchToggles[movement] : direction;
+    return direction + (latch ? " to 65% to toggle sustain. Return below 45% to rearm"
+      : " to 65% to hold sustain. Return below 45% to release");
+  }
+  if (id === "portamento" && movement === "aperture") return direction + " · fist turns glide off";
+  if (id === "pitch" && switchToggles[movement]) return direction + " to bend up. Release to center";
+  return direction;
 }
-function gestureSummary(mode, selected, latch) {
-  return selected.map(id => effectGesture(mode,id,selected,latch) + " for " + shortNames[id].toLowerCase()).join(" · ");
+function gestureSummary({mode,controllers,sustainMode,gestures}) {
+  return controllers.map(id => effectGesture(mode,id,controllers,sustainMode === "latch",gestures)
+    + " for " + shortNames[id].toLowerCase()).join(" · ");
 }
 export function effectReadout(controls, selected) {
   return selected.map(id => {
@@ -29,7 +45,7 @@ export function effectReadout(controls, selected) {
   });
 }
 
-const helpers = {modulation:"Modulation", filter:"Filter", sustain:"Sustain", expression:"Expression", pitch:"Pitch bend"};
+const helpers = {...shortNames,pitch:"Pitch bend"};
 const bounded = value => Math.max(0, Math.min(1, value));
 const percent = value => Math.round(bounded(value) * 100) + "%";
 
@@ -47,17 +63,30 @@ function helperAt(config, roles, slot) {
   return {key, name: helpers[key] || "Modulation"};
 }
 
+function effectsAt(config, role, slot) {
+  const assigned = config.helperAssignments?.find(assignment => assignment.slot === slot);
+  if (assigned) return assigned;
+  if (role === "multiHelper") return {mode:"keyboard",controllers:config.controllers ?? defaultExpressiveControllers.keyboard,
+    sustainMode:config.sustainLatch ? "latch" : "hold"};
+  if (role === "fingerChord" && (config.layout === "expressiveChords" ||
+      (config.layout === "fingerChordMelody" && config.controllers?.length))) return {
+    mode:"chord",controllers:config.controllers ?? defaultExpressiveControllers.chord,
+    sustainMode:config.sustainLatch ? "latch" : "hold"};
+  return null;
+}
+
 function directions(role, config, roles, slot) {
+  const effects = effectsAt(config,role,slot);
   if (role === "note") return ["Melody", "Palm height picks a note. Pinch to play; open to release."];
   if (role === "chord") return ["Pinch chords", "Palm height picks a chord. Pinch to play; open to release."];
   if (role === "fingerChord") {
-    return config.layout === "expressiveChords"
-      ? ["Finger chords + Helpers", "1–5 play · fist releases. " + gestureSummary("chord", config.controllers ?? defaultExpressiveControllers.chord, false)]
+    return effects
+      ? ["Finger chords + Helpers", "1–5 play · fist releases. " + gestureSummary(effects)]
       : ["Finger chords", "Show 1–5 fingers to play. Make a fist to release."];
   }
-  if (role === "multiHelper") {
-    const selected = config.controllers ?? defaultExpressiveControllers.keyboard;
-    return ["Keyboard Helpers", selected.length ? gestureSummary("keyboard",selected,config.sustainLatch) : "Select a camera effect to play."];
+  if (effects) {
+    return ["Helpers", effects.controllers.length
+      ? gestureSummary(effects) : "Select a camera effect to play."];
   }
   return [helperAt(config,roles,slot).name, "Raise or lower your palm while playing."];
 }
@@ -156,7 +185,12 @@ export function createStageLegend(ui) {
         const chip = element("li","fingerChip");
         chip.append(element("span","fingerCount",String(count)),element("strong","fingerChord",label));
         chip.classList.toggle("unavailable", !pitches.length);
-        chip.setAttribute("aria-label",count+" "+(count === 1 ? "finger" : "fingers")+" · "+label);
+        const edit=element("button","editFinger");
+        edit.type="button";
+        edit.disabled=Boolean(ui.editChordBank?.disabled);
+        edit.dataset.finger=String(count);
+        edit.setAttribute("aria-label","Edit "+count+" "+(count===1?"finger":"fingers")+" · "+label);
+        chip.append(edit);
         ui.fingerLegend.append(chip); chips.push(chip);
       }
     }
@@ -205,20 +239,25 @@ export function createStageLegend(ui) {
           line = count + (count === 1 ? " finger · " : " fingers · ") + selected.label;
           sub = "Choose another finger assignment.";
         }
-        if (Number.isInteger(raw) && raw !== count) sub = raw === 0 ? "Fist seen" : raw + " seen · " + (data.fingers.find(f=>f.count===raw)?.label || "");
-        else if (playing && config.layout === "expressiveChords") {
+        if (hand.chordFrozen) sub = "Chord held for effect gesture";
+        else if (Number.isInteger(raw) && raw !== count) sub = raw === 0 ? "Fist seen" : raw + " seen · " + (data.fingers.find(f=>f.count===raw)?.label || "");
+        const effects = effectsAt(config,role,slot);
+        if (playing && effects) {
           const controls = hand.controls || hand;
-          const values = effectReadout(controls,config.controllers ?? defaultExpressiveControllers.chord);
+          const values = effectReadout(controls,effects.controllers);
           if (values.length) sub += " · " + values.join(" · ");
         }
-      } else if (role === "multiHelper") {
-        const values = effectReadout(hand.controls,config.controllers ?? defaultExpressiveControllers.keyboard);
-        line = values.slice(0,2).join(" · ");
-        sub = values.slice(2).join(" · ");
-      } else if (role === "helper") {
-        const {key,name} = helperAt(config,roles,slot);
-        line = name;
-        sub = Number.isFinite(hand.value) ? percent(hand.value) + (key === "sustain" ? " · pedal height" : "") : "Ready";
+      } else if (role === "multiHelper" || role === "helper") {
+        const effects = effectsAt(config,role,slot);
+        if (effects) {
+          const values = effectReadout(hand.controls,effects.controllers);
+          line = values.slice(0,2).join(" · ") || "Helpers";
+          sub = values.slice(2).join(" · ") || (values.length ? "" : "No effects selected");
+        } else {
+          const {key,name} = helperAt(config,roles,slot);
+          line = name;
+          sub = Number.isFinite(hand.value) ? percent(hand.value) + (key === "sustain" ? " · pedal height" : "") : "Ready";
+        }
       } else {
         const lane = data.lanes[hand.degree];
         line = role === "note" ? hand.pitchLabel || lane?.label : hand.chordLabel || lane?.chordLabel;

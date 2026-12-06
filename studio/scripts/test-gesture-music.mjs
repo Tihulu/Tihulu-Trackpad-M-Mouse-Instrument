@@ -15,6 +15,13 @@ function result(...hands) {
   return {landmarks:hands.map(hand => hand.points),
           handedness:hands.map(hand => [{categoryName:hand.side, score:0.98}])};
 }
+function palm(x, y, aperture, anatomy, label=anatomy) {
+  const sample=hand(x,y,aperture,label);
+  const across=anatomy==="Left" ? .05 : -.05;
+  sample.points[5].x+=across;
+  sample.points[17].x-=across;
+  return sample;
+}
 const pitchList = frame => frame.pitches.map(event => event.pitch);
 const degreeY = (index, length) => 0.15 + 0.70 * index / length;
 
@@ -99,6 +106,47 @@ test("a hand replacing a tracked hand cannot inherit its pinch", () => {
   m.update(result(hand(.5,.5,.48,"Left")),camera);
   assert.equal(m.update(result(hand(.5,.5,.12,"Left")),camera).pitches.length,1);
   assert.deepEqual(m.update(result(hand(.5,.5,.12,"Right")),camera).pitches,[]);
+});
+
+test("a single contrary side label on a continuously visible playing palm keeps the note and its owner", () => {
+  const mapper=createGestureMapper({mirror:false,noteGapMS:250});
+  const frame=(at,x,aperture,label)=>mapper.update(result(palm(x,.5,aperture,"Left",label)),{...camera,timestamp:at});
+  frame(0,.5,.48,"Left");
+  const held=frame(45,.5,.12,"Left");
+  const wobble=frame(90,.52,.12,"Right");
+  assert.deepEqual(wobble.pitches,held.pitches);
+  assert.equal(wobble.hands[0].trackID,held.hands[0].trackID);
+  assert.equal(wobble.hands[0].identity,"Left");
+  assert.deepEqual(frame(135,.52,.12,"Left").pitches,held.pitches);
+  assert.deepEqual(frame(180,.52,.48,"Right").pitches,[]);
+});
+
+test("side corrections cannot start notes or bridge changed anatomy, distant palms, missing frames or persistent labels", () => {
+  for (const changed of ["unplayed","opposite palm","jump","missing","slow","persistent"]) {
+    const mapper=createGestureMapper({mirror:false,noteGapMS:250});
+    const frame=(at,...samples)=>mapper.update(result(...samples),{...camera,timestamp:at});
+    frame(0,palm(.5,.5,.48,"Left"));
+    if (changed!=="unplayed") assert.equal(frame(45,palm(.5,.5,.12,"Left")).pitches.length,1);
+    if (changed==="missing") frame(65);
+    const conflict=palm(changed==="jump"?.74:.5,.5,.12,changed==="opposite palm"?"Right":"Left","Right");
+    if (changed==="persistent") {
+      assert.equal(frame(65,conflict).pitches.length,1);
+      const uncertain=palm(.5,.5,.12,"Left","");
+      frame(75,uncertain);
+    }
+    assert.deepEqual(frame(changed==="slow"?200:90,conflict).pitches,[],changed);
+  }
+});
+
+test("two separated held notes keep their slots when both labels flip for one frame in reverse detector order", () => {
+  const mapper=createGestureMapper({layout:"twoNotes",mirror:false,noteGapMS:250});
+  const frame=(at,...samples)=>mapper.update(result(...samples),{...camera,timestamp:at});
+  frame(0,palm(.25,.3,.48,"Left"),palm(.75,.7,.48,"Right"));
+  const held=frame(45,palm(.25,.3,.12,"Left"),palm(.75,.7,.12,"Right"));
+  const glitch=frame(90,palm(.74,.7,.12,"Right","Left"),palm(.26,.3,.12,"Left","Right"));
+  assert.deepEqual(glitch.pitches,held.pitches);
+  assert.deepEqual(glitch.hands.map(h=>[h.identity,h.trackID]),held.hands.map(h=>[h.identity,h.trackID]));
+  assert.deepEqual(frame(135,palm(.74,.7,.48,"Right"),palm(.26,.3,.12,"Left")).pitches,[held.pitches[0]]);
 });
 
 test("pitch hysteresis holds a boundary while pinched but permits deliberate movement", () => {

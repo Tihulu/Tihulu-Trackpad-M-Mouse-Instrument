@@ -47,6 +47,19 @@ struct PerformanceGroupMobileDraftView: View {
         return nil
     }
 
+    private func pitchZoneSummary(_ routes: [SensorMapping]) -> String {
+        let ordered: [SensorMapping] = RemotePiano.keySignals.compactMap { signal in
+            routes.first { $0.signal == signal }
+        }
+        let labels: [String] = ordered.map { route in
+            let note: String = (try? MusicTheory.noteName(midi: route.destination.number))
+                ?? String(route.destination.number)
+            let channel: Int = route.destination.channel + 1
+            return "\(note) (ch \(channel))"
+        }
+        return "Pitch zones · " + labels.joined(separator: " · ")
+    }
+
     @ViewBuilder private var lidarSetup: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Place a LiDAR-equipped iPhone or iPad on a stand with its rear camera facing your playing hand. In the native companion open LiDAR XYZ.")
@@ -98,11 +111,7 @@ struct PerformanceGroupMobileDraftView: View {
                 if !keys.isEmpty || !helperRoutes.isEmpty {
                     Text("Mapped on this slot").font(.subheadline.bold())
                     if !keys.isEmpty {
-                        let ordered = RemotePiano.keySignals.compactMap { signal in keys.first { $0.signal == signal } }
-                        Text("Pitch zones · " + ordered.map {
-                            ((try? MusicTheory.noteName(midi: $0.destination.number)) ?? String($0.destination.number))
-                                + " (ch " + String($0.destination.channel + 1) + ")"
-                        }.joined(separator: " · ")).font(.caption)
+                        Text(verbatim: pitchZoneSummary(keys)).font(.caption)
                     }
                     ForEach(Array(axes.enumerated()), id: \.offset) { index, signal in
                         if let route = helperRoutes.first(where: { $0.signal == signal }) {
