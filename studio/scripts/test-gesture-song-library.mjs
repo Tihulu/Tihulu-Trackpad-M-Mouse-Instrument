@@ -230,3 +230,29 @@ test("optional melodic doubling follows each tuned note and grace, preserves res
   }
   assert.equal(doubled.accompaniment.at(-1).tick+doubled.accompaniment.at(-1).duration,34080);
 });
+
+test("one Song assignment keeps its register through save/load, camera fingers and accompaniment without shifting the melody", () => {
+  const draft=createSongDraft(),original=compileSong(draft);
+  const bank="main", finger=2;
+  const chord=songChordDefinition(draft,bank,finger);
+  const down={...chord,octaveOffset:-1};
+  const edited=setSongChord(draft,bank,finger,down);
+  const saved=normalizeSongDraft(JSON.parse(JSON.stringify(edited)));
+  const played=compileSong(saved);
+  const expected=songChordPitches(chord).map(n=>n-12);
+  assert.equal(saved.banks[draft.style][bank][finger-1].octaveOffset,-1);
+  assert.deepEqual(songChordPitches(songChordDefinition(saved,bank,finger)),expected);
+  const live=getGestureLegend({chordSlots:played.banks[bank]}).fingers;
+  assert.deepEqual(live[finger-1].pitches,expected);
+  assert.deepEqual(played.melody,original.melody);
+  let changed=0;
+  played.accompaniment.forEach((event,index)=>{
+    if(event.bankId===bank && event.finger===finger){
+      assert.deepEqual(event.pitches,expected);
+      assert.equal(event.tick,original.accompaniment[index].tick);
+      changed++;
+    }else assert.deepEqual(event,original.accompaniment[index]);
+  });
+  assert.ok(changed>0);
+  assert.deepEqual(compileSong(normalizeSongDraft(JSON.parse(JSON.stringify(draft)))),original);
+});

@@ -61,6 +61,8 @@ async function rehearse(frame,scenario) {
     choose("songChordName","My independently tuned G chord");
     check(get("songChordPreview").textContent.includes("B♭3 -31.25¢") &&
       get("songFingerBank").textContent.includes("My independently tuned G chord"),"Voice edits did not reach the playing bank");
+    choose("song-chord-octave","1");
+    check(get("songChordPreview").textContent.includes("B♭4 -31.25¢"),"Shifting the full chord lost the individual voice tuning");
     choose("song-chord-voice-2-cents","");
     check(get("songPlay").disabled && get("songSave").disabled,"Invalid voice armed song playback");
     choose("songMode","chords");
@@ -89,6 +91,8 @@ async function rehearse(frame,scenario) {
     get("songLoad").files=transfer.files; get("songLoad").dispatchEvent(new win.Event("change")); await settle();
     check(get("songStyle").value==="western" && get("songFingerBank").textContent.includes(snapshot.banks.western.main[0].name),
       "Saved preset did not restore its individual voicing");
+    check(get("song-chord-octave").value==="1" && get("songChordPreview").textContent.includes("B♭4 -31.25¢"),
+      "Song import lost the assignment register or applied it twice");
     choose("songTuning","aeu");
     check(get("song-tuning-6").value==="-13.69","The exact ratio alternative was replaced by53EDO");
   } else if (scenario==="transport") {

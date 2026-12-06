@@ -567,3 +567,79 @@ test("same-hand chord counting reserves only finger gestures bound to enabled He
     const frame=sample(mapper,1,140+i*120,{bentPinch});assert.equal(frame.hands[0].chordFrozen,false);
   }
 });
+
+test("an octave belongs to a single finger, preserves makam intervals and survives editor representation changes", () => {
+  const tuning = {scale:"tr.rast", root:55};
+  const legacy = normalizeChordSlot("1/7");
+  const shifted = {...legacy, octaveOffset:1};
+  const fingers = first => getGestureLegend({...tuning, chordSlots:[first,...defaultFingerSlots.slice(1)]}).fingers;
+  const base = fingers(legacy);
+  const assigned = fingers(shifted);
+  const expected = base[0].pitches.map(n => n+12);
+  assert.ok(expected.some(n=>!Number.isInteger(n)));
+  assert.deepEqual(assigned[0].pitches, expected);
+  assert.deepEqual(assigned.slice(1), base.slice(1));
+  const mapper = createGestureMapper({...tuning,layout:"fingerChords",chordSlots:[shifted,...defaultFingerSlots.slice(1)]});
+  sample(mapper,1,0);
+  assert.deepEqual(pitches(sample(mapper,1,120)),expected);
+  sample(mapper,2,240);
+  assert.deepEqual(pitches(sample(mapper,2,360)),base[1].pitches);
+  let slot = shifted;
+  for (const mode of ["intervals","notes","degrees"]) {
+    slot = convertChordSlot(slot,mode,tuning);
+    assert.equal(slot.octaveOffset,1);
+    fingers(JSON.parse(JSON.stringify(slot)))[0].pitches.forEach((n,i)=>approx(n,expected[i]));
+  }
+  assert.deepEqual(normalizeChordSlot("1/7"),legacy);
+});
+
+test("inversion and signed per-voice cents retain their intervals when moved by whole octaves", () => {
+  const chord={name:"Spread", notes:[{midi:54,cents:-19.25},{midi:62,cents:21.5},{midi:65,cents:-3.125}],inversion:1};
+  const played = slot => getGestureLegend({chordSlots:[slot,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+  for(const offset of [-2,-1,0,1,2]) {
+    const restored=normalizeChordSlot(JSON.parse(JSON.stringify({...chord,octaveOffset:offset})));
+    assert.deepEqual(restored.notes,chord.notes);
+    assert.equal(restored.inversion,1);
+    assert.deepEqual(played(restored),played(chord).map(n=>n+12*offset));
+  }
+  for(const offset of [1.5,"1",NaN,11,-11]) assert.throws(()=>normalizeChordSlot({...chord,octaveOffset:offset}),RangeError);
+  for(const [midi,offset] of [[4,-1],[120,1]]) {
+    assert.throws(()=>normalizeChordSlot({notes:[{midi}],octaveOffset:offset}),RangeError);
+  }
+});
+
+test("a register cannot wrap an unavailable scale degree or leave half of a shifted chord at a MIDI boundary", () => {
+  function finger(scale,root,definition) {
+    return getGestureLegend({scale,root,chordSlots:[definition,...defaultFingerSlots.slice(1)]}).fingers[0].pitches;
+  }
+  assert.deepEqual(finger("major",9,{degree:0,intervals:[0,4,7],octaveOffset:-1}),[]);
+  assert.deepEqual(finger("major",114,{degree:0,intervals:[0,4,7],octaveOffset:1}),[]);
+  assert.deepEqual(finger("major",123,{degree:0,intervals:[0,4,7],octaveOffset:-1}),[111,115,118]);
+  const finite={degree:0,degreeOffsets:[0,1,2],octaveOffset:-1};
+  assert.deepEqual(finger("ar.jins-sikah",60,finite),[48,49.5,51.5]);
+  assert.deepEqual(finger("ar.jins-sikah",60,{...finite,degree:3}),[]);
+});
+
+test("height-lane chord register follows the pinched voicing independently of melody, finger assignments and the other hand's Helper", () => {
+  const tuning={scale:"tr.rast",root:55};
+  const original=getGestureLegend(tuning);
+  const high=getGestureLegend({...tuning,chordOctaveOffset:1});
+  assert.deepEqual(high.fingers,original.fingers);
+  for(const [i,lane] of high.lanes.entries()) {
+    assert.equal(lane.pitch,original.lanes[i].pitch);
+    assert.deepEqual(lane.pitches,original.lanes[i].pitches.map(p=>p+12));
+  }
+  function play(offset) {
+    const map=createGestureMapper({...tuning,layout:"chordHelper",mirror:false,chordOctaveOffset:offset});
+    const chordHand=landmarks(5,{cx:.25}),helperHand=landmarks(4,{cx:.75});
+    const found={landmarks:[chordHand,helperHand],handedness:[[{categoryName:"Left",score:.98}],[{categoryName:"Right",score:.98}]]};
+    map.update(found,{timestamp:0});
+    chordHand[4]={...chordHand[8]};
+    return map.update(found,{timestamp:120});
+  }
+  const before=play(0),after=play(1);
+  assert.ok(before.pitches.length>1);
+  assert.deepEqual(pitches(after),pitches(before).map(p=>p+12));
+  assert.ok(before.helpers.length);
+  assert.deepEqual(after.helpers,before.helpers);
+});

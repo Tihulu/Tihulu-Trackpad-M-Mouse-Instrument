@@ -28,7 +28,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
             (['/','/classic'].includes(location.pathname) || location.pathname.startsWith('/gesture/'));
           if (!validPath) return;
           const owns = key => gamepad ? key === 'tihulu-gamepad-studio-v1' || key.startsWith('tihulu-input-v1:') :
-            key.startsWith('tihulu.handStudio.helpers.v1.');
+            (key === 'tihulu.handStudio.fingerBank.v1' || key === 'tihulu.handStudio.chordRegister.v1' || key.startsWith('tihulu.handStudio.helpers.v1.'));
           const destination = window.webkit.messageHandlers.studioPreferences;
           const mirror = (key, value) => destination.postMessage({key, value});
           const local = window.localStorage;
@@ -70,7 +70,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
               let key = body["key"] as? String, key.utf8.count <= 512 else { return }
         let allowed = studio == "gamepad"
             ? key == "tihulu-gamepad-studio-v1" || key.hasPrefix("tihulu-input-v1:")
-            : key.hasPrefix("tihulu.handStudio.helpers.v1.")
+            : key == "tihulu.handStudio.fingerBank.v1" || key == "tihulu.handStudio.chordRegister.v1" || key.hasPrefix("tihulu.handStudio.helpers.v1.")
         guard allowed else { return }
         var saved = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
         if let value = body["value"] as? String {

@@ -59,3 +59,21 @@ test('only the studio main frame on its assigned origin can load or mirror Helpe
   camera.local.setItem('tihulu-gamepad-studio-v1','{}'); camera.local.setItem(key,'[]');
   assert.deepEqual(camera.writes,[key]);
 });
+
+test('camera chord assignments and their octaves survive a new loopback origin', () => {
+  const key='tihulu.handStudio.fingerBank.v1';
+  const register='tihulu.handStudio.chordRegister.v1';
+  const options={studio:'camera',pathname:'/gesture/index.html',saved:{}};
+  const browser=open({...options,port:41001});
+  const value=JSON.stringify([{shape:'1/3',octaveOffset:-1},{shape:'2/3',octaveOffset:1}]);
+  browser.local.setItem(key,value);
+  browser.local.setItem(register,'-1');
+  browser.local.setItem(key+'.other','unrelated');
+  assert.deepEqual(browser.writes,[key,register]);
+  const reopened=open({...options,port:41102});
+  assert.equal(reopened.local.getItem(key),value);
+  assert.equal(reopened.local.getItem(register),'-1');
+  assert.equal(reopened.local.getItem(key+'.other'),null);
+  reopened.local.removeItem(key);
+  assert.equal(open({...options,port:43213}).local.getItem(key),null);
+});

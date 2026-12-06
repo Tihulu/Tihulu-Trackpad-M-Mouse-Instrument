@@ -82,11 +82,38 @@ import Testing
     #expect(try await studioBool(gamepad, "(\(changePreset))('synth-seq')"))
     try await waitForStudio(gamepad, "[...document.getElementById('sequence-style').options].some(o => o.value === 'synthwave')")
 
+    // Exercise the actual octave picker in the installed camera resources.
+    #expect(try await studioBool(camera, """
+        (() => {
+            const choose = (id, value) => {
+                const select = document.getElementById(id);
+                select.value = value;
+                select.dispatchEvent(new Event('change', {bubbles:true}));
+            };
+            choose('layout', 'fingerChords');
+            document.getElementById('editChordBank').click();
+            const second = document.getElementById('finger2-preview').textContent;
+            choose('finger1-octave', '-1');
+            return document.getElementById('finger1-preview').textContent.includes('C3') &&
+                   document.getElementById('finger2-preview').textContent === second;
+        })()
+        """))
+
     // This switches the visible camera workspace and populates its playable arrangement without starting capture.
     _ = try await studioBool(camera, "document.getElementById('songWorkspace').click(); true")
     try await waitForStudio(camera, """
         !document.getElementById('songPanel').hidden && document.getElementById('songStyle').options.length > 1
         """)
+    #expect(try await studioBool(camera, """
+        (() => {
+            const select = document.getElementById('song-chord-octave');
+            const preview = document.getElementById('songChordPreview');
+            const before = preview.textContent;
+            select.value = '1';
+            select.dispatchEvent(new Event('change', {bubbles:true}));
+            return select.value === '1' && preview.textContent !== before;
+        })()
+        """))
     #expect(try await studioBool(gamepad, "document.getElementById('pad-preset').value === 'synth-seq'"))
 }
 
