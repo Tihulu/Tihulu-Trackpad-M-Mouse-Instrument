@@ -58,10 +58,27 @@ export function applyBank(player,bank) {
   return {...player,worldBank:bank,buttons,padPreset:player.sequence?player.padPreset:'custom'};
 }
 function entries(items,current) {return items.map(([id,label])=>'<option value="'+escape(id)+'"'+(String(current)===String(id)?' selected':'')+'>'+escape(label)+'</option>').join('');}
-function library(lang,id){
-  const groups=new Map();
-  for(const s of WORLD_SCALES) {if(!groups.has(s.group))groups.set(s.group,[]);groups.get(s.group).push([s.id,scaleLabel(s,lang)]);}
-  return [...groups].map(([g,scales])=>'<optgroup label="'+escape(groupLabel(g,lang))+'">'+entries(scales,id)+'</optgroup>').join('');
+const collections = {
+  classical: ['Classical & chord scales'],
+  jazz: ['Jazz'],
+  world: [...new Set(WORLD_SCALES.map(s=>s.group))].filter(group=>!['Classical & chord scales','Jazz','Mathematical / experimental'].includes(group)),
+  experimental: ['Mathematical / experimental'],
+};
+function collectionOf(group) {
+  return Object.keys(collections).find(key=>collections[key].includes(group)) || 'classical';
+}
+export function scaleFields(prefix, scaleId, lang) {
+  const selected=getScale(scaleId), collection=collectionOf(selected.group), say=(en,local)=>tr(lang,en,local);
+  const families=[['classical',say('Classical','Klasik')],['jazz',say('Jazz','Caz')],['world',say('World','Dünya')],['experimental',say('Experimental','Deneysel')]];
+  const field=(id,title,items,current)=>'<label><span>'+title+'</span><select id="'+prefix+'-'+id+'">'+entries(items,current)+'</select></label>';
+  return field('collection',say('Collection','Koleksiyon'),families,collection)+
+    (collection==='world' ? field('tradition',say('Tradition','Gelenek'),collections.world.map(group=>[group,groupLabel(group,lang)]),selected.group) : '')+
+    field('scale',say('Scale / makam','Dizi / makam'),WORLD_SCALES.filter(s=>s.group===selected.group).map(s=>[s.id,scaleLabel(s,lang)]),scaleId);
+}
+export function selectedScale(id,value) {
+  if (id.endsWith('-scale')) return getScale(value);
+  const group=id.endsWith('-collection') ? collections[value]?.[0] : value;
+  return WORLD_SCALES.find(s=>s.group===group);
 }
 function voiceOptions(lang,selected){
   return entries([['note',tr(lang,'Single note','Tek nota')],['fifth',tr(lang,'Open fifth','Açık beşli')],['fourths',tr(lang,'Stacked fourths','Dörtlü yığını')],['thirds',tr(lang,'Stacked scale thirds','Dizi içi üçlüler')]],selected);
@@ -70,21 +87,22 @@ export function renderWorld(player,lang,noteName) {
   const bank=normalizeBank(player.worldBank,player.id), say=(a,b)=>tr(lang,a,b);
   const field=(name,control)=>'<label><span>'+name+'</span>'+control+'</label>';
   return '<details class="world-bank" id="world-bank"><summary>'+say('Scales, makams & pad assignments','Diziler, makamlar ve pad atamaları')+'</summary><div class="world-fields">'+
-    field(say('Scale / makam','Dizi / makam'),'<select id="world-scale">'+library(lang,bank.scale)+'</select>')+
+    '<div class="scale-filters" id="world-scale-filters">'+scaleFields('world',bank.scale,lang)+'</div>'+
     field(say('Tonic','Karar / kök'),'<select id="world-tonic">'+entries(Array.from({length:128},(_,n)=>[n,noteName(n)+' · '+n]),bank.tonic)+'</select>')+
     field(say('Voicing','Seslendirme'),'<select id="world-voicing">'+voiceOptions(lang,bank.voicing)+'</select>')+'</div>'+
     '<p class="field-help" id="world-preview"></p><button class="button subtle" id="apply-world-bank">'+say('Assign to A–RT','A–RT tuşlarına ata')+'</button>'+
-    '<p class="field-help">'+say('For a single assignment, click its control on the controller diagram. Pedal and helper assignments are kept when you apply a bank.','Tek bir atama için kol çiziminde ilgili tuşa tıkla. Bankayı uyguladığında pedal ve yardımcı atamaları korunur.')+'</p>'+
+    '<p class="field-help">'+say('Applying a scale bank keeps your pedal and helper assignments.','Bankayı uyguladığında pedal ve yardımcı atamaları korunur.')+'</p>'+
     '<details class="world-midi"><summary>'+say('External MIDI tuning','Harici MIDI akordu')+'</summary><div class="world-fields">'+
     field('MIDI','<select id="world-midi">'+entries([['voices',say('Per-note pitch bend','Nota başına perde bükme')],['nearest',say('Single channel · nearest 12-TET','Tek kanal · en yakın 12-TET')]],bank.midi)+'</select>')+
     field(say('Reserved voice channels','Ayrılan ses kanalları'),'<input id="world-members" type="text" inputmode="text" value="'+bank.members.join(', ')+'">')+
     '</div><button class="button subtle" id="save-world-midi">'+say('Save MIDI tuning','MIDI akordunu kaydet')+'</button><p class="field-help">'+say('Route the main and voice channels to the same sound with ±2-semitone bend range. Reserve these voice channels exclusively on this MIDI port. Channel 10 and other active player routes are excluded.','Ana kanalı ve ses kanallarını ±2 yarım ses bükme aralığıyla aynı sese yönlendir. Bu ses kanallarını MIDI portunda yalnızca bu enstrümana ayır. Kanal 10 ve etkin diğer oyuncuların kanalları dışarıda tutulur.')+'</p></details></details>';
 }
-export function renderDegreePicker(player,lang,noteName,isChord) {
-  const bank=normalizeBank(player.worldBank,player.id),s=getScale(bank.scale),say=(a,b)=>tr(lang,a,b);
+export function renderDegreePicker(bank,lang,noteName,isChord,open=false) {
+  const s=getScale(bank.scale),say=(a,b)=>tr(lang,a,b);
   const n=Math.min(s.steps.length+(s.octavePeriodic?1:0),128),degrees=[];
   for(let i=0;i<n;i++){const p=degreePitch(s,i,bank.tonic);if(p!==null)degrees.push([i,(i+1)+' · '+noteName(p)]);}
-  return '<details class="world-bank"><summary>'+say('Pick a scale degree','Diziden derece seç')+' · '+escape(scaleLabel(s,lang))+'</summary><div class="world-fields"><label>'+say('Degree','Derece')+'<select id="edit-degree">'+entries(degrees,0)+'</select></label>'+
+  return '<details id="degree-library" class="world-bank"'+(open?' open':'')+'><summary>'+say('Choose from a scale','Diziden seç')+'</summary><div class="world-fields">'+
+    scaleFields('degree',bank.scale,lang)+'<label>'+say('Tonic','Karar / kök')+'<select id="degree-tonic">'+entries(Array.from({length:128},(_,n)=>[n,noteName(n)]),bank.tonic)+'</select></label><label>'+say('Degree','Derece')+'<select id="edit-degree">'+entries(degrees,0)+'</select></label>'+
     (isChord?'<label>'+say('Voicing','Seslendirme')+'<select id="edit-voicing">'+voiceOptions(lang,bank.voicing==='note'?'thirds':bank.voicing)+'</select></label>':'')+
     '</div><button type="button" class="button subtle" id="use-world-degree">'+say('Use these pitches','Bu perdeleri kullan')+'</button></details>';
 }

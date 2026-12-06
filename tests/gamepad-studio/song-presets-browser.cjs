@@ -54,12 +54,52 @@ async function main(url) {
     const errors = [];
     page.on('pageerror', e=>errors.push(e.message));
     const player = n => page.click('[data-select-player="' + n + '"]');
-    const choose = async id => {await page.click('#song-presets'); await page.selectOption('#song-choice', id);};
+    const choose = async id => {
+      await page.click('#song-presets');
+      if(id==='yine-bir-gulnihal'){
+        await page.selectOption('#song-collection','world');
+        await page.selectOption('#song-tradition','Turkish / Ottoman');
+      } else await page.selectOption('#song-collection','mine');
+      await page.selectOption('#song-choice',id);
+    };
     const config = () => page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')));
     const label = i => page.locator('[data-pad="' + i + '"] .pad-label').innerText();
 
     await page.goto(url);
     await page.waitForFunction(()=>document.querySelector('#connection-count')?.textContent.startsWith('4/4'));
+    await player(3);
+    await page.click('#song-presets');
+    assert.equal(await page.locator('#song-choice-row').isVisible(),false);
+    await page.click('[data-close-modal]');
+    for(let i=0;i<8;i++){
+      await page.locator('.pad-card [data-edit-button="'+i+'"]').click();
+      assert.equal(await page.locator('#modal').isVisible(),true);
+      assert.equal(await page.evaluate(()=>fixture.tones.length),0);
+      await page.click('[data-close-modal]');
+    }
+    await page.locator('.pad-card [data-edit-button="0"]').click();
+    await page.selectOption('#mapping-type','chord');
+    assert.doesNotMatch(await page.locator('#degree-library summary').innerText(),/Nih|Kimseye/);
+    await page.click('#degree-library summary');
+    await page.selectOption('#degree-collection','world');
+    await page.selectOption('#degree-tradition','Turkish / Ottoman');
+    await page.selectOption('#degree-scale','tr.nihavend-song53');
+    await page.selectOption('#degree-tonic','55');
+    await page.selectOption('#edit-voicing','thirds');
+    await page.click('#use-world-degree');
+    const exact = (await page.inputValue('#custom-notes')).split(',').map(Number);
+    await page.selectOption('#mapping-octave','4');
+    const raised = (await page.inputValue('#custom-notes')).split(',').map(Number);
+    assert.deepEqual(raised,exact.map(n=>n+12));
+    await page.fill('[data-voice-cents="1"]','-15.55');await page.locator('[data-voice-cents="1"]').press('Tab');
+    const edited=(await page.inputValue('#custom-notes')).split(',').map(Number);
+    assert.equal(edited[0],raised[0]);assert.equal(edited[1],Math.round(raised[1])-.1555);assert.equal(edited[2],raised[2]);
+    await page.fill('#pad-label','My tuned chord');await page.click('#save-mapping');
+    assert.equal(await label(0),'My tuned chord');await page.reload();
+    assert.deepEqual((await config()).players[3].buttons[0].notes,edited);
+    await page.locator('.pad-card [data-edit-button="0"]').click();
+    assert.equal(await page.inputValue('#pad-label'),'My tuned chord');
+    await page.click('[data-close-modal]');
     await player(2);
     await page.selectOption('#role-select','pads');
     await page.click('#start-button');
@@ -70,7 +110,7 @@ async function main(url) {
     await page.selectOption('#pad-preset','bass-seq');
     const before = (await config()).players;
     await choose('yine-bir-gulnihal');
-    assert.equal(await page.locator('#song-choice optgroup').count(),3);
+    assert.match(await page.locator('#song-choice option:checked').evaluate(option=>option.parentElement.label),/^Songs$|^Song arrangements$/);
     assert.match(await page.locator('#song-preview').innerText(),/Segâh/);
     assert.equal(await page.locator('#song-preview a').count(),1);
     assert.ok(await page.evaluate(()=>document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth));
@@ -115,8 +155,9 @@ async function main(url) {
     await page.click('#language-button');
     assert.equal(await page.locator('#song-presets').innerText(),'Şarkı presetleri');
     await choose('yine-bir-gulnihal');
-    assert.equal(await page.locator('#song-choice optgroup[label="Klasik Türk müziği"]').count(),1);
+    assert.match(await page.locator('#song-tradition option:checked').innerText(),/Türk/);
     assert.match(await page.locator('#song-preview').innerText(),/Girişte/);
+    await page.selectOption('#song-collection','mine');
     await page.selectOption('#song-choice',id);
     await page.click('#song-delete');
     assert.match(await page.locator('#song-status').innerText(),/Rehearsal 2/);

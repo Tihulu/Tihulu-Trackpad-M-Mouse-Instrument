@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {sanitizePlayer} from './core.js';
-import {normalizeBank} from './world-bank.js';
+import {normalizeBank} from './world-bank.js?v=song-banks-2';
+import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE} from '../camera/song-repertoire.mjs';
 
 const keyPrefix = 'tihulu-gamepad-song-v1:';
@@ -97,15 +98,19 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const saveLabel = say('Save current setup', 'Mevcut düzeni kaydet');
   const title = say('Song presets', 'Şarkı presetleri');
   const buttonNames = ['A','B','X','Y','LB','RB','LT','RT'];
-  const groups = [
-    ['turkish', say('Turkish classical', 'Klasik Türk müziği')],
-    ['world', say('World', 'Dünya müziği')],
-    ['jazz','Jazz']
-  ];
+  const collectionOf = song => ['turkish','world'].includes(song.category) ? 'world' : song.category;
+  const traditionOf = song => song.tradition || getScale(song.scaleId)?.group;
+  const localizedTitle = song => lang==='tr' && song.titleTR ? song.titleTR : song.title;
+  const regionNames = {Scotland:'İskoçya', England:'İngiltere', Mexico:'Meksika'};
+  const traditionName = group => lang==='tr' ? (regionNames[group] || groupLabel(group,lang)) : group;
   const group = (label, items) => items.length
     ? '<optgroup label="' + escapeHTML(label) + '">' + options(items, selected) + '</optgroup>' : '';
   const $ = selector => document.querySelector(selector);
-  const body = `<div class="field"><label for="song-choice">${say('Repertoire & my presets','Repertuvar ve presetlerim')}</label>
+  const body = `<div class="world-fields song-filters">
+    <label>${say('Collection','Koleksiyon')}<select id="song-collection"></select></label>
+    <label id="song-tradition-row" hidden>${say('Tradition','Gelenek')}<select id="song-tradition"></select></label>
+    <label id="song-scale-row" hidden>${say('Scale / makam','Dizi / makam')}<select id="song-scale"></select></label>
+    </div><div class="field" id="song-choice-row" hidden><label for="song-choice">${say('Preset','Preset')}</label>
     <select id="song-choice"></select></div><div id="song-preview"></div>
     <div class="song-actions song-delete" hidden><button class="button ghost small" type="button" id="song-delete">${say('Delete selected preset','Seçili preseti sil')}</button>
       <button class="button subtle small" type="button" id="song-delete-confirm" hidden>${say('Confirm deletion','Silmeyi onayla')}</button></div>
@@ -120,12 +125,34 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   showModal(title, say('Player ','Oyuncu ') + slot + ' · ' + player.name, body, footer);
   const choice = $('#song-choice'), preview = $('#song-preview'), name = $('#song-name');
   const status = $('#song-status'), replace = $('#song-replace'), load = $('#song-load');
+  const collection = $('#song-collection'), tradition = $('#song-tradition'), scale = $('#song-scale');
+  let family = personal.length ? 'mine' : '', region = '', scaleId = '';
   function populate() {
-    choice.innerHTML = options([['',say('Choose a preset','Preset seç')]], selected) +
-      group(say('My presets','Presetlerim'), personal.map(s => [s.id, s.name])) +
-      groups.map(([id, label]) => group(label, SONG_REPERTOIRE.filter(s => s.category === id).map(s => [s.id,s.title]))).join('');
+    const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['mine',say('My presets','Presetlerim')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')]];
+    if (SONG_REPERTOIRE.some(song=>song.category==='experimental')) familyOptions.push(['experimental',say('Experimental','Deneysel')]);
+    collection.innerHTML = options(familyOptions,family);
+    const candidates = SONG_REPERTOIRE.filter(song=>collectionOf(song)===family);
+    const world = family==='world';
+    const traditions = [...new Set(candidates.map(traditionOf))];
+    tradition.innerHTML = options([['',say('Choose a tradition','Gelenek seç')],...traditions.map(id=>[id,traditionName(id)])],region);
+    $('#song-tradition-row').hidden = !world;
+    const regional = world ? candidates.filter(song=>traditionOf(song)===region) : candidates;
+    const scales = [...new Set(regional.map(song=>song.scaleId))];
+    scale.innerHTML = options([['',say('All scales','Tüm diziler')],...scales.map(id=>[id,scaleLabel(getScale(id),lang)])],scaleId);
+    $('#song-scale-row').hidden = scales.length<2;
+    const songs = regional.filter(song=>!scaleId || song.scaleId===scaleId);
+    const songOptions = list=>list.map(song=>[song.id,localizedTitle(song)]);
+    choice.innerHTML = options([['',family==='mine' && !personal.length ? say('No saved presets','Kayıtlı preset yok') : say('Choose a preset','Preset seç')]], selected) +
+      (family==='mine' ? options(personal.map(s=>[s.id,s.name]),selected) :
+        group(say('Songs','Eserler'),songOptions(songs.filter(s=>!s.kind || s.kind==='song'))) +
+        group(say('Song arrangements','Eser düzenlemeleri'),songOptions(songs.filter(s=>s.kind==='arrangement'))) +
+        group(say('Practice studies','Çalım etütleri'),songOptions(songs.filter(s=>s.kind==='study'))));
+    $('#song-choice-row').hidden = !family || (world && !region);
     choice.value = selected;
   }
+  collection.addEventListener('change',()=>{ family=collection.value;region='';scaleId='';selected='';populate();update(); });
+  tradition.addEventListener('change',()=>{ region=tradition.value;scaleId='';selected='';populate();update(); });
+  scale.addEventListener('change',()=>{ scaleId=scale.value;selected='';populate();update(); });
   function update() {
     selected = choice.value;
     const song = factory.get(selected), saved = personal.find(s => s.id === selected);
@@ -169,7 +196,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     try {
       const saved = saveSong(storage, name.value, player, replaceId);
       personal = personalSongs(storage);
-      selected = saved.id;
+      family = 'mine'; region = ''; scaleId = ''; selected = saved.id;
       populate();
       update();
       status.textContent = say('Saved on this device.', 'Bu cihaza kaydedildi.');
@@ -207,7 +234,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   load.addEventListener('click', () => {
     const song = factory.get(selected);
     const saved = readRecord(storage, keyPrefix + selected);
-    if (song) apply(applyRepertoire(player, song), song.title);
+    if (song) apply(applyRepertoire(player, song), localizedTitle(song));
     else if (saved) apply(applyPersonal(player, saved), saved.name);
     else {personal = personalSongs(storage); selected = ''; populate(); update();}
   });
