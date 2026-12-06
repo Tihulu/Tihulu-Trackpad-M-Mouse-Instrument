@@ -352,8 +352,13 @@ function observation(landmarks, category, aspect, mirror, needsFingers) {
   if (palm < 0.025) return {framingHint:"closer"};
   const side = category?.categoryName;
   const identity = category?.score >= 0.8 && (side === "Left" || side === "Right") ? side : null;
+  // Signed palm area distinguishes opposite knuckle orders. A hand seen edge-on
+  // has little area, so its shape cannot corroborate a conflicting side label.
+  const palmArea = aspect * ((landmarks[5].x-landmarks[17].x)*(landmarks[9].y-landmarks[0].y) -
+    (landmarks[5].y-landmarks[17].y)*(landmarks[9].x-landmarks[0].x));
   return {
     x:mirror ? 1 - palmX : palmX, y:1 - palmY, identity, landmarks,
+    palmSize:palm, palmFacing:Math.abs(palmArea) >= .2*palm*palm ? Math.sign(palmArea) : 0,
     // Wrist-to-middle-knuckle length in image heights, independent of mirrored X and pixel aspect.
     proximity:clamp((palm - .06) / .18),
     count:needsFingers ? countFingers(landmarks, aspect, palm) : null,
@@ -365,6 +370,26 @@ function observation(landmarks, category, aspect, mirror, needsFingers) {
     aperture:clamp(distance(landmarks[4], landmarks[8]) / (1.5 * palm)),
     sustainAperture:clamp(distance(landmarks[4], landmarks[12]) / (1.5 * palm))
   };
+}
+
+// Correct at most one contradictory side classification on consecutive, close
+// views of the same palm. Compare knuckles rather than fingertips so a visible
+// opening or fist can still release immediately under the usual gesture gates.
+function stabilizeHandedness(observed, tracks, time, aspect) {
+  for (const hand of observed) {
+    if (!hand.identity || !hand.palmFacing) continue;
+    const nearby = tracks.filter(track => track && Math.hypot((track.x-hand.x)*aspect,track.y-hand.y) < .14);
+    if (nearby.length !== 1) continue;
+    const prior = nearby[0];
+    if (!prior.identity || hand.identity === prior.identity || prior.wasMissing || prior.correctedSide ||
+        time < prior.sideConfirmedAt || time-prior.sideConfirmedAt >= 150 || prior.palmFacing !== hand.palmFacing ||
+        (!prior.pitches.length && prior.role !== "helper" && prior.role !== "multiHelper")) continue;
+    const radius = Math.min(.085,.45*Math.min(hand.palmSize,prior.palmSize));
+    if (![0,5,9,17].every(i => Math.hypot((hand.landmarks[i].x-prior.landmarks[i].x)*aspect,
+        hand.landmarks[i].y-prior.landmarks[i].y) <= radius)) continue;
+    hand.identity = prior.identity;
+    hand.correctedSide = true;
+  }
 }
 
 function matchCost(previous, hand, slot) {
@@ -457,6 +482,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       }
       if (a.identity && a.identity === b.identity) { a.identity = null; b.identity = null; }
     }
+    stabilizeHandedness(observed,tracks,time,width/height);
     const assigned = assignSlots(tracks, observed);
     const frame = emptyFrame();
     const rearticulate = [];
@@ -526,7 +552,10 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       // No coordinates or skeleton are reported while the detector cannot see the hand.
       const held = noteGapMS > 0 && pitches.length ? {slot,role,pitches,identity:hand.identity,trackID,
         expression:level,filter:hand.filter,missingUntil:time+noteGapMS} : null;
-      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, trackID,
+      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, trackID,role,
+        landmarks:hand.landmarks,palmSize:hand.palmSize,palmFacing:hand.palmFacing,
+        correctedSide:hand.correctedSide || (!hand.identity && prior?.correctedSide),
+        sideConfirmedAt:hand.identity && !hand.correctedSide ? time : prior?.sideConfirmedAt,
         armed,pinched,sustainArmed,sustainPinched,chordFrozen,degree,pitches,held,...countState};
       frame.hands.push({slot, role, x:hand.x, y:hand.y, identity:hand.identity, trackID, pinched:effectPinched,
         sustainPinched,chordFrozen,fist,armed,pitches,value,landmarks:hand.landmarks,
