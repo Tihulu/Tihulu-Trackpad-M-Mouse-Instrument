@@ -1,7 +1,8 @@
-import {createSongTransport} from "./song-player.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
+import {putCameraText,translateControls} from "./camera-language.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
+import {createSongTransport} from "./song-player.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));
@@ -23,8 +24,10 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   let active = false, draft = createSongDraft(), song = compileSong(draft);
   let transport = null, output = null, starting = false, error = "", cameraPitches = [], generation=0;
   let position = 0, currentBank = "main", lastEvent = null, lastBeat = -1;
-  let pianoKeys = [], sectionButtons = [], progressionButtons = [], bankButtons = [];
-  let pianoReleases=[],bankReleases=[];
+  let sectionButtons = [], progressionButtons = [], bankButtons = [];
+  let bankReleases=[];
+  const auditionNotes = new Map();
+  const selectedNotes = new Set([55]);
   let chordError="",notice="",switching=false,loadSequence=0;
   const tuningErrors=new Map();
   const blockingError=()=>error || chordError || [...tuningErrors.values()][0] || "";
@@ -46,6 +49,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
 
   function choices(select,values) {
     select.replaceChildren(...Object.entries(values).map(([id,label]) => new Option(label,id)));
+    translateControls(select);
   }
   choices(ui.songStyle,songStyles);
   choices(ui.songTuning,songTunings);
@@ -109,22 +113,22 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     noteEditor.setDisabled(locked);
     register.select.disabled=locked;
     ui.songPlay.disabled = starting || hasReleaseDebt() || Boolean(blockingError()) || Boolean(transport?.snapshot.playing || transport?.snapshot.pending);
-    ui.songStop.textContent = hasReleaseDebt() ? "Retry MIDI release" : "Stop & release";
+    putCameraText(ui.songStop,hasReleaseDebt() ? "Retry MIDI release" : "Stop & release");
     ui.songPause.disabled = !transport?.snapshot.playing;
     ui.songSave.disabled = Boolean(blockingError());
     ui.songOtherHandBox.hidden = ui.songMode.value !== "chords";
     ui.songCamera.hidden = ["listen","melodyOnly"].includes(ui.songMode.value);
     ui.songCamera.disabled = starting || Boolean(blockingError()) || !canStartCamera();
     ui.songDoublingBox.hidden = draft.style !== "traditional";
-    ui.songEditStatus.textContent = blockingError() || notice || (locked ? "Stop & release to edit tuning and voicings." : "");
+    putCameraText(ui.songEditStatus,blockingError() || notice || (locked ? "Stop & release to edit tuning and voicings." : ""));
     const hints = {
       listen:"Play the full score with the selected accompaniment through this device.",
       melody:"The accompaniment plays automatically. Start the camera and pinch to play the melody.",
       chords:"Start the camera and show 1–5 fingers for the displayed assignments. The section bank follows the score.",
       both:"The left-side hand chooses chords with 1–5 fingers. The right-side hand pinches melody notes. Swap hands in camera settings.",
-      melodyOnly:"Listen to the score melody and follow the piano. Choose a phrase loop to practise it."
+      melodyOnly:"Listen to the score melody and follow the sounding notes. Choose a phrase loop to practise it."
     };
-    ui.songModeHint.textContent = hints[ui.songMode.value];
+    putCameraText(ui.songModeHint,hints[ui.songMode.value]);
   }
 
   function renderEditor() {
@@ -152,13 +156,13 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     const offsets = tuningOffsets(draft.tuning);
     for (const [pitchClass,input] of tuningFields)
       if (!tuningErrors.has(pitchClass)) input.value = String(rounded(offsets[pitchClass]+draft.centAdjustments[pitchClass]));
-    ui.songTuningHint.textContent = draft.tuning === "score53"
+    putCameraText(ui.songTuningHint,draft.tuning === "score53"
       ? "Score coordinates use 53 equal divisions. F♯ is −13.21 cents. The meyan E is one comma flat. Each voice adds its own adjustment."
       : draft.tuning === "aeu" ? "Published Arel–Ezgi–Uzdilek ratios define this theoretical reference. The score spellings select the corresponding notes."
       : draft.tuning === "proposal53" ? "This comparison uses the initial F♯ proposal at +9.43 cents. The score reference uses −13.21 cents."
-      : "Every pitch class starts at equal temperament. The individual cent fields remain editable.";
+      : "Every pitch class starts at equal temperament. The individual cent fields remain editable.");
     bankButtons=[];
-    renderEditor(); renderProgression(); renderBeats(); renderPiano();
+    renderEditor(); renderProgression(); renderBeats(); renderAudition();
     renderState({tick:position,playing:false}); refresh();
   }
 
@@ -202,31 +206,44 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     }));
   }
 
-  function renderPiano() {
-    pianoReleases.forEach(release => release()); pianoReleases=[];
-    ui.songPiano.replaceChildren(); pianoKeys=[];
-    const offsets=tuningOffsets(draft.tuning);
-    for (let octave=2;octave<=5;octave++) {
-      const group=document.createElement("div");
-      group.className="pianoOctave";
-      let white=0;
-      for (let pitchClass=0;pitchClass<12;pitchClass++) {
-        const midi=(octave+1)*12+pitchClass, cents=offsets[pitchClass]+draft.centAdjustments[pitchClass];
-        const black=[1,3,6,8,10].includes(pitchClass);
-        const button=document.createElement("button");
-        button.type="button"; button.className=black?"pianoBlack":"pianoWhite";
-        button.style.setProperty("--key-position",String(white));
-        if (!black) white++;
-        const name=document.createElement("span"),value=document.createElement("small");
-        name.textContent=pitchNames[pitchClass]+octave; value.textContent=signed(cents)+"¢";
-        button.append(name,value);
-        button.setAttribute("aria-label",pitchNames[pitchClass]+octave+" · "+signed(cents)+" cents. Hold to audition.");
-        pianoReleases.push(holdToPlay(button,()=>[midi+cents/100],"piano-"+midi));
-        group.append(button); pianoKeys.push({midi,button});
-      }
-      ui.songPiano.append(group);
-    }
+  function addAuditionNote(midi) {
+    const key=auditionNotes.get(midi);
+    if (key) return key.button;
+    const pitchClass=midi%12, cents=tuningOffsets(draft.tuning)[pitchClass]+draft.centAdjustments[pitchClass];
+    const label=pitchNames[pitchClass]+(Math.floor(midi/12)-1)+" · "+signed(cents)+"¢";
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.note=String(midi);
+    button.textContent=label;
+    button.setAttribute("aria-label",label+". Hold to audition.");
+    const release=holdToPlay(button,()=>[midi+cents/100],"tuning-"+midi);
+    ui.auditionNotes.append(button);
+    auditionNotes.set(midi,{button,release});
+    return button;
   }
+  function renderAudition() {
+    for (const note of auditionNotes.values()) note.release();
+    auditionNotes.clear(); ui.auditionNotes.replaceChildren();
+    const notes=Array.from({length:48},(_,index)=>index+36);
+    ui.auditionNote.replaceChildren(new Option("Choose a note…",""),
+      ...notes.map(midi=>new Option(pitchNames[midi%12]+(Math.floor(midi/12)-1),String(midi))));
+    for (const midi of selectedNotes) addAuditionNote(midi);
+    ui.clearAuditionNotes.hidden=selectedNotes.size===0;
+  }
+  ui.auditionNote.addEventListener("change",()=>{
+    if (!ui.auditionNote.value) return;
+    const midi=Number(ui.auditionNote.value);
+    selectedNotes.add(midi);
+    ui.auditionNote.value="";
+    addAuditionNote(midi).focus();
+    ui.clearAuditionNotes.hidden=false;
+  });
+  ui.clearAuditionNotes.addEventListener("click",()=>{
+    selectedNotes.clear(); renderAudition();
+  });
+  ui.songAudition.addEventListener("toggle",()=>{
+    if (!ui.songAudition.open) for (const note of auditionNotes.values()) note.release();
+  });
 
   function holdToPlay(button,pitches,source) {
     let pressed=false, generation=0;
@@ -243,7 +260,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
         button.dataset.pressed="true";
       } catch (problem) {
         if (token!==generation || !pressed) return;
-        ui.songStatus.textContent=problem.message; pressed=false;
+        putCameraText(ui.songStatus,problem.message); pressed=false;
         void stopAll(problem.message,true);
       }
     }
@@ -251,7 +268,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       if (event.type === "keyup" && ![" ","Enter"].includes(event.key)) return;
       pressed=false; generation++; delete button.dataset.pressed;
       try { output?.releaseSource("audition:"+source); }
-      catch (problem) { ui.songStatus.textContent=problem.message; void stopAll(problem.message,true); }
+      catch (problem) { putCameraText(ui.songStatus,problem.message); void stopAll(problem.message,true); }
     }
     button.addEventListener("pointerdown",down); button.addEventListener("keydown",down);
     for (const name of ["pointerup","pointercancel","lostpointercapture","keyup","blur"]) button.addEventListener(name,up);
@@ -283,9 +300,9 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     ui.songSeek.value=String(position);
     ui.songTime.textContent=minutes(position/song.ticksPerQuarter*60/draft.tempo)+" / "+minutes(song.lengthTicks/song.ticksPerQuarter*60/draft.tempo);
     ui.songCurrentChord.textContent=current?.label || "Complete";
-    ui.songCurrentFinger.textContent=current ? current.finger+(current.finger===1?" finger":" fingers") : "";
+    putCameraText(ui.songCurrentFinger,current ? current.finger+(current.finger===1?" finger":" fingers") : "");
     ui.songNextChord.textContent=next?.label || "Final karar";
-    ui.songNextFinger.textContent=next ? next.finger+(next.finger===1?" finger":" fingers") : "";
+    putCameraText(ui.songNextFinger,next ? next.finger+(next.finger===1?" finger":" fingers") : "");
     ui.songPhrase.textContent=section.label; ui.songCue.textContent=section.cue;
     for (const {section:entry,button} of sectionButtons) {
       if (entry.id===section.id) button.setAttribute("aria-current","step");
@@ -313,10 +330,9 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     const melody=state.playing && settings.playMelody
       ? song.melody.filter(event => position>=event.tick && position<event.tick+event.duration).map(event => event.pitch) : [];
     const pitches=[...new Set([...cameraPitches,...melody,...(state.playing && settings.playAccompaniment ? current?.pitches || [] : [])])];
-    for (const {midi,button} of pianoKeys) button.dataset.active=String(pitches.some(pitch => Math.round(pitch)===midi));
-    ui.songPitches.textContent=pitches.length ? pitches.map(pitchLabel).join(" · ") : "Ready";
-    if (state.playing) ui.songStatus.textContent="Playing · bar "+(Math.floor(position/barTicks)+1)+" of "+Math.ceil(song.lengthTicks/barTicks);
-    else if (position>=song.lengthTicks) ui.songStatus.textContent="Complete · final Rast cadence released";
+    putCameraText(ui.songPitches,pitches.length ? pitches.map(pitchLabel).join(" · ") : "Ready");
+    if (state.playing) putCameraText(ui.songStatus,"Playing · bar "+(Math.floor(position/barTicks)+1)+" of "+Math.ceil(song.lengthTicks/barTicks));
+    else if (position>=song.lengthTicks) putCameraText(ui.songStatus,"Complete · final Rast cadence released");
     refresh();
   }
 
@@ -326,7 +342,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       if (transport) transport.seek(position);
       else renderState({tick:position,playing:false});
     } catch (problem) {
-      ui.songStatus.textContent=problem.message;
+      putCameraText(ui.songStatus,problem.message);
       void stopAll(problem.message,true);
     }
   }
@@ -340,7 +356,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       if (token!==generation || !active) return;
       output=acquired;
       if (!transport) transport=createSongTransport({song,output,onState:renderState,onError:problem => {
-        ui.songStatus.textContent=problem?.message || String(problem);
+        putCameraText(ui.songStatus,problem?.message || String(problem));
         void stopAll("Song playback stopped. Check the output.",true);
       }});
       transport.configure({...modeSettings(),tempo:draft.tempo,loop:loopSettings(),metronome:ui.songMetronome.checked,legato:true});
@@ -349,7 +365,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       await transport.start();
     } catch (problem) {
       if (token===generation) {
-        ui.songStatus.textContent=problem.message;
+        putCameraText(ui.songStatus,problem.message);
         await stopAll(problem.message,true);
       }
     }
@@ -363,16 +379,15 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       await stopAll("Stopped.");
       if (active===value) return;
       active=value; element.hidden=!value;
-      freeButton.setAttribute("aria-pressed",String(!value)); songButton.setAttribute("aria-pressed",String(value));
+      freeButton.setAttribute("aria-pressed",String(!value));
       document.body.dataset.workspace=value?"song":"free";
       onActive(value); configureCamera(); refresh();
     } finally { switching=false; freeButton.disabled=false; songButton.disabled=false; }
   }
   freeButton.addEventListener("click",()=>void selectWorkspace(false));
-  songButton.addEventListener("click",()=>void selectWorkspace(true));
   ui.songPlay.addEventListener("click",()=>void play());
   ui.songPause.addEventListener("click",()=>{
-    try { transport?.pause(); ui.songStatus.textContent="Paused · press Play song to continue"; }
+    try { transport?.pause(); putCameraText(ui.songStatus,"Paused · press Play song to continue"); }
     catch (problem) { void stopAll(problem.message,true); }
     refresh();
   });
@@ -415,7 +430,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
       const link=document.createElement("a"),url=URL.createObjectURL(blob);
       link.href=url; link.download="Tihulu-"+song.id+".json"; link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-      ui.songEditStatus.textContent="Song preset downloaded. Load it to restore these settings.";
+      putCameraText(ui.songEditStatus,"Song preset downloaded. Load it to restore these settings.");
     } catch (problem) { error=problem.message; refresh(); }
   });
   ui.songLoad.addEventListener("change",async()=>{
@@ -433,6 +448,15 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   });
   renderDraft();
   return {
+    editFinger(count) {
+      if (!active || isBusy()) return;
+      ui.songEditBank.value=currentBank;
+      ui.songEditFinger.value=String(count);
+      ui.songEditFinger.dispatchEvent(new Event("change"));
+      ui.songEditFinger.closest("details").open=true;
+      ui.songEditFinger.closest(".songEdit").open=true;
+      ui.songChordName.focus();
+    },
     capturePreset() {
       if (blockingError()) throw Error(blockingError());
       return {kind:"song",draft:normalizeSongDraft(draft),mode:ui.songMode.value,otherHand:ui.songOtherHand.value,
@@ -461,12 +485,13 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     updateCameraPitches(pitches) { cameraPitches=[...pitches]; if (active) renderState(transport?.snapshot || {tick:position,playing:false}); },
     async stop(message="Stopped · press Play song to continue") {
       generation++;
-      [...pianoReleases,...bankReleases].forEach(release => release());
+      for (const note of auditionNotes.values()) note.release();
+      bankReleases.forEach(release => release());
       const previous=transport; transport=null; starting=false; output=null; cameraPitches=[];
       try { await previous?.dispose(); }
       finally {
         renderState({tick:position,playing:false});
-        ui.songStatus.textContent=message;
+        putCameraText(ui.songStatus,message);
       }
     }
   };

@@ -1,6 +1,6 @@
-import {getGestureLegend, layouts} from "./music.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
+import {getGestureLegend, layouts} from "./music.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
 
-import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.b4d492c8d63bc0fb323bed2b8649798171874889.mjs";
+import {defaultExpressiveControllers, defaultHelperGesture} from "./expressive-helpers.111958e3fb82dc80b21b237f1e4b39f4df64899b.mjs";
 
 export const effectNames = {
   vibrato:"Vibrato · CC76/77", pitch:"Pitch bend", expression:"Expression · CC11", volume:"Volume · CC7",
@@ -185,7 +185,12 @@ export function createStageLegend(ui) {
         const chip = element("li","fingerChip");
         chip.append(element("span","fingerCount",String(count)),element("strong","fingerChord",label));
         chip.classList.toggle("unavailable", !pitches.length);
-        chip.setAttribute("aria-label",count+" "+(count === 1 ? "finger" : "fingers")+" · "+label);
+        const edit=element("button","editFinger");
+        edit.type="button";
+        edit.disabled=Boolean(ui.editChordBank?.disabled);
+        edit.dataset.finger=String(count);
+        edit.setAttribute("aria-label","Edit "+count+" "+(count===1?"finger":"fingers")+" · "+label);
+        chip.append(edit);
         ui.fingerLegend.append(chip); chips.push(chip);
       }
     }
