@@ -392,6 +392,23 @@ async function cancelledAudition(createSongWorkspace,createGestureOutput) {
     check(!workspace.snapshot.playing && attacks().length===releases().length,
       label+": final Stop retained song or audition notes");
   }
+  for (const releaseEarly of [false,true]) {
+    let resume, ready=false, played=0;
+    const coldOutput={
+      get audioState(){return ready ? "running" : "suspended";},
+      resumeAudio(){return new Promise(resolve=>{resume=()=>{ready=true;resolve(true);};});},
+      updateSource(){check(ready,"The repertoire pad played before the synth resumed");played++;},
+      releaseSource(){},
+    };
+    nextAcquisition=Promise.resolve(coldOutput);
+    const pad=get("songFingerBank").querySelector("button");
+    press(pad);await settle();
+    check(typeof resume==="function" && played===0,"The first pad did not wait for a cold synth");
+    if(releaseEarly)lift(pad);
+    resume();await settle();
+    check(played===(releaseEarly?0:1),"A cold pad ignored the state of the held input after resume");
+    lift(pad);
+  }
   await output.close(); await obsoleteOutput.close();
   check(errors.length===0,"Browser error · "+errors.join(" · "));
 }
