@@ -1,3 +1,4 @@
+import {performanceTimers} from './performance-timers.mjs';
 import {cameraLanguage} from "./camera-language.mjs";
 
 const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49};
@@ -36,7 +37,7 @@ export function mountDrumMidi(onChange) {
   function release(note) {
     const gate = sounding.get(note);
     if (!gate) return;
-    clearTimeout(gate.timer); sounding.delete(note);
+    performanceTimers.clearTimeout(gate.timer); sounding.delete(note);
     if (!off(gate.port,note)) describe();
   }
   function silence(owner) {
@@ -101,7 +102,7 @@ export function mountDrumMidi(onChange) {
       if (debt.has(port.id)) return false;
       try {
         port.send([0x99,note,Math.max(1,Math.min(127,Math.round(velocity*127)))]);
-        const timer=setTimeout(()=>release(note),85);
+        const timer=performanceTimers.setTimeout(()=>release(note),85);
         sounding.set(note,{port,timer,owner});
         return true;
       } catch {error=["MIDI delivery failed. Reconnect the drum output.","MIDI gönderilemedi. Davul çıkışını yeniden bağla."];describe();return false;}

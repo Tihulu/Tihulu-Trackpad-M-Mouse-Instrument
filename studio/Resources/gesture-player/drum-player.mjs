@@ -47,7 +47,7 @@ async function enableSound() {
     status("soundStatus", "Activating audio · tap Enable sound again if playback stays paused.");
     sync();
     const ready = await current.resume();
-    if (!ready || attempt !== audioEpoch || epoch !== motionEpoch || document.hidden || synth !== current) return false;
+    if (!ready || attempt !== audioEpoch || epoch !== motionEpoch || synth !== current) return false;
     status("soundStatus", "Sound ready · this device");
     return true;
   } catch (error) {
@@ -59,7 +59,6 @@ async function enableSound() {
 }
 
 function hit(id, velocity = .8, owner = "pad") {
-  if (document.hidden) return false;
   try {
     const wired = midiRoute?.hit(id,velocity,owner);
     const local = midiRoute?.local !== false && synth?.state === "running";
@@ -112,7 +111,7 @@ async function startMotion() {
     const permission = typeof api.requestPermission === "function" ? api.requestPermission() : Promise.resolve("granted");
     const audio = enableSound();
     const [result, ready] = await Promise.all([permission, audio]);
-    if (epoch !== motionEpoch || document.hidden) return;
+    if (epoch !== motionEpoch) return;
     if (result !== "granted" || !ready) { stopMotion(result !== "granted" ? "Motion permission denied. Tap a drum pad to play." : "Enable sound before using the air stick."); return; }
     gesture.reset(); lastMotion = performance.now(); motionState = "on";
     window.addEventListener("devicemotion", motion);
@@ -123,7 +122,7 @@ async function startMotion() {
 }
 
 function motion(event) {
-  if (motionState !== "on" || document.hidden) return;
+  if (motionState !== "on") return;
   const now = performance.now(), result = gesture.sample(event.acceleration, now);
   if (result.state === "invalid") {
     status("motionStatus", "Waiting for gravity-free acceleration. You can play the pads.");
@@ -173,7 +172,7 @@ document.addEventListener("keydown", event => {
   const drum = drumKit.find(item => item.key === event.key.toLowerCase());
   if (drum) { event.preventDefault(); hit(drum.id); }
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
+document.addEventListener("freeze", stopAll);
 window.addEventListener("pagehide", () => { stopAll(); synth?.close().catch(() => {}); synth = null; });
 window.addEventListener("orientationchange", () => {
   gesture.reset();

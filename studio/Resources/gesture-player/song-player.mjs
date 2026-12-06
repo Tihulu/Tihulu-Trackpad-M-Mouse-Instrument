@@ -1,3 +1,4 @@
+import {performanceTimers} from './performance-timers.mjs';
 import {createDrumSynth} from "./drums.mjs";
 import {maximumOutputNotes} from "./output.mjs";
 
@@ -83,7 +84,7 @@ function eventIndex(events) {
 
 /** Deterministic score transport. Source changes are atomic; no future MIDI
  * messages or browser-time note-offs survive pause, seek or a suspended tab. */
-export function createSongTransport({song:input,output,onState,onError,onBeat,clock,scheduler=globalThis,
+export function createSongTransport({song:input,output,onState,onError,onBeat,clock,scheduler=performanceTimers,
   sourcePrefix="song",metronomeFactory=()=>createDrumSynth(),documentObject=globalThis.document,
   windowObject=globalThis.window}={}) {
   const song=normalizeSong(input);
@@ -183,7 +184,6 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
   function pump() {
     if (!playing || disposed) return;
     try {
-      if (documentObject?.hidden) {pause("hidden");return;}
       if ((output.panicEpoch ?? 0)!==epoch) {pause("panic");return;}
       if (output.audioState && output.audioState!=="running") {pause("audio-paused");return;}
       const at=now(),current=position(at);
@@ -206,7 +206,6 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
     } catch (error) {fail(error);}
   }
   function begin() {
-    if (documentObject?.hidden) {pending=false;reason="hidden";notify(true);return false;}
     if (tick>=song.lengthTicks)tick=options.loop?.startTick ?? 0;
     if (options.loop && (tick<options.loop.startTick || tick>=options.loop.endTick))tick=options.loop.startTick;
     anchorTick=tick;anchorTime=now();cycle=0;lastCycle=0;lastBeatTick=tick-1e-7;lastAudibleBeatTick=tick-1e-7;
@@ -262,9 +261,8 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
   function stop() {
     assertOpen();pause("stopped");tick=options.loop?.startTick ?? 0;anchorTick=tick;ended=false;notify(true);return snapshot();
   }
-  function hidden(){if(documentObject?.hidden && (playing || pending))try{pause("hidden");}catch(error){fail(error);}}
   function pagehide(){if(playing || pending)try{pause("hidden");}catch(error){fail(error);}}
-  documentObject?.addEventListener?.("visibilitychange",hidden);
+  documentObject?.addEventListener?.("freeze",pagehide);
   windowObject?.addEventListener?.("pagehide",pagehide);
   return {
     start,pause,stop,seek,configure,
@@ -273,7 +271,7 @@ export function createSongTransport({song:input,output,onState,onError,onBeat,cl
       if(disposed)return;
       try {pause("closed");}finally {
         disposed=true;request++;stopTimer();closeMetronome();
-        documentObject?.removeEventListener?.("visibilitychange",hidden);
+        documentObject?.removeEventListener?.("freeze",pagehide);
         windowObject?.removeEventListener?.("pagehide",pagehide);
       }
     }

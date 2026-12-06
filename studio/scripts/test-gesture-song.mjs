@@ -135,9 +135,11 @@ test("pending song audio activation remains cancellable and a stale resume never
   assert.equal(transport.start(),true);assert.equal(h.timers.size,1);transport.dispose();
 });
 
-test("visibility, pagehide and external panic stop the timer and release only song lanes",()=>{
+test("visibility preserves playback; freeze, pagehide and panic stop the timer and release only song lanes",()=>{
   const h=harness(),transport=h.create();h.sources.set("camera",{pitches:[60]});transport.start();h.at(.4);
   h.documentObject.hidden=true;h.documentObject.dispatchEvent(new Event("visibilitychange"));
+  const before=h.updates.length;h.advance(1.4);assert.ok(h.updates.length>before);assert.equal(transport.snapshot.playing,true);
+  h.documentObject.dispatchEvent(new Event("freeze"));
   assert.equal(transport.snapshot.playing,false);assert.equal(h.timers.size,0);assert.deepEqual([...h.sources.keys()],["camera"]);
   h.documentObject.hidden=false;transport.start();h.windowObject.dispatchEvent(new Event("pagehide"));
   assert.equal(transport.snapshot.playing,false);assert.equal(h.timers.size,0);

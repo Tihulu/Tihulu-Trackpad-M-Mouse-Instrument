@@ -266,18 +266,18 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     get("penSamples").hidden=!color;
     sampleButtons.forEach(button=>button.disabled=!active || !color);
     putCameraText(get("penModeHint"),color
-      ? "Use contrasting colored tips or tape; sample each pen in the preview."
-      : "Use two dark pens against a lighter, plain background.");
+      ? "Tap a colored barrel, cap or strip of tape. One sampled pen is enough to play."
+      : "Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
     if (sampling===null) putCameraText(get("penSampleStatus"),active
-      ? "Choose a pen, then tap its colored tip in the preview."
-      : "Start the camera and sample each pen in the preview.");
+      ? "Choose a pen, then tap its colored barrel or cap in the preview."
+      : "Start the camera, then sample a colored barrel or cap in the preview.");
   }
   sampleButtons.forEach((button,index)=>button.addEventListener("click",()=>{
     if(!active || trackMode.value!=="color") return;
     if(sampling===index){cancelSampling();syncSampling();return;}
     sampling=index;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
     scene.focus();paintSample();
-    putCameraText(get("penSampleStatus"),"Tap the colored tip. With a keyboard, move the crosshair with arrows and press Enter.");
+    putCameraText(get("penSampleStatus"),"Tap the colored barrel or cap. With a keyboard, position the crosshair and press Enter.");
   }));
   scene.tabIndex=-1;
   scene.addEventListener("pointerdown",event=>{
@@ -301,9 +301,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   function describeMode() {
     putCameraText(get("penInstructions"),editing
-      ? "Drag a piece to move it, or drag its corner to resize. Arrow keys move; Alt and arrows resize."
-      : trackMode.value==="color" ? "Point both pen tips down. Lift above a drum, then cross its upper edge to strike."
-      : "Use two dark pens against a light background. Point the tips down and strike through a drum’s upper edge.");
+      ? "Editing is silent. Move or resize the pieces, then choose Play kit to strike."
+      : "Lift a numbered tip above a drum and strike through its upper edge.");
   }
   function setEditing(value) {
     if (editing===value) return;

@@ -15,8 +15,18 @@
 <section id="penKit" aria-labelledby="penHeading">
 <div class="penHeading"><h2 id="penHeading">Two-pen camera kit</h2>
 <div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
-<p class="hint" id="penInstructions">Point both pen tips down. Lift above a drum, then cross its upper edge to strike.</p>
+<p class="hint" id="penInstructions">Lift a numbered tip above a drum and strike through its upper edge.</p>
 <div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
+<p id="penCameraStatus" role="status">Camera off</p><p id="penTrackingStatus" aria-live="off"></p>
+<details id="penSettings"><summary>Tracking &amp; calibration</summary>
+<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shape">Automatic · shape and color</option><option value="color">Sample pen colors</option></select></label>
+<label>Tracked end<select id="penTipEnd"><option value="auto">Auto · free end</option><option value="upper">Upper end</option><option value="lower">Lower end</option></select></label>
+<label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
+<label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
+<p id="penModeHint" class="hint">Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.</p>
+<div id="penSamples" hidden><div class="transport"><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1</button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2</button></div>
+<p id="penSampleStatus" role="status">Start the camera, then sample a colored barrel or cap in the preview.</p></div>
+</details>
 <div id="penMoveControls" hidden>
 <button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
 <p id="penMoveStatus" class="hint" role="status" hidden></p>
@@ -26,7 +36,6 @@
 <div id="penZones" role="group" aria-label="Drum regions"></div>
 <span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
 </div>
-<p id="penCameraStatus" role="status">Camera off</p><p id="penTrackingStatus" aria-live="off"></p>
 <div id="zoneEditor" hidden>
 <div class="settings"><label>Selected piece<select id="zoneChoice"></select></label><label>Drum sound<select id="zoneSound"></select></label></div>
 <div class="zonePosition">
@@ -38,14 +47,6 @@
 <div class="transport"><button id="addZone" type="button">Add piece</button><button id="removeZone" type="button">Remove selected piece</button></div>
 <p class="hint" id="penSaveStatus">Your kit layout is saved in this browser.</p>
 </div>
-<details id="penSettings"><summary>Tracking &amp; calibration</summary>
-<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shape">Pen shape</option><option value="color">Sample two colors</option></select></label>
-<label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
-<label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
-<p id="penModeHint" class="hint">Use two dark pens against a lighter, plain background.</p>
-<div id="penSamples" hidden><div class="transport"><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1</button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2</button></div>
-<p id="penSampleStatus" role="status">Start the camera and sample each pen in the preview.</p></div>
-</details>
 </section>
 <section id="drumRouting" aria-labelledby="drumOutputHeading"><h2 id="drumOutputHeading">Drum output</h2>
 <div class="settings"><label>Play through<select id="drumOutput"><option value="synth">This device · synth</option><option value="midi">MIDI output</option><option value="both">This device and MIDI</option></select></label>
