@@ -18,6 +18,20 @@ const labels = {
 const drumKits = ['studio', 'electronic', 'lofi'];
 const padPresets = ['notes', 'dj', 'chords', 'bass', 'custom'];
 const generatedPresets = ['jam', 'drums', 'helpers'];
+// These labels were written to sessions as ordinary text by the first release.
+const legacyJamNames = [
+  ['Modern davul', 'Modern drums'],
+  ['DJ pad', 'DJ pads'],
+  ['Synth helper'],
+  ['Akor & melodi', 'Chords & melody'],
+];
+
+function isLegacyDefault(name, slot) {
+  if (!legacyJamNames[slot]) return false;
+  const number = slot + 1;
+  return legacyJamNames[slot].includes(name) ||
+    [`Davulcu ${number}`, `Drummer ${number}`, `Helper ${number}`, `Player ${number}`].includes(name);
+}
 
 function instrumentLabelKeys(player) {
   switch (player.role) {
@@ -61,14 +75,28 @@ export function playerDisplay(player = {}, language = 'en') {
 /** Preserve the original record's naming intent when a sanitizer or role preset replaces its fields. */
 export function withPlayerDisplay(player, language = 'en', source = player) {
   const origin = source && typeof source === 'object' ? source : {};
-  const {namePreset: _legacyMarker, ...result} = player;
+  const {namePreset: _legacyMarker, previousName: _previousName, ...result} = player;
   const provenance = nameMode(origin);
   const view = playerDisplay({ ...result, name: origin.name, nameMode: provenance }, language);
-  return { ...result, name: view.title, nameMode: view.nameMode };
+  const backup = cleanName(origin.previousName);
+  return { ...result, name: view.title, nameMode: view.nameMode, nameVersion: 2,
+    ...(view.nameMode === 'auto' && isLegacyDefault(backup, player.id) ? {previousName: backup} : {}) };
+}
+
+/** Used only at the boundary where an old saved session or imported file enters the app. */
+export function restorePlayerDisplay(player, language, raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const name = cleanName(source.name);
+  // Another release saved unmarked names as 'custom', including literal template defaults.
+  // Match the original slot, not its current role. Keep the ambiguous name recoverable.
+  const ambiguous = source.nameVersion !== 2 && source.nameMode !== 'auto' &&
+    !generatedPresets.includes(source.namePreset) && isLegacyDefault(name, player.id);
+  if (ambiguous) return withPlayerDisplay(player, language, {nameMode:'auto', previousName:name});
+  return withPlayerDisplay(player, language, source);
 }
 
 /** Saving an empty name restores automatic naming. Nonempty text is explicitly a custom name. */
 export function renamePlayer(player, input, language = 'en') {
   const name = cleanName(input);
-  return withPlayerDisplay(player, language, { name, nameMode: name ? 'custom' : 'auto' });
+  return withPlayerDisplay(player, language, { name, nameMode: name ? 'custom' : 'auto', previousName: player.previousName });
 }

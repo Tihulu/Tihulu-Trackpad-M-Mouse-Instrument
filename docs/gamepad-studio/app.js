@@ -9,7 +9,7 @@ import { DRUMS, BUTTONS, AXES, createPlayer, rolePreset, sanitizePlayer, Gamepad
 import { MidiManager } from './midi.js';
 import { Performance } from './performance.js';
 import { openCalibration } from './calibration.js';
-import { playerDisplay, withPlayerDisplay, renamePlayer } from './player-display.js';
+import { playerDisplay, withPlayerDisplay, restorePlayerDisplay, renamePlayer } from './player-display.js?v=2';
 import { createCalibrationBackup, readCalibrationBackup } from './calibration-backup.js';
 import { DeviceProfiles } from './device-profiles.js';
 import { controllerSVG } from './controller-view.js';
@@ -69,7 +69,7 @@ function refreshPlayerNames() {
 
 function restorePlayer(raw, index) {
   const player = sanitizePlayer(raw, index);
-  return withPlayerDisplay(player, lang, raw);
+  return restorePlayerDisplay(player, lang, raw);
 }
 
 function switchLanguage() {
@@ -103,6 +103,16 @@ try {
   if(saved?.version===1&&Array.isArray(saved.players)&&saved.players.length===4){
     lang=saved.lang==='tr'?'tr':'en';players=saved.players.map(restorePlayer);
     master=clamp(saved.master??.72,0,1);bpm=clamp(saved.bpm??110,40,240);selected=clamp(saved.selected??0,0,3);
+    // Persist only repaired name fields on first load, keeping the rest of the saved session intact.
+    let repaired=false;
+    for(const p of players){
+      const raw=saved.players[p.id];
+      if(p.previousName && raw?.nameVersion!==2){
+        Object.assign(raw,{name:p.name,nameMode:p.nameMode,nameVersion:p.nameVersion,previousName:p.previousName});
+        repaired=true;
+      }
+    }
+    if(repaired)localStorage.setItem(STORE,JSON.stringify(saved));
   }
 } catch { storageGood=false; }
 let profileStorage;
@@ -563,6 +573,15 @@ function showModal(title,subtitle,body,footer=''){
   if(!$('#modal').open)$('#modal').showModal();
 }
 function closeModal(){ $('#modal').close();modalKind='';editor=null; }
+function openPlayerName(slot) {
+  const p=players[slot], display=playerDisplay(p,lang);
+  modalKind='rename';editor={slot};
+  const previous=p.previousName?`<button type="button" class="button subtle small" id="use-previous-name">${tr('Önceki kayıtlı adı kullan','Use previous saved name')}</button>`:'';
+  showModal(tr('Oyuncuna bir ad ver','Name your player'),'',`<div class="field"><label for="player-name-input">${tr('Oyuncu / enstrüman adı','Player / instrument name')}</label>
+    <input id="player-name-input" type="text" maxlength="32" placeholder="${escapeHTML(display.modeTitle)}" value="${escapeHTML(display.nameMode==='custom'?p.name:'')}">
+    <p class="field-help">${tr('Etkin modu başlık olarak kullanmak için adı boş bırak.','Leave the name blank to use the active mode as the title.')}</p>${previous}</div>`,
+    `<button class="button primary" id="save-name">${tr('Kaydet','Save')}</button>`);
+}
 function openButtonEditor(index){
   const p=players[selected];editor={slot:selected,index,mapping:structuredClone(p.buttons[index]||{type:'off'}),kind:'button'};modalKind='button';
   const label=buttonLabel(index,lang);
@@ -728,7 +747,7 @@ document.addEventListener('click',async e=>{
   if(target.hasAttribute('data-output')){changePlayer(Number(target.dataset.player),'output',target.dataset.output);return;}
   if(target.hasAttribute('data-connect-midi')){await connectMidi();return;}
   if(target.hasAttribute('data-preset')){loadPreset(target.dataset.preset);return;}
-  if(target.hasAttribute('data-rename')){modalKind='rename';editor={slot:Number(target.dataset.rename)};showModal(tr('Oyuncuna bir ad ver','Name your player'),' ',`<div class="field"><label for="player-name-input">${tr('Oyuncu / enstrüman adı','Player / instrument name')}</label><input id="player-name-input" type="text" maxlength="32" value="${escapeHTML(players[editor.slot].name)}"><p class="field-help">${tr('Etkin modu başlık olarak kullanmak için adı boş bırak.','Leave the name blank to use the active mode as the title.')}</p></div>`,`<button class="button primary" id="save-name">${tr('Kaydet','Save')}</button>`);return;}
+  if(target.hasAttribute('data-rename')){openPlayerName(Number(target.dataset.rename));return;}
   switch(target.id){
     case 'start-button':performanceEngine.running||startTask?stopPlaying(true):await startPlaying();break;
     case 'language-button':switchLanguage();break;
@@ -752,6 +771,10 @@ document.addEventListener('click',async e=>{
     }
     case 'apply-logic-jam':applyLogicJam();break;
     case 'save-axis':saveAxisMapping();break;
+    case 'use-previous-name':{
+      const field=$('#player-name-input');
+      field.value=players[editor.slot].previousName;field.focus();break;
+    }
     case 'save-name':{
       const slot=editor.slot;
       players[slot]=renamePlayer(players[slot],$('#player-name-input').value,lang);
