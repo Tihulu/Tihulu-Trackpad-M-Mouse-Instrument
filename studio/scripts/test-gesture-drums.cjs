@@ -90,7 +90,8 @@ test("drum surface supports phone layout, touch, keyboard, motion, audio resume 
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-drums-"));
   try {
     const source=path.join(__dirname,"../Resources/gesture-player");
-    for (const name of ["drums.html","drums.css","camera-language.mjs","drums.mjs","drum-player.mjs"])
+    for (const name of ["drums.html","drums.css","camera-language.mjs","drums.mjs","drum-player.mjs",
+      "drum-midi.mjs","pen-camera.mjs","pen-tracker.mjs","pen-kit.mjs"])
       fs.copyFileSync(path.join(source,name),path.join(directory,name));
     const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+rehearse+')(frame).then(()=>document.body.dataset.result="pass",error=>document.body.dataset.result=error.message);';
     const file=path.join(directory,"fixture.html");

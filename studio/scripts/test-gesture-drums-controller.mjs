@@ -38,7 +38,9 @@ function fixture() {
     hit(id,velocity){if(this.state!=="running")throw Error("Audio paused"); this.hits.push([id,velocity]);},
     silence(){this.released++;}, async resume(){this.state="running";return true;}, async close(){this.closed++;this.state="closed";}};
   let create=()=>audio;
-  const context={window,document,mountCameraLanguage,putCameraText,AirDrumGesture,drumKit,createDrumSynth:()=>create(),
+  const context={window,document,mountCameraLanguage,putCameraText,
+    mountDrumMidi:()=>({local:true,ready:false,held:false,hit(){},silence(){}}),
+    mountPenCamera:()=>({active:false,stop(){}}),AirDrumGesture,drumKit,createDrumSynth:()=>create(),
     performance:{now:()=>time},setInterval:callback=>intervals.push(callback),setTimeout:()=>0,clearTimeout(){}};
   vm.runInNewContext(source,context);
   return {audio,window,document,get:document.getElementById,

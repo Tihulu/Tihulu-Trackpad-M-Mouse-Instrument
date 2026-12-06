@@ -10,11 +10,48 @@
 <header><span>Tihulu Instrument</span><a href="/gesture/index.html">Hand Studio</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></header>
 <main>
 <h1>Drum Pads &amp; Air Drums</h1>
-<p>Play the kit on this device. Enable sound, then tap a pad.</p>
 <div class="transport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button></div>
 <p id="soundStatus" role="status">This device · percussion</p>
+<section id="penKit" aria-labelledby="penHeading">
+<div class="penHeading"><h2 id="penHeading">Two-pen camera kit</h2>
+<div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
+<p class="hint" id="penInstructions">Point both pen tips down. Lift above a drum, then cross its upper edge to strike.</p>
+<div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
+<div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage">
+<video id="penVideo" muted playsinline autoplay></video>
+<div id="penZones" role="group" aria-label="Drum regions"></div>
+<span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
+</div>
+<p id="penCameraStatus" role="status">Camera off</p><p id="penTrackingStatus" aria-live="off"></p>
+<div id="zoneEditor" hidden>
+<div class="settings"><label>Selected piece<select id="zoneChoice"></select></label><label>Drum sound<select id="zoneSound"></select></label></div>
+<div class="zonePosition">
+<label>Left (%)<input type="number" id="zoneX" min="0" max="100" step=".1" inputmode="decimal"></label>
+<label>Top (%)<input type="number" id="zoneY" min="0" max="100" step=".1" inputmode="decimal"></label>
+<label>Width (%)<input type="number" id="zoneWidth" min="4" max="100" step=".1" inputmode="decimal"></label>
+<label>Height (%)<input type="number" id="zoneHeight" min="4" max="100" step=".1" inputmode="decimal"></label>
+</div>
+<div class="transport"><button id="addZone" type="button">Add piece</button><button id="removeZone" type="button">Remove selected piece</button></div>
+<p class="hint" id="penSaveStatus">Your kit layout is saved in this browser.</p>
+</div>
+<details id="penSettings"><summary>Tracking &amp; calibration</summary>
+<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shape">Pen shape</option><option value="color">Sample two colors</option></select></label>
+<label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
+<label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
+<p id="penModeHint" class="hint">Use two dark pens against a lighter, plain background.</p>
+<div id="penSamples" hidden><div class="transport"><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1</button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2</button></div>
+<p id="penSampleStatus" role="status">Start the camera and sample each pen in the preview.</p></div>
+</details>
+</section>
+<section id="drumRouting" aria-labelledby="drumOutputHeading"><h2 id="drumOutputHeading">Drum output</h2>
+<div class="settings"><label>Play through<select id="drumOutput"><option value="synth">This device · synth</option><option value="midi">MIDI output</option><option value="both">This device and MIDI</option></select></label>
+<label id="drumPortRow">MIDI destination<select id="drumPort"><option value="">Choose a destination</option></select></label></div>
+<button id="scanDrumMIDI" type="button">Find MIDI destinations</button><p id="drumMidiStatus" role="status"></p>
+</section>
+<section aria-labelledby="padHeading"><h2 id="padHeading">Drum pads</h2>
 <div id="pads" aria-label="Drum pads"></div>
 <p class="hint">On a computer, use A S D F G H J K. Touch screens support simultaneous pads.</p>
+</section>
 <section aria-labelledby="airHeading">
 <h2 id="airHeading">Phone air stick</h2>
 <p>Choose the drum, hold the phone still, then make a small stick motion.</p>

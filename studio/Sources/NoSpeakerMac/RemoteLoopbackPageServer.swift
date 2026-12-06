@@ -36,6 +36,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let required = HandStudioAsset.allCases.filter { asset in
             if asset == .cameraLanguage { return player.contains("./camera-language.mjs") }
             if asset == .cameraPresets || asset == .songRepertoire { return importsPresets }
+            if asset.isPenDrumAsset { return false }
             if asset.isSongAsset || asset.isDrumAsset { return importsSongs }
             if asset == .chordNoteEditor { return importsChordEditor }
             return true
@@ -213,7 +214,10 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private var pairedHandsAvailable: Bool { !endpoint.isLoopback && handStudioDirectory != nil }
     private var drumsAvailable: Bool {
         guard let directory = handStudioDirectory else { return false }
-        return HandStudioAsset.allCases.filter(\.isDrumAsset).allSatisfy {
+        guard let player = try? String(contentsOf: directory.appendingPathComponent(HandStudioAsset.drumPlayer.rawValue),
+                                       encoding: .utf8) else { return false }
+        let importsPenCamera = player.contains("./pen-camera.mjs")
+        return HandStudioAsset.allCases.filter { $0.isDrumAsset && (!$0.isPenDrumAsset || importsPenCamera) }.allSatisfy {
             FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
         }
     }
@@ -233,13 +237,14 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         respond(id, content: page, type: "text/html; charset=utf-8")
     }
     private func respondWithHandStudio(_ id: UUID, asset: HandStudioAsset, atRoot: Bool = false) {
-        guard !asset.isDrumAsset || drumsAvailable, let directory = handStudioDirectory,
+        guard !asset.isDrumAsset || asset == .drums || drumsAvailable, let directory = handStudioDirectory,
               var data = try? Data(contentsOf: directory.appendingPathComponent(asset.rawValue), options: .mappedIfSafe)
         else { close(id); return }
         // Modules resolve their own imports relative to /gesture/player.mjs.
         if asset == .index, var html = String(data: data, encoding: .utf8) {
             if !drumsAvailable {
                 html = html.replacingOccurrences(of: "<a href=\"/gesture/drums.html\">Drum Pads &amp; Air Drums</a>", with: "")
+                    .replacingOccurrences(of: "<a href=\"/gesture/drums.html\">Drum pads &amp; two-pen camera kit</a>", with: "")
             }
             if atRoot {
                 html = html.replacingOccurrences(of: "href=\"./style.css\"", with: "href=\"/gesture/style.css\"")
