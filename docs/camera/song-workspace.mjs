@@ -1,7 +1,7 @@
-import {createSongTransport} from "./song-player.mjs";
-import {createChordNoteEditor} from "./chord-note-editor.mjs";
+import {createSongTransport} from "./song-player.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createChordNoteEditor} from "./chord-note-editor.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

@@ -1,13 +1,13 @@
-import {loadPlayerTracker} from "./standalone-tracker.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
-import {createChordNoteEditor} from "./chord-note-editor.mjs";
-import {createSongWorkspace} from "./song-workspace.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createChordNoteEditor} from "./chord-note-editor.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createSongWorkspace} from "./song-workspace.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
-import {createExpressiveHelperBank, defaultExpressiveControllers} from "./expressive-helpers.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
+import {createExpressiveHelperBank, defaultExpressiveControllers} from "./expressive-helpers.58dde93773a292cd196dfa168dfd1590d2a225eb.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
