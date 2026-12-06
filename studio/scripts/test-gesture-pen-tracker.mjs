@@ -26,10 +26,10 @@ const sample=(tracker,pens,now,z=zones)=>tracker.update(scene(pens),now,z);
 const close=(a,b,tolerance=.025)=>assert.ok(Math.abs(a-b)<tolerance,a+' should be near '+b);
 const colors={mode:'color',colors:[cyan,pink]};
 
-test('colour calibration samples the selected physical swatch and declines a neutral barrel or empty frame',()=>{
+test('colour calibration samples coloured caps and neutral shafts, rejecting a plain wall or empty frame',()=>{
   const frame=scene([{x:.2,y:.55,marker:cyan},{x:.8,y:.55,marker:pink}]);
   assert.deepEqual(samplePenColor(frame,.2,.55),cyan);assert.deepEqual(samplePenColor(frame,.8,.55),pink);
-  assert.equal(samplePenColor(frame,.2,.45),null);assert.equal(samplePenColor(frame,.5,.8),null);
+  assert.deepEqual(samplePenColor(frame,.2,.45),black);assert.equal(samplePenColor(frame,.5,.8),null);
   assert.equal(samplePenColor(frame,-.01,.5),null);assert.equal(samplePenColor(null,.4,.4),null);
 });
 
@@ -92,7 +92,8 @@ test('occlusion, paused video, swapped calibration and a fresh frame reset conta
   const changed=sample(tr,pen(.26,.64),920);
   assert.equal(changed.pens[0],null);assert.ok(changed.pens[1]);assert.equal(changed.hits.length,0);
   tr.reset();assert.deepEqual(tr.update(null,960,zones),{pens:[null,null],hits:[]});
-  const uncalibrated=createPenTracker({mode:'color'});assert.deepEqual(sample(uncalibrated,pen(.4,.4),0).pens,[null,null]);
+  const uncalibrated=createPenTracker({mode:'color'});const first=sample(uncalibrated,pen(.4,.4),0);
+  assert.equal(first.pens.filter(Boolean).length,1);assert.deepEqual(first.hits,[]);
 });
 
 test('a rotated stream and a repeated video timestamp cannot generate a hit',()=>{
@@ -204,4 +205,55 @@ test('a pale translucent barrel can be sampled but an isolated colour speck is n
   const tracker=createPenTracker({mode:'color',colors:[swatch,null],tipEnd:'upper'});
   const {pens}=tracker.update(frame,0);
   assert.ok(pens[0]);close(pens[0].x,.7);
+});
+
+test('sample a glossy stripe from its surrounding coloured barrel, and reject a large flat patch of that colour',()=>{
+  const ink=[143,191,163];
+  const frame=scene([],[[40,24,9,54,ink],[44,25,1,52,[245,246,244]],[90,0,69,119,ink]]);
+  assert.deepEqual(samplePenColor(frame,44/159,50/119),ink);
+  assert.equal(samplePenColor(frame,115/159,62/119),null);
+});
+
+test('a translucent stripe showing the coloured wall still samples the neighbouring barrel',()=>{
+  const wall=[221,188,162],ink=[76,162,92];
+  const frame=scene([],[[0,0,240,180,wall],[70,30,5,55,ink],[72,30,1,55,wall]],240,180);
+  const color=samplePenColor(frame,72/239,60/179);
+  assert.deepEqual(color,ink);
+  assert.equal(samplePenColor(frame,.8,.4),null);
+  const tracker=createPenTracker({mode:'color',colors:[color,null]});
+  const result=tracker.update(frame,0);
+  close(result.pens[0].x,72/239);
+  assert.equal(result.pens[1],null);
+});
+
+test('long neutral shafts can be calibrated by luminance without tracking light walls or dark squares',()=>{
+  for(const ink of [[32,32,32],[247,246,245]]){
+    const frame=scene([{x:.7,y:.59,ink}],[[32,34,11,11,ink]]);
+    assert.deepEqual(samplePenColor(frame,.7,.46),ink);
+    assert.equal(samplePenColor(frame,.22,.32),null);
+    const tracker=createPenTracker({mode:'color',colors:[ink,null]});
+    const {pens}=tracker.update(frame,0);
+    close(pens[0].x,.7);close(pens[0].y,.59);
+    assert.equal(pens[1],null);
+  }
+});
+
+for (const [fps,period] of [[30,125],[30,100],[60,125],[60,100]]) test(
+  'two pens play clean '+(1000/period)+' Hz rolls at '+fps+' FPS, automatically and after sampling',()=>{
+  for(const options of [{mode:'color'},colors,{mode:'shape'}]){
+    const tracker=createPenTracker(options),hits=[[],[]];
+    for(let frame=0;frame<2*fps;frame++){
+      const time=frame*1000/fps;
+      const y=p=>.59-.078*Math.cos(p*Math.PI*2/period);
+      const pens=[{x:.25,y:y(time),marker:cyan},{x:.76,y:y(time),marker:pink}];
+      for(const hit of sample(tracker,pens,time).hits)hits[hit.pen].push(hit.zoneId);
+    }
+    const expected=2000/period;
+    assert.deepEqual(hits[0],Array(expected).fill('left'),JSON.stringify(options));
+    assert.deepEqual(hits[1],Array(expected).fill('right'),JSON.stringify(options));
+    for(let frame=2*fps;frame<2*fps+6;frame++){
+      const still=sample(tracker,[{x:.25,y:.52,marker:cyan},{x:.76,y:.52,marker:pink}],frame*1000/fps);
+      assert.deepEqual(still.hits,[]);
+    }
+  }
 });

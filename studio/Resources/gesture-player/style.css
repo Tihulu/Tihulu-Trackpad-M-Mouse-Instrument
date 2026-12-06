@@ -336,3 +336,10 @@ body[data-workspace=song] #openStage, body[data-workspace=song] #activePreset[da
 .accomp-fields { display:flex; flex-wrap:wrap; gap:.7rem; margin:.8rem 0; }
 .accomp-fields label { display:grid; gap:.3rem; }
 .accomp-fields select { max-width:100%; }
+
+.groove-picker {display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-block:.5rem;}
+.drum-lane-tools {display:flex; align-items:center; flex-wrap:wrap; gap:.6rem;}
+.drum-lane-tools select {width:auto; min-width:7rem; max-width:100%;}
+.drum-lane-tools label {display:inline-flex; align-items:center; gap:.35rem; margin:0;}
+.drum-lane-tools input {width:auto;}
+.drum-pattern-row.drum-muted {opacity:.65;}

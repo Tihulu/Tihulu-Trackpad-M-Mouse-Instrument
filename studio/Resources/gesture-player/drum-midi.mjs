@@ -1,7 +1,7 @@
 import {performanceTimers} from './performance-timers.mjs';
 import {cameraLanguage} from "./camera-language.mjs";
 
-const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49};
+const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49, clap:39, rim:37, ride:51, cowbell:56};
 const preference = "tihulu.handStudio.drumOutput.v1";
 
 // All percussion uses GM channel 10. Release just the notes this page owns.
