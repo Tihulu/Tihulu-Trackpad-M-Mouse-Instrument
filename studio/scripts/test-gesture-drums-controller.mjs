@@ -123,10 +123,13 @@ test("a second explicit audio tap can resume a pending activation without duplic
   assert.equal(app.get("stop").disabled,false);
 });
 
-test("hiding the page releases voices and removes motion ownership", async () => {
+test("hidden motion stays active until the page freezes", async () => {
   const app=fixture(); await app.get("startMotion").emit("click");
   app.document.hidden=true; await app.document.emit("visibilitychange");
+  assert.notEqual(app.get("motionStatus").textContent,"Motion off");
+  await app.motion(0,0); await app.motion(0,70); await app.motion(20,80);
+  const count=app.audio.hits.length;assert.ok(count>0);await app.document.emit("freeze");
   assert.ok(app.audio.released>0); assert.equal(app.get("motionStatus").textContent,"Motion off");
   await app.motion(0,0); await app.motion(0,70); await app.motion(20,80);
-  assert.equal(app.audio.hits.length,0);
+  assert.equal(app.audio.hits.length,count);
 });

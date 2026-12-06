@@ -1,3 +1,5 @@
+import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
+import {performanceTimers} from './performance-timers.mjs';
 import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.mjs";
 import {loadPlayerTracker} from "./standalone-tracker.mjs";
 import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
@@ -616,7 +618,7 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
-let songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
+let cameraAccompaniment=null, songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
@@ -968,7 +970,8 @@ function draw(frame,options){
 }
 function neutral(run){
   run.waitingNotes=0;run.mapper.reset();run.expressive?.reset();
-  if (songRun || songWorkspace?.active) run.output.updateControls([],{});
+  cameraAccompaniment?.harmony("camera",[]);
+  if (songRun || songWorkspace?.active || cameraAccompaniment?.active) run.output.updateControls([],{});
   else run.output.silence();
   songWorkspace?.updateCameraPitches([]);draw(empty);renderHands(empty);
 }
@@ -977,12 +980,13 @@ async function stopAll(msg="Stopped. Start again when ready.",error=false){
   closing=true;midiRequest++;const run=session,test=testRun,song=songRun;session=null;testRun=null;songRun=null;
   if(run){
     acquiring=false;run.trackListeners?.abort();run.trackerAbort.abort();
-    clearInterval(run.watch);
+    performanceTimers.clearInterval(run.watch);
     if(run.callback!=null)ui.video.cancelVideoFrameCallback?.(run.callback);
     for(const track of run.stream?.getTracks()||[])track.stop();
     ui.video.srcObject=null;run.tracker?.close();run.mapper.reset();
   }
   if(test)clearTimeout(test.timer);
+  try { cameraAccompaniment?.stop(); } catch { /* closeOutput retries the original port. */ }
   try { await songWorkspace?.stop(msg); }
   catch { /* The output below retains and retries any outstanding MIDI releases. */ }
   draw(empty);renderHands(empty);ui.idle.hidden=false;say(msg,error);
@@ -1101,7 +1105,7 @@ async function start(){
         }
       }catch{void stopAll("Could not read the camera or release its previous gesture.",true);}
     }
-    run.watch=setInterval(watch,45);
+    run.watch=performanceTimers.setInterval(watch,45);
     await ui.video.play();if(session!==run)return;
     navigator.mediaDevices.enumerateDevices?.().then(devices=>{
       if(session!==run)return;
@@ -1154,7 +1158,11 @@ async function start(){
       deliverPlan(current,result.landmarks || []);
     }
     function deliverPlan(plan,observedLandmarks) {
-      const pitches=plan.pitches.map(p=>p.pitch);
+      const chordSlots=plan.hands.filter(h=>h.role==="chord" || h.role==="fingerChord").map(h=>h.slot);
+      const hasChordRole=roles().some(role=>role==="chord" || role==="fingerChord");
+      const harmony=plan.pitches.filter(n=>!hasChordRole || chordSlots.includes(n.slot)).map(n=>n.pitch);
+      const dry=cameraAccompaniment.harmony("camera",harmony);
+      const pitches=plan.pitches.filter(n=>dry.length || (hasChordRole && !chordSlots.includes(n.slot))).map(n=>n.pitch);
       let waiting;
       if(run.expressive){
         const controls=run.expressive.update(plan.hands);
@@ -1222,20 +1230,7 @@ function pauseHiddenCamera() {
   if (session || testRun || songRun) void stopAll("Camera paused. Start again when ready.");
 }
 window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden || !(session || testRun || songRun)) return;
-  const host = nativeMIDI && window.webkit?.messageHandlers?.tihuluStudioWindow;
-  if (!host) { void stopAll("Page hidden. Start again when ready."); return; }
-  // Moving the same WKWebView between its sidebar and window can make it
-  // briefly hidden. A detached camera may keep tracking while Logic is in front.
-  const original = [session, testRun, songRun];
-  setTimeout(async () => {
-    if (!document.hidden || original.every((run, i) => !run || run !== [session, testRun, songRun][i])) return;
-    let keep = false;
-    try { keep = await host.postMessage("cameraCanContinue"); } catch {}
-    if (!keep && document.hidden && original.some((run, i) => run && run === [session, testRun, songRun][i])) pauseHiddenCamera();
-  }, 220);
-});
+document.addEventListener("freeze",()=>void stopAll("Page suspended. Start again when ready."));
 changeSettings();
 restoreFingerBank();
 async function loadTuningLink() {
@@ -1283,7 +1278,10 @@ async function acquireSongOutput() {
   return run.promise;
 }
 
-songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
+cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acquireOutput:acquireSongOutput,
+  releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
+  onError:message=>stopAll(message,true)});
+songWorkspace=createSongWorkspace({onAuditionChord:(source,pitches)=>cameraAccompaniment.harmony(source,pitches),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
   canStartCamera:()=>!ui.start.disabled,
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),
@@ -1348,9 +1346,9 @@ songWorkspace=createSongWorkspace({element:ui.songPanel,acquireOutput:acquireSon
 });
 
 function capturePerformancePreset() {
-  if (songWorkspace.active) return songWorkspace.capturePreset();
+  if (songWorkspace.active) return {...songWorkspace.capturePreset(),liveAccompaniment:cameraAccompaniment.snapshot()};
   if (chordEditError || cameraSettingsError()) throw Error(chordEditError || cameraSettingsError());
-  return {kind:"instrument",layout:ui.layout.value,swap:ui.swap.checked,scale:ui.scale.value,root:Number(ui.root.value),
+  return {kind:"instrument",liveAccompaniment:cameraAccompaniment.snapshot(),layout:ui.layout.value,swap:ui.swap.checked,scale:ui.scale.value,root:Number(ui.root.value),
     firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),chord:ui.chord.value,
     octaveOffset:laneOffset,assignments:selectedChordSlots().map(normalizeChordSlot),
     helpers:currentHelperConfigurations().map(entry=>({...entry,controllers:[...entry.controllers]})),
@@ -1381,7 +1379,9 @@ function validatedInstrumentSetup(raw) {
 
 async function loadPerformancePreset(request) {
   if (request.kind==="perform") return songWorkspace.openPiece(request.item);
-  if (request.kind==="song" || request.kind==="repertoire") return songWorkspace.loadPreset(request);
+  if (request.kind==="song" || request.kind==="repertoire") {
+    await songWorkspace.loadPreset(request);cameraAccompaniment.restore(request.liveAccompaniment);return;
+  }
   let raw=request;
   if (request.kind==="factory") {
     const {item}=request;
@@ -1411,6 +1411,7 @@ async function loadPerformancePreset(request) {
     ui.fingerEditorDetails.open=false;
   }
   try {localStorage.setItem(laneRegisterKey,String(laneOffset));} catch {}
+  cameraAccompaniment.restore(setup.liveAccompaniment);
   changeSettings({target:ui.layout});showTuning();
 }
 

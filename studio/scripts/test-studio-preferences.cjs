@@ -130,6 +130,7 @@ test('the drum page restores its kit, per-camera swatches, routing and language 
   const data = {
     'tihulu.airDrums.penKit.v1': '{"version":1,"mirror":false,"zones":[]}',
     'tihulu.handStudio.penCamera.v1': '{"mode":"color","colors":{"user":[[220,0,40],[0,230,90]]}}',
+    'tihulu.handStudio.accompaniment.v1': '{"arp":"up","drums":{"enabled":true},"bpm":98}',
     'tihulu.handStudio.drumOutput.v1': '{"mode":"both","port":"studio-out"}',
     'tihulu.handStudio.language.v1': 'tr',
   };

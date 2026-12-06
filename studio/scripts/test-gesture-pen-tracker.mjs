@@ -129,3 +129,79 @@ test('one downstroke cannot hit two vertically stacked rows; fast and slow thres
   }
   assert.deepEqual(run('soft'),['upper']);assert.deepEqual(run('firm'),['lower']);
 });
+
+// A shaded green barrel and a backlit grip against cabinet and window edges.
+// This is procedurally drawn and contains no camera photographs.
+function markerScene({tip=.4,hand=true,ink=[133,177,112],x=.7,marks=true}={}) {
+  const w=240,h=180, marksList=marks ? [[18,40,4,73,[70,70,64]],[152,24,3,72,[55,57,53]],[211,52,3,53,[75,71,70]]] : [];
+  const frame=scene([],marksList,w,h);
+  const start=Math.round(tip*h),end=start+43,left=Math.round(x*w);
+  function set(px,py,rgb) {if(px>=0 && px<w && py>=0 && py<h) frame.data.set([...rgb,255],(py*w+px)*4);}
+  for(let y=start;y<=end;y++)for(let d=-3;d<=3;d++) {
+    const shift=.63+.34*(d+3)/6;
+    set(left+d-Math.floor((y-start)/21),y,ink.map(channel=>Math.round(channel*shift)));
+  }
+  if(hand)for(let y=end+1;y<end+22;y++)for(let px=left-15;px<left+12;px++)set(px,y,[143,103,82]);
+  return frame;
+}
+
+test('an upright shaded coloured barrel displaces still architectural edges and follows the free end to a strike',()=>{
+  const tracker=createPenTracker();
+  for(const [time,tip] of [[0,.39],[32,.44],[64,.53],[96,.64]]) {
+    const {pens,hits}=tracker.update(markerScene({tip}),time,zones);
+    assert.equal(pens.filter(Boolean).length,1,'one visible pen');
+    const point=pens.find(Boolean);
+    close(point.x,.70);close(point.y,tip,.025);
+    assert.deepEqual(hits.map(h=>h.zoneId),tip>.60?['right']:[]);
+  }
+  // The closed hand/skin-colour cue disappears. Keep the same physical end
+  // and do not jump an entire barrel length during a stationary hold.
+  const held=tracker.update(markerScene({tip:.64,hand:false}),128,zones);
+  close(held.pens.find(Boolean).y,.64,.025);
+  assert.deepEqual(held.hits,[]);
+});
+
+test('explicit upper and lower end work in both modes and changing ends clears strike history',()=>{
+  const frame=markerScene({tip:.43,hand:false});
+  const swatch=samplePenColor(frame,.699,.46);
+  assert.ok(swatch);
+  for (const mode of ['shape','color']){
+    const tracker=createPenTracker({mode,colors:[swatch,null],tipEnd:'upper'});
+    close(tracker.update(frame,0,zones).pens.find(Boolean).y,.43);
+    tracker.configure({tipEnd:'lower'});
+    const result=tracker.update(frame,38,zones);
+    close(result.pens.find(Boolean).y,.43+43/180);
+    assert.deepEqual(result.hits,[]);
+  }
+});
+
+test('sampling a barrel chooses the tapped pen over a same-colour pen on the other side',()=>{
+  const frame=scene([{x:.25,y:.62,ink:cyan},{x:.75,y:.62,ink:cyan}]);
+  const tracker=createPenTracker({mode:'color',colors:[cyan,null],tipEnd:'lower'});
+  tracker.anchor(0,{x:.75,y:.48});
+  const {pens,hits}=tracker.update(frame,0,zones);
+  close(pens[0].x,.75);
+  assert.equal(pens[1],null);assert.deepEqual(hits,[]);
+});
+
+test('a dark shaft entering a cluttered room remains tracked when held still',()=>{
+  const tracker=createPenTracker();
+  const edges=[{x:.12,y:.72},{x:.44,y:.79},{x:.9,y:.71}];
+  assert.equal(sample(tracker,edges,0).pens.filter(Boolean).length,0);
+  for(const time of [32,64,96,128]){
+    const result=sample(tracker,[...edges,{x:.73,y:.54}],time);
+    assert.equal(result.pens.filter(Boolean).length,1);
+    close(result.pens.find(Boolean).x,.73);assert.deepEqual(result.hits,[]);
+  }
+});
+
+test('a pale translucent barrel can be sampled but an isolated colour speck is not a swatch',()=>{
+  const pale=[161,184,157];
+  const frame=scene([{x:.7,y:.59,ink:pale}],[[30,40,1,1,pale]]);
+  assert.equal(samplePenColor(frame,30/159,40/119),null);
+  const swatch=samplePenColor(frame,.7,.47);
+  assert.deepEqual(swatch,pale);
+  const tracker=createPenTracker({mode:'color',colors:[swatch,null],tipEnd:'upper'});
+  const {pens}=tracker.update(frame,0);
+  assert.ok(pens[0]);close(pens[0].x,.7);
+});

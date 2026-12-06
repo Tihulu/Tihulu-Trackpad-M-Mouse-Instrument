@@ -37,6 +37,10 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let required = HandStudioAsset.allCases.filter { asset in
             if asset == .cameraLanguage { return player.contains("./camera-language.mjs") }
             if asset == .cameraPresets || asset == .songRepertoire { return importsPresets }
+            if asset == .performanceTimers { return player.contains("./performance-timers.mjs") }
+            if [.cameraAccompaniment, .accompanimentClock, .drumPattern].contains(asset) {
+                return player.contains("./camera-accompaniment.mjs")
+            }
             if asset.isPenDrumAsset { return false }
             if asset.isSongAsset || asset.isDrumAsset { return importsSongs }
             if asset == .chordNoteEditor { return importsChordEditor }

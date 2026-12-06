@@ -301,3 +301,28 @@ test("three native 128-EDO degrees on the same MIDI key retain independent tunin
   assert.deepEqual(bends().slice(-3), [8192,8192,8192]);
   await out.close();
 });
+
+test("sequencer channel 10 and microtonal chord owners release independently and retry the original port",async()=>{
+  const port=receiver(), out=await createGestureOutput({mode:"midi",port,channel:1,microtonal:true,helper:null});
+  const triad=[55,55+13*12/53,55+31*12/53];
+  out.updateSource("accompaniment:arp",triad,{velocity:100});
+  out.drumHit({id:"kick",note:36,velocity:112});
+  out.drumHit({id:"hat",note:42,velocity:88});
+  const attacks=port.messages.filter(([s])=>(s>>4)===9);
+  for(const [i,target] of triad.entries()){
+    const [s,n]=attacks[i], bend=port.messages.findLast(([status])=>status===0xe0+(s&15));
+    assert.ok(Math.abs(n+(bend[1]+128*bend[2]-8192)/4096-target)<.00013);
+  }
+  assert.deepEqual(attacks.slice(-2),[[0x99,36,112],[0x99,42,88]]);
+  out.releaseSource("accompaniment:arp");
+  assert.equal(port.messages.filter(([s])=>(s>>4)===8 && s!==0x89).length,3);
+  assert.equal(port.messages.some(([s])=>s===0x89),false);
+  port.state="disconnected";
+  await assert.rejects(out.close(),/Reconnect/);
+  const replacement=receiver("other");
+  await assert.rejects(out.close(replacement),/original/);
+  assert.equal(replacement.messages.length,0);
+  const original=receiver();
+  await out.close(original);
+  assert.deepEqual(original.messages,[[0x89,36,0],[0x89,42,0]]);
+});

@@ -79,7 +79,7 @@ async function main() {
       "./"+versions["scale-catalog.mjs"]);
     assert.equal(scales,113);
     for (const name of ["camera-language.mjs","camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
-      "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md","pen-tracker.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs"]) {
+      "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md","pen-tracker.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
       const response = await context.request.get(new URL(name,page.url()).href);
       assert.equal(response.status(),200,name);
@@ -153,7 +153,7 @@ async function main() {
     assert.ok(vendor.some(item=>item.url.endsWith("hand_landmarker.task")),"Camera model was not loaded");
     assert.ok(vendor.every(item=>item.status===200),JSON.stringify(vendor));
     for (const name of firstParty) assert.ok(cohort.has(name),"The entry loaded an asset from another revision: "+name);
-    for (const alias of ["player.mjs","song-workspace.mjs","song-player.mjs","music.mjs","drum-player.mjs","pen-tracker.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs","style.css","drums.css","pages.css"])
+    for (const alias of ["player.mjs","song-workspace.mjs","song-player.mjs","music.mjs","drum-player.mjs","pen-tracker.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs","style.css","drums.css","pages.css"])
       assert.ok(firstParty.has(versions[alias]),"The entry did not exercise "+alias);
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);

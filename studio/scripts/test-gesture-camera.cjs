@@ -873,8 +873,11 @@ async function rehearse(scenario) {
   if(scenario==="hidden"){
     Object.defineProperty(document,"hidden",{value:true,configurable:true});
     document.dispatchEvent(new Event("visibilitychange"));await tick();
-    check(events(9)===1 && events(8)===1 && track.readyState==="ended" && !get("start").disabled,
-      "Hiding the player left a camera note or live capture running");
+    check(events(9)===1 && events(8)===0 && track.readyState!=="ended","Visibility stopped the camera");
+    pinched=false;frame();pinched=true;frame();check(events(9)===2 && events(8)===1,"Fresh hidden gestures did not play");
+    document.dispatchEvent(new Event("freeze"));await tick();
+    check(events(9)===2 && events(8)===2 && track.readyState==="ended" && !get("start").disabled,
+      "Freezing the player left a camera note or live capture running");
     return;
   }
   if(scenario==="framing"){
@@ -996,7 +999,7 @@ const cases = {
   qualityOnly:"without video callbacks only new decoded frames play and a frozen image releases sound",
   recognitionCadence:"fresh consecutive captures keep their gestures through inference, with stale and discontinuous video still releasing",
   frozenCapture:"new callbacks with repeated capture timestamps cannot change a gesture or renew its stale deadline",
-  hidden:"hiding the player releases its note and closes the camera",
+  hidden:"hidden camera responds to new gestures; freezing releases notes and closes capture",
   visibleBlur:"a visible player keeps performing when another window receives focus and retains its stale-capture deadline",
   framing:"partially visible palm gets a framing hint, neutral release and measurable hand checks",
   late:"continuous video and delayed hand landmarks keep the preview open, show the hand and hold off musical events",

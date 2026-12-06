@@ -1,3 +1,4 @@
+import {normalizeAccompaniment} from './gamepad-accompaniment.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {normalizeBank} from './world-bank.js';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
@@ -154,6 +155,7 @@ export function sanitizePlayer(raw, index = 0) {
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
     ...(role === 'pads' ? {padPreset} : {}),
+    ...(source.accompaniment ? {accompaniment:normalizeAccompaniment(source.accompaniment,index)} : {}),
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),

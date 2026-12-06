@@ -9,6 +9,7 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
     case logicJam = "logic-jam.js", midi = "midi.js", pads = "pad-behavior.js", performance = "performance.js"
     case player = "player-display.js", sequence = "sequencer.js", sequenceSettings = "sequence-settings.js"
     case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js"
+    case accompaniment = "gamepad-accompaniment.js", drumPattern = "drum-pattern.mjs", timers = "performance-timers.mjs"
     case songPresets = "song-presets.js"
     case license = "LICENSE.txt"
 

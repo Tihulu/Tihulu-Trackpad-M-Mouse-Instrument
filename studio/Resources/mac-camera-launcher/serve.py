@@ -128,7 +128,7 @@ def main():
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
         "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
         "gesture/drums.html", "gesture/drums.css", "gesture/drums.mjs", "gesture/drum-player.mjs",
-        "gesture/pen-tracker.mjs", "gesture/pen-kit.mjs", "gesture/pen-camera.mjs", "gesture/drum-midi.mjs",
+        "gesture/pen-tracker.mjs", "gesture/pen-kit.mjs", "gesture/pen-camera.mjs", "gesture/drum-midi.mjs", "gesture/performance-timers.mjs", "gesture/drum-pattern.mjs", "gesture/accompaniment-clock.mjs", "gesture/camera-accompaniment.mjs",
         "gesture/camera-language.mjs", "gesture/camera-presets.mjs", "gesture/song-repertoire.mjs",
         "gesture/chord-note-editor.mjs", "gesture/song-workspace.mjs", "gesture/song-player.mjs",
         "gesture/song-library.mjs", "gesture/kimseye-score.mjs", "gesture/kimseye-arrangement.mjs",

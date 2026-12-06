@@ -6,11 +6,27 @@ const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const hueDistance = (a,b) => Math.min(Math.abs(a-b),360-Math.abs(a-b));
 const validRGB = rgb => Array.isArray(rgb) && rgb.length===3 && rgb.every(c=>Number.isFinite(c)&&c>=0&&c<=255);
 
-function hue(r,g,b) {
+function hue(r,g,b,allowShade=false) {
   const hi=Math.max(r,g,b), span=hi-Math.min(r,g,b);
-  if (hi<34 || span<22 || span/hi<.24) return null;
+  if (hi<34 || span<(allowShade ? 13 : 22) || span/hi<(allowShade ? .13 : .24)) return null;
   const sector=hi===r ? (g-b)/span : hi===g ? 2+(b-r)/span : 4+(r-g)/span;
   return (sector*60+360)%360;
+}
+
+// Broad bands keep a translucent barrel connected as the background and exposure change.
+// Calibration also checks that a pale swatch occupies several adjacent pixels.
+function shaftColour(r,g,b) {
+  const hi=Math.max(r,g,b), span=hi-Math.min(r,g,b);
+  if(hi<43 || span<16 || span/hi<.15)return 0;
+  const sector=hi===r ? (g-b)/span : hi===g ? 2+(b-r)/span : 4+(r-g)/span;
+  const angle=(sector*60+360)%360;
+  if(angle<11 || angle>=335)return 4;
+  if(angle<49)return 5;
+  if(angle<69)return 6;
+  if(angle<162)return 7;
+  if(angle<204)return 8;
+  if(angle<255)return 9;
+  return 10;
 }
 
 function validFrame(frame) {
@@ -18,22 +34,23 @@ function validFrame(frame) {
     && frame.width>=3 && frame.height>=3 && frame.data?.length>=frame.width*frame.height*4;
 }
 
-/** Sample a saturated tip, barrel or band. A neutral/dim swatch is unsuitable for colour tracking. */
+/** Sample the colour at a physical tip, barrel or band, including a pale translucent barrel. */
 export function samplePenColor(frame,x,y) {
   if (!validFrame(frame) || ![x,y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)) return null;
   const {width,height,data}=frame;
   const cx=Math.round(x*(width-1)),cy=Math.round(y*(height-1));
   const offset=(cy*width+cx)*4;
-  const target=hue(data[offset],data[offset+1],data[offset+2]);
+  const target=hue(data[offset],data[offset+1],data[offset+2],true);
   if (target===null || data[offset+3]<128) return null;
   const channels=[[],[],[]],radius=clamp(Math.round(Math.min(width,height)/120),1,4);
   for(let sy=Math.max(0,cy-radius);sy<=Math.min(height-1,cy+radius);sy++){
     for(let sx=Math.max(0,cx-radius);sx<=Math.min(width-1,cx+radius);sx++){
-      const i=(sy*width+sx)*4,h=hue(data[i],data[i+1],data[i+2]);
+      const i=(sy*width+sx)*4,h=hue(data[i],data[i+1],data[i+2],true);
       if(data[i+3]<128 || h===null || hueDistance(target,h)>24)continue;
       for(let c=0;c<3;c++)channels[c].push(data[i+c]);
     }
   }
+  if(channels[0].length<3)return null;
   return channels.map(v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)]);
 }
 
@@ -45,14 +62,25 @@ class Candidates {
     const w=Math.max(3,Math.round(frame.width*ratio)),h=Math.max(3,Math.round(frame.height*ratio));
     if(this.width===w && this.height===h)return;
     this.width=w;this.height=h;
-    this.mask=new Uint8Array(w*h);this.grey=new Uint8Array(w*h);
+    this.mask=new Uint8Array(w*h);this.colourMask=new Uint8Array(w*h);this.warm=new Uint8Array(w*h);this.grey=new Uint8Array(w*h);
     this.motion=new Uint8Array(w*h);this.hasHistory=false;
     this.integral=new Uint32Array((w+1)*(h+1));this.queue=new Int32Array(w*h);
+  }
+  gripCoverage(x,y,ux,uy,thickness) {
+    const width=this.width,height=this.height;
+    const reach=clamp(thickness,3,Math.min(width,height)*.075);
+    let warm=0,total=0;
+    for(const along of [.7,1.4,2.2]) for(const across of [-1.3,-.65,0,.65,1.3]) {
+      const px=Math.round(x+(ux*along-uy*across)*reach),py=Math.round(y+(uy*along+ux*across)*reach);
+      if(px<0 || py<0 || px>=width || py>=height)continue;
+      total++;warm+=this.warm[py*width+px];
+    }
+    return total?warm/total:0;
   }
   label(frame,profiles,shape) {
     this.buffers(frame);
     const {width:w,height:h,grey,mask,integral}=this,{data}=frame,stride=w+1;
-    const targets=profiles.map(rgb=>validRGB(rgb)?hue(...rgb):null);
+    const targets=profiles.map(rgb=>validRGB(rgb)?hue(...rgb,true):null);
     // Nearby swatches describe the same class. A single component cannot become two pens.
     const shared=targets.every(v=>v!==null) && hueDistance(...targets)<36;
     for(let y=0;y<h;y++){
@@ -61,17 +89,19 @@ class Candidates {
       for(let x=0;x<w;x++){
         const i=y*w+x,sx=Math.min(frame.width-1,Math.floor((x+.5)*frame.width/w));
         const p=(sy*frame.width+sx)*4,r=data[p],g=data[p+1],b=data[p+2];mask[i]=0;
+        this.warm[i]=r>45 && r>g*1.09 && g>b*1.03 && r-b>14 ? 1 : 0;
         if(shape) {
+          this.colourMask[i]=data[p+3]>=128?shaftColour(r,g,b):0;
           const luminance=(77*r+150*g+29*b)>>8;
           this.motion[i]=this.hasHistory && Math.abs(luminance-grey[i])>=20 ? 1 : 0;
           grey[i]=luminance;
           rowSum+=grey[i];integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+rowSum;
           if(data[p+3]>=128 && grey[i]<160 && Math.max(r,g,b)-Math.min(r,g,b)<65)mask[i]=3;
         } else if(data[p+3]>=128) {
-          const h=hue(r,g,b);if(h===null)continue;
+          const h=hue(r,g,b,true);if(h===null)continue;
           const d0=targets[0]===null?Infinity:hueDistance(h,targets[0]);
           const d1=targets[1]===null?Infinity:hueDistance(h,targets[1]);
-          if(Math.min(d0,d1)<=23)mask[i]=shared?3:d0<=d1?1:2;
+          if(Math.min(d0,d1)<=29)mask[i]=shared?3:d0<=d1?1:2;
         }
       }
     }
@@ -89,8 +119,9 @@ class Candidates {
       }
     }
   }
-  components(shape) {
-    const {mask,width:w,height:h,queue}=this, unit=Math.min(w,h);
+  components(shape,tipEnd,colourShaft=false) {
+    const {width:w,height:h,queue}=this,unit=Math.min(w,h);
+    const mask=colourShaft ? this.colourMask : this.mask;
     const out=[];
     for(let seed=0;seed<mask.length;seed++){
       const group=mask[seed];if(!group)continue;
@@ -116,48 +147,91 @@ class Candidates {
       const minor=Math.max(1,Math.sqrt(Math.max(0,(xx+yy-spread)/2)*12));
       const aspect=major/minor,shaft=aspect>=3.2;
       if(shape && (!shaft || major<unit*.105 || minor>unit*.092))continue;
+      // Coloured kit edges and folds can be long, thin lines. A barrel occupies
+      // a two-dimensional strip around its axis, even when only partly visible.
+      if(colourShaft && (minor<Math.max(1.8,unit*.012) || size<major*minor*.53))continue;
+      if(!shape && shaft && minor<1.5)continue;
       if(!shape && !shaft && (major>unit*.21 || size<.33*major*minor))continue;
       if(major>unit*.9)continue;
-      let tipX=cx,tipY=cy;
+      let tipX=cx,tipY=cy,otherX=cx,otherY=cy,upper=null;
       if(shaft){
         const angle=Math.atan2(2*xy,xx-yy)/2;
-        // A plain shaft has no directional texture. Use its lower end; a near-horizontal
-        // shaft has no reliable striking end. A compact coloured cap uses its centre.
+        // The end facing away from the grip can point either up or down.
         if(Math.abs(Math.sin(angle))<.25)continue;
         const sign=angle<0?-1:1,ux=Math.cos(angle)*sign,uy=Math.sin(angle)*sign;
-        let projection=-Infinity;
+        let top=Infinity,bottom=-Infinity;
         for(let j=0;j<size;j++){
-          const i=queue[j],x=i%w,y=(i-x)/w;
-          projection=Math.max(projection,(x-cx)*ux+(y-cy)*uy);
+          const i=queue[j],x=i%w,y=(i-x)/w,d=(x-cx)*ux+(y-cy)*uy;
+          top=Math.min(top,d);bottom=Math.max(bottom,d);
         }
-        let ex=0,ey=0,n=0;const end=projection-Math.max(1,major*.055);
+        let tx=0,ty=0,tn=0,bx=0,by=0,bn=0;
+        const band=Math.max(1,major*.055);
         for(let j=0;j<size;j++){
-          const i=queue[j],x=i%w,y=(i-x)/w;
-          if((x-cx)*ux+(y-cy)*uy>=end){ex+=x;ey+=y;n++;}
+          const i=queue[j],x=i%w,y=(i-x)/w,d=(x-cx)*ux+(y-cy)*uy;
+          if(d<=top+band){tx+=x;ty+=y;tn++;}
+          if(d>=bottom-band){bx+=x;by+=y;bn++;}
         }
-        tipX=ex/n;tipY=ey/n;
+        tx/=tn;ty/=tn;bx/=bn;by/=bn;
+        // With no directional cue, keep the original tip-down convention.
+        // An upright barrel usually ends at a hand below it. Compare the warm
+        // colour around each end, outside the shape itself. Explicit end choice
+        // also works with gloves, unusual lighting or a bare background.
+        upper=tipEnd==='upper' || (tipEnd==='auto' &&
+          this.gripCoverage(bx,by,ux,uy,minor)-this.gripCoverage(tx,ty,-ux,-uy,minor)>.20);
+        tipX=upper?tx:bx;tipY=upper?ty:by;otherX=upper?bx:tx;otherY=upper?by:ty;
       }
       const confidence=shaft?clamp(.52+aspect*.032,.54,.96):clamp(.50+size/(unit*.75),.55,.95);
       const activity=Math.min(1,movingPixels/size*4);
-      out.push({group,x:(tipX+.5)/w,y:(tipY+.5)/h,confidence,activity});
+      out.push({group:colourShaft?3:group,x:(tipX+.5)/w,y:(tipY+.5)/h,confidence,activity,colourShaft,
+        otherX:(otherX+.5)/w,otherY:(otherY+.5)/h,minor:minor/unit,upper});
     }
     return out.sort((a,b)=>b.confidence+b.activity*.5-a.confidence-a.activity*.5).slice(0,14);
   }
 }
 
+function sameShaft(a,b) {
+  const dx=b.otherX-b.x,dy=b.otherY-b.y,len=Math.hypot(dx,dy);
+  if(!len)return false;
+  function onAxis(x,y){
+    const fraction=((x-b.x)*dx+(y-b.y)*dy)/(len*len);
+    return fraction>=-.12 && fraction<=1.12 &&
+      Math.abs((x-b.x)*dy-(y-b.y)*dx)/len<Math.max(.012,b.minor*.7);
+  }
+  return onAxis(a.x,a.y) && onAxis(a.otherX,a.otherY);
+}
+
 function track() {
-  return {point:null,time:-Infinity,born:null,moved:false,vx:0,vy:0,missed:false,armed:new Set(),lastHit:-Infinity,deepest:null};
+  return {point:null,upper:null,time:-Infinity,born:null,moved:false,vx:0,vy:0,missed:false,armed:new Set(),lastHit:-Infinity,deepest:null};
 }
 function predicted(track,now) {
   const t=clamp((now-track.time)/1000,0,.09);
   return {x:track.point.x+t*track.vx,y:track.point.y+t*track.vy};
 }
 
-function choose(candidates,tracks,now) {
+// Keep the chosen end of a held shaft across frames. Flickering light near a hand
+// must not jump the cursor an entire pen length and synthesize a downward strike.
+function trackedEnd(candidate,track) {
+  if(track.upper===null || candidate.upper===null || track.upper===candidate.upper)return candidate;
+  return {...candidate,x:candidate.otherX,y:candidate.otherY,otherX:candidate.x,otherY:candidate.y,upper:track.upper};
+}
+
+function distanceToShaft(point,candidate) {
+  const dx=candidate.otherX-candidate.x,dy=candidate.otherY-candidate.y;
+  const lengthSquared=dx*dx+dy*dy;
+  const fraction=lengthSquared ? clamp(((point.x-candidate.x)*dx+(point.y-candidate.y)*dy)/lengthSquared,0,1) : 0;
+  return Math.hypot(point.x-candidate.x-fraction*dx,point.y-candidate.y-fraction*dy);
+}
+
+function choose(candidates,tracks,now,anchors) {
   const predictions=tracks.map(t=>t.point?predicted(t,now):null);
   const scores=tracks.map((t,id)=>candidates.map(c=>{
     if(!(c.group&(1<<id)))return -Infinity;
-    if(!t.point)return 1+c.confidence*.20+c.activity*.5+(id===0 ? .006 : 0)+(id===0 ? 1-c.x : c.x)*.002;
+    if(!t.point) {
+      const fromTap=anchors[id]?distanceToShaft(anchors[id],c):0;
+      return 1+c.confidence*.20+c.activity*.5+(c.colourShaft ? .20 : 0)-Math.min(1,fromTap*5)
+        +(id===0 ? .006 : 0)+(id===0 ? 1-c.x : c.x)*.002;
+    }
+    c=trackedEnd(c,t);
     const elapsed=(now-t.time)/1000,d=distance(predictions[id],c);
     // A stroke reverses near its apex. Prediction decides ambiguous identities;
     // distance from the last observed tip also admits a physically close reversal.
@@ -208,27 +282,36 @@ function strike(t,p,now,zones,minSpeed) {
 
 /** One detector per camera stream. Input uses the ImageData shape without a DOM dependency. */
 export function createPenTracker(options={}) {
-  let mode='shape',colors=[null,null],minSpeed=speeds.normal;
+  let mode='shape',tipEnd='auto',colors=[null,null],minSpeed=speeds.normal;
   let tracks,lastTime,lastPens,frameWidth,frameHeight;
+  let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
-    tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
+    anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
     frameWidth=0;frameHeight=0;detector.hasHistory=false;
   }
   function configure(input={}) {
     if(input.mode==='color' || input.mode==='shape')mode=input.mode;
+    if(['auto','upper','lower'].includes(input.tipEnd))tipEnd=input.tipEnd;
     if(Array.isArray(input.colors))colors=[0,1].map(i=>validRGB(input.colors[i])?[...input.colors[i]]:null);
     if(Object.hasOwn(speeds,input.sensitivity))minSpeed=speeds[input.sensitivity];
     reset();
   }
   function update(frame,now,zones=[]) {
     if(!validFrame(frame)||!Number.isFinite(now)){reset();return {pens:[null,null],hits:[]};}
-    if(now<lastTime || now-lastTime>180 || frame.width!==frameWidth || frame.height!==frameHeight)reset();
+    if(Number.isFinite(lastTime) && (now<lastTime || now-lastTime>180 || frame.width!==frameWidth || frame.height!==frameHeight))reset();
     if(now===lastTime)return {pens:lastPens,hits:[]};
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
     for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
     detector.label(frame,colors,mode==='shape');
-    const candidates=detector.components(mode==='shape');
+    let candidates=detector.components(mode==='shape',tipEnd);
+    if(mode==='shape') {
+      const coloured=detector.components(true,tipEnd,true);
+      // A reflection or a dark groove in a coloured shaft produces a second
+      // narrow component inside it. Suppress duplicate views of one pen.
+      candidates=candidates.filter(c=>!coloured.some(s=>sameShaft(c,s)));
+      candidates=[...coloured,...candidates];
+    }
     // A door frame or a narrow music stand can resemble a stationary pen. Let
     // newly moving shafts acquire slots occupied by objects that have never moved.
     if(mode==='shape' && candidates.some(c=>c.activity>.45 && tracks.every(t=>!t.point || distance(t.point,c)>.05))){
@@ -238,12 +321,19 @@ export function createPenTracker(options={}) {
             candidates.some(c=>c.activity<.10 && distance(t.point,c)<.025))tracks[i]=track();
       }
     }
-    const picks=choose(candidates,tracks,now);
+    // In a busy room more than two straight background edges can resemble
+    // pens. A distinct coloured shaft or a moving dark shaft can acquire a
+    // slot. A previously confirmed pen can hold still without dropping out.
+    if(mode==='shape' && candidates.length>2) candidates=candidates.filter(c=>c.colourShaft || c.activity>.24 ||
+      tracks.some(t=>t.point && t.moved && distance(t.point,trackedEnd(c,t))<.06));
+    const picks=choose(candidates,tracks,now,anchors);
     const pens=[null,null],hits=[];
     for(let id=0;id<2;id++){
       const t=tracks[id],c=candidates[picks[id]];
       if(!c){t.missed=true;t.armed.clear();t.deepest=null;continue;}
-      const point={id,x:c.x,y:c.y,confidence:c.confidence};
+      anchors[id]=null;
+      const endpoint=trackedEnd(c,t);
+      const point={id,x:endpoint.x,y:endpoint.y,confidence:endpoint.confidence};
       const hit=strike(t,point,now,Array.isArray(zones)?zones:[],minSpeed);
       if(hit)hits.push({pen:id,...hit});
       if(t.point && !t.missed){
@@ -252,12 +342,16 @@ export function createPenTracker(options={}) {
         t.vx=clamp(.4*t.vx+.6*(point.x-t.point.x)/dt,-4,4);
         t.vy=clamp(.4*t.vy+.6*(point.y-t.point.y)/dt,-4,4);
       } else {t.vx=0;t.vy=0;}
+      if(c.activity>.24)t.moved=true;
       if(t.born===null)t.born=now;
-      t.point=point;t.time=now;t.missed=false;pens[id]=point;
+      t.upper=endpoint.upper;t.point=point;t.time=now;t.missed=false;pens[id]=point;
     }
     lastPens=pens;
     return {pens,hits};
   }
   configure(options);
-  return {configure,reset,update};
+  function anchor(id,point) {
+    if((id===0 || id===1) && point && Number.isFinite(point.x) && Number.isFinite(point.y))anchors[id]={x:point.x,y:point.y};
+  }
+  return {configure,reset,update,anchor};
 }
