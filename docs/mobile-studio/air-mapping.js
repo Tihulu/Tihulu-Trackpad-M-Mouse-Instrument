@@ -43,13 +43,54 @@ export function normalizeAirProfiles(raw) {
   return result;
 }
 
-export function airMapping(profiles, mode, source) {
+function savedProfile(profiles, mode, source) {
   const key = profileKey(mode, source);
   let saved = profiles?.[key];
   if (!saved && (source === 'depth' || (mode === 'beam' && source === 'camera'))) {
     saved = profiles?.[profileKey('beam', source === 'depth' ? 'camera' : 'depth')];
   }
-  return readMapping(saved, mode, source);
+  return saved;
+}
+
+export function airMapping(profiles, mode, source) {
+  return readMapping(savedProfile(profiles, mode, source), mode, source);
+}
+
+export function airMirrors(profiles, mode, source) {
+  const saved = savedProfile(profiles, mode, source);
+  const mirrors = {x:saved?.x === true, y:saved?.y === true};
+  if (source !== 'touch') mirrors.z = saved?.z === true;
+  return mirrors;
+}
+
+export function normalizeAirMirrors(raw) {
+  const profiles = {};
+  for (const source of sources) {
+    for (const mode of source === 'depth' ? ['beam'] : modes) {
+      const key = profileKey(mode, source);
+      if (raw?.[key] && typeof raw[key] === 'object' && !Array.isArray(raw[key])) {
+        profiles[key] = airMirrors(raw, mode, source);
+      }
+    }
+  }
+  return profiles;
+}
+
+export function setAirMirror(profiles, mode, source, axis, mirrored) {
+  if (!sources.includes(source) || !modes.includes(mode)) return profiles;
+  const settings = airMirrors(profiles, mode, source);
+  if (!Object.hasOwn(settings, axis) || typeof mirrored !== 'boolean') return profiles;
+  return {...profiles, [profileKey(mode, source)]:{...settings, [axis]:mirrored}};
+}
+
+// Keep the camera overlay and measured XR distance in physical coordinates.
+// Only the values driving the instrument and its axis meters change direction.
+export function mirroredAirFrame(frame, mirrors) {
+  const mapped = {...frame};
+  for (const axis of ['x', 'y', 'z']) {
+    if (mirrors[axis] && Number.isFinite(frame[axis])) mapped[axis] = 1 - clamp(frame[axis], 0, 1);
+  }
+  return mapped;
 }
 
 /** Selecting a target already in use swaps the assignments. A single axis

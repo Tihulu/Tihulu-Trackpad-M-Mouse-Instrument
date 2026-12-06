@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {airMapping, assignAirAxis, mapAirFrame, normalizeAirProfiles} from '../../docs/mobile-studio/air-mapping.js';
+import {airMapping, airMirrors, assignAirAxis, mapAirFrame, mirroredAirFrame, normalizeAirMirrors, normalizeAirProfiles, setAirMirror} from '../../docs/mobile-studio/air-mapping.js';
 
 test('existing Theremin and D-Beam gestures survive on each sensor with no saved assignments', () => {
   const frame = {x:.25, y:.75, z:1};
@@ -53,4 +53,27 @@ test('individual note, level, bend, vibrato, filter and sustain mappings use bou
   });
   const bad = {source:'depth', x:NaN, y:Infinity, z:10};
   assert.deepEqual(mapAirFrame(bad, {x:'note',y:'pitch',z:'expression'}), {pitch:60,level:1,controls:{}});
+});
+
+test('Air axis mirrors invert only assigned coordinates and preserve physical range and calibration', () => {
+  const frame = {source:'depth',active:true,x:.125,y:.75,z:.875,meters:1.18};
+  const profiles = setAirMirror(setAirMirror({},'beam','depth','x',true),'beam','depth','z',true);
+  const mirrors = airMirrors(profiles,'beam','depth');
+  const transformed = mirroredAirFrame(frame,mirrors);
+  assert.deepEqual(transformed,{...frame,x:.875,z:.125});
+  assert.equal(frame.x,.125);
+  assert.deepEqual(mapAirFrame(transformed,{x:'filter',y:'expression',z:'note'},0),{
+    pitch:51,level:.75,controls:{filter:.875}
+  });
+  assert.deepEqual(airMirrors(profiles,'thereminMode','motion'),{x:false,y:false,z:false});
+  assert.deepEqual(airMirrors(profiles,'beam','camera'),mirrors);
+  const separate = setAirMirror(profiles,'beam','camera','x',false);
+  const restored = normalizeAirMirrors(JSON.parse(JSON.stringify(separate)));
+  assert.equal(airMirrors(restored,'beam','camera').x,false);
+  assert.equal(airMirrors(restored,'beam','depth').x,true);
+  assert.equal(airMirrors(restored,'beam','camera').z,true);
+  assert.deepEqual(airMirrors(restored,'beam','touch'),{x:false,y:false});
+  assert.strictEqual(setAirMirror(restored,'beam','touch','z',true),restored);
+  assert.deepEqual(normalizeAirMirrors({'wrong':{},'beam:touch':{x:'yes',y:true,z:true}}),{'beam:touch':{x:false,y:true}});
+  assert.equal(mirroredAirFrame({x:.5,z:NaN},mirrors).x,.5);
 });

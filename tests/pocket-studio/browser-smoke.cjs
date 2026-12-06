@@ -131,6 +131,93 @@ async function verifyStandaloneAir(browser, url) {
   }
 }
 
+async function verifyPadPresets(browser,url) {
+  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  await ctx.addInitScript(installVirtualDevices);
+  try {
+    // A tablet on HTTP LAN may expose getRandomValues without randomUUID.
+    await ctx.addInitScript(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}));
+    const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url);
+    const browsable=await page.evaluate(()=>{
+      const ids=[];
+      const select=(id,v)=>{const field=document.getElementById(id);field.value=v;field.dispatchEvent(new Event('change'));};
+      const collect=()=>ids.push(...Array.from(document.getElementById('scale').options,item=>item.value));
+      for(const family of ['classical','world','jazz','experimental']){
+        select('scale-family',family);
+        if(family==='world'){
+          for(const group of Array.from(document.getElementById('scale-tradition').options,item=>item.value).filter(Boolean)){
+            select('scale-tradition',group);collect();
+          }
+        }else collect();
+      }
+      return ids;
+    });
+    assert.equal(browsable.length,113);
+    assert.equal(new Set(browsable).size,113);
+    await page.click('#lang');await page.click('#open-pad-library');
+    await page.selectOption('#library-family','world');
+    await page.selectOption('#library-tradition','Turkish / Ottoman');
+    await page.selectOption('#library-item','kimseye-etmem-sikayet');
+    assert.match(await page.innerText('#library-description'),/Nihavend/i);
+    await page.click('#library-load');assert.equal(await page.inputValue('#scale'),'tr.nihavend-song53');
+    await page.click('#pad-edit');await page.selectOption('#pad-slot','2');
+    const voices=page.locator('#voice-rows .voice-row');
+    assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[55,58,62]);
+    assert.deepEqual(await voices.locator('input').evaluateAll(list=>list.map(s=>Number(s.value))),[0,-5.66,1.89]);
+    await page.selectOption('#pad-slot','15');await page.fill('#pad-name','Finale');
+    await page.click('#pad-save');await page.click('#open-pad-library');
+    await page.fill('#library-name','Nihâvend jam');await page.click('#library-save');
+    const bank=await page.inputValue('#library-item');assert.ok(bank);
+    await page.click('#library-close');await page.click('#return-scale');await page.reload();
+    assert.equal(await page.locator('html').getAttribute('lang'),'tr');
+    await page.click('#open-pad-library');await page.selectOption('#library-item',bank);await page.click('#library-load');
+    assert.equal(await page.locator('[data-chord="15"] strong').innerText(),'Finale');
+    await page.click('#open-pad-library');await page.selectOption('#library-family','jazz');
+    assert.ok(await page.locator('#library-item option').count()>=18);
+    assert.equal(await page.locator('#library-style').isVisible(),true);
+    await page.selectOption('#library-style','microJazz');
+    const jazzIds=await page.locator('#library-item option').evaluateAll(items=>items.map(item=>item.value));
+    for(const id of ['menba-bayat','e-half-flat-blues','lost-spirit-31'])assert.ok(jazzIds.includes(id),id);
+    assert.ok(!jazzIds.includes('when-the-saints'));
+    await page.selectOption('#library-item','e-half-flat-blues');
+    assert.ok((await page.getAttribute('#library-source','href')).startsWith('https:'));
+    await page.click('#library-close');
+    await page.click('[data-tab=drums]');assert.equal(await page.locator('#pads [data-drum]').count(),16);
+    await page.click('#open-pad-library');await page.selectOption('#library-family','kits');
+    assert.deepEqual(await page.locator('#library-item option').evaluateAll(items=>items.map(el=>el.value)),['','gm-studio','toms-cymbals']);
+    await page.selectOption('#library-item','toms-cymbals');await page.click('#library-load');
+    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/41/);
+    await page.click('#drum-edit');await page.selectOption('#drum-slot','15');
+    await page.fill('#drum-name','Final hit');await page.selectOption('#drum-voice','rim');await page.fill('#drum-midi','113');
+    await page.click('#drum-save');await page.click('#open-pad-library');await page.fill('#library-name','My 16');
+    await page.click('#library-save');const kit=await page.inputValue('#library-item');
+    await page.click('#library-close');await page.click('#drum-edit');await page.selectOption('#drum-slot','15');
+    await page.click('#drum-reset');await page.click('#open-pad-library');await page.selectOption('#library-item',kit);
+    await page.click('#library-load');await page.reload();await page.click('[data-tab=drums]');
+    assert.equal(await page.locator('#pads [data-index="15"] strong').innerText(),'Final hit');
+    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/41/);
+    assert.match(kit,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    await page.click('#mixer-open');await page.click('#midi-connect');
+    for(const part of ['drums','chords','arp','bass']) {
+      await page.selectOption('#route-'+part+'-mode','both');
+      await page.selectOption('#route-'+part+'-output','test-out');
+    }
+    await page.click('#mixer-close');await page.click('#audio-start');
+    await page.locator('#pads [data-index="15"]').click();
+    await page.waitForFunction(()=>probe.packets.some(b=>b[0]===153&&b[1]===113&&b[2]>0));
+    await page.click('[data-tab=chords]');await page.click('#latch');
+    await page.click('#arp-enabled');await page.click('#bass-enabled');
+    await page.click('#chord-direct');await page.evaluate(()=>{probe.packets.length=0;});
+    await page.locator('#pads [data-index="2"]').click();
+    await page.waitForFunction(()=>[145,146].every(s=>probe.packets.some(b=>b[0]===s&&b[2]>0)));
+    assert.equal(await page.evaluate(()=>probe.packets.some(b=>b[0]===144&&b[2]>0)),false);
+    await page.click('#chord-direct');await page.waitForFunction(()=>[55,58,62].every(n=>probe.packets.some(b=>b[0]===144&&b[1]===n)));
+    await page.locator('#pads [data-index="2"]').click();await page.waitForFunction(()=>[55,58,62].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
+    assert.deepEqual(errors,[]);
+  } finally {await ctx.close();}
+}
+
 async function main(url) {
   assert.ok(url, 'Pass the URL of a served mobile-studio directory');
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN});
@@ -142,7 +229,7 @@ async function main(url) {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
     await page.locator('[data-chord="0"]').waitFor();
-    assert.equal(await page.locator('[data-chord]').count(), 8);
+    assert.equal(await page.locator('[data-chord]').count(), 16);
     for (const locale of ['en', 'tr']) {
       if (locale === 'tr') await page.click('#lang');
       assert.equal(await page.locator('html').getAttribute('lang'), locale);
@@ -199,6 +286,8 @@ async function main(url) {
     await page.click('#arp-enabled'); await page.click('#bass-enabled');
     await page.click('#mixer-open'); await page.check('#tuned-chords');
     await page.fill('#members-chords','5-9'); await page.click('#mixer-close');
+    await page.selectOption('#scale-family','world');
+    await page.selectOption('#scale-tradition','Turkish / Ottoman');
     await page.selectOption('#scale','tr.rast');
     await page.click('#pad-edit'); await page.selectOption('#pad-slot','3');
     await page.fill('#pad-name','My voicing'); await page.selectOption('#pad-recipe','minor');
@@ -223,12 +312,15 @@ async function main(url) {
       const bend=probe.packets.find(b=>b[0]===s);return Math.round((((bend[2]<<7)+bend[1])-8192)*200/8192);
     }));
     assert.deepEqual(cents,[20,-13,8]);
+    await page.selectOption('#scale-tradition','Levant / Arabic');
     await page.selectOption('#scale','ar.jins-sikah');
     assert.equal(await page.locator('[data-chord="3"]').isDisabled(),true);
+    await page.selectOption('#scale-tradition','Turkish / Ottoman');
     await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
     await verifyStandaloneAir(browser, url);
-    console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment. Standalone Air plays without MIDI, restores axis assignments and offers camera after XR failure.');
+    await verifyPadPresets(browser,url);
+    console.log('Passed responsive EN/TR UI, audio resume, custom pad persistence, tuned oscillator frequencies, independent MIDI bends and accompaniment. Both 16-pad banks reload named setups, drum timbre and MIDI note are independent, and muted latched chords still drive bass and arpeggio. Standalone Air plays without MIDI, restores axis assignments and offers camera after XR failure.');
   } finally {
     await browser.close();
   }

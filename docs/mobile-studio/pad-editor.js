@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {PAD_COUNT} from './pad-library.js';
 import {pitchName,validPad} from './pad-bank.js';
 
 export function makePadEditor({settings,t,getPad,onSave,onReset}) {
@@ -40,7 +41,7 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   }
   $('pad-edit').onclick=()=>{
     const slot=$('pad-slot'),select=$('pad-recipe');slot.replaceChildren();select.replaceChildren(new Option(t('chooseShape'),''));
-    for(let i=0;i<8;i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
+    for(let i=0;i<PAD_COUNT;i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
     for(const v of Object.keys(recipes))select.add(new Option(t(v),v));
     $('pad-editor-close').setAttribute('aria-label',t('close'));
     load(0);dialog.showModal();

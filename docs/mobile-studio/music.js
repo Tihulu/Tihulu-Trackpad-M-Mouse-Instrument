@@ -36,6 +36,7 @@ export class MusicEngine {
     this.epoch = 0;
     this.onInput = onInput;
     this.gestures = new Map();
+    this.directChords = true;
     this.keys = new Map();
     this.keyOrder = 0;
     this.inputPort = '';
@@ -163,6 +164,23 @@ export class MusicEngine {
     else if (voice.wire) this.midi.noteOff(voice.output, voice.channel, Math.round(note), key);
   }
 
+  setDirectChords(enabled) {
+    enabled = Boolean(enabled);
+    if (this.directChords === enabled) return;
+    this.directChords = enabled;
+    for (const [id, {notes, velocity}] of this.gestures) {
+      for (const note of notes) {
+        if (enabled) this._on('chords', 'touch:' + id, note, velocity);
+        else this._off('chords', 'touch:' + id, note);
+      }
+    }
+    if (!enabled) {
+      // Release sustained pad voices without touching USB keys on the same synth.
+      this.audio.releasePrefix?.('["chords","touch:');
+      this.tuned.clear('chords');
+    }
+  }
+
   chordOn(owner, notes, velocity = 100) {
     if (!this.running || !Array.isArray(notes) || owner == null) return;
     const next = [...new Set(notes.filter(isPitch))];
@@ -170,8 +188,8 @@ export class MusicEngine {
     const id = String(owner), voiceOwner = 'touch:' + id;
     const prior = this.gestures.get(id)?.notes ?? [];
     for (const note of prior) if (!next.includes(note)) this._off('chords', voiceOwner, note);
-    this.gestures.set(id, {notes: next, order: ++this.stepOrder});
-    for (const note of next) this._on('chords', voiceOwner, note, velocity);
+    this.gestures.set(id, {notes: next, velocity, order: ++this.stepOrder});
+    if (this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity);
     this._follow();
   }
 
@@ -206,9 +224,10 @@ export class MusicEngine {
   }
 
   drum(pitch, velocity = 110) {
-    const note = typeof pitch === 'string' ? DRUM_NOTES[pitch] : pitch;
-    const name = DRUM_IDS.get(note);
-    if (!name || velocity <= 0 || !this.running) return;
+    const assignment = pitch && typeof pitch === 'object' ? pitch : null;
+    const note = assignment ? assignment.note : typeof pitch === 'string' ? DRUM_NOTES[pitch] : pitch;
+    const name = assignment ? assignment.voice : DRUM_IDS.get(note);
+    if (!owns(DRUM_NOTES, name) || !Number.isInteger(note) || !isPitch(note) || velocity <= 0 || !this.running) return;
     const route = this.routes.drums;
     if (internal(route)) this.audio.playDrum(name, velocity, BUS.drums);
     if (!external(route)) return;

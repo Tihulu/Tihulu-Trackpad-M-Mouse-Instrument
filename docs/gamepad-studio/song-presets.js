@@ -99,16 +99,17 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const title = say('Song presets', 'Şarkı presetleri');
   const buttonNames = ['A','B','X','Y','LB','RB','LT','RT'];
   const collectionOf = song => ['turkish','world'].includes(song.category) ? 'world' : song.category;
-  const traditionOf = song => song.tradition || getScale(song.scaleId)?.group;
+  const traditionOf = song => song.country || song.tradition || getScale(song.scaleId)?.group;
   const localizedTitle = song => lang==='tr' && song.titleTR ? song.titleTR : song.title;
-  const regionNames = {Scotland:'İskoçya', England:'İngiltere', Mexico:'Meksika'};
+  const regionNames = {Scotland:'İskoçya', England:'İngiltere', Mexico:'Meksika', Japan:'Japonya', Korea:'Kore', Indonesia:'Endonezya', Thailand:'Tayland', Bolivia:'Bolivya', Brazil:'Brezilya'};
   const traditionName = group => lang==='tr' ? (regionNames[group] || groupLabel(group,lang)) : group;
   const group = (label, items) => items.length
     ? '<optgroup label="' + escapeHTML(label) + '">' + options(items, selected) + '</optgroup>' : '';
   const $ = selector => document.querySelector(selector);
   const body = `<div class="world-fields song-filters">
     <label>${say('Collection','Koleksiyon')}<select id="song-collection"></select></label>
-    <label id="song-tradition-row" hidden>${say('Tradition','Gelenek')}<select id="song-tradition"></select></label>
+    <label id="song-tradition-row" hidden>${say('Country or tradition','Ülke veya gelenek')}<select id="song-tradition"></select></label>
+    <label id="song-jazz-row" hidden>${say('Jazz style','Caz türü')}<select id="song-jazz"></select></label>
     <label id="song-scale-row" hidden>${say('Scale / makam','Dizi / makam')}<select id="song-scale"></select></label>
     </div><div class="field" id="song-choice-row" hidden><label for="song-choice">${say('Preset','Preset')}</label>
     <select id="song-choice"></select></div><div id="song-preview"></div>
@@ -126,7 +127,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const choice = $('#song-choice'), preview = $('#song-preview'), name = $('#song-name');
   const status = $('#song-status'), replace = $('#song-replace'), load = $('#song-load');
   const collection = $('#song-collection'), tradition = $('#song-tradition'), scale = $('#song-scale');
-  let family = personal.length ? 'mine' : '', region = '', scaleId = '';
+  let family = personal.length ? 'mine' : '', region = '', scaleId = '', jazzStyle = '';
   function populate() {
     const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['mine',say('My presets','Presetlerim')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')]];
     if (SONG_REPERTOIRE.some(song=>song.category==='experimental')) familyOptions.push(['experimental',say('Experimental','Deneysel')]);
@@ -136,7 +137,11 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     const traditions = [...new Set(candidates.map(traditionOf))];
     tradition.innerHTML = options([['',say('Choose a tradition','Gelenek seç')],...traditions.map(id=>[id,traditionName(id)])],region);
     $('#song-tradition-row').hidden = !world;
-    const regional = world ? candidates.filter(song=>traditionOf(song)===region) : candidates;
+    const jazz = family==='jazz' && candidates.some(song=>song.style==='microtonal-jazz');
+    $('#song-jazz-row').hidden = !jazz;
+    $('#song-jazz').innerHTML = options([['',say('All jazz','Tüm caz')],['standards',say('Jazz standards','Caz standartları')],['microtonal-jazz',say('Microtonal jazz','Mikrotonal caz')]],jazzStyle);
+    let regional = world ? candidates.filter(song=>traditionOf(song)===region) : candidates;
+    if (jazz && jazzStyle) regional = regional.filter(song=>(song.style || 'standards')===jazzStyle);
     const scales = [...new Set(regional.map(song=>song.scaleId))];
     scale.innerHTML = options([['',say('All scales','Tüm diziler')],...scales.map(id=>[id,scaleLabel(getScale(id),lang)])],scaleId);
     $('#song-scale-row').hidden = scales.length<2;
@@ -150,8 +155,9 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     $('#song-choice-row').hidden = !family || (world && !region);
     choice.value = selected;
   }
-  collection.addEventListener('change',()=>{ family=collection.value;region='';scaleId='';selected='';populate();update(); });
+  collection.addEventListener('change',()=>{ family=collection.value;region='';jazzStyle='';scaleId='';selected='';populate();update(); });
   tradition.addEventListener('change',()=>{ region=tradition.value;scaleId='';selected='';populate();update(); });
+  $('#song-jazz').addEventListener('change',()=>{ jazzStyle=$('#song-jazz').value;scaleId='';selected='';populate();update(); });
   scale.addEventListener('change',()=>{ scaleId=scale.value;selected='';populate();update(); });
   function update() {
     selected = choice.value;

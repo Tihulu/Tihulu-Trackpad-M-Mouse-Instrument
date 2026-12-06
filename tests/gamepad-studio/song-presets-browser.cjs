@@ -70,6 +70,14 @@ async function main(url) {
     await player(3);
     await page.click('#song-presets');
     assert.equal(await page.locator('#song-choice-row').isVisible(),false);
+    await page.selectOption('#song-collection','world');
+    await page.selectOption('#song-tradition','Japan');
+    await page.selectOption('#song-choice','repertoire-asia.koto-m0420');
+    assert.match(await page.locator('#song-choice option:checked').innerText(),/Sakura Sakura/);
+    await page.selectOption('#song-collection','jazz');
+    await page.selectOption('#song-jazz','microtonal-jazz');
+    assert.deepEqual((await page.locator('#song-choice option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean))).sort(),
+      ['e-half-flat-blues','lost-spirit-31','menba-bayat']);
     await page.click('[data-close-modal]');
     for(let i=0;i<8;i++){
       await page.locator('.pad-card [data-edit-button="'+i+'"]').click();

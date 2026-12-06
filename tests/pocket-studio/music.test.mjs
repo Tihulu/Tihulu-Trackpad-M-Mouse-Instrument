@@ -290,3 +290,37 @@ test('a replacement MIDI destination receives active Air effects, then release c
   assert.ok(isMessage(replacement, [0xb3,1,0]));
   assert.equal(engine.controls.size, 0);
 });
+
+test('muting direct pad audio keeps USB owners and accompaniment independent through release and route changes', async t=>{
+  const {engine,wire,local,advance,route}=setup(t);
+  await engine.start();route('chords','arp','bass');
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'});
+  engine._input([0x91,60,103]); // independent keyboard on the same local synth
+  engine.chordOn('left',[60,64,67],89);
+  engine.chordOn('right',[62,65,69],73);
+  engine.setDirectChords(false);
+  assert.equal(local.some(e=>e[0]==='noteOff' && String(e.at(-1)).includes('usb:')),false);
+  wire.length=0;advance(1250);
+  assert.deepEqual([...new Set(notesFor(wire,0x92))],[38]);
+  assert.ok([62,65,69].every(note=>notesFor(wire,0x91).includes(note)));
+  assert.equal(notesFor(wire,0x90).length,0);
+  engine.chordOff('right');engine.setRoute('chords',{channel:8});
+  wire.length=0;advance(1250);
+  assert.deepEqual([...new Set(notesFor(wire,0x92))],[36]);
+  assert.ok([60,64,67].every(note=>notesFor(wire,0x91).includes(note)));
+  engine.setDirectChords(true);
+  assert.deepEqual(notesFor(wire,0x97),[60,64,67]);
+  assert.ok(wire.some(b=>b[0]===0x97&&b[2]===89),'held pad retains its velocity on the new route');
+  engine.chordOff('left');engine._input([0x81,60,0]);wire.length=0;advance(1200);
+  assert.equal(wire.filter(b=>(b[0]&240)===144&&b[2]).length,0);
+  assert.equal(engine.voices.size,0);
+});
+
+test('a drum assignment separates built-in timbre from an arbitrary GM or sampler MIDI note',async t=>{
+  const {engine,wire,local,route}=setup(t);await engine.start();route('drums');
+  engine.drum({voice:'rim',note:113});engine.drum({voice:'clap',note:113},75);
+  assert.deepEqual(local.filter(e=>e[0]==='playDrum').map(e=>e[1]),['rim','clap']);
+  assert.deepEqual(wire.filter(b=>b[1]===113).map(b=>b[0]),[0x99,0x89,0x99]);
+  engine.panic();assert.ok(isMessage(wire,[0x89,113,0]));
+});

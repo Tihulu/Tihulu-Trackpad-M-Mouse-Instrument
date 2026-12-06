@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WORLD_SCALES,getScale} from '../../docs/shared/world-scales.js';
+import {defaultPad} from '../../docs/mobile-studio/pad-bank.js';
+import {PAD_COUNT,DEFAULT_DRUMS,SONG_REPERTOIRE,chordBank,drumBank,readPresets,writePreset,scaleFamily,songBank} from '../../docs/mobile-studio/pad-library.js';
+
+test('factory banks use the source concert octave and preserve cents for every voice',()=>{
+  assert.equal(PAD_COUNT,16);
+  assert.equal(WORLD_SCALES.length,113);
+  assert.deepEqual(new Set(WORLD_SCALES.map(scaleFamily)),new Set(['classical','world','jazz','experimental']));
+  assert.ok(SONG_REPERTOIRE.length>=101);
+  for(const song of SONG_REPERTOIRE){
+    const bank=songBank(song);
+    assert.equal(bank.tonic,song.tonicMidi);
+    assert.deepEqual(Object.values(bank.pads).map(p=>p.notes),song.chords.map(c=>c.notes.map(n=>n.midi+n.cents/100)));
+  }
+  const finite=getScale('ar.jins-sikah');
+  assert.deepEqual(defaultPad(finite,60,15,'single'),[]);
+  assert.equal(drumBank([]).length,16);assert.equal(new Set(DEFAULT_DRUMS.map(p=>p.note)).size,16);
+});
+
+test('saving a named bank preserves pad sixteen and does not overwrite other banks or routes',()=>{
+  const map=new Map([['other','routing state']]),storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+  const bank=chordBank({scale:'tr.nihavend',tonic:55,voicing:'single',pads:{0:{name:'Rast',notes:[55]},15:{name:'Inflection',notes:[59.8,63.877]}}});
+  writePreset(storage,'chords','Rast karar',bank,'id1');
+  const drums=drumBank();drums[15]={voice:'clap',note:127,name:'Encore'};writePreset(storage,'drums','Live kit',drums,'id2');
+  let [saved]=readPresets(storage,'chords');assert.deepEqual(saved.bank,bank);
+  assert.deepEqual(readPresets(storage,'drums')[0].bank[15],drums[15]);
+  bank.pads[15].name='Updated';
+  writePreset(storage,'chords','Reprise',bank,'id1');
+  [saved]=readPresets(storage,'chords');assert.equal(saved.name,'Reprise');assert.equal(saved.bank.pads[15].name,'Updated');
+  assert.equal(map.size,3);assert.equal(map.get('other'),'routing state');
+  assert.throws(()=>writePreset(storage,'chords','',bank,'id3'));
+});
