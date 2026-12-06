@@ -99,7 +99,7 @@ export class Performance {
   // A mapped chord is one gesture. Individually held notes (including a MIDI
   // keyboard) form their own chord. Releasing the newest gesture reveals the
   // harmony that is still held underneath it. Generated notes never feed back.
-  _syncChord(slot, retrigger = false, fromLoop = false) {
+  _syncChord(slot, retrigger = false, source = 'live') {
     if (!this.sequenceTransport) return;
     let chord = null, lastSingle = -1;
     const singles = new Set();
@@ -114,15 +114,17 @@ export class Performance {
     }
     const notes = chord && chord.harmonyOrder > lastSingle ? chord.notes : [...singles].sort((a,b) => a-b);
     const prior = this.sourceChords[slot];
-    if (prior.length === notes.length && prior.every((note,i) => note === notes[i]) && !retrigger) return;
+    if (prior.length === notes.length && prior.every((note,i) => note === notes[i]) && !retrigger && !this.sequenceTransport.pendingInputChords?.has(slot)) return;
     this.sourceChords[slot] = [...notes];
     if (notes.length && retrigger) for(const player of this.getPlayers()) {
       const cfg=player.accompaniment, pattern=cfg?.drums;
       if (cfg?.source!==slot || !pattern?.enabled) continue;
       this.mutedDrums.delete(player.id);
-      if (pattern.trigger==='notes' && pattern.latch) (fromLoop ? this.loopDrumLocks : this.drumLocks).add(player.id);
+      if (pattern.trigger==='notes' && pattern.latch) (source === 'loop' ? this.loopDrumLocks : this.drumLocks).add(player.id);
     }
-    this.sequenceTransport.setChord(slot,[...notes],{retrigger,keepMuted:!retrigger,gridEnabled:this.anyDrumGateOpen()});
+    const options = {retrigger, keepMuted:!retrigger, gridEnabled:this.anyDrumGateOpen()};
+    if (source === 'midi') this.sequenceTransport.queueInputChord(slot,notes,options);
+    else this.sequenceTransport.setChord(slot,notes,options);
     this.onDrumGate?.();
   }
 
@@ -226,7 +228,7 @@ export class Performance {
       if (internal) this.audio.noteOn(note,velocity,slot,key);
     }
     if (prior && prior.slot !== slot) this._syncChord(prior.slot);
-    this._syncChord(slot,this.running && velocity > 0);
+    this._syncChord(slot,this.running && velocity > 0,'midi');
   }
 
   clearInputNotes(prefix = 'input:', {immediate = true} = {}) {
@@ -328,7 +330,7 @@ export class Performance {
     }
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel:p.channel});
-    if (!drum) this._syncChord(slot,true,mode==='loop');
+    if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live');
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
     },drum ? 90 : 300);

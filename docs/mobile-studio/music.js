@@ -267,7 +267,7 @@ export class MusicEngine {
     }
   }
 
-  _follow() {
+  _follow(deferAttack = false) {
     // USB and the first manual bank share a source. The second bank only
     // influences its own followers, including when both play the same pitches.
     const sources = [this.keys.size ? {usb:true,fromLoop:[...this.keys.values()].every(k=>k.fromLoop),notes:[...new Set([...this.keys.values()].map(key=>key.note))].sort((a,b)=>a-b),order:this.keyOrder} : null, null];
@@ -282,7 +282,7 @@ export class MusicEngine {
     }
     this.chordActive = sources.map(Boolean);
     const gridEnabled=this.drumPatterns.some((_,seat)=>this._drumActive(seat));
-    for (const [seat,active] of sources.entries()) this.seq.setChord(FOLLOWERS[seat].source,active?.notes ?? [],{gridEnabled});
+    for (const [seat,active] of sources.entries()) this.seq.setChord(FOLLOWERS[seat].source,active?.notes ?? [],{gridEnabled,deferAttack});
   }
 
   drum(pitch, velocity = 110, source = 'live') {
@@ -482,7 +482,7 @@ export class MusicEngine {
       this.keys.delete(id); this.loop.noteOff(owner);
       this._off('chords', owner, note);
     }
-    this._follow();
+    this._follow(true);
   }
 
   _clearKeyboard(channel, {resetControls = true} = {}) {

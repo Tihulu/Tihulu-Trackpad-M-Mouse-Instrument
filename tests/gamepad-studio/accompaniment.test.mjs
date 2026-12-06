@@ -106,3 +106,35 @@ test('note-triggered grid follows the chosen player, USB input and replay, while
   perf.inputNote(2,63,85,'other');perf.resetDrumSource(1);assert.equal(perf.drumGateOpen(0),false);assert.equal(perf.drumGateOpen(2),true);
   perf.stopPlayer(1,true);assert.equal(perf.drumGateOpen(2),true);perf.panic();assert.equal(clock.gridEnabled,false);
 });
+
+test('a MIDI chord replacement at a due tick never sounds a partially released chord',()=>{
+  const players=[0,1,2,3].map(createPlayer), notes=[], monitors=[],timers=new Set();
+  let now=0;
+  const perf=new Performance({getPlayers:()=>players,midi:new MidiManager(),
+    audio:{noteOn:n=>monitors.push(n),noteOff(){},releasePrefix(){},panic(){}}});
+  const clock=new Sequencer({clock:()=>now,setTimer:(fn,ms)=>{
+    const timer={at:now+ms,fn};timers.add(timer);return timer;
+  },clearTimer:t=>timers.delete(t),onNoteOn:(slot,pitch)=>notes.push([slot,pitch])});
+  const runDue=()=>{
+    for (const t of [...timers].sort((a,b)=>a.at-b.at)) if (t.at<=now && timers.delete(t)) t.fn();
+  };
+  perf.running=true;perf.setSequenceTransport(clock);
+  clock.configure(0,{enabled:true,source:3,part:'bass',pattern:'root',rate:'1/16'});
+  clock.configure(1,{enabled:true,source:3,part:'synth',pattern:'up',rate:'1/16'});
+  clock.configure(2,{enabled:true,source:2,part:'bass',pattern:'root',rate:'1/16'});
+  clock.setBpm(200);clock.start();clock.setChord(2,[59]);
+  const key=(n,v)=>perf.inputNote(3,n,v,'input:4:'+n);
+  [60,64,67].forEach(n=>key(n,90));assert.deepEqual(monitors,[60,64,67]);
+  now=4;runDue();assert.deepEqual(notes,[[2,47],[0,36],[1,60]]);
+  notes.length=0;
+  now=75;key(60,0);runDue(); // Other player's downbeat falls inside this MIDI burst.
+  now=76;key(64,0);now=77;key(67,0);key(62,90);key(65,90);now=78;key(69,90);
+  now=79;runDue();
+  assert.deepEqual(notes,[[2,47],[0,38],[1,65]]);
+  assert.deepEqual(clock.state(0).chord,[62,65,69]);
+  now=150;key(62,0);perf.clearInputNotes('input:4:');runDue();
+  now=158;runDue();assert.deepEqual(clock.state(0).chord,[]);
+  assert.equal(notes.filter(([slot])=>slot<2).length,2,'disconnect cancelled pending input');
+  key(72,95);perf.panic();now=170;runDue();
+  assert.deepEqual(clock.state(0).chord,[],'panic cancelled the pending attack');
+});

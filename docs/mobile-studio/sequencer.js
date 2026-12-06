@@ -109,7 +109,7 @@ export class Sequencer {
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.running = false; this.bpm = 110;
     this.metronome = false; this.nextBeatTick = 0; this.lastBeatTick = null;
-    this.origin = null; this.originTick = 0; this.timer = null; this.generation = 0; this.noteId = 0;
+    this.origin = null; this.originTick = 0; this.pendingInputTime = null; this.timer = null; this.generation = 0; this.noteId = 0;
     this.chords = Array.from({length:SLOT_COUNT}, () => []);
     this.parts = Array.from({length:Number.isInteger(slotCount) ? bound(slotCount, SLOT_COUNT, 16) : SLOT_COUNT}, (_,slot) => ({
       slot, config:configFor(slot, {source:slot % SLOT_COUNT}), nextTick:0, lastTick:null, gateEnd:null, voices:[], step:-1, waitingForChord:false,
@@ -147,7 +147,7 @@ export class Sequencer {
   }
 
   /** Most recent manual chord on sourceSlot. An empty array immediately releases every follower. */
-  setChord(sourceSlot, values, {retrigger = false, keepMuted = false, gridEnabled = this.gridEnabled} = {}) {
+  setChord(sourceSlot, values, {retrigger = false, keepMuted = false, gridEnabled = this.gridEnabled, deferAttack = false} = {}) {
     if (!validSlot(sourceSlot)) return false;
     const next = snapshot(values), previous = this.chords[sourceSlot];
     const changed = next.length !== previous.length || next.some((n,i) => n !== previous[i]);
@@ -165,8 +165,20 @@ export class Sequencer {
       else if (!previous.length) this._join(part);
       else this._releaseChangedNotes(part, next);
     }
-    this._pump();
+    if (deferAttack && this.running) this._queueInputPump();
+    else this._pump();
     return true;
+  }
+  // Apply key releases synchronously, then let the remainder of the incoming
+  // MIDI chord arrive before attacking a scheduled bass, arpeggio or drum step.
+  _queueInputPump() {
+    if (this.pendingInputTime !== null) return;
+    this._cancelTimer();
+    this.pendingInputTime = this.clock();
+    const generation = this.generation;
+    this.timer = this.setTimer(() => {
+      if (generation === this.generation) this._pump();
+    }, 1);
   }
   clearChord(slot) { return this.setChord(slot, []); }
   stopSlot(slot) { return this.configure(slot, {enabled:false}); }
@@ -204,7 +216,7 @@ export class Sequencer {
     const next = Boolean(enabled);
     if (this.gridEnabled === next) return false;
     this.gridEnabled = next;
-    this.nextGridTick = Math.ceil((this.inputTick ?? this.positionTicks) - EPSILON);
+    this.nextGridTick = Math.ceil((this.inputTick ?? this._phase(this.pendingInputTime ?? this.clock())) - EPSILON);
     if (this.nextGridTick === this.lastGridTick) this.nextGridTick++;
     return true;
   }
@@ -247,7 +259,7 @@ export class Sequencer {
 
   _join(part) {
     const stride = STRIDE[part.config.rate];
-    part.nextTick = Math.ceil(((this.inputTick ?? this.positionTicks) - EPSILON) / stride) * stride;
+    part.nextTick = Math.ceil(((this.inputTick ?? this._phase(this.pendingInputTime ?? this.clock())) - EPSILON) / stride) * stride;
   }
   _silence(part, resetStep) {
     const voices = part.voices.splice(0);
@@ -271,6 +283,7 @@ export class Sequencer {
     for (const {note, owner} of released) this.onNoteOff(part.slot, note, owner);
   }
   _cancelTimer() {
+    this.pendingInputTime = null;
     this.generation++;
     if (this.timer !== null) this.clearTimer(this.timer);
     this.timer = null;
@@ -291,6 +304,7 @@ export class Sequencer {
     this.onStep(part.slot, part.step, [...notes]);
   }
   _pump() {
+    const inputTime = this.pendingInputTime;
     this._cancelTimer();
     if (!this.running) return;
     const ready = this.parts.filter(part => this._ready(part));
@@ -298,7 +312,7 @@ export class Sequencer {
     const now = this.clock();
     if (this.origin === null) {
       // The first real chord starts immediately. Later parts join the same phase.
-      this.origin = now; this.originTick = 0; this.nextBeatTick = 0; this.lastBeatTick = null;
+      this.origin = inputTime ?? now; this.originTick = 0; this.nextBeatTick = 0; this.lastBeatTick = null;
       this.nextGridTick = 0; this.lastGridTick = null;
       for (const part of ready) part.nextTick = 0;
     }

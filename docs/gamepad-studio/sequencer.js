@@ -105,6 +105,7 @@ export class Sequencer {
   } = {}) {
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
     this.loopClock = false; this.performanceLoop = null;
+    this.pendingInputChords = new Map();
     this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
     this.clock = clock; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.running = false; this.bpm = 110;
@@ -146,13 +147,38 @@ export class Sequencer {
     return true;
   }
 
+  // MIDI carries each key separately. Settle a burst once per source before
+  // its followers attack, while live monitoring, other players and drums continue.
+  queueInputChord(sourceSlot, values, options) {
+    if (!this.running || !validSlot(sourceSlot)) return;
+    let batch = this.pendingInputChords.get(sourceSlot);
+    if (!batch) {
+      batch = {tick:this.positionTicks, retrigger:false};
+      this.pendingInputChords.set(sourceSlot, batch);
+      batch.timer = this.setTimer(() => {
+        if (this.pendingInputChords.get(sourceSlot) !== batch) return;
+        this.playAtTick(batch.tick, () => this.setChord(sourceSlot, batch.notes, {
+          retrigger:batch.retrigger, keepMuted:!batch.retrigger,
+        }));
+      }, 4);
+    }
+    batch.notes = values;
+    batch.retrigger ||= options.retrigger;
+    this.setGridEnabled(options.gridEnabled);
+  }
+
   /** Most recent manual chord on sourceSlot. An empty array immediately releases every follower. */
   setChord(sourceSlot, values, {retrigger = false, keepMuted = false, gridEnabled = this.gridEnabled} = {}) {
     if (!validSlot(sourceSlot)) return false;
+    const batch = this.pendingInputChords.get(sourceSlot);
+    if (batch) {
+      this.clearTimer(batch.timer);
+      this.pendingInputChords.delete(sourceSlot);
+    }
     const next = snapshot(values), previous = this.chords[sourceSlot];
     const changed = next.length !== previous.length || next.some((n,i) => n !== previous[i]);
     const gridChanged = this._grid(gridEnabled);
-    if (!gridChanged && !changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
+    if (!batch && !gridChanged && !changed && !(retrigger && !keepMuted && next.length && this.parts.some(part => part.waitingForChord && part.config.source === sourceSlot))) return false;
     this.chords[sourceSlot] = next;
     for (const part of this.parts) {
       if (!part.config.enabled || part.config.source !== sourceSlot) continue;
@@ -237,7 +263,10 @@ export class Sequencer {
     this._pump();
   }
   stop() {
-    this.running = false; this.performanceLoop?.stop(); this.performanceLoop?.resetInputs();
+    this.running = false;
+    for (const batch of this.pendingInputChords.values()) this.clearTimer(batch.timer);
+    this.pendingInputChords.clear();
+    this.performanceLoop?.stop(); this.performanceLoop?.resetInputs();
     this._cancelTimer(); this.origin = null; this.originTick = 0;
     this.nextBeatTick = 0; this.lastBeatTick = null;
     this.chords = Array.from({length:SLOT_COUNT}, () => []);
@@ -330,6 +359,7 @@ export class Sequencer {
       wake = Math.min(wake, this.nextGridTick);
     }
     for (const part of ready) {
+      if (part.config.follow && this.pendingInputChords.has(part.config.source)) continue;
       const stride = STRIDE[part.config.rate];
       if (part.gateEnd !== null && part.gateEnd <= phase + EPSILON) this._silence(part, false);
       if (generation !== this.generation) return;

@@ -446,3 +446,31 @@ test('stopping a Pocket loop withdraws only its own drum latch',async t=>{
   engine.loop.play();advance(3000);engine.loop.stop();
   const live=hits();advance(500);assert.ok(hits()>live,'the live latch still owns the groove');
 });
+
+test('a USB chord change on a sixteenth sounds the new bass and arp once and preserves live key timing', async t => {
+  const {engine,wire,local,advance,route} = setup(t);
+  await engine.start();
+  route('arp','bass');
+  engine.setTempo(120);
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'});
+  const press = note => engine._input([0x90,note,100]);
+  const lift = note => engine._input([0x80,note,0]);
+  // The OS delivers note-offs and note-ons separately, just before the due grid callback.
+  engine.seq.setTimer(()=>{
+    wire.length=0; local.length=0;
+    [60,64,67].forEach(lift);
+    [62,65,69].forEach(press);
+    assert.deepEqual(local.filter(([kind,,bus])=>kind==='noteOff' && bus===0).map(e=>e[1]),[60,64,67]);
+    assert.deepEqual(local.filter(([kind,,,bus])=>kind==='noteOn' && bus===0).map(e=>e[1]),[62,65,69]);
+  },125);
+  [60,64,67].forEach(press);
+  advance(126);
+  assert.deepEqual(notesFor(wire,0x92),[38]);
+  assert.deepEqual(notesFor(wire,0x91),[65]);
+  [62,65,69].forEach(lift);
+  assert.ok(isMessage(wire,[0x82,38,0]));
+  assert.ok(isMessage(wire,[0x81,65,0]));
+  engine.panic(); wire.length=0; advance(400);
+  assert.deepEqual(wire,[]);
+});
