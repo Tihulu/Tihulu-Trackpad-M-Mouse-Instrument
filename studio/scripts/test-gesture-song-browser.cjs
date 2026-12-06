@@ -67,6 +67,49 @@ async function repertoire(frame) {
   check(get("presetChoice").length===2 && ![...get("presetChoice").options].some(item=>item.value===scoredID),"Deleting a named score affected other banks");
 }
 
+async function repertoireStage(frame) {
+  let win=frame.contentWindow,doc=frame.contentDocument;
+  const get=id=>doc.getElementById(id),click=id=>get(id).click();
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const choose=(id,value)=>{const el=get(id);el.value=value;check(el.value===value,id+" missing "+value);el.dispatchEvent(new win.Event("change",{bubbles:true}));};
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,30));
+  const bank=()=>[...get("songFingerBank").children];
+  const sent=[],access=new win.EventTarget(),port={id:"stage",name:"Logic Pro Virtual In",state:"connected",send(bytes){sent.push([...bytes]);}};
+  access.outputs=new Map([[port.id,port]]);access.inputs=new Map();
+  win.navigator.requestMIDIAccess=async()=>access;
+  choose("output","midi");await get("logic").onclick();
+  const count=type=>sent.filter(bytes=>(bytes[0]>>4)===type).length;
+  const press=button=>button.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+  const lift=button=>button.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
+  click("openStage");check(!get("repertoireStage").hidden && get("stageBrowser").open && get("songPanel").hidden,"Stage picker unavailable in Basic");
+  choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");choose("stageScale","tr.rast");
+  choose("stagePiece","yine-bir-gulnihal");click("performPiece");await settle();
+  check(!get("songPanel").hidden && !get("stageBrowser").open && get("scale").value==="tr.rast" && get("root").value==="55" &&
+    get("songPieceTitle").textContent.includes("Gülnihâl") && get("songStyle").closest("label").hidden,"Stage opened unrelated score controls");
+  check(get("songMode").value==="chords" && !get("songCamera").hidden && bank().length===5,"Camera finger role or five playing cards unavailable");
+  choose("songOtherHand","helper");check(get("layout").value==="fingerChordHelper","The second camera hand did not become a Helper");
+  choose("songMode","melody");check(get("layout").value==="noteHelper","Melody + Helper layout was lost");
+  choose("songMode","both");check(get("layout").value==="fingerChordMelody","Two-hand camera layout was lost");
+  const first=bank()[0],third=bank()[2];
+  press(first);await settle();press(third);await settle();
+  check(count(9)>=3 && get("songPitches").textContent.includes("B3") && get("songPitches").textContent.includes("¢"),"Held cards lost their independent tuned pitches");
+  const afterBoth=count(8);lift(first);await settle();check(count(8)>afterBoth && get("songPitches").textContent.includes("B3"),"Lifting one card silenced its neighbor");
+  get("stageBrowser").open=true;choose("stageCollection","jazz");choose("stageJazzStyle","microtonal-jazz");
+  check(get("stagePiece").length>=1,"No microtonal jazz piece is selectable");click("performPiece");await settle();
+  check(count(8)===count(9) && !third.dataset.pressed && get("songPitches").textContent==="Ready","Changing repertoire retained a held old note");
+  const selected=get("stagePiece").value,scale=get("scale").value,source=get("songSource").href;
+  check(source.startsWith("https:") && bank().length===5,"Missing source or playable microtonal jazz bank");
+  click("songPlay");await settle();check(!get("songPause").disabled && count(9)>count(8),"Practice pattern did not produce MIDI");
+  click("songStop");await settle();check(count(8)===count(9),"Practice pattern retained a sounding note");
+  choose("songEditFinger","3");choose("song-chord-voice-2-cents","-12.375");choose("song-chord-octave","-1");
+  click("openPresets");get("presetName").value="Stage rehearsal";click("savePreset");const saved=get("presetChoice").value;click("closePresets");
+  const ready=new Promise(resolve=>{frame.onload=resolve;});win.location.reload();await ready;win=frame.contentWindow;doc=frame.contentDocument;
+  click("openPresets");choose("presetGroup","mine");choose("presetChoice",saved);click("loadPreset");await settle();
+  choose("songEditFinger","3");check(get("stagePiece").value===selected && get("scale").value===scale && get("song-chord-octave").value==="-1" &&
+    Number(get("song-chord-voice-2-cents").value)===-12.375,"Saved stage lost its piece, register or independent cents");
+  click("freeWorkspace");await settle();check(get("repertoireStage").hidden && get("scale").value==="classical.Major","Free play did not restore the previous instrument");
+}
+
 async function rehearse(frame,scenario) {
   const win=frame.contentWindow,doc=frame.contentDocument;
   const get=id=>doc.getElementById(id);
@@ -225,6 +268,7 @@ async function rehearse(frame,scenario) {
 }
 
 for (const [scenario,title] of Object.entries({
+  stage:"the repertoire stage shares held MIDI voices, camera roles and durable independently tuned bank edits across pieces",
   library:"camera reopens named finger banks and edited scores independently from all repertoire families",
   layout:"song preset starts with local sound and keeps its camera and chord workspace responsive",
   editing:"song voices, cents, inversions and banks edit independently and round-trip through a validated preset",
@@ -240,7 +284,7 @@ for (const [scenario,title] of Object.entries({
     for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
-    const task=scenario==="library"?repertoire:rehearse;
+    const task=scenario==="library"?repertoire:scenario==="stage"?repertoireStage:rehearse;
     const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+task+')(frame,'+
       JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
     const file=path.join(directory,"fixture.html");
