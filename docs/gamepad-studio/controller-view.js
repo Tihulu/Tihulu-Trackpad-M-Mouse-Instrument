@@ -1,113 +1,125 @@
-// Interactive Xbox-style mapping diagram. Clicking a control edits its assignment.
-import { BUTTONS } from './core.js';
-import { buttonLabel, buttonName } from './instrument-labels.js';
-let diagramSequence = 0;
-const xml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
-const short = (value, limit = 16) => {
-  const chars = Array.from(String(value ?? '—'));
-  return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
-};
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { buttonName } from './instrument-labels.js';
 
-export function controllerSVG({ labels = {}, axisLabels = {}, lang = 'en' } = {}) {
+let diagramSequence = 0;
+const xml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'
+})[char]);
+
+/** The sixteen hardware targets share canonical indices with input, highlighting and note routing. */
+export function controllerSVG({labels = {}, lang = 'en', triggerAxes = {}} = {}) {
   const id = `tihulu-pad-${++diagramSequence}`;
+  const paint = key => `url(#${id}-${key})`;
   const tr = lang === 'tr';
   const edit = tr ? 'Atamayı düzenle' : 'Edit assignment';
-  const mapping = index => String(labels[index] ?? (tr ? 'Atanmamış' : 'Unassigned'));
-  const attr = index => `class="ctrl-hit" data-edit-button="${index}" data-controller-button="${index}" role="button" tabindex="0" aria-label="${xml(`${buttonName(index,lang)}: ${mapping(index)}. ${edit}`)}"`;
-  const title = index => `<title>${xml(`${buttonName(index,lang)} · ${mapping(index)}`)}</title>`;
-  // A physical press lights its control and assignment label together. The two
-  // share the canonical index used for performance and editing.
-  const assignmentHighlights = BUTTONS.slice(0, 8).map((_, index) => {
-    const selector = `.ctrl-hit[data-controller-button="${index}"].pressed ~ .map-callout[data-edit-button="${index}"]`;
-    return `${selector} .ctrl-name { fill: var(--accent); font-weight: 650; } ${selector} .leader { stroke: var(--accent); stroke-width: 1.6; stroke-opacity: 1; }`;
-  }).join('\n');
-  const face = (index, x, y, letter, color) => `<g ${attr(index)}>${title(index)}
-    <circle cx="${x}" cy="${y + 1}" r="16" fill="#090a0d"/>
-    <circle class="ctrl-face" cx="${x}" cy="${y}" r="14.5" fill="url(#${id}-button)" stroke="#4a4b52" stroke-width="1"/>
-    <path d="M${x - 8} ${y - 9} Q${x} ${y - 15} ${x + 8} ${y - 9}" fill="none" stroke="#ffffff" stroke-opacity=".09"/>
-    <text x="${x}" y="${y + 5.2}" text-anchor="middle" fill="${color}" font-family="inherit" font-size="16" font-weight="650">${letter}</text>
-  </g>`;
-  const callout = (index, x, y, path, right = false, color = '#8f949f') => `<g class="map-callout" data-edit-button="${index}" role="button" tabindex="-1" aria-label="${xml(`${buttonName(index,lang)}: ${mapping(index)}. ${edit}`)}">
-    ${title(index)}<path class="leader" d="${path}" fill="none" stroke="#575c69" stroke-width="1" stroke-opacity=".75" pointer-events="none"/>
-    <circle cx="${right ? x - 13 : x + 153}" cy="${y + 8}" r="2" fill="${color}"/>
-    <text class="ctrl-kicker" x="${x}" y="${y}" style="fill:${color}">${xml(buttonLabel(index,lang))}</text>
-    <text class="ctrl-name" x="${x}" y="${y + 18}">${xml(short(mapping(index)))}</text>
-  </g>`;
-  const axis = (key, x, y) => `<g class="map-callout" data-edit-axis="${key}" role="button" tabindex="0" aria-label="${xml(`${key.toUpperCase()}: ${axisLabels[key] ?? '—'}. ${edit}`)}"><title>${xml(axisLabels[key] ?? '—')}</title><text class="ctrl-label" x="${x}" y="${y}" style="fill:#858a98">${key.toUpperCase()}</text><text class="ctrl-name" x="${x + 29}" y="${y}">${xml(short(axisLabels[key] ?? '—', 13))}</text></g>`;
-  const stick = (index, x, y, side) => `<g ${attr(index)}>${title(index)}
-    <circle cx="${x}" cy="${y}" r="32" fill="#111318" stroke="#44474f" stroke-width="1.5"/>
-    <circle cx="${x}" cy="${y}" r="27" fill="url(#${id}-well)" stroke="#0b0c10" stroke-width="1"/>
-    <g data-stick="${side}" transform="translate(0 0)">
-      <circle class="ctrl-face" cx="${x}" cy="${y}" r="21.5" fill="url(#${id}-stick)" stroke="#565962" stroke-width="1.2"/>
-      <circle cx="${x}" cy="${y}" r="17.7" fill="none" stroke="#0f1117" stroke-width="2"/>
-      <circle cx="${x}" cy="${y}" r="15.5" fill="#30333b" stroke="#454954" stroke-width=".8"/>
-      <path d="M${x - 11} ${y - 7} Q${x} ${y - 15} ${x + 11} ${y - 7}" fill="none" stroke="#858b9a" stroke-opacity=".2" stroke-linecap="round"/>
-      <circle cx="${x}" cy="${y}" r="2" fill="#686d79" opacity=".55"/>
+  function hit(index, content) {
+    const trigger = index === 6 ? 'lt' : index === 7 ? 'rt' : '';
+    const analog = trigger && triggerAxes[trigger] === true;
+    const name = buttonName(index, lang) + (analog ? (tr ? ' hareketi' : ' travel') : '');
+    const mapping = labels[index] ?? (tr ? 'Atanmamış' : 'Unassigned');
+    const destination = analog ? `data-edit-axis="${trigger}"` : `data-edit-button="${index}"`;
+    return `<g class="ctrl-hit" ${destination} data-controller-button="${index}" role="button" tabindex="0" aria-label="${xml(`${name}: ${mapping}. ${edit}`)}"><title>${xml(`${name} · ${mapping}`)}</title>${content}</g>`;
+  }
+
+  function face(index, letter, x, y, color) {
+    return hit(index, `<circle cx="${x}" cy="${y}" r="21" fill="transparent"/>
+      <circle cx="${x}" cy="${y+1}" r="18.2" fill="#171b21" stroke="#626975" stroke-width=".6"/>
+      <circle class="ctrl-face" cx="${x}" cy="${y}" r="15.8" fill="${paint('button')}" stroke="#666e7b" stroke-width="1.2"/>
+      <path d="M${x-10} ${y-9} Q${x} ${y-18} ${x+10} ${y-9}" fill="none" stroke="#c3cbd4" stroke-opacity=".25" stroke-linecap="round"/>
+      <text class="hardware-letter" x="${x}" y="${y+6.1}" text-anchor="middle" fill="${color}" font-size="18" font-weight="650">${letter}</text>`);
+  }
+
+  function shoulder(side) {
+    const left = side === 'lt';
+    const trigger = left ? 6 : 7;
+    const bumper = left ? 4 : 5;
+    const x = left ? 135 : 345;
+    const mirror = left ? '' : ' transform="translate(480 0) scale(-1 1)"';
+    return hit(trigger, `<path class="ctrl-face" d="M96 39 L101 21 Q103 13 115 12 L155 12 Q167 12 169 21 L171 39 Q132 35 96 43Z"${mirror} fill="${paint('shoulder')}" stroke="#69717d" stroke-width="1.2"/>
+      <text class="hardware-letter" x="${x}" y="27" fill="#edf0f3" text-anchor="middle" font-size="11.5" font-weight="640">${side.toUpperCase()}</text>
+      <rect x="${x-13}" y="31" width="26" height="2.75" rx="1.38" fill="#10141a"/>
+      <rect class="trigger-fill" data-trigger-travel="${side}" x="${x-13}" y="31" width="26" height="2.75" rx="1.38"/>`) +
+      hit(bumper, `<path class="ctrl-face" d="M84 53 Q113 40 169 41 L171 54 Q126 55 91 68 Q86 70 82 68Z"${mirror} fill="${paint('shoulder')}" stroke="#717986" stroke-width="1.1"/>
+      <text class="hardware-letter" x="${left ? 126 : 354}" y="54" fill="#e5e9ed" text-anchor="middle" font-size="10.8" font-weight="630">${left ? 'LB' : 'RB'}</text>`);
+  }
+
+  function stick(index, x, y, side) {
+    return hit(index, `<circle cx="${x}" cy="${y}" r="36" fill="${paint('socket')}" stroke="#717986" stroke-width="1.2"/>
+      <circle class="hardware-ring" cx="${x}" cy="${y}" r="32.6" fill="#171b21" stroke="#262d36" stroke-width="2"/>
+      <circle cx="${x}" cy="${y}" r="28.6" fill="#101419"/>
+      <g data-stick="${side}">
+        <circle class="ctrl-face" cx="${x}" cy="${y}" r="24.4" fill="${paint('thumb')}" stroke="#6a7280" stroke-width="1.3"/>
+        <circle cx="${x}" cy="${y-.2}" r="20.2" fill="none" stroke="#9ba3ac" stroke-width="1.45" stroke-dasharray="1.15 2.15" opacity=".65"/>
+        <circle cx="${x}" cy="${y}" r="16.8" fill="${paint('thumb-center')}" stroke="#1c222a" stroke-width="1.2"/>
+        <circle cx="${x}" cy="${y}" r="15.3" fill="none" stroke="#545d68" stroke-opacity=".65" stroke-width=".8"/>
+        <text class="stick-letter" x="${x}" y="${y+3}" fill="#d0d6de" text-anchor="middle" font-size="9.2" font-weight="650" letter-spacing=".55">${side === 'left' ? 'LS' : 'RS'}</text>
+      </g>`);
+  }
+
+  function centerButton(index, x, glyph) {
+    return hit(index, `<rect x="${x-16}" y="110" width="32" height="26" rx="11" fill="transparent"/>
+      <rect class="ctrl-face" x="${x-12.8}" y="114" width="25.6" height="18.5" rx="9.25" fill="${paint('button')}" stroke="#747d89" stroke-width="1"/>
+      <path class="hardware-symbol" d="${glyph}" fill="none" stroke="#d7dde4" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`);
+  }
+
+  function dpad(index, angle) {
+    return hit(index, `<g transform="rotate(${angle} 184 193)">
+      <path d="M161.5 169.5 Q184 147.3 206.5 169.5 L184 192Z" fill="transparent"/>
+      <path class="ctrl-face" d="M164.6 170.4 L175.4 162.5 Q184 159.7 192.6 162.5 L203.4 170.4 L191.1 183.7 L184 190.8 L176.9 183.7Z" fill="${paint('dpad')}" stroke="#68727e" stroke-width=".9"/>
+      <path class="hardware-symbol" d="M178.9 173.8 L184 169 L189.1 173.8" fill="none" stroke="#c2cbd5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>`);
+  }
+
+  const shell = 'M107 52 C128 43 155 43 178 45 C205 47 222 49 240 49 C258 49 275 47 302 45 C325 43 352 43 373 52 C397 61 411 87 424 120 C440 163 456 207 466 249 C471 268 470 287 458 296 C444 306 427 301 412 289 C390 271 371 248 352 233 C346 228 339 228 330 232 C304 241 274 248 240 248 C206 248 176 241 150 232 C141 228 134 228 128 233 C109 248 90 271 68 289 C53 301 36 306 22 296 C10 287 9 268 14 249 C24 207 40 163 56 120 C69 87 83 61 107 52Z';
+
+  return `<svg id="${id}" class="controller-svg" viewBox="0 0 480 310" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${tr ? 'Xbox kolu atamaları. Düzenlemek için bir kontrol seç.' : 'Xbox controller assignments. Select a control to edit.'}">
+    <defs>
+      <style>
+        #${id} text { font-family:inherit; pointer-events:none; }
+        #${id} .ctrl-hit { cursor:pointer; outline:none; }
+        #${id} .ctrl-hit:hover .ctrl-face, #${id} .ctrl-hit:focus-visible .ctrl-face,
+        #${id} .ctrl-hit:focus-visible .hardware-ring { stroke:var(--accent,#d6f96d); stroke-width:2.4; }
+        #${id} .ctrl-hit.latched .ctrl-face, #${id} .ctrl-hit.latched .hardware-ring { stroke:var(--accent,#d6f96d); stroke-width:2.5; }
+        #${id} .ctrl-hit.pressed .ctrl-face { fill:var(--accent,#d6f96d); stroke:var(--accent,#d6f96d); }
+        #${id} .ctrl-hit.pressed .hardware-ring { stroke:var(--accent,#d6f96d); stroke-width:3.4; }
+        #${id} .ctrl-hit.pressed .hardware-letter { fill:#17200f; }
+        #${id} .ctrl-hit.pressed .stick-letter { fill:#e7edf2; }
+        #${id} .ctrl-hit.pressed .hardware-symbol { stroke:#17200f; }
+        #${id} .trigger-fill { fill:var(--accent,#d6f96d); transform-box:fill-box; transform-origin:left center; transform:scaleX(var(--travel,0)); pointer-events:none; }
+        #${id} .ctrl-hit.pressed .trigger-fill { fill:#51672b; }
+      </style>
+      <linearGradient id="${id}-shell" x1="8%" y1="0%" x2="83%" y2="95%"><stop stop-color="#515963"/><stop offset=".38" stop-color="#3a414c"/><stop offset=".75" stop-color="#303640"/><stop offset="1" stop-color="#242a32"/></linearGradient>
+      <linearGradient id="${id}-edge" x1="0%" x2="20%" y1="0%" y2="100%"><stop stop-color="#87919b"/><stop offset=".46" stop-color="#515a65"/><stop offset="1" stop-color="#232931"/></linearGradient>
+      <linearGradient id="${id}-shoulder" x1="0%" x2="2%" y1="0%" y2="100%"><stop stop-color="#525965"/><stop offset=".3" stop-color="#3b424c"/><stop offset="1" stop-color="#242a34"/></linearGradient>
+      <radialGradient id="${id}-button" cx="37%" cy="24%" r="85%"><stop stop-color="#414852"/><stop offset=".48" stop-color="#303640"/><stop offset="1" stop-color="#1b2028"/></radialGradient>
+      <linearGradient id="${id}-socket" x1="0%" x2="100%" y1="0%" y2="100%"><stop stop-color="#101419"/><stop offset=".55" stop-color="#262d36"/><stop offset="1" stop-color="#555f6b"/></linearGradient>
+      <linearGradient id="${id}-thumb" x1="15%" x2="70%" y1="0%" y2="100%"><stop stop-color="#626b75"/><stop offset=".42" stop-color="#424a54"/><stop offset="1" stop-color="#292f39"/></linearGradient>
+      <radialGradient id="${id}-thumb-center" cx="66%" cy="83%" r="104%"><stop stop-color="#49515b"/><stop offset="1" stop-color="#303640"/></radialGradient>
+      <linearGradient id="${id}-dpad" x1="10%" x2="72%" y1="0%" y2="100%"><stop stop-color="#646e7a"/><stop offset=".52" stop-color="#424a55"/><stop offset="1" stop-color="#2f3742"/></linearGradient>
+      <pattern id="${id}-grip" width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)"><circle cx="1.2" cy="1.2" r=".6" fill="#c4ced6" opacity=".35"/></pattern>
+    </defs>
+
+    <g aria-hidden="true" pointer-events="none">
+      <path d="${shell}" transform="translate(0 2.8)" fill="#11151a" stroke="#151a1f" stroke-width="2.5"/>
+      <path d="${shell}" fill="${paint('shell')}" stroke="${paint('edge')}" stroke-width="1.8"/>
+      <path d="M56 153 C81 160 107 182 130 221 C114 236 90 262 66 282 C51 294 36 301 24 291 C14 281 15 264 20 246Z M424 153 C399 160 373 182 350 221 C366 236 390 262 414 282 C429 294 444 301 456 291 C466 281 465 264 460 246Z" fill="${paint('grip')}" opacity=".58"/>
+      <path d="M51 156 C77 162 107 186 130 223 M429 156 C403 162 373 186 350 223 M145 229 Q239 262 335 229" stroke="#171e26" stroke-opacity=".56" stroke-width="1.2" fill="none"/>
+      <path d="M96 73 C119 59 145 56 178 57 C200 59 222 61 240 61 C258 61 280 59 302 57 C335 56 361 59 384 73" fill="none" stroke="#a6afbb" stroke-width="1.15" opacity=".19"/>
+      <circle cx="240" cy="83" r="16.4" fill="#21262d" stroke="#727b87" stroke-width="1.1"/>
+      <circle cx="240" cy="83" r="13.7" fill="${paint('button')}"/>
+      <path d="M231.1 75.2 C234.3 74.2 238.4 76.9 240 78.3 C242.5 76.4 245.4 74.7 248.8 75.2 C246.4 77.5 244.1 80 242.1 82.6 C245.2 86.6 247.2 89.8 248.4 92.2 C245.1 89.3 242.7 86.8 240 84.9 C237.2 87 234.3 90.1 231.5 92.2 C233.3 88.5 235.4 85.1 237.8 82.6 C235.6 79.9 233.4 77.3 231.1 75.2Z" fill="#e1e6e9"/>
+      <circle cx="342" cy="116" r="55" fill="#242a33" stroke="#454e5a" stroke-width="1"/>
+      <circle cx="184" cy="193" r="36.2" fill="${paint('socket')}" stroke="#68727d" stroke-width="1.2"/>
+      <circle cx="184" cy="193" r="32.8" fill="#1c2129" stroke="#171d23" stroke-width="1"/>
     </g>
-  </g>`;
 
-  return `<svg class="controller-svg" viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${tr ? 'Xbox kolu atama haritası. Düzenlemek için bir kontrol seç.' : 'Xbox controller mapping. Select a control to edit.'}">
-  <defs>
-    <style>${assignmentHighlights}</style>
-    <linearGradient id="${id}-body" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#41454e"/><stop offset=".42" stop-color="#30333b"/><stop offset="1" stop-color="#202229"/></linearGradient>
-    <linearGradient id="${id}-button" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#363941"/><stop offset="1" stop-color="#191b21"/></linearGradient>
-    <radialGradient id="${id}-well"><stop offset=".5" stop-color="#0c0e12"/><stop offset="1" stop-color="#252831"/></radialGradient>
-    <linearGradient id="${id}-stick" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#4e525c"/><stop offset=".5" stop-color="#383c46"/><stop offset="1" stop-color="#1a1d24"/></linearGradient>
-    <linearGradient id="${id}-rim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#777c86" stop-opacity=".6"/><stop offset=".5" stop-color="#4d515b" stop-opacity=".25"/><stop offset="1" stop-color="#0e1016" stop-opacity=".9"/></linearGradient>
-    <pattern id="${id}-texture" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="#a4a8b4" opacity=".14"/></pattern>
-    <filter id="${id}-shadow" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="9"/></filter>
-  </defs>
-  <ellipse cx="380" cy="290" rx="164" ry="15" fill="#000" opacity=".4" filter="url(#${id}-shadow)"/>
-  <path d="M278 79 C254 79 242 100 232 137 L211 235 C205 258 208 282 225 290 C244 300 266 278 285 253 L311 223 C340 231 419 231 449 223 L477 256 C496 284 519 299 536 288 C552 278 552 258 546 235 L524 139 C515 103 502 81 478 79 C419 72 340 72 278 79Z" fill="#111319" stroke="#101116" stroke-width="4"/>
-  <path d="M278 77 C254 77 242 98 232 135 L211 233 C205 256 208 280 225 288 C244 298 266 276 285 251 L311 221 C340 229 419 229 449 221 L477 254 C496 282 519 297 536 286 C552 276 552 256 546 233 L524 137 C515 101 502 79 478 77 C419 70 340 70 278 77Z" fill="url(#${id}-body)" stroke="url(#${id}-rim)" stroke-width="1.5"/>
-  <path d="M231 183 C247 194 264 208 282 237 L262 265 C245 285 227 288 221 276 C214 261 219 219 231 183Z" fill="url(#${id}-texture)" opacity=".8"/>
-  <path d="M525 183 C509 196 492 211 476 238 L498 266 C515 286 531 287 537 276 C544 260 537 218 525 183Z" fill="url(#${id}-texture)" opacity=".8"/>
-  <path d="M257 111 C266 88 284 86 305 84 C355 79 412 80 458 84 C483 85 500 91 509 111" fill="none" stroke="#9ca3b2" stroke-opacity=".12" stroke-width="1.5"/>
-  <path d="M230 181 C246 184 279 209 296 233 M525 181 C509 184 481 207 463 233" fill="none" stroke="#0e1015" stroke-opacity=".28"/>
-
-  <g ${attr(6)}>${title(6)}<path class="ctrl-face" d="M268 54 Q267 48 278 47 L309 47 Q320 48 321 56 L321 76 L263 80Z" fill="url(#${id}-button)" stroke="#4a4d56"/><text class="ctrl-label" x="292" y="65" text-anchor="middle" font-size="10">LT</text></g>
-  <g ${attr(7)}>${title(7)}<path class="ctrl-face" d="M439 56 Q440 48 451 47 L482 47 Q493 48 492 54 L498 80 L439 76Z" fill="url(#${id}-button)" stroke="#4a4d56"/><text class="ctrl-label" x="467" y="65" text-anchor="middle" font-size="10">RT</text></g>
-  <g ${attr(4)}>${title(4)}<path class="ctrl-face" d="M260 79 Q282 73 324 76 L324 89 Q285 86 253 97Z" fill="url(#${id}-button)" stroke="#525660"/><text class="ctrl-label" x="289" y="86" text-anchor="middle" style="font-size:10px">LB</text></g>
-  <g ${attr(5)}>${title(5)}<path class="ctrl-face" d="M436 76 Q478 73 500 79 L507 97 Q475 86 436 89Z" fill="url(#${id}-button)" stroke="#525660"/><text class="ctrl-label" x="470" y="86" text-anchor="middle" style="font-size:10px">RB</text></g>
-
-  <circle cx="380" cy="113" r="15" fill="#16191e" stroke="#464b54" stroke-width="1.3"/>
-  <path d="M371 105 C375 104 378 106 380 109 C382 106 385 104 389 105 C386 108 383 111 382 114 C384 117 386 120 389 122 C385 122 382 119 380 116 C378 119 375 122 371 122 C374 119 376 117 378 114 C376 111 374 108 371 105Z" fill="#d5d9de" opacity=".94"/>
-
-  ${stick(10, 288, 151, 'left')}
-  ${stick(11, 417, 216, 'right')}
-
-  <g ${attr(8)}>${title(8)}<circle class="ctrl-face" cx="352" cy="153" r="11" fill="url(#${id}-button)" stroke="#4b4e57"/><path d="M347 148 h7 v7 h-7z M351 152 h6 v6 h-6" stroke="#a4a9b5" stroke-width="1.1" fill="none"/></g>
-  <g ${attr(9)}>${title(9)}<circle class="ctrl-face" cx="406" cy="153" r="11" fill="url(#${id}-button)" stroke="#4b4e57"/><path d="M402 150 h8 M402 153 h8 M402 156 h8" stroke="#a4a9b5" stroke-width="1.1" fill="none"/></g>
-
-  <circle cx="461" cy="151" r="48" fill="#1d2027" stroke="#41454e" stroke-opacity=".4"/>
-  ${face(0, 461, 179, 'A', '#a8ce70')}
-  ${face(1, 489, 151, 'B', '#e88e83')}
-  ${face(2, 433, 151, 'X', '#82acdf')}
-  ${face(3, 461, 123, 'Y', '#dac36e')}
-
-  <circle cx="335" cy="215" r="31" fill="#14161c" stroke="#484c55" stroke-width="1"/>
-  <circle cx="335" cy="215" r="27" fill="url(#${id}-well)"/>
-  <g ${attr(12)}>${title(12)}<path class="ctrl-face" d="M327 190 H343 V204 L335 212 L327 204Z" fill="url(#${id}-button)" stroke="#565a64"/><path d="M332 199 L335 196 L338 199" stroke="#7c828f" fill="none" stroke-width="1"/></g>
-  <g ${attr(13)}>${title(13)}<path class="ctrl-face" d="M327 226 L335 218 L343 226 V240 H327Z" fill="url(#${id}-button)" stroke="#565a64"/><path d="M332 232 L335 235 L338 232" stroke="#7c828f" fill="none" stroke-width="1"/></g>
-  <g ${attr(14)}>${title(14)}<path class="ctrl-face" d="M310 207 H324 L332 215 L324 223 H310Z" fill="url(#${id}-button)" stroke="#565a64"/><path d="M319 212 L316 215 L319 218" stroke="#7c828f" fill="none" stroke-width="1"/></g>
-  <g ${attr(15)}>${title(15)}<path class="ctrl-face" d="M346 207 H360 V223 H346 L338 215Z" fill="url(#${id}-button)" stroke="#565a64"/><path d="M352 212 L355 215 L352 218" stroke="#7c828f" fill="none" stroke-width="1"/></g>
-  <circle cx="335" cy="215" r="4" fill="#2e323a"/>
-
-  ${callout(6, 24, 35, 'M177 43 H231 L273 53', false)}
-  ${callout(4, 24, 89, 'M177 97 H223 L261 86', false)}
-  ${callout(7, 589, 35, 'M576 43 H527 L485 53', true)}
-  ${callout(5, 589, 79, 'M576 87 H527 L495 86', true)}
-  ${callout(3, 589, 123, 'M576 131 H523 L476 123', true, '#b7a56c')}
-  ${callout(1, 589, 167, 'M576 175 H534 L504 153', true, '#c28e87')}
-  ${callout(0, 589, 211, 'M576 219 H526 L473 189', true, '#9cb878')}
-  ${callout(2, 589, 255, 'M576 263 H514 L451 200 L433 166', true, '#83a2c6')}
-
-  <path d="M178 174 H232 L259 157 M178 263 H278 L391 232" fill="none" stroke="#575c69" stroke-opacity=".65" stroke-width="1"/>
-  <circle cx="178" cy="174" r="2" fill="#747d8f"/><circle cx="178" cy="263" r="2" fill="#747d8f"/>
-  <text class="ctrl-kicker" x="24" y="159">${tr ? 'SOL ÇUBUK' : 'LEFT STICK'}</text>
-  ${axis('lx', 24, 181)}${axis('ly', 24, 202)}
-  <text class="ctrl-kicker" x="24" y="248">${tr ? 'SAĞ ÇUBUK' : 'RIGHT STICK'}</text>
-  ${axis('rx', 24, 270)}${axis('ry', 24, 291)}
-  <text class="ctrl-kicker" x="380" y="317" text-anchor="middle" style="font-size:10px;letter-spacing:1.9px;fill:#545a69">TIHULU · GAMEPAD STUDIO</text>
-</svg>`;
+    ${shoulder('lt')}${shoulder('rt')}
+    ${stick(10,141,121,'left')}${stick(11,288,196,'right')}
+    ${centerButton(8,209,'M202.8 119 h8.7 v6.7 h-8.7z M207.4 122.2 h8 v6 h-8')}
+    ${centerButton(9,270,'M264.6 119.4 h10.8 M264.6 123.3 h10.8 M264.6 127.2 h10.8')}
+    ${face(0,'A',342,148,'#b4de75')}${face(1,'B',374,116,'#f0958d')}
+    ${face(2,'X',310,116,'#82b8ed')}${face(3,'Y',342,84,'#f2d077')}
+    ${dpad(12,0)}${dpad(13,180)}${dpad(14,-90)}${dpad(15,90)}
+    <circle cx="184" cy="193" r="2.1" fill="#333b46" aria-hidden="true" pointer-events="none"/>
+  </svg>`;
 }

@@ -70,3 +70,92 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .logic-channel-table th {color:var(--muted,#a7a8ad); font-size:.8rem;}
 .logic-channel-table td:last-child {font-variant-numeric:tabular-nums;}
 @media(max-width:580px){.analog-routes{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* The labels have their own layout and remain readable when the instrument panel narrows. */
+.controller-panel {container-type:inline-size;}
+.controller-map {
+  --map-line:#353941;
+  --map-ink:#e8ebef;
+  --map-dim:#a5acb8;
+  padding:4px clamp(14px,3.2cqi,26px) 0;
+}
+.map-main {
+  display:grid;grid-template-areas:"hardware hardware" "shoulders face";grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px 14px;align-items:start;padding:6px 0 18px;
+}
+.map-instrument {
+  grid-area:hardware;position:relative;isolation:isolate;display:grid;place-items:center;min-width:0;
+  background:radial-gradient(ellipse at 50% 52%,#353a44a8 0%,#25293060 49%,transparent 71%);
+}
+.map-instrument .controller-svg {width:100%;max-width:360px;height:auto;display:block;overflow:visible;}
+.map-shoulders {grid-area:shoulders;}
+.map-face {grid-area:face;}
+.map-bank {display:grid;gap:5px;min-width:0;}
+.map-bank h3,.map-stick-group h4 {
+  color:#bac1cd;font-size:.71rem;font-weight:650;line-height:1.45;letter-spacing:.075em;text-transform:uppercase;
+  margin:0 0 4px;
+}
+.map-row {
+  display:flex;position:relative;align-items:center;gap:8px;text-align:start;width:100%;min-width:0;min-height:38px;scroll-margin-block:20px 85px;
+  padding:6px 8px;color:var(--map-ink);background:#202228;border:1px solid var(--map-line);border-radius:7px;
+  font-size:.9rem;line-height:1.2;
+}
+.map-key {
+  flex:none;display:inline-grid;place-items:center;min-width:25px;min-height:21px;padding:1px 4px;
+  border:1px solid #555d69;border-radius:5px;color:#e5e9ef;background:#30343c;
+  font:650 .71rem/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.map-face [data-edit-button="0"] {--key-color:#b8df84;--key-bg:#34432a;}
+.map-face [data-edit-button="1"] {--key-color:#ff9a8c;--key-bg:#4b322f;}
+.map-face [data-edit-button="2"] {--key-color:#95c5ff;--key-bg:#293b52;}
+.map-face [data-edit-button="3"] {--key-color:#f4d779;--key-bg:#453e29;}
+.map-face .map-key {
+  width:24px;min-width:24px;height:24px;padding:0;color:var(--key-color);
+  background:var(--key-bg);border-radius:50%;border-color:color-mix(in srgb,var(--key-color) 42%,var(--key-bg));
+  font-weight:750;font-size:.81rem;
+}
+.map-row-value {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere;}
+.map-row-value small {font-size:.68rem;line-height:1;color:var(--map-dim);}
+.map-row:is(:hover,:focus-visible,.map-related) {background:#2a2e36;border-color:#74808e;color:white;}
+.map-row.pressed {background:var(--accent);color:#101410;border-color:var(--accent);}
+.map-row.pressed .map-row-value small {color:#262a22;}
+.map-row.latched:not(.pressed) {border-color:var(--accent);}
+.map-sticks {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+  border-top:1px solid var(--map-line);padding:14px 0 10px;
+}
+.map-stick-group {display:grid;align-content:start;gap:4px;min-width:0;}
+.map-stick-group .map-row {min-height:33px;background:transparent;border-color:transparent;padding:4px 2px;}
+.map-stick-group .map-row:is(:hover,:focus-visible,.map-related) {border-color:var(--map-line);background:#25282f;}
+.map-stick-group .map-row.pressed {color:var(--accent);border-color:var(--accent);}
+.map-stick-group .map-key {font-weight:500;font-size:.67rem;color:#c3cad6;min-height:19px;min-width:24px;background:#262932;}
+.map-meter {position:absolute;bottom:0;left:5px;right:5px;height:2px;pointer-events:none;overflow:hidden;border-radius:2px;}
+.map-meter i {display:block;height:100%;width:0;background:var(--accent);}
+.map-more {border-top:1px solid var(--map-line);color:var(--map-dim);}
+.map-more summary {width:fit-content;cursor:pointer;font-size:.785rem;padding:12px 0;}
+.map-more summary:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+.map-more-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 0 14px;}
+.controller-svg .ctrl-hit.map-related .ctrl-face {stroke:var(--accent);stroke-width:2;}
+.controller-svg .ctrl-hit:focus-visible .ctrl-face {stroke:var(--accent);stroke-width:3;}
+@container (min-width:625px) {
+  .map-main {grid-template-areas:"shoulders hardware face";grid-template-columns:minmax(115px,1fr) minmax(240px,2.25fr) minmax(115px,1fr);align-items:center;gap:12px;padding:12px 0 20px;}
+  .map-instrument .controller-svg {max-width:510px;}
+  .map-sticks {gap:24px;}
+  .map-stick-group {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .map-stick-group h4 {grid-column:1/-1;}
+  .map-stick-group .map-row:last-child {grid-column:1/-1;}
+  .map-more-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@container (max-width:624px) {
+  .map-row,.map-stick-group .map-row {min-height:44px;}
+  .map-instrument .controller-svg {max-width:clamp(240px,68cqi,360px);}
+}
+@container (max-width:385px) {
+  .map-main {column-gap:8px;}
+  .map-row {gap:6px;padding-inline:5px;}
+  .map-sticks {gap:8px;}
+}
+
+@container (max-width:440px) {
+  .map-bank h3 {min-block-size:2.9em;display:flex;align-items:flex-end;}
+}
