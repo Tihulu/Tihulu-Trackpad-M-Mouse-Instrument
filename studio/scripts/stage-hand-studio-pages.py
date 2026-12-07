@@ -51,12 +51,13 @@ def versioned_assets(files, revision):
 def public_html(body, revision, drums=False):
     text = body.decode("utf-8")
     if drums:
-        text = text.replace('href="/gesture/index.html"', 'href="./"')
+        text = text.replace('<a href="/gesture/index.html">Hand Studio</a>',
+                            '<a href="./">Hand Studio</a><a href="../studios/">Tihulu Studios</a>')
         text = re.sub(r'\n<p id="hostPairing"[^>]*>.*?</p>', "", text)
     else:
         text = text.replace('href="/gesture/drums.html"', 'href="./drums.html"')
         text = text.replace('<a href="/classic">Keyboard &amp; MIDI tools</a>',
-                            '<a href="../">Tihulu home</a>')
+                            '<a href="../studios/">Tihulu Studios</a>')
         receipt = '<p role="status" id="receipt"></p>'
         if text.count(receipt) != 1:
             raise ValueError("Could not locate the Hand Studio MIDI output controls.")

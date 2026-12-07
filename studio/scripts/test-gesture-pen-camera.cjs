@@ -250,6 +250,7 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...(to||from)});
     }
     await until("document.querySelector('#penZones [data-zone]') && window.penEvidence",'Two-pen controls unavailable');
+    await select('penSurface','kit'); // This fixture exercises positioned pieces.
     assert.equal(await evaluate('penEvidence.requests.length'),0);
     for (const [w,h] of [[320,568],[390,844],[768,1024],[1024,768],[1250,820]]) {
       await screen(w,h);assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Horizontal overflow '+w);

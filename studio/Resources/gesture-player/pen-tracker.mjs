@@ -4,7 +4,7 @@ import {createShaftVision, validShaftReference} from "./pen-shaft-vision.mjs";
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
 export const penReacquireGapMs = 650;
-const speeds = {soft:0.30, normal:0.52, firm:0.85};
+const speeds = {soft:0.26, normal:0.42, firm:0.85};
 const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const hueDistance = (a,b) => Math.min(Math.abs(a-b),360-Math.abs(a-b));
@@ -548,7 +548,7 @@ function sameShaft(a,b) {
 }
 
 function track() {
-  return {point:null,upper:null,band:0,time:-Infinity,born:null,moved:false,vx:0,vy:0,missed:false,armed:new Set(),lastHit:-Infinity,deepest:null};
+  return {point:null,shaftEnd:null,upper:null,band:0,time:-Infinity,born:null,moved:false,vx:0,vy:0,missed:false,strokeStart:null,history:[],lastHit:-Infinity,deepest:null};
 }
 function predicted(track,now) {
   const t=clamp((now-track.time)/1000,0,.09);
@@ -610,27 +610,124 @@ function choose(candidates,tracks,now,anchors) {
   return pair;
 }
 
+function validZone(zone) {
+  return zone && zone.id!=null && Number.isFinite(zone.x) && Number.isFinite(zone.y) &&
+    Number.isFinite(zone.width) && Number.isFinite(zone.height) && zone.width>0 && zone.height>0;
+}
+
+// Both the aiming light and the stroke detector use the unmirrored camera tip.
+// Exact footprints win. Just outside a head, leave a generous side margin,
+// but keep the midpoint of a real gap between two heads neutral.
+export function penStrikeTarget(point,zones) {
+  if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y))return null;
+  let inside=null,centerDistance=Infinity,near=null,best=Infinity,second=Infinity;
+  for(const zone of zones){
+    if(!validZone(zone))continue;
+    const dx=Math.max(zone.x-point.x,0,point.x-zone.x-zone.width);
+    const dy=Math.max(zone.y-point.y,0,point.y-zone.y-zone.height);
+    if(!dx && !dy){
+      const d=((point.x-zone.x)/zone.width-.5)**2+((point.y-zone.y)/zone.height-.5)**2;
+      if(d<centerDistance){centerDistance=d;inside=zone.id;}
+    }else {
+      const marginX=clamp(zone.width*.26,.026,.07);
+      const marginY=clamp(zone.height*.18,.018,.044);
+      if((dx/marginX)**2+(dy/marginY)**2>1)continue;
+      const d=Math.hypot(dx,dy);
+      if(d<best){second=best;best=d;near=zone.id;}
+      else second=Math.min(second,d);
+    }
+  }
+  return inside ?? (second-best>.012 ? near : null);
+}
+
+function resetStroke(t) {
+  t.strokeStart=null;
+  t.nearExit=null;
+  t.deepest=null;
+  t.history.length=0;
+}
+
 function strike(t,p,now,zones,minSpeed) {
-  const prior=t.point,dt=(now-t.time)/1000;
+  const prior=t.point,elapsed=now-t.time;
+  if(!prior || t.missed || elapsed<=0 || elapsed>180 || !zones.length){
+    resetStroke(t);
+    t.strokeStart=p;
+    t.history.push({point:p,time:now});
+    return null;
+  }
+  const history=t.history;
+  // Fit speed to observed travel over a short window. A single pixel on a
+  // high-frame-rate webcam must not turn hand tremor into a loud hit.
+  while(history.length>1 && now-history[0].time>110)history.shift();
+  history.push({point:p,time:now});
+  const travel=.019+minSpeed*.014;
+  const rebound=.016+minSpeed*.013;
   if(t.deepest!==null){
     t.deepest=Math.max(t.deepest,p.y);
-    if(t.deepest-p.y>=.035 && prior && p.y<prior.y)t.deepest=null;
+    if(t.deepest-p.y<rebound)return null;
+    t.deepest=null;
+    t.strokeStart=p;
+    history.splice(0,history.length-1);
+    return null;
   }
-  let winner=null,first=Infinity;
+  // Near the outgoing edge of a positioned drum, an in-place tap and a
+  // pass toward a lower drum can have exactly the same first sample.
+  // Resolve just those taps on a stop/reversal or a short dwell.
+  if(t.nearExit){
+    const pending=t.nearExit;
+    if(p.y>pending.bottom || penStrikeTarget(p,zones)!==pending.zoneId)t.nearExit=null;
+    else if(p.y<=prior.y+.004 || now-pending.time>=95){
+      t.nearExit=null;
+      t.lastHit=pending.time;
+      t.deepest=Math.max(prior.y,p.y);
+      if(t.deepest-p.y>=rebound){t.deepest=null;t.strokeStart=p;history.splice(0,history.length-1);}
+      return {zoneId:pending.zoneId,velocity:pending.velocity};
+    }else return null;
+  }
+  // A fresh downbeat can start inside the same head after a lift, or from
+  // rest after moving sideways into position. It need not cross a box edge.
+  const dy=p.y-prior.y;
+  if(!t.strokeStart || dy<-.002 || Math.abs(p.x-prior.x)>Math.abs(dy)*2+.012)t.strokeStart=p;
+  if(history.length>1 && now-history[0].time>=65 &&
+      history.every(s=>Math.abs(p.y-s.point.y)<.009))t.strokeStart=p;
+  const drop=p.y-t.strokeStart.y;
+  if(dy<=0 || drop<travel || now-t.lastHit<45)return null;
+  let speed=0;
+  for(const sample of history){
+    const fall=p.y-sample.point.y;
+    if(fall<Math.min(travel,.017) || fall<Math.abs(p.x-sample.point.x)*.45)continue;
+    speed=Math.max(speed,1000*fall/(now-sample.time));
+  }
+  if(speed<minSpeed)return null;
+
+  // Sweep the last measured segment so a quick stroke can cross a whole
+  // drum between frames. Only the first intersected rim sounds.
+  let first=Infinity,id=null;
   for(const zone of zones){
-    if(!zone)continue;
-    const {x,y,width,height,id}=zone;
-    if(id==null || ![x,y,width,height].every(Number.isFinite) || width<=0 || height<=0)continue;
-    if(p.y<=y-Math.min(.045,Math.max(.022,height*.16)) && p.x>=x-.025 && p.x<=x+width+.025 && t.deepest===null)t.armed.add(id);
-    if(!prior || t.missed || now-t.lastHit<45 || t.deepest!==null || !t.armed.has(id) || dt<=0 || dt>.15)continue;
-    const dy=p.y-prior.y;
-    if(prior.y>=y || p.y<y || dy/dt<minSpeed)continue;
-    const fraction=(y-prior.y)/dy,atX=prior.x+fraction*(p.x-prior.x);
-    if(atX<x || atX>x+width || fraction>=first)continue;
-    first=fraction;winner={zoneId:id,velocity:clamp(.26+.28*dy/dt,.25,1)};
+    if(!validZone(zone) || prior.y>=zone.y || p.y<zone.y)continue;
+    const fraction=(zone.y-prior.y)/dy;
+    const x=prior.x+fraction*(p.x-prior.x);
+    if(x<zone.x || x>zone.x+zone.width || fraction>=first)continue;
+    first=fraction;id=zone.id;
   }
-  if(winner){t.lastHit=now;t.deepest=p.y;t.armed.clear();}
-  return winner;
+  const velocity=clamp(.22+.30*speed,.25,1);
+  if(id===null){
+    const target=penStrikeTarget(p,zones);
+    if(target===null)return null;
+    const head=zones.find(zone=>zone?.id===target);
+    const startedBeside=t.strokeStart.y>=head.y && t.strokeStart.y<=head.y+head.height;
+    if(!startedBeside && target!==penStrikeTarget(t.strokeStart,zones))return null;
+    const bottom=head.y+head.height;
+    if(p.y>bottom)return null;
+    if(head.height<1 && bottom-p.y<Math.min(head.height*.35,.01+speed*.075)){
+      t.nearExit={zoneId:target,velocity,bottom,time:now};
+      return null;
+    }
+    id=target;
+  }
+  t.lastHit=now;
+  t.deepest=p.y;
+  return {zoneId:id,velocity};
 }
 
 // Work in source-camera coordinates even when the preview is mirrored. A
@@ -831,7 +928,7 @@ export function createPenTracker(options={}) {
       lastPens=measured.map((observation,id)=>{
         const state=tracks[id];
         if(!observation){
-          state.missed=true;state.armed.clear();state.deepest=null;
+          state.missed=true;resetStroke(state);
           return null;
         }
         const {x,y,confidence}=observation;
@@ -1072,11 +1169,23 @@ export function createPenTracker(options={}) {
       const t=tracks[id],c=candidates[picks[id]];
       if(!c && autoRefs[id] && now-(autoRefs[id].seen??now)>480){autoRefs[id]=null;regions[id]=null;foundAt[id]=null;}
       if(autoRefs[id])autoRefs[id].seen=c ? now : (autoRefs[id].seen??now);
-      if(!c){t.missed=true;t.armed.clear();t.deepest=null;continue;}
+      if(!c){t.missed=true;resetStroke(t);continue;}
       anchors[id]=null;
       const endpoint=trackedEnd(c,t);
       const point={id,x:endpoint.x,y:endpoint.y,confidence:endpoint.confidence};
       if(searchRefs[id])foundAt[id]=point;
+      // When a cap disappears, classic tracking can see a longer shaft without
+      // either physical end moving. A large change in projected shaft length
+      // with a stationary far end and unchanged direction is not a downbeat.
+      const far=endpoint.upper!=null ? {x:endpoint.otherX,y:endpoint.otherY} : null;
+      if(far && t.shaftEnd && t.point && distance(far,t.shaftEnd)<.008){
+        const oldX=t.point.x-t.shaftEnd.x,oldY=t.point.y-t.shaftEnd.y;
+        const newX=point.x-far.x,newY=point.y-far.y;
+        const oldLength=Math.hypot(oldX,oldY),newLength=Math.hypot(newX,newY);
+        if(oldLength>.07 && Math.abs(newLength-oldLength)>Math.max(.022,oldLength*.12) &&
+            Math.abs(oldX*newY-oldY*newX)<oldLength*newLength*.08)t.missed=true;
+      }
+      t.shaftEnd=far;
       const hit=strike(t,point,now,Array.isArray(zones)?zones:[],minSpeed);
       if(hit)hits.push({pen:id,...hit});
       if(t.point && !t.missed){
