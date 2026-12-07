@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.26008d7447f962615cb8163896999060e080810a.mjs';
-import {performanceTimers} from './performance-timers.26008d7447f962615cb8163896999060e080810a.mjs';
-import {mountCameraLanguage, translateControls, putCameraText} from "./camera-language.26008d7447f962615cb8163896999060e080810a.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.26008d7447f962615cb8163896999060e080810a.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.26008d7447f962615cb8163896999060e080810a.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.26008d7447f962615cb8163896999060e080810a.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.26008d7447f962615cb8163896999060e080810a.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.26008d7447f962615cb8163896999060e080810a.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.26008d7447f962615cb8163896999060e080810a.mjs";
-import {createSongWorkspace} from "./song-workspace.26008d7447f962615cb8163896999060e080810a.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs';
+import {performanceTimers} from './performance-timers.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {createSongWorkspace} from "./song-workspace.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.26008d7447f962615cb8163896999060e080810a.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.26008d7447f962615cb8163896999060e080810a.mjs";
+  helperGestureOptions} from "./expressive-helpers.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -618,6 +618,7 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
+let pitchCheck=null;
 let cameraAccompaniment=null, songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
@@ -674,6 +675,11 @@ function initHandRows(){
 }
 function refreshForm() {
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
+  if (ui.midiPitchCheck) {
+    ui.midiPitchCheck.hidden=locked || !midiMode || isHaptics(selectedPort());
+    if (locked) pitchCheck?.stop();
+    else pitchCheck?.refresh();
+  }
   const cameraError=cameraSettingsError();
   putCameraText(ui.cameraSettingsStatus,cameraError);
   const lockChanged=ui.layout.disabled!==locked;
@@ -976,6 +982,7 @@ function neutral(run){
   songWorkspace?.updateCameraPitches([]);draw(empty);renderHands(empty);
 }
 async function stopAll(msg="Stopped. Start again when ready.",error=false){
+  pitchCheck?.stop();
   if(closing)return;
   closing=true;midiRequest++;const run=session,test=testRun,song=songRun;session=null;testRun=null;songRun=null;
   if(run){
@@ -1443,6 +1450,24 @@ async function loadPerformancePreset(request) {
 }
 
 mountCameraLanguage(ui.cameraLanguage);
+// The public Pages build supplies the shared diagnostic. Offline players keep their local audition.
+if (ui.midiPitchCheck) {
+  import(ui.midiPitchCheck.dataset.module).then(({mountPitchCheck})=>{
+    pitchCheck=mountPitchCheck(ui.midiPitchCheck,{
+      route() {
+        const port=selectedPort(), primary=Number(ui.channel.value);
+        if (ui.output.value!=="midi" || !port || isHaptics(port) ||
+            !Number.isInteger(primary) || primary<1 || primary>16) return null;
+        return {port,channel:microtonal()?nextMelodicChannel(primary):primary,range:2};
+      },
+      language:()=>cameraLanguage,
+      before:()=>!(session||acquiring||closing||testRun||releaseDebt||songRun),
+    });
+    window.addEventListener("tihulu-camera-language",()=>pitchCheck.refresh());
+  }).catch(()=>{
+    putCameraText(ui.midiPitchCheck,cameraLanguage==="tr"?"Akort testi yüklenemedi. Sayfayı yenile.":"The tuning test could not load. Reload the page.");
+  });
+}
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
 
 repertoireStage=mountRepertoireStage(ui,item=>songWorkspace.openPiece(item));
