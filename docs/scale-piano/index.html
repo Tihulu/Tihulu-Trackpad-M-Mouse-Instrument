@@ -40,6 +40,7 @@
 <section class="card routing" aria-labelledby="routeHead"><div class="card-title"><h2 id="routeHead" data-i="routing">Sound &amp; MIDI</h2><button id="connect" data-i="connect">Connect MIDI</button></div>
 <div class="fields"><label><span data-i="route">Play through</span><select id="mode"><option value="internal" data-i="internal">Instrument only</option><option value="both" data-i="both">Instrument + MIDI</option><option value="midi" data-i="midi">MIDI only</option></select></label>
 <label><span data-i="input">Keyboard input</span><select id="input"></select></label><label><span data-i="output">MIDI destination</span><select id="output"></select></label></div>
-<p id="routeHint" class="detail"></p><p id="status" role="status" aria-live="polite"></p></section>
+<label id="tuningField" hidden><span data-i="midiTuning">MIDI tuning</span><select id="midiTuning"><option value="poly" data-i="poly">Per-note chords (MPE)</option><option value="melody" data-i="melody">Single-channel melody (CH 1)</option></select></label>
+<p id="routeHint" class="detail"></p><p id="status" role="status" aria-live="polite"></p><div id="midi-pitch-check"></div></section>
 <footer><span data-i="local">Tuning edits are saved on this device.</span><a href="./samples/CREDITS.md" data-i="credits">Kanun recording credits</a></footer>
 </main><script type="module" src="./app.js"></script></body></html>

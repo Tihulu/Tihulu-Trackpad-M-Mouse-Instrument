@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {mountPitchCheck} from '../shared/pitch-check.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
 import {PianoEngine, PIANO_PRESETS, parseMIDI} from './engine.js';
@@ -21,7 +22,9 @@ const strings = {
   keys:['Keys','Klavye sesleri'],turkish:['Turkish instruments','Türk enstrümanları'],synth:['Synths','Synth sesleri'],
   noIn:['On-screen keyboard','Ekran klavyesi'],noOut:['Select a MIDI destination','MIDI hedefi seç'],
   port:['Connect MIDI to choose a physical keyboard or Logic destination.','Fiziksel klavyeyi veya Logic hedefini seçmek için MIDI bağla.'],
-  routeInfo:['Logic: MIDI Mono Mode, common channel 1. Set Mono Mode Pitch Range to ±12 semitones.','Logic’te MIDI Mono Mode, ortak kanal 1 ve Mono Mode Pitch Range ±12 yarım ses seç.'],
+  midiTuning:['MIDI tuning','MIDI akordu'],poly:['Per-note chords (MPE)','Nota başına akor (MPE)'],melody:['Single-channel melody (CH 1)','Tek kanallı melodi (Kanal 1)'],
+  routeInfo:['For chords in Logic, set the track input channel to All. In the instrument, turn on MIDI Mono Mode with common channel 1 and set Mono Mode Bend Range to 12.','Logic’te akor çalmak için izin MIDI giriş kanalını All yap. Enstrümanda MIDI Mono Mode’u ortak kanal 1 ile aç ve Mono Mode Bend Range değerini 12 yap.'],
+  melodyInfo:['Each key keeps its tuning on channel 1. The last held key plays. Select your MIDI destination as the track input in Logic and set the instrument’s ordinary pitch bend range to ±2 semitones.','Her tuş kendi akorduyla kanal 1’de çalar. Basılı tuşlardan en son bastığın duyulur. Logic izinin girişinde MIDI hedefini seç ve enstrümanın normal pitch bend aralığını ±2 yarım ses yap.'],
   unsupported:['Web MIDI is unavailable in this browser. The built-in instruments work without MIDI.','Bu tarayıcı Web MIDI sunmuyor. Dahili enstrümanlar MIDI olmadan çalışır.'],
   denied:['MIDI access was not granted. Allow MIDI in the browser’s site permissions and reconnect.','MIDI izni alınamadı. Tarayıcının site izinlerinden MIDI’ye izin verip yeniden bağlan.'],
   inputFail:['The MIDI input could not open. Reconnect the keyboard and refresh MIDI.','MIDI girişi açılamadı. Klavyeyi bağlayıp MIDI’yi yenile.'],
@@ -39,6 +42,7 @@ try {saved=JSON.parse(localStorage.getItem(storeKey)) || {};} catch {saved={};}
 const state={lang:saved.lang==='tr'?'tr':'en',scale:getScale(saved.scale)?.id || 'tr.rast',
   tonic:isKey(saved.tonic)?saved.tonic:55,octave:Number.isInteger(saved.octave)?Math.max(-1,Math.min(9,saved.octave)):3,
   lock:saved.lock!==false, mode:['internal','both','midi'].includes(saved.mode)?saved.mode:'internal',
+  midiTuning:saved.midiTuning==='melody'?'melody':'poly',
   preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
   inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
   profiles:Object.create(null)};
@@ -63,6 +67,15 @@ const statusTR = {
   'Kanun samples could not load. Select modeled Kanun or retry.':'Kanun kayıtları yüklenemedi. Tekrar dene veya modellenmiş Kanun sesini seç.'
 };
 const engine=new PianoEngine({onStatus:msg=>{$('status').textContent=say(msg,statusTR[msg]||msg);},onChange:()=>paintPerformance()});
+const pitchCheck=mountPitchCheck($('midi-pitch-check'),{
+  route:()=>engine.mode!=='internal' && engine.output ? {port:engine.output,channel:engine.melodyOutput?1:2,range:engine.receiverRange} : null,
+  language:()=>state.lang,
+  before:()=>{
+    if(engine.activeCount || engine.controls.sustain>=64)return false;
+    // Use the same receiver sensitivity setup as a played USB or screen key.
+    return engine.sendBendRange(engine.melodyOutput?1:2);
+  },
+});
 const profile=()=>state.profiles[state.scale+'@'+state.tonic] ?? {};
 const noteData=k=>resolveKey(map,k,state.lock,profile());
 const family=()=>familyOf(map.scale);
@@ -72,22 +85,23 @@ function options(el,pairs,value) {
   el.value=String(value);
 }
 function abortNotes(){
-  localPresses.clear();keyOwners.clear();engine.panic();
+  pitchCheck.stop();localPresses.clear();keyOwners.clear();engine.panic();
 }
 function applyRoute(){
   abortNotes();
   const port=access?.outputs.get(state.outputId);
-  engine.configure({mode:state.mode,preset:state.preset,output:port?.state==='connected'?port:null});
+  engine.configure({mode:state.mode,midiTuning:state.midiTuning,preset:state.preset,output:port?.state==='connected'?port:null});
   paintRoute();
 }
 function paintRoute(){
+  $('tuningField').hidden=state.mode==='internal';$('midiTuning').value=state.midiTuning;
   $('mode').value=state.mode;$('connect').textContent=t(access?'refresh':'connect');
   let text=access?'':t('port');
   if(state.mode!=='internal') {
     if(!engine.output)text+=' '+t('noOut')+'.';
-    text+=' '+t('routeInfo');
+    text+=' '+t(state.midiTuning==='melody'?'melodyInfo':'routeInfo');
   }
-  $('routeHint').textContent=text.trim();
+  $('routeHint').textContent=text.trim();pitchCheck.refresh();
 }
 function paintScale(){
   const list=WORLD_SCALES.filter(s=>familyOf(s)===family()), group=map.scale.group;
@@ -169,6 +183,7 @@ function press(owner,k,vel=96){
   if(editing){selectKey(k);return;}
   const v=noteData(k);
   if(!v.enabled)return;
+  pitchCheck.stop();
   if(engine.noteOn(owner,v.pitch,vel)){keyOwners.set(owner,k);paintPerformance();}
 }
 function lift(owner){
@@ -223,17 +238,20 @@ function commitCents(){
 }
 $('applyCents').onclick=commitCents;$('cents').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitCents();}};
 $('restore').onclick=()=>{edit({enabled:null,cents:null});$('editInfo').textContent+=' · '+t('reset');};
-for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>engine.control(id,Number(e.target.value));
+for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>{pitchCheck.stop();engine.control(id,Number(e.target.value));};
 function centerPitch(){engine.control('pitch',0);}
 for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEventListener(event,centerPitch);
-$('sustain').onchange=e=>engine.control('sustain',e.target.checked?127:0);
+$('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
 $('preset').onchange=e=>{abortNotes();state.preset=e.target.value;engine.configure({preset:state.preset});if(state.mode!=='midi')void engine.startAudio();save();};
 $('mode').onchange=e=>{state.mode=e.target.value;applyRoute();if(state.mode!=='midi')void engine.startAudio();save();};
+
+$('midiTuning').onchange=e=>{state.midiTuning=e.target.value;applyRoute();save();};
 
 function onMIDI(e){
   const m=parseMIDI(e.data);if(!m||!currentInput)return;
   const source='input:'+currentInput.id,prefix=source+':'+m.channel+':',owner=prefix+m.note;
   if(m.type==='noteon' && editing){selectKey(m.note);return;}
+  if(m.type==='noteon' || m.type==='control')pitchCheck.stop();
   engine.handleMIDI(e.data,{source,mapNote:k=>noteData(k).pitch});
   if(m.type==='noteon' && noteData(m.note).enabled)keyOwners.set(owner,m.note);
   else if(m.type==='noteoff')keyOwners.delete(owner);
@@ -290,4 +308,4 @@ function language(){
   paintScale();buildKeys();paintEditor();void refreshPorts();
 }
 $('lang').onclick=()=>{state.lang=state.lang==='en'?'tr':'en';releaseManual();save();language();};
-engine.configure({preset:state.preset,mode:state.mode});language();
+engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});language();

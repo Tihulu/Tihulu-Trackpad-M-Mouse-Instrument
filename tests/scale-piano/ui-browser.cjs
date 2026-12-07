@@ -112,6 +112,14 @@ async function run(url) {
     assert.deepEqual(ons(played).map(m=>m[1]),[48,55,49,50]);
     const noteOffs=played.filter(([s])=>(s&240)===128);
     assert.deepEqual(noteOffs.map(([s,n])=>(s&15)+':'+n).sort(),ons(played).map(([s,n])=>(s&15)+':'+n).sort());
+    await page.selectOption('#midiTuning','melody');
+    assert.match(await page.innerText('#routeHint'),/channel 1.*±2/i);
+    await page.evaluate(()=>{wire.length=0;playInput(0x92,48,78);playInput(0x92,49,70);playInput(0x82,49,0);playInput(0x82,48,0);});
+    const melody=await messages();
+    assert.deepEqual(ons(melody),[[0x90,48,78],[0x90,49,70],[0x90,48,78]]);
+    assert.ok(melody.every(([status])=>(status&15)===0));
+    assert.ok(melody.some(([s,cc,v])=>s===0xb0 && cc===6 && v===2));
+    assert.deepEqual(melody.at(-1),[0xe0,0,64]);
     await page.evaluate(()=>playInput(0x92,55,78));await expectPressed(55,true);
     await page.evaluate(()=>disconnectInput());await expectPressed(55,false);
     await context.close();

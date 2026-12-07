@@ -91,3 +91,54 @@ test('preset palette has unique bilingual keys, modeled Turkish instruments and 
   for(const id of ['baglama','oud','kanun','kanun-sampled','ney','tanbur','kemence','mey','grand-piano','warm-pad'])
     assert.ok(PIANO_PRESETS.some(p=>p.id===id && p.name.en && p.name.tr));
 });
+
+test('single-channel melody sends tuning before attack, resumes held keys and centers on release',()=>{
+  const {engine,messages}=setup();
+  engine.configure({midiTuning:'melody'});
+  messages.length=0;
+  engine.noteOn('C',60.25,81);
+  engine.noteOn('E',64.5,99);
+  engine.noteOff('E');
+  engine.noteOff('C');
+  assert.deepEqual(messages.filter(m=>[0x80,0x90,0xe0].includes(m[0])),[
+    [0xe0,0,64],[0xe0,0,72],[0x90,60,81],
+    [0x80,60,0],[0xe0,0,48],[0x90,65,99],
+    [0x80,65,0],[0xe0,0,72],[0x90,60,81],
+    [0x80,60,0],[0xe0,0,64],
+  ]);
+  assert.ok(messages.every(m=>(m[0]&15)===0));
+  assert.ok(messages.some(m=>m.join()==='176,6,2'));
+  assert.equal(engine.activeCount,0);
+});
+
+test('melody pedal keeps the current gate and releases it before another key can retune it',()=>{
+  const {engine,messages}=setup();
+  engine.configure({midiTuning:'melody'});
+  engine.control('sustain',127);
+  engine.noteOn('hold',60.25,80);engine.noteOff('hold');
+  assert.ok(!messages.some(m=>m[0]===0x80));
+  messages.length=0;engine.noteOn('next',62.5,100);engine.noteOff('next');
+  engine.control('pitch',-1);
+  engine.control('sustain',0);
+  assert.deepEqual(messages,[
+    [0x80,60,0],[0xe0,0,48],[0x90,63,100],
+    [0xe0,0,0],[0x80,63,0],[0xe0,0,64],
+  ]);
+  assert.equal(engine.activeCount,0);
+});
+
+test('unplugging or switching melody destinations releases pedal-held keys and restores the next physical owner',()=>{
+  const {engine,messages}=setup();
+  engine.configure({midiTuning:'melody'});
+  engine.noteOn('screen',55.25,81);
+  engine.handleMIDI([0x94,64,99],{source:'usb',mapNote:()=>64.25});
+  messages.length=0;engine.releaseSource('usb:');
+  assert.deepEqual(messages,[[0x80,64,0],[0xe0,0,72],[0x90,55,81]]);
+  engine.control('sustain',127);engine.noteOff('screen');
+  messages.length=0;engine.configure({midiTuning:'poly'});
+  assert.ok(messages.some(m=>m.join()==='128,55,0'));
+  assert.ok(messages.some(m=>m.join()==='224,0,64'));
+  messages.length=0;engine.noteOn('next',67.25,81);
+  assert.deepEqual(attacks(messages),[[0x91,67,81]]);
+  assert.ok(messages.some(m=>m.join()==='177,6,12'));
+});

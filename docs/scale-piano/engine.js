@@ -182,15 +182,20 @@ export class PianoEngine {
     this.onStatus=onStatus;this.onChange=onChange;
     this.createContext=createContext || (()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint:'interactive'}));
     this.loadSamples=loadSamples || (async context=>(await import('./samples.js')).loadKanun(context));
-    this.mode='internal';this.preset='grand-piano';this.output=null;
+    this.mode='internal';this.midiTuning='poly';this.melodyVoice=null;this.preset='grand-piano';this.output=null;
     this.bendRange=2;this.channels=[...PIANO_CHANNELS];this.controls={...normal};
     this.voices=new Set();this.held=new Map();this.controlOwners=new Map();this.used=new Map();this.serial=0;
     this.debts=new Map();this.initialized=new Set();this.synth=null;this.starting=null;
     this.sampleTask=null;this.sampleBank=null;this.full=false;
   }
-  get receiverRange(){return Math.max(MIDI_BEND_RANGE,Math.ceil(this.bendRange+.5));}
+  get melodyOutput(){return this.mode!=='internal' && this.midiTuning==='melody';}
+  get receiverRange(){return this.melodyOutput?2:Math.max(MIDI_BEND_RANGE,Math.ceil(this.bendRange+.5));}
   get activeCount(){return this.voices.size;}
-  get wheelSemitones(){return this.controls.pitch*this.bendRange;}
+  get wheelSemitones(){
+    // A nearest-note anchor can already be half a semitone off center.
+    const range=this.melodyOutput?Math.min(1.5,this.bendRange):this.bendRange;
+    return this.controls.pitch*range;
+  }
   configure(options={}) {
     const mode=options.mode??this.mode;
     if (!['midi','both','internal'].includes(mode)) throw new RangeError('Choose an available output mode.');
@@ -201,9 +206,11 @@ export class PianoEngine {
     if (!presets.has(preset)) throw new RangeError('Unknown piano preset.');
     const range=options.bendRange??this.bendRange;
     if (!Number.isFinite(range)||range<0||range>24) throw new RangeError('Choose a pitch wheel range from 0 to 24 semitones.');
-    const routeChanged=mode!==this.mode || output!==this.output || channels.join()!==this.channels.join();
+    const midiTuning=options.midiTuning??this.midiTuning;
+    if (!['poly','melody'].includes(midiTuning)) throw new RangeError('Choose an available MIDI tuning mode.');
+    const routeChanged=mode!==this.mode || midiTuning!==this.midiTuning || output!==this.output || channels.join()!==this.channels.join();
     if (routeChanged) this.panic();
-    this.mode=mode;this.output=output;this.channels=channels;this.preset=preset;
+    this.mode=mode;this.midiTuning=midiTuning;this.output=output;this.channels=channels;this.preset=preset;
     if (routeChanged) {this.initialized.clear();this.used.clear();this.flushDebt();}
     const previousRange=this.receiverRange, wheelChanged=range!==this.bendRange;
     this.bendRange=range;
@@ -268,12 +275,16 @@ export class PianoEngine {
     if(!this.debts.has(id))this.debts.set(id,new Set());
     this.debts.get(id).add(member);
   }
-  initMember(member){
-    if (this.initialized.has(member)) return true;
+  sendBendRange(member){
     const status=0xb0+member-1;
     for (const [cc,value] of [[101,0],[100,0],[6,this.receiverRange],[38,0],[101,127],[100,127]]) {
       if (!this.send([status,cc,value])) return false;
     }
+    return true;
+  }
+  initMember(member){
+    if (this.initialized.has(member)) return true;
+    if (!this.sendBendRange(member)) return false;
     this.initialized.add(member);return true;
   }
   bendVoice(voice){
@@ -290,13 +301,16 @@ export class PianoEngine {
       if(!this.full){this.full=true;this.onStatus('All MIDI voice channels are in use.');}
       return;
     }
+    this.attackMember(voice,member);
+  }
+  attackMember(voice,member){
     if (!this.flushDebt()) return;
     if (!this.initialized.size) {
       // Zone-wide controllers belong on the common channel. Pitch already combines
       // the wheel and tuning on each member, so the common pitch wheel stays centered.
       if (!this.send([0xe0,0,64])) return;
       for (const [control,cc] of Object.entries(ccNumber))
-        if (!this.send([0xb0,cc,this.controls[control]])) return;
+        if (!this.send([0xb0,cc,this.melodyOutput && control==='sustain'?0:this.controls[control]])) return;
     }
     voice.member=member;
     if (!this.initMember(member)||!this.bendVoice(voice)||!this.send([0x90+member-1,voice.note,voice.velocity])) {
@@ -304,15 +318,34 @@ export class PianoEngine {
     }
     this.used.set(member,++this.serial);this.full=false;
   }
+  syncMelody(){
+    if (!this.melodyOutput || !this.output) return;
+    const previous=this.melodyVoice;
+    const held=[...this.held.values()].at(-1);
+    const next=held || (this.controls.sustain>=64 && this.voices.has(previous)?previous:null);
+    if (next===previous) return;
+    if (previous) {
+      if (!this.send([0x80,previous.note,0])) this.remember(1);
+      previous.member=null;
+      if (!previous.down && this.mode==='midi') this.voices.delete(previous);
+      if (!next && !this.send([0xe0,0,64])) this.remember(1);
+    }
+    this.melodyVoice=null;
+    if (next) {
+      this.attackMember(next,1);
+      if (next.member) this.melodyVoice=next;
+    }
+  }
   noteOn(owner,pitch,velocity=96){
     if (!Number.isFinite(pitch)||pitch<0||pitch>127 || !Number.isFinite(velocity)) return false;
     if (velocity<=0) return this.noteOff(owner);
     owner=String(owner);
-    if (this.held.has(owner)) this.noteOff(owner);
+    if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
     if (this.voices.size>=96) return false;
     const voice={owner,pitch,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
-    if (this.mode!=='internal') this.startMember(voice);
     this.voices.add(voice);this.held.set(owner,voice);
+    if (this.melodyOutput) this.syncMelody();
+    else if (this.mode!=='internal') this.startMember(voice);
     if (this.mode!=='midi') {
       void this.startAudio();
       if (this.synth && this.preset==='kanun-sampled') {
@@ -328,13 +361,16 @@ export class PianoEngine {
   noteOff(owner){
     const voice=this.held.get(String(owner));
     if (!voice) return false;
-    this.held.delete(voice.owner);voice.down=false;
-    if (voice.member && !this.send([0x80+voice.member-1,voice.note,0])) this.remember(voice.member);
-    if (this.controls.sustain<64) this.retire(voice);
+    this.releaseKey(voice);this.syncMelody();
     this.onChange();return true;
   }
+  releaseKey(voice){
+    this.held.delete(voice.owner);voice.down=false;
+    if (!this.melodyOutput && voice.member && !this.send([0x80+voice.member-1,voice.note,0])) this.remember(voice.member);
+    if (this.controls.sustain<64 || (this.melodyOutput && this.mode==='midi' && !voice.member)) this.retire(voice);
+  }
   retire(voice,cut=false){
-    if(cut && voice.member){
+    if(cut && voice.member && !this.melodyOutput){
       if(voice.down && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
       if(!this.send([0xb0+voice.member-1,120,0]))this.remember(voice.member);
     }
@@ -350,9 +386,15 @@ export class PianoEngine {
     if (name==='pitch') {
       for (const v of this.voices) {if(v.member)this.bendVoice(v);v.sound?.bend(this.wheelSemitones);}
     } else {
-      if (this.output && this.mode!=='internal' && !this.send([0xb0,ccNumber[name],value]))
+      // On a shared pitch channel, sustaining the gate locally prevents the
+      // receiving plug-in from bending a previous note with the next one.
+      const wireControl=!(this.melodyOutput && name==='sustain');
+      if (wireControl && this.output && this.mode!=='internal' && !this.send([0xb0,ccNumber[name],value]))
         for (const v of this.voices) if (v.member) this.remember(v.member);
-      if (name==='sustain' && value<64) for (const v of this.voices) if (!v.down) this.retire(v);
+      if (name==='sustain' && value<64) {
+        for (const v of this.voices) if (!v.down) this.retire(v);
+        this.syncMelody();
+      }
       if (name!=='sustain') this.synth?.controls(this.controls);
     }
     this.onChange();return true;
@@ -362,7 +404,7 @@ export class PianoEngine {
     for (const [name,owner] of this.controlOwners) if(owner.startsWith(prefix)) {
       this.control(name,normal[name]);this.controlOwners.delete(name);
     }
-    this.onChange();
+    this.syncMelody();this.onChange();
   }
   handleMIDI(data,{source='midi',mapNote=n=>n}={}){
     const message=parseMIDI(data);
@@ -377,7 +419,7 @@ export class PianoEngine {
   panic(){
     if(this.mode!=='internal' && this.output){
       const pedalReset=this.send([0xb0,64,0]);
-      for(const voice of this.voices) if(voice.member && voice.down && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
+      for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
       for(const member of this.used.keys()){
         const b=0xb0+member-1;
         if(!pedalReset||!this.send([b,120,0])||!this.send([b,123,0])||!this.send([0xe0+member-1,0,64]))this.remember(member);
@@ -385,7 +427,7 @@ export class PianoEngine {
       this.send([0xb0,1,0]);this.send([0xb0,11,127]);
     }
     for(const v of this.synth?.live||[]) v.stop(true);
-    this.voices.clear();this.held.clear();this.controlOwners.clear();this.controls={...normal};this.full=false;
+    this.melodyVoice=null;this.voices.clear();this.held.clear();this.controlOwners.clear();this.controls={...normal};this.full=false;
     this.synth?.controls(this.controls);this.onChange();
   }
 }

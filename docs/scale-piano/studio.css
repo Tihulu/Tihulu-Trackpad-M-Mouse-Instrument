@@ -508,6 +508,12 @@ h2 {
   margin:7px 0 0;
 }
 
+.routing #tuningField {
+  display:block;
+  max-width:24rem;
+  margin-top:12px;
+}
+
 .routing .fields {
   max-width:910px;
 }
