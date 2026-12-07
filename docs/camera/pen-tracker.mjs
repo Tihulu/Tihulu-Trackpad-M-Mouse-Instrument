@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.1e606a72667f293faf660a3b8af50cc573833d2e.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -991,13 +991,24 @@ export function createPenTracker(options={}) {
     if(ref.width*baseLength>3.5 || Math.max(...ref.rgb)-Math.min(...ref.rgb)>40)return null;
     if(last && now-last.time>210 && !wide)return null;
     const previous=last && now-last.time<=210 ? last : null;
-    const seed=previous || (wide && !wide.estimated ? wide : ref.tip);
+    let seed=previous || wide || ref.tip;
     const axis=previous || (wide && !wide.estimated ? wide : null);
     let dx=ref.barrel.x-ref.tip.x,dy=ref.barrel.y-ref.tip.y;
     if(axis){
       const span=Math.hypot((axis.otherX-axis.x)*frame.width,(axis.otherY-axis.y)*frame.height);
       if(span<1)return null;
       dx=(axis.otherX-axis.x)*baseLength/span;dy=(axis.otherY-axis.y)*baseLength/span;
+    }
+    if(previous && wide){
+      // A quick sideways transfer can carry the shaft out of the native
+      // tip search. The wide fit can locate its line even when the cap
+      // temporarily matches halfway along the barrel. Transport the old
+      // tip across that line, then measure its actual end in this frame.
+      const nx=-dy*frame.height/baseLength,ny=dx*frame.width/baseLength;
+      const across=(wide.x-previous.x)*frame.width*nx+(wide.y-previous.y)*frame.height*ny;
+      if(Math.abs(across)>Math.max(2.8,baseLength*.10) && Math.abs(across)<baseLength*1.35){
+        seed={x:previous.x+across*nx/frame.width,y:previous.y+across*ny/frame.height};
+      }
     }
     const barrel={x:seed.x+dx,y:seed.y+dy};
     const box=penWindow(clamp(Math.abs(dx)+.18,.20,.58),clamp(Math.abs(dy)+.19,.20,.58),
