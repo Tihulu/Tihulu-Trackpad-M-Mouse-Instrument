@@ -735,6 +735,13 @@ struct ContentView: View {
                   !studio.touchRunning, !studio.touchBarOutputArmed else {
                 throw MacStudioWindowAudit.Failure(message: "Opening a room started an instrument")
             }
+            if room == .hand || room == .gamepad {
+                let frames = StudioLayoutGeometry.frames(in: window)
+                guard let page = frames["page"], let start = frames["native-input-start"],
+                      StudioLayoutGeometry.contains(page, start) else {
+                    throw MacStudioWindowAudit.Failure(message: "Start is outside the initial " + room.rawValue + " viewport.")
+                }
+            }
             try MacStudioWindowAudit.capture(window:window,at:directory.appendingPathComponent("studio-" + String(describing:room) + ".png"))
         }
         openBuilder(.gamepad)

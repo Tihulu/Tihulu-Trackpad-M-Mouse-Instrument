@@ -55,9 +55,6 @@ struct NativeInputStudio: View {
                     }
                 }.pickerStyle(.segmented).disabled(studio.patchRunning)
                 Text(t(playingHint)).font(.callout).foregroundStyle(.secondary)
-                if camera { handSurface } else if let patch {
-                    GamepadPatchMapPreview(patch:patch)
-                }
                 VStack(alignment:.leading,spacing:8) {
                     if camera {
                         HStack {
@@ -98,6 +95,7 @@ struct NativeInputStudio: View {
                             Label(t(active != nil ? "Stop instrument" : camera ? "Start camera" : "Start controller"),
                                   systemImage:active != nil ? "stop.fill" : "play.fill")
                         }.buttonStyle(.borderedProminent)
+                            .background(StudioLayoutMarker("native-input-start"))
                             .disabled(blocked || (!camera && !studio.patchRunning && studio.gamepadChoice(for:.gamepad1) == nil))
                         if blocked { Text(t("Another mapping session is running.")).font(.callout) }
                         else if !camera && !studio.patchRunning && studio.gamepadChoice(for:.gamepad1) == nil {
@@ -110,10 +108,13 @@ struct NativeInputStudio: View {
                     }
                 }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
                     .background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:9))
+                if camera { handSurface } else if let patch {
+                    GamepadPatchMapPreview(patch:patch)
+                }
                 HStack {
                     Button(t("Open full instrument")) { PerformanceStudioWindow.open(camera ? .camera : .gamepad) }
                     Button(t("Custom mappings"),action:edit)
-                    if !camera { Button(t("Test trackpad"),action:hapticRoute) }
+                    if !camera { Button(t("Open Xbox Live Route"),action:hapticRoute) }
                 }
             }.padding(16)
         }.onAppear { if !camera { refreshPads() } }
