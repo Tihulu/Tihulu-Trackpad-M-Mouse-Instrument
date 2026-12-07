@@ -462,7 +462,7 @@ const turkish = {
   "Lane sounds · left to right": "Şerit sesleri · soldan sağa",
   "Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.": "Kalemi sağa veya sola götürüp şeridi seç. İstediğin yükseklikte aşağı vur. Tekrar çalmak için kalemi biraz kaldır.",
   "Choose the four sounds from left to right, then return to Play kit.": "Soldan sağa dört sesi seç, sonra Seti çal’a dön.",
-  "Point at a drum or just above it. Tap down to play the highlighted drum and lift slightly to repeat.": "Kalemi davula veya hemen üstüne getir. Seçili davulu çalmak için aşağı vur, tekrar çalmak için hafifçe kaldır.",
+  "Tap down at the highlighted drum or just above it. Lift slightly to repeat, or move sideways on the lift to change drums.": "Kalemi seçili davulun üstünde ya da biraz yukarısında aşağı vur. Tekrar için hafifçe kaldır. Davul değiştirmek için kalemi kaldırırken yana geç.",
   "Watch for a solid number at each live tip. Tap down, then lift slightly for the next hit.": "İzlenen her ucun numarasını gör. Aşağı vur, sonraki vuruş için kalemi biraz kaldır.",
   "MIDI tuning": "MIDI akordu",
   "Chords · automatic channels": "Akorlar · otomatik kanallar",
