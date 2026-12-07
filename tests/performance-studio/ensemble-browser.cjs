@@ -100,6 +100,17 @@ const trackerModule = `
   }
 `;
 
+// Poll from the test driver. Older Playwright versions compile waitForFunction
+// predicates in the page, where Hand Studio correctly enforces its script policy.
+async function waitForReading(frame, read, label, arg) {
+  const deadline = Date.now() + 12000;
+  do {
+    if (await frame.evaluate(read, arg)) return;
+    await new Promise(resolve => setTimeout(resolve, 15));
+  } while (Date.now() < deadline);
+  assert.fail('Timed out waiting for ' + label);
+}
+
 async function check(url) {
   assert.ok(url,'Supply the Performance Studio URL.');
   const browser = await chromium.launch({executablePath:process.env.CHROME_BIN});
@@ -143,7 +154,7 @@ async function check(url) {
     await page.fill('#session-bpm','126');
     await page.click('#apply-tempo');
     for (const [frame,selector] of [[pocket,'#tempo'],[hand,'#accompanimentBpm'],[gamepad,'#bpm']]) {
-      await frame.waitForFunction(id => document.querySelector(id)?.value === '126',selector);
+      await waitForReading(frame, id => document.querySelector(id)?.value === '126','shared tempo',selector);
     }
     if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
 
@@ -180,7 +191,7 @@ async function check(url) {
 
     await choose('hand');
     await hand.click('#start');
-    await hand.waitForFunction(() => ensembleTest.detected >= 2);
+    await waitForReading(hand, () => ensembleTest.detected >= 2,'hand tracking');
     await choose('piano');
     await piano.locator('.key[aria-disabled=false]').first().focus();
     assert.ok(await piano.evaluate(() => document.hasFocus()));
@@ -191,7 +202,7 @@ async function check(url) {
     const steps = () => pocket.evaluate(() => ensembleTest.packets.filter(([s,,v]) => s === 0x91 && v > 0).length);
     const arpBefore = await steps();
     await hand.evaluate(() => { ensembleTest.pinched = true; });
-    await hand.waitForFunction(() => ensembleTest.hasSound(),null,{polling:10});
+    await waitForReading(hand, () => ensembleTest.hasSound(),'hand synth output');
     assert.ok(await pocket.evaluate(() => ensembleTest.sounding.size >= 3));
     assert.equal(await piano.evaluate(() => ensembleTest.sounding.size),1);
     assert.ok(await gamepad.evaluate(() => ensembleTest.sounding.size > 0));
@@ -228,7 +239,7 @@ async function check(url) {
     await piano.waitForFunction(() => ensembleTest.sounding.size > 0);
     await page.click('#panic');
     for (const frame of [pocket,piano,gamepad]) await frame.waitForFunction(() => !ensembleTest.sounding.size);
-    await hand.waitForFunction(() => !document.querySelector('#video').srcObject && !ensembleTest.hasSound());
+    await waitForReading(hand, () => !document.querySelector('#video').srcObject && !ensembleTest.hasSound(),'camera and synth release');
     const stopped = await steps();
     await page.waitForTimeout(700);
     assert.equal(await steps(),stopped,'The arpeggiator must stay silent after global release');
