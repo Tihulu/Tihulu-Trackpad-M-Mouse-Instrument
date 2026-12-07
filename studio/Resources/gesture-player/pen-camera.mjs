@@ -159,11 +159,14 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     tracker.reset();kit.clearTips();tracking("");release("pen");show(key);
   }
   const closeCanvas=document.createElement("canvas");
+  // The two pens usually request differently sized close-ups. Reuse a single
+  // backing store and read only the rectangle just drawn for that pen.
+  const closeSize=256;
+  closeCanvas.width=closeSize;closeCanvas.height=closeSize;
   let closeContext=null;
   function readArea(box){
-    const sw=box.width*video.videoWidth,sh=box.height*video.videoHeight,scale=Math.min(1,256/Math.max(sw,sh));
+    const sw=box.width*video.videoWidth,sh=box.height*video.videoHeight,scale=Math.min(1,closeSize/Math.max(sw,sh));
     const w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
-    if(closeCanvas.width!==w || closeCanvas.height!==h){closeCanvas.width=w;closeCanvas.height=h;}
     closeContext??=closeCanvas.getContext("2d",{willReadFrequently:true});
     closeContext.drawImage(video,box.x*video.videoWidth,box.y*video.videoHeight,sw,sh,0,0,w,h);
     return closeContext.getImageData(0,0,w,h);

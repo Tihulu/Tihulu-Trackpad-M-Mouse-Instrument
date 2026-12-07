@@ -117,7 +117,10 @@ def stage(ref, vendor, site_root):
     home = site_root / "index.html"
     if home.is_file():
         text = home.read_text(encoding="utf-8")
-        if 'id="cameraPlayerLink"' not in text:
+        directory = site_root / "studios" / "index.html"
+        directory_links_camera = (directory.is_file() and 'href="./studios/"' in text
+                                  and 'href="../camera/"' in directory.read_text(encoding="utf-8"))
+        if 'id="cameraPlayerLink"' not in text and not directory_links_camera:
             link = ('<a id="cameraPlayerLink" href="./camera/" style="display:block;padding:14px 20px;'
                     'text-align:center;background:#18382a;color:#c5f6d8;font:600 16px system-ui;'
                     'line-height:1.4">Open Hand Studio · camera, local sound &amp; Air Drums</a>')

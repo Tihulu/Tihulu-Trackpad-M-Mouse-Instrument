@@ -202,7 +202,13 @@ async function rehearse(frame,scenario) {
     const transfer=new win.DataTransfer();
     transfer.items.add(new win.File([JSON.stringify(snapshot)],"my-song.json",{type:"application/json"}));
     get("songReset").click();
-    get("songLoad").files=transfer.files; get("songLoad").dispatchEvent(new win.Event("change")); await settle();
+    // The import reads a real File asynchronously. Wait for its rendered bank
+    // before asserting its contents, including on slower CI file reads.
+    const bankRendered=new Promise(resolve=>{
+      const observer=new win.MutationObserver(()=>{observer.disconnect();resolve();});
+      observer.observe(get("songFingerBank"),{childList:true,subtree:true,characterData:true});
+    });
+    get("songLoad").files=transfer.files; get("songLoad").dispatchEvent(new win.Event("change")); await bankRendered;
     check(get("songStyle").value==="western" && get("songFingerBank").textContent.includes(snapshot.banks.western.main[0].name),
       "Saved preset did not restore its individual voicing");
     check(get("song-chord-octave").value==="1" && get("songChordPreview").textContent.includes("B♭4 -31.25¢"),

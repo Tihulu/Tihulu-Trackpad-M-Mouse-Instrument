@@ -28,8 +28,12 @@ export function fitPenZone(zone) {
   const width=round(clamp(zone.width,.04,1)),height=round(clamp(zone.height,.04,1));
   return {...zone,x:round(clamp(zone.x,0,1-width)),y:round(clamp(zone.y,0,1-height)),width,height};
 }
-export function rawPenZones(zones,mirror) {
-  return zones.map(zone=>({...zone,x:mirror ? round(1-zone.x-zone.width) : zone.x}));
+export function rawPenZones(zones,mirror,aimAbove=false) {
+  return zones.map(zone=>{
+    const raw={...zone,x:mirror ? round(1-zone.x-zone.width) : zone.x};
+    if(aimAbove)raw.aimAbove=clamp(zone.height*.70,.055,.14);
+    return raw;
+  });
 }
 export function restorePenLayout(record) {
   if (!record || record.version!==1 || !Array.isArray(record.zones)) return {zones:defaultPenLayout(),mirror:true};
@@ -243,7 +247,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     activePieces=lanes()?laneSounds[kitSound.value].map((sound,i)=>({
       id:"lane-"+i,sound,x:i/laneDefaults.length,y:0,width:1/laneDefaults.length,height:1
     })):pieces;
-    detectorZones=rawPenZones(activePieces,mirror.checked);
+    detectorZones=rawPenZones(activePieces,mirror.checked,!lanes());
   }
   function save() {
     try {
@@ -484,7 +488,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
       pulse.onfinish=()=>{ring.hidden=true;};
     }
     clearTimeout(timers.get(id));node.dataset.hit="true";
-    timers.set(id,setTimeout(()=>{node.dataset.hit="false";timers.delete(id);},140));
+    timers.set(id,setTimeout(()=>{node.dataset.hit="false";timers.delete(id);},60));
   }
   const snapshot=get("penSampleFrame");
   const snapshotContext=snapshot.getContext("2d",{willReadFrequently:true});
@@ -688,7 +692,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   function describeMode() {
     let hint;
     if(lanes())hint=editing?"Choose the four sounds from left to right, then return to Play kit.":"Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.";
-    else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Aim for a drum head and tap down. Lift slightly to repeat on the same drum.";
+    else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Point at a drum or just above it. Tap down to play the highlighted drum and lift slightly to repeat.";
     putCameraText(get("penInstructions"),hint);
     editor.hidden=!editing || lanes();laneEditor.hidden=!editing || !lanes();
   }
