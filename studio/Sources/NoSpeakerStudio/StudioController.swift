@@ -3960,7 +3960,15 @@ final class StudioController: ObservableObject {
         }
     }
 
-    let scaleStudioPlayer = NativeScaleStudioPlayer()
+    lazy var scaleStudioPlayer: NativeScaleStudioPlayer = {
+        #if DEBUG
+        if uiInspection {
+            return NativeScaleStudioPlayer(localPlay: { _, _ in }, localMute: { _ in }, localSuspend: {},
+                                          openPort: {}, send: { _ in true }, closePort: {})
+        }
+        #endif
+        return NativeScaleStudioPlayer()
+    }()
 
     func panicStop() {
         nativeHand.stop()

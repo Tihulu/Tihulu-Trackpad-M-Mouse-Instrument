@@ -2,6 +2,17 @@
 import SwiftUI
 import NoSpeakerCore
 
+private struct NativeStudioTileKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var nativeStudioIsTile: Bool {
+        get { self[NativeStudioTileKey.self] }
+        set { self[NativeStudioTileKey.self] = newValue }
+    }
+}
+
 enum PerformanceStagePresentation: String, CaseIterable {
     case grid, hand, gamepad, pocket, scale
 
@@ -205,7 +216,8 @@ struct PerformanceStageView: View {
                         ScrollView(.horizontal) {
                             NativePlayStudioRoom(room: room, drumDraft: $drumDraft, destination: destination)
                                 .environment(\.nativeStudioShowsHeading, false)
-                                .frame(width: max(490, proxy.size.width), height: proxy.size.height)
+                                .environment(\.nativeStudioIsTile, presentation == .grid)
+                                .frame(width: max(presentation == .grid ? 270 : 490, proxy.size.width), height: proxy.size.height)
                         }
                     }
                 }

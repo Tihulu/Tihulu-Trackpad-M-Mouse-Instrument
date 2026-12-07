@@ -24,6 +24,7 @@ private struct NativeInputControls: View {
     let edit: () -> Void
     let hapticRoute: () -> Void
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.nativeStudioIsTile) private var isTile
     @AppStorage("macStudioLanguage") private var language = "en"
     @AppStorage("TIHULU.hand.quick.v1") private var handPreset = StudioInstrumentPreset.pinch
     @AppStorage("TIHULU.gamepad.quick.v1") private var padPreset = StudioInstrumentPreset.melody
@@ -64,17 +65,83 @@ private struct NativeInputControls: View {
         active?.patch ?? selected.patch(root: root, channel: chosenChannel - 1)
     }
     var body: some View {
+        Group {
+            if isTile { tileControls } else { fullControls }
+        }
+        .onAppear { if !camera { refreshPads() } }
+    }
+
+    private var instrumentPicker: some View {
+        Picker(t("Instrument"),selection:Binding(get:{ selected },set:{ value in
+            if camera { handPreset = value } else { padPreset = value }
+            attempted = false
+        })) {
+            ForEach(camera ? StudioInstrumentPreset.camera : StudioInstrumentPreset.controller,id:\.self) {
+                Text(t($0.rawValue)).tag($0)
+            }
+        }
+    }
+
+    private var outputPicker: some View {
+        Picker(t("Output"),selection:Binding(get:{ destination },set:{ value in
+            if camera { handOutput = value } else { padOutput = value }
+        })) {
+            ForEach(allowed,id:\.self) { Text(t($0.rawValue)).tag($0) }
+        }.pickerStyle(.menu).disabled(settingsLocked)
+    }
+
+    private var startButton: some View {
+        Button {
+            if canStop { studio.stopNativeStudio(selected) }
+            else {
+                attempted = true
+                studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
+                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics)
+            }
+        } label: {
+            Label(t(actionName),
+                  systemImage:canStop ? "stop.fill" : "play.fill")
+        }.buttonStyle(.borderedProminent)
+            .background(StudioLayoutMarker("native-input-start"))
+            .disabled(!canStop && (blocker != nil || controllerMissing))
+    }
+
+    private var tileControls: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    startButton
+                        .background(StudioLayoutMarker(camera ? "native-stage-start-hand" : "native-stage-start-gamepad"))
+                    Spacer(minLength: 0)
+                    instrumentPicker.labelsHidden().pickerStyle(.menu).disabled(settingsLocked)
+                }
+                outputPicker
+                if !camera {
+                    HStack {
+                        GamepadBindingPicker(slot: .gamepad1, required: [.gamepad1], nativeRoom: true)
+                        Button { refreshPads() } label: { Image(systemName: "arrow.clockwise") }
+                            .help(t("Refresh devices")).accessibilityLabel(t("Refresh devices"))
+                    }.disabled(settingsLocked || blocker != nil)
+                }
+                if let blocker, !canStop { Text(t(blocker)).font(.caption) }
+                else if active != nil || attempted || session.status != "Off" {
+                    Text(t(session.status)).font(.caption).textSelection(.enabled)
+                }
+                if let last = session.lastMessage, active != nil {
+                    Text(last).font(.caption.monospacedDigit()).textSelection(.enabled)
+                }
+                if session.sendsHaptics { hapticDiagnostics }
+                if camera { handSurface }
+            }
+            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var fullControls: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:13) {
                 StudioRoomHeading(room:room,language:language,goBack:back)
-                Picker(t("Instrument"),selection:Binding(get:{ selected },set:{ value in
-                    if camera { handPreset = value } else { padPreset = value }
-                    attempted = false
-                })) {
-                    ForEach(camera ? StudioInstrumentPreset.camera : StudioInstrumentPreset.controller,id:\.self) {
-                        Text(t($0.rawValue)).tag($0)
-                    }
-                }.pickerStyle(.segmented).disabled(settingsLocked)
+                instrumentPicker.pickerStyle(.segmented).disabled(settingsLocked)
                 Text(t(playingHint)).font(.callout).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:8) {
                     if camera {
@@ -99,27 +166,11 @@ private struct NativeInputControls: View {
                         Stepper(t("Channel") + " \((active?.channel).map { $0 + 1 } ?? chosenChannel)",
                                 value:camera ? $channel : $controllerChannel,in:1...16).disabled(settingsLocked)
                     }
-                    Picker(t("Output"),selection:Binding(get:{ destination },set:{ value in
-                        if camera { handOutput = value } else { padOutput = value }
-                    })) {
-                        ForEach(allowed,id:\.self) { Text(t($0.rawValue)).tag($0) }
-                    }.pickerStyle(.menu).disabled(settingsLocked)
+                    outputPicker
                     if destination.sendsMIDI { Text(session.midiPortName).font(.callout.monospaced()).textSelection(.enabled) }
                     if destination.sendsHaptics { Text(t(studio.trackpadOutputName)).font(.callout) }
                     HStack {
-                        Button {
-                            if canStop { studio.stopNativeStudio(selected) }
-                            else {
-                                attempted = true
-                                studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
-                                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics)
-                            }
-                        } label: {
-                            Label(t(actionName),
-                                  systemImage:canStop ? "stop.fill" : "play.fill")
-                        }.buttonStyle(.borderedProminent)
-                            .background(StudioLayoutMarker("native-input-start"))
-                            .disabled(!canStop && (blocker != nil || controllerMissing))
+                        startButton
                         if let blocker, !canStop { Text(t(blocker)).font(.callout) }
                         else if !canStop && controllerMissing {
                             Text(t("Connect a controller, then refresh devices.")).font(.callout)
@@ -141,7 +192,7 @@ private struct NativeInputControls: View {
                     if !camera { Button(t("Open Xbox Live Route"),action:hapticRoute) }
                 }
             }.padding(16)
-        }.onAppear { if !camera { refreshPads() } }
+        }
     }
 
     private var hapticDiagnostics: some View {

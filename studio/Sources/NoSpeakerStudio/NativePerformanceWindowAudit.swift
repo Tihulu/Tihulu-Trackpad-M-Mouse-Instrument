@@ -18,6 +18,7 @@ enum NativePerformanceWindowAudit {
             manager.open(room, studio: studio, navigation: navigation) { main.makeKeyAndOrderFront(nil) }
         }
         defer {
+            studio.scaleStudioPlayer.stopAll()
             for room in PlayStudio.allCases { manager.window(for: room)?.close() }
             studio.stopNativeStudio(.pinch)
             studio.stopNativeStudio(.melody)
@@ -80,12 +81,26 @@ enum NativePerformanceWindowAudit {
             return current !== handWindow && current.isVisible && current.isKeyWindow && allPlaying()
         }
 
+        let piano = studio.scaleStudioPlayer
+        guard let tuning = PhysicalKeyboardScaleMap.standardLock(intervals: [0, 4, 7], root: 60),
+              let pitch = ScalePianoKeys.pitch(60, map: tuning, locked: true) else {
+            throw Failure(message: "Missing C for the four-instrument rehearsal")
+        }
+        let manual = UUID(), key = UUID()
+        piano.begin(manual, gesture: key, pitch: pitch, output: .midi)
+        guard allPlaying(), piano.connected, piano.current == pitch else {
+            throw Failure(message: "Scale Piano could not join the three input sessions")
+        }
         try verifyDelivery(studio: studio, hand: hand, pad: pad, phone: phone)
+        guard piano.current == pitch, piano.owner == manual else {
+            throw Failure(message: "Stopping Gamepad also released the piano's held note")
+        }
         // Stop All must also clean the independently rearmed Gamepad session.
         try studio.nativeGamepad.startForInspection(pad)
         studio.panicStop()
-        guard !studio.patchRunning, studio.nativeHand.run == nil, studio.nativeGamepad.run == nil else {
-            throw Failure(message: "Panic left one of the three input sessions running")
+        guard !studio.patchRunning, studio.nativeHand.run == nil, studio.nativeGamepad.run == nil,
+              piano.soundingKeys.isEmpty, !piano.connected, piano.owner == nil else {
+            throw Failure(message: "Panic left an input or the piano running")
         }
     }
 

@@ -92,7 +92,11 @@ enum MacStudioWindowAudit {
         defaults.set(PerformanceStageInstrumentSet.native.rawValue, forKey: instrumentsKey)
         let rooms = ["hand", "gamepad", "pocket", "scale"]
         try await waitUntil(window: window, failure: "The four Swift instruments did not occupy their Stage panes") { frames in
-            rooms.allSatisfy { room in
+            let visibleStarts = ["hand", "gamepad"].allSatisfy { room in
+                guard let pane = resized["stage-" + room], let control = frames["native-stage-start-" + room] else { return false }
+                return StudioLayoutGeometry.contains(pane, control)
+            }
+            return visibleStarts && rooms.allSatisfy { room in
                 guard let pane = resized["stage-" + room], let instrument = frames["native-stage-" + room] else { return false }
                 return StudioLayoutGeometry.contains(pane, instrument)
             }

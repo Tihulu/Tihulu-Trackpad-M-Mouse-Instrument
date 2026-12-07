@@ -5,6 +5,7 @@ import NoSpeakerCore
 @MainActor
 struct PocketSwiftStudioView: View {
     @EnvironmentObject private var studio: StudioController
+    @Environment(\.nativeStudioIsTile) private var isTile
     @AppStorage("macStudioLanguage") private var language = "en"
     @Binding var drumDraft: DrumDraft
     let back: () -> Void
@@ -40,9 +41,8 @@ struct PocketSwiftStudioView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:13) {
                 StudioRoomHeading(room:.pocket,language:language,goBack:back)
-                Picker(t("Pocket instrument"),selection:$tab) {
-                    ForEach(Tab.allCases,id:\.self) { Text(t($0.rawValue)).tag($0) }
-                }.pickerStyle(.segmented)
+                if isTile { tabPicker.pickerStyle(.menu) }
+                else { tabPicker.pickerStyle(.segmented) }
                 switch tab {
                 case .drums: PocketDrumSequencerView(draft:$drumDraft,openFullEditor:openDrumEditor)
                 case .haptics:
@@ -57,6 +57,14 @@ struct PocketSwiftStudioView: View {
                         }
                     }.disabled(studio.patchRunning)
                     if let patch = snapshot?.patch ?? prepared {
+                        if studio.patchRunning && snapshot == nil {
+                            Text(t("Another mapping session is running."))
+                        } else if connect || snapshot != nil {
+                            RemoteLoopbackPanel(patch:patch,sendMIDI:$midi,separatePlayerMIDI:$separate,source:$source,pocketPreset:preset)
+                            if snapshot != nil { Button(t("Stop phone session")) { studio.stopInstrumentPatch() } }
+                        } else {
+                            Button(t("Connect phone or tablet")) { connect = true }.buttonStyle(.borderedProminent)
+                        }
                         let widgets = patch.performanceLayout?.resolved(for:patch.routes) ?? []
                         let notes = patch.routes.filter { $0.destination.kind == .note }
                         if !notes.isEmpty {
@@ -75,27 +83,26 @@ struct PocketSwiftStudioView: View {
                             Text(t(role.detail)).font(.callout)
                         }
                         Text(t(role.firstAction)).font(.callout).foregroundStyle(.secondary)
-                        if studio.patchRunning && snapshot == nil {
-                            Text(t("Another mapping session is running."))
-                        } else if connect || snapshot != nil {
-                            RemoteLoopbackPanel(patch:patch,sendMIDI:$midi,separatePlayerMIDI:$separate,source:$source,pocketPreset:preset)
-                            if snapshot != nil { Button(t("Stop phone session")) { studio.stopInstrumentPatch() } }
-                        } else {
-                            Button(t("Connect phone or tablet")) { connect = true }.buttonStyle(.borderedProminent)
-                        }
+
                     }
                 }
                 HStack {
                     Button(t("Full Pocket Studio"), action: fullInstrument)
                     Button(t("Custom mappings")) { edit(source == .tablet ? .tablet : .phone) }
                 }
-            }.padding(16)
+            }.padding(isTile ? 8 : 16)
         }.onAppear {
             restoreActiveSurface()
             updateSurface()
         }.onChange(of: snapshot?.preset) { _ in restoreActiveSurface() }
         .onChange(of: role) { _ in updateSurface() }
         .onChange(of: source) { _ in updateSurface() }
+    }
+
+    private var tabPicker: some View {
+        Picker(t("Pocket instrument"), selection: $tab) {
+            ForEach(Tab.allCases, id: \.self) { Text(t($0.rawValue)).tag($0) }
+        }
     }
 
     private func restoreActiveSurface() {
