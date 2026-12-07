@@ -1,0 +1,25 @@
+add_executable(controller_routing_tests ../controllers/ControllerRoutingTests.cpp)
+target_compile_features(controller_routing_tests PRIVATE cxx_std_17)
+add_test(NAME controller_routing COMMAND controller_routing_tests)
+
+juce_add_console_app(TihuluPluginHostCheck PRODUCT_NAME "Tihulu Plugin Host Check")
+target_sources(TihuluPluginHostCheck PRIVATE HostCheck.cpp)
+target_compile_features(TihuluPluginHostCheck PRIVATE cxx_std_17)
+target_compile_definitions(TihuluPluginHostCheck PRIVATE
+    JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(TihuluPluginHostCheck PRIVATE juce::juce_audio_processors_headless)
+add_dependencies(TihuluPluginHostCheck TihuluScalePiano_VST3 TihuluTouchBar_VST3 TihuluLidPedal_VST3)
+
+get_target_property(scale_bundle TihuluScalePiano_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(touch_bundle TihuluTouchBar_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(lid_bundle TihuluLidPedal_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+add_test(NAME DAWPluginHostRoundTrip
+    COMMAND TihuluPluginHostCheck --scale "${scale_bundle}" --touch "${touch_bundle}" --lid "${lid_bundle}")
+
+set(TIHULU_VST3_VALIDATOR "" CACHE FILEPATH "Path to Steinberg's VST3 validator executable")
+if(TIHULU_VST3_VALIDATOR)
+    foreach(instrument IN ITEMS scale touch lid)
+        add_test(NAME vst3_sdk_${instrument}
+            COMMAND "${TIHULU_VST3_VALIDATOR}" -e "${${instrument}_bundle}")
+    endforeach()
+endif()

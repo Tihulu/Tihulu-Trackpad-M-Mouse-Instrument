@@ -37,6 +37,7 @@ The camera can send individually tuned notes with its own pitch bends. The Gamep
 
 | I want to… | Start here |
 | --- | --- |
+| Play Scale Piano, Touch Bar and Lid Pedal inside a DAW | [Install and use the VST3 / Audio Unit plug-in Preview](daw-plugins/README.md) |
 | Play notes, chords or drums with my Mac | [Touch and expressive controls](studio/EXPRESSIVE_CONTROLS.md), [Logic setup](#logic-pro-setup) |
 | Enhance my keyboard or organ without extra controllers | [MIDI Helper](studio/LOGIC_DRUMS_MAGIC_MOUSE.md), [DAW setup](docs/PERFORMANCE_STUDIO_DAW_SETUP.md) |
 | Explore microtonal music | [Tuned MIDI export](docs/TUNED_MIDI_EXPORT.md), [Anatolia MPE candidate](docs/ANATOLIA_MELODIC_MPE.md) |
