@@ -104,21 +104,38 @@ public struct StudioGamepadNotes: Sendable {
 
     public init() {}
 
-    public mutating func receive(_ frame: GamepadFrame) -> [[UInt8]] {
-        let pressed = Set(frame.active.keys)
-        defer { previous = pressed }
-        guard let previous else { return [] }
-        var messages: [[UInt8]] = []
-        for button in Self.buttons {
-            let note = button.destination.number
-            if pressed.contains(button.signal), !previous.contains(button.signal) {
-                sounding.insert(note)
-                messages.append([0x90, UInt8(note), 100])
-            } else if !pressed.contains(button.signal), sounding.remove(note) != nil {
-                messages.append([0x80, UInt8(note), 0])
-            }
+    public static func buttonName(for note: Int) -> String? {
+        guard let signal = buttons.first(where: { $0.destination.number == note })?.signal else { return nil }
+        switch signal {
+        case .padA: return "A"
+        case .padB: return "B"
+        case .padX: return "X"
+        case .padY: return "Y"
+        default: return nil
         }
-        return messages
+    }
+
+    public mutating func receive(_ frame: GamepadFrame, ignoring watched: Set<SensorSignal> = []) -> [[UInt8]] {
+        let pressed = Set(frame.active.keys)
+        guard previous != nil else { previous = pressed; return [] }
+        return Self.buttons.compactMap { button in
+            guard !watched.contains(button.signal) else { return nil }
+            return receive(button: button.signal, pressed: pressed.contains(button.signal))
+        }
+    }
+
+    public mutating func receive(button: SensorSignal, pressed: Bool) -> [UInt8]? {
+        guard let mapping = Self.buttons.first(where: { $0.signal == button }),
+              let previous, previous.contains(button) != pressed else { return nil }
+        let note = mapping.destination.number
+        if pressed {
+            self.previous?.insert(button)
+            sounding.insert(note)
+            return [0x90, UInt8(note), 100]
+        }
+        self.previous?.remove(button)
+        guard sounding.remove(note) != nil else { return nil }
+        return [0x80, UInt8(note), 0]
     }
 
     public mutating func release() -> [[UInt8]] {

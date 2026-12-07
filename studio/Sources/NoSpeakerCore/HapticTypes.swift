@@ -82,6 +82,9 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
 
     public var navigationTitle: String {
         switch self {
+        case .midi: "MIDI routing"
+        case .cameraStudio: "Hand Studio"
+        case .xboxStudio: "Gamepad Studio"
         case .mapping: "Play Setup"
         case .touch: "Trackpad & Magic Mouse"
         case .chords: "On-screen Chord Pads"

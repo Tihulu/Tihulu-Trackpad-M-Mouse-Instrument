@@ -155,3 +155,35 @@ private final class MockHapticSink: @unchecked Sendable {
     #expect(!(try output.tick()))
     #expect(sink.read().isEmpty)
 }
+
+@Test func routeReceiptsIncludeOnlySourcesReachingSuccessfulSinkWrites() throws {
+    let clock = ManualOutputClock()
+    let sink = MockHapticSink()
+    let output = HapticOutputCoordinator(clock: { clock.read() }, sink: { try sink.write($0) })
+    let gamepad = try output.begin(.gamepad)
+    let pocket = try output.begin(.pocketStudio)
+    let exclusive = try output.begin(.speech, mode: .exclusive)
+    let frame = try #require(NoteHapticRenderer.frame(notes: [60], velocity: 100))
+    #expect(output.submit(frame, from: gamepad))
+    #expect(output.submit(frame, from: pocket, masterLevel: 0))
+    #expect(try output.tickReportingSources(sliceMS: 18) == [.gamepad])
+    #expect(output.submit(frame, from: pocket))
+    #expect(try output.tickReportingSources(sliceMS: 18) == [.gamepad, .pocketStudio])
+    #expect(output.submit(frame, from: exclusive))
+    #expect(try output.tickReportingSources(sliceMS: 18) == [.speech])
+    clock.advance(0.019)
+    #expect(try output.tickReportingSources(sliceMS: 18).isEmpty)
+    #expect(output.submit(frame, from: pocket))
+    sink.fail()
+    #expect(throws: MockHapticSink.Failure.self) { try output.tickReportingSources(sliceMS: 18) }
+    #expect(try output.tickReportingSources(sliceMS: 18).isEmpty)
+}
+
+@Test func validFrameSilencedByDriverPolicyDoesNotProduceAReceipt() throws {
+    let owner = HapticOutputCoordinator(accepting: { _ in false }, clock: { 1 })
+    let pad = try owner.begin(.gamepad)
+    let frame = try #require(NoteHapticRenderer.frame(notes: [60], velocity: 100))
+    #expect(owner.submit(frame, from: pad))
+    #expect(try owner.tickReportingSources(sliceMS: 18).isEmpty)
+    #expect(!owner.isRetired)
+}

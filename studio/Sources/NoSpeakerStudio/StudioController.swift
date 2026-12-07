@@ -19,14 +19,29 @@ private enum ChordMPEConfigurationError: LocalizedError {
 
 @MainActor
 final class StudioController: ObservableObject {
-    private enum LiveRouteError: LocalizedError {
-        case busy, unavailable
-        var errorDescription: String? {
-            switch self {
-            case .busy: "Another performance owns the trackpad. Stop it or enable Shared Live Notes before arming compatible note sources."
-            case .unavailable: "Force Touch output is unavailable. Connect a supported trackpad and reconnect the engine."
-            }
+    private struct LiveRouteError: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+        static let unavailable = Self(reason: "Force Touch output is unavailable. Connect a supported trackpad and reconnect the engine.")
+    }
+
+    /// Same explanation for setup and for an arm attempt made from any window.
+    var liveRouteBlockReason: String? {
+        if uiInspection { return "Hardware is disabled in interface inspection mode." }
+        if customPadBlocksOtherStarts { return "Stop Custom Pad and resolve any pending MIDI cleanup." }
+        if groupGamepadsRunning { return "Stop the active Performance Group." }
+        if sequenceOwnsHaptics { return "Stop the haptic Sequencer." }
+        if speakerBusy { return "Stop Trackpad Speaker and wait for capture to finish." }
+        if touchRunning { return "Stop the Trackpad & Magic Mouse instrument." }
+        if midiHelperRunning { return "Stop MIDI Helper in MIDI / Logic." }
+        if midiRunning { return "Stop the MIDI Bridge in MIDI / Logic." }
+        if liveHingeEnabled { return "Stop the live Lid Sensor." }
+        if captureArmed || pointerCaptured { return "Release pointer capture and disarm Capture." }
+        if isPlaying { return "Stop the current haptic playback." }
+        if !sharedNoteOutputEnabled && (chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil) {
+            return "Disarm the active Chords, Touch Bar or Gamepad note output. Enable Shared Live Notes before rearming them together."
         }
+        return nil
     }
 
     lazy var liveRoutes = StudioLiveRoutes(
@@ -40,14 +55,10 @@ final class StudioController: ObservableObject {
     )
 
     private func reserveStudioRouteOutput() throws -> SharedLiveNoteOutput {
-        let legacyNotes = chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil
-        guard !uiInspection else { throw LiveRouteError.unavailable }
-        guard !customPadBlocksOtherStarts, !groupGamepadsRunning, !sequenceOwnsHaptics,
-              !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning, !liveHingeEnabled,
-              !captureArmed, !pointerCaptured, !isPlaying, !legacyNotes || sharedNoteOutputEnabled else {
-            throw LiveRouteError.busy
+        if let reason = liveRouteBlockReason { throw LiveRouteError(reason: reason) }
+        guard requireEngine(), let driver else {
+            throw lastError.map { LiveRouteError(reason: $0) } ?? LiveRouteError.unavailable
         }
-        guard requireEngine(), let driver else { throw LiveRouteError.unavailable }
         if let sharedNoteOutput { return sharedNoteOutput }
         cancelStartupGreeting()
         renderGeneration &+= 1
@@ -55,6 +66,11 @@ final class StudioController: ObservableObject {
         let output = SharedLiveNoteOutput(driver: driver)
         sharedNoteOutput = output
         return output
+    }
+
+    var trackpadOutputName: String {
+        guard engineReady, let driver else { return "Force Touch trackpad" }
+        return driver.isBuiltIn ? "Built-in Force Touch trackpad" : "External Force Touch trackpad"
     }
 
     @Published var engineStatus = "Initializing haptic engine…"
