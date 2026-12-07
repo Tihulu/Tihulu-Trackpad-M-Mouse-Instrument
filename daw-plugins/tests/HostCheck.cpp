@@ -247,7 +247,6 @@ void rehearseThreePlugins(Host& host, const juce::String& pianoPath,
     auto touchAudio = emptyBlock(*touch);
     auto lidAudio = emptyBlock(*lid);
     auto pianoAudio = emptyBlock(*piano);
-    choose(*lid, "Controller", "Sustain");
     auto block = [&](juce::MidiBuffer incoming) {
         touch->processBlock(touchAudio, incoming);
         lid->processBlock(lidAudio, incoming);
@@ -257,20 +256,32 @@ void rehearseThreePlugins(Host& host, const juce::String& pianoPath,
     block({});
     require(block(oneMessage(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)))) > 0.001f,
             "Routed Touch Bar note did not sound on Scale Piano");
-    parameter(*lid, "Position").setValueNotifyingHost(1.0f);
+    auto& lidPosition = parameter(*lid, "Position");
+    lidPosition.setValueNotifyingHost(0.5f);
+    block({});
+    lidPosition.setValueNotifyingHost(0.0f);
+    block({});
+    require(block({}) < 1.0e-5f, "Lid expression failed to silence the sounding note");
+    lidPosition.setValueNotifyingHost(1.0f);
+    block({});
+    require(block({}) > 0.001f, "Lid expression failed to restore the sounding note");
+    choose(*lid, "Controller", "Sustain");
+    lidPosition.setValueNotifyingHost(0.0f);
+    block({});
+    lidPosition.setValueNotifyingHost(1.0f);
     block({});
     block(oneMessage(juce::MidiMessage::noteOff(1, 60)));
     for (int i = 0; i < 150; ++i)
         block({});
     require(block({}) > 0.001f, "Lid sustain failed to hold the routed note");
-    parameter(*lid, "Position").setValueNotifyingHost(0.0f);
+    lidPosition.setValueNotifyingHost(0.0f);
     for (int i = 0; i < 150; ++i)
         block({});
     require(block({}) < 1.0e-5f, "Lid sustain release left a stuck note");
     touch->releaseResources();
     lid->releaseResources();
     piano->releaseResources();
-    std::cout << "PASS three-VST3 chain: Touch Bar MIDI to Scale Piano with independent Lid sustain/release\n";
+    std::cout << "PASS three-VST3 chain: Touch Bar MIDI to Scale Piano with Lid expression, sustain and release\n";
 }
 
 }

@@ -15,3 +15,11 @@ get_target_property(touch_bundle TihuluTouchBar_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(lid_bundle TihuluLidPedal_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 add_test(NAME DAWPluginHostRoundTrip
     COMMAND TihuluPluginHostCheck --scale "${scale_bundle}" --touch "${touch_bundle}" --lid "${lid_bundle}")
+
+set(TIHULU_VST3_VALIDATOR "" CACHE FILEPATH "Path to Steinberg's VST3 validator executable")
+if(TIHULU_VST3_VALIDATOR)
+    foreach(instrument IN ITEMS scale touch lid)
+        add_test(NAME vst3_sdk_${instrument}
+            COMMAND "${TIHULU_VST3_VALIDATOR}" -e "${${instrument}_bundle}")
+    endforeach()
+endif()

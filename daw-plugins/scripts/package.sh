@@ -42,7 +42,7 @@ cp "$repo/daw-plugins/README.md" "$bundle/README.md"
 cp "$repo/LICENSE" "$repo/LICENSE-MIT" "$repo/LICENSING.md" "$bundle/"
 printf 'Revision %s\nPlatform %s %s\nJUCE 8.0.14 2cdfca8feb300fb424002ba2c2751569e5bacb64\n' "$rev" "$platform" "$arch" > "$bundle/BUILD.txt"
 git -C "$repo" archive --format=zip --prefix=Tihulu-Plugin-Source/ -o "$bundle/Source/Tihulu-Plugin-Source.zip" \
-    "$rev" daw-plugins studio/Resources/gesture-player/scale-catalog.mjs LICENSE LICENSE-MIT LICENSING.md
+    "$rev" daw-plugins .github/workflows/daw-plugins.yml studio/Resources/gesture-player/scale-catalog.mjs LICENSE LICENSE-MIT LICENSING.md
 juce_archive="$bundle/Source/JUCE-8.0.14.tar.gz"
 if [[ -n ${TIHULU_JUCE_ARCHIVE:-} ]]; then
     cp "$TIHULU_JUCE_ARCHIVE" "$juce_archive"

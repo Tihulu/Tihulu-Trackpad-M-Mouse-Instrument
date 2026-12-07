@@ -15,6 +15,13 @@ public:
 
 // The native button becomes first responder inside the editor window. It supplies
 // this window's contextual Touch Bar without replacing NSApp or the DAW's bar.
-void* makeTouchResponder(std::function<void(int, bool)> key, std::function<void()> lost);
+struct TouchActions {
+    std::function<void(int, bool)> key;
+    std::function<void(float)> position;
+    std::function<void(bool, bool)> sustain; // latch (false = hold), pressed
+    std::function<void()> release;
+};
+void* makeTouchResponder(TouchActions);
+void releaseTouchResponder(void* view);
 void removeTouchResponder(void* view);
 }

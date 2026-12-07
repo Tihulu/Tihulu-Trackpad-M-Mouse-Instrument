@@ -66,6 +66,28 @@ int main() {
     require(r.host(0xb1,121,0), "Reset all controllers must pass through");
     r.routing.release(r.wire()); r.silence();
 
+    // Leaving the contextual Touch Bar releases only the strip's contribution.
+    r.routing.configure(0, 0, 60, r.wire()); r.silence();
+    r.routing.key(0, true, r.wire(), true); r.expect(0x90, 60, 96);
+    r.routing.key(0, true, r.wire()); r.silence();
+    r.routing.release(r.wire(), tihulu::Release::strip); r.silence();
+    r.routing.key(0, false, r.wire(), true); r.silence();
+    r.routing.key(0, false, r.wire()); r.expect(0x80, 60, 0);
+    r.routing.pedal(8, true, r.wire()); r.expect(0xb0, 64, 127);
+    r.routing.pedal(1, true, r.wire()); r.silence();
+    r.routing.release(r.wire(), tihulu::Release::strip); r.silence();
+    r.routing.pedal(1, false, r.wire()); r.expect(0xb0, 64, 0);
+    r.routing.position(.25f, r.wire()); r.expect(0xb0, 1, 32);
+    r.routing.position(1.f, r.wire(), true); r.expect(0xb0, 1, 127);
+    r.routing.position(.5f, r.wire()); r.silence();
+    r.routing.release(r.wire(), tihulu::Release::strip); r.expect(0xb0, 1, 64);
+    r.routing.release(r.wire()); r.expect(0xb0, 1, 0);
+
+    require(r.host(0x90, 60, 88), "External note at end of stream");
+    r.routing.resetUpstream();
+    r.routing.key(0, true, r.wire()); r.expect(0x90, 60, 96);
+    r.routing.release(r.wire()); r.expect(0x80, 60, 0);
+
     const uint8_t sysex[] = {0xf0, 0x7e, 0x7f, 0xf7};
     require(r.routing.host(sysex, sizeof(sysex)), "SysEx must pass transparently");
 }

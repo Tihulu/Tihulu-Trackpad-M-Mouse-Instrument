@@ -50,7 +50,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    const juce::String getProgramName(int index) override { return index == 0 ? "Default" : ""; }
     void changeProgramName(int, const juce::String&) override {}
     bool isBusesLayoutSupported(const BusesLayout& layout) const override {
         if (layout.inputBuses.isEmpty() && layout.outputBuses.isEmpty()) return true;
@@ -60,6 +60,8 @@ public:
     void prepareToPlay(double, int) override {
         outgoing.ensureSize(65536);
         lastPosition = position->load();
+        resetStream = true;
+        wasPlaying = false;
         cancelLocal();
     }
     void releaseResources() override { cancelLocal(); }
@@ -68,19 +70,23 @@ public:
     }
     void setStateInformation(const void* data, int size) override {
         if (auto xml = getXmlFromBinary(data, size); xml && xml->hasTagName(state.state.getType())) {
+            const juce::ScopedLock lock(restoreLock);
+            restored.fetch_add(1); // Odd while replacing parameter values.
+            cancelLocal(); stopLid();
             state.replaceState(juce::ValueTree::fromXml(*xml));
             storedPosition.store(position->load());
-            restored.fetch_add(1);
             cancelLocal();
+            restored.fetch_add(1);
         }
     }
 
-    enum Action { keyUp, keyDown, hold, latch, liveLid };
+    enum Action { keyUp, keyDown, hold, latch, liveLid,
+                  stripKeyUp, stripKeyDown, stripHold, stripLatch, stripPosition, stripRelease, editorClosed };
     void post(Action action, int value) { // Sole producer: editor message thread.
         const auto write = writeIndex.load(std::memory_order_relaxed);
         const auto next = (write + 1) % queue.size();
         if (next == readIndex.load(std::memory_order_acquire)) { cancelLocal(); return; }
-        queue[write] = { action, value, generation.load() };
+        queue[write] = { action, value, generation.load(), lidStopped.load() };
         writeIndex.store(next, std::memory_order_release);
     }
     void cancelLocal() { generation.fetch_add(1); }
@@ -93,7 +99,7 @@ public:
         lidStamp = juce::Time::getMillisecondCounter();
         post(liveLid, juce::roundToInt(pos * 16383));
     }
-    void stopLid() { lidActive = false; cancelLocal(); }
+    void stopLid() { if (lidActive.exchange(false)) lidStopped.fetch_add(1); }
     bool isLidActive() const { return lidActive.load(); }
 
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
@@ -105,16 +111,17 @@ public:
 
     APVTS state;
 private:
-    struct Item { Action action; int value; unsigned epoch; };
+    struct Item { Action action; int value; unsigned epoch, lidVersion; };
     std::array<Item, 256> queue {};
     std::atomic<size_t> writeIndex {}, readIndex {};
-    std::atomic<unsigned> generation {}, restored {};
+    std::atomic<unsigned> generation {}, restored {}, lidStopped {};
+    juce::CriticalSection restoreLock;
     std::atomic<float> storedPosition {};
     std::atomic<bool> lidActive {};
     std::atomic<juce::uint32> lidStamp {};
-    unsigned previousEpoch = 0, previousRestore = 0;
+    unsigned previousEpoch = 0, previousRestore = 0, previousLidStop = 0;
     float lastPosition = 0;
-    bool wasBypassed = false;
+    bool wasBypassed = false, wasPlaying = false, resetStream = false;
     std::atomic<float>* const channel;
     std::atomic<float>* const target;
     std::atomic<float>* const position;
@@ -135,33 +142,54 @@ private:
         };
         if (lidActive.load() && (juce::Time::getMillisecondCounter() - lidStamp.load()) > 500u)
             stopLid();
+        if (auto* head = getPlayHead()) {
+            if (const auto timing = head->getPosition()) {
+                if (wasPlaying && !timing->getIsPlaying()) cancelLocal();
+                wasPlaying = timing->getIsPlaying();
+            }
+        }
         const auto epoch = generation.load();
+        const auto restoredNow = restored.load();
         const int ch = static_cast<int>(channel->load()) - 1, t = static_cast<int>(target->load());
         const int bottom = root ? static_cast<int>(root->load()) : 60;
-        if (previousEpoch != epoch || bypassed != wasBypassed) routing.release(send);
+        const float requested = position->load();
+        const bool recalling = (restoredNow & 1u) != 0 || restoredNow != restored.load();
+        if (previousEpoch != epoch || bypassed != wasBypassed || recalling) routing.release(send);
+        const auto lidVersion = lidStopped.load();
+        if (lidVersion != previousLidStop) routing.release(send, tihulu::Release::strip);
+        previousLidStop = lidVersion;
+        if (resetStream) { routing.resetUpstream(); resetStream = false; }
         previousEpoch = epoch;
         wasBypassed = bypassed;
-        routing.configure(ch, t, bottom, send);
+        if (!recalling) routing.configure(ch, t, bottom, send);
 
-        const auto restoredNow = restored.load();
-        if (restoredNow != previousRestore) {
+        if (!recalling && restoredNow != previousRestore) {
             lastPosition = storedPosition.load();
             previousRestore = restoredNow;
         }
-        const float requested = position->load();
-        if (!bypassed && requested != lastPosition) routing.position(requested, send);
-        lastPosition = requested;
+        if (!recalling) {
+            if (!bypassed && requested != lastPosition) routing.position(requested, send);
+            lastPosition = requested;
+        }
         auto read = readIndex.load(std::memory_order_relaxed);
         const auto end = writeIndex.load(std::memory_order_acquire);
         while (read != end) {
             const auto e = queue[read];
             read = (read + 1) % queue.size();
-            if (e.epoch != epoch || bypassed) continue;
+            if (e.epoch != epoch || bypassed || recalling) continue;
             switch (e.action) {
                 case keyUp: case keyDown: routing.key(e.value, e.action == keyDown, send); break;
                 case hold: case latch: routing.pedal(e.action == hold ? 1u : 2u, e.value != 0, send); break;
+                case stripKeyUp: case stripKeyDown:
+                    routing.key(e.value, e.action == stripKeyDown, send, true); break;
+                case stripHold: case stripLatch:
+                    routing.pedal(e.action == stripHold ? 4u : 8u, e.value != 0, send); break;
+                case stripPosition:
+                    routing.position(static_cast<float>(e.value) / 16383.f, send, true); break;
+                case stripRelease: routing.release(send, tihulu::Release::strip); break;
+                case editorClosed: routing.release(send, tihulu::Release::gestures); break;
                 case liveLid:
-                    if (lidActive.load()) routing.position(static_cast<float>(e.value) / 16383.f, send);
+                    if (lidActive.load() && e.lidVersion == lidVersion) routing.position(static_cast<float>(e.value) / 16383.f, send, true);
                     break;
             }
         }
@@ -236,12 +264,34 @@ public:
             latch.setClickingTogglesState(true);
             latch.onClick = [this] { proc.post(Controller::latch, latch.getToggleState() ? 1 : 0); };
            #if JUCE_MAC && TIHULU_TOUCH_BAR
-            touchView = tihulu::makeTouchResponder([this](int i, bool down) {
-                proc.post(down ? Controller::keyDown : Controller::keyUp, i);
-            }, []{});
+            touchView = tihulu::makeTouchResponder({
+                [this](int i, bool down) { proc.post(down ? Controller::stripKeyDown : Controller::stripKeyUp, i); },
+                [this](float value) { proc.post(Controller::stripPosition, juce::roundToInt(16383.f * value)); },
+                [this](bool locked, bool down) { proc.post(locked ? Controller::stripLatch : Controller::stripHold, down ? 1 : 0); },
+                [this] { proc.post(Controller::stripRelease, 0); }
+            });
+            status = "Play the keys here or click Use physical Touch Bar. Switch to Controls on the strip for the ribbon and sustain.";
             anchor.setView(touchView); addAndMakeVisible(anchor);
            #endif
         } else {
+            angle.setTitle("Manual lid angle");
+            angle.setSliderStyle(juce::Slider::LinearHorizontal);
+            angle.setTextBoxStyle(juce::Slider::TextBoxRight, false, 55, 25);
+            angle.setRange(5, 175, 1);
+            angle.setValue(100, juce::dontSendNotification);
+            angle.setTextValueSuffix(juce::String::fromUTF8("°"));
+            angle.setColour(juce::Slider::trackColourId, accent);
+            addAndMakeVisible(angle);
+            auto* parameter = proc.state.getParameter("position");
+            angle.onDragStart = [parameter] { parameter->beginChangeGesture(); };
+            angle.onDragEnd = [parameter] { parameter->endChangeGesture(); };
+            angle.onValueChange = [this, parameter] {
+                if (const auto value = mappedAngle(static_cast<float>(angle.getValue()))) {
+                    parameter->setValueNotifyingHost(*value);
+                } else {
+                    status = "Open angle must exceed closed angle."; repaint();
+                }
+            };
             bindSlider(low, "low", "Closed angle", lowAttachment);
             bindSlider(high, "high", "Open angle", highAttachment);
             addAndMakeVisible(reverse);
@@ -254,14 +304,14 @@ public:
                 reader = tihulu::LidReader::open(message);
                 status = message;
                 if (reader) {
-                    proc.startLid(); lastSample = juce::Time::getMillisecondCounter();
+                    proc.startLid(); angle.setEnabled(false); lastSample = juce::Time::getMillisecondCounter();
                     sensor.setButtonText("Stop lid sensor"); startTimerHz(10);
                 }
                 repaint();
             };
            #endif
         }
-        setSize(550, touch ? 345 : 375);
+        setSize(550, touch ? 345 : 395);
     }
     ~Editor() override {
         stopTimer();
@@ -270,7 +320,7 @@ public:
          anchor.setView(nullptr);
         #endif
         if constexpr (!touch) proc.stopLid();
-        proc.cancelLocal();
+        proc.post(Controller::editorClosed, 0);
     }
     void paint(juce::Graphics& g) override {
         g.fillAll(paper);
@@ -283,9 +333,9 @@ public:
         label("Controller", 58); label("Position", 94);
         g.drawText("Channel", 359, 58, 60, 28, juce::Justification::centredLeft);
         if constexpr (touch) { label("Bottom note", 132); }
-        else { label("Closed angle", 134); label("Open angle", 169); }
+        else { label("Manual angle", 131); label("Closed angle", 166); label("Open angle", 201); }
         g.setColour(ink.withAlpha(.78f)); g.setFont(juce::FontOptions(13.f));
-        g.drawFittedText(status, 20, touch ? 295 : 302, getWidth() - 40, 52, juce::Justification::centredLeft, 3);
+        g.drawFittedText(status, 20, touch ? 295 : 325, getWidth() - 40, 52, juce::Justification::centredLeft, 3);
     }
     void resized() override {
         target.setBounds(138, 58, 211, 28); channel.setBounds(424, 58, 103, 28);
@@ -298,11 +348,11 @@ public:
             anchor.setBounds(241, 248, 192, 28);
            #endif
         } else {
-            low.setBounds(138, 134, 389, 28); high.setBounds(138, 169, 389, 28);
-            reverse.setBounds(138, 208, 190, 28);
-            release.setBounds(439, 254, 88, 28);
+            angle.setBounds(138, 131, 389, 28); low.setBounds(138, 166, 389, 28); high.setBounds(138, 201, 389, 28);
+            reverse.setBounds(138, 238, 190, 28);
+            release.setBounds(439, 280, 88, 28);
            #if JUCE_MAC && !TIHULU_TOUCH_BAR
-            sensor.setBounds(20, 254, 171, 28);
+            sensor.setBounds(20, 280, 171, 28);
            #endif
         }
     }
@@ -311,7 +361,7 @@ private:
     Controller& proc;
     Keys keys;
     juce::ComboBox channel, target;
-    juce::Slider position, root, low, high;
+    juce::Slider position, root, low, high, angle;
     juce::TextButton hold {"Hold sustain"}, latch {"Latch sustain"}, release {"Release"};
     juce::ToggleButton reverse {"Reverse lid direction"};
     std::unique_ptr<APVTS::ComboBoxAttachment> channelAttachment, targetAttachment;
@@ -329,12 +379,23 @@ private:
      juce::uint32 lastSample = 0;
      void stopSensor(juce::String reason) {
          stopTimer(); proc.stopLid(); reader.reset();
+         angle.setEnabled(true);
          sensor.setButtonText("Start lid sensor");
          status = std::move(reason); repaint();
      }
     #endif
+    std::optional<float> mappedAngle(float degrees) const {
+        const auto lo = proc.state.getRawParameterValue("low")->load();
+        const auto hi = proc.state.getRawParameterValue("high")->load();
+        if (hi <= lo) return {};
+        const auto value = juce::jlimit(0.f, 1.f, (degrees - lo) / (hi - lo));
+        return proc.state.getRawParameterValue("reverse")->load() >= .5f ? 1.f - value : value;
+    }
     void releaseAll() {
         keys.reset();
+        #if JUCE_MAC && TIHULU_TOUCH_BAR
+         tihulu::releaseTouchResponder(touchView);
+        #endif
         holdDown = false;
         latch.setToggleState(false, juce::dontSendNotification);
         #if JUCE_MAC && !TIHULU_TOUCH_BAR
@@ -353,13 +414,11 @@ private:
          }
          if (!angle) return;
          lastSample = now;
-         const float lo = proc.state.getRawParameterValue("low")->load();
-         const float hi = proc.state.getRawParameterValue("high")->load();
-         if (hi <= lo) { stopSensor("Open angle must exceed closed angle."); return; }
-         float pos = juce::jlimit(0.f, 1.f, (static_cast<float>(*angle) - lo) / (hi - lo));
-         if (proc.state.getRawParameterValue("reverse")->load() >= .5f) pos = 1.f - pos;
-         proc.lidSample(pos);
-         status = "Live lid sensor   " + juce::String(*angle) + juce::String::fromUTF8("°   ·   ") + juce::String(juce::roundToInt(pos * 100)) + "%";
+         const auto pos = mappedAngle(static_cast<float>(*angle));
+         if (!pos) { stopSensor("Open angle must exceed closed angle."); return; }
+         this->angle.setValue(*angle, juce::dontSendNotification);
+         proc.lidSample(*pos);
+         status = "Live lid sensor   " + juce::String(*angle) + juce::String::fromUTF8("°   ·   ") + juce::String(juce::roundToInt(*pos * 100)) + "%";
          repaint();
         #endif
     }
