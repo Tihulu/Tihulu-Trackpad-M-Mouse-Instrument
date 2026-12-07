@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Device guide · Tihulu Mac Studio</title>
+<link rel="stylesheet" href="./style.css">
+<style>
+main.guide{display:block;max-width:58rem;margin:auto;padding:2rem clamp(1rem,5vw,4rem) 4rem}.guide h1{font-size:clamp(2.5rem,6vw,4rem);margin:1rem 0}.guide h2{font-size:1.5rem;margin:2.1rem 0 .6rem}.guide p,.guide li{font-size:1rem;line-height:1.65;max-width:70ch}.guide li{margin:.35rem 0}.guide a{text-decoration:underline}.guide .language{float:right}.guide article[hidden]{display:none}.guide code{font-size:.92em}
+</style>
+</head>
+<body>
+<main class="guide"><button type="button" class="language" id="language">Türkçe</button><a href="./">← Tihulu Mac Studio</a>
+<article lang="en">
+<h1>Device guide</h1>
+<h2>Play your first note</h2>
+<p>Open Trackpad and hold a point on the playing surface. Slide sideways for pitch and move upward from the initial contact for vibrato. On a computer keyboard, focus the surface and hold Space or a letter from the A row. Choose Drums to play individual pads. Use Stop all or Escape to release notes and controllers.</p>
+<h2>Choose where it plays</h2>
+<p>Output offers built-in sound, MIDI, or both. For MIDI, connect, select a port, then select the receiver’s channel. Enable per-note bend for independently tuned notes. The output panel shows which member channels to reserve on your synth. An external keyboard can be selected under MIDI input.</p>
+<h2>Use physical Mac hardware</h2>
+<ol><li>Download the companion, unzip it on your Mac and open <strong>Build and Open.command</strong>. The first build uses Apple’s Swift 6 development tools and downloads the pinned native instrument source. The resulting <strong>Tihulu Mac Studio.app</strong> is in the adjacent build folder.</li><li>Open the app, select your output and click <strong>Enable hardware</strong>. Check the detected devices. A physical Force Touch trackpad can play haptic cues or pitched and percussive feedback when its actuator is available. Magic Mouse can control that trackpad actuator.</li><li>For Logic, choose <strong>Tihulu Mac Studio</strong> as the companion’s MIDI output. In Logic, select its matching MIDI input on a software instrument track and select the receiving instrument. The companion creates this virtual CoreMIDI source on the same Mac.</li></ol>
+<p><a href="./Tihulu-Mac-Studio-Companion.zip">Download the Mac companion source</a></p>
+<h2>Trackpad and Magic Mouse</h2>
+<p>Each surface has its own instrument, tuning and hardware role. Choose fretted or fretless melody, guitar, fretless strings, scale keyboard, chord pads or drums. Instrument settings include contact or click triggering, dynamics, orientation and motor routing. In the string editor, change tunings and bend response. In pad modes, select a pad to edit notes, velocities or sounds where offered. Contact size and click pressure are distinct sensor inputs.</p>
+<h2>MIDI Helper</h2>
+<p>Set the physical controller’s Hardware role to MIDI Helper. For example, keep Trackpad as an instrument and use Magic Mouse as a pedal. Choose Hold sustain, Sustain lock, a gesture preset, or a custom mapping. Each assignment has a source, destination and range. Relative mappings let you touch at a comfortable point and change a control from a stored starting value. Use the built-in sound, DAW output, or a MIDI input keyboard to hear the effect.</p>
+<h2>Lid pedal</h2>
+<p>Capture two comfortable lid positions at least 5° apart. Choose a continuous expression, wah, filter, vibrato or pitch control, or a threshold switch for sustain. Adjust direction, response curve and smoothing. With Preview only, the slider shows the angle silently. Select On-screen pedal to send its output, or Lid sensor to use the physical hinge while hardware capture is on. Return to neutral releases the pedal and keeps it paused until you select an input again. Other devices can keep playing.</p>
+<h2>Touch Bar</h2>
+<p>Custom slots give you eight labelled note, drum, CC, sustain, pitch or stop controls. Piano &amp; controls offers keyboard, chord, fretless, bend, vibrato, expression, sustain, filter and wah zones, plus a programmable synth controller bank. Choose a layout, reorder zones, set their release behaviour and save a profile. The on-screen strip works with a pointer. Compatible Macs show the configured strip on the physical Touch Bar in the companion.</p>
+<h2>Original Mac editor and saved setups</h2>
+<p>In the companion, choose a device and open <strong>Mac hardware → Open original Mac editor</strong>. A second window in the same app runs the original SwiftUI device editor, including its Basic/Pro views, per-device routing, relative Helper, DAW setup, native presets and hardware diagnostics. Trackpad and Magic Mouse open Touch Instrument. Lid pedal and Touch Bar open Touch Bar &amp; Tilt. Switching back releases the original editor’s outputs before the web workspace takes over.</p>
+<p>The web workspace remembers edits on this device. Use Saved setups to recall named configurations or export and import JSON between the browser and companion. The original SwiftUI workspace keeps its own native preset format.</p>
+<p><a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/a41b4efb99e6a366e28f03ddeb0a9e4f00cc3812/studio/Sources">Pinned native source</a></p>
+</article>
+<article lang="tr" hidden>
+<h1>Aygıt kılavuzu</h1>
+<h2>İlk nota</h2>
+<p>Trackpad’i aç ve yüzeyde bir noktaya basılı tut. Yatay hareket perdeyi değiştirir. İlk dokunduğun noktadan yukarı kayınca vibrato derinleşir. Bilgisayar klavyesiyle çalmak için yüzeye odaklanıp boşluk tuşunu veya A satırındaki bir harfi basılı tut. Davul modunda her ped ayrı vuruş çalar. Tümünü durdur düğmesi veya Esc notaları ve kontrolleri bırakır.</p>
+<h2>Çıkış ve Logic</h2>
+<p>Dahili ses, MIDI veya ikisini birlikte seç. MIDI için bağlantıyı açıp çıkış portunu ve kanalı seç. Bağımsız mikrotonal notalar için nota başına bend’i etkinleştir. Çıkış paneli sentezleyicide ayırman gereken kanalları gösterir. Harici klavyeni MIDI girişi alanından seçebilirsin.</p>
+<h2>Gerçek Mac donanımı</h2>
+<ol><li>Mac yardımcısını indir, ZIP’i aç ve <strong>Build and Open.command</strong> dosyasını çalıştır. İlk derleme Apple’ın Swift 6 geliştirme araçlarını kullanır ve özgün Mac kaynak kodunun sabitlenmiş sürümünü indirir. Sonraki açılışlarda build klasöründeki <strong>Tihulu Mac Studio.app</strong> yeterlidir.</li><li>Uygulamada çıkışı seç ve <strong>Donanımı etkinleştir</strong> düğmesine bas. Algılanan aygıtlar Mac donanımı bölümünde görünür. Uyumlu Force Touch trackpad’de kısa haptik işaretler, perdeli titreşimler ve davul darbeleri üretilebilir. Magic Mouse bu trackpad motorunu da kontrol edebilir.</li><li>Logic için yardımcıda MIDI çıkışı olarak <strong>Tihulu Mac Studio</strong> seç. Logic’te bir yazılım enstrümanı kanalında bu adı giriş olarak seçip enstrümanı yükle. Yardımcı aynı Mac’te sanal CoreMIDI kaynağını oluşturur.</li></ol>
+<p><a href="./Tihulu-Mac-Studio-Companion.zip">Mac yardımcısının kaynak paketini indir</a></p>
+<h2>Trackpad ve Magic Mouse</h2>
+<p>Her yüzeye ayrı enstrüman, akort ve görev verilebilir. Perdeli ve perdesiz melodi, gitar, perdesiz teller, dizi klavyesi, akor pedleri ve davul seçenekleri bulunur. Enstrüman ayarlarından temas veya tıklama tetikleyicisini, dinamikleri, yönü ve motor çıkışını seç. Tel düzenleyicisinde akort ve bend tepkisini, ped düzenleyicisinde nota veya davul sesini değiştir. Temas alanı ve fiziksel tıklama basıncı ayrı girdilerdir.</p>
+<h2>MIDI Yardımcısı</h2>
+<p>Fiziksel aygıtın görevini MIDI Yardımcısı olarak seç. Örneğin Trackpad ile nota çalarken Magic Mouse’u pedal olarak kullan. Sustain’i basılı tutabilir veya kilitleyebilirsin. Hareketlerin kaynak, hedef ve değer aralığını Atamalar bölümünde düzenle. Göreli eşlemede ilk temas referans olur ve hareketin ayarladığın başlangıç değerinden itibaren uygulanır.</p>
+<h2>Kapak pedalı</h2>
+<p>Kapağın rahat kullandığın iki açısını en az 5° aralıkla kaydet. Sürekli kontrol ile ifade, wah, filtre, vibrato veya pitch bend yönetilebilir. Eşikli anahtar ile sustain pedalı yapılabilir. Yönü, tepki eğrisini ve yumuşatmayı değiştir. Yalnızca önizleme seçiliyken sürgü açıyı sessizce gösterir. Çıkışa göndermek için Ekrandaki pedal seçeneğini, fiziksel kapağı kullanmak için donanımı etkinleştirip Kapak sensörü seçeneğini seç. Nötre dön düğmesi pedalı bırakır. Tekrar bir giriş seçene kadar pedal devre dışı kalır. Diğer aygıtlarla çalmayı sürdürebilirsin.</p>
+<h2>Touch Bar</h2>
+<p>Özel yuvalarda sekiz düğmeye nota, davul, CC, sustain, bend veya durdurma ata. Piyano ve denetimler görünümünde klavye, akor, perdesiz şerit, pitch bend, vibrato, ifade, sustain, filtre, wah ve programlanabilir sentezleyici kontrolleri bulunur. Bölgeleri sırala, bırakılınca merkeze dönme veya değeri koruma davranışını ayarla ve profili kaydet. Ekrandaki şerit fareyle denenebilir. Uyumlu Mac’te düzeni fiziksel Touch Bar’a yardımcı uygular.</p>
+<h2>Özgün Mac editörü ve setler</h2>
+<p>Yardımcıda aygıtı seçip <strong>Mac donanımı → Özgün Mac editörünü aç</strong> düğmesine bas. Aynı uygulamada ikinci bir pencere özgün SwiftUI editörünü açar. Basic/Pro görünümleri, bağımsız aygıt yönlendirmeleri, göreli MIDI Helper, DAW ayarları, yerel önayarlar ve donanım tanı ekranları burada kullanılabilir. Trackpad ve Magic Mouse için Touch Instrument, kapak ve Touch Bar için Touch Bar &amp; Tilt açılır. Web penceresine döndüğünde yerel editörün tuttuğu sesler bırakılır.</p>
+<p>Web setlerini adlandırarak kaydedebilir, tarayıcı ile yardımcı arasında JSON dosyasıyla taşıyabilirsin. Özgün SwiftUI editörü kendi yerel önayar biçimini kullanır.</p>
+<p><a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/a41b4efb99e6a366e28f03ddeb0a9e4f00cc3812/studio/Sources">Temel alınan Mac kaynak kodu</a></p>
+</article>
+</main>
+<script>
+const button=document.getElementById('language');
+function language(lang){
+  document.documentElement.lang=lang;
+  for(const article of document.querySelectorAll('article'))article.hidden=article.lang!==lang;
+  button.textContent=lang==='tr'?'English':'Türkçe';
+  try{localStorage.setItem('tihulu.mac-studio.lang.v1',lang);}catch{}
+}
+let initial='en';try{if(localStorage.getItem('tihulu.mac-studio.lang.v1')==='tr')initial='tr';}catch{}
+const url=new URL(location.href);
+const requested=url.searchParams.get('lang');
+language(requested==='en'||requested==='tr'?requested:initial);
+button.onclick=()=>{
+  const next=document.documentElement.lang==='tr'?'en':'tr';
+  url.searchParams.set('lang',next);
+  history.replaceState(null,'',url);
+  language(next);
+};
+</script>
+</body></html>

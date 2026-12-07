@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {MacStudioEngine, DRUM_KITS} from './engine.js';
+import {Performance} from './performance.js';
+import {setup, deviceNames} from './settings.js';
+import {mountSurfaces, noteLabel} from './surface.js';
+import {mountTouchBarStudio} from './touchbar-studio.js';
+import {SurfacePedals,lidNeutralAngle} from './device-controls.js';
+import {mountInstrumentEditor} from './instrument-editor.js';
+import {mountEditors} from './editors.js';
+import {WORLD_SCALES,scaleLabel,groupLabel} from '../shared/world-scales.js';
+import {translator} from '../mobile-studio/language.js';
+
+const $=id=>document.getElementById(id);
+const all=s=>[...document.querySelectorAll(s)];
+const storageKey='tihulu.mac-studio.setup.v1',langKey='tihulu.mac-studio.lang.v1';
+function load(key){try{return localStorage.getItem(key);}catch{return null;}}
+let settings;
+try{settings=setup(JSON.parse(load(storageKey)));}catch{settings=setup();}
+let lang=load(langKey)==='tr'?'tr':'en', view='trackpad',helperSource='trackpad';
+const source=()=>view==='mouse'?'mouse':view==='helper'?helperSource:'trackpad';
+const role=()=>view==='helper'?'helper':'instrument';
+const txt=(en,tr)=>lang==='tr'?tr:en;
+const notify=text=>{$('status').textContent=text;};
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(settings));}catch{notify(txt('Session storage is unavailable. Export to save this setup.','Oturum kaydedilemiyor. Seti dışa aktarabilirsin.'));}}
+const set=(id,value)=>{$(id).value=String(value);};
+const fieldVisible=(id,visible)=>{$(id).closest('label').hidden=!visible;};
+const choose=(id,options,value)=>{
+  $(id).replaceChildren(...options.map(([v,name])=>new Option(name,v)));
+  set(id,value);
+};
+const translations=all('[data-tr]').map(el=>[el,el.textContent]);
+const host=window.webkit?.messageHandlers?.macStudio;
+const send=message=>host?.postMessage(message);
+let capture=false,pointerLocked=false,caps={},lidFollowsHardware=true,shownAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
+let surfaces,editors,instrumentEditor,touchbarStudio,engine,perform,pedals,holdActive=false;
+const motorVoice=frame=>{if(capture && caps.musicalHaptics)send({type:"hapticTone",...frame});};
+const haptic=(cue,test=false)=>{
+  const h=settings.haptic;
+  if(!host||!caps.haptics||!capture || (!test && (!h.enabled||!['all',cue].includes(h.trigger))))return;
+  const now=performance.now();if(!test && now-lastHaptic<32)return;
+  send({type:'haptic',pattern:h.pattern});lastHaptic=now;
+};
+function notifyEngine(code){
+  const message=translator(lang)(code);
+  notify(message===code?txt('Check the MIDI port and channel configuration.','MIDI portunu ve kanal ayarlarını kontrol et.'):message);
+}
+function audioState(){
+  $('start-audio').querySelector('span').textContent=engine.running?txt('Audio ready','Ses hazır'):txt('Start audio','Sesi başlat');
+  $('start-audio').setAttribute('aria-pressed',String(engine.running));
+}
+function clearSource(device) {
+  for(const [key,c] of perform.contacts)if(c.source===device)perform.release(key);
+  pedals?.clear(device);
+}
+function stopScreen(){
+  for(const key of perform.contacts.keys())if(key.startsWith('screen:'))perform.release(key);
+  if(holdActive){engine.releaseHelper('ui:hold');holdActive=false;}
+}
+function panic(){
+  holdActive=false;for(const src of deviceNames)pedals?.clear(src);touchbarStudio?.panic();perform.panic();if(host)send({type:'panic'});$('helper-hold').setAttribute('aria-pressed','false');
+  $('helper-lock').setAttribute('aria-pressed','false');
+  for(const b of all('.touchbar-key.active'))b.classList.remove('active');
+}
+function sendLabels(){if(host)send({type:'touchbarLayout',labels:touchbarStudio?.labels()??settings.slots.map(s=>s.label),items:touchbarStudio?.items()??[]});}
+function showAngle({degrees,source:origin}){
+  shownAngle=degrees;
+  $('lid-preview').value=String(degrees);
+  const label=origin==='hardware'?txt('Sensor','Sensör'):origin==='neutral'?txt('Neutral','Nötr'):txt('Preview','Önizleme');
+  $('lid-value').textContent=Number(degrees.toFixed(1))+'° · '+label;
+  document.querySelector('.lid-diagram').style.setProperty('--lid-angle',degrees+'deg');
+}
+function renderLidInput() {
+  const available=capture && Boolean(caps.lid);
+  if (lidFollowsHardware) perform.selectLidInput(available?'hardware':'off');
+  if (!available && perform.lidInput==='hardware') perform.selectLidInput('off');
+  const select=$('lid-source');
+  select.querySelector('[value="hardware"]').disabled=!available;
+  select.value=perform.lidInput;
+  $('lid-preview').disabled=perform.lidInput==='hardware';
+}
+function chooseLidInput(source) {
+  lidFollowsHardware=false;
+  perform.selectLidInput(source);
+  renderLidInput();
+}
+function midiInput(event) {
+  if(event.type==='note' && event.velocity>0)notify('MIDI '+event.channel+' · '+noteLabel(event.note,lang));
+}
+function portOptions(id,available,selected,emptyLabel) {
+  const rows=[['',emptyLabel],...available.map(p=>[p.id,p.name])];
+  if(selected&&!available.some(p=>p.id===selected))rows.push([selected,txt('Saved port · offline','Kayıtlı port · çevrimdışı')]);
+  choose(id,rows,selected);
+}
+function displayPorts() {
+  portOptions('midi-port',ports.outputs,settings.output.output,txt('Choose output','Çıkış seç'));
+  portOptions('midi-input',ports.inputs,settings.output.input,txt('Input off','Giriş kapalı'));
+  const msg=$('route-message');
+  if(msg)msg.textContent=settings.output.mode==='internal'?'':!ports.outputs.some(p=>p.id===settings.output.output)?
+    txt('Connect MIDI and choose an output port.','MIDI’yi bağla ve bir çıkış portu seç.'):
+    (settings.output.tuned?txt('Per-note bends use member channels ','Nota başına bend kanalları ')+engine.routes.trackpad.members+' · ':'')+
+    txt('Drums on channel 10','Davul kanal 10');
+}
+function receivePorts(next) {
+  ports=next;
+  if(!engine)return;
+  if(!settings.output.output && ports.outputs.length){
+    const selected=ports.outputs.find(p=>p.id==='tihulu-virtual-source')||ports.outputs[0];
+    if(engine.setOutput({...settings.output,output:selected.id})){settings.output.output=selected.id;save();}
+  }
+  if(settings.output.input && engine.midi.selectedInput!==settings.output.input && ports.inputs.some(p=>p.id===settings.output.input)){
+    void engine.setInput(settings.output.input).catch(()=>notifyEngine('midiError'));
+  }
+  displayPorts();
+}
+engine=new MacStudioEngine({getProfiles:()=>settings,nativeSend:host?send:undefined,onPorts:receivePorts,onInput:midiInput,onNotice:notifyEngine});
+perform=new Performance({engine,onVoice:motorVoice,settings:()=>settings,onContact:(c,on)=>{surfaces?.draw(c,on);if(c.role==='helper'){const points=[...perform.contacts.values()].filter(p=>p.source===c.source&&p.role==='helper');pedals?.update(c.source,points,settings[c.source].pedal);}},onHaptic:cue=>haptic(cue),
+  onLid:showAngle,onSlot:(i,down)=>document.querySelector('[data-slot="'+i+'"]')?.classList.toggle('active',down),
+  onStart:audioState,onError:()=>notify(txt('Audio could not start. Press Start audio.','Ses başlatılamadı. Sesi başlat düğmesine bas.'))});
+pedals=new SurfacePedals((src,down)=>{
+  const owner='device-pedal:'+src;
+  if(down)perform.ready(()=>{if(pedals.state.get(src)?.active)engine.setSurfacePedal(src,owner,true,settings);});
+  else engine.releaseHelper(owner);
+});
+surfaces=mountSurfaces({performance:perform,getDevice:()=>({source:source(),role:role(),visible:['trackpad','mouse','helper'].includes(view)}),
+  settings:()=>settings,language:()=>lang,suppressPointer:()=>capture && (caps.trackpad||caps.mouse)});
+editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
+  if(caps.setupFiles)send(cmd);
+  else notify(txt('Download the current Mac companion to open or save setup files.','Set dosyalarını açmak ve kaydetmek için güncel Mac yardımcısını indir.'));
+}:undefined,replaceSetup:next=>{
+  panic();settings=next;applyAudioSettings();
+  if(engine.midi.ready)void engine.setInput(ports.inputs.some(p=>p.id===settings.output.input)?settings.output.input:'');
+  save();render();
+},source,role,lang:()=>lang,save,perform,stopSource:clearSource,panic,notify,sendLabels,latestAngle:()=>shownAngle,neutralizeLid:()=>{chooseLidInput('off');showAngle({degrees:lidNeutralAngle(settings.lid),source:'neutral'});}});
+instrumentEditor=mountInstrumentEditor({settings:()=>settings,source,lang:()=>lang,change:patch=>{clearSource(source());Object.assign(settings[source()],patch);save();renderView();}});
+touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()=>lang,notify,sendLayout:sendLabels,sendState:state=>send({type:'touchbarState',...state}),save,onVoice:motorVoice,applyLid:lid=>{perform.releaseLid('hardware');perform.releaseLid('preview');settings.lid=setup({lid}).lid;save();editors.renderLid();}});
+const nativeEditor=document.createElement('button');nativeEditor.type='button';nativeEditor.className='secondary';nativeEditor.id='native-device-editor';
+nativeEditor.onclick=()=>{panic();send({type:'openNativeEditor',section:view});};
+$('bridge-download').before(nativeEditor);
+const routeMessage=document.createElement('p');routeMessage.id='route-message';routeMessage.setAttribute('role','status');
+$('midi-input').closest('.detail-body').append(routeMessage);
+function applyAudioSettings(){engine.setVolume(settings.volume);engine.setOutput(settings.output);}
+function renderBridge() {
+  renderLidInput();
+  $('bridge-connect').disabled=!host;
+  $('bridge-connect').textContent=capture?txt('Stop hardware','Donanımı durdur'):txt('Enable hardware','Donanımı etkinleştir');
+  $('bridge-connect').setAttribute('aria-pressed',String(capture));
+  $('bridge-status').textContent=host?(capture?txt('Capture on','Yakalama açık'):txt('Companion ready','Yardımcı hazır')):txt('Browser','Tarayıcı');
+  const detected=['trackpad','mouse','lid','touchBar','haptics'].filter(k=>caps[k]).map(k=>({trackpad:'Trackpad',mouse:'Magic Mouse',lid:txt('lid angle','kapak açısı'),touchBar:'Touch Bar',haptics:txt('haptics','haptik')})[k]);
+  $('bridge-hint').textContent=host?(detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
+    txt('Enable hardware, then touch the device you want to play.','Donanımı etkinleştir, sonra çalmak istediğin aygıta dokun.')):
+    txt('Play here by clicking or touching. For physical Mac sensors, unzip the companion on your Mac and run Build and Open.command.','Burada tıklayarak veya dokunarak çal. Fiziksel Mac sensörleri için yardımcı ZIP’ini Mac’te aç ve Build and Open.command dosyasını çalıştır.');
+  $('pointer-lock').disabled=!host||!capture;$('pointer-lock').checked=pointerLocked;
+  nativeEditor.hidden=!host||!caps.nativeEditor;nativeEditor.textContent=txt('Open original Mac editor','Özgün Mac editörünü aç');
+  $('haptic-test').disabled=!capture||!caps.haptics;
+}
+function renderView(){
+  const cfg=settings[source()];
+  const panels={performance:['mouse','trackpad'],helper:['helper'],lid:['lid'],touchbar:['touchbar']};
+  for(const [name,views] of Object.entries(panels))$('panel-'+name).hidden=!views.includes(view);
+  for(const b of all('[data-device]'))b.setAttribute('aria-pressed',String(b.dataset.device===view));
+  const names={trackpad:'Trackpad',mouse:'Magic Mouse',helper:txt('MIDI Helper','MIDI Yardımcısı'),lid:txt('Lid pedal','Kapak pedalı'),touchbar:'Touch Bar'};
+  $('device-title').textContent=names[view];
+  const hints={trackpad:txt('Hold a note and slide sideways to change its pitch.','Bir notayı tut ve perdesini değiştirmek için yatay kaydır.'),
+    mouse:txt('Click and drag to play. The Mac companion also reads finger contacts on a supported Magic Mouse.','Tıklayıp sürükleyerek çal. Mac yardımcısı desteklenen Magic Mouse üzerindeki parmak temaslarını da okur.'),
+    helper:txt('Use the XY pad to shape a playing instrument. Set Hardware role to MIDI Helper to use the physical device.','Çalan enstrümanı XY yüzeyinden kontrol et. Fiziksel aygıt için Donanımın görevi bölümünden MIDI Yardımcısı’nı seç.'),
+    lid:txt('Capture two comfortable lid angles, then choose what the pedal controls.','Kapağı rahat kullanabileceğin iki açıda kalibre et, ardından pedalın görevini seç.'),
+    touchbar:txt('Play piano, chords and controller strips, or assign eight custom slots.','Piyano, akor ve denetim şeritlerini çal ya da sekiz özel yuva ata.')};
+  $('device-hint').textContent=hints[view];
+  $('mapping-editor').hidden=!['trackpad','mouse','helper'].includes(view);
+  set('helper-device',helperSource);
+  const pedal=cfg.pedal;
+  set('helper-gesture',pedal.gesture);set('helper-threshold',Math.round(pedal.threshold*100));$('helper-share').checked=pedal.share;
+  fieldVisible('helper-threshold',['size','pressure','toggle'].includes(pedal.gesture));
+  fieldVisible('helper-share',pedal.gesture!=='off');
+  for(const b of all('button[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===cfg.mode));
+  set('scale',cfg.scale);set('root',cfg.root);set('octave',cfg.octave);set('drum-kit',cfg.kit);
+  $('vibrato').checked=cfg.vibrato;
+  for(const id of ['root','scale','octave','vibrato'])fieldVisible(id,cfg.mode!=='drums');
+  fieldVisible('drum-kit',cfg.mode==='drums');
+  const lock=perform.locked.has('ui:lock');$('helper-lock').setAttribute('aria-pressed',String(lock));
+  editors.renderProfile();instrumentEditor.render();surfaces.render();
+}
+function render() {
+  document.documentElement.lang=lang;
+  $('device-guide').href='./guide.html?lang='+lang;
+  for(const [el,en] of translations)el.textContent=lang==='tr'?el.dataset.tr:en;
+  $('lang').ariaLabel=lang==='en'?'Türkçeye geç':'Switch to English';
+  $('lang').textContent=lang==='en'?'EN / TR':'TR / EN';
+  choose('root',(lang==='en'?['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B']:['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si']).map((n,i)=>[i,n]),0);
+  choose('octave',Array.from({length:9},(_,i)=>[i,String(i)]),4);
+  const groups=new Map();
+  for(const scale of WORLD_SCALES){if(!groups.has(scale.group)){const g=document.createElement('optgroup');g.label=groupLabel(scale.group,lang);groups.set(scale.group,g);}
+    groups.get(scale.group).append(new Option(scaleLabel(scale,lang),scale.id));}
+  $('scale').replaceChildren(...groups.values());
+  choose('drum-kit',DRUM_KITS.map(k=>[k.id,lang==='tr'?k.titleTR:k.title]),settings[source()].kit);
+  set('volume',Math.round(settings.volume*100));set('output-mode',settings.output.mode);set('midi-channel',settings.output.channel);
+  $('route-tuned').checked=settings.output.tuned;
+  $('haptic-enabled').checked=settings.haptic.enabled;set('haptic-pattern',settings.haptic.pattern);set('haptic-trigger',settings.haptic.trigger);
+  renderView();editors.renderBar();touchbarStudio?.render();editors.renderLid();editors.renderSets();displayPorts();renderBridge();audioState();
+}
+for(const button of all('[data-device]'))button.onclick=()=>{
+  stopScreen();view=button.dataset.device;renderView();
+};
+$('helper-device').onchange=e=>{stopScreen();helperSource=e.target.value;renderView();};
+$('panel-performance').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-mode]');if(!b)return;
+  clearSource(source());settings[source()].mode=b.dataset.mode;save();renderView();
+});
+for(const key of ['root','scale','octave','drum-kit','vibrato']){
+  $(key).onchange=e=>{
+    clearSource(source());
+    const cfg=settings[source()];
+    cfg[key==='drum-kit'?'kit':key]=key==='vibrato'?e.target.checked:['root','octave'].includes(key)?Number(e.target.value):e.target.value;
+    save();renderView();
+  };
+}
+for(const id of ['helper-gesture','helper-threshold','helper-share'])$(id).onchange=()=>{
+  clearSource(source());Object.assign(settings[source()].pedal,{gesture:$('helper-gesture').value,
+    threshold:Math.max(0,Math.min(1,($('helper-threshold').valueAsNumber||0)/100)),share:$('helper-share').checked});
+  save();renderView();
+};
+for(const id of ['hybrid','sustain','wah'])$('helper-preset-'+id).onclick=()=>{
+  clearSource(source());const cfg=settings[source()];
+  cfg.role='helper';cfg.pedal.gesture=id==='sustain'?'hold':'off';cfg.pedal.share=id==='hybrid';
+  const lanes=id==='sustain'?[]:id==='wah'?[{source:'y',target:'cc',cc:4}]:
+    [{source:'x',target:'pitch'},{source:'y',target:'vibrato'},{source:'size',target:'expression'}];
+  cfg.helperMappings=setup({trackpad:{helperMappings:lanes}}).trackpad.helperMappings;save();renderView();
+};
+$('lang').onclick=()=>{lang=lang==='en'?'tr':'en';try{localStorage.setItem(langKey,lang);}catch{}render();};
+$('start-audio').onclick=()=>perform.ready(audioState);
+$('panic').onclick=()=>{panic();notify(txt('All notes and controls released.','Tüm notalar ve kontroller bırakıldı.'));};
+$('volume').oninput=e=>{settings.volume=e.target.valueAsNumber/100;engine.setVolume(settings.volume);save();};
+for(const id of ['output-mode','midi-port','midi-channel','route-tuned'])$(id).onchange=()=>{
+  const next={...settings.output,mode:$('output-mode').value,output:$('midi-port').value,
+    channel:$('midi-channel').valueAsNumber,tuned:$('route-tuned').checked};
+  if(!Number.isInteger(next.channel)||next.channel<1||next.channel>16){set('midi-channel',settings.output.channel);return;}
+  panic();
+  if(engine.setOutput(next)){settings.output=next;save();displayPorts();}else render();
+};
+$('midi-connect').onclick=async()=>{
+  try{const p=await engine.connectMIDI();receivePorts(p);notify(p.outputs.length?txt('MIDI connected.','MIDI bağlandı.'):txt('MIDI is enabled. Connect an output device.','MIDI açık. Bir çıkış aygıtı bağla.'));}
+  catch(e){notify(e.code==='unsupported'?txt('Web MIDI is unavailable. Use the Mac companion for CoreMIDI.','Web MIDI kullanılamıyor. CoreMIDI için Mac yardımcısını aç.'):txt('MIDI could not connect. Check the browser permission and try again.','MIDI bağlanamadı. Tarayıcı iznini kontrol edip tekrar dene.'));}
+};
+$('midi-input').onchange=async e=>{
+  const id=e.target.value;
+  perform.ready(audioState);
+  try{const okay=await engine.setInput(id);if(id && !okay){displayPorts();return;}
+    settings.output.input=id;save();}
+  catch{displayPorts();notifyEngine('midiError');}
+};
+function holdSustain(down) {
+  holdActive=down;$('helper-hold').setAttribute('aria-pressed',String(down));
+  if(down)perform.ready(()=>{if(holdActive)engine.setHelper('sustain',1,'ui:hold');});
+  else engine.releaseHelper('ui:hold');
+}
+const hold=$('helper-hold');
+hold.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();try{hold.setPointerCapture(e.pointerId);}catch{}holdSustain(true);};
+for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])hold.addEventListener(type,()=>{if(holdActive)holdSustain(false);});
+hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)&&!e.repeat){e.preventDefault();holdSustain(true);}};
+hold.onkeyup=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();holdSustain(false);}};
+$('helper-lock').onclick=()=>{$('helper-lock').setAttribute('aria-pressed',String(perform.toggle('ui:lock')));};
+for(const k of ['enabled','pattern','trigger'])$('haptic-'+k).onchange=e=>{
+  settings.haptic[k]=k==='enabled'?e.target.checked:e.target.value;save();
+};
+$('haptic-test').onclick=()=>haptic('test',true);
+$('lid-source').onchange=e=>chooseLidInput(e.target.value);
+$('bridge-connect').onclick=()=>{if(capture){send({type:'stop'});panic();}else{perform.ready(audioState);send({type:'start'});}};
+$('pointer-lock').onchange=e=>send({type:'pointerLock',enabled:e.target.checked});
+window.addEventListener('macstudio-native',event=>{
+  const m=event.detail;
+  if(!host||!m||typeof m!=='object')return;
+  if(m.type==='setupFile'){editors.nativeFileResult(m);return;}
+  if(engine.nativeMessage(m))return;
+  if(m.type==='devices'){caps={...m};renderBridge();return;}
+  if(m.type==='capture'){
+    const starting=!capture && m.active===true;
+    capture=m.active===true;
+    if(!capture){panic();pointerLocked=false;}
+    if(starting){
+      sendLabels();const id=settings.output.input;
+      if(id&&ports.inputs.some(p=>p.id===id))void engine.setInput(id);
+    }
+    renderBridge();return;
+  }
+  if(m.type==='inputReset'){panic();return;}
+  if(m.type==='pointerLock'){pointerLocked=m.enabled===true;renderBridge();return;}
+  if(m.type==='status'){if(typeof m.message==='string')notify(m.message);return;}
+  if(!capture)return;
+  if(m.type==='lid'){perform.lid(m.degrees,'hardware',Number.isFinite(m.timestamp)?m.timestamp*1000:performance.now());return;}
+  if(m.type==='touchbar'){if(!touchbarStudio?.nativeEvent(m))perform.slot(m.index,m.down===true,m.value,'hardware',m.owner,m.cancelled===true);return;}
+  if(m.type==='button' && deviceNames.includes(m.source)){
+    const key='hw:'+m.source+':'+m.id,c=perform.contacts.get(key);
+    if(c)perform.contact(key,m.source,c.role,{x:c.rawX,y:c.rawY,size:c.size,pressure:m.pressure,pressed:m.down===true});
+    return;
+  }
+  if(m.type==='contacts'&&deviceNames.includes(m.source)&&Array.isArray(m.contacts)){
+    const prefix='hw:'+m.source+':', active=new Set();
+    for(const c of m.contacts.slice(0,24)){
+      if(!c||!['number','string'].includes(typeof c.id)||!Number.isFinite(c.x)||!Number.isFinite(c.y))continue;
+      const owner=prefix+c.id;active.add(owner);
+      perform.contact(owner,m.source,settings[m.source].role,c);
+    }
+    for(const key of perform.contacts.keys())if(key.startsWith(prefix)&&!active.has(key))perform.release(key);
+  }
+});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){panic();if(pointerLocked)send({type:'pointerLock',enabled:false});}});
+window.addEventListener('blur',panic);
+window.addEventListener('pagehide',()=>{panic();if(capture)send({type:'stop'});});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)panic();});
+applyAudioSettings();render();
+if(host)send({type:'status'});
+document.body.dataset.studioReady='true';

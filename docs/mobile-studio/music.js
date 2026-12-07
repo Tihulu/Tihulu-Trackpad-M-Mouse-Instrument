@@ -347,10 +347,9 @@ export class MusicEngine {
     }
   }
 
-  trackpadOn(owner, pitch, velocity = 100, depth = 0) {
+  trackpadOn(owner, pitch, velocity = 100, depth = 0, route = this.routes.trackpad) {
     if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
     this.trackpadOff(owner);
-    const route = this.routes.trackpad;
     // A platform can reuse a pointer ID while its previous note is sustained.
     const key = keyOf('trackpad', ++this.stepOrder);
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
@@ -497,7 +496,7 @@ export class MusicEngine {
     }
   }
 
-  control(part, target, value, owner = 'touch', fromLoop = false) {
+  control(part, target, value, owner = 'touch', fromLoop = false, neutral) {
     if (!this.running || !owns(this.routes, part) || !owns(CONTROL, target) || !Number.isFinite(value)) return;
     const action = CONTROL[target], route = this.routes[part], bus = BUS[part];
     const key = keyOf('control', part, owner, action);
@@ -507,10 +506,10 @@ export class MusicEngine {
       if (!wasDown && normalized>=.5) this.loop.noteOn(key,{kind:'pedal',part,value:normalized});
       if (wasDown && normalized<.5) this.loop.noteOff(key);
     }
-    this.controls.set(key, {part, owner, action, bus, fromLoop, local: internal(route), value: normalized, order: ++this.stepOrder});
+    this.controls.set(key, {part, owner, action, bus, fromLoop, neutral, local: internal(route), value: normalized, order: ++this.stepOrder});
     if (internal(route)) this._applyLocal(bus, action);
     if (external(route)) {
-      this.midi.control(route.output, route.channel, action, normalized, key);
+      this.midi.control(route.output, route.channel, action, normalized, key, neutral);
       this.tuned.update();
     }
   }
@@ -524,8 +523,8 @@ export class MusicEngine {
     }
     return values;
   }
-  _applyLocal(bus, action) {
-    let value = NEUTRAL[action], order = -1;
+  _applyLocal(bus, action, neutral = NEUTRAL[action]) {
+    let value = neutral, order = -1;
     for (const claim of this.controls.values()) {
       if (!claim.local || claim.bus !== bus || claim.action !== action) continue;
       if (action === 'sustain') value = Math.max(value, claim.value);
@@ -540,7 +539,7 @@ export class MusicEngine {
       this.controls.delete(key);
       if (claim.action==='sustain' && !claim.fromLoop) this.loop.noteOff(key);
       this.midi.releaseOwner(key);
-      if (claim.local) this._applyLocal(claim.bus, claim.action);
+      if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
     }
     this.tuned.update();
   }
@@ -645,7 +644,7 @@ export class MusicEngine {
         if (claim.action==='sustain') this.loop.noteOff(key);
         this.controls.delete(key);
         this.midi.releaseOwner(key);
-        if (claim.local) this._applyLocal(claim.bus, claim.action);
+        if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
       }
     }
     for (const [id, key] of this.keys) {
