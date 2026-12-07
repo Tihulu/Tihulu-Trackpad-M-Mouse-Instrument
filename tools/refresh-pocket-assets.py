@@ -83,5 +83,5 @@ if __name__ == "__main__":
     updated = refreshed(current)
     if updated != current:
         if args.check:
-            parser.exit(1, "Pocket asset revisions are stale. Run python3 tools/refresh-pocket-assets.py\n")
+            parser.exit(1, f"Asset revisions are stale. Run python3 tools/refresh-pocket-assets.py{' --mac-studio' if args.mac_studio else '' }\n")
         HTML.write_text(updated, encoding="utf-8")

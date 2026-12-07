@@ -14,6 +14,17 @@ static BOOL trusted(NSURL *url) {
          [url.path isEqual:@"/Tihulu-Trackpad-M-Mouse-Instrument/mac-studio/index.html"]);
 }
 
+static BOOL publicStudioLink(NSURL *url) {
+    // These links belong to the web interface. The privileged web view never navigates to them.
+    if (![url.scheme isEqual:@"https"] || ![url.host.lowercaseString isEqual:@"tihulu.github.io"] ||
+        (url.port && url.port.integerValue!=443) || url.user || url.password) return NO;
+    return [@[@"/Tihulu-Trackpad-M-Mouse-Instrument", @"/Tihulu-Trackpad-M-Mouse-Instrument/",
+              @"/Tihulu-Trackpad-M-Mouse-Instrument/studios", @"/Tihulu-Trackpad-M-Mouse-Instrument/studios/",
+              @"/Tihulu-Trackpad-M-Mouse-Instrument/mac-studio/guide.html",
+              @"/Tihulu-Trackpad-M-Mouse-Instrument/mac-studio/Tihulu-Mac-Studio-Companion.zip"]
+        containsObject:url.path ?: @""];
+}
+
 @interface Host : NSObject <NSApplicationDelegate,NSWindowDelegate,WKNavigationDelegate,WKScriptMessageHandler,NSTouchBarDelegate>
 @end
 @implementation Host {
@@ -171,7 +182,12 @@ static BOOL trusted(NSURL *url) {
 
 }
 - (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))reply {
-    reply(action.targetFrame.mainFrame && trusted(action.request.URL) ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    NSURL *url=action.request.URL;
+    if (action.targetFrame.mainFrame && trusted(url)) { reply(WKNavigationActionPolicyAllow); return; }
+    BOOL userLink=action.navigationType==WKNavigationTypeLinkActivated && action.sourceFrame.mainFrame &&
+        trusted(action.sourceFrame.request.URL) && publicStudioLink(url);
+    reply(WKNavigationActionPolicyCancel);
+    if (userLink) [NSWorkspace.sharedWorkspace openURL:url];
 }
 - (void)webView:(WKWebView *)web didStartProvisionalNavigation:(WKNavigation *)navigation {
     _ready=NO; _preferredInput=nil; _pageEpoch++; _sending=NO; [_events removeAllObjects]; [self stop];

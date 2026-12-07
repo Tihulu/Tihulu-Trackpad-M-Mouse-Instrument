@@ -33,7 +33,7 @@ function deviceConfig(raw) {
   return {
     role:choice(d.role,['instrument','helper','off'],'instrument'),
     mode:choice(d.mode,['fretted','fretless','drums'],'fretted'),
-    root:integer(d.root,0,0,11), octave:integer(d.octave,4,0,8), scale:getScale(d.scale)?.id || 'major',
+    root:integer(d.root,0,0,11), octave:integer(d.octave,4,0,8), scale:(getScale(d.scale) || getScale('major')).id,
     vibrato:d.vibrato!==false, kit:choice(d.kit,DRUM_KITS.map(k=>k.id),DRUM_KITS[0].id),
     instrumentMappings:cleanMappings(d.instrumentMappings,[]),
     ...instrumentSettings(d),pedal:helperPedal(d.pedal),

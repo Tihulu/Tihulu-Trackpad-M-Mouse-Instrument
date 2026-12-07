@@ -50,3 +50,12 @@ test('relative helper anchors silently, applies manual reference and explicit ga
   const other={x:.01,y:.9};assert.equal(mapReading(m,other,21),null);
   assert.equal(mapReading(mapping({source:'size',target:'cc',cc:4}),c,25),null);
 });
+
+test('the default and a legacy major-scale alias select a visible canonical catalog entry',async()=>{
+  const {WORLD_SCALES,getScale}=await import('../../docs/shared/world-scales.js');
+  for(const raw of [{},{trackpad:{scale:'major'}}]){
+    const id=setup(raw).trackpad.scale;
+    assert.equal(id,getScale('major').id);
+    assert.ok(WORLD_SCALES.some(p=>p.id===id));
+  }
+});

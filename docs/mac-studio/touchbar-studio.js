@@ -93,6 +93,9 @@ function profileVoices(engine,getSetup){
   function control(key,action,value,cc,channel,neutral){
     const r=engine.routes.trackpad;
     const follow=!channel||channel===r.channel;
+    if(!follow&&r.mode!=='internal'&&r.output&&[...engine.tuned.voices.values()].some(v=>v.output===r.output&&v.channel===channel)){
+      engine.notice('memberConflict');return;
+    }
     const target=action==='wah'?'cc':action;cc=action==='wah'?4:cc;
     if(action==='cc' && Number.isFinite(neutral)){
       if(r.mode!=='internal'&&r.output){
@@ -424,7 +427,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
     if(applyLid){
       const wah=button(words('Guitar wah · lid 70–120°','Gitar wah · kapak 70–120°'),()=>{
         applyLid({...getSetup().lid,target:'wah',cc:4,mode:'continuous',low:70,high:120,invert:false,curve:'linear',smoothing:0});
-        announce(words('Guitar wah assigned to lid tilt.','Kapak eğimi gitar wah denetimine atandı.'));
+        p.output='mix';commit();announce(words('Guitar wah assigned to lid tilt.','Kapak eğimi gitar wah denetimine atandı.'));
       });const actions=make('div','tb-actions');actions.append(wah);box.append(actions);
     }
     if(p.output!=='mix')box.append(make('p','tb-hint',words('Motor notes require active capture in the companion and a compatible haptic trackpad.','Motor notaları için yardımcı uygulamada etkin yakalama ve uyumlu bir haptik trackpad gerekir.')));

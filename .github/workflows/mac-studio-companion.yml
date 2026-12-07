@@ -6,11 +6,14 @@ on:
   pull_request:
     paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   workflow_dispatch:
+concurrency:
+  group: mac-studio-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   native:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +22,8 @@ jobs:
           python3 tools/mac-studio-bridge/package.py --check
           cc tools/mac-studio-bridge/wire-test.c -Wall -Werror -o "$RUNNER_TEMP/wire-test"
           "$RUNNER_TEMP/wire-test"
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      - name: Report the native build toolchain
+        run: xcodebuild -version && swift --version
       - name: Rehearse virtual CoreMIDI input and output
         working-directory: tools/mac-studio-bridge
         run: |
