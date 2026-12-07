@@ -184,7 +184,7 @@ The local instrument releases its percussion on Stop, page hiding and interrupte
 
 ### Two pens on camera
 
-Keep both pen tips in view and choose **Start pen camera**. In **Open lanes**, move sideways to choose one of four sounds, then make a short downward wrist stroke at a comfortable height. The same sounds are available along the height of the lanes. Lift the tip a little and tap again for a roll.
+Keep both pen tips in view and choose **Start pen camera**. In **Open lanes**, move sideways to choose one of four sounds, then make a short downward wrist stroke at a comfortable height. The same sounds are available along the height of the lanes. Lift the tip a little and tap again for a roll. Select **Expand stage** to fit the playing area to the window. Use **Exit large stage** or press Escape to return to the controls while the camera keeps running.
 
 For a spatial layout choose **Drum kit**. **Edit kit** lets you select a piece, drag it, resize it by its handle, change its drum sound, or add and remove pieces. Position and size fields support precise placement with a keyboard. Layout and mirror preferences are saved in this browser. Return to **Play kit** and look for the numbered tips. Tap down inside a drum, or strike across its upper edge. Each pen can play its own drum on the same frame. Stroke speed controls velocity. Editing and sampling pause strikes.
 

@@ -569,6 +569,21 @@ function distanceToShaft(point,candidate) {
   return Math.hypot(point.x-candidate.x-fraction*dx,point.y-candidate.y-fraction*dy);
 }
 
+// A cap and its dark barrel can be separate components. The cap centre may
+// extend several pixels beyond the detected barrel. Look along its axis and
+// near either end, keeping a neighbouring, parallel pen outside that width.
+function capOnShaft(cap,shaft) {
+  if(!cap.saturated || cap.shaft || !shaft.shaft)return false;
+  const dx=shaft.x-shaft.otherX,dy=shaft.y-shaft.otherY;
+  const length=Math.hypot(dx,dy);
+  if(!length)return false;
+  const x=cap.x-shaft.otherX,y=cap.y-shaft.otherY;
+  const along=(x*dx+y*dy)/length,across=Math.abs(x*dy-y*dx)/length;
+  const endMargin=Math.min(.07,.018+cap.minor);
+  return Math.min(Math.abs(along),Math.abs(length-along))<=endMargin &&
+    across<=Math.min(.034,.004+(cap.minor+shaft.minor)*.45);
+}
+
 function choose(candidates,tracks,now,anchors) {
   const predictions=tracks.map(t=>t.point?predicted(t,now):null);
   const scores=tracks.map((t,id)=>candidates.map(c=>{
@@ -871,7 +886,7 @@ function discoverThinPen(detector,pixels,box,tipEnd) {
     const rgb=samplePenColor(pixels,mid.x,mid.y),outline=rgb ? null : samplePenOutline(pixels,mid);
     if(!rgb && !outline)continue;
     const tip=inScene(c,box);
-    return {rgb:rgb || outline.rgb,outline,width:box.width,height:box.height,tip:{x:tip.x,y:tip.y},
+    return {rgb:rgb || outline.rgb,outline,width:box.width,height:box.height,tip,
       dx:box.x+box.width/2-tip.x,dy:box.y+box.height/2-tip.y,
       length:Math.hypot(tip.x-tip.otherX,tip.y-tip.otherY),upper:c.upper};
   }
@@ -1036,7 +1051,7 @@ export function createPenTracker(options={}) {
         const box=penWindow(.38,.62,x,y);
         const scanner=tiles[index]??=new Candidates();
         const ref=discoverThinPen(scanner,readArea(box),box,tipEnd);
-        if(ref && !candidates.some(c=>distanceToShaft(ref.tip,c)<.035) && !autoRefs.some(other=>other && distance(other.tip,ref.tip)<.045)){
+        if(ref && !candidates.some(c=>distanceToShaft(ref.tip,c)<.035 || capOnShaft(c,ref.tip)) && !autoRefs.some(other=>other && distance(other.tip,ref.tip)<.045)){
           autoRefs[slot]=ref;foundAt[slot]=ref.tip;
         }
         nextSweep=now+48;
@@ -1162,6 +1177,10 @@ export function createPenTracker(options={}) {
       candidates=candidates.filter(c=>c!==match && !sameShaft(c,match) && !sameShaft(match,c))
         .map(c=>({...c,group:c.group & ~bit})).filter(c=>c.group);
       candidates.push({...selectPenEnd(match,tipEnd),group:bit,guide:bit});
+    }
+    if(autoColors){
+      const caps=candidates.filter(c=>c.saturated && !c.shaft);
+      candidates=candidates.filter(c=>!c.shaft || !caps.some(cap=>capOnShaft(cap,c)));
     }
     const picks=choose(candidates,tracks,now,anchors);
     const pens=[null,null],hits=[];
