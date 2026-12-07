@@ -186,8 +186,10 @@ test('switching from failed XR to a rear camera produces relative XYZ and discar
   await p.frame();
   const next=frames.at(-1);
   assert.ok(next.active && next.x>first.x && next.y>first.y && next.z>first.z);
+  assert.deepEqual(next.palm,{x:next.x,y:next.y});
   assert.equal(input.calibrate(),true);
   for(const axis of ['x','y','z']) closeTo(frames.at(-1)[axis],.5);
+  assert.deepEqual(frames.at(-1).palm,next.palm);
   assert.equal('meters' in frames.at(-1),false);
   input.stop();
 });

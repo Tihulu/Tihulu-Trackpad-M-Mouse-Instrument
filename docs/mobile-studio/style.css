@@ -79,7 +79,18 @@ select option {color:#202722;background:#fff}
 .signal-title {gap:6px;color:#25352a;font-weight:bold}.signal-title:after{content:'';height:13px;border-right:1px solid #bdc5b8;margin-left:7px}
 .signal-track{margin-left:auto;display:flex;gap:3px}.signal-track b{width:4px;height:10px;background:#c4cbbf}.signal.hot .signal-track b{background:#558c69}.signal.hot .signal-track b:nth-child(n+6){background:#8aad87}
 .sensor-select {gap:6px;margin:15px 0;flex-wrap:wrap}.sensor-select button{margin-left:0}.sensor-select label{flex-wrap:wrap}.sensor-select label>span{font-size:11px}
-#surface {position:relative;min-height:220px; overflow:hidden;border:1px solid #566b5e;border-radius:8px; background-color:#161f1c;background-image:linear-gradient(#38473e 1px,transparent 1px),linear-gradient(90deg,#38473e 1px,transparent 1px);background-size:8.3333% 16.667%;touch-action:none;user-select:none;cursor:crosshair}
+#surface {position:relative;min-height:220px;overflow:hidden;border:1px solid #566b5e;border-radius:8px;background-color:#161f1c;touch-action:none;user-select:none;cursor:crosshair}
+#surface-frame {position:absolute;inset:0;overflow:hidden;pointer-events:none;background-image:linear-gradient(#38473e 1px,transparent 1px),linear-gradient(90deg,#38473e 1px,transparent 1px);background-size:8.3333% 16.667%}
+#sensor-pane #surface.camera-fit {
+  box-sizing:content-box;
+  width:min(calc(100% - 2px),calc(min(56svh,440px) * var(--camera-ratio)));
+  min-height:0;
+  aspect-ratio:var(--camera-ratio);
+  margin-inline:auto;
+}
+#surface[data-source=camera]:not(.active) #surface-dot {visibility:hidden}
+#surface[data-source=camera]:not(.camera-fit) #surface-frame {background-image:none}
+#surface[data-source=camera]:not(.camera-fit) .cross {visibility:hidden}
 #camera {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35}
 .cross {position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 49.8%,#a6c3aa66 50%,transparent 50.2%),linear-gradient(0deg,transparent 49.8%,#a6c3aa66 50%,transparent 50.2%)}
 #surface-dot {position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--light);background:#203b2b;box-shadow:0 0 0 7px #c8f6d517}
@@ -190,6 +201,15 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
   .table-playing .hero {flex-wrap:wrap}
 }
 .table-face #surface {container-type:size}
+.table-face #surface.camera-fit #surface-frame {
+  --frame-ratio:var(--camera-ratio);
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  width:min(100cqw,calc(100cqh * var(--frame-ratio)));
+  height:min(100cqh,calc(100cqw / var(--frame-ratio)));
+  container-type:size;
+}
+.table-seat:is([data-angle="90"],[data-angle="270"]) #surface.camera-fit #surface-frame {--frame-ratio:calc(1 / var(--camera-ratio))}
 .table-face #camera {inset:50% auto auto 50%;--mirror:1;transform:translate(-50%,-50%) rotate(var(--camera-angle)) scaleX(var(--mirror))}
 .table-face #camera[data-mirrored=true] {--mirror:-1}
 .table-seat[data-angle="90"] #camera,.table-seat[data-angle="270"] #camera {width:100cqh;height:100cqw}

@@ -32,7 +32,9 @@
 <label id="helper-keyboard-row" hidden><span data-t="helperKeyboardMode">MIDI keyboard</span><select id="helper-keyboard-mode" aria-describedby="play-guide"><option value="notes" data-t="helperKeyboardNotes">Play through Helper</option><option value="controls" data-t="helperControlsOnly">Controls only</option></select></label></div>
 <div class="sensor-actions"><button id="sensor-start" type="button"></button><button id="sensor-calibrate" type="button" data-t="calibrate">Set neutral</button><button id="camera-fallback" type="button" data-t="useCamera" hidden>Use hand camera</button></div>
 <p id="sensor-status" class="status" role="status"></p>
-<div id="surface" tabindex="0" role="button" aria-label="Play surface"><video id="camera" playsinline muted hidden></video><div class="cross" aria-hidden="true"></div><span id="surface-dot" aria-hidden="true"></span><span id="surface-mode"></span><span id="depth-distance" hidden></span></div>
+<div id="surface" tabindex="0" role="button" aria-label="Play surface">
+<div id="surface-frame"><video id="camera" playsinline muted hidden></video><div class="cross" aria-hidden="true"></div><span id="surface-dot" aria-hidden="true"></span></div>
+<span id="surface-mode"></span><span id="depth-distance" hidden></span></div>
 <div id="axis-fields"></div><div id="mapping-fields" hidden></div></div>
 <div class="deck-footer"><i data-icon="hand"></i><span id="play-guide"></span></div></div>
 </section>

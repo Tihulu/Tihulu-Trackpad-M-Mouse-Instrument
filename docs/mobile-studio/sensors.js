@@ -186,7 +186,10 @@ export class SensorInput {
     }
     run.smooth = axes;
     run.active = true;
-    this.onFrame({source:run.source,active:true,...axes,...(Number.isFinite(raw.meters)?{meters:raw.meters}:{})});
+    const frame={source:run.source,active:true,...axes};
+    if(run.source==='camera') frame.palm={x:raw.x,y:raw.y};
+    if(Number.isFinite(raw.meters)) frame.meters=raw.meters;
+    this.onFrame(frame);
   }
 
   calibrate() {

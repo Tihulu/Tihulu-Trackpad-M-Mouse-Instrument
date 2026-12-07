@@ -273,7 +273,6 @@ function handleFrame(frame) {
   if(!['air','helper'].includes(mode)||frame.source!==settings.source)return;
   if(!frame.active){releaseFrame();return;}
   lastFrame=frame;
-  const x=clamp(frame.x),y=clamp(frame.y);
   const assigned=mirroredAirFrame(frame,mode==='air'?currentAirMirrors:settings.helperMirrors);
   for (const [axis,meter] of axisMeters) {
     const value = Number.isFinite(assigned[axis]) ? Math.round(clamp(assigned[axis])*100)+'%' : '—';
@@ -299,16 +298,10 @@ function handleFrame(frame) {
     $('#depth-distance').hidden=false;$('#depth-distance').textContent=distance;
     $('#xr-readout').textContent=[...axisMeters].map(([axis,meter])=>axis.toUpperCase()+' '+meter.textContent).join(' · ')+' · '+distance;
   }
-  let dotX=x, dotY=1-y;
-  const video=$('#camera');
-  if(frame.source==='camera' && video.videoWidth && video.clientWidth && video.clientHeight) {
-    const scale=Math.min(video.clientWidth/video.videoWidth,video.clientHeight/video.videoHeight);
-    const quarter=settings.tabletop.enabled && settings.tabletop.seats.air.angle%180!==0;
-    const xFit=video.videoWidth*scale/video.clientWidth,yFit=video.videoHeight*scale/video.clientHeight;
-    dotX=.5+(dotX-.5)*(quarter?yFit:xFit);
-    dotY=.5+(dotY-.5)*(quarter?xFit:yFit);
-  }
-  const dot=$('#surface-dot');dot.style.left=(100*dotX)+'%';dot.style.top=(100*dotY)+'%';
+  const point=frame.palm ?? frame;
+  const dot=$('#surface-dot');
+  dot.style.left=(100*clamp(point.x))+'%';
+  dot.style.top=(100*(1-clamp(point.y)))+'%';
   $('#surface').classList.add('active');$('.signal').classList.add('hot');
 }
 const sensors = new SensorInput({
@@ -318,6 +311,7 @@ const sensors = new SensorInput({
       if (frame.active && Number.isFinite(frame.x) && Number.isFinite(frame.y)) {
         const angle=settings.tabletop.seats.air.angle;
         frame={...frame,...seatAxes(frame.x,frame.y,angle)};
+        if(frame.palm) frame.palm=seatAxes(frame.palm.x,frame.palm.y,angle);
       }
     }
     handleFrame(frame);
@@ -330,6 +324,16 @@ const sensors = new SensorInput({
   },
 });
 function stopSensor(){sensors.stop();surfacePointer=null;releaseFrame();sensorState='stopped';sensorMessage='';}
+const cameraPreview=$('#camera');
+function fitCameraPreview() {
+  const surface=$('#surface');
+  const {videoWidth,videoHeight}=cameraPreview;
+  const hasImage=!cameraPreview.hidden && cameraPreview.srcObject !== null && videoWidth>0 && videoHeight>0;
+  surface.classList.toggle('camera-fit',hasImage);
+  if(hasImage) surface.style.setProperty('--camera-ratio',String(videoWidth/videoHeight));
+  else surface.style.removeProperty('--camera-ratio');
+}
+for(const event of ['loadedmetadata','resize','emptied']) cameraPreview.addEventListener(event,fitCameraPreview);
 function updateSensorUI() {
   const source=settings.source,active=['starting','ready'].includes(sensorState);
   const caps = sensors.capabilities();
@@ -341,7 +345,9 @@ function updateSensorUI() {
   const offerCamera=source==='depth'||(mode==='air'&&airMode()==='beam'&&source==='touch');
   $('#camera-fallback').hidden=!caps.camera||!offerCamera;
   $('#xr-camera-fallback').hidden=source!=='depth'||!caps.camera;
-  $('#camera').hidden=source!=='camera'||!active;
+  $('#surface').dataset.source=source;
+  cameraPreview.hidden=source!=='camera'||!active;
+  fitCameraPreview();
   const hint=depthUnavailable ? 'depth-unavailable' : ({touch:'touchNow',camera:'cameraInfo',motion:'motionInfo',depth:'depthInfo'})[source];
   $('#sensor-status').textContent=[...new Set([hint,sensorMessage].filter(Boolean))].map(t).join(' ');
   $('#surface-mode').textContent=t(source);$('#surface').setAttribute('aria-label',t('surface'));
