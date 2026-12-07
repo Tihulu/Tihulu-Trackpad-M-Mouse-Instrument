@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import AppKit
+import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
 
@@ -10,6 +11,8 @@ final class MacStudioDeviceEditor: NSObject, NSWindowDelegate {
     static let shared = MacStudioDeviceEditor()
     static var initialMode: StudioMode? = .touch
     static var initialSurface: TouchSurfaceSelection = .trackpad
+    static var initialTiltPanel: TiltPanel?
+    enum TiltPanel: String { case lid, touchBar }
     private var window: NSWindow?
     private var controller: StudioController?
     private var keyMonitor: Any?
@@ -19,6 +22,11 @@ final class MacStudioDeviceEditor: NSObject, NSWindowDelegate {
         close()
         Self.initialMode = section == 2 ? .midiHelper : section >= 3 ? .touchBar : .touch
         Self.initialSurface = section == 1 ? .magicMouse : .trackpad
+        switch section {
+        case 3: Self.initialTiltPanel = .lid
+        case 4: Self.initialTiltPanel = .touchBar
+        default: Self.initialTiltPanel = nil
+        }
         let studio = StudioController()
         let view = StudioViewportController(studio: studio)
         let editor = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760),
@@ -57,6 +65,21 @@ final class MacStudioDeviceEditor: NSObject, NSWindowDelegate {
         NSApp.touchBar = nil
     }
 }
+/// A deep link to the shared Touch Bar & Tilt page also reveals the requested controls.
+struct MacStudioTiltScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView { content() }
+                .onAppear {
+                    guard let panel = MacStudioDeviceEditor.initialTiltPanel else { return }
+                    DispatchQueue.main.async { reader.scrollTo(panel.rawValue, anchor: .top) }
+                }
+        }
+    }
+}
+
 @_cdecl("tihulu_mac_open_device_editor")
 @MainActor public func tihuluOpenDeviceEditor(_ section: Int32) -> Int32 {
     MacStudioDeviceEditor.shared.open(section: section) ? 1 : 0
