@@ -47,17 +47,17 @@ test('a marked two-pixel grey pencil remains measured through slow lateral motio
   }
 });
 
-test('covering and uncovering a marked tip is silent, and the next four measured beats play',()=>{
+function markedStrokeFixture(){
   const width=640,height=480,w=240,h=180;
   const sensor={width,height,data:new Uint8ClampedArray(4*width*height).fill(193)};
   const overview={width:w,height:h,data:new Uint8ClampedArray(4*w*h).fill(193)};
   for(const frame of [sensor,overview])for(let i=3;i<frame.data.length;i+=4)frame.data[i]=255;
   const pos=(x,y)=>({x:x/(width-1),y:y/(height-1)});
-  function draw(x,y,covered){
+  function draw(x,y,covered=0){
     for(let py=154;py<333;py++)for(let px=155;px<220;px++){
       const d=y-py,r=Math.min(2.5,Math.max(0,d*.45));
       const off=Math.abs(px-(x-d*.12));
-      const coverage=d>=0 && d<109 && !(covered && d<38)?Math.max(0,Math.min(1,r+.5-off)):0;
+      const coverage=d>=0 && d<109 && d>=covered?Math.max(0,Math.min(1,r+.5-off)):0;
       const k=4*(py*width+px);sensor.data.fill(193-Math.round(coverage*43),k,k+3);
     }
     for(let py=55;py<129;py++)for(let px=55;px<86;px++){
@@ -71,16 +71,37 @@ test('covering and uncovering a marked tip is silent, and the next four measured
   assert.ok(model);
   const tr=createPenTracker({mode:'shaft',shaftRefs:[model,null]});
   const zones=[{id:'snare',x:0,y:0,width:1,height:1}];
-  const notes=[];
+  return (x,y,covered,time)=>{
+    draw(x,y,covered);
+    return tr.update(overview,time,zones,box=>cropPenPixels(sensor,box));
+  };
+}
+
+test('covering and uncovering a marked tip is silent, and the next four measured beats play',()=>{
+  const observe=markedStrokeFixture(),notes=[];
   for(let n=0;n<102;n++){
     const x=180+Math.min(20,n*.48),covered=n>=40 && n<47;
     const step=n-60,phase=step%10;
     const drop=step>=0 && step<40 ? [0,14,35,46,46,29,12,0,0,0][phase] : 0;
-    draw(x,278+drop,covered);
-    const {pens,hits}=tr.update(overview,n*33,zones,box=>cropPenPixels(sensor,box));
+    const {pens,hits}=observe(x,278+drop,covered?38:0,n*33);
     if(n<60)assert.equal(hits.length,0,'Resting, covering and uncovering must stay silent at '+n);
-    if(n>8 && n<40)assert.ok(pens[0] && Math.hypot(pens[0].x*width-x,pens[0].y*height-278)<8,'slow visible pen at '+n);
+    if(n>8 && n<40)assert.ok(pens[0] && Math.hypot(pens[0].x*640-x,pens[0].y*480-278)<8,'slow visible pen at '+n);
     if(n>=60)notes.push(...hits.map(hit=>hit.zoneId));
   }
   assert.deepEqual(notes,Array(4).fill('snare'));
+});
+
+test('a 385 ms camera stall and correcting a short measured shaft cannot masquerade as a drum stroke',()=>{
+  const observe=markedStrokeFixture(),played=[];
+  for(let n=0;n<62;n++){
+    const x=180+Math.min(n,18)*.7;
+    // On the first two frames after the stall, 16 pixels of the striking tip
+    // are obscured; the physical y stays fixed until the four deliberate beats.
+    const covered=n===16 || n===17 ? 16 : 0;
+    const step=n-22,phase=step%10,dy=step<0?0:[0,14,35,46,46,29,12,0,0,0][phase];
+    const {hits}=observe(x,278+dy,covered,n*33+(n>=16?385:0));
+    if(n<22)assert.equal(hits.length,0,'Correction sounded at frame '+n);
+    else played.push(...hits.map(h=>h.zoneId));
+  }
+  assert.deepEqual(played,Array(4).fill('snare'));
 });

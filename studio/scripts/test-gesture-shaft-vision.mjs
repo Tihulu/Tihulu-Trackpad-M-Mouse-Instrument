@@ -126,3 +126,69 @@ test('a marked thin shaft stays visible when its contrast fades; the same wall a
     else if(n>=35)assert.ok(pen && !pen.estimated && tipError(pen,x,54)<5,'Faded tip at frame '+n);
   }
 });
+
+// Two subpixel-width pencils viewed against a softly lit wall. A separate
+// unmoving pencil-sized fixture can be left in view while a player moves.
+function crossingFrame(pencils){
+  const width=240,height=180,data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const index=4*(x+y*width),wall=188+Math.round(18*(x+y)/(width+height));
+    data[index]=wall;data[index+1]=wall+1;data[index+2]=wall-1;data[index+3]=255;
+  }
+  for(const {x,y,dx,dy,radius,ink} of pencils){
+    const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
+    for(let row=Math.floor(y+dy-1);row<=y+1;row++){
+      for(let col=Math.floor(x+Math.min(dx,0)-3);col<=x+Math.max(dx,0)+3;col++){
+        const t=(col-x)*ux+(row-y)*uy,across=(col-x)*uy-(row-y)*ux;
+        const tapered=Math.min(radius,Math.max(0,t*.57));
+        const opacity=Math.max(0,Math.min(1,tapered+.5-Math.abs(across),t+.5,length+.5-t));
+        const index=4*(col+row*width);
+        for(let c=0;c<3;c++)data[index+c]+=(ink+(c===1?1:0)-data[index+c])*opacity;
+      }
+    }
+  }
+  return {width,height,data};
+}
+const crossingPencils=[
+  {x:71.549,y:104.200,dx:-4.401,dy:-40.875,radius:.813,ink:121.107},
+  {x:169.338,y:104.493,dx:6.324,dy:-41.035,radius:.814,ink:133.239}
+];
+function crossingReferences(pencils,first){
+  return pencils.map(({x,y,dx,dy})=>sampleShaftReference(first,thinPoint(x,y),thinPoint(x+dx*.55,y+dy*.55)));
+}
+
+test('a second confirmed pen recovers its own shaft after crossing and stays measured at rest',()=>{
+  const camera=createShaftVision(),pencils=crossingPencils;
+  const references=crossingReferences(pencils,crossingFrame(pencils));
+  // A reproducible 28–38 ms camera cadence with occasional repeated images.
+  let state=2374194925,now=0;
+  function next(){state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;}
+  for(let i=-4;i<70;i++){
+    const u=Math.max(0,Math.min(1,(i+1)/58));
+    const moving=pencils.map((p,k)=>({...p,x:p.x+(pencils[1-k].x-p.x)*u}));
+    const frame=crossingFrame(moving),samples=next()<.22?2:1;
+    for(let j=0;j<samples;j++){
+      now+=28+next()*10;
+      const tips=camera.update(frame,now,{references});
+      if(i<58)continue;
+      for(const [k,tip] of tips.entries()){
+        assert.ok(!tip?.estimated && tipError(tip,moving[k].x,moving[k].y)<5,'Stationary pen '+(k+1)+' in frame '+i);
+      }
+    }
+  }
+});
+
+test('removing a marked pen cannot transfer its number to a separate stationary lookalike',()=>{
+  const camera=createShaftVision(),[a,b]=crossingPencils,fixture={...a,x:a.x+32};
+  const references=crossingReferences([a,b],crossingFrame([fixture,a,b]));
+  for(let i=0;i<47;i++){
+    const aPresent=i<12 || i>=31,bPresent=i<23 || i>=36;
+    const frame=crossingFrame([fixture,...(aPresent?[a]:[]),...(bPresent?[b]:[])]);
+    const tips=camera.update(frame,33*i,{references});
+    for(const [k,p] of [a,b].entries()){
+      const present=k===0?aPresent:bPresent;
+      if(!present)assert.equal(tips[k],null,'No identity on the lookalike in frame '+i);
+      else if(i>=4 && (i<31 || i>=39))assert.ok(tipError(tips[k],p.x,p.y)<5,'Visible pen '+(k+1)+' in frame '+i);
+    }
+  }
+});
