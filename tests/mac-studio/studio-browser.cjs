@@ -416,4 +416,5 @@ async function main(url) {
     await nativeStudio(browser,url);console.log('PASS click-owned pitched haptic events, separate mouse sustain, simulated companion capture, two contacts, independent vibrato and releases, CoreMIDI, lid pedal, strip programming and hardware stop.');
   }finally{await browser.close();}
 }
-main(process.argv[2] || 'http://localhost:8000/mac-studio/').catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={installProbe,openSettings,clearPackets};
+if (require.main===module) main(process.argv[2] || 'http://localhost:8000/mac-studio/').catch(error=>{console.error(error);process.exitCode=1;});

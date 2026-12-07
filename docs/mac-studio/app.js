@@ -5,6 +5,7 @@ import {setup, deviceNames} from './settings.js';
 import {mountSurfaces, noteLabel} from './surface.js';
 import {mountTouchBarStudio} from './touchbar-studio.js';
 import {createWebHIDLid} from './web-hid-lid.js';
+import {createTabBridge} from './tab-bridge.js';
 import {SurfacePedals,lidNeutralAngle} from './device-controls.js';
 import {mountInstrumentEditor} from './instrument-editor.js';
 import {mountEditors} from './editors.js';
@@ -34,12 +35,37 @@ const host=window.webkit?.messageHandlers?.macStudio;
 const send=message=>host?.postMessage(message);
 let capture=false,pointerLocked=false,caps={},lidFollowsHardware=true,shownAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
 let surfaces,editors,instrumentEditor,touchbarStudio,engine,perform,pedals,holdActive=false;
-const motorVoice=frame=>{if(capture && caps.musicalHaptics)send({type:"hapticTone",...frame});};
+const tabBridge=host?null:createTabBridge({
+  onState(state) {
+    const wasCapturing=capture;
+    capture=state==='connected';
+    if (!capture) caps={};
+    if (wasCapturing && !capture) panic();
+    renderBridge();
+  },
+  onHardware(message) {
+    if (message.type==='devices') {
+      const next={};
+      for (const key of ['trackpad','mouse','haptics','musicalHaptics']) next[key]=message[key]===true;
+      for (const name of deviceNames) if (caps[name] && !next[name]) clearSource(name);
+      caps=next;
+      renderBridge();
+    } else if (message.type==='inputReset') {
+      panic();
+    } else if (message.type==='status') {
+      if (typeof message.message==='string') notify(message.message);
+    } else if (capture && caps[message.source]) {
+      receiveSurface(message);
+    }
+  }
+});
+const sendMotor=message=>host?send(message):tabBridge?.send(message);
+const motorVoice=frame=>{if(capture && caps.musicalHaptics)sendMotor({type:"hapticTone",...frame});};
 const haptic=(cue,test=false)=>{
   const h=settings.haptic;
-  if(!host||!caps.haptics||!capture || (!test && (!h.enabled||!['all',cue].includes(h.trigger))))return;
+  if(!caps.haptics||!capture || (!test && (!h.enabled||!['all',cue].includes(h.trigger))))return;
   const now=performance.now();if(!test && now-lastHaptic<32)return;
-  send({type:'haptic',pattern:h.pattern});lastHaptic=now;
+  sendMotor({type:'haptic',pattern:h.pattern});lastHaptic=now;
 };
 function notifyEngine(code){
   const message=translator(lang)(code);
@@ -58,11 +84,12 @@ function stopScreen(){
   if(holdActive){engine.releaseHelper('ui:hold');holdActive=false;}
 }
 function panic(){
-  holdActive=false;for(const src of deviceNames)pedals?.clear(src);touchbarStudio?.panic();perform.panic();if(host)send({type:'panic'});$('helper-hold').setAttribute('aria-pressed','false');
+  holdActive=false;for(const src of deviceNames)pedals?.clear(src);touchbarStudio?.panic();perform.panic();sendMotor({type:'panic'});$('helper-hold').setAttribute('aria-pressed','false');
   $('helper-lock').setAttribute('aria-pressed','false');
   for(const b of all('.touchbar-key.active'))b.classList.remove('active');
 }
 function stopFromTransport() {
+  tabBridge?.disconnect();
   if (browserLid && ['requesting','waiting','live','stale'].includes(browserLid.state)) {
     chooseLidInput('off');
     if (browserLid.state==='requesting') void browserLid.disconnect();
@@ -173,24 +200,73 @@ touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()
 const nativeEditor=document.createElement('button');nativeEditor.type='button';nativeEditor.className='secondary';nativeEditor.id='native-device-editor';
 nativeEditor.onclick=()=>{panic();send({type:'openNativeEditor',section:view});};
 $('bridge-download').before(nativeEditor);
+$('tab-download').href='https://tihulu.github.io/Tihulu-Web-Studio/mac-studio/Tihulu-Trackpad-Link.zip';
 const routeMessage=document.createElement('p');routeMessage.id='route-message';routeMessage.setAttribute('role','status');
 $('midi-input').closest('.detail-body').append(routeMessage);
 function applyAudioSettings(){engine.setVolume(settings.volume);engine.setOutput(settings.output);}
+function renderTabLink() {
+  const state=tabBridge.state;
+  const pending=['connecting','focus','starting'].includes(state);
+  const connected=state==='connected';
+  const button=$('tab-connect');
+  button.textContent=connected?txt('Disconnect trackpad','Trackpad bağlantısını kes'):
+    pending?txt('Cancel connection','Bağlantıyı iptal et'):txt('Connect trackpad to this tab','Trackpad’i bu sekmeye bağla');
+  button.setAttribute('aria-pressed',String(connected));
+  button.setAttribute('aria-busy',String(pending));
+  $('bridge-status').textContent=connected?txt('Trackpad Link connected','Trackpad Link bağlı'):
+    pending?txt('Connecting…','Bağlanıyor…'):txt('Browser','Tarayıcı');
+  let hint;
+  if (connected) {
+    const detected=[caps.trackpad?'Trackpad':'',caps.mouse?'Magic Mouse':'',
+      caps.haptics?txt('haptic feedback','dokunsal geri bildirim'):'',
+      caps.musicalHaptics?txt('musical haptics','müzikal titreşim'):''].filter(Boolean);
+    hint=detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
+      txt('Trackpad Link is running. No supported surface or haptic motor has been detected.',
+          'Trackpad Link çalışıyor. Uyumlu temas yüzeyi veya haptik motor algılanmadı.');
+  } else if (state==='focus') {
+    hint=txt('Return to this tab to start playing.','Çalmaya başlamak için bu sekmeye dön.');
+  } else if (pending) {
+    hint=txt('Connecting to Trackpad Link on this Mac. Allow local network access if asked.',
+      'Bu Mac’teki Trackpad Link’e bağlanılıyor. Tarayıcı sorarsa yerel ağ erişimine izin ver.');
+  } else if (state==='incompatible') {
+    hint=txt('Download and open the current Trackpad Link, then reconnect.',
+      'Güncel Trackpad Link’i indirip aç, ardından yeniden bağlan.');
+  } else if (state==='unavailable') {
+    hint=txt('Open Trackpad Link on your Mac, allow local network access in your browser, then reconnect. If the browser blocks the link, try Chrome.',
+      'Mac’te Trackpad Link’i aç, tarayıcıda yerel ağ erişimine izin ver ve yeniden bağlan. Tarayıcı bağlantıyı engelliyorsa Chrome’u dene.');
+  } else if (state==='lost') {
+    hint=txt('Connection lost. Notes and haptics stopped. Connect again to play.',
+      'Bağlantı kesildi. Notalar ve titreşim durdu. Çalmak için yeniden bağlan.');
+  } else if (state==='paused') {
+    hint=txt('Trackpad Link stopped when this tab lost focus. Connect again to play.',
+      'Sekme odağını kaybedince Trackpad Link durdu. Çalmak için yeniden bağlan.');
+  } else {
+    hint=txt('For finger positions and Force Touch haptics, download and open Trackpad Link on your Mac, then connect this tab.',
+      'Parmak konumlarını ve Force Touch titreşimini kullanmak için Mac’te Trackpad Link’i indirip aç, ardından bu sekmeye bağla.');
+  }
+  $('bridge-hint').textContent=hint;
+}
 function renderBridge() {
   renderLidInput();
   $('bridge-connect').hidden=!host;
+  $('tab-connect').hidden=Boolean(host);
+  $('tab-download').hidden=Boolean(host);
   $('pointer-lock').closest('label').hidden=!host;
   $('bridge-connect').disabled=!host;
   $('bridge-connect').textContent=capture?txt('Stop hardware','Donanımı durdur'):txt('Enable hardware','Donanımı etkinleştir');
   $('bridge-connect').setAttribute('aria-pressed',String(capture));
-  $('bridge-status').textContent=host?(capture?txt('Capture on','Yakalama açık'):txt('Companion ready','Yardımcı hazır')):txt('Browser','Tarayıcı');
-  const detected=['trackpad','mouse','lid','touchBar','haptics'].filter(k=>caps[k]).map(k=>({trackpad:'Trackpad',mouse:'Magic Mouse',lid:txt('lid angle','kapak açısı'),touchBar:'Touch Bar',haptics:txt('haptics','haptik')})[k]);
-  $('bridge-hint').textContent=host?(detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
-    txt('Enable hardware, then touch the device you want to play.','Donanımı etkinleştir, sonra çalmak istediğin aygıta dokun.')):
-    txt('Click and drag to play in this tab. Use Lid pedal to connect a supported sensor. The optional Mac app has its own window for raw contacts, musical haptics and the physical Touch Bar.','Bu sekmede tıklayıp sürükleyerek çal. Uyumlu sensörü Kapak pedalı bölümünden bağla. İsteğe bağlı Mac uygulaması ham parmak temaslarını, müzikal titreşimi ve fiziksel Touch Bar’ı kendi penceresinde kullanır.');
+  if (host) {
+    $('bridge-status').textContent=capture?txt('Capture on','Yakalama açık'):txt('Companion ready','Yardımcı hazır');
+    const detected=['trackpad','mouse','lid','touchBar','haptics'].filter(k=>caps[k]).map(k=>({trackpad:'Trackpad',mouse:'Magic Mouse',lid:txt('lid angle','kapak açısı'),touchBar:'Touch Bar',haptics:txt('haptics','haptik')})[k]);
+    $('bridge-hint').textContent=detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
+      txt('Enable hardware, then touch the device you want to play.','Donanımı etkinleştir, sonra çalmak istediğin aygıta dokun.');
+  } else {
+    renderTabLink();
+  }
   $('pointer-lock').disabled=!host||!capture;$('pointer-lock').checked=pointerLocked;
   nativeEditor.hidden=!host||!caps.nativeEditor;nativeEditor.textContent=txt('Open original Mac editor','Özgün Mac editörünü aç');
   $('haptic-test').disabled=!capture||!caps.haptics;
+  $('haptic-link-setup').hidden=Boolean(host)||capture;
 }
 function renderView(){
   const cfg=settings[source()];
@@ -200,7 +276,7 @@ function renderView(){
   const names={trackpad:'Trackpad',mouse:'Magic Mouse',helper:txt('MIDI Helper','MIDI Yardımcısı'),lid:txt('Lid pedal','Kapak pedalı'),touchbar:'Touch Bar'};
   $('device-title').textContent=names[view];
   const hints={trackpad:txt('Hold a note and slide sideways to change its pitch.','Bir notayı tut ve perdesini değiştirmek için yatay kaydır.'),
-    mouse:txt('Click and drag to play. The Mac companion also reads finger contacts on a supported Magic Mouse.','Tıklayıp sürükleyerek çal. Mac yardımcısı desteklenen Magic Mouse üzerindeki parmak temaslarını da okur.'),
+    mouse:txt('Click and drag to play, or connect Mac hardware to use finger contacts on a supported Magic Mouse.','Tıklayıp sürükleyerek çal. Desteklenen Magic Mouse’un parmak temaslarını kullanmak için Mac donanımını bağla.'),
     helper:txt('Use the XY pad to shape a playing instrument. Set Hardware role to MIDI Helper to use the physical device.','Çalan enstrümanı XY yüzeyinden kontrol et. Fiziksel aygıt için Donanımın görevi bölümünden MIDI Yardımcısı’nı seç.'),
     lid:txt('Capture two comfortable lid angles, then choose what the pedal controls.','Kapağı rahat kullanabileceğin iki açıda kalibre et, ardından pedalın görevini seç.'),
     touchbar:txt('Play piano, chords and controller strips, or assign eight custom slots.','Piyano, akor ve denetim şeritlerini çal ya da sekiz özel yuva ata.')};
@@ -221,7 +297,7 @@ function renderView(){
 }
 function render() {
   document.documentElement.lang=lang;
-  $('device-guide').href='./guide.html?lang='+lang;
+  $('device-guide').href=new URL('./guide.html?lang='+lang, import.meta.url).href;
   for(const [el,en] of translations)el.textContent=lang==='tr'?el.dataset.tr:en;
   $('lang').ariaLabel=lang==='en'?'Türkçeye geç':'Switch to English';
   $('lang').textContent=lang==='en'?'EN / TR':'TR / EN';
@@ -315,6 +391,12 @@ $('browser-lid-connect').onclick=()=>{
   }
 };
 $('bridge-connect').onclick=()=>{if(capture){send({type:'stop'});panic();}else{perform.ready(audioState);send({type:'start'});}};
+$('tab-connect').onclick=()=>{
+  if (!tabBridge) return;
+  if (tabBridge.pendingOrActive) { tabBridge.disconnect(); return; }
+  perform.ready(audioState);
+  tabBridge.connect();
+};
 $('pointer-lock').onchange=e=>send({type:'pointerLock',enabled:e.target.checked});
 window.addEventListener('macstudio-native',event=>{
   const m=event.detail;
@@ -338,6 +420,9 @@ window.addEventListener('macstudio-native',event=>{
   if(!capture)return;
   if(m.type==='lid'){perform.lid(m.degrees,'hardware',Number.isFinite(m.timestamp)?m.timestamp*1000:performance.now());return;}
   if(m.type==='touchbar'){if(!touchbarStudio?.nativeEvent(m))perform.slot(m.index,m.down===true,m.value,'hardware',m.owner,m.cancelled===true);return;}
+  receiveSurface(m);
+});
+function receiveSurface(m) {
   if(m.type==='button' && deviceNames.includes(m.source)){
     const key='hw:'+m.source+':'+m.id,c=perform.contacts.get(key);
     if(c)perform.contact(key,m.source,c.role,{x:c.rawX,y:c.rawY,size:c.size,pressure:m.pressure,pressed:m.down===true});
@@ -352,15 +437,18 @@ window.addEventListener('macstudio-native',event=>{
     }
     for(const key of perform.contacts.keys())if(key.startsWith(prefix)&&!active.has(key))perform.release(key);
   }
-});
+}
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){stopFromTransport();if(pointerLocked)send({type:'pointerLock',enabled:false});}});
 function leavePerformancePage() {
+  // The browser's local-network permission dialog can temporarily take focus.
+  // Raw input is armed only once the tab regains focus after the handshake.
+  if (tabBridge && !['connecting','focus'].includes(tabBridge.state)) tabBridge.disconnect('paused');
   if (browserLid && ['waiting','live','stale'].includes(browserLid.state)) void browserLid.disconnect();
   panic();
 }
 window.addEventListener('blur',leavePerformancePage);
-window.addEventListener('pagehide',()=>{void browserLid?.disconnect();panic();if(capture)send({type:'stop'});});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){void browserLid?.disconnect();panic();}});
+window.addEventListener('pagehide',()=>{tabBridge?.disconnect('paused');void browserLid?.disconnect();panic();if(host&&capture)send({type:'stop'});});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tabBridge?.disconnect('paused');void browserLid?.disconnect();panic();}});
 applyAudioSettings();render();
 if(host)send({type:'status'});
 document.body.dataset.studioReady='true';

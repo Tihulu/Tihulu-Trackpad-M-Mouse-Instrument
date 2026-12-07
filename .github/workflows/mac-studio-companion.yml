@@ -54,7 +54,7 @@ jobs:
       - run: node --test tests/mac-studio/*.test.mjs
       - name: Rehearse the web studio and simulated companion
         run: |
-          npm install --prefix "$RUNNER_TEMP/mac-browser" playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/mac-browser" playwright@1.51.1 ws@8.18.3
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/mac-browser/node_modules/playwright"
           export CHROME_BIN="$(command -v google-chrome)"
           python3 -m http.server 8899 --bind 127.0.0.1 --directory docs >/dev/null 2>&1 &
@@ -62,3 +62,4 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           node tests/mac-studio/studio-browser.cjs http://127.0.0.1:8899/mac-studio/
           node tests/mac-studio/touchbar-browser.cjs http://127.0.0.1:8899/mac-studio/
+          NODE_PATH="$RUNNER_TEMP/mac-browser/node_modules" node tests/mac-studio/tab-link-browser.cjs http://127.0.0.1:8899/mac-studio/
