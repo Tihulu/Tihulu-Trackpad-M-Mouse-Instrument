@@ -6,6 +6,7 @@ struct GamepadBindingPicker: View {
     @EnvironmentObject private var studio: StudioController
     let slot: SensorSource
     let required: Set<SensorSource>
+    var nativeRoom = false
 
     private func otherSlot(_ id: UUID) -> SensorSource? {
         GamepadQuickAssignment.otherSlot(using: id, for: slot, required: required, selected: studio.gamepadBindings)
@@ -37,7 +38,7 @@ struct GamepadBindingPicker: View {
                     .font(.caption).foregroundStyle(.orange)
             }
         }
-        .disabled(studio.patchRunning || studio.groupGamepadsRunning)
+        .disabled(!nativeRoom && (studio.patchRunning || studio.groupGamepadsRunning))
     }
 }
 

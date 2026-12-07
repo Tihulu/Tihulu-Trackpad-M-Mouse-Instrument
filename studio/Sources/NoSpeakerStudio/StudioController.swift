@@ -80,6 +80,7 @@ final class StudioController: ObservableObject {
     @Published var masterLevel = 0.75 {
         didSet {
             liveRoutes.updateLevel()
+            nativeGamepad.updateLevel()
             updateChordHaptics(); updateTouchBarHaptics(); updateGamepadHaptics(force:true)
             // Gain must also follow the master slider while the Touch view
             // is not mounted. Keep the armed mapping and note ownership.
@@ -100,6 +101,34 @@ final class StudioController: ObservableObject {
         let patch: InstrumentPatch
         let root: Int
         let channel: Int
+    }
+    lazy var nativeHand = makeNativeInputSession(port: "TIHULU Native Hand Studio", source: .hand)
+    lazy var nativeGamepad = makeNativeInputSession(port: "TIHULU Native Gamepad Studio", source: .gamepad)
+
+    private func makeNativeInputSession(port: String, source: TakeSource) -> NativeInputSession {
+        NativeInputSession(midiPortName: port, level: { [weak self] in self?.masterLevel ?? 0 },
+                           lifecycleChanged: { [weak self] in
+            self?.releaseSharedOutputIfIdle()
+            self?.objectWillChange.send()
+        }, record: { [weak self] event in self?.recordNativeTake(event, source: source) })
+    }
+
+    private var nativeInputsInUse: Bool {
+        nativeHand.run != nil || nativeGamepad.run != nil || nativeHand.hasPendingCleanup || nativeGamepad.hasPendingCleanup
+    }
+    private var builderCanShareNativeInputs: Bool { !patchRunning || nativeStudioRun?.preset.mobile != nil }
+
+    func nativeStartBlockReason(_ preset: StudioInstrumentPreset) -> String? {
+        if customPadOrGroupRecoveryBlocked { return "Stop Custom Pad and resolve MIDI recovery first." }
+        if groupGamepadsRunning { return "Stop the active Performance Group." }
+        if !builderCanShareNativeInputs { return "Stop Custom mappings before starting this instrument." }
+        return nil
+    }
+
+    func stopNativeStudio(_ preset: StudioInstrumentPreset) {
+        if preset.isCamera { nativeHand.stop() }
+        else if preset.isController { nativeGamepad.stop() }
+        else if preset.mobile != nil && nativeStudioRun?.preset == preset { stopInstrumentPatch() }
     }
     @Published private(set) var nativeStudioRun: NativeStudioRun?
     var instrumentPatch: InstrumentPatch { nativeStudioRun?.patch ?? builderDraftSession.activeRemotePatch ?? savedInstrumentPatch }
@@ -140,6 +169,8 @@ final class StudioController: ObservableObject {
     private var patchLedger = PatchOutputLedger()
     @Published private(set) var patchKeyboardGamepadSession: UUID?
     private var patchKeyboardGamepadRouting: WorldGamepadRouting?
+    private enum TakeSource { case builder, hand, gamepad }
+    private var takeSource = TakeSource.builder
     private var ensembleTake:EnsembleTake?
     private var ensembleTakeTimeout:Task<Void,Never>?
     private var ensembleTakeToken:UUID?
@@ -149,13 +180,29 @@ final class StudioController: ObservableObject {
     @Published private(set) var ensembleTakeReady = false
     @Published private(set) var ensembleTakeStatus = "No take recorded"
 
-    private func beginEnsembleTakeIfArmed() {
-        guard ensembleRecordNext else { return }
+    private func recordNativeTake(_ event: NativeInputSession.TakeEvent, source: TakeSource) {
+        switch event {
+        case .start(let patch): beginEnsembleTakeIfArmed(patch: patch, source: source)
+        case .command(let command):
+            guard ensembleRecording, takeSource == source else { return }
+            if ensembleTake?.append(command, now: ProcessInfo.processInfo.systemUptime) != true { updateEnsembleTakeState() }
+        case .end(let interrupted):
+            guard ensembleRecording, takeSource == source else { return }
+            if interrupted {
+                ensembleTake?.interrupt(now: ProcessInfo.processInfo.systemUptime)
+                updateEnsembleTakeState()
+            } else { stopEnsembleTake() }
+        }
+    }
+
+    private func beginEnsembleTakeIfArmed(patch: InstrumentPatch, source: TakeSource) {
+        guard ensembleRecordNext, !ensembleRecording else { return }
         ensembleRecordNext = false
-        guard let take = EnsembleTake(patch:instrumentPatch,bpm:ensembleRecordBPM,now:ProcessInfo.processInfo.systemUptime,tuning:airTunedPlan) else {
+        guard let take = EnsembleTake(patch:patch,bpm:ensembleRecordBPM,now:ProcessInfo.processInfo.systemUptime,tuning:source == .builder ? airTunedPlan : nil) else {
             ensembleTakeStatus = "Recording could not be armed for this patch"
             return
         }
+        takeSource = source
         ensembleTake = take
         ensembleRecording = true
         ensembleTakeReady = false
@@ -227,7 +274,7 @@ final class StudioController: ObservableObject {
     }
     func setGamepadChoice(_ choice:UUID?,for source:SensorSource) {
         guard !customPadBlocksOtherStarts else { patchStatus = "Stop Custom Pad and resolve MIDI recovery first."; return }
-        guard !patchRunning, !groupGamepadsRunning else { return }
+        guard builderCanShareNativeInputs, nativeGamepad.run == nil, !groupGamepadsRunning else { return }
         switch source {
         case .gamepad1: gamepadSlot1 = choice
         case .gamepad2: gamepadSlot2 = choice
@@ -245,7 +292,7 @@ final class StudioController: ObservableObject {
     func inspectGamepad(_ choice: UUID) -> GamepadFrame? { builderGamepads.inspect(choice: choice) }
 
     func refreshBuilderGamepads() {
-        guard !patchRunning, !groupGamepadsRunning else { return }
+        guard builderCanShareNativeInputs, nativeGamepad.run == nil, !groupGamepadsRunning else { return }
         gamepadChoices = builderGamepads.refresh()
         for source in GamepadFrame.orderedSources {
             if let choice = gamepadChoice(for:source), !gamepadChoices.contains(where:{ $0.id == choice }) {
@@ -384,7 +431,7 @@ final class StudioController: ObservableObject {
             groupGamepadStatus = "Close the retained tuned ports before any new group performance."
             return
         }
-        guard !patchRunning, !groupGamepadsRunning, !midiRunning, !midiHelperRunning,
+        guard !patchRunning, !nativeInputsInUse, !nativeHand.cameraIsRetiring, !groupGamepadsRunning, !midiRunning, !midiHelperRunning,
               !touchRunning, !sequenceRunning, !chordArmed, !touchBarOutputArmed, touchBarKeyboardSession == nil,
               !isPlaying, !speakerBusy, !liveHingeEnabled, !captureArmed, !pointerCaptured,
               !liveNoteOwnsHaptics,!sequenceOwnsHaptics else {
@@ -1371,7 +1418,7 @@ final class StudioController: ObservableObject {
     private var touchBarPianoTapTokens: [TouchBarPianoTap: UUID] = [:]
     private(set) var touchBarGestureEpoch = TouchBarGestureEpoch()
     var touchBarOwnsHaptics: Bool { touchBarOutputArmed }
-    var liveNoteOwnsHaptics: Bool { liveRoutes.ownsHaptics || chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil || groupHaptics != nil }
+    var liveNoteOwnsHaptics: Bool { liveRoutes.ownsHaptics || nativeGamepad.sendsHaptics || chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil || groupHaptics != nil }
     @Published private(set) var chordProgression = StudioController.readChordProgression()
     @Published private(set) var progressionRunning = false
     @Published private(set) var progressionStep: Int?
@@ -1748,19 +1795,38 @@ final class StudioController: ObservableObject {
     func discardGroupDraft() { groupDraftSession.clear() }
 
     func refreshBuilderCameras() {
-        guard !patchRunning else { return }
+        guard builderCanShareNativeInputs, nativeHand.run == nil else { return }
         patchCameraChoices = BuilderCameraSource.choices()
     }
 
     func startNativeStudio(_ preset: StudioInstrumentPreset, root: Int, channel: Int,
                            sendMIDI: Bool, haptics: Bool) {
+        let session = preset.isCamera ? nativeHand : nativeGamepad
+        guard session.run == nil else { return }
+        guard !uiInspection else { session.refuse("Hardware is disabled in interface inspection mode."); return }
+        if let reason = nativeStartBlockReason(preset) { session.refuse(reason); return }
         guard preset.mobile == nil, let patch = preset.patch(root: root, channel: channel), patch.isValid,
-              !haptics || (!preset.isCamera && GamepadHapticVoices.supports(patch) && patch.routes.contains { $0.destination.kind == .note }) else {
-            patchStatus = "This preset needs a compatible output."
+              !haptics || (preset.isController && GamepadHapticVoices.supports(patch) && patch.routes.contains { $0.destination.kind == .note }) else {
+            session.refuse("This preset needs a compatible output.")
             return
         }
-        startInstrumentPatch(sendMIDI: sendMIDI, physical: true, sendHaptics: haptics,
-                             nativePreset: .init(preset: preset, patch: patch, root: root, channel: channel))
+        let configuration = NativeStudioRun(preset: preset, patch: patch, root: root, channel: channel)
+        if preset.isCamera {
+            if nativeHand.cameraIsRetiring || retiringPatchCamera.map({ !$0.isStopped }) == true {
+                session.refuse("Previous camera is stopping. Start again once released.")
+                return
+            }
+            nativeHand.startCamera(configuration, midiEnabled: sendMIDI, deviceID: patchCameraDeviceID,
+                                   orientation: patchCameraOrientation, mirrorX: patchCameraMirrorX)
+        } else {
+            guard let choice = gamepadChoice(for: .gamepad1) else {
+                session.refuse("Connect a controller, then refresh devices.")
+                return
+            }
+            nativeGamepad.startGamepad(configuration, midiEnabled: sendMIDI,
+                                       input: builderGamepads.independentInput(), choice: choice,
+                                       reserveMotor: haptics ? { try self.reserveStudioRouteOutput() } : nil)
+        }
     }
 
     func startInstrumentPatch(sendMIDI: Bool, physical: Bool = false,
@@ -1773,6 +1839,16 @@ final class StudioController: ObservableObject {
                               separateRemoteMIDI: Bool = false, nativePreset: NativeStudioRun? = nil) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
+            return
+        }
+        // Pocket owns only its remote listener. Custom mappings can claim the same native inputs.
+        if nativeInputsInUse && nativePreset?.preset.mobile == nil {
+            patchStatus = "Stop Hand Studio and Gamepad Studio before starting Custom mappings."
+            return
+        }
+        if nativeHand.cameraIsRetiring, physical,
+           (nativePreset?.patch ?? remoteDraft ?? savedInstrumentPatch).routes.contains(where: { $0.source == .camera && $0.source != synthetic }) {
+            patchStatus = "Previous camera is stopping. Start again once released."
             return
         }
         if let remoteDraft {
@@ -1982,7 +2058,7 @@ final class StudioController: ObservableObject {
             debugCameraRunToken = UUID()
             nativeStudioRun = nativePreset
             patchRunning = true
-            beginEnsembleTakeIfArmed()
+            beginEnsembleTakeIfArmed(patch: instrumentPatch, source: .builder)
             patchMonitorBuffer = BuilderCommandMonitor.Buffer()
             builderPerformanceMetrics = BuilderPerformanceMetrics()
             patchMessages = []
@@ -2704,7 +2780,7 @@ final class StudioController: ObservableObject {
                 gamepadHapticVoices.apply(command)
                 if command.destination.kind == .note && command.value > 0 { hapticAttack = true }
             }
-            if ensembleRecording {
+            if ensembleRecording && takeSource == .builder {
                 if ensembleTake?.append(command,now:ProcessInfo.processInfo.systemUptime) != true { updateEnsembleTakeState() }
             }
             return true
@@ -2713,7 +2789,7 @@ final class StudioController: ObservableObject {
             // The router may have computed commands that never reached
             // the sink. Retire Builder only, through its actual output
             // ledger; do not invent debt for unattempted commands.
-            if ensembleRecording {
+            if ensembleRecording && takeSource == .builder {
                 ensembleTake?.interrupt(now:ProcessInfo.processInfo.systemUptime)
                 updateEnsembleTakeState()
             }
@@ -2793,7 +2869,7 @@ final class StudioController: ObservableObject {
         patchGamepadOutputSelection = nil
         gamepadOutputPlan = nil
         builderGamepads.stop()
-        stopEnsembleTake()
+        if takeSource == .builder { stopEnsembleTake() }
         stopAirTrace()
         patchAirReplayToken = nil
         patchAirReplayTask?.cancel()
@@ -2887,7 +2963,7 @@ final class StudioController: ObservableObject {
     }
 
     private func releaseSharedOutputIfIdle() {
-        guard !liveRoutes.ownsHaptics, chordHaptics == nil, touchBarHaptics == nil, gamepadHaptics == nil else { return }
+        guard !liveRoutes.ownsHaptics, !nativeGamepad.sendsHaptics, chordHaptics == nil, touchBarHaptics == nil, gamepadHaptics == nil else { return }
         sharedNoteOutput?.retire()
         sharedNoteOutput = nil
     }
@@ -2907,7 +2983,7 @@ final class StudioController: ObservableObject {
             return
         }
         if selected.sendsHaptics {
-            guard (!liveRoutes.ownsHaptics && gamepadHaptics == nil && !touchBarOwnsHaptics) || sharedNoteOutputEnabled,
+            guard (!liveRoutes.ownsHaptics && !nativeGamepad.sendsHaptics && gamepadHaptics == nil && !touchBarOwnsHaptics) || sharedNoteOutputEnabled,
                   !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning,
                   !isPlaying, !sequenceOwnsHaptics, !liveHingeEnabled, !captureArmed, !pointerCaptured else {
                 chordStatus = "Stop other haptic performances and the MIDI bridge first, or choose MIDI only."
@@ -3566,7 +3642,7 @@ final class StudioController: ObservableObject {
         guard !customPadBlocksOtherStarts else { touchBarOutputStatus = "Stop Custom Pad first."; return }
         guard !groupGamepadsRunning else { touchBarOutputStatus = "Stop group MIDI first."; return }
         guard touchBarProfile.effectiveOutput.sendsHaptics, !touchBarOutputArmed else { return }
-        guard (!liveRoutes.ownsHaptics && gamepadHaptics == nil && !chordOwnsHaptics) || sharedNoteOutputEnabled,
+        guard (!liveRoutes.ownsHaptics && !nativeGamepad.sendsHaptics && gamepadHaptics == nil && !chordOwnsHaptics) || sharedNoteOutputEnabled,
               !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning,
               !isPlaying, !sequenceOwnsHaptics, !liveHingeEnabled, !captureArmed, !pointerCaptured else {
             touchBarOutputStatus = "Stop other haptic sessions and the MIDI bridge first."
@@ -3887,6 +3963,8 @@ final class StudioController: ObservableObject {
     let scaleStudioPlayer = NativeScaleStudioPlayer()
 
     func panicStop() {
+        nativeHand.stop()
+        nativeGamepad.stop()
         scaleStudioPlayer.stopAll()
         liveRoutes.stopAll()
         PerformanceStudioWindow.panicAll()
@@ -4473,7 +4551,7 @@ final class StudioController: ObservableObject {
     /// Experimental single-device Standard MIDI performance. The shared
     /// monitor remains the sole owner of private callback registration.
     private var customPadCanStart: Bool {
-        let producersIdle = !liveRoutes.ownsHaptics && !customPadBlocksOtherStarts && !touchRunning && !midiHelperRunning &&
+        let producersIdle = !nativeInputsInUse && !liveRoutes.ownsHaptics && !customPadBlocksOtherStarts && !touchRunning && !midiHelperRunning &&
             !midiRunning && !patchRunning && !groupGamepadsRunning && !sequenceRunning &&
             !chordArmed && !touchBarOutputArmed && !isPlaying && !speakerBusy && !liveHingeEnabled
         let inputIdle = !captureArmed && !captureHotkeyArmed && !pointerCaptured && !keyboardAuditRunning

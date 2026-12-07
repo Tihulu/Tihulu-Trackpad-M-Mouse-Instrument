@@ -113,4 +113,26 @@ private final class ManualTestOutput {
     player.stopAll()
     #expect(!player.sustain && player.soundingKeys.isEmpty)
 }
+
+@MainActor
+@Test func movingBetweenStudioWindowsReleasesKeysAndKeepsTheDAWConnection() throws {
+    let fixture = ManualTestOutput(), first = UUID(), second = UUID(), gesture = UUID()
+    let player = fixture.player
+    let map = try #require(PhysicalKeyboardScaleMap.standardLock(intervals: [0, 4, 7], root: 60))
+    let c = try #require(ScalePianoKeys.pitch(60, map: map, locked: true))
+    player.begin(first, gesture: gesture, pitch: c, output: .both)
+    player.setSustain(true, owner: first)
+    player.releaseInput(second)
+    #expect(player.soundingKeys == [60])
+    player.releaseInput(first)
+    #expect(player.soundingKeys.isEmpty && !player.sustain && player.connected)
+    #expect(fixture.bytes.contains([0x81, 60, 0]) && fixture.closes == 0)
+    player.move(first, gesture: gesture, pitch: c, output: .both)
+    #expect(player.current == nil)
+    player.begin(second, gesture: UUID(), pitch: c, output: .midi)
+    player.leave(first)
+    #expect(player.connected && fixture.opens == 1 && player.owner == second)
+    player.leave(second)
+    #expect(!player.connected && fixture.closes == 1)
+}
 #endif

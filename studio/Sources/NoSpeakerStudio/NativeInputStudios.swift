@@ -10,19 +10,31 @@ struct NativeInputStudio: View {
     let edit: () -> Void
     let hapticRoute: () -> Void
     @EnvironmentObject private var studio: StudioController
+    var body: some View {
+        NativeInputControls(room: room, session: room == .hand ? studio.nativeHand : studio.nativeGamepad,
+                            back: back, edit: edit, hapticRoute: hapticRoute)
+    }
+}
+
+@MainActor
+private struct NativeInputControls: View {
+    let room: PlayStudio
+    @ObservedObject var session: NativeInputSession
+    let back: () -> Void
+    let edit: () -> Void
+    let hapticRoute: () -> Void
+    @EnvironmentObject private var studio: StudioController
     @AppStorage("macStudioLanguage") private var language = "en"
     @AppStorage("TIHULU.hand.quick.v1") private var handPreset = StudioInstrumentPreset.pinch
     @AppStorage("TIHULU.gamepad.quick.v1") private var padPreset = StudioInstrumentPreset.melody
     @AppStorage("TIHULU.hand.root.v1") private var root = 60
     @AppStorage("TIHULU.hand.channel.v1") private var channel = 1
     @AppStorage("TIHULU.controller.channel.v1") private var controllerChannel = 1
-    @State private var output = StudioNoteDestination.midi
+    @AppStorage("TIHULU.hand.output.v1") private var handOutput = StudioNoteDestination.midi
+    @AppStorage("TIHULU.gamepad.output.v1") private var padOutput = StudioNoteDestination.midi
     @State private var attempted = false
     private var camera: Bool { room == .hand }
-    private var active: StudioController.NativeStudioRun? {
-        guard let run = studio.nativeStudioRun, (camera ? run.preset.isCamera : run.preset.isController) else { return nil }
-        return run
-    }
+    private var active: StudioController.NativeStudioRun? { session.run }
     private var selected: StudioInstrumentPreset {
         if let active { return active.preset }
         return camera ? handPreset : padPreset
@@ -32,12 +44,21 @@ struct NativeInputStudio: View {
     }
     private var destination: StudioNoteDestination {
         if active != nil {
-            if studio.patchHapticEnabled { return studio.patchMIDIEnabled ? .both : .trackpad }
-            return studio.patchMIDIEnabled ? .midi : .monitor
+            if session.sendsHaptics { return session.sendsMIDI ? .both : .trackpad }
+            return session.sendsMIDI ? .midi : .monitor
         }
+        let output = camera ? handOutput : padOutput
         return allowed.contains(output) ? output : .midi
     }
-    private var blocked: Bool { studio.patchRunning && active == nil || studio.groupGamepadsRunning }
+    private var blocker: String? { studio.nativeStartBlockReason(selected) }
+    private var settingsLocked: Bool { active != nil || session.hasPendingCleanup }
+    private var controllerMissing: Bool { !camera && studio.gamepadChoice(for: .gamepad1) == nil }
+    private var canStop: Bool { active != nil || session.hasPendingCleanup }
+    private var actionName: String {
+        if session.hasPendingCleanup { return "Retry MIDI cleanup" }
+        if active != nil { return "Stop instrument" }
+        return camera ? "Start camera" : "Start controller"
+    }
     private var chosenChannel: Int { camera ? channel : controllerChannel }
     private var patch: InstrumentPatch? {
         active?.patch ?? selected.patch(root: root, channel: chosenChannel - 1)
@@ -53,7 +74,7 @@ struct NativeInputStudio: View {
                     ForEach(camera ? StudioInstrumentPreset.camera : StudioInstrumentPreset.controller,id:\.self) {
                         Text(t($0.rawValue)).tag($0)
                     }
-                }.pickerStyle(.segmented).disabled(studio.patchRunning)
+                }.pickerStyle(.segmented).disabled(settingsLocked)
                 Text(t(playingHint)).font(.callout).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:8) {
                     if camera {
@@ -63,48 +84,51 @@ struct NativeInputStudio: View {
                                 ForEach(studio.patchCameraChoices) { Text($0.name).tag($0.id) }
                             }
                             Button(t("Refresh cameras")) { studio.refreshBuilderCameras() }
-                        }.disabled(studio.patchRunning)
+                        }.disabled(settingsLocked)
                         if selected != .wah {
                             Stepper(t("Root MIDI note") + " \(active?.root ?? root)", value:$root, in:0...127)
-                                .disabled(studio.patchRunning)
+                                .disabled(settingsLocked)
                         }
                     } else {
                         HStack {
-                            GamepadBindingPicker(slot:.gamepad1,required:[.gamepad1])
+                            GamepadBindingPicker(slot:.gamepad1, required:[.gamepad1], nativeRoom: true)
                             Button(t("Refresh devices")) { refreshPads() }
-                        }.disabled(studio.patchRunning || studio.groupGamepadsRunning)
+                        }.disabled(settingsLocked || blocker != nil)
                     }
                     if camera || selected == .controllerHelper {
                         Stepper(t("Channel") + " \((active?.channel).map { $0 + 1 } ?? chosenChannel)",
-                                value:camera ? $channel : $controllerChannel,in:1...16).disabled(studio.patchRunning)
+                                value:camera ? $channel : $controllerChannel,in:1...16).disabled(settingsLocked)
                     }
-                    Picker(t("Output"),selection:Binding(get:{ destination },set:{output=$0})) {
+                    Picker(t("Output"),selection:Binding(get:{ destination },set:{ value in
+                        if camera { handOutput = value } else { padOutput = value }
+                    })) {
                         ForEach(allowed,id:\.self) { Text(t($0.rawValue)).tag($0) }
-                    }.pickerStyle(.menu).disabled(studio.patchRunning)
-                    if destination.sendsMIDI { Text("TIHULU Instrument Builder").font(.callout.monospaced()).textSelection(.enabled) }
+                    }.pickerStyle(.menu).disabled(settingsLocked)
+                    if destination.sendsMIDI { Text(session.midiPortName).font(.callout.monospaced()).textSelection(.enabled) }
                     if destination.sendsHaptics { Text(t(studio.trackpadOutputName)).font(.callout) }
                     HStack {
                         Button {
-                            if active != nil { studio.stopInstrumentPatch() }
+                            if canStop { studio.stopNativeStudio(selected) }
                             else {
                                 attempted = true
                                 studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
                                                          sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics)
                             }
                         } label: {
-                            Label(t(active != nil ? "Stop instrument" : camera ? "Start camera" : "Start controller"),
-                                  systemImage:active != nil ? "stop.fill" : "play.fill")
+                            Label(t(actionName),
+                                  systemImage:canStop ? "stop.fill" : "play.fill")
                         }.buttonStyle(.borderedProminent)
                             .background(StudioLayoutMarker("native-input-start"))
-                            .disabled(blocked || (!camera && !studio.patchRunning && studio.gamepadChoice(for:.gamepad1) == nil))
-                        if blocked { Text(t("Another mapping session is running.")).font(.callout) }
-                        else if !camera && !studio.patchRunning && studio.gamepadChoice(for:.gamepad1) == nil {
+                            .disabled(!canStop && (blocker != nil || controllerMissing))
+                        if let blocker, !canStop { Text(t(blocker)).font(.callout) }
+                        else if !canStop && controllerMissing {
                             Text(t("Connect a controller, then refresh devices.")).font(.callout)
                         }
                     }
-                    if attempted || active != nil {
-                        Text(t(studio.patchStatus)).font(.callout).textSelection(.enabled)
-                        if active != nil, let last = studio.patchMessages.first { Text(last).font(.caption.monospaced()).textSelection(.enabled) }
+                    if active != nil && session.sendsHaptics { hapticDiagnostics }
+                    if attempted || canStop || session.status != "Off" {
+                        Text(t(session.status)).font(.callout).textSelection(.enabled)
+                        if active != nil, let last = session.lastMessage { Text(last).font(.caption.monospaced()).textSelection(.enabled) }
                     }
                 }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
                     .background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:9))
@@ -120,6 +144,32 @@ struct NativeInputStudio: View {
         }.onAppear { if !camera { refreshPads() } }
     }
 
+    private var hapticDiagnostics: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            HStack {
+                Text(t("Master level"))
+                Slider(value: $studio.masterLevel, in: 0...1).frame(maxWidth: 180)
+                    .accessibilityLabel(t("Master level"))
+                Text("\(Int((studio.masterLevel * 100).rounded()))%").monospacedDigit()
+            }
+            HStack {
+                Button { session.testTrackpad() } label: {
+                    Label(t("Test trackpad"), systemImage: "waveform.path")
+                }
+                .disabled(session.testState == .pending)
+                if session.testState != .idle {
+                    Text(t(session.testState.messageKey)).font(.callout)
+                }
+            }
+            let driver = studio.masterLevel == 0 ? "Master muted" :
+                session.driverAccepted ? "Note output accepted this session" : "Waiting for output"
+            Text(t("Trackpad driver") + " · " + t(driver)).font(.callout).textSelection(.enabled)
+            Text(t("Rest a finger lightly on this trackpad while playing or testing."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private var playingHint: String {
         switch selected {
         case .pinch: "Pinch thumb and index to play. Open your fingers to release."
@@ -133,14 +183,14 @@ struct NativeInputStudio: View {
     }
 
     private func refreshPads() {
-        guard !studio.patchRunning && !studio.groupGamepadsRunning else { return }
+        guard !settingsLocked, blocker == nil else { return }
         studio.refreshBuilderGamepads()
         if studio.gamepadChoices.count == 1, studio.gamepadChoice(for:.gamepad1) == nil {
             studio.setGamepadChoice(studio.gamepadChoices.first?.id,for:.gamepad1)
         }
     }
     private var handSurface: some View {
-        let sample = active == nil ? nil : studio.patchCameraHand
+        let sample = active == nil ? nil : session.hand
         return ZStack(alignment:.bottomLeading) {
             GeometryReader { box in
                 ZStack {
@@ -162,7 +212,7 @@ struct NativeInputStudio: View {
                     }
                 }
             }
-            Text(sample != nil ? t("Hand tracked") : active == nil ? t("Camera off") : t(studio.patchCameraStatus))
+            Text(sample != nil ? t("Hand tracked") : active == nil ? t("Camera off") : t(session.cameraStatus))
                 .font(.callout.monospaced()).foregroundStyle(.white).padding(8)
         }.frame(height:110).background(Color(red:0.09,green:0.14,blue:0.12),in:RoundedRectangle(cornerRadius:8))
         .accessibilityElement(children:.combine)

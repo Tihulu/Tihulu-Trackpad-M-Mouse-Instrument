@@ -108,7 +108,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
     private func claim(_ view: UUID) -> Bool {
         guard owner != view else { return true }
         guard gestures.isEmpty, voices.isEmpty else { return false }
-        stopAll()
+        sustain = false
         owner = view
         return true
     }
@@ -192,16 +192,26 @@ final class NativeScaleStudioPlayer: ObservableObject {
 
     func leave(_ view: UUID) { if owner == view { stopAll() } }
 
-    func stopAll() {
+    /// Switching to a neighbouring instrument releases this manual's keys but keeps its DAW source online.
+    func releaseInput(_ view: UUID) {
+        guard owner == view else { return }
+        releaseKeys()
+    }
+
+    private func releaseKeys() {
         gestures.removeAll()
         pressed.removeAll()
         for channel in Self.channels where voices[channel] != nil {
             if !releaseVoice(channel) { break }
         }
-        if connected { closePort() }
-        connected = false
         localSuspend()
         sustain = false
+    }
+
+    func stopAll() {
+        releaseKeys()
+        if connected { closePort() }
+        connected = false
         owner = nil
         error = nil
     }

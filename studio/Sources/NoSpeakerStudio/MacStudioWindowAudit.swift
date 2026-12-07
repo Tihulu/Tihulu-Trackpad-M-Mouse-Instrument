@@ -46,7 +46,8 @@ enum MacStudioWindowAudit {
         let viewKey = PerformanceStagePresentation.preference
         let columnsKey = PerformanceStagePresentation.columnsPreference
         let rowsKey = PerformanceStagePresentation.rowsPreference
-        let saved = [viewKey, columnsKey, rowsKey].map { ($0, defaults.object(forKey: $0)) }
+        let instrumentsKey = PerformanceStageInstrumentSet.preference
+        let saved = [viewKey, columnsKey, rowsKey, instrumentsKey].map { ($0, defaults.object(forKey: $0)) }
         defer {
             for (key, value) in saved {
                 if let value { defaults.set(value, forKey: key) }
@@ -54,8 +55,10 @@ enum MacStudioWindowAudit {
             }
         }
 
-        let original = try gridFrames(window: window)
+        defaults.set(PerformanceStageInstrumentSet.classic.rawValue, forKey: instrumentsKey)
+        defaults.set(PerformanceStagePresentation.grid.rawValue, forKey: viewKey)
         let players = try await loadedPlayers(in: window)
+        let original = try gridFrames(window: window)
         var originalDocuments: [ObjectIdentifier: String] = [:]
         for player in players {
             originalDocuments[ObjectIdentifier(player)] = try await markDocument(in: player)
@@ -86,8 +89,33 @@ enum MacStudioWindowAudit {
         }
         try await verifyPlayers(in: window, expected: originalDocuments, focus: "grid")
 
+        defaults.set(PerformanceStageInstrumentSet.native.rawValue, forKey: instrumentsKey)
+        let rooms = ["hand", "gamepad", "pocket", "scale"]
+        try await waitUntil(window: window, failure: "The four Swift instruments did not occupy their Stage panes") { frames in
+            rooms.allSatisfy { room in
+                guard let pane = resized["stage-" + room], let instrument = frames["native-stage-" + room] else { return false }
+                return StudioLayoutGeometry.contains(pane, instrument)
+            }
+        }
+        try capture(window: window, at: directory.appendingPathComponent("performance-stage-native.png"))
+        for room in rooms {
+            defaults.set(room, forKey: viewKey)
+            try await waitUntil(window: window, failure: "Swift Stage did not focus " + room) { frames in
+                guard let pane = frames["stage-" + room], let viewport = frames["stage-viewport"],
+                      let instrument = frames["native-stage-" + room] else { return false }
+                return sameRect(pane, viewport) && StudioLayoutGeometry.contains(pane, instrument)
+            }
+        }
+        defaults.set(PerformanceStageInstrumentSet.classic.rawValue, forKey: instrumentsKey)
+        defaults.set(PerformanceStagePresentation.grid.rawValue, forKey: viewKey)
+        try await waitUntil(window: window, failure: "Classic Stage did not restore its grid") { frames in
+            resized.allSatisfy { key, frame in frames[key].map { sameRect($0, frame) } == true }
+        }
+        _ = try await loadedPlayers(in: window)
+        try await verifyPlayers(in: window, expected: originalDocuments, focus: "return from Swift instruments")
+
         // Return to the original presentation before the main audit records its screenshot.
-        for (key, value) in saved where key != viewKey {
+        for (key, value) in saved where key == columnsKey || key == rowsKey {
             if let value { defaults.set(value, forKey: key) }
             else { defaults.removeObject(forKey: key) }
         }

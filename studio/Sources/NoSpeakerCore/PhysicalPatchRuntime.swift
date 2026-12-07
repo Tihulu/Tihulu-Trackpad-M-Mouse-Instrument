@@ -335,6 +335,9 @@ public struct PhysicalPatchRuntime: Sendable {
         gamepadSnapshotMetrics.record(skipped:false,events:events.count)
         return router.ingestFrame(session:session,releasing:releasing,events:events,now:receipt,controlsBeforeAttack:true)
     }
+    /// A real neutral snapshot is required before a bound controller can play.
+    public func isGamepadArmed(_ source: SensorSource) -> Bool { gamepadArmed.contains(source) }
+
     /// Host preflight uses the same retirement fence before rejecting
     /// an expired callback. Old-generation input is ignored, not a fault
     /// of the newly armed performance.

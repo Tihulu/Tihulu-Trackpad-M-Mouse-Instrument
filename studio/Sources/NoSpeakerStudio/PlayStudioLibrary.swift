@@ -49,7 +49,9 @@ enum MacPlayControl: String, CaseIterable {
 
 struct PlayStudioLibrary: View {
     let language: String
+    @ObservedObject var windows: NativePlayStudioWindows
     let select: (PlayStudio) -> Void
+    let openWindow: (PlayStudio) -> Void
     let hardware: (MacPlayControl) -> Void
     let routes: () -> Void
     let mappings: () -> Void
@@ -76,26 +78,36 @@ struct PlayStudioLibrary: View {
                 }
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 9) {
                     ForEach(PlayStudio.allCases) { room in
-                        Button { select(room) } label: {
-                            HStack(spacing: 11) {
-                                StudioLibraryIllustration(room:room)
-                                    .frame(width:64,height:44).accessibilityHidden(true)
-                                VStack(alignment:.leading, spacing: 3) {
-                                    Text(room.rawValue).font(.system(size:18,weight:.semibold)).foregroundStyle(.white)
-                                    Text(t(room.subtitle)).font(.callout).foregroundStyle(.white.opacity(0.76))
+                        HStack(spacing: 0) {
+                            Button { select(room) } label: {
+                                HStack(spacing: 10) {
+                                    StudioLibraryIllustration(room:room)
+                                        .frame(width:54,height:44).accessibilityHidden(true)
+                                    VStack(alignment:.leading, spacing: 3) {
+                                        Text(room.rawValue).font(.system(size:18,weight:.semibold)).foregroundStyle(.white)
+                                        Text(t(room.subtitle)).font(.callout).foregroundStyle(.white.opacity(0.76))
+                                    }
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer(minLength: 2)
-                                Image(systemName: "chevron.right").foregroundStyle(room.color)
+                                .padding(.leading,11).padding(.vertical,9)
+                                .frame(maxWidth:.infinity,alignment:.leading)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 11).padding(.vertical, 9)
-                            .frame(maxWidth:.infinity, alignment:.leading)
-                            .background(Color(red:0.09,green:0.11,blue:0.12), in: RoundedRectangle(cornerRadius:10))
-                            .overlay(alignment:.leading) {
-                                Capsule().fill(room.color).frame(width:3,height:25)
+                            .buttonStyle(.plain).accessibilityLabel(room.rawValue + ", " + t(room.subtitle))
+                            let isOpen = windows.openRooms.contains(room)
+                            let action = t(isOpen ? "Show instrument window" : "Open in separate window")
+                            Button { openWindow(room) } label: {
+                                Image(systemName:isOpen ? "macwindow" : "macwindow.badge.plus")
+                                    .foregroundStyle(room.color)
+                                    .frame(width:34,height:40).contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(action + " · " + room.rawValue)
+                            .help(action)
                         }
-                        .buttonStyle(.plain).accessibilityLabel(room.rawValue + ", " + t(room.subtitle))
-                        .background(StudioLayoutMarker("play-library-" + String(describing: room)))
+                        .background(Color(red:0.09,green:0.11,blue:0.12), in: RoundedRectangle(cornerRadius:10))
+                        .overlay(alignment:.leading) { Capsule().fill(room.color).frame(width:3,height:25) }
+                        .background(StudioLayoutMarker("play-library-" + String(describing:room)))
                     }
                 }
                 Text(t("Mac controls")).font(.headline).padding(.top, 2)
@@ -174,7 +186,13 @@ struct StudioRoomHeading: View {
     let room: PlayStudio
     let language: String
     let goBack: () -> Void
+    @Environment(\.nativeStudioShowsHeading) private var showsHeading
+
     var body: some View {
+        if showsHeading { heading }
+    }
+
+    private var heading: some View {
         VStack(alignment:.leading,spacing:9) {
             Button(action:goBack) { Label(macStudioText("All instruments",language:language),systemImage:"chevron.left") }
                 .buttonStyle(.link)

@@ -165,11 +165,14 @@ struct ContentView: View {
     @ObservedObject private var routes: StudioLiveRoutes
 
     let openRoutesWindow: () -> Void
+    let showMainWindow: () -> Void
 
-    init(navigation: StudioNavigation, routes: StudioLiveRoutes, openRoutesWindow: @escaping () -> Void) {
+    init(navigation: StudioNavigation, routes: StudioLiveRoutes, openRoutesWindow: @escaping () -> Void,
+         showMainWindow: @escaping () -> Void) {
         self.routes = routes
         self.navigation = navigation
         self.openRoutesWindow = openRoutesWindow
+        self.showMainWindow = showMainWindow
     }
 
     private var macSection: MacStudioSection { navigation.macSection }
@@ -193,7 +196,6 @@ struct ContentView: View {
     @State private var touchDraft = TouchDraft()
     @State private var helperDraft = HelperDraft()
     @State private var noteDraft = NoteDraft()
-    @State private var drumDraft = DrumDraft()
     @State private var tapTempo = TapTempo()
     @AppStorage("TIHULU.interfaceDensity.v1") private var interfaceDensity: StudioInterfaceDensity = .basic
     @State private var captureControlsOverride: Bool?
@@ -222,6 +224,8 @@ struct ContentView: View {
         if studio.midiRunning { blockers.append("MIDI Bridge") }
         if studio.sequenceRunning { blockers.append("Sequencer MIDI") }
         if studio.patchRunning { blockers.append("Instrument Builder") }
+        if studio.nativeHand.run != nil || studio.nativeHand.hasPendingCleanup { blockers.append("Hand Studio") }
+        if studio.nativeGamepad.run != nil || studio.nativeGamepad.hasPendingCleanup { blockers.append("Gamepad Studio") }
         if studio.speakerBusy { blockers.append("Trackpad Speaker") }
         if studio.chordArmed { blockers.append("Chord Pads") }
         if studio.touchBarOutputArmed || studio.touchBarSustainOn || studio.touchBarKeyboardSession != nil { blockers.append("Touch Bar output / sustain") }
@@ -346,6 +350,8 @@ struct ContentView: View {
                 Group {
                     switch editor {
                     case .performance: PerformanceOverview(
+                        nativeHand: studio.nativeHand, nativeGamepad: studio.nativeGamepad,
+                        openRoom: { room in allInstruments(); navigation.playRoom = room },
                         open: { mode = $0 },
                         routes: routes,
                         openHardware: { section in navigation.macSection = section; mode = .macStudio },
@@ -365,7 +371,8 @@ struct ContentView: View {
                             }.padding(20)
                         }
                     case .macStudio:
-                        PerformanceStageView(openSetup: allInstruments, openMIDI: { mode = .midi }, openKeyboard: keyboardEditor)
+                        PerformanceStageView(openSetup: allInstruments, openMIDI: { mode = .midi }, openKeyboard: keyboardEditor,
+                                             drumDraft: $navigation.drumDraft, destination: openNativeDestination)
                     case .mapping: playSetupWorkspace
                     case .xboxStudio: deviceStudio(.gamepad)
                     case .cameraStudio: deviceStudio(.hand)
@@ -376,7 +383,7 @@ struct ContentView: View {
                     case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, keyboardTarget: $helperDraft.selectedKeyboardTarget)
                     case .touchBar: TouchBarModeView(presentation: touchBarPresentation)
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
-                    case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, draft: $drumDraft)
+                    case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, draft: $navigation.drumDraft)
                     case .midi: MIDIModeView(direction: $navigation.midiDirection, open: { mode = $0 })
                     case .audio: AudioFileModeView()
                     case .speaker: SpeakerModeView()
@@ -401,6 +408,11 @@ struct ContentView: View {
             studio.attachTouchBarToKeyboard(session: session)
             mode = .touchBar
         })
+        .task(id: navigation.nativeDestination?.id) {
+            guard let request = navigation.nativeDestination else { return }
+            navigation.nativeDestination = nil
+            openNativeDestination(request.destination)
+        }
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
         .onChange(of: macSection) { section in
             if section == .haptics { navigation.midiDirection = .receive }
@@ -438,15 +450,18 @@ struct ContentView: View {
             studio.liveRoutes.stopAll()
             PerformanceStudioWindow.closeAll()
             NativeKeyboardScaleHost.shared.stop()
-            studio.stopInstrumentPatch()
-            studio.stopLiveSequence()
+            studio.stopPlayWorkspaceInputs()
             studio.disarmChordPads()
             studio.disarmTouchBarOutput()
         }
         .onDisappear {
             if studio.touchBarKeyboardSession != nil { studio.releaseTouchBarPerformance() }
-            studio.stopInstrumentPatch()
-            studio.stopLiveSequence()
+            if navigation.studioWindows.openRooms.isEmpty {
+                studio.stopPlayWorkspaceInputs()
+            } else {
+                if studio.nativeStudioRun?.preset.mobile == nil { studio.stopInstrumentPatch() }
+                if !studio.pocketDrumsPlaying { studio.stopLiveSequence() }
+            }
             studio.disarmChordPads()
             studio.disarmTouchBarOutput()
         }
@@ -478,26 +493,21 @@ struct ContentView: View {
         mode = .mapping
     }
 
-    @ViewBuilder private func deviceStudio(_ room: PlayStudio) -> some View {
-        switch room {
-        case .gamepad, .hand:
-            NativeInputStudio(room: room, back: allInstruments, edit: {
-                if room == .hand { openBuilder(section:.assignments,anchor:"builder-air-motion") }
-                else { openBuilder(.gamepad,section:.assignments,anchor:"builder-gamepad-map") }
-            }, hapticRoute: { navigation.routeFocus = .xbox; mode = .liveRoutes })
-            .id(room)
-        case .pocket:
-            PocketSwiftStudioView(drumDraft:$drumDraft, back:allInstruments, edit:{ openBuilder($0) },
-                                  fullInstrument:{ PerformanceStudioWindow.open(.pocket) }, openDrumEditor:{ mode = .drums })
-        case .scale:
-            ScrollView {
-                VStack(alignment:.leading,spacing:12) {
-                    StudioRoomHeading(room:.scale,language:studioLanguage,goBack:allInstruments)
-                    NativeScaleStudioView(openEditor:keyboardEditor)
-                    Button(macStudioText("Full Scale Piano",language:studioLanguage)) { PerformanceStudioWindow.open(.scale) }
-                }.padding(16)
-            }
+    private func openNativeDestination(_ destination: NativePlayDestination) {
+        switch destination {
+        case .library: allInstruments()
+        case let .instrument(room):
+            allInstruments()
+            navigation.playRoom = room
+        case let .builder(device, section, anchor): openBuilder(device, section: section, anchor: anchor)
+        case .keyboard: keyboardEditor()
+        case .drums: mode = .drums
+        case .xbox: navigation.routeFocus = .xbox; mode = .liveRoutes
         }
+    }
+
+    private func deviceStudio(_ room: PlayStudio) -> some View {
+        NativePlayStudioRoom(room: room, drumDraft: $navigation.drumDraft, destination: openNativeDestination)
     }
 
     @ViewBuilder private var playSetupWorkspace: some View {
@@ -508,7 +518,10 @@ struct ContentView: View {
         } else if let room = navigation.playRoom {
             deviceStudio(room)
         } else {
-            PlayStudioLibrary(language:studioLanguage, select:{ navigation.playRoom = $0 }, hardware:{ control in
+            PlayStudioLibrary(language:studioLanguage, windows:navigation.studioWindows,
+                              select:{ navigation.playRoom = $0 }, openWindow: { room in
+                navigation.studioWindows.open(room, studio:studio, navigation:navigation, showMain:showMainWindow)
+            }, hardware:{ control in
                 switch control {
                 case .trackpad, .mouse:
                     if !studio.touchRunning { touchDraft.surfaceSelection = control == .mouse ? .magicMouse : .trackpad }
@@ -684,6 +697,13 @@ struct ContentView: View {
                 failures += 1
                 report.append("MAC_STUDIO_NATIVE_VIEWS FAIL: " + error.localizedDescription)
             }
+            do {
+                try await NativePerformanceWindowAudit.verify(studio: studio, navigation: navigation, main: window)
+                report.append("SWIFT_WINDOWS_AND_CONCURRENT_INPUTS PASS")
+            } catch {
+                failures += 1
+                report.append("SWIFT_WINDOWS_AND_CONCURRENT_INPUTS FAIL: " + error.localizedDescription)
+            }
         } else {
             failures += 1
             report.append("FAIL: no visible Studio window or screen")
@@ -816,7 +836,7 @@ struct ContentView: View {
     private func saveWorkspace() {
         guard workspaceEditable else { return }
         let settings = WorkspaceSettings(touch: touchDraft, helper: helperDraft,
-            notes: noteDraft, drums: drumDraft, bpm: TapTempo.safeBPM(studio.bpm),
+            notes: noteDraft, drums: navigation.drumDraft, bpm: TapTempo.safeBPM(studio.bpm),
             orientation: studio.magicMouseOrientation,
             touchTuning: .init(customScale: studio.touchCustomScale))
         guard settings.isValid else {
@@ -862,7 +882,7 @@ struct ContentView: View {
             touchDraft = settings.touch
             helperDraft = settings.helper
             noteDraft = settings.notes
-            drumDraft = settings.drums
+            navigation.drumDraft = settings.drums
             studio.bpm = settings.bpm
             studio.setMagicMouseOrientation(settings.orientation)
             preparedWorkspace = nil
@@ -883,7 +903,11 @@ struct ContentView: View {
         case .midi: studio.midiRunning
         case .speaker: studio.systemAudioRunning
         case .touchBar: studio.touchBarKeyboardSession != nil || studio.liveHingeEnabled || studio.touchBarSustainOn || studio.touchBarOutputArmed || studio.tiltSimulator.armed
+        case .cameraStudio: studio.nativeHand.run != nil || studio.nativeHand.hasPendingCleanup
+        case .xboxStudio: studio.nativeGamepad.run != nil || studio.nativeGamepad.hasPendingCleanup
         case .mapping: studio.patchRunning || studio.groupGamepadsRunning ||
+            studio.nativeHand.run != nil || studio.nativeHand.hasPendingCleanup ||
+            studio.nativeGamepad.run != nil || studio.nativeGamepad.hasPendingCleanup ||
             studio.customPadOrGroupRecoveryBlocked || studio.builderDeviceRecoveryNotice != nil
         default: false
         }
@@ -1060,6 +1084,9 @@ private struct PerformanceOverview: View {
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @AppStorage("macStudioLanguage") private var studioLanguage = "en"
+    @ObservedObject var nativeHand: NativeInputSession
+    @ObservedObject var nativeGamepad: NativeInputSession
+    let openRoom: (PlayStudio) -> Void
     let open: (StudioMode) -> Void
     @ObservedObject var routes: StudioLiveRoutes
     let openHardware: (MacStudioSection) -> Void
@@ -1099,6 +1126,8 @@ private struct PerformanceOverview: View {
                                 .font(.callout).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                         }
+                        nativeSession(.hand, input: nativeHand, fallback: .pinch)
+                        nativeSession(.gamepad, input: nativeGamepad, fallback: .melody)
                         session("Xbox / Game Controller", detail: routes.gamepadStatus, symbol: "gamecontroller",
                                 active: routes.gamepadArmed, page: .liveRoutes,
                                 show: { openRoute(.xbox) }, stop: { routes.setGamepadArmed(false) })
@@ -1140,9 +1169,11 @@ private struct PerformanceOverview: View {
                                     active: true, page: .touchBar, stop: { studio.stopTiltSimulator() })
                         }
                         let builderRecovery = studio.builderDeviceRecoveryNotice
-                        session("Instrument Builder", detail: builderRecovery ?? studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
+                        let phone = studio.nativeStudioRun?.preset.mobile != nil
+                        session(phone ? "Phone surface" : "Instrument Builder", detail: builderRecovery ?? studio.patchStatus, symbol: "point.3.connected.trianglepath.dotted",
                                 active: studio.patchRunning, recovery: builderRecovery == nil ? nil : "Release pending",
-                                page: .mapping, stop: builderRecovery == nil ? studio.stopInstrumentPatch : studio.retryStoppedBuilderOutput)
+                                page: .mapping, show: phone ? { openRoom(.pocket) } : nil,
+                                stop: builderRecovery == nil ? studio.stopInstrumentPatch : studio.retryStoppedBuilderOutput)
                         session("Instrument Groups", detail: studio.groupGamepadStatus, symbol: "person.2",
                                 active: studio.groupGamepadsRunning, page: .mapping, stop: { studio.stopGroupGamepads() })
                         if studio.sequenceRunning || studio.sequenceCleanupPending {
@@ -1201,12 +1232,19 @@ private struct PerformanceOverview: View {
     private func text(_ key: String) -> String { macStudioText(key, language: studioLanguage) }
 
     private var hasListedSessions: Bool {
-        routes.gamepadArmed || routes.pocketArmed || keyboard.sessionID != nil || keyboard.inputUnavailable
+        nativeHand.run != nil || nativeGamepad.run != nil || nativeHand.hasPendingCleanup || nativeGamepad.hasPendingCleanup
+            || routes.gamepadArmed || routes.pocketArmed || keyboard.sessionID != nil || keyboard.inputUnavailable
             || studio.chordArmed || studio.touchRunning || studio.midiHelperRunning || studio.midiRunning
             || studio.stoppedBridgeAction != nil || studio.systemAudioRunning || studio.touchBarOutputArmed
             || studio.touchBarKeyboardSession != nil || studio.liveHingeEnabled || studio.tiltSimulator.armed
             || studio.patchRunning || studio.builderDeviceRecoveryNotice != nil || studio.groupGamepadsRunning
             || studio.sequenceRunning || studio.sequenceCleanupPending || studio.customPadOrGroupRecoveryBlocked
+    }
+
+    private func nativeSession(_ room: PlayStudio, input: NativeInputSession, fallback: StudioInstrumentPreset) -> some View {
+        session(room.rawValue, detail: input.status, symbol: room.symbol, active: input.run != nil,
+                recovery: input.hasPendingCleanup ? "Cleanup pending" : nil, page: .mapping,
+                show: { openRoom(room) }, stop: { studio.stopNativeStudio(input.run?.preset ?? fallback) })
     }
 
     private var bridgeStopAction: (() -> Void)? {

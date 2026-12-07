@@ -12,11 +12,11 @@ struct PocketSwiftStudioView: View {
     let fullInstrument: () -> Void
     let openDrumEditor: () -> Void
     @State private var tab = Tab.remote
-    @State private var source = SensorSource.phone
-    @State private var role = PlaySetupMobileRole.notes
+    @AppStorage("TIHULU.pocket.source.v1") private var source = SensorSource.phone
+    @AppStorage("TIHULU.pocket.role.v1") private var role = PlaySetupMobileRole.notes
     @State private var prepared: InstrumentPatch?
     @State private var connect = false
-    @State private var midi = true
+    @AppStorage("TIHULU.pocket.midi.v1") private var midi = true
     @State private var separate = false
 
     private enum Tab: String, CaseIterable {
@@ -91,12 +91,18 @@ struct PocketSwiftStudioView: View {
                 }
             }.padding(16)
         }.onAppear {
-            if let run = snapshot, let config = run.preset.mobile {
-                source = config.source; role = config.role; midi = studio.patchMIDIEnabled
-            }
+            restoreActiveSurface()
             updateSurface()
-        }.onChange(of: role) { _ in updateSurface() }
+        }.onChange(of: snapshot?.preset) { _ in restoreActiveSurface() }
+        .onChange(of: role) { _ in updateSurface() }
         .onChange(of: source) { _ in updateSurface() }
+    }
+
+    private func restoreActiveSurface() {
+        guard let config = snapshot?.preset.mobile else { return }
+        source = config.source
+        role = config.role
+        midi = studio.patchMIDIEnabled
     }
 
     private func updateSurface() { prepared = preset.patch(root:60,channel:0) }

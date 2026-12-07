@@ -268,7 +268,7 @@ private struct ScaleStudioManual: View {
                         player.move(viewID, gesture: id, pitch: offset.flatMap { ScalePianoKeys.pitch(first + $0, map: tuning, locked: locked, edit: edits[first + $0]) }, output: output)
                     },
                     up: { player.end(viewID, gesture: $0) },
-                    leave: { player.leave(viewID) }
+                    blur: { player.releaseInput(viewID) }, leave: { player.leave(viewID) }
                 ).frame(width: size.width, height: size.height).accessibilityHidden(true)
             }
         }
@@ -303,6 +303,7 @@ private struct ManualPointerCapture: NSViewRepresentable {
     let down: (UUID, Int?) -> Void
     let moved: (UUID, Int?) -> Void
     let up: (UUID) -> Void
+    let blur: () -> Void
     let leave: () -> Void
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) { view.actions = self }
@@ -359,7 +360,7 @@ private struct ManualPointerCapture: NSViewRepresentable {
             if let old = window {
                 NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: old)
                 NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: old)
-                if old !== newWindow { releaseInput() }
+                if old !== newWindow { releaseInput(closing: true) }
             }
             super.viewWillMove(toWindow: newWindow)
             if let newWindow {
@@ -368,11 +369,13 @@ private struct ManualPointerCapture: NSViewRepresentable {
                 }
             }
         }
-        @objc private func windowActivityEnded(_ notification: Notification) { releaseInput() }
-        private func releaseInput() {
+        @objc private func windowActivityEnded(_ notification: Notification) {
+            releaseInput(closing: notification.name == NSWindow.willCloseNotification)
+        }
+        private func releaseInput(closing: Bool) {
             gesture = nil
             typing.removeAll()
-            actions?.leave()
+            if closing { actions?.leave() } else { actions?.blur() }
         }
     }
 }
