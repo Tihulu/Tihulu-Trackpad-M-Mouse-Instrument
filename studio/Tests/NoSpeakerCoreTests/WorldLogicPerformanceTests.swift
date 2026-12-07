@@ -408,7 +408,7 @@ func worldPerformanceFirstPhysicalNeutralsReachMasterOnceOnEveryKeyboardInputCha
             }
             let master = filter.usesWorldMPE ? 0 : channel
             #expect(input.receive(word: word(0x90, 60, 99), from: binding, send: send) == .delivered)
-            for zone in TouchBarProfile.liftConfigurableZones {
+            for zone in TouchBarProfile.keyboardControlZones {
                 let cmd = try #require(zone.keyboardControl(at: 0.75))
                 let neutral = try #require(WorldLogicControlPolicy.neutral(for: cmd.destination))
                 let values = [cmd.destination: LegacyContinuousOwners.Value(cmd.value, neutral: neutral)]

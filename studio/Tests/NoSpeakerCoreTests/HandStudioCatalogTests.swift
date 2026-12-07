@@ -29,6 +29,7 @@ import NoSpeakerCore
         #expect(value.label == expected.label && value.group == expected.group)
         #expect(value.kind == expected.kind && value.octavePeriodic == expected.octavePeriodic)
         #expect(value.source == expected.source && value.note == expected.note)
+        #expect(value.equalDivisions == expected.equalDivisions)
         try #require(value.steps.count == expected.steps.count)
         // Platforms can differ by a few ULPs when computing historical fifth chains via log2.
         #expect(zip(value.steps, expected.steps).allSatisfy { abs($0.0 - $0.1) < 1e-10 },
@@ -65,4 +66,52 @@ import NoSpeakerCore
     #expect(throws: LogicWorldSet.ExportError.self) {
         try LogicWorldSet(cameraNotes: [60,60], channel: 1, degrees: [0,150], periodic: true, root: 60)
     }
+}
+
+@Test func handStudioCopiesAppliedWorldKeysIncludingPermissionsAndPerOctaveCents() throws {
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.ussak"))
+    let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .locked,
+        keyPermissions: [61: true, 65: false], centOverrides: [61: 150.25, 62: -35.125, 74: -9.5],
+        includeFiniteSpan: true))
+    let snapshot = try #require(HandStudioKeyboardTuning(name: preset.name, filter: filter,
+        firstInput: 60, source: preset.source, note: preset.note, commaDivisions: 53))
+    #expect(snapshot.tonic == 60)
+    #expect(snapshot.commaDivisions == 53)
+    #expect(snapshot.keys.first { $0.input == 65 } == nil)
+    #expect(snapshot.keys.first { $0.input == 61 }?.pitch == 62.5025)
+    #expect(snapshot.keys.first { $0.input == 62 }?.pitch == 61.64875)
+    #expect(snapshot.keys.first { $0.input == 74 }?.pitch == 73.905)
+    #expect(zip(snapshot.keys, snapshot.keys.dropFirst()).allSatisfy { $0.pitch <= $1.pitch })
+    for key in snapshot.keys {
+        let tuning = try #require(filter.worldKeyTuning(key.input))
+        #expect(abs(key.pitch - Double(tuning.anchor) - tuning.cents / 100) < 1e-10)
+    }
+    let base = try #require(URL(string: "http://127.0.0.1:40217/"))
+    let url = try snapshot.playerURL(base: base)
+    #expect(url.host == base.host && url.port == base.port && url.path == base.path)
+    let fragment = try #require(url.fragment)
+    #expect(fragment.hasPrefix("tihuluTuning="))
+    #expect(!fragment.contains("+") && !fragment.contains("/"))
+    var encoded = String(fragment.dropFirst("tihuluTuning=".count))
+        .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+    #expect(Data(base64Encoded: encoded) == (try snapshot.data()))
+}
+
+@Test func handStudioSnapshotsPreserveAllDenseAndFinitePitches() throws {
+    for preset in WorldTuningLibrary.presets {
+        let filter = try #require(PhysicalKeyboardScaleLock(world: preset, root: 48, channel: 0,
+            mode: .locked, centOverrides: [:], includeFiniteSpan: true))
+        let snapshot = try #require(HandStudioKeyboardTuning(name: preset.name, filter: filter,
+            firstInput: 48, source: preset.source, note: preset.note))
+        let expected = (0...127).compactMap { note -> Double? in
+            guard let pitch = filter.worldKeyTuning(note) else { return nil }
+            return Double(pitch.anchor) + pitch.cents / 100
+        }.sorted()
+        #expect(snapshot.keys.map(\.pitch) == expected)
+        #expect(try snapshot.data().count < 262_144)
+    }
+    let preset = try #require(WorldTuningLibrary.preset(id: "tr.rast"))
+    let highlight = try #require(PhysicalKeyboardScaleLock(world: preset, root: 60, channel: 0, mode: .highlight))
+    #expect(HandStudioKeyboardTuning(name: preset.name, filter: highlight, firstInput: 60, source: "", note: "") == nil)
 }

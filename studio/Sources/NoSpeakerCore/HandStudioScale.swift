@@ -9,22 +9,24 @@ public struct HandStudioScale: Codable, Identifiable, Sendable {
     public let kind: String
     public let source: String
     public let note: String
+    public let equalDivisions: Int?
 
     public static let nativeCatalog: [Self] = {
         let classical = ChordScale.allCases.map { scale in
             Self(id: "classical." + scale.rawValue, label: scale.rawValue, group: "Classical & chord scales",
                  steps: scale.intervals.map(Double.init), octavePeriodic: true, kind: "12-TET",
-                 source: "ChordScale", note: "Twelve-tone equal temperament.")
+                 source: "ChordScale", note: "Twelve-tone equal temperament.", equalDivisions: 12)
         }
         let jazz = JazzScalePreset.allCases.map { scale in
             Self(id: "jazz." + scale.rawValue, label: scale.title, group: "Jazz",
                  steps: scale.intervals.map(Double.init), octavePeriodic: true, kind: "12-TET",
-                 source: "JazzScalePreset", note: scale.practiceHint)
+                 source: "JazzScalePreset", note: scale.practiceHint, equalDivisions: 12)
         }
         let world = WorldTuningLibrary.presets.map { tuning in
             Self(id: tuning.id, label: tuning.name, group: tuning.region.rawValue,
                  steps: tuning.cents.map { $0 / 100 }, octavePeriodic: tuning.octavePeriodic,
-                 kind: tuning.kind.rawValue, source: tuning.source, note: tuning.note)
+                 kind: tuning.kind.rawValue, source: tuning.source, note: tuning.note,
+                 equalDivisions: tuning.equalDivisions)
         }
         return classical + jazz + world
     }()
@@ -35,7 +37,7 @@ extension HandStudioScale {
     public init(saved: SavedPracticeScale) {
         self.init(id: "saved." + saved.id.uuidString, label: saved.scale.name,
                   group: "My scales", steps: saved.scale.degreeCents.map { Double($0) / 100 },
-                  octavePeriodic: true, kind: "Custom", source: "My scales", note: "")
+                  octavePeriodic: true, kind: "Custom", source: "My scales", note: "", equalDivisions: nil)
     }
 }
 

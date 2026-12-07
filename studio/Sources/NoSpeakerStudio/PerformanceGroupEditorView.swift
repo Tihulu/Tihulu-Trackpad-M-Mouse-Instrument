@@ -11,6 +11,7 @@ struct PerformanceGroupEditorView: View {
     let editInBuilder:(InstrumentPatch)->Void
     @Binding var starter: PerformanceGroupStarterPreset
     @Binding var showDepthSetup: Bool
+    @Binding var setupExpanded: Bool
     let prepareNetworkCheck: () -> Void
     @State private var groupsExpanded=false
     @State private var offlinePreview:PerformanceGroupOfflinePreview?
@@ -1109,7 +1110,7 @@ struct PerformanceGroupEditorView: View {
     }
 
     private var quickPlayPanel:some View {
-        GroupBox("Play / setup") {
+        GroupBox(showDepthSetup ? "3 · Save, connect & choose sound" : "Play / setup") {
             VStack(alignment:.leading,spacing:6) {
                 Text(studio.groupGamepadStatus).font(.caption)
                 if !studio.groupGamepadsRunning && didLoad && !readFailed {
@@ -1200,9 +1201,9 @@ struct PerformanceGroupEditorView: View {
     }
 
     private var depthSetup: some View {
-        GroupBox("LiDAR · distance control") {
+        GroupBox("LiDAR assignment · notes, effects or both") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Use the native depth controller on a supported phone or tablet. Aim its depth sensor at the playing area, then calibrate the near and far positions on the device.")
+                Text("Choose the instrument that distance will control. In the assignment editor, select Notes, Helper or both.")
                     .font(.callout)
                 let group = profile.groups.first { $0.id == depthGroupID } ?? profile.groups.first
                 if let group {
@@ -1214,18 +1215,22 @@ struct PerformanceGroupEditorView: View {
                             Text("Player " + String(index + 1) + " · " + slot.rawValue).tag(slot)
                         }
                     }
-                    Button("Choose what movement controls…") {
+                    Button("Choose notes & effects…") {
                         do {
                             editingDepth = true
                             mobileDraft = try .init(profile: profile, groupID: group.id, source: depthSource)
                         } catch { message = "Review the saved group and select an available mobile slot." }
                     }.disabled(!profile.isValid)
                 }
-                Button("Add a new LiDAR group") {
+                if profile.groups.isEmpty {
+                    Text("Create an instrument group first. It gives the distance controller its own DAW MIDI input.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button(profile.groups.isEmpty ? "Create a distance instrument" : "Add another distance instrument") {
                     let group = PerformanceInstrumentGroup(name: "LiDAR " + String(profile.groups.count + 1))
                     if profile.add(group) { depthGroupID = group.id }
                 }.disabled(profile.groups.count >= PerformanceGroupProfile.maximumGroups)
-                Text("After choosing Notes, Helper or both, apply the mapping, save the groups and pair the device in Mobile group controllers.")
+                Text("Then apply the mapping, Save groups below, and pair the native companion in Mobile group controllers. Calibrate near and far positions on the device before playing.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Close LiDAR setup") { showDepthSetup = false }
             }.disabled(editingLocked || readFailed || !didLoad)
@@ -1235,10 +1240,16 @@ struct PerformanceGroupEditorView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             if showDepthSetup { depthSetup }
-            starterPanel
-            userPresetPanel
-            quickPlayPanel
-            offlinePreviewPanel
+            DisclosureGroup("Groups & Jam · multiple instruments", isExpanded: $setupExpanded) {
+                VStack(alignment: .leading, spacing: 10) {
+                    starterPanel
+                    DisclosureGroup("Saved group layouts") { userPresetPanel }
+                    DisclosureGroup("Try a layout without hardware") { offlinePreviewPanel }
+                }.padding(.top, 6)
+            }
+            if setupExpanded || showDepthSetup || groupSessionNeedsAttention {
+                quickPlayPanel
+            }
             // Keep pairing state independent of the advanced disclosure.
             // Collapsing manual controls must not retire a pending invitation.
             if supportedRemoteProfile && StudioController.groupRemoteStartEnabled {
@@ -1361,6 +1372,11 @@ struct PerformanceGroupEditorView: View {
                  String(pendingTunedStart?.haptics.count ?? 0) +
                  ". Close retained ports before another Start; closing does not reset the DAW receiver.")
         }
+    }
+
+    private var groupSessionNeedsAttention: Bool {
+        studio.groupGamepadsRunning || !studio.groupRegisteredIDs.isEmpty ||
+        !studio.groupCleanupIDs.isEmpty || studio.groupDisposalCount != 0
     }
 }
 

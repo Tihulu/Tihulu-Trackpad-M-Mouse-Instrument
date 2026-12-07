@@ -25,10 +25,52 @@ function readScale(scale) {
     source:"Imported from a local Studio JSON file.", note:""};
 }
 
+function readKeyboardTuning(value) {
+  if (value.version !== 1 || typeof value.name !== "string" || !value.name.trim() ||
+      bytes.encode(value.name).length > 256 || /[\p{Cc}\p{Cf}]/u.test(value.name) ||
+      !integerIn(value.tonic, 0, 127) || !integerIn(value.firstInput, 0, 127) ||
+      !Array.isArray(value.keys) || value.keys.length < 1 || value.keys.length > 128 ||
+      ![value.source, value.note].every(text => typeof text === "string" && bytes.encode(text).length <= 8192) ||
+      value.commaDivisions != null && value.commaDivisions !== 53)
+    throw new Error("Choose a supported Hand Studio keyboard tuning file.");
+  const inputs = new Set();
+  for (const [index, key] of value.keys.entries()) {
+    if (!object(key) || !integerIn(key.input, 0, 127) || inputs.has(key.input) ||
+        !Number.isFinite(key.pitch) || key.pitch < 0 || key.pitch > 127 ||
+        index > 0 && key.pitch < value.keys[index-1].pitch)
+      throw new Error("Keyboard tuning needs unique input keys and finite pitches in ascending order.");
+    inputs.add(key.input);
+  }
+  const root = Math.floor(value.keys[0].pitch);
+  let firstDegree = value.keys.findIndex(key => key.input >= value.firstInput && key.input < value.firstInput + 12);
+  if (firstDegree < 0) {
+    firstDegree = value.keys.reduce((nearest, key, index) =>
+      Math.abs(key.input - value.firstInput) < Math.abs(value.keys[nearest].input - value.firstInput) ? index : nearest, 0);
+  }
+  return {label:value.name + " · applied keyboard", group:personalGroup, kind:"Applied keyboard tuning",
+    octavePeriodic:false, steps:value.keys.map(key => key.pitch - root), root,
+    firstDegree, degreeCount:Math.min(12, value.keys.length - firstDegree),
+    nativeInputs:value.keys.map(key => key.input), nativeTonic:value.tonic,
+    commaDivisions:value.commaDivisions, source:value.source, note:value.note};
+}
+
+export function parseTuningFragment(fragment) {
+  const prefix = "#tihuluTuning=";
+  if (!fragment.startsWith(prefix)) return null;
+  const encoded = fragment.slice(prefix.length);
+  if (!encoded || encoded.length > Math.ceil(practiceFileLimit * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(encoded))
+    throw new Error("The camera tuning link is invalid or too large.");
+  const raw = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"));
+  const text = new TextDecoder("utf-8", {fatal:true}).decode(Uint8Array.from(raw, char => char.charCodeAt(0)));
+  return parsePracticeScales(text);
+}
+
 export function parsePracticeScales(text) {
   if (typeof text !== "string" || bytes.encode(text).length > practiceFileLimit)
     throw new Error("Choose a Studio scale file of at most 256 KiB.");
   const value = JSON.parse(text);
+  if (object(value) && value.format === "com.tihulu.instrument.hand-studio-keyboard")
+    return {"personal.keyboard":readKeyboardTuning(value)};
   if (!Array.isArray(value)) return {"personal.single":readScale(value)};
   if (value.length > 128) throw new Error("A Studio library can contain up to 128 saved scales.");
   if (!value.length) throw new Error("This Studio library has no saved scales.");

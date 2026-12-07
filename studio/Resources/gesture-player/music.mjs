@@ -1,3 +1,4 @@
+import {resolveHelperGestures} from "./expressive-helpers.mjs";
 import {studioScales, scaleAliases} from "./scale-catalog.mjs";
 
 // Keep existing mapper configurations readable, with each native scale listed once in the picker.
@@ -18,15 +19,16 @@ export function replacePersonalScales(records) {
 export const layouts = {
   note:        {label:"Melody", roles:["note"]},
   chord:       {label:"Chords", roles:["chord"]},
-  helper:      {label:"Helper only", roles:["helper"]},
+  multiHelper: {label:"Helpers", roles:["multiHelper"]},
+  helper:      {label:"Helpers", roles:["helper"]},
   twoNotes:    {label:"Two melodies", roles:["note", "note"]},
-  noteHelper:  {label:"Melody + Helper", roles:["note", "helper"]},
-  chordHelper: {label:"Chords + Helper", roles:["chord", "helper"]},
+  noteHelper:  {label:"Melody + Helpers", roles:["note", "helper"]},
+  chordHelper: {label:"Chords + Helpers", roles:["chord", "helper"]},
   twoHelpers:  {label:"Two Helpers", roles:["helper", "helper"]},
   fingerChords: {label:"Finger chords · 1–5", roles:["fingerChord"]},
   expressiveChords: {label:"Finger chords + Helpers · one hand", roles:["fingerChord"]},
-  fingerChordHelper: {label:"Finger chords + Helper · two hands", roles:["fingerChord", "helper"]},
-  multiHelper: {label:"Keyboard · multi-gesture Helper", roles:["multiHelper"]}
+  fingerChordHelper: {label:"Finger chords + Helpers · two hands", roles:["fingerChord", "helper"]},
+  fingerChordMelody: {label:"Finger chords + Melody · two hands", roles:["fingerChord", "note"]}
 };
 
 export const chords = {
@@ -45,16 +47,6 @@ function degreePitch(root, scale, degree) {
   if (!octavePeriodic && degree >= steps.length) return undefined;
   const octave = Math.floor(degree / steps.length);
   return root + octave * 12 + steps[degree % steps.length];
-}
-
-function chordPitches(root, scale, degree, intervals, degreeOffsets) {
-  const base = degreePitch(root, scale, degree);
-  if (base == null) return [];
-  const pitches = intervals ? intervals.map(offset => base + offset)
-                            : degreeOffsets.map(offset => degreePitch(root, scale, degree + offset));
-  // A finite measurement can span more than one octave, or end well before one.
-  const limit = scale.octavePeriodic ? 127 : Math.min(127, root + scale.steps.at(-1));
-  return pitches.filter(pitch => pitch != null && pitch <= limit);
 }
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
@@ -90,46 +82,228 @@ export const chordSlotChoices = Object.fromEntries(
 );
 export const defaultFingerSlots = Object.freeze(["1/3","2/3","3/3","4/3","5/3"]);
 export const jazzFingerSlots = Object.freeze(["2/7","5/7","1/7","4/7","6/7"]);
+export const maximumChordNotes = 12;
 
-function fingerSlot(id, count, root, scale) {
-  const [number, shape] = id.split("/");
-  const degree = Number(number) - 1;
-  const pitch = degreePitch(root, scale, degree);
-  if (pitch == null || pitch > 127) return {count, degree, label:pitch == null ? "Outside reference" : "Outside MIDI range", pitches:[]};
-  const seventh = shape === "7" || ["maj7", "min7", "dom7"].includes(shape);
-  const intervals = shape === "maj7" ? [0,4,7,11] : shape === "min7" ? [0,3,7,10] : chords[shape]?.intervals;
-  const pitches = chordPitches(root, scale, degree, intervals, seventh ? [0,2,4,6] : [0,2,4]);
-  return {count, degree, label:chordName(pitch, pitches, degree, pitches.length === 4), pitches};
+function absoluteChordPitches({notes,inversion=0}, octaveOffset=0) {
+  let pitches=notes.map(note=>note.midi+note.cents/100);
+  if (new Set(pitches.map(pitch=>Math.round(pitch*1e9))).size !== pitches.length)
+    throw new RangeError("Each chord voice must have a distinct pitch.");
+  if (inversion) {
+    pitches.sort((a,b)=>a-b);
+    pitches=pitches.map((pitch,index)=>pitch+(index<inversion?12:0)).sort((a,b)=>a-b);
+  }
+  pitches = pitches.map(pitch => pitch + 12*octaveOffset);
+  if (pitches.some(pitch=>pitch<0 || pitch>127)) throw new RangeError("Each chord voice must stay within MIDI 0–127 after inversion and octave shift.");
+  if (new Set(pitches.map(pitch=>Math.round(pitch*1e9))).size !== pitches.length)
+    throw new RangeError("This inversion places two voices on the same pitch.");
+  return pitches;
 }
 
-export function getFingerChordChoices({scale="major", root=60} = {}) {
-  if (!Object.hasOwn(scales, scale) || !Number.isFinite(root) || root < 0 || root > 127)
+// Degree is relative to the selected visible range, as in the factory slot IDs.
+// Copies keep a running instrument independent of later edits to its draft.
+export function normalizeChordSlot(slot) {
+  if (typeof slot === "string") {
+    if (!Object.hasOwn(chordSlotChoices,slot)) throw new RangeError("Choose a valid finger chord.");
+    const [number,shape] = slot.split("/");
+    const intervals = shape === "maj7" ? [0,4,7,11] : shape === "min7" ? [0,3,7,10] : chords[shape]?.intervals;
+    return {name:"",degree:Number(number)-1,...(intervals ? {intervals:[...intervals]}
+      : {degreeOffsets:shape === "7" ? [0,2,4,6] : [0,2,4]})};
+  }
+  if (!slot || typeof slot !== "object" || Array.isArray(slot) ||
+      ![null,Object.prototype].includes(Object.getPrototypeOf(slot)) ||
+      Object.keys(slot).some(key => !["name","degree","degreeOffsets","intervals","notes","inversion","octaveOffset"].includes(key)))
+    throw new RangeError("Choose one finger chord root and one set of degree or semitone offsets.");
+  const octaveOffset = Object.hasOwn(slot,"octaveOffset") ? slot.octaveOffset : 0;
+  if (!Number.isInteger(octaveOffset) || Math.abs(octaveOffset)>10)
+    throw new RangeError("Choose a whole chord octave offset between −10 and +10.");
+  const register = octaveOffset ? {octaveOffset} : {};
+  const name = slot.name ?? "";
+  if (typeof name !== "string" || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name))
+    throw new RangeError("Use a finger chord name of up to 80 characters.");
+  if (Object.hasOwn(slot,"notes")) {
+    if (["degree","degreeOffsets","intervals"].some(key=>Object.hasOwn(slot,key)) ||
+        !Array.isArray(slot.notes) || slot.notes.length<1 || slot.notes.length>maximumChordNotes)
+      throw new RangeError("Choose 1–12 individual notes without a shared chord root.");
+    const notes=slot.notes.map(note=>{
+      if (!note || typeof note!=="object" || Array.isArray(note) ||
+          ![null,Object.prototype].includes(Object.getPrototypeOf(note)) ||
+          Object.keys(note).some(key=>!["midi","cents"].includes(key)) ||
+          !Number.isInteger(note.midi) || note.midi<0 || note.midi>127 ||
+          !Number.isFinite(note.cents??0) || Math.abs(note.cents??0)>200)
+        throw new RangeError("Each voice needs a MIDI note from 0–127 and a cent offset from −200 to +200.");
+      const cents=note.cents??0, pitch=note.midi+cents/100;
+      if (pitch<0 || pitch>127) throw new RangeError("Each tuned chord voice must stay within MIDI 0–127.");
+      return {midi:note.midi,cents};
+    });
+    const inversion=slot.inversion??0;
+    if (!Number.isInteger(inversion) || inversion<0 || inversion>=notes.length)
+      throw new RangeError("Choose an inversion from 0 to one less than the number of voices.");
+    const result={name:name.trim(),notes,inversion,...register};
+    absoluteChordPitches(result,octaveOffset);
+    return result;
+  }
+  if (Object.hasOwn(slot,"inversion") || !Number.isInteger(slot.degree) || slot.degree<0 || slot.degree>128 ||
+      (Object.hasOwn(slot,"degreeOffsets") === Object.hasOwn(slot,"intervals")))
+    throw new RangeError("Choose one chord root and one offset form; use individual notes for inversions.");
+  const kind = Object.hasOwn(slot,"degreeOffsets") ? "degreeOffsets" : "intervals";
+  const offsets = slot[kind];
+  if (!Array.isArray(offsets) || offsets.length < 1 || offsets.length > maximumChordNotes || offsets[0] !== 0 ||
+      !offsets.every((offset,index) => Number.isFinite(offset) && offset >= 0 &&
+        offset <= (kind === "degreeOffsets" ? 128 : 127) &&
+        (kind !== "degreeOffsets" || Number.isInteger(offset)) && (index === 0 || offset > offsets[index-1])))
+    throw new RangeError("Use 1–12 distinct increasing chord offsets, beginning with 0.");
+  return {name:name.trim(),degree:slot.degree,[kind]:[...offsets],...register};
+}
+
+export function convertChordSlot(slot, representation, {scale="major",firstDegree=0,root=60} = {}) {
+  if (!["degrees","intervals","notes"].includes(representation) || !Object.hasOwn(scales,scale) ||
+      !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128 ||
+      !Number.isFinite(root) || root<0 || root>127)
+    throw new RangeError("Choose a valid chord representation and tuning range.");
+  const definition=normalizeChordSlot(slot), tuning=scales[scale];
+  const register=definition.octaveOffset ? {octaveOffset:definition.octaveOffset} : {};
+  if (definition.notes) {
+    if (representation === "notes") return definition;
+    const offset=definition.octaveOffset ?? 0;
+    const pitches=absoluteChordPitches(definition,offset).map(pitch=>pitch-12*offset).sort((a,b)=>a-b);
+    let relativeRoot;
+    for (let offset=0;offset<=128;offset++) {
+      const pitch=degreePitch(root,tuning,firstDegree+offset);
+      if (pitch == null) break;
+      if (Math.abs(pitch-pitches[0])<=1e-9) {relativeRoot=offset;break;}
+    }
+    if (relativeRoot == null)
+      throw new RangeError("This absolute bass note is outside the selected scale degrees. Keep individual notes to preserve its octave and tuning.");
+    return convertChordSlot({...register,name:definition.name,degree:relativeRoot,intervals:pitches.map(pitch=>pitch-pitches[0])},
+      representation,{scale,firstDegree,root});
+  }
+  const degree=firstDegree+definition.degree;
+  const base=degreePitch(root,tuning,degree);
+  const outside=()=>new RangeError("A chord note is outside this finite tuning reference. Keep the current notes or choose another root.");
+  if (base == null) throw outside();
+  const intervals=definition.intervals ?? definition.degreeOffsets.map(offset=>{
+    const pitch=degreePitch(root,tuning,degree+offset);
+    if (pitch == null) throw outside();
+    return pitch-base;
+  });
+  if (!tuning.octavePeriodic && intervals.some(interval=>base+interval>root+tuning.steps.at(-1)+1e-9)) throw outside();
+  if (representation === "notes") return normalizeChordSlot({...register,name:definition.name,notes:intervals.map(interval=>{
+    const pitch=base+interval,midi=Math.round(pitch);
+    return {midi,cents:(pitch-midi)*100};
+  }),inversion:0});
+  if (representation === "intervals")
+    return normalizeChordSlot({...register,name:definition.name,degree:definition.degree,intervals});
+  const degreeOffsets=definition.degreeOffsets ?? intervals.map(interval=>{
+    const target=base+interval;
+    for (let offset=0;offset<=128;offset++) {
+      const pitch=degreePitch(root,tuning,degree+offset);
+      if (pitch == null) break;
+      // Permit floating-point arithmetic noise only; never quantize a custom pitch.
+      if (Math.abs(pitch-target)<=1e-9) return offset;
+    }
+    throw new RangeError("These intervals do not match exact degrees of this scale. Keep semitone intervals to preserve the chord.");
+  });
+  return normalizeChordSlot({...register,name:definition.name,degree:definition.degree,degreeOffsets});
+}
+
+// Resolve the voicing before selecting its register. A finite reference defines
+// its available degrees; moving that voicing by 12 preserves every cent offset.
+function unshiftedFingerPitches(definition, root, scale, firstDegree) {
+  if (definition.notes) {
+    const octave = definition.octaveOffset ?? 0;
+    return absoluteChordPitches(definition,octave).map(pitch=>pitch-12*octave);
+  }
+  const degree = firstDegree + definition.degree, base = degreePitch(root,scale,degree);
+  if (base == null) return [];
+  const voices = definition.intervals ? definition.intervals.map(offset=>base+offset) :
+    definition.degreeOffsets.map(offset=>degreePitch(root,scale,degree+offset));
+  return voices.filter(p=>p!=null && (scale.octavePeriodic || p<=root+scale.steps.at(-1)));
+}
+
+function atChordOctave(pitches, offset) {
+  if (!offset) return pitches.filter(p=>p>=0 && p<=127); // legacy upper-edge voicings
+  const moved = pitches.map(p=>p+12*offset);
+  return moved.every(p=>p>=0 && p<=127) ? moved : [];
+}
+
+export function chordOctaveChoices(slot, {root=60,scale="major",firstDegree=0} = {}) {
+  const definition=normalizeChordSlot(slot);
+  const base=unshiftedFingerPitches(definition,root,scales[scale],firstDegree);
+  const choices=[];
+  for (let offset=-10; offset<=10; offset++) {
+    const pitches=atChordOctave(base,offset);
+    if (!pitches.length || (definition.notes && pitches.length!==base.length)) continue;
+    const bass=Math.min(...pitches);
+    choices.push({offset,label:displayPitch(bass)+" · "+(offset===0 ? "Original" :
+      (offset>0 ? "+" : "−")+Math.abs(offset)+(Math.abs(offset)===1?" octave":" octaves"))});
+  }
+  return choices;
+}
+
+function fingerSlot(slot, count, root, scale, firstDegree = 0) {
+  const definition = normalizeChordSlot(slot);
+  const offset = definition.octaveOffset ?? 0;
+  const voices = unshiftedFingerPitches(definition,root,scale,firstDegree);
+  const pitches = atChordOctave(voices,offset);
+  const degree = definition.notes ? null : firstDegree + definition.degree;
+  if (!pitches.length) return {count,degree,label:voices.length?"Outside MIDI range":"Outside reference",pitches};
+  const label = definition.notes ? displayPitch(pitches[0],false)+" · individual notes" :
+    chordName(pitches[0],pitches,degree,pitches.length===4);
+  return {count,degree,label:definition.name || label,pitches};
+}
+
+function laneChordDefinition(chord, degree) {
+  const intervals=chords[chord].intervals;
+  return intervals ? {degree,intervals} : {degree,degreeOffsets:[0,2,4]};
+}
+
+// Every offered register can play every available lane, including its top voice.
+export function laneChordOctaves({chord,scale,root},lanes) {
+  const definitions=lanes.map(({degree})=>laneChordDefinition(chord,degree));
+  const context={scale,root};
+  const options=chordOctaveChoices(definitions[0],context);
+  const voices=definitions.flatMap(d=>unshiftedFingerPitches(d,root,scales[scale],0));
+  return options.filter(({offset})=>!offset || atChordOctave(voices,offset).length);
+}
+
+export function getFingerChordChoices({scale="major", root=60, firstDegree=0} = {}) {
+  if (!Object.hasOwn(scales, scale) || !Number.isFinite(root) || root < 0 || root > 127 ||
+      !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128)
     throw new RangeError("Invalid finger chord tuning");
   return Object.entries(chordSlotChoices).map(([id, description]) => {
-    const {pitches, label} = fingerSlot(id, 0, root, scales[scale]);
-    return {id, pitches, label:description + " · " + label};
+    const {pitches, label, degree} = fingerSlot(id, 0, root, scales[scale], firstDegree);
+    return {id, pitches, label:description.replace(/^Degree \d+/, "Degree " + (degree + 1)) + " · " + label};
   });
 }
 
 // Bounds use camera display coordinates (0 at the top), with the outer bands extending to the edges.
-export function getGestureLegend({scale="major", root=60, chord="auto", chordSlots=defaultFingerSlots} = {}) {
-  if (!Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) || !Number.isFinite(root) || root < 0 || root > 127 ||
-      !Array.isArray(chordSlots) || chordSlots.length !== 5 || !chordSlots.every(slot => Object.hasOwn(chordSlotChoices, slot)))
+export function getGestureLegend({scale="major", root=60, chord="auto", chordSlots=defaultFingerSlots,
+  firstDegree=0, degreeCount=129,chordOctaveOffset=0} = {}) {
+  if (!Number.isInteger(chordOctaveOffset) || Math.abs(chordOctaveOffset)>10 || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) || !Number.isFinite(root) || root < 0 || root > 127 ||
+      !Number.isInteger(firstDegree) || firstDegree < 0 || firstDegree > 128 ||
+      !Number.isInteger(degreeCount) || degreeCount < 1 || degreeCount > 129 ||
+      !Array.isArray(chordSlots) || chordSlots.length !== 5)
     throw new RangeError("Invalid gesture legend");
   const tuning = scales[scale];
   let lastDegree = tuning.steps.length - (tuning.octavePeriodic ? 0 : 1);
   while (lastDegree > 0 && degreePitch(root, tuning, lastDegree) > 127) lastDegree--;
-  const spacing = lastDegree ? .70 / lastDegree : 0;
-  const lanes = Array.from({length:lastDegree + 1}, (_, degree) => {
-    const y = lastDegree ? .85 - spacing * degree : .5;
+  const startDegree = Math.min(firstDegree, lastDegree);
+  lastDegree = Math.min(lastDegree, startDegree + degreeCount - 1);
+  const lastLane = lastDegree - startDegree;
+  const spacing = lastLane ? .70 / lastLane : 0;
+  const lanes = Array.from({length:lastLane + 1}, (_, index) => {
+    const degree = startDegree + index;
+    const y = lastLane ? .85 - spacing * index : .5;
     const pitch = degreePitch(root, tuning, degree);
-    const pitches = chordPitches(root, tuning, degree, chords[chord].intervals, [0,2,4]);
+    const definition=laneChordDefinition(chord,degree);
+    const voices=unshiftedFingerPitches(definition,root,tuning,0);
+    const pitches=atChordOctave(voices,chordOctaveOffset);
     const minY = degree === lastDegree ? 0 : y - spacing / 2;
-    const maxY = degree === 0 ? 1 : y + spacing / 2;
+    const maxY = index === 0 ? 1 : y + spacing / 2;
     return {degree, y, minY, maxY, pitch, pitches, label:displayPitch(pitch),
-      chordLabel:chordName(pitch, pitches, degree % tuning.steps.length, pitches.length === 4)};
+      chordLabel:pitches.length ? chordName(pitches[0], pitches, degree % tuning.steps.length, pitches.length === 4) : "Outside MIDI range"};
   });
-  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, tuning));
+  const fingers = chordSlots.map((slot, i) => fingerSlot(slot, i+1, root, tuning, startDegree));
   return {lanes, fingers};
 }
 
@@ -152,12 +326,14 @@ function countFingers(points, aspect, palmSize) {
   return count;
 }
 
-function stableCount(hand, prior, time) {
+function stableCount(hand, prior, time, debounceMS, stableFrames) {
   const continued = prior && prior.candidate === hand.count && time >= prior.since;
   const since = continued ? prior.since : time;
-  // Require two observations and ~0.1 s of the same shape. Frame rate varies widely between devices.
-  const stable = continued && time - since >= 100 ? hand.count : prior?.stableCount ?? null;
-  return {candidate:hand.count, since, stableCount:stable};
+  const frames = continued ? (prior.frames ?? 1)+1 : 1;
+  // Both elapsed time and a frame count must confirm the new shape; a slower
+  // feed cannot turn one isolated prediction into a held chord by waiting.
+  const stable = frames >= stableFrames && time-since >= debounceMS ? hand.count : prior?.stableCount ?? null;
+  return {candidate:hand.count, since, frames, stableCount:stable};
 }
 
 function observation(landmarks, category, aspect, mirror, needsFingers) {
@@ -176,16 +352,48 @@ function observation(landmarks, category, aspect, mirror, needsFingers) {
   if (palm < 0.025) return {framingHint:"closer"};
   const side = category?.categoryName;
   const identity = category?.score >= 0.8 && (side === "Left" || side === "Right") ? side : null;
+  // Signed palm area distinguishes opposite knuckle orders. A hand seen edge-on
+  // has little area, so its shape cannot corroborate a conflicting side label.
+  const palmArea = aspect * ((landmarks[5].x-landmarks[17].x)*(landmarks[9].y-landmarks[0].y) -
+    (landmarks[5].y-landmarks[17].y)*(landmarks[9].x-landmarks[0].x));
   return {
     x:mirror ? 1 - palmX : palmX, y:1 - palmY, identity, landmarks,
+    palmSize:palm, palmFacing:Math.abs(palmArea) >= .2*palm*palm ? Math.sign(palmArea) : 0,
     // Wrist-to-middle-knuckle length in image heights, independent of mirrored X and pixel aspect.
     proximity:clamp((palm - .06) / .18),
     count:needsFingers ? countFingers(landmarks, aspect, palm) : null,
+    indexRaised:distance(landmarks[0],landmarks[8]) > 1.18 * palm,
+    middleRaised:distance(landmarks[0],landmarks[12]) > 1.18 * palm,
     filter:needsFingers ? clamp(.5 + Math.atan2((mirror ? -1 : 1) * aspect * (landmarks[9].x - landmarks[0].x),
       landmarks[0].y - landmarks[9].y) / (Math.PI / 2)) : null,
     // Same aperture calculation as AirHandSample and AirPinchGate in NoSpeakerCore.
-    aperture:clamp(distance(landmarks[4], landmarks[8]) / (1.5 * palm))
+    aperture:clamp(distance(landmarks[4], landmarks[8]) / (1.5 * palm)),
+    sustainAperture:clamp(distance(landmarks[4], landmarks[12]) / (1.5 * palm))
   };
+}
+
+// Correct at most one contradictory side classification on consecutive, close
+// views of the same palm. Compare knuckles rather than fingertips so a visible
+// opening or fist can still release immediately under the usual gesture gates.
+function stabilizeHandedness(observed, tracks, time, aspect, noteGapMS) {
+  for (const hand of observed) {
+    if (!hand.identity || !hand.palmFacing) continue;
+    const nearby = tracks.filter(track => track && Math.hypot((track.x-hand.x)*aspect,track.y-hand.y) < .14);
+    if (nearby.length !== 1) continue;
+    const prior = nearby[0];
+    // Even a current finger-chord observation can arrive more than 150 ms
+    // after its predecessor. Corroborate one side error within the chosen
+    // short gap, never across a missing observation or an extended hold.
+    const maxInterval = prior.role === "fingerChord" ? Math.max(150, Math.min(noteGapMS, 250)) : 150;
+    if (!prior.identity || hand.identity === prior.identity || prior.wasMissing || prior.correctedSide ||
+        time < prior.sideConfirmedAt || time-prior.sideConfirmedAt >= maxInterval || prior.palmFacing !== hand.palmFacing ||
+        (!prior.pitches.length && prior.role !== "helper" && prior.role !== "multiHelper")) continue;
+    const radius = Math.min(.085,.45*Math.min(hand.palmSize,prior.palmSize));
+    if (![0,5,9,17].every(i => Math.hypot((hand.landmarks[i].x-prior.landmarks[i].x)*aspect,
+        hand.landmarks[i].y-prior.landmarks[i].y) <= radius)) continue;
+    hand.identity = prior.identity;
+    hand.correctedSide = true;
+  }
 }
 
 function matchCost(previous, hand, slot) {
@@ -209,14 +417,34 @@ function assignSlots(previous, observed) {
   return forward <= reverse ? [a, b] : [b, a];
 }
 
-export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", swap=false, chordSlots=defaultFingerSlots, noteGapMS=0} = {}) {
+export function createGestureMapper({layout="note", scale="major", root=60, mirror=true, chord="auto", chordOctaveOffset=0, swap=false,
+  chordSlots=defaultFingerSlots, noteGapMS=0, firstDegree=0, degreeCount=129,
+  controllers=[], helperAssignments=[], fingerDebounceMS=100, fingerStableFrames=2, legato=true} = {}) {
   if (!Object.hasOwn(layouts, layout) || !Object.hasOwn(scales, scale) || !Object.hasOwn(chords, chord) ||
-      !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 250)
+      !Number.isFinite(root) || root < 0 || root > 127 || !Number.isFinite(noteGapMS) || noteGapMS < 0 || noteGapMS > 1000 ||
+      !Number.isFinite(fingerDebounceMS) || fingerDebounceMS < 40 || fingerDebounceMS > 500 ||
+      !Number.isInteger(fingerStableFrames) || fingerStableFrames < 1 || fingerStableFrames > 5 || typeof legato !== "boolean" ||
+      !Array.isArray(controllers) || !Array.isArray(helperAssignments))
     throw new RangeError("Invalid gesture mapping");
   const roles = swap ? [...layouts[layout].roles].reverse() : layouts[layout].roles;
   const tracks = roles.map(() => null);
-  const needsFingers = roles.includes("fingerChord") || roles.includes("multiHelper");
-  const legend = getGestureLegend({scale, root, chord, chordSlots});
+  const needsFingers = roles.some(role => ["fingerChord","multiHelper","helper"].includes(role));
+  const chordGestures = roles.map((role,slot) => {
+    if (role !== "fingerChord") return new Set();
+    const assignment=helperAssignments.find(item => item?.slot === slot && item.mode === "chord");
+    const selected=assignment?.controllers ?? (["expressiveChords","fingerChordMelody"].includes(layout) ? controllers : []);
+    return new Set(Object.values(resolveHelperGestures("chord",selected,assignment?.gestures)));
+  });
+  let legend = getGestureLegend({scale, root, chord, chordSlots, firstDegree, degreeCount,chordOctaveOffset});
+  const tuning = {steps:[...scales[scale].steps],octavePeriodic:scales[scale].octavePeriodic};
+  function setChordSlots(slots) {
+    if (!Array.isArray(slots) || slots.length !== 5) throw new RangeError("Choose exactly five finger chords.");
+    const fingers = slots.map((slot,index)=>fingerSlot(slot,index+1,root,tuning,legend.lanes[0].degree));
+    // Validate the entire bank before replacing it. Existing gap observations
+    // retain their original notes/deadlines; only a fresh hand selects the bank.
+    legend = {...legend,fingers};
+  }
+  let nextTrackID = 1;
 
   // Only a previously active note may bridge a brief missing prediction. The deadline
   // starts at the last actual observation and never moves forward on empty frames.
@@ -230,6 +458,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
     const frame = {...pendingFrame,
       hands:pendingFrame.hands.filter(hand => !slots.includes(hand.slot)),
       pitches:pendingFrame.pitches.filter(note => !slots.includes(note.slot))};
+    delete frame.rearticulatePitches;
     pendingFrame = frame.hands.some(hand => hand.missingUntil != null) ? frame : null;
     return frame;
   }
@@ -257,8 +486,10 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       }
       if (a.identity && a.identity === b.identity) { a.identity = null; b.identity = null; }
     }
+    stabilizeHandedness(observed,tracks,time,width/height,noteGapMS);
     const assigned = assignSlots(tracks, observed);
     const frame = emptyFrame();
+    const rearticulate = [];
     const rejected = candidates.find(hand => hand.framingHint);
     if (rejected && observed.length < roles.length) frame.framingHint = rejected.framingHint;
     // Explicitly invalid / poorly framed observations still release immediately.
@@ -285,34 +516,65 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       }
       const armed = hand.aperture >= 0.35 || Boolean(prior?.armed);
       const pinched = armed && (prior?.pinched ? hand.aperture < 0.35 : hand.aperture <= 0.18);
+      // A folded middle finger sits closer to the thumb in one-finger chords;
+      // its own narrower pinch gate lets that ordinary shape arm and release.
+      const sustainArmed = hand.sustainAperture >= .24 || Boolean(prior?.sustainArmed);
+      // The thumb-middle gesture must be distinct from thumb-index bend. A fist
+      // cannot activate either same-hand chord effect, even during count debounce.
+      const sustainPinched = sustainArmed && (hand.count > 0 || hand.middleRaised) &&
+        (prior?.sustainPinched ? hand.sustainAperture < .24 : hand.sustainAperture <= .12) &&
+        hand.sustainAperture + .06 < hand.aperture;
       const level = clamp((hand.y - 0.15) / 0.70);
       const position = level * (legend.lanes.length - 1);
       let degree = Math.round(position);
       // Use a 0.16-degree deadband around each boundary while pitch is sustained.
       if (prior?.pinched && pinched && Math.abs(position - prior.degree) <= 0.66) degree = prior.degree;
       const role = roles[slot];
-      const counting = role === "fingerChord" || role === "multiHelper";
-      const countState = counting ? stableCount(hand, prior, time) : {};
+      const counting = role === "fingerChord" || role === "multiHelper" || role === "helper";
+      const effectPinched = counting ? pinched && !sustainPinched && (hand.count > 0 || hand.indexRaised) : pinched;
+      const chordFrozen = role === "fingerChord" && prior?.stableCount > 0 &&
+        ((effectPinched && (chordGestures[slot].has("pinchSlide") || chordGestures[slot].has("indexPinch"))) ||
+         (sustainPinched && chordGestures[slot].has("middlePinch")));
+      // Pinching an effect changes the visible finger count. Keep the chosen
+      // chord until that gesture ends, then debounce a fresh chord shape.
+      const countState = !counting ? {} : chordFrozen
+        ? {candidate:null,since:time,stableCount:prior.stableCount}
+        : stableCount(hand, prior?.chordFrozen ? {...prior,candidate:null} : prior, time, fingerDebounceMS, fingerStableFrames);
       const selected = countState.stableCount > 0 ? legend.fingers[countState.stableCount - 1] : null;
+      const fist = countState.stableCount === 0 && hand.count === 0 && !effectPinched && !sustainPinched;
       const lane = legend.lanes[degree];
       let pitches = [];
       if (role === "fingerChord") pitches = selected?.pitches ?? [];
       if (pinched && role === "chord") pitches = lane.pitches;
       if (pinched && role === "note" && lane.pitch <= 127) pitches = [lane.pitch];
+      if (!legato && role === "fingerChord" && pitches.length && prior?.pitches?.length &&
+          (pitches.length !== prior.pitches.length || pitches.some(pitch=>!prior.pitches.includes(pitch)))) {
+        for (const pitch of pitches) if (prior.pitches.includes(pitch)) rearticulate.push({slot,pitch});
+      }
       const value = role === "helper" ? level : null;
+      const trackID = prior?.trackID ?? nextTrackID++;
       // No coordinates or skeleton are reported while the detector cannot see the hand.
-      const held = noteGapMS > 0 && pitches.length ? {slot,role,pitches,identity:hand.identity,
+      const held = noteGapMS > 0 && pitches.length ? {slot,role,pitches,identity:hand.identity,trackID,
         expression:level,filter:hand.filter,missingUntil:time+noteGapMS} : null;
-      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, armed, pinched, degree, held, ...countState};
-      frame.hands.push({slot, role, x:hand.x, y:hand.y, identity:hand.identity, pinched, armed, pitches, value, landmarks:hand.landmarks,
+      tracks[slot] = {x:hand.x, y:hand.y, identity:hand.identity || prior?.identity || null, trackID,role,
+        landmarks:hand.landmarks,palmSize:hand.palmSize,palmFacing:hand.palmFacing,
+        correctedSide:hand.correctedSide || (!hand.identity && prior?.correctedSide),
+        sideConfirmedAt:hand.identity && !hand.correctedSide ? time : prior?.sideConfirmedAt,
+        armed,pinched,sustainArmed,sustainPinched,chordFrozen,degree,pitches,held,...countState};
+      frame.hands.push({slot, role, x:hand.x, y:hand.y, identity:hand.identity, trackID, pinched:effectPinched,
+        sustainPinched,chordFrozen,fist,armed,pitches,value,landmarks:hand.landmarks,
+        timestamp:time,aperture:hand.aperture,
         degree, pitchLabel:lane.label, count:hand.count, stableCount:countState.stableCount ?? null,
         chordLabel:role === "fingerChord" ? selected?.label ?? "" : lane.chordLabel, expression:level, filter:hand.filter, proximity:hand.proximity});
       for (const pitch of pitches) frame.pitches.push({slot, pitch});
       if (value !== null) frame.helpers.push({slot, value});
     }
+    const attacks = rearticulate.filter(candidate=>!frame.pitches.some(note=>
+      note.slot !== candidate.slot && note.pitch === candidate.pitch)).map(note=>note.pitch);
+    if (attacks.length) frame.rearticulatePitches=[...new Set(attacks)];
     return frame;
   }
-  return {update, reset, expireMissing};
+  return {update, reset, expireMissing, setChordSlots};
 }
 
 // Paired clients can address only host-advertised logical keys and Helper lanes.

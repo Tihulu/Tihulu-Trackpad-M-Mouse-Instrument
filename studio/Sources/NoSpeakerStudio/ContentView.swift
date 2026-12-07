@@ -500,10 +500,14 @@ struct ContentView: View {
                             var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
                             if page == .mapping {
                                 let frames = StudioLayoutGeometry.frames(in: window)
-                                for (marker, entry) in [("play-setup-air-motion", "AIR_MOTION_ENTRY"),
-                                                        ("play-setup-pads-chords", "PADS_CHORDS_ENTRY"),
-                                                        ("play-setup-devices-presets", "DEVICES_PRESETS_ENTRY"),
-                                                        ("play-setup-advanced-builder", "ADVANCED_BUILDER_ENTRY")] {
+                                for (marker, entry) in [("play-setup-device-phone", "PHONE_SETUP_ENTRY"),
+                                                        ("play-setup-device-tablet", "TABLET_SETUP_ENTRY"),
+                                                        ("play-setup-device-gamepad", "GAMEPAD_SETUP_ENTRY"),
+                                                        ("play-setup-device-lidar", "LIDAR_SETUP_ENTRY"),
+                                                        ("play-setup-camera-menu", "CAMERA_MENU_ENTRY"),
+                                                        ("play-setup-instruments-menu", "INSTRUMENTS_MENU_ENTRY"),
+                                                        ("play-setup-groups-menu", "GROUPS_MENU_ENTRY"),
+                                                        ("play-setup-editor-menu", "EDITOR_MENU_ENTRY")] {
                                     if let frame = frames[marker], StudioLayoutGeometry.contains(window.contentLayoutRect, frame) {
                                         report.append("\(entry) \(density.rawValue) " + NSStringFromRect(frame))
                                     } else {
@@ -885,19 +889,22 @@ private struct PerformanceOverview: View {
                 PageHeader(title: "Performance", subtitle: "Choose an instrument, keep other sessions running, and stop each source independently.")
                 GroupBox("Play Setup") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Connect a device, choose an output, then start playing.")
-                            .font(.callout)
+                        Text("What will you play with?").font(.headline)
+                        Text("Choose a device. Play Setup guides you through its role, connection and sound.")
+                            .font(.callout).foregroundStyle(.secondary)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
-                            launch("Play without a DAW", "Select Force Touch Trackpad and Trackpad Haptic, then start and touch a pad.", "hand.tap", .touch)
-                            launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
-                            setupLaunch("Connect a phone", "Pair a phone as an instrument or motion controller.", "iphone") { openDevice(.phone) }
-                            setupLaunch("Connect a tablet", "Pair a larger note or expression surface.", "ipad") { openDevice(.tablet) }
-                            setupLaunch("Gamepad", "Play drums, melody or use a MIDI Helper.", "gamecontroller") { openDevice(.gamepad) }
-                            setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
-                            launch(StudioMode.theory.navigationTitle, "Choose a scale, inspect permitted keys or edit tuning.", "pianokeys", .theory)
+                            setupLaunch("Phone", "Touch notes, drum pads or effects · browser on the same Wi-Fi.", "iphone") { openDevice(.phone) }
+                            setupLaunch("Tablet", "A larger touch surface · browser on the same Wi-Fi.", "ipad") { openDevice(.tablet) }
+                            setupLaunch("Xbox / gamepad", "Melody, drums or a Helper · USB or Bluetooth.", "gamecontroller") { openDevice(.gamepad) }
+                            setupLaunch("LiDAR", "Distance-controlled notes or effects · native depth companion.", "sensor.tag.radiowaves.forward") { openDevice(.lidar) }
                         }
-                        Text("Open \(StudioMode.theory.navigationTitle) to inspect mappings or play a USB keyboard in Free, Highlight scale or Scale lock mode.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("On this Mac").font(.subheadline.bold()).padding(.top, 4)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
+                            launch("Play without a DAW", "Use the Force Touch trackpad as the instrument and sound output.", "hand.tap", .touch)
+                            setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
+                            launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
+                            launch(StudioMode.theory.navigationTitle, "Choose scales, inspect keys or edit tuning.", "pianokeys", .theory)
+                        }
                         Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(6)
@@ -3803,6 +3810,9 @@ private struct TouchBarModeView: View {
                                               set:{value in setProfile{$0.visibleKeyCount=value}}),in:2...13)
                             Text("Fewer keys leave more space for helpers. Physical Touch Bar space depends on the Mac and enabled zones.").font(.caption).foregroundStyle(.secondary)
                         }
+                        if studio.touchBarProfile.zones.contains(.fretless) {
+                            fretlessLengthControl
+                        }
                         Stepper("Piano note velocity \(studio.touchBarProfile.noteVelocity)",
                             value:Binding(get:{studio.touchBarProfile.noteVelocity},
                                           set:{value in setProfile{$0.noteVelocity=value}}),in:1...127)
@@ -3823,10 +3833,25 @@ private struct TouchBarModeView: View {
                         }
                         Text("Applies to the native and on-screen controls. Stop and Panic still reset the controllers.")
                             .font(.caption).foregroundStyle(.secondary)
+                        Text("Fretless Glide releases its note on lift. Keep Last Value retains its pitch position, and sustain follows the selected pedal behavior.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }
 
                 TouchBarSynthPanel()
+        }
+    }
+
+    private var fretlessLengthControl: some View {
+        let length = studio.touchBarProfile.effectiveFretlessLengthScale
+        let label = "Horizontal glide length " + String(format: "%.2f", length) + "×"
+        return VStack(alignment: .leading, spacing: 5) {
+            Stepper(label, value: Binding(
+                get: { studio.touchBarProfile.effectiveFretlessLengthScale },
+                set: { value in setProfile { $0.fretlessLengthScale = value == 1 ? nil : value } }
+            ), in: 1...4, step: 0.25)
+            Text("Choose 1× to 4× the original travel distance. Longer native strips use more Touch Bar space. Longer on-screen strips scroll horizontally.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -4129,22 +4154,11 @@ private struct TouchBarSliderPad: View {
     var body: some View {
         HStack {
             Text(zone.rawValue).frame(width: 115, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: { next in
-                guard studio.touchBarGestureEpoch.permitsSample(captured:gesture) else { return }
-                value = next
-                studio.touchBarValue(zone, normalized: next)
-            }), in: 0...1, onEditingChanged: { editing in
-                if editing {
-                    guard gesture == nil else { return }
-                    gesture = studio.touchBarGestureEpoch.revision
-                    if zone == .fretless {
-                        studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: true, owner: .screenRibbon)
-                    }
-                } else {
-                    finishGesture()
-                }
-            })
-            .accessibilityLabel(zone.rawValue)
+            if zone == .fretless && studio.touchBarProfile.effectiveFretlessLengthScale > 1 {
+                extendedGlide
+            } else {
+                controlSlider
+            }
             Text("\(Int(value * 100))%").monospacedDigit().frame(width: 60)
         }
         .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
@@ -4152,6 +4166,42 @@ private struct TouchBarSliderPad: View {
             value = zone.initialPosition
         }
         .onDisappear { finishGesture() }
+    }
+
+    private var controlSlider: some View {
+        Slider(value: Binding(get: { value }, set: { next in
+            guard studio.touchBarGestureEpoch.permitsSample(captured:gesture) else { return }
+            value = next
+            studio.touchBarValue(zone, normalized: next)
+        }), in: 0...1, onEditingChanged: { editing in
+            if editing {
+                guard gesture == nil else { return }
+                gesture = studio.touchBarGestureEpoch.revision
+                if zone == .fretless {
+                    studio.touchBarKey(studio.touchBarProfile.baseNote, pressed: true, owner: .screenRibbon)
+                }
+            } else {
+                finishGesture()
+            }
+        })
+        .accessibilityLabel(zone.rawValue)
+    }
+
+    private var extendedGlide: some View {
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: true) {
+                    controlSlider
+                        .frame(width: max(1, geometry.size.width) * CGFloat(studio.touchBarProfile.effectiveFretlessLengthScale), height: 26)
+                        .padding(.bottom, 10)
+                        .id("extended-fretless-glide")
+                }
+                .onAppear { proxy.scrollTo("extended-fretless-glide", anchor: .center) }
+                .onChange(of: studio.touchBarGestureEpoch.revision) { _ in
+                    proxy.scrollTo("extended-fretless-glide", anchor: .center)
+                }
+            }
+        }.frame(height: 38)
     }
 
     private func finishGesture() {

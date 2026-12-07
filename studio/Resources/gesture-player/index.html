@@ -6,10 +6,84 @@
 <link rel="stylesheet" href="./style.css">
 <script type="module" src="./player.mjs"></script>
 </head>
-<body>
-<header><span class="brand"><i></i>Tihulu Instrument</span><a href="/classic">Keyboard &amp; MIDI tools</a></header>
+<body data-view="basic">
+<header><span class="brand"><i></i>Tihulu Instrument</span><nav aria-label="Instruments"><a href="/gesture/drums.html">Drum pads &amp; two-pen camera kit</a><a href="/classic">Keyboard &amp; MIDI tools</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></nav></header>
 <main>
-<div class="heading"><h1>Hand Studio</h1><p id="playingTip">Show an open hand, then pinch your thumb and index finger to play.</p></div>
+<div class="heading studioHeading"><h1>Hand Studio</h1>
+<div class="viewSwitch" role="group" aria-label="Studio view"><button type="button" id="basicView" aria-pressed="true">Basic</button><button type="button" id="proView" aria-pressed="false">Pro</button></div></div>
+<div class="workspaceModes" aria-label="Performance workspace">
+<button id="openStage" type="button" aria-controls="repertoireStage" aria-expanded="false">Repertoire stage</button>
+<button id="openPresets" type="button" aria-haspopup="dialog">Song presets</button><span id="activePreset" role="status"></span>
+<button id="freeWorkspace" type="button" aria-pressed="true">Free play</button>
+
+</div>
+<dialog id="presetDialog" aria-labelledby="presetHeading">
+<div class="presetHeading"><h2 id="presetHeading">Song presets</h2><button id="closePresets" type="button" aria-label="Close song presets">Close</button></div>
+<label>Collection<select id="presetGroup"><option value="">Choose a collection</option><option value="mine">My presets</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
+<label id="presetTraditionBox" hidden>Tradition<select id="presetTradition"></select></label>
+<label id="presetScaleFilterBox" hidden>Scale or makam<select id="presetScaleFilter"></select></label>
+<label id="presetChoiceBox">Song or chord bank<select id="presetChoice"></select></label>
+<p id="presetDescription"></p><ol id="presetVoices" aria-label="Finger assignments"></ol>
+<a id="presetSource" hidden target="_blank" rel="noopener"></a>
+<div class="presetActions"><button type="button" class="primary" id="loadPreset">Load preset</button><button id="songWorkspace" type="button" hidden>Open full score</button><button type="button" id="deletePreset" hidden>Delete…</button><button type="button" id="confirmDeletePreset" hidden>Confirm deletion</button></div>
+<div class="savePresetBox"><h3>Save this setup</h3><label>Preset name<input type="text" maxlength="80" id="presetName" autocomplete="off" placeholder="Song or set name"></label>
+<div class="presetActions"><button type="button" id="savePreset">Save new preset</button><button type="button" id="updatePreset" hidden>Update loaded preset</button></div></div>
+<p role="status" id="presetNotice"></p>
+</dialog>
+<section id="repertoireStage" class="songPanel" aria-labelledby="stageHeading" hidden>
+<h2 id="stageHeading">Repertoire stage</h2>
+<details id="stageBrowser" open><summary>Choose repertoire</summary>
+<div class="songSetup stagePicker">
+<label>Collection<select id="stageCollection"><option value="">Choose a collection</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
+<label id="stageTraditionBox" hidden>Country or tradition<select id="stageTradition"></select></label>
+<label id="stageJazzBox" hidden>Jazz style<select id="stageJazzStyle"><option value="">All jazz</option><option value="microtonal-jazz">Microtonal jazz</option></select></label>
+<label id="stageScaleBox" hidden>Scale or makam<select id="stageScale"></select></label>
+<label id="stagePieceBox" hidden>Piece or practice bank<select id="stagePiece"></select></label>
+</div>
+<button id="performPiece" type="button" hidden>Open on stage</button><p id="stageNotice" role="status" hidden></p></details>
+<section id="songPanel" class="songPanel" aria-label="Song performance" hidden>
+<div class="songHeading"><div><h2 id="songPieceTitle">Kimseye Etmem Şikâyet</h2><p id="songPieceDetails">Nihavend · Curcuna 10/8 · Rast G · Neva D</p></div><a id="songSource" href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Score &amp; credits</a></div>
+<div class="songTransport"><button id="songPlay" type="button" class="primary">Play song</button><button id="songPause" type="button" disabled>Pause</button><button id="songStop" type="button">Stop &amp; release</button><button id="songCamera" type="button" hidden>Start camera</button><button id="songPanic" type="button">Panic</button></div>
+<div class="songSetup">
+<label>Performance<select id="songMode"><option value="listen">Listen · melody &amp; accompaniment</option><option value="melody">Play melody · automatic accompaniment</option><option value="chords">Play finger chords · automatic melody</option><option value="both">Play melody &amp; chords · two hands</option><option value="melodyOnly">Melody only</option></select></label>
+<label data-score-control>Accompaniment<select id="songStyle"></select></label>
+<label class="check"><input id="songMetronome" type="checkbox">Metronome</label>
+<label id="songOtherHandBox" hidden>Other hand<select id="songOtherHand"><option value="unused">Unused · one hand</option><option value="helper">Helpers</option><option value="melody">Melody · two hands</option></select></label>
+</div>
+
+
+<p id="stageTips" hidden></p>
+<p id="songStatus" role="status">Ready · device synth</p>
+<div class="songPosition"><label>Song position<input id="songSeek" type="range" min="0" max="34079" step="1" value="0"></label><output id="songTime">0:00 / 3:29</output></div>
+<div class="songReadouts"><div><span>Current</span><strong id="songCurrentChord">Rast dem</strong><small id="songCurrentFinger"></small></div><div><span>Next</span><strong id="songNextChord"></strong><small id="songNextFinger"></small></div><div><span>Phrase</span><strong id="songPhrase">Aranağme</strong><small id="songCue"></small></div></div>
+<details class="songExtras"><summary>Section cues</summary><p id="songModeHint"></p><div id="songSections" class="songSections" aria-label="Song sections"></div>
+<div id="songProgression" class="songProgression" tabindex="0" aria-label="Accompaniment progression"></div></details>
+<div id="songLive" class="songLive"><div id="songCameraSlot" hidden></div><div id="songKeyboardSlot">
+<div id="songFingerBank" class="songFingerBank" aria-label="Five finger assignments"></div>
+<p id="songPitches" aria-label="Sounding notes and tuning">Ready</p>
+</div></div>
+<details class="songPractice"><summary>Practice</summary>
+<div class="songSetup"><label>Tempo · quarter notes/min<input id="songTempo" type="number" min="30" max="180" step="1" value="102"></label><label>Phrase loop<select id="songLoop"><option value="">Whole song</option></select></label><label data-score-control>Curcuna pattern<select id="songMeter"></select></label></div>
+<div id="songBeats" class="songBeats" aria-label="Curcuna strokes"></div>
+</details>
+<details class="songEdit"><summary id="songEditTitle">Tuning &amp; accompaniment</summary>
+<div class="songSetup" data-score-control><label>Tuning reference<select id="songTuning"></select></label><label id="songDoublingBox" class="check"><input id="songDoubling" type="checkbox">Double the melody one octave below</label></div>
+<p data-score-control id="songTuningHint"></p><div data-score-control id="songTuningNotes" class="songTuningNotes"></div>
+<details data-score-control id="songAudition" class="proSetting"><summary>Audition tuned notes</summary>
+<label>Add a note<select id="auditionNote"></select></label>
+<div id="auditionNotes" aria-label="Hold notes to audition"></div>
+<button id="clearAuditionNotes" type="button">Clear audition notes</button></details>
+<details><summary>Edit the five finger assignments</summary>
+<div class="songSetup"><label data-score-control>Section bank<select id="songEditBank"><option value="main">Aranağme, zemin &amp; nakarat</option><option value="meyan">Meyan</option></select></label><label>Finger assignment<select id="songEditFinger"></select></label><label>Chord name<input id="songChordName" type="text" maxlength="80"></label></div>
+<p>Chord octave moves every voice together. Individual note fields show the original voicing. C4 is MIDI 60.</p>
+<div id="songChordEditor"></div><p id="songChordPreview"></p>
+</details>
+<div data-score-control class="songSave"><button id="songSave" type="button">Export song file</button><label>Load a song preset<input id="songLoad" type="file" accept=".json,application/json"></label><button id="songReset" type="button">Reset song settings</button></div>
+<p id="songEditStatus" role="status"></p>
+</details>
+<details data-score-control class="songAbout"><summary>Score and arrangement</summary><p>The 71-measure melody follows the pinned SymbTr transcription, including three grace notes and the meyan inflections. Accompaniment voicings are editable arrangements prepared for this player. The Traditional style uses dem notes and open fifths. The quartal style uses fourth-based voicings inspired by Kemal İlerici.</p><p>Phrase cues follow the expanded score. The main and meyan chord banks change automatically. Song data is CC BY-NC-SA 4.0. <a href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Source, musical decisions and license</a></p></details>
+</section>
+</section>
 <div class="workspace">
 <section class="performance" aria-label="Camera and live hands">
 <div class="outputStrip">
@@ -18,6 +92,7 @@
 <a id="setupMIDI" href="#midiPanel" hidden>Set up MIDI</a>
 </div>
 <p id="synthReceipt" role="status"></p>
+<div id="audioPanel" hidden><span id="audioStatus" role="status"></span><button id="resumeSound" type="button" hidden>Enable sound</button></div>
 <div class="stage" id="stage">
 <div id="guideHints" class="guideHints" aria-label="How to play"></div>
 <div id="cameraViewport" class="cameraViewport">
@@ -31,52 +106,83 @@
 </div>
 <div class="transport"><button type="button" class="primary" id="start">Start camera</button><button type="button" id="stop" disabled>Stop &amp; release</button><label class="check"><input type="checkbox" id="mirror" checked>Mirror view</label></div>
 <p class="status" role="status" id="status">Camera off</p>
+<p id="playingTip">Show an open hand, then pinch your thumb and index finger to play.</p>
 <div id="hands" aria-label="Live hand controls"></div>
 </section>
 <section class="panel" aria-label="Instrument settings">
 <h2>Instrument</h2>
 <label>Play with<select id="layout"></select></label>
+<fieldset id="cameraEffects" hidden><legend>Helpers</legend>
+<p id="effectsHint"></p>
+<div id="helperGroupA" class="helperGroup">
+<h3 id="helperHandA" hidden></h3>
+<div id="effectChoices"></div>
+<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain until the next activation</label>
+<label id="helperReleaseBox">When a control gesture is released<select id="helperRelease"><option value="return">Return on Lift</option><option value="keep">Keep Last Value</option></select></label>
+</div>
+<div id="helperGroupB" class="helperGroup" hidden>
+<h3 id="helperHandB"></h3>
+<div id="effectChoicesB"></div>
+<label class="check" id="latchBoxB" hidden><input type="checkbox" id="sustainLatchB">Latch sustain until the next activation</label>
+<label id="helperReleaseBoxB">When a control gesture is released<select id="helperReleaseB"><option value="return">Return on Lift</option><option value="keep">Keep Last Value</option></select></label>
+</div>
+<p id="vibratoHint"></p>
+<p>Helper settings are saved in this browser for each layout. Stop &amp; release resets the control values.</p>
+<p id="helperSaveStatus" role="status" hidden>Browser storage is unavailable. Your settings will last for this session.</p>
+</fieldset>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
 <div id="pitchControls">
-<label>Scale collection<select id="scaleGroup"></select></label>
-<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label>Root<select id="root"></select></label></div>
-<details><summary>Tuning details &amp; personal scales</summary>
+<label>Scale collection<select id="scaleFamily"></select></label>
+<label id="scaleTraditionBox" hidden>Tradition<select id="scaleGroup"></select></label>
+<div class="pair scalePair"><label>Scale or makam<select id="scale"></select></label><label><span id="rootLabel">Root</span><select id="root"></select></label></div>
+<div class="pair proSetting"><label>Starting degree<select id="firstDegree"></select></label><label>Visible notes<input id="degreeCount" type="number" min="1" max="25" value="8" step="1"></label></div>
+<details class="proSetting"><summary>Tuning details &amp; personal scales</summary>
 <p id="scaleRange"></p><p id="scaleCents"></p><p id="scaleCommas" hidden></p>
-<p id="scaleNote"></p><p id="scaleSource"></p>
+<p id="nativeMapping" hidden></p><p id="scaleNote"></p><p id="scaleSource"></p>
 <label>Import personal scales for this session<input id="importScales" type="file" accept=".json,application/json"></label>
 <p id="importStatus" role="status"></p>
 </details></div>
 <label id="chordBox" hidden>Chord shape<select id="chord"></select></label>
+<div id="laneChordRegisterBox" hidden><p id="laneChordPreview" class="chordPreview"></p></div>
 <div id="fingerSettings" hidden>
-<label>Finger chords<select id="chordBank"><option value="degrees">Scale degrees 1–5</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
-<fieldset id="customSlots" hidden><legend>My five chords</legend>
+<label>Finger chords<select id="chordBank"><option value="degrees">First five degrees in range</option><option value="jazz">Jazz progression</option><option value="custom">My five chords</option></select></label>
+<button id="editChordBank" type="button">Edit these five chords</button>
+<details id="fingerEditorDetails"><summary>Chord assignments</summary><fieldset id="customSlots" hidden><legend>My five chords</legend>
+<p>Choose a bass register for each chord. C4 is MIDI 60. All voices move together and keep their tuning.</p>
 <label>1 finger<select id="fingerSlot1"></select></label>
 <label>2 fingers<select id="fingerSlot2"></select></label>
 <label>3 fingers<select id="fingerSlot3"></select></label>
 <label>4 fingers<select id="fingerSlot4"></select></label>
 <label>5 fingers<select id="fingerSlot5"></select></label>
-</fieldset></div>
-<label id="helperABox" hidden>Helper assignment<select id="helperA"></select></label>
-<button id="expandHelper" type="button" hidden>Choose multiple effects…</button>
-<label id="helperBBox" hidden>Second helper<select id="helperB"></select></label>
-<fieldset id="cameraEffects" hidden><legend>Camera effects</legend>
-<div id="effectChoices"></div>
-<p id="vibratoHint"></p>
-</fieldset>
-<label class="check" id="latchBox" hidden><input type="checkbox" id="sustainLatch">Latch sustain on each fist</label>
+</fieldset></details><p id="chordEditStatus" role="status"></p></div>
 <h2>Output</h2>
 <label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
 <label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>
+<details class="proSetting" id="synthControls"><summary>Shape sound &amp; effects</summary>
+<div id="synthSections"></div>
+<button id="resetSound" type="button">Reset sound settings</button>
+<p id="soundSettingsStatus" role="status"></p>
+</details>
 <div id="midiPanel" tabindex="-1" hidden>
 <div class="midiActions"><button type="button" id="logic">Use Logic Pro Virtual In</button><button type="button" id="scan">Find destinations</button></div>
 <div class="pair"><label>Send to<select id="port"><option value="">Choose a destination</option></select></label><label><span id="channelLabel">MIDI channel</span><input id="channel" type="number" value="1" min="1" max="16" step="1"></label></div>
+<label id="midiTuningBox">MIDI tuning<select id="midiTuning" aria-describedby="route"><option value="poly">Chords · automatic channels</option><option value="melody">Melody · one channel</option></select></label>
 <label id="helperTargetBox" hidden>Helper controls<select id="helperTarget"><option value="camera">Camera notes</option><option value="keyboard">Keyboard on the primary channel</option></select></label>
 <label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
 </div>
-<details><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
-<label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120" selected>Hold briefly · 120 ms</option><option value="250">Allow a longer gap · 250 ms</option></select></label>
+<details class="proSetting"><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
+<label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120">Hold briefly · 120 ms</option><option value="250" selected>Hold short gaps · 250 ms</option><option value="500">Hold for 500 ms</option><option value="1000">Hold for 1 second</option></select></label>
+<div class="pair"><label>Finger-count debounce, ms<input id="fingerDebounce" type="number" min="40" max="500" step="10" value="100"></label><label>Matching hand checks<input id="fingerFrames" type="number" min="1" max="5" step="1" value="2"></label></div>
+<p id="cameraSettingsStatus" role="status"></p>
+<label class="check"><input id="legato" type="checkbox" checked>Legato chord changes</label>
+<p>Legato keeps shared notes sounding when the chord changes. Fresh camera frames are required throughout the tracking-loss grace period.</p>
 </details>
 </section></div>
+<details id="cameraAccompaniment" class="panel"><summary id="accompanimentTitle">Accompaniment</summary>
+<div id="accompanimentFields"></div><label><span id="accompanimentTempo">Tempo (BPM)</span><input id="accompanimentBpm" type="number" min="30" max="300" value="110"></label>
+<label class="check"><input id="grooveMetronome" type="checkbox"><span id="grooveMetronomeLabel">Drum sequencer metronome</span></label>
+<div class="midiActions"><button type="button" id="accompanimentStart">Start accompaniment</button><button type="button" id="accompanimentStop">Stop accompaniment</button></div>
+<p role="status" id="accompanimentState"></p></details>
 </main>
 </body></html>

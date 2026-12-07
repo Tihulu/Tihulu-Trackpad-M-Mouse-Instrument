@@ -18,7 +18,8 @@ MAX_FILE = 512 * 1024
 MAX_SOURCE = 32 * 1024 * 1024
 MAX_CHUNKS = 12000
 MAX_INDEX = 256 * 1024 * 1024
-EXTENSIONS = {".swift", ".md", ".py", ".sh", ".js", ".ts", ".html", ".css", ".json", ".yml", ".yaml", ".toml", ".c", ".h", ".m", ".mm", ".kt", ".kts", ".xml", ".gradle", ".plist", ".pbxproj"}
+MAX_CHUNK_BYTES = 24000
+EXTENSIONS = {".swift", ".md", ".py", ".sh", ".js", ".mjs", ".cjs", ".ts", ".html", ".css", ".json", ".yml", ".yaml", ".toml", ".c", ".h", ".m", ".mm", ".kt", ".kts", ".xml", ".gradle", ".plist", ".pbxproj"}
 ROOTS = {"studio", "docs", "scripts", "tools", "web", "remote", "Sources", "Tests", "src", "examples"}
 ROOT_FILES = {"README.md", "LICENSE", "NOTICE", "ATTRIBUTION.md", "CONTRIBUTING.md", "AGENTS.md", "Package.swift", "install-studio.sh", "uninstall-studio.sh"}
 EXCLUDED = {".git", ".build", "node_modules", "vendor", "models", "recordings", "captures", "secrets", "private", "credentials", "fixtures-private", "__pycache__", "build", "dist", ".gradle", "deriveddata"}
@@ -95,20 +96,35 @@ def chunks(repo, commit, scope="all"):
             skipped.append({"path": path, "reason": "binary"})
             continue
         lines = text.splitlines()
+        line_bytes = [len(line.encode("utf-8")) for line in lines]
+        oversized_lines = set()
         for first in range(0, len(lines), 70):
             last = min(first + 80, len(lines))
-            body = "\n".join(lines[first:last])
-            if not body.strip():
-                continue
-            # Explicitly omit oversized minified/generated windows rather than
-            # silently misrepresenting their content or model token budget.
-            if len(body.encode("utf-8")) > 24000:
-                skipped.append({"path": path, "line": first + 1, "reason": "chunk-size"})
-                continue
-            result.append({"path": path, "blob": oid, "start": first + 1,
-                           "end": last, "text": body})
-            if len(result) > MAX_CHUNKS:
-                raise ValueError("Chunk budget exceeded")
+            start = first
+            while start < last:
+                end, size = start, 0
+                while end < last:
+                    next_size = size + line_bytes[end] + (end > start)
+                    if next_size > MAX_CHUNK_BYTES:
+                        break
+                    size = next_size
+                    end += 1
+                if end == start:
+                    # Source rows must span complete lines. Report an oversized
+                    # individual line only once if
+                    # the ordinary overlapping windows encounter it twice.
+                    if start not in oversized_lines:
+                        skipped.append({"path": path, "line": start + 1, "reason": "chunk-size"})
+                        oversized_lines.add(start)
+                    start += 1
+                    continue
+                body = "\n".join(lines[start:end])
+                if body.strip():
+                    result.append({"path": path, "blob": oid, "start": start + 1,
+                                   "end": end, "text": body})
+                    if len(result) > MAX_CHUNKS:
+                        raise ValueError("Chunk budget exceeded")
+                start = end
             if last == len(lines):
                 break
     return result, skipped
@@ -328,7 +344,7 @@ def read_index(path):
                 or type(row["start"]) is not int or type(row["end"]) is not int
                 or not 1 <= row["start"] <= row["end"] <= MAX_FILE
                 or not isinstance(row["text"], str)
-                or len(row["text"].encode("utf-8")) > 24000
+                or len(row["text"].encode("utf-8")) > MAX_CHUNK_BYTES
                 or row["end"] - row["start"] + 1 != len(row["text"].split("\n"))):
             raise ValueError("Invalid source row")
         if meta["mode"] == "semantic":

@@ -140,6 +140,110 @@ class RepositoryIndexTests(unittest.TestCase):
             self.assertEqual(self.cli("search", "--index", index, "--query", "MIDI",
                                       "--hybrid").returncode, 2)
 
+    def test_app_module_sources_and_tests_have_verified_context(self):
+        fixtures = {
+            "studio/Resources/gesture-player/player.mjs": "export const cameraEffectsGesture = true;",
+            "studio/scripts/test-gesture-camera.cjs": "module.exports = { cameraCheckboxRegression: true };",
+        }
+        excluded = {
+            "studio/Resources/gesture-player/vendor/library.mjs": "// vendor-only marker",
+            "studio/scripts/private/session.cjs": "// private-only marker",
+        }
+        for path, body in {**fixtures, **excluded}.items():
+            target = self.repo / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body + "\n")
+        self.git("add", "studio/Resources", "studio/scripts")
+        self.git("commit", "-qm", "browser modules")
+        commit = self.git("rev-parse", "HEAD").stdout.strip()
+        for path in fixtures:
+            (self.repo / path).write_text("// dirty working tree module\n")
+        result = self.cli("build", "--repo", self.repo, "--ref", commit,
+                          "--scope", "app", "--out", self.index)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        document = json.loads(self.index.read_text())
+        self.assertEqual({row["path"] for row in document["chunks"]}, set(fixtures))
+        for (path, body), query in zip(fixtures.items(),
+                                      ("cameraEffectsGesture", "cameraCheckboxRegression")):
+            with self.subTest(path=path):
+                result = self.cli("context", "--repo", self.repo, "--expect-ref", "HEAD",
+                                  "--index", self.index, "--query", query, "--limit", "1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                evidence = json.loads(result.stdout)
+                self.assertTrue(evidence["source_verified"])
+                self.assertEqual(evidence["commit"], commit)
+                self.assertEqual(evidence["scope"], "app")
+                self.assertEqual(evidence["mode"], "lexical")
+                source = evidence["sources"][0]
+                self.assertEqual(source["path"], path)
+                self.assertEqual(source["text"], body)
+                self.assertEqual(source["blob"], self.git("rev-parse", commit + ":" + path).stdout.strip())
+                self.assertEqual(source["citation"], path + ":1-1@" + commit)
+
+    def test_dense_catalog_keeps_every_committed_line_and_verified_context(self):
+        relative = "studio/Resources/gesture-player/scale-catalog.mjs"
+        target = self.repo / relative
+        target.parent.mkdir(parents=True)
+        lines = ['export const degree' + str(i) + ' = "' + "catalogDegree " * 25 + "ş" * 4 + '";'
+                 for i in range(135)]
+        lines[-1] += " // makamCatalogTail"
+        self.assertGreater(len("\n".join(lines[:80]).encode()), 24000)
+        self.assertGreater(len("\n".join(lines[70:]).encode()), 24000)
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.git("add", relative)
+        self.git("commit", "-qm", "dense catalogue")
+        commit = self.git("rev-parse", "HEAD").stdout.strip()
+        target.write_text("// uncommitted replacement\n")
+        built = self.cli("build", "--repo", self.repo, "--ref", commit,
+                         "--scope", "app", "--out", self.index)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        document = json.loads(self.index.read_text())
+        self.assertEqual(document["metadata"]["skipped"], [])
+        rows = document["chunks"]
+        self.assertGreater(len(rows), 2)
+        covered = set()
+        for row in rows:
+            self.assertEqual(row["path"], relative)
+            self.assertLessEqual(len(row["text"].encode("utf-8")), 24000)
+            self.assertEqual(row["text"], "\n".join(lines[row["start"]-1:row["end"]]))
+            covered.update(range(row["start"], row["end"]+1))
+        self.assertEqual(covered, set(range(1, len(lines)+1)))
+        verified = self.cli("verify", "--repo", self.repo, "--index", self.index)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        result = self.cli("context", "--repo", self.repo, "--expect-ref", commit,
+                          "--index", self.index, "--query", "makamCatalogTail", "--limit", "1",
+                          "--max-bytes", "50000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        context = json.loads(result.stdout)
+        self.assertTrue(context["source_verified"])
+        self.assertEqual(context["commit"], commit)
+        source = context["sources"][0]
+        self.assertEqual(source["path"], relative)
+        self.assertEqual(source["end"], len(lines))
+        self.assertIn("makamCatalogTail", source["text"])
+        self.assertEqual(source["blob"], self.git("rev-parse", commit + ":" + relative).stdout.strip())
+        self.assertEqual(source["citation"], f'{relative}:{source["start"]}-{source["end"]}@{commit}')
+
+    def test_oversized_single_line_keeps_size_limit_and_neighboring_source(self):
+        relative = "studio/Resources/gesture-player/dense.mjs"
+        target = self.repo / relative
+        target.parent.mkdir(parents=True)
+        lines = ["ö" * 12000, "ö" * 12001, "// recoverableCatalogTail"]
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.git("add", relative)
+        self.git("commit", "-qm", "individual line byte boundaries")
+        built = self.cli("build", "--repo", self.repo, "--ref", "HEAD",
+                         "--scope", "app", "--out", self.index)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        document = json.loads(self.index.read_text())
+        self.assertEqual(document["metadata"]["skipped"],
+                         [{"path": relative, "line": 2, "reason": "chunk-size"}])
+        self.assertEqual([(row["start"], row["end"], row["text"]) for row in document["chunks"]],
+                         [(1, 1, lines[0]), (3, 3, lines[2])])
+        self.assertEqual(len(document["chunks"][0]["text"].encode("utf-8")), 24000)
+        verified = self.cli("verify", "--repo", self.repo, "--index", self.index)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+
     def test_context_rejects_forged_source_and_insufficient_budget(self):
         self.build()
         document = json.loads(self.index.read_text())

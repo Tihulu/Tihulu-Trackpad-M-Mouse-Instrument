@@ -50,3 +50,7 @@ Continue application/engine implementation and retrieval maintenance in parallel
 Incremental reuse is explicit: use the previous trusted local matrix with `--reuse-dir` and a fresh output path. Require matching embedding recipe and Git source provenance; on incompatibility rebuild without reuse. Never reuse a downloaded index or treat cache fixture tests as real embedding measurements.
 
 Preserve existing Git file modes when updating blobs. Executable entrypoints must retain mode 100755, including preview packaging and verification scripts. Run `python3 tools/check_entrypoint_modes.py` before native packaging; do not work around a wrong tracked mode with CI-only chmod.
+
+## Hand Studio camera changes
+
+Keep the camera instrument in sync across the published website and the Mac Preview. For shared performance features, apply the same musical behavior, settings migration and regression coverage to the camera publication source and to the Mac branch that packages Hand Studio. Preserve each host's camera permissions, window lifecycle and MIDI integration. Check the live camera page and the installed bundle from their respective builds. Record both revisions so musicians can identify a matching pair.
