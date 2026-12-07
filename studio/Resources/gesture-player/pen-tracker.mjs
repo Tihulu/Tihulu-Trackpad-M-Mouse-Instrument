@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, validShaftReference} from "./pen-shaft-vision.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -898,6 +898,8 @@ export function createPenTracker(options={}) {
   let mode='shape',tipEnd='auto',colors=[null,null],outlines=[null,null],minSpeed=speeds.normal;
   const shaftVision=createShaftVision();
   let shaftRefs=[null,null];
+  let detailHistory=[null,null],partialShafts=[null,null];
+  const detailMatchers=[createMarkedTipDetail(),createMarkedTipDetail()];
   const closeDetectors=[new Candidates(),new Candidates()],searchers=[new FocusSearch(),new FocusSearch()];
   let focusRefs=[null,null],regions=[null,null],foundAt=[null,null];
   let autoRefs=[null,null],tiles=[],tileIndex=0,nextSweep=0;
@@ -906,7 +908,7 @@ export function createPenTracker(options={}) {
   let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
-    shaftVision.reset();
+    shaftVision.reset();detailHistory=[null,null];partialShafts=[null,null];
     tipTemplates=[null,null];
     searchers.forEach(search=>search.reset());autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
     foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
@@ -921,6 +923,31 @@ export function createPenTracker(options={}) {
     if(Array.isArray(input.focusRefs))focusRefs=[0,1].map(i=>validPenFocus(input.focusRefs[i]) ? input.focusRefs[i] : null);
     if(Object.hasOwn(speeds,input.sensitivity))minSpeed=speeds[input.sensitivity];
     reset();
+  }
+  function markedTipDetail(id,wide,frame,now,readArea) {
+    const ref=shaftRefs[id],last=detailHistory[id];
+    if(!readArea || !ref || wide?.estimated || tipEnd!=='auto')return null;
+    const baseLength=Math.hypot((ref.barrel.x-ref.tip.x)*frame.width,(ref.barrel.y-ref.tip.y)*frame.height);
+    if(ref.width*baseLength>3.5 || Math.max(...ref.rgb)-Math.min(...ref.rgb)>40)return null;
+    if(last && now-last.time>210 && !wide)return null;
+    const previous=last && now-last.time<=210 ? last : null;
+    const seed=previous || (wide && !wide.estimated ? wide : ref.tip);
+    const axis=previous || (wide && !wide.estimated ? wide : null);
+    let dx=ref.barrel.x-ref.tip.x,dy=ref.barrel.y-ref.tip.y;
+    if(axis){
+      const span=Math.hypot((axis.otherX-axis.x)*frame.width,(axis.otherY-axis.y)*frame.height);
+      if(span<1)return null;
+      dx=(axis.otherX-axis.x)*baseLength/span;dy=(axis.otherY-axis.y)*baseLength/span;
+    }
+    const barrel={x:seed.x+dx,y:seed.y+dy};
+    const box=penWindow(clamp(Math.abs(dx)+.18,.20,.58),clamp(Math.abs(dy)+.19,.20,.58),
+      seed.x+dx*.45,seed.y+dy*.45);
+    const pixels=readArea(box);
+    if(!validFrame(pixels) || Math.min(pixels.width/(box.width*frame.width),pixels.height/(box.height*frame.height))<1.4)return null;
+    const point=detailMatchers[id](pixels,ref,inWindow(seed,box),inWindow(barrel,box));
+    if(!point)return null;
+    return {x:box.x+point.x*box.width,y:box.y+point.y*box.height,
+      otherX:box.x+point.otherX*box.width,otherY:box.y+point.otherY*box.height,confidence:point.confidence};
   }
   function update(frame,now,zones=[],readArea=null) {
     if(!validFrame(frame)||!Number.isFinite(now)){reset();return {pens:[null,null],hits:[]};}
@@ -938,14 +965,35 @@ export function createPenTracker(options={}) {
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
     for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
     if(mode==='shaft'){
-      const measured=shaftVision.update(frame,now,{references:shaftRefs,enabled:[true,true],tipEnd,staticShafts:()=>detector.exposedShafts(frame)});
-      const hits=[];
-      lastPens=measured.map((observation,id)=>{
+      const wide=shaftVision.update(frame,now,{references:shaftRefs,enabled:[true,true],tipEnd,staticShafts:()=>detector.exposedShafts(frame)});
+      const details=wide.map((observation,id)=>markedTipDetail(id,observation,frame,now,readArea));
+      const observations=wide.map((observation,id)=>{
+        const detail=details[id],other=details[1-id] || wide[1-id];
+        if(!detail || (other && distance(detail,other)<.033))return observation;
+        return detail;
+      });
+      const hits=[],estimates=[null,null];
+      lastPens=observations.map((observation,id)=>{
         const state=tracks[id];
-        if(!observation){
+        // After the tip is covered, a sharp occluder edge can look like a
+        // cap in a detailed crop. A point partway along the last visible
+        // shaft must not become a downstroke when the genuine tip returns.
+        if(observation?.estimated)partialShafts[id]={...observation,time:now};
+        const partial=partialShafts[id];
+        if(partial && now-partial.time>210)partialShafts[id]=null;
+        if(partialShafts[id] && observation && !observation.estimated){
+          const dx=(partial.otherX-partial.x)*frame.width,dy=(partial.otherY-partial.y)*frame.height;
+          const len=Math.hypot(dx,dy),x=(observation.x-partial.x)*frame.width,y=(observation.y-partial.y)*frame.height;
+          const along=(x*dx+y*dy)/Math.max(1,len),across=Math.abs(x*dy-y*dx)/Math.max(1,len);
+          if(along>Math.max(3,len*.13) && along<len*1.2 && across<Math.max(3,len*.12))observation=null;
+          else partialShafts[id]=null;
+        }
+        if(!observation || observation.estimated){
+          if(observation)estimates[id]={id,x:observation.x,y:observation.y};
           state.missed=true;resetStroke(state);
           return null;
         }
+        if(shaftRefs[id])detailHistory[id]={...observation,time:now};
         const {x,y,confidence}=observation;
         const point={id,x,y,confidence};
         const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
@@ -953,7 +1001,7 @@ export function createPenTracker(options={}) {
         state.point=point;state.time=now;state.missed=false;
         return point;
       });
-      return {pens:lastPens,hits};
+      return {pens:lastPens,hits,estimates};
     }
     // In Automatic, a marked outline or close-up identifies that particular pen.
     // Free slots still use shape and motion, including when a bare shaft loses

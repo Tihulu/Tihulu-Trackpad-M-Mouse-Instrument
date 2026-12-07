@@ -51,3 +51,78 @@ test('fresh recognition follows the bright cap of a downward dark stick with a s
   }
   assert.deepEqual(camera.update(scene(95,81,-4,-47,{visible:false}),300),[null,null]);
 });
+
+// Render a thin antialiased neutral stylus against stripes and fine texture.
+// Its travel is deliberately slower than one working-image pixel per frame.
+function pencilFrame(x,y,{visible=true,cover=0,radius=.9,ink=132,smoothWall=false}={}){
+  const w=240,h=180,data=new Uint8ClampedArray(w*h*4),ax=Math.sin(.13),ay=Math.cos(.13);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const bg=smoothWall ? 187+Math.floor(19*(i+j)/(w+h)) :
+      149+(i*7+j*11)%13-6+(Math.floor(j/21)%2)*20+(Math.floor(i/25)%2)*15;
+    const t=(i-x)*ax+(j-y)*ay,n=(i-x)*ay-(j-y)*ax;
+    const alpha=visible ? Math.max(0,Math.min(1,radius+.5-Math.abs(n),t+.5,43.5-t)) : 0;
+    let light=bg+(ink-bg)*alpha;
+    if(cover && t>=-10 && t<cover && Math.abs(n)<12)light=163;
+    const p=(i+w*j)*4;
+    data[p]=light;data[p+1]=light-1;data[p+2]=light-3;data[p+3]=255;
+  }
+  return {width:w,height:h,data};
+}
+const thinPoint=(x,y)=>({x:x/239,y:y/179});
+const tipError=(p,x,y)=>p ? Math.hypot(p.x*239-x,p.y*179-y) : Infinity;
+
+test('visible neutral shafts remain measured during subpixel sideways travel and a stationary pause',()=>{
+  for(const marked of [false,true]){
+    const camera=createShaftVision(),options={tipEnd:'upper',enabled:[true,false]};
+    if(marked){
+      const ref=sampleShaftReference(pencilFrame(52,53),thinPoint(52,53),thinPoint(55,77));
+      assert.ok(ref);options.references=[ref];
+    }
+    for(let i=0;i<140;i++){
+      const x=52+(i<12?i*2.3:27.6+Math.min(i-12,55)*.45+Math.max(0,i-94)*.38);
+      const y=53+Math.min(i,75)*.3;
+      const [tip]=camera.update(pencilFrame(x,y),i*33,options);
+      if(i<12)continue;
+      assert.ok(tipError(tip,x,y)<6 && !tip.estimated,
+        (marked?'marked':'automatic')+' tip at frame '+i+' must be measured on the visible end, including at rest');
+    }
+  }
+});
+
+test('a temporarily covered end remains an estimate from its visible barrel; a missing shaft has no measurement',()=>{
+  const camera=createShaftVision(),options={tipEnd:'upper',enabled:[true,false]};
+  for(let i=0;i<44;i++){
+    const x=45+Math.min(i,18)*2,y=48+Math.min(i,18)*.65;
+    const hidden=i>=26 && i<34,cover=i>=14&&i<=16?15:0;
+    const [tip]=camera.update(pencilFrame(x,y,{radius:1.2,ink:100,visible:!hidden,cover}),i*33,options);
+    if(cover){
+      assert.ok(tip?.estimated && tipError(tip,x,y)<6,'Do not move the playing tip to the edge of the covering object');
+    }else if(hidden)assert.equal(tip,null);
+    else if(i>=18 && (i<26 || i>36))assert.ok(tip && !tip.estimated && tipError(tip,x,y)<6);
+  }
+});
+
+test('a returning unmarked grey shaft reacquires the same slot beyond its previous region',()=>{
+  const camera=createShaftVision(),options={tipEnd:'upper',enabled:[true,false]};
+  for(let i=0;i<49;i++){
+    const visible=i<=11 || i>=26,x=i<12?44+i*1.4:127+Math.max(0,i-26)*.5,y=60;
+    const [tip]=camera.update(pencilFrame(x,y,{visible,radius:1.2,ink:100}),i*33,options);
+    if(!visible)assert.equal(tip,null);
+    if(i>=28)assert.ok(tip && !tip.estimated && tipError(tip,x,y)<6,'reappearance at '+i);
+  }
+});
+
+test('a marked thin shaft stays visible when its contrast fades; the same wall alone remains empty',()=>{
+  const camera=createShaftVision(),style={radius:.76,ink:115,smoothWall:true};
+  const tip=thinPoint(70,54),barrel=thinPoint(70+24*Math.sin(.13),54+24*Math.cos(.13));
+  const ref=sampleShaftReference(pencilFrame(70,54,style),tip,barrel);
+  assert.ok(ref);
+  const options={references:[ref],enabled:[true,false],tipEnd:'upper'};
+  for(let n=0;n<104;n++){
+    const x=n<30?70+.36*n:80.8-(n-30)*.28,visible=n<92;
+    const frame=pencilFrame(x,54,{...style,ink:n<30?115:163,visible});
+    const [pen]=camera.update(frame,n*33,options);
+    if(!visible)assert.equal(pen,null);
+    else if(n>=35)assert.ok(pen && !pen.estimated && tipError(pen,x,54)<5,'Faded tip at frame '+n);
+  }
+});
