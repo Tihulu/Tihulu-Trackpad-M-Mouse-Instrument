@@ -183,3 +183,60 @@ test('shared pedals cover both fixed DAW channels before a note; independent own
   engine.releaseHelper('mouse-pressure');
   assert.deepEqual(channelMessages().at(-1),[0xb6,64,0]);
 });
+
+test('shared expression, pitch, vibrato, filter and wah follow fixed instruments and restore each owner', async t => {
+  const profiles = {trackpad:{surfaceChannel:2}, mouse:{surfaceChannel:7}, touchbarProfile:{enabled:true, channel:9}};
+  const {engine, messages, channelMessages} = setup(t, {getProfiles:() => profiles});
+  engine.nativeMessage(endpoints);
+  await engine.connectMIDI();
+  await engine.start();
+  engine.setOutput({mode:'midi', output:'daw', channel:1, tuned:true});
+  for (const [action, cc, neutral] of [['expression',11,127], ['vibrato',1,0], ['filter',74,104], ['cc',4,0]]) {
+    messages.length = 0;
+    engine.setHelper(action, .25, 'lid', cc);
+    engine.setHelper(action, .75, 'mouse', cc);
+    engine.releaseHelper('mouse');
+    engine.releaseHelper('lid');
+    for (const channel of [1,2,7,9]) {
+      const status = 0xb0 + channel - 1;
+      const values = channelMessages().filter(b => b[0] === status && b[1] === cc).map(b => b[2]);
+      assert.deepEqual(values, [32,95,32,neutral], action + ' on channel ' + channel);
+    }
+  }
+  messages.length = 0;
+  engine.setHelper('pitch', .5, 'mouse');
+  engine.releaseHelper('mouse');
+  for (const channel of [1,2,7,9]) {
+    assert.ok(contains(channelMessages(), [0xe0 + channel - 1,0,96]));
+    assert.ok(contains(channelMessages(), [0xe0 + channel - 1,0,64]));
+  }
+});
+
+test('reassigned fixed channels release held CCs before a custom slot allocates a microtonal member', async t => {
+  const profiles = {trackpad:{surfaceChannel:5}, mouse:{surfaceChannel:0}, touchbarProfile:{enabled:true, channel:7}};
+  const {engine, messages, channelMessages} = setup(t, {getProfiles:() => profiles});
+  engine.nativeMessage(endpoints);
+  await engine.connectMIDI();
+  await engine.start();
+  engine.setOutput({mode:'midi', output:'daw', channel:1, tuned:true, members:'5-8'});
+  engine.setHelper('cc', .25, 'lid', 4);
+  engine.setHelper('cc', .75, 'mouse', 4);
+  engine.trackpadOn('slot1', 64.25, 99);
+  assert.ok(contains(channelMessages(), [0x95,64,99]));
+  profiles.trackpad.surfaceChannel = 6; // Former member 6 remains occupied. Channel 5 returns to the pool.
+  profiles.touchbarProfile.channel = 8;
+  messages.length = 0;
+  engine.trackpadOn('slot2', 62.25, 89);
+  const packets = channelMessages();
+  const reset = packets.findIndex(b => b[0] === 0xb4 && b[1] === 4 && b[2] === 0);
+  const note = packets.findIndex(b => b[0] === 0x94 && b[1] === 62);
+  assert.ok(reset >= 0 && reset < note);
+  assert.ok(!packets.some(b => b[0] === 0xb5 && b[1] === 4)); // Never overwrite member 6.
+  assert.ok(contains(packets, [0xb7,4,95]));
+  engine.releaseHelper('mouse');
+  assert.ok(contains(channelMessages(), [0xb7,4,32]));
+  engine.releaseHelper('lid');
+  assert.ok(contains(channelMessages(), [0xb7,4,0]));
+  engine.trackpadOff('slot1');
+  engine.trackpadOff('slot2');
+});

@@ -6,7 +6,7 @@ const bool=(id,v)=>{$(id).checked=v;};
 const on=(id,type,fn)=>$(id).addEventListener(type,fn);
 const showField=(id,show)=>{$(id).closest('label').hidden=!show;};
 const optionText=(id,val)=>Array.from($(id).options).find(o=>o.value===val)?.textContent||val;
-export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle}) {
+export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle,neutralizeLid}) {
   const txt=(en,tr)=>lang()==='tr'?tr:en;
   let editing=-1;
   const mapKey=()=>role()==='helper'?'helperMappings':'instrumentMappings';
@@ -71,7 +71,7 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
   for(const k of ['target','behavior','mode','curve'])on('lid-'+k,'change',e=>changeLid(k,e.target.value));
   on('lid-smoothing','change',e=>changeLid('smoothing',Number(e.target.value)));
   on('lid-wah','click',()=>{releaseLid();Object.assign(getSetup().lid,{low:70,high:120,target:'wah',mode:'continuous',curve:'linear',invert:false});save();renderLid();});
-  on('lid-neutral','click',()=>{releaseLid();notify(txt('Pedal returned to neutral.','Pedal nötre döndü.'));});
+  on('lid-neutral','click',()=>{neutralizeLid();notify(txt('Pedal returned to neutral.','Pedal nötre döndü.'));});
   on('lid-invert','change',e=>changeLid('invert',e.target.checked));
   for(const k of ['low','high'])on('lid-learn-'+k,'click',()=>changeLid(k,Math.round(latestAngle())));
   on('lid-preview','input',e=>{perform.lid(e.target.valueAsNumber,'preview');});
@@ -88,27 +88,47 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
     slotFields();
   }
   function bindBar(button,i) {
-    let active=false;
-    function val(e){const r=button.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));}
+    const active=new Set();
+    const val=e=>{const rect=button.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));};
+    function begin(id,value) {
+      active.add(id);
+      perform.slot(i,true,value,'screen',id);
+    }
+    function end(id,value,cancelled=false) {
+      if (active.delete(id)) perform.slot(i,false,value,'screen',id,cancelled);
+    }
     button.addEventListener('pointerdown',e=>{
-      if(e.button!==0)return;
-      e.preventDefault();active=true;
-      try{button.setPointerCapture(e.pointerId);}catch{}
-      perform.slot(i,true,val(e));
+      if (e.button!==0) return;
+      e.preventDefault();
+      try { button.setPointerCapture(e.pointerId); } catch {}
+      begin(e.pointerId,val(e));
     });
-    button.addEventListener('pointermove',e=>{if(active)perform.slot(i,true,val(e));});
-    const end=()=>{if(active){active=false;perform.slot(i,false);}};
-    for(const ev of ['pointerup','lostpointercapture','pointercancel','blur'])button.addEventListener(ev,end);
-    button.onkeydown=e=>{if(!e.repeat && [' ','Enter'].includes(e.key)){e.preventDefault();active=true;perform.slot(i,true,.5);}};
-    button.onkeyup=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();end();}};
-    button.onclick=e=>{if(e.detail===0 && !active){perform.slot(i,true,.5);perform.slot(i,false);}};
+    button.addEventListener('pointermove',e=>{
+      if (active.has(e.pointerId)) perform.slot(i,true,val(e),'screen',e.pointerId);
+    });
+    button.addEventListener('pointerup',e=>end(e.pointerId,val(e)));
+    for (const event of ['lostpointercapture','pointercancel']) button.addEventListener(event,e=>end(e.pointerId,undefined,true));
+    button.addEventListener('blur',()=>{for (const id of active) end(id,undefined,true);});
+    button.onkeydown=e=>{
+      if ([' ','Enter'].includes(e.key)) {e.preventDefault();if (!e.repeat) begin(e.key,.5);}
+    };
+    button.onkeyup=e=>{
+      if ([' ','Enter'].includes(e.key)) {e.preventDefault();end(e.key);}
+    };
+    button.onclick=e=>{if (e.detail===0 && !active.size) {begin('activate',.5);end('activate');}};
   }
   function renderBar() {
-    $('touchbar-strip').replaceChildren(...getSetup().slots.map((s,i)=>{
-      const b=document.createElement('button');b.type='button';b.className='touchbar-key';b.dataset.slot=i;
-      b.textContent=s.label;b.title=(i+1)+' · '+optionText('touchbar-action',s.action);
-      bindBar(b,i);return b;
-    }));
+    const strip=$('touchbar-strip');
+    getSetup().slots.forEach((slot,i)=>{
+      let button=strip.children[i];
+      if (!button) {
+        button=document.createElement('button');
+        button.type='button';button.className='touchbar-key';button.dataset.slot=i;
+        bindBar(button,i);strip.append(button);
+      }
+      button.textContent=slot.label;
+      button.title=(i+1)+' · '+optionText('touchbar-action',slot.action);
+    });
     renderSelectedSlot();sendLabels();
   }
   on('touchbar-slot','change',renderSelectedSlot);on('touchbar-action','change',slotFields);

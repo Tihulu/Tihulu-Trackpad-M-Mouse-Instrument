@@ -4,7 +4,7 @@ import {Performance} from './performance.js';
 import {setup, deviceNames} from './settings.js';
 import {mountSurfaces, noteLabel} from './surface.js';
 import {mountTouchBarStudio} from './touchbar-studio.js';
-import {SurfacePedals} from './device-controls.js';
+import {SurfacePedals,lidNeutralAngle} from './device-controls.js';
 import {mountInstrumentEditor} from './instrument-editor.js';
 import {mountEditors} from './editors.js';
 import {WORLD_SCALES,scaleLabel,groupLabel} from '../shared/world-scales.js';
@@ -31,7 +31,7 @@ const choose=(id,options,value)=>{
 const translations=all('[data-tr]').map(el=>[el,el.textContent]);
 const host=window.webkit?.messageHandlers?.macStudio;
 const send=message=>host?.postMessage(message);
-let capture=false,pointerLocked=false,caps={},lastAngle=null,previewAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
+let capture=false,pointerLocked=false,caps={},lidFollowsHardware=true,shownAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
 let surfaces,editors,instrumentEditor,touchbarStudio,engine,perform,pedals,holdActive=false;
 const motorVoice=frame=>{if(capture && caps.musicalHaptics)send({type:"hapticTone",...frame});};
 const haptic=(cue,test=false)=>{
@@ -63,9 +63,25 @@ function panic(){
 }
 function sendLabels(){if(host)send({type:'touchbarLayout',labels:touchbarStudio?.labels()??settings.slots.map(s=>s.label),items:touchbarStudio?.items()??[]});}
 function showAngle({degrees,source:origin}){
-  if(origin==='hardware')lastAngle=degrees;else previewAngle=degrees;
-  $('lid-value').textContent=Number(degrees.toFixed(1))+'° · '+(origin==='hardware'?txt('Sensor','Sensör'):txt('Preview','Önizleme'));
+  shownAngle=degrees;
+  $('lid-preview').value=String(degrees);
+  const label=origin==='hardware'?txt('Sensor','Sensör'):origin==='neutral'?txt('Neutral','Nötr'):txt('Preview','Önizleme');
+  $('lid-value').textContent=Number(degrees.toFixed(1))+'° · '+label;
   document.querySelector('.lid-diagram').style.setProperty('--lid-angle',degrees+'deg');
+}
+function renderLidInput() {
+  const available=capture && Boolean(caps.lid);
+  if (lidFollowsHardware) perform.selectLidInput(available?'hardware':'off');
+  if (!available && perform.lidInput==='hardware') perform.selectLidInput('off');
+  const select=$('lid-source');
+  select.querySelector('[value="hardware"]').disabled=!available;
+  select.value=perform.lidInput;
+  $('lid-preview').disabled=perform.lidInput==='hardware';
+}
+function chooseLidInput(source) {
+  lidFollowsHardware=false;
+  perform.selectLidInput(source);
+  renderLidInput();
 }
 function midiInput(event) {
   if(event.type==='note' && event.velocity>0)notify('MIDI '+event.channel+' · '+noteLabel(event.note,lang));
@@ -111,7 +127,7 @@ editors=mountEditors({getSetup:()=>settings,replaceSetup:next=>{
   panic();settings=next;applyAudioSettings();
   if(engine.midi.ready)void engine.setInput(ports.inputs.some(p=>p.id===settings.output.input)?settings.output.input:'');
   save();render();
-},source,role,lang:()=>lang,save,perform,stopSource:clearSource,panic,notify,sendLabels,latestAngle:()=>capture&&lastAngle!==null?lastAngle:previewAngle});
+},source,role,lang:()=>lang,save,perform,stopSource:clearSource,panic,notify,sendLabels,latestAngle:()=>shownAngle,neutralizeLid:()=>{chooseLidInput('off');showAngle({degrees:lidNeutralAngle(settings.lid),source:'neutral'});}});
 instrumentEditor=mountInstrumentEditor({settings:()=>settings,source,lang:()=>lang,change:patch=>{clearSource(source());Object.assign(settings[source()],patch);save();renderView();}});
 touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()=>lang,notify,sendLayout:sendLabels,sendState:state=>send({type:'touchbarState',...state}),save,onVoice:motorVoice,applyLid:lid=>{perform.releaseLid('hardware');perform.releaseLid('preview');settings.lid=setup({lid}).lid;save();editors.renderLid();}});
 const nativeEditor=document.createElement('button');nativeEditor.type='button';nativeEditor.className='secondary';nativeEditor.id='native-device-editor';
@@ -121,6 +137,7 @@ const routeMessage=document.createElement('p');routeMessage.id='route-message';r
 $('midi-input').closest('.detail-body').append(routeMessage);
 function applyAudioSettings(){engine.setVolume(settings.volume);engine.setOutput(settings.output);}
 function renderBridge() {
+  renderLidInput();
   $('bridge-connect').disabled=!host;
   $('bridge-connect').textContent=capture?txt('Stop hardware','Donanımı durdur'):txt('Enable hardware','Donanımı etkinleştir');
   $('bridge-connect').setAttribute('aria-pressed',String(capture));
@@ -243,17 +260,18 @@ for(const k of ['enabled','pattern','trigger'])$('haptic-'+k).onchange=e=>{
   settings.haptic[k]=k==='enabled'?e.target.checked:e.target.value;save();
 };
 $('haptic-test').onclick=()=>haptic('test',true);
+$('lid-source').onchange=e=>chooseLidInput(e.target.value);
 $('bridge-connect').onclick=()=>{if(capture){send({type:'stop'});panic();}else{perform.ready(audioState);send({type:'start'});}};
 $('pointer-lock').onchange=e=>send({type:'pointerLock',enabled:e.target.checked});
 window.addEventListener('macstudio-native',event=>{
   const m=event.detail;
   if(!host||!m||typeof m!=='object')return;
   if(engine.nativeMessage(m))return;
-  if(m.type==='devices'){if(caps.lid&&!m.lid){perform.releaseLid('hardware');lastAngle=null;}caps={...m};renderBridge();return;}
+  if(m.type==='devices'){caps={...m};renderBridge();return;}
   if(m.type==='capture'){
     const starting=!capture && m.active===true;
     capture=m.active===true;
-    if(!capture){panic();lastAngle=null;pointerLocked=false;}
+    if(!capture){panic();pointerLocked=false;}
     if(starting){
       sendLabels();const id=settings.output.input;
       if(id&&ports.inputs.some(p=>p.id===id))void engine.setInput(id);
@@ -265,7 +283,7 @@ window.addEventListener('macstudio-native',event=>{
   if(m.type==='status'){if(typeof m.message==='string')notify(m.message);return;}
   if(!capture)return;
   if(m.type==='lid'){perform.lid(m.degrees,'hardware',Number.isFinite(m.timestamp)?m.timestamp*1000:performance.now());return;}
-  if(m.type==='touchbar'){if(!touchbarStudio?.nativeEvent(m))perform.slot(m.index,m.down===true,m.value,'hardware');return;}
+  if(m.type==='touchbar'){if(!touchbarStudio?.nativeEvent(m))perform.slot(m.index,m.down===true,m.value,'hardware',m.owner,m.cancelled===true);return;}
   if(m.type==='button' && deviceNames.includes(m.source)){
     const key='hw:'+m.source+':'+m.id,c=perform.contacts.get(key);
     if(c)perform.contact(key,m.source,c.role,{x:c.rawX,y:c.rawY,size:c.size,pressure:m.pressure,pressed:m.down===true});

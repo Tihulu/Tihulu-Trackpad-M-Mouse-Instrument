@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calibratedLid,SurfacePedals,mapReading} from '../../docs/mac-studio/device-controls.js';
+import {calibratedLid,lidNeutralAngle,SurfacePedals,mapReading} from '../../docs/mac-studio/device-controls.js';
 import {setup,mapping} from '../../docs/mac-studio/settings.js';
 
 test('calibrated hinge uses exact endpoints, actual elapsed time and rejects reversed time',()=>{
@@ -57,5 +57,14 @@ test('the default and a legacy major-scale alias select a visible canonical cata
     const id=setup(raw).trackpad.scale;
     assert.equal(id,getScale('major').id);
     assert.ok(WORLD_SCALES.some(p=>p.id===id));
+  }
+});
+
+test('neutral angle inverts each response curve at the resting pedal position',()=>{
+  for(const invert of [true,false]) for(const curve of ['linear','soft','fast']) {
+    for(const [target,rest] of [['pitch',.5],['expression',1],['sustain',0],['filter',0]]) {
+      const cfg={low:45,high:150,curve,invert,target,smoothing:0};
+      assert.ok(Math.abs(calibratedLid(lidNeutralAngle(cfg),cfg,null,10).pos-rest)<1e-12);
+    }
   }
 });

@@ -20,7 +20,7 @@
     "../mobile-studio/drum-pattern.mjs": "../mobile-studio/drum-pattern.mjs?v=27ba28c335bcb9d4",
     "../mobile-studio/language.js": "../mobile-studio/language.js?v=c412cc0424645a0b",
     "../mobile-studio/midi.js": "../mobile-studio/midi.js?v=dc883e6d71041e4e",
-    "../mobile-studio/music.js": "../mobile-studio/music.js?v=0a251c45b6c0e9db",
+    "../mobile-studio/music.js": "../mobile-studio/music.js?v=aa243329da634370",
     "../mobile-studio/pad-bank.js": "../mobile-studio/pad-bank.js?v=78e56addc462fe1e",
     "../mobile-studio/pad-library.js": "../mobile-studio/pad-library.js?v=b508aa46d2fe105a",
     "../mobile-studio/performance-loop.mjs": "../mobile-studio/performance-loop.mjs?v=c448c70614a7b126",
@@ -28,22 +28,22 @@
     "../mobile-studio/trackpad.js": "../mobile-studio/trackpad.js?v=bc5b5576fb2dfba5",
     "../mobile-studio/tuned-midi.js": "../mobile-studio/tuned-midi.js?v=0af58e58217c73fa",
     "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
-    "./app.js": "./app.js?v=b76f69623220e063",
+    "./app.js": "./app.js?v=f5cdb69b341d7ba6",
     "./core-midi.js": "./core-midi.js?v=f9f5a28cfdfbdf97",
-    "./device-controls.js": "./device-controls.js?v=81577bef037e188f",
-    "./editors.js": "./editors.js?v=99fd6c9d83a94276",
-    "./engine.js": "./engine.js?v=cde44fe8709e9563",
+    "./device-controls.js": "./device-controls.js?v=88f546716b3a4883",
+    "./editors.js": "./editors.js?v=017a8cd2530222a4",
+    "./engine.js": "./engine.js?v=cb97366f3b29e322",
     "./instrument-editor.js": "./instrument-editor.js?v=da1161d4235e504c",
     "./instrument-modes.js": "./instrument-modes.js?v=56a2adfc2a670d15",
-    "./performance.js": "./performance.js?v=f57382b6ca94ea3a",
+    "./performance.js": "./performance.js?v=ea4022da114ee056",
     "./settings.js": "./settings.js?v=9a92f6429f1e0cef",
     "./surface.js": "./surface.js?v=036fdb53c58ea9d4",
-    "./touchbar-studio.js": "./touchbar-studio.js?v=8d2072bc6244eeb4"
+    "./touchbar-studio.js": "./touchbar-studio.js?v=eb116a20ef6dac0d"
   }
 }
 </script>
 <!-- End Mac Studio assets -->
-  <script type="module" src="./app.js?v=b76f69623220e063"></script>
+  <script type="module" src="./app.js?v=f5cdb69b341d7ba6"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -119,10 +119,11 @@
         <div class="instrument-case lid-case">
           <div class="instrument-top"><span class="instrument-label" data-tr="Kapak açısı">Lid angle</span><output id="lid-value" aria-live="off">—</output></div>
           <div class="lid-diagram" aria-hidden="true"><i class="laptop-display"></i><i class="laptop-base"></i></div>
-          <label class="preview-range"><span data-tr="Açıyı tarayıcıda dene">Preview angle in browser</span><input id="lid-preview" type="range" min="0" max="180" value="90" aria-label="Preview lid angle"></label>
+          <label class="preview-range"><span data-tr="Açıyı tarayıcıda dene">Preview angle in browser</span><input id="lid-preview" type="range" min="5" max="175" step="any" value="90" aria-label="Preview lid angle"></label>
         </div>
-        <div class="command-row"><button type="button" class="secondary" id="lid-wah" data-tr="Wah önayarı">Wah preset</button><button type="button" class="secondary" id="lid-neutral" data-tr="Nötre dön">Return to neutral</button></div><div class="calibration"><div class="cal-field"><label><span data-tr="Alt açı (°)">Low angle (°)</span><input id="lid-low" type="number" min="0" max="359" value="45"></label><button type="button" class="secondary" id="lid-learn-low" data-tr="Alt açıyı al">Capture low</button></div><div class="cal-field"><label><span data-tr="Üst açı (°)">High angle (°)</span><input id="lid-high" type="number" min="1" max="360" value="120"></label><button type="button" class="secondary" id="lid-learn-high" data-tr="Üst açıyı al">Capture high</button></div></div>
+        <div class="command-row"><button type="button" class="secondary" id="lid-wah" data-tr="Wah önayarı">Wah preset</button><button type="button" class="secondary" id="lid-neutral" data-tr="Nötre dön">Return to neutral</button></div><div class="calibration"><div class="cal-field"><label><span data-tr="Alt açı (°)">Low angle (°)</span><input id="lid-low" type="number" min="5" max="170" value="50"></label><button type="button" class="secondary" id="lid-learn-low" data-tr="Alt açıyı al">Capture low</button></div><div class="cal-field"><label><span data-tr="Üst açı (°)">High angle (°)</span><input id="lid-high" type="number" min="10" max="175" value="135"></label><button type="button" class="secondary" id="lid-learn-high" data-tr="Üst açıyı al">Capture high</button></div></div>
         <div class="field-grid">
+          <label><span data-tr="Pedal girişi">Pedal input</span><select id="lid-source"><option value="off" data-tr="Yalnızca önizleme">Preview only</option><option value="preview" data-tr="Ekrandaki pedal">On-screen pedal</option><option value="hardware" data-tr="Kapak sensörü">Lid sensor</option></select></label>
           <label><span data-tr="Çalışma biçimi">Pedal mode</span><select id="lid-mode"><option value="continuous" data-tr="Sürekli">Continuous</option><option value="switch" data-tr="Anahtar">Switch</option></select></label>
           <label><span data-tr="Hedef">Target</span><select id="lid-target"><option value="off" data-tr="Kapalı">Off</option><option value="wah">Wah · CC4</option><option value="vibrato">Vibrato · CC1</option><option value="sustain">Sustain</option><option value="expression">Expression</option><option value="filter" data-tr="Filtre">Filter</option><option value="pitch">Pitch bend</option><option value="cc">MIDI CC</option></select></label>
           <label><span>MIDI CC</span><input id="lid-cc" type="number" min="0" max="119" value="11"></label>

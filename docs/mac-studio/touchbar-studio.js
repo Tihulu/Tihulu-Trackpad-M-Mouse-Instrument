@@ -534,6 +534,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
     [[false,words('Custom slots','Özel yuvalar')],[true,words('Piano & controls','Piyano ve denetimler')]].forEach(([enabled,label])=>{
       const b=button(label,()=>{if(p.enabled!==enabled){
         if(keyboardSession){panic();keyboardSession=false;p=normalizeTouchBarProfile(getSetup().touchbarProfile);}
+        if (enabled) getSetup().slots.forEach((_,index)=>perform.clearSlot(index));
         p.enabled=enabled;commit();
       }});b.dataset.tbPage=enabled?'profiles':'slots';b.setAttribute('aria-pressed',String(enabled===p.enabled));nav.append(b);
     });root.append(nav);

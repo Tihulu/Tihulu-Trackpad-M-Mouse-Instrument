@@ -28,6 +28,20 @@ export class SurfacePedals {
   }
   clear(source){if(this.state.get(source)?.active)this.change(source,false);this.state.delete(source);}
 }
+// Use the original Mac controller's resting positions. The simulator displays
+// the corresponding physical angle even with an inverted or curved response.
+export function lidNeutralPosition(cfg) {
+  if (cfg.target==='pitch') return .5;
+  if (cfg.target==='expression' || (cfg.target==='cc' && [7,11].includes(cfg.cc))) return 1;
+  if (cfg.target==='cc' && cfg.cc===10) return .5;
+  return 0;
+}
+export function lidNeutralAngle(cfg) {
+  let input=lidNeutralPosition(cfg);
+  if (cfg.curve==='soft') input=Math.sqrt(input);
+  if (cfg.curve==='fast') input*=input;
+  return cfg.low+(cfg.invert?1-input:input)*(cfg.high-cfg.low);
+}
 export function calibratedLid(degrees,cfg,previous,time) {
   if(!Number.isFinite(degrees)||!Number.isFinite(time)||(previous && time<=previous.time))return null;
   let value=clamp((degrees-cfg.low)/(cfg.high-cfg.low));

@@ -266,7 +266,54 @@ async function nativeStudio(browser, url) {
     await send({type:'lid',degrees:65});await send({type:'lid',degrees:125});
     await expectPacket(page,'native-daw',0xb0,64,127);
     await send({type:'lid',degrees:65});await expectPacket(page,'native-daw',0xb0,64,0);
-    await page.click('[data-device=touchbar]');await page.selectOption('#touchbar-slot','0');
+    await page.click('[data-device=lid]');
+    assert.equal(await page.locator('#lid-source').inputValue(),'hardware');
+    assert.ok(await page.locator('#lid-preview').isDisabled());
+    await send({type:'lid',degrees:130});await expectPacket(page,'native-daw',0xb0,64,127);
+    await clearPackets(page);await page.click('#lid-neutral');
+    await expectPacket(page,'native-daw',0xb0,64,0);
+    const captureStillOn=await page.locator('#bridge-connect').getAttribute('aria-pressed');
+    assert.equal(captureStillOn,'true');
+    const preview=deg=>page.locator('#lid-preview').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input'));},deg);
+    await clearPackets(page);
+    await send({type:'lid',degrees:130});await send({type:'lid',degrees:131});
+    assert.match(await page.locator('#lid-value').innerText(),/50° · Neutral/);
+    await preview(150);
+    assert.match(await page.locator('#lid-value').innerText(),/150° · Preview/);
+    assert.equal(await page.evaluate(()=>probe.packets.length),0);
+    await page.selectOption('#lid-source','preview');await preview(150);
+    await expectPacket(page,'native-daw',0xb0,64,127);
+    await clearPackets(page);await send({type:'lid',degrees:65});
+    assert.equal(await page.evaluate(()=>probe.packets.length),0);
+    await page.selectOption('#lid-source','hardware');
+    await expectPacket(page,'native-daw',0xb0,64,0);
+    await page.selectOption('#lid-target','filter');await page.selectOption('#lid-mode','continuous');
+    await send({type:'lid',degrees:150});await expectPacket(page,'native-daw',0xb0,74,127);
+    await clearPackets(page);await page.click('#lid-neutral');
+    await expectPacket(page,'native-daw',0xb0,74,0);
+    assert.equal(await page.evaluate(()=>probe.packets.some(p=>p.bytes[1]===74 && p.bytes[2]===104)),false);
+    await page.click('[data-device=touchbar]');
+    const noteSlot=page.locator('[data-slot="0"]');
+    const noteMessages=()=>page.evaluate(()=>probe.packets.filter(({bytes})=>
+      bytes[1]===60 && [0x80,0x90].includes(bytes[0]&0xf0)).map(({bytes})=>bytes[0]&0xf0));
+    for (const origin of ['hardware','screen']) {
+      await clearPackets(page);
+      const touch=(id,down)=>origin==='hardware'
+        ? send({type:'touchbar',index:0,down,value:.4,owner:'finger-'+id})
+        : noteSlot.dispatchEvent(down?'pointerdown':'pointerup',{pointerId:id,button:0,clientX:10});
+      await touch(1,true);await touch(2,true);await touch(1,false);
+      assert.deepEqual(await noteMessages(),[0x90],origin+' released a note that another finger still holds');
+      assert.equal(await noteSlot.evaluate(el=>el.classList.contains('active')),true);
+      await touch(2,false);
+      assert.deepEqual(await noteMessages(),[0x90,0x80],origin+' final lift must release exactly once');
+      assert.equal(await noteSlot.evaluate(el=>el.classList.contains('active')),false);
+    }
+    await clearPackets(page);
+    await send({type:'touchbar',index:0,down:true,value:.5,owner:'switch-layout'});
+    await page.click('[data-tb-page=profiles]');
+    assert.deepEqual(await noteMessages(),[0x90,0x80]);
+    await page.click('[data-tb-page=slots]');
+    await page.selectOption('#touchbar-slot','0');
     await page.selectOption('#touchbar-action','cc');await fieldNumber(page,'#touchbar-value',22);
     await page.selectOption('#touchbar-release','spring');await page.click('#touchbar-apply');
     await clearPackets(page);

@@ -7,12 +7,21 @@ export {trackpadLayout, pitchAtX, vibratoDepth} from '../mobile-studio/trackpad.
 export {DEFAULT_DRUMS, DRUM_KITS, drumBank} from '../mobile-studio/pad-library.js';
 
 const parts = ['chords','helper','drums','trackpad'];
-const helperActions = ['pitch','vibrato','expression','filter','sustain'];
+const helperWireActions = new Map([['pitch','pitch'], ['vibrato','modulation'], ['expression','expression'], ['filter','brightness'], ['sustain','sustain']]);
 const ccActions = {1:'vibrato',11:'expression',64:'sustain',74:'filter'};
 const otherCC = {7:'volume',10:'pan',91:'reverb',93:'chorus'};
 const keyboardActions = {pitch:'pitch',modulation:'vibrato',brightness:'filter',expression:'expression',sustain:'sustain'};
 const validChannel = value => Number.isInteger(value) && value >= 1 && value <= 16;
 const sameRoute = (old, next) => Object.entries(next).every(([key,value]) => old[key] === value);
+
+function fixedChannels(profiles) {
+  const channels = [profiles?.trackpad, profiles?.mouse]
+    .filter(surface => surface && surface.surfaceRoute !== 'motor')
+    .map(surface => surface.surfaceChannel);
+  const strip = profiles?.touchbarProfile;
+  if (strip?.enabled && strip.output !== 'motor') channels.push(strip.channel);
+  return new Set(channels.filter(validChannel));
+}
 
 function defaultPool(channel, drumChannel) {
   const available = [5,6,7,8,9,11,12,13,14,15,16,2,3,4,1]
@@ -31,6 +40,7 @@ export class MacStudioEngine extends MusicEngine {
     this.getProfiles = getProfiles;
     this.helperOwners = new Set();
     this.inputControls = new Set();
+    this.fixedControls = new Map();
     this.setHelperKeyboardThrough(true);
     if (native) void this.connectMIDI().catch(() => this.notice('midiError'));
   }
@@ -80,17 +90,45 @@ export class MacStudioEngine extends MusicEngine {
       const busy = [...this.tuned.voices.values()].some(v => v.output === base.output && v.channel === fixed);
       route = {...base, tuned:false, channel:fixed, output:busy ? '' : base.output};
       if (busy && base.mode !== 'internal') this.notice('memberConflict');
-    } else if (base.tuned) {
-      // Reserve both surfaces' fixed channels even when that performer has
-      // not yet played. Existing voices retain the port/channel at note-on.
-      const strip = profiles.touchbarProfile;
-      const reserved = [profiles.trackpad.surfaceChannel, profiles.mouse.surfaceChannel, strip?.enabled && strip.channel].filter(Boolean);
-      if (reserved.length) {
-        const members = parseMembers(base.members).filter(channel => !reserved.includes(channel));
-        route = {...base, members:members.join(',')};
+    }
+    return this.trackpadOn(owner, pitch, velocity, depth, route, profiles);
+  }
+
+  trackpadOn(owner, pitch, velocity, depth, route = this.routes.trackpad, profiles = this.getProfiles()) {
+    const reserved = fixedChannels(profiles);
+    this.syncFixedControls(reserved);
+    if (route.tuned && reserved.size) {
+      const members = parseMembers(route.members).filter(channel => !reserved.has(channel));
+      route = {...route, members:members.join(',')};
+    }
+    return super.trackpadOn(owner, pitch, velocity, depth, route);
+  }
+
+  // A held shared controller follows explicitly assigned instrument channels. Restore an
+  // old destination before the microtonal allocator can reuse it for an unrelated note.
+  syncFixedControls(channels, changed) {
+    if (!this.fixedControls.size) return;
+    const route = this.routes.trackpad;
+    const destinations = new Set(channels);
+    destinations.delete(route.channel);
+    for (const voice of this.tuned.voices.values()) {
+      if (voice.output === route.output) destinations.delete(voice.channel);
+    }
+    for (const [key, claim] of this.fixedControls) {
+      for (const [channel, wireOwner] of claim.outputs) {
+        if (!destinations.has(channel)) {
+          this.midi.releaseOwner(wireOwner);
+          claim.outputs.delete(channel);
+        }
+      }
+      for (const channel of destinations) {
+        if (claim !== changed && claim.outputs.has(channel)) continue;
+        const wireOwner = JSON.stringify(['mac-fixed', key, channel]);
+        if (this.midi.control(route.output, channel, claim.action, claim.value, wireOwner, claim.neutral)) {
+          claim.outputs.set(channel, wireOwner);
+        }
       }
     }
-    return this.trackpadOn(owner, pitch, velocity, depth, route);
   }
 
   setSurfacePedal(source, owner, active, profiles) {
@@ -115,43 +153,43 @@ export class MacStudioEngine extends MusicEngine {
     this.midi.control(route.output,cfg.surfaceChannel,'sustain',1,'mac:' + owner);
   }
 
-  setHelper(action, value, owner = 'helper', ccNumber, profiles = this.getProfiles()) {
+  setHelper(action, value, owner = 'helper', ccNumber, profiles = this.getProfiles(), neutral) {
     if (!this.running || !Number.isFinite(value)) return false;
     const key = 'mac:' + String(owner);
+    const route = this.routes.trackpad;
+    const external = route.mode !== 'internal' && Boolean(route.output);
+    if (action === 'cc' && (!Number.isInteger(ccNumber) || ccNumber < 0 || ccNumber > 127)) return false;
+    if (action === 'cc' && ccActions[ccNumber]) action = ccActions[ccNumber];
+    let wireAction = helperWireActions.get(action);
     if (action === 'cc') {
-      if (!Number.isInteger(ccNumber) || ccNumber < 0 || ccNumber > 127) return false;
-      if (ccActions[ccNumber]) action = ccActions[ccNumber];
-      else {
-        const route = this.routes.trackpad;
-        if (route.mode === 'internal' || !route.output) return false;
-        this.helperOwners.add(owner);
-        return this.midi.control(route.output, route.channel, otherCC[ccNumber] ?? 'cc:' + ccNumber, value, key);
-      }
+      wireAction = otherCC[ccNumber] ?? 'cc:' + ccNumber;
+      if (!external || !this.midi.control(route.output, route.channel, wireAction, value, key, neutral)) return false;
+    } else {
+      if (!wireAction) return false;
+      this.control('helper', action, value, key, false, neutral);
+      this.control('trackpad', action, value, key, false, neutral);
     }
-    if (!helperActions.includes(action)) return false;
     this.helperOwners.add(owner);
-    // The physical keyboard and the touch surface have separate local synth
-    // buses, but their controller owners share the instrument's MIDI channel.
-    this.control('helper', action, value, key);
-    this.control('trackpad', action, value, key);
-    if (action === 'sustain' && profiles) {
-      const route = this.routes.trackpad;
-      if (route.mode !== 'internal' && route.output) {
-        // The shared DAW pedal also covers each explicit standard channel,
-        // including while idle. Never interfere with a sounding tuned member.
-        const channels = new Set([profiles.trackpad?.surfaceChannel, profiles.mouse?.surfaceChannel]);
-        for (const channel of channels) {
-          if (!channel || channel === route.channel) continue;
-          if ([...this.tuned.voices.values()].some(v => v.output === route.output && v.channel === channel)) continue;
-          this.midi.control(route.output, channel, 'sustain', value, key);
-        }
-      }
+    if (external) {
+      const claimKey = JSON.stringify([key, wireAction]);
+      const claim = this.fixedControls.get(claimKey) ?? {owner:key, action:wireAction, outputs:new Map()};
+      claim.value = value;
+      claim.neutral = neutral;
+      // If several hands share a controller, replay their latest order on a newly assigned channel.
+      this.fixedControls.delete(claimKey);
+      this.fixedControls.set(claimKey, claim);
+      this.syncFixedControls(fixedChannels(profiles), claim);
     }
     return true;
   }
 
   releaseHelper(owner = 'helper') {
     const key = 'mac:' + String(owner);
+    for (const [claimKey, claim] of this.fixedControls) {
+      if (claim.owner !== key) continue;
+      for (const wireOwner of claim.outputs.values()) this.midi.releaseOwner(wireOwner);
+      this.fixedControls.delete(claimKey);
+    }
     this.releaseControl('helper', key);
     this.releaseControl('trackpad', key);
     this.midi.releaseOwner(key);
@@ -197,6 +235,7 @@ export class MacStudioEngine extends MusicEngine {
   panic() {
     super.panic();
     this.helperOwners.clear();
+    this.fixedControls.clear();
     this.inputControls.clear();
   }
 }
