@@ -64,9 +64,9 @@ final class StudioViewportContainer: NSView {
 final class StudioViewportController: NSViewController {
     private let hosted: NSHostingController<AnyView>
 
-    init(studio: StudioController) {
+    init(studio: StudioController, navigation: StudioNavigation, openRoutesWindow: @escaping () -> Void) {
         let child = NSHostingController(rootView: AnyView(
-            ContentView()
+            ContentView(navigation: navigation, routes: studio.liveRoutes, openRoutesWindow: openRoutesWindow)
                 .environmentObject(studio)
                 .environmentObject(studio.sequencerDisplay)
         ))
@@ -76,7 +76,7 @@ final class StudioViewportController: NSViewController {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(studio:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(studio:navigation:openRoutesWindow:)") }
 
     override func loadView() {
         let viewport = StudioViewportContainer(frame: .zero)
@@ -88,9 +88,19 @@ final class StudioViewportController: NSViewController {
 }
 
 struct StudioWindowViewport: NSViewControllerRepresentable {
+    @Environment(\.openWindow) private var openWindow
     let studio: StudioController
+    let navigation: StudioNavigation
+
+    init(studio: StudioController, navigation: StudioNavigation) {
+        self.studio = studio
+        self.navigation = navigation
+    }
+
     func makeNSViewController(context: Context) -> StudioViewportController {
-        StudioViewportController(studio: studio)
+        let open = openWindow
+        return StudioViewportController(studio: studio, navigation: navigation,
+                                        openRoutesWindow: { open(id: "live-routes") })
     }
     func updateNSViewController(_ controller: StudioViewportController, context: Context) {
         // The inner SwiftUI hierarchy observes the same scene-owned object.

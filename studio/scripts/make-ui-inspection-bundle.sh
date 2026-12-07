@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then
-    echo "Usage: sh $0 /absolute/path/to/debug/NoSpeakerStudio" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -x "$1" ] || { [ "$#" -eq 2 ] && [ "$2" != "--with-stage-assets" ]; }; then
+    echo "Usage: sh $0 /absolute/path/to/debug/NoSpeakerStudio [--with-stage-assets]" >&2
     exit 2
 fi
 if [ "$(uname -s)" != Darwin ]; then
@@ -23,6 +23,18 @@ bundle="$root/Tihulu Instrument UI Inspection.app"
 plist="$bundle/Contents/Info.plist"
 mkdir -p "$bundle/Contents/MacOS"
 cp "$1" "$bundle/Contents/MacOS/NoSpeakerStudio"
+if [ "${2:-}" = "--with-stage-assets" ]; then
+    src="$(cd "$(dirname "$0")/.." && pwd)"
+    assets="$bundle/Contents/Resources"
+    mkdir -p "$assets"
+    cp -R "$src/Resources/gamepad-studio" "$src/Resources/gesture-player" "$src/Resources/shared" "$assets/"
+    cp "$src/Resources/studio-midi.js" "$src/Resources/MacStudio-tr.json" "$assets/"
+    if [ ! -d "$assets/gesture-player/vendor" ]; then
+        python3 "$src/scripts/prepare-hand-landmarker.py" \
+            --from-player-zip "$src/../downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip" \
+            --output "$assets/gesture-player/vendor" >&2
+    fi
+fi
 
 plutil -create xml1 "$plist"
 plutil -insert CFBundleExecutable -string NoSpeakerStudio "$plist"

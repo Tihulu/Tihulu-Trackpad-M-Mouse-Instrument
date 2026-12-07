@@ -147,6 +147,7 @@ jobs:
             nativeKeyboardScaleReceiverVerifiesScopedCleanup \
             nativeWebcamLogicReceiverObservesNotesAndHelperRelease \
             nativeStudioCameraOutputFeedsOnlyGamepadInput \
+            nativePocketHapticInputReceivesOnlyItsDestinationAndRetiresQueuedPackets \
             nativeFourCameraPlayersReachIndependentMIDIInputs \
             nativeFretlessReceiverKeepsSustainedPitchBetweenFingers \
             nativeObserverReceivesIsolatedFixtureAndClosesItsPort \

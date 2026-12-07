@@ -66,7 +66,7 @@ final class StudioMIDIRoute {
 
 /// One bounded queue per selected source. CoreMIDI's receive thread never calls WebKit or creates
 /// an unbounded series of tasks. When data is lost, retire the subscription and notify the page.
-private final class StudioMIDIInbox: @unchecked Sendable {
+final class StudioMIDIInbox: @unchecked Sendable {
     private let lock = NSLock()
     private var words: [UInt32] = []
     private var oldest: UInt64?

@@ -41,13 +41,21 @@ enum StudioWindowRecovery {
     }
 }
 
+@MainActor
+final class StudioNavigation: ObservableObject {
+    @Published var selection: StudioMode? = .performance
+}
+
 @main
 struct NoSpeakerStudioApp: App {
+    @Environment(\.openWindow) private var openWindow
+    @StateObject private var navigation = StudioNavigation()
+    @AppStorage("macStudioLanguage") private var studioLanguage = "en"
     @StateObject private var studio = StudioController()
 
     var body: some Scene {
         Window("Tihulu Instrument", id: "studio") {
-            StudioWindowViewport(studio: studio)
+            StudioWindowViewport(studio: studio, navigation: navigation)
                 .frame(minWidth: 900, minHeight: 560)
                 .ignoresSafeArea()
         }
@@ -56,6 +64,11 @@ struct NoSpeakerStudioApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
+                Button(macStudioText("Open Mac Studio", language: studioLanguage)) { open(.macStudio) }
+                Button(macStudioText("Open Live Routes", language: studioLanguage)) { open(.liveRoutes) }
+                Divider()
+                Button(macStudioText("Open Live Routes Window", language: studioLanguage)) { openWindow(id: "live-routes") }
+                Button(macStudioText("Open Scale Piano", language: studioLanguage)) { open(.theory) }
                 Button("Open Gamepad Studio") { PerformanceStudioWindow.open(.gamepad) }
                 Button("Open Hand Studio") { PerformanceStudioWindow.open(.camera) }
                 Divider()
@@ -69,6 +82,25 @@ struct NoSpeakerStudioApp: App {
                 Button("Panic Stop") { studio.panicStop() }.keyboardShortcut(.escape, modifiers: [])
             }
         }
+
+        Window(macStudioText("Live Routes", language: studioLanguage), id: "live-routes") {
+            ScrollView {
+                LiveRoutesView(openSetup: { open(.mapping) }, openMIDI: { open(.midi) })
+                    .environmentObject(studio)
+                    .padding(20)
+            }
+            .frame(minWidth: 500, minHeight: 380)
+            .toolbar {
+                Button("Panic Stop") { studio.panicStop() }
+            }
+        }
+        .defaultSize(width: 640, height: 580)
+        .windowResizability(.contentMinSize)
+    }
+
+    private func open(_ destination: StudioMode) {
+        navigation.selection = destination
+        openWindow(id: "studio")
     }
 }
 #else
