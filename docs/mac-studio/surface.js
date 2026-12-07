@@ -4,19 +4,90 @@ import {pitchName} from '../mobile-studio/pad-bank.js';
 import {translator} from '../mobile-studio/language.js';
 import {clamp} from './settings.js';
 import {drumPads} from './performance.js';
+import {bindForceClick} from './force-click.js';
 
 const keys='asdfghjkzxcvbnm,';
 export function noteLabel(pitch,lang) {
   const cents=Math.round((pitch-Math.round(pitch))*10000)/100;
   return pitchName(Math.round(pitch),lang,true)+(cents?' '+(cents>0?'+':'')+cents+'¢':'');
 }
-export function mountSurfaces({performance, getDevice, settings, language, suppressPointer}) {
+function bindScrollPlaying(play, performance, getDevice, settings, suppressPointer) {
+  const toggle=document.querySelector('#scroll-play'), tip=document.querySelector('#scroll-play-tip');
+  const triggerTip=document.querySelector('#scroll-trigger-tip');
+  const owner='screen:instrument:scroll';
+  let timer, ignoreTail=false;
+
+  function resetIdleTimer() {
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      timer=undefined;
+      ignoreTail=false;
+      performance.release(owner);
+    },140);
+  }
+  function stopScroll() {
+    // Ignore any remaining wheel momentum until this stream ends.
+    if (timer!==undefined) ignoreTail=true;
+    performance.release(owner);
+  }
+  function syncScroll() {
+    const needsContact=settings()[getDevice().source].trigger!=='touch';
+    toggle.disabled=Boolean(suppressPointer()) || needsContact;
+    triggerTip.hidden=!needsContact || Boolean(suppressPointer());
+    tip.hidden=!toggle.checked || toggle.disabled;
+    if (toggle.disabled || !toggle.checked) stopScroll();
+  }
+  toggle.addEventListener('change',()=>{
+    syncScroll();
+    // A wheel event alone may not unlock Web Audio. Use the opt-in gesture.
+    if (toggle.checked && !toggle.disabled) performance.ready(()=>{});
+  });
+  play.addEventListener('pointerleave',stopScroll);
+  play.addEventListener('pointerdown',stopScroll);
+  play.addEventListener('wheel',e=>{
+    const device=getDevice();
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.buttons ||
+        document.hidden || !toggle.checked || toggle.disabled || suppressPointer() ||
+        !device.visible || device.role!=='instrument') {
+      stopScroll();
+      if (ignoreTail) resetIdleTimer();
+      return;
+    }
+    if (ignoreTail) {resetIdleTimer();return;}
+    const rect=play.getBoundingClientRect();
+    if (!(rect.width>0 && rect.height>0)) return;
+    const cursorX=(e.clientX-rect.left)/rect.width, cursorY=(e.clientY-rect.top)/rect.height;
+    if (!(cursorX>=0 && cursorX<=1 && cursorY>=0 && cursorY<=1)) {stopScroll();return;}
+    // Reading deltaMode first also accounts for browsers exposing line or page units.
+    const mode=e.deltaMode;
+    const unitPixels=mode===1?16:1;
+    const dx=mode===2?e.deltaX:e.deltaX*unitPixels/rect.width;
+    const dy=mode===2?e.deltaY:e.deltaY*unitPixels/rect.height;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
+    const previous=performance.contacts.get(owner);
+    if (timer!==undefined && !previous) {
+      // Other inputs, such as a Touch Bar panic slot, can release this owner.
+      ignoreTail=true;
+      resetIdleTimer();
+      return;
+    }
+    e.preventDefault();
+    performance.contact(owner,device.source,'instrument',{
+      x:clamp((previous?.rawX??cursorX)+dx), y:clamp((previous?.rawY??cursorY)+dy), oriented:true
+    });
+    resetIdleTimer();
+  },{passive:false});
+  return {stopScroll,syncScroll};
+}
+export function mountSurfaces({performance, getDevice, settings, language, suppressPointer, isCapturing=suppressPointer, save}) {
   const play=document.querySelector('#surface'),helper=document.querySelector('#helper-surface');
   const dots=new Map(), heldKeys=new Map();
   const readout=document.querySelector('#note-readout');
   const guides=document.createElement('div');guides.className='surface-guides';guides.ariaHidden='true';
   const grid=document.createElement('div');grid.className='drum-grid';
   play.append(guides,grid);
+  const forceClick=bindForceClick({play,performance,getDevice,settings,isCapturing,save});
+  const {stopScroll,syncScroll}=bindScrollPlaying(play,performance,getDevice,settings,suppressPointer);
   let keyPosition={x:0,y:.65};
   function visible(c) {
     const device=getDevice();
@@ -39,6 +110,8 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
     readout.textContent=notes.map(k=>k.pad===undefined?noteLabel(k.pitch,language()):grid.children[k.pad]?.querySelector('strong')?.textContent).join(' · ') || '—';
   }
   function render() {
+    forceClick.syncForceClick();
+    syncScroll();
     const {source}=getDevice(),cfg=settings()[source];
     const layout=melodyLayout(cfg),isDrums=cfg.mode==='drums',isPads=isDrums||cfg.mode==='chords',t=translator(language());
     play.dataset.mode=cfg.mode;play.dataset.source=source;
@@ -91,6 +164,7 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
     const prefix='screen:'+role+':';
     let mouseId=null, forcePressure;
     function releasePointer(id) {
+      if (role==='instrument' && forceClick.tracks(id)) forceClick.stopForceClick();
       if (id===mouseId) { mouseId=null; forcePressure=undefined; }
       performance.release(prefix+id);
     }
@@ -107,7 +181,9 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
       const pointerPressure=measured && Number.isFinite(e.pressure) && e.pressure>=0 && e.pressure<=1 ? e.pressure : undefined;
       const pressure=(e.pointerId===mouseId ? forcePressure : undefined) ?? pointerPressure;
       // Pointer width/height are CSS pixels, not the companion's normalized contact size.
-      performance.contact(key,source,role,{x,y,pressure,oriented:true,pressed:e.pointerType==='mouse'&&!!(e.buttons&1)});
+      const point={x,y,pressure,oriented:true,pressed:e.pointerType==='mouse'&&!!(e.buttons&1)};
+      if (role==='instrument' && forceClick.samplePointer(e,point,key)) return;
+      performance.contact(key,source,role,point);
     }
     surface.addEventListener('pointerdown',e=>{
       if(e.button!==0 || (e.pointerType==='mouse' && suppressPointer()))return;
@@ -117,7 +193,7 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
       sample(e);
     });
     surface.addEventListener('pointermove',e=>{
-      if (!performance.contacts.has(prefix+e.pointerId)) return;
+      if (!performance.contacts.has(prefix+e.pointerId) && !(role==='instrument' && forceClick.tracks(e.pointerId))) return;
       if (e.pointerType==='mouse' && suppressPointer()) releasePointer(e.pointerId);
       else sample(e);
     });
@@ -127,6 +203,7 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
     });
     window.addEventListener('webkitmouseforcechanged',e=>{
       if (mouseId===null) return;
+      if (role==='instrument' && forceClick.tracks(mouseId) && !e.isTrusted) return;
       const key=prefix+mouseId, c=performance.contacts.get(key);
       if (!c) return;
       if (suppressPointer()) { releasePointer(mouseId); return; }
@@ -169,5 +246,5 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
     const i=Number(b.dataset.pad),key='screen:accessible:drum';
     performance.contact(key,getDevice().source,'instrument',padCenter(settings()[getDevice().source],i));performance.release(key);
   });
-  return {render,draw};
+  return {render,draw,stopScroll,syncScroll,stopForceClick:forceClick.stopForceClick,syncForceClick:forceClick.syncForceClick};
 }

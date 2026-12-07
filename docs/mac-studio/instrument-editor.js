@@ -2,7 +2,7 @@
 import {assignedDrums,chordAt,DRUM_NOTES,instrumentSettings,isString,responses,tunings} from './instrument-modes.js';
 
 const modeNames={chords:['Chord pads','Akor pedleri'],guitar:['Guitar','Gitar'],strings:['Fretless strings','Perdesiz teller'],piano:['Scale keyboard','Dizi klavyesi']};
-export function mountInstrumentEditor({settings,source,lang,change}) {
+export function mountInstrumentEditor({settings,source,hardwareMode,lang,change}) {
   const host=document.querySelector('#panel-performance'),modes=host.querySelector('.mode-switch');
   const block=document.createElement('details');block.id='instrument-options';
   const heading=document.createElement('summary'),body=document.createElement('div');
@@ -49,8 +49,10 @@ export function mountInstrumentEditor({settings,source,lang,change}) {
     number('fixedVelocity',tr('Fixed / fallback velocity','Sabit / yedek şiddet'),1,127);
     toggle('sizeSustain',tr('Sustain from contact size','Temas boyutuyla sustain'));
     if(prefs.sizeSustain)number('sustainThreshold',tr('Sustain threshold','Sustain eşiği'),0,1,.01);
-    menu('surfaceRoute',tr('Surface output','Yüzey çıkışı'),[['sound','Selected sound / MIDI output','Seçilen ses / MIDI çıkışı'],['motor','Force Touch motor only','Yalnızca Force Touch motoru'],['both','Sound / MIDI and motor','Ses / MIDI ve motor']]);
-    if(prefs.surfaceRoute!=='sound')number('motorGain',tr('Motor level (0–1)','Motor seviyesi (0–1)'),0,1,.01);
+    if(hardwareMode){
+      menu('surfaceRoute',tr('Surface output','Yüzey çıkışı'),[['sound','Selected sound / MIDI output','Seçilen ses / MIDI çıkışı'],['motor','Force Touch motor only','Yalnızca Force Touch motoru'],['both','Sound / MIDI and motor','Ses / MIDI ve motor']]);
+      if(prefs.surfaceRoute!=='sound')number('motorGain',tr('Motor level (0–1)','Motor seviyesi (0–1)'),0,1,.01);
+    }
     if(['fretted','fretless','piano'].includes(prefs.mode)){
       number('span',tr('Pitch span (semitones)','Ses aralığı (yarım ses)'),1,96);
       if(prefs.mode==='fretted')number('zoneWidth',tr('Fret width (×)','Perde genişliği (×)'),.45,2.5,.05);

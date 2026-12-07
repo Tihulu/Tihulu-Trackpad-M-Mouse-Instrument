@@ -1,4 +1,6 @@
 .mode-switch{flex-wrap:wrap;max-width:100%}
+.scroll-play-option{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;padding-top:9px;color:#c2cec2;font-size:12px}
+.scroll-play-option label{display:inline-flex;align-items:center;gap:7px;color:#e6ece5;font-weight:600}
 #instrument-options{padding:9px 0}
 #instrument-options summary{font-weight:650;cursor:pointer;color:var(--muted)}
 #instrument-options .field-grid{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end}

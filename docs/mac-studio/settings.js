@@ -55,7 +55,7 @@ export function setup(raw={}) {
   let low=integer(l.low,50,5,170), high=integer(l.high,135,10,175);
   if(high-low<5){low=50;high=135;}
   return {version:1,
-    trackpad:deviceConfig(raw.trackpad), mouse:deviceConfig(raw.mouse),
+    trackpad:{...deviceConfig(raw.trackpad),forceClickToPlay:raw.trackpad?.forceClickToPlay===true}, mouse:deviceConfig(raw.mouse),
     output:{mode:choice(r.mode,['internal','midi','both'],'internal'),output:short(r.output,256),
       input:short(r.input,256), channel:integer(r.channel,1,1,16),tuned:r.tuned!==false},
     volume:Number.isFinite(raw.volume)?clamp(raw.volume):0.72,

@@ -165,6 +165,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
   let p,descriptors=[],pads=[],feedback,seq=0,locked=false,pedal=false,profileName='',editSynth=-1,editChord=0,motorBend=0,motorGain=1;
   let lastProfile,lastLang,stateFrame=0,keyboardSession=false;
   const words=(en,tr)=>lang()==='tr'?tr:en;
+  const output=()=>onVoice?p.output:'mix';
   const getZone=z=>labels[z]?.[lang()==='tr'?1:0]||z;
   const descriptor=z=>descriptors.find(d=>d.zone===z);
   const synth=z=>p.synths.find(c=>'cc'+c.cc===z);
@@ -200,7 +201,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
       h.notes=notes.map(n=>{
         const prior=[...sounding].find(([,info])=>info.pitch===n);
         if(prior){prior[1].refs++;deferred.delete(prior[0]);return prior[0];}
-        const key='tb:voice:'+(++seq),mix=p.output!=='motor',motor=p.output!=='mix';
+        const key='tb:voice:'+(++seq),mix=output()!=='motor',motor=output()!=='mix';
         sounding.set(key,{mix,motor,pitch:n,refs:1});
         if(mix)voices.on(key,n,p.velocity,p.channel);
         if(motor)motorFrame(key,sounding.get(key));
@@ -212,18 +213,18 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
     const next=locked||[...holds.values()].some(h=>h.zone==='sustain'&&h.holdPedal);
     if(next===pedal)return;
     pedal=next;
-    if(next && p.output!=='motor')perform.ready(()=>{if(pedal)voices.control('tb:sustain','sustain',1,64,p.channel);});
+    if(next && output()!=='motor')perform.ready(()=>{if(pedal)voices.control('tb:sustain','sustain',1,64,p.channel);});
     else {voices.clearControl('tb:sustain');for(const key of [...deferred])voiceOff(key);}
   }
   function control(z,x){
     const c=synth(z);
     positions.set(z,x);
     const target=z==='fretless'?'pitch':z;
-    if((target==='pitch'||target==='expression')&&p.output!=='mix'){
+    if((target==='pitch'||target==='expression')&&output()!=='mix'){
       if(target==='pitch')motorBend=(x-.5)*24;else motorGain=x;
       for(const [key,info] of sounding)if(info.motor)motorFrame(key,info);
     }
-    if(p.output==='motor')return;
+    if(output()==='motor')return;
     if(c)voices.control('tb:'+z,'cc',synthValue(c,x)/127,c.cc,c.channel||p.channel,c.neutral/127);
     else voices.control('tb:'+z,target,target==='pitch'?x*2-1:x,z==='wah'?4:0,p.channel);
   }
@@ -259,7 +260,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
     const d=descriptors[index];if(!p.enabled||!d)return;
     if(d.kind==='synth'){
       const r=engine.routes.trackpad;
-      if(p.output!=='mix'||r.mode==='internal'||!r.output){
+      if(output()!=='mix'||r.mode==='internal'||!r.output){
         announce(words('Choose a MIDI output and Studio output to play synth controls.','Synth denetimleri için bir MIDI çıkışı ve Stüdyo çıkışı seç.'));return;
       }
     }
@@ -420,9 +421,9 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
       field(words('Note velocity','Nota vuruş şiddeti'),numbers('velocity',1,127)),field(words('Profile channel','Profil kanalı'),choices('channel',chans)),
       field(words('Key layout','Tuş dizilimi'),choices('keyboard',[['chromatic',words('Chromatic piano','Kromatik piyano')],['scale',words('Scale degrees','Dizi dereceleri')]])),
       field(words('Scale for keys & chords','Tuş ve akor dizisi'),choices('scale',WORLD_SCALES.map(s=>[s.id,scaleLabel(s,lang())]))),
-      field(words('Musical output','Müzikal çıkış'),choices('output',[['mix',words('Studio output','Stüdyo çıkışı')],['motor',words('Trackpad motor','Trackpad motoru')],['both',words('Output + motor','Çıkış + motor')]])),
       field(words('Fretless width ×','Perdesiz genişlik ×'),numbers('length',1,4,.25)),
       field(words('Sustain pedal','Sustain pedalı'),choices('sustain',[['hold',words('Hold','Basılı tut')],['toggle',words('Tap to latch','Dokun ve kilitle')],['slide',words('Slide to lock','Kaydır ve kilitle')]])));
+    if(onVoice)form.append(field(words('Musical output','Müzikal çıkış'),choices('output',[['mix',words('Studio output','Stüdyo çıkışı')],['motor',words('Trackpad motor','Trackpad motoru')],['both',words('Output + motor','Çıkış + motor')]])));
     box.append(form);
     if(applyLid){
       const wah=button(words('Guitar wah · lid 70–120°','Gitar wah · kapak 70–120°'),()=>{
@@ -430,7 +431,7 @@ export function mountTouchBarStudio({engine,perform,getSetup,lang=()=>'en',notif
         p.output='mix';commit();announce(words('Guitar wah assigned to lid tilt.','Kapak eğimi gitar wah denetimine atandı.'));
       });const actions=make('div','tb-actions');actions.append(wah);box.append(actions);
     }
-    if(p.output!=='mix')box.append(make('p','tb-hint',words('Motor notes require active capture in the companion and a compatible haptic trackpad.','Motor notaları için yardımcı uygulamada etkin yakalama ve uyumlu bir haptik trackpad gerekir.')));
+    if(output()!=='mix')box.append(make('p','tb-hint',words('Motor notes require active capture in the companion and a compatible haptic trackpad.','Motor notaları için yardımcı uygulamada etkin yakalama ve uyumlu bir haptik trackpad gerekir.')));
     const rows=make('div','tb-zone-list');
     p.zones.forEach((z,i)=>{
       const row=make('div','tb-row');row.append(make('strong','',getZone(z)));

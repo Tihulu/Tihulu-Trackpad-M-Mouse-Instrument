@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Use the normal tab with a real loopback WebSocket; substitute only Apple hardware and the MIDI receiver.
+// Only the opt-in workspace uses the loopback WebSocket; substitute Apple hardware and the MIDI receiver.
 const assert=require('node:assert/strict');
 const {once}=require('node:events');
 const {setTimeout:wait}=require('node:timers/promises');
@@ -34,7 +34,28 @@ async function rehearse(url) {
     await ctx.addInitScript(installProbe);
     const page=await ctx.newPage();
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(url);await page.waitForSelector('#tab-connect');
+    await page.goto(url);
+    await page.waitForSelector('body[data-studio-ready=true]');
+    assert.ok(await page.locator('#hardware-setup').isHidden());
+    assert.ok(await page.locator('.hardware-shortcut').isHidden());
+    assert.ok(await page.locator('#haptics-panel').isHidden());
+    assert.equal(await page.locator('#inst-surfaceRoute').count(),0);
+    // A preset saved for hardware-only output must still sound in a regular tab.
+    await page.evaluate(()=>localStorage.setItem('tihulu.mac-studio.setup.v1',JSON.stringify({
+      trackpad:{surfaceRoute:'motor'},touchbarProfile:{enabled:true,output:'motor',zones:['keys']}
+    })));
+    await page.reload();await page.click('#start-audio');
+    for (const [device,key] of [['trackpad','#surface'],['touchbar','[data-zone=keys] .tb-note']]){
+      await page.click('[data-device='+device+']');
+      await page.locator(key).first().focus();
+      await page.keyboard.down('Space');await page.waitForFunction(()=>probe.peak()>.001);
+      await page.keyboard.up('Space');await page.waitForFunction(()=>probe.peak()<.0001);
+    }
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu.mac-studio.setup.v1')).trackpad.surfaceRoute),'motor');
+    assert.equal(connections,0,'Browser play must work without contacting Link');
+    const optedIn=new URL(url);
+    optedIn.searchParams.set('hardware','link');
+    await page.goto(optedIn.href);await page.waitForSelector('#tab-connect');
     assert.equal(connections,0,'Opening the site should not start hardware capture');
     await page.click('#midi-connect');await page.selectOption('#output-mode','both');
     await page.selectOption('#midi-port','daw');await page.uncheck('#route-tuned');
@@ -68,7 +89,7 @@ async function rehearse(url) {
     assert.equal(connections,2);assert.ok(origins.every(origin=>origin===new URL(url).origin));
     assert.deepEqual(errors,[]);
     await ctx.close();
-    console.log('PASS normal browser tab, real loopback WebSocket, two independent contacts, motor start/release, Web MIDI, disconnect and focus loss.');
+    console.log('PASS installation-free default, opt-in loopback WebSocket, two independent contacts, motor start/release, Web MIDI, disconnect and focus loss.');
   }finally{
     await browser.close();
     for(const client of server.clients)client.terminate();

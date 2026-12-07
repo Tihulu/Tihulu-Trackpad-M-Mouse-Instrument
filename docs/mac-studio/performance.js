@@ -92,7 +92,9 @@ export class Performance {
     const velocity=contactVelocity(cfg,c);
     c.pitch=pitches[0];c.pitches=pitches;
     c.depth=cfg.vibrato && !(isString(cfg.mode)&&cfg.stringBend)?vibratoDepth(c.startY,c.y):0;
-    const sound=cfg.surfaceRoute!=='motor',motor=['motor','both'].includes(cfg.surfaceRoute);
+    // A browser-only session plays saved motor presets through the selected audio/MIDI output.
+    const route=this.onVoice?cfg.surfaceRoute:'sound';
+    const sound=route!=='motor',motor=['motor','both'].includes(route);
     if(motor && (attack || drum || previous!==c.pitch)) {
       c.motor=drum?'drum':'note';
       this.onVoice?.({owner:c.key,source:c.source,notes:pitches,velocity,kind:drum?'drum':'note',gain:cfg.motorGain});

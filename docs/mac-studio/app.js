@@ -32,10 +32,12 @@ const choose=(id,options,value)=>{
 };
 const translations=all('[data-tr]').map(el=>[el,el.textContent]);
 const host=window.webkit?.messageHandlers?.macStudio;
+const useTabLink=!host && new URLSearchParams(location.search).get('hardware')==='link';
+const hardwareMode=Boolean(host)||useTabLink;
 const send=message=>host?.postMessage(message);
 let capture=false,pointerLocked=false,caps={},lidFollowsHardware=true,shownAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
 let surfaces,editors,instrumentEditor,touchbarStudio,engine,perform,pedals,holdActive=false;
-const tabBridge=host?null:createTabBridge({
+const tabBridge=useTabLink?createTabBridge({
   onState(state) {
     const wasCapturing=capture;
     capture=state==='connected';
@@ -58,9 +60,9 @@ const tabBridge=host?null:createTabBridge({
       receiveSurface(message);
     }
   }
-});
+}):null;
 const sendMotor=message=>host?send(message):tabBridge?.send(message);
-const motorVoice=frame=>{if(capture && caps.musicalHaptics)sendMotor({type:"hapticTone",...frame});};
+const motorVoice=hardwareMode?frame=>{if(capture && caps.musicalHaptics)sendMotor({type:"hapticTone",...frame});}:undefined;
 const haptic=(cue,test=false)=>{
   const h=settings.haptic;
   if(!caps.haptics||!capture || (!test && (!h.enabled||!['all',cue].includes(h.trigger))))return;
@@ -76,14 +78,20 @@ function audioState(){
   $('start-audio').setAttribute('aria-pressed',String(engine.running));
 }
 function clearSource(device) {
+  if(device===source())surfaces?.stopScroll?.();
+  if(device==='trackpad')surfaces?.stopForceClick?.();
   for(const [key,c] of perform.contacts)if(c.source===device)perform.release(key);
   pedals?.clear(device);
 }
 function stopScreen(){
+  surfaces?.stopScroll?.();
+  surfaces?.stopForceClick?.();
   for(const key of perform.contacts.keys())if(key.startsWith('screen:'))perform.release(key);
   if(holdActive){engine.releaseHelper('ui:hold');holdActive=false;}
 }
 function panic(){
+  surfaces?.stopScroll?.();
+  surfaces?.stopForceClick?.();
   holdActive=false;for(const src of deviceNames)pedals?.clear(src);touchbarStudio?.panic();perform.panic();sendMotor({type:'panic'});$('helper-hold').setAttribute('aria-pressed','false');
   $('helper-lock').setAttribute('aria-pressed','false');
   for(const b of all('.touchbar-key.active'))b.classList.remove('active');
@@ -186,7 +194,7 @@ pedals=new SurfacePedals((src,down)=>{
   else engine.releaseHelper(owner);
 });
 surfaces=mountSurfaces({performance:perform,getDevice:()=>({source:source(),role:role(),visible:['trackpad','mouse','helper'].includes(view)}),
-  settings:()=>settings,language:()=>lang,suppressPointer:()=>capture && (caps.trackpad||caps.mouse)});
+  settings:()=>settings,language:()=>lang,isCapturing:()=>capture,save,suppressPointer:()=>capture && (caps.trackpad||caps.mouse)});
 editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
   if(caps.setupFiles)send(cmd);
   else notify(txt('Download the current Mac companion to open or save setup files.','Set dosyalarını açmak ve kaydetmek için güncel Mac yardımcısını indir.'));
@@ -195,7 +203,7 @@ editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
   if(engine.midi.ready)void engine.setInput(ports.inputs.some(p=>p.id===settings.output.input)?settings.output.input:'');
   save();render();
 },source,role,lang:()=>lang,save,perform,stopSource:clearSource,panic,notify,sendLabels,latestAngle:()=>shownAngle,neutralizeLid:()=>{chooseLidInput('off');showAngle({degrees:lidNeutralAngle(settings.lid),source:'neutral'});}});
-instrumentEditor=mountInstrumentEditor({settings:()=>settings,source,lang:()=>lang,change:patch=>{clearSource(source());Object.assign(settings[source()],patch);save();renderView();}});
+instrumentEditor=mountInstrumentEditor({settings:()=>settings,source,hardwareMode,lang:()=>lang,change:patch=>{clearSource(source());Object.assign(settings[source()],patch);save();renderView();}});
 touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()=>lang,notify,sendLayout:sendLabels,sendState:state=>send({type:'touchbarState',...state}),save,onVoice:motorVoice,applyLid:lid=>{perform.releaseLid('hardware');perform.releaseLid('preview');settings.lid=setup({lid}).lid;save();editors.renderLid();}});
 const nativeEditor=document.createElement('button');nativeEditor.type='button';nativeEditor.className='secondary';nativeEditor.id='native-device-editor';
 nativeEditor.onclick=()=>{panic();send({type:'openNativeEditor',section:view});};
@@ -241,16 +249,21 @@ function renderTabLink() {
     hint=txt('Trackpad Link stopped when this tab lost focus. Connect again to play.',
       'Sekme odağını kaybedince Trackpad Link durdu. Çalmak için yeniden bağlan.');
   } else {
-    hint=txt('For finger positions and Force Touch haptics, download and open Trackpad Link on your Mac, then connect this tab.',
-      'Parmak konumlarını ve Force Touch titreşimini kullanmak için Mac’te Trackpad Link’i indirip aç, ardından bu sekmeye bağla.');
+    hint=txt('Connect to the Trackpad Link running on this Mac.','Bu Mac’te çalışan Trackpad Link’e bağlan.');
   }
   $('bridge-hint').textContent=hint;
 }
 function renderBridge() {
   renderLidInput();
+  surfaces?.syncScroll?.();
+  surfaces?.syncForceClick?.();
+  $('hardware-setup').hidden=!hardwareMode;
+  document.querySelector('.hardware-shortcut').hidden=!hardwareMode;
+  $('haptics-panel').hidden=!hardwareMode;
+  fieldVisible('hardware-role',hardwareMode);
   $('bridge-connect').hidden=!host;
-  $('tab-connect').hidden=Boolean(host);
-  $('tab-download').hidden=Boolean(host);
+  $('tab-connect').hidden=!useTabLink;
+  $('tab-download').hidden=!useTabLink;
   $('pointer-lock').closest('label').hidden=!host;
   $('bridge-connect').disabled=!host;
   $('bridge-connect').textContent=capture?txt('Stop hardware','Donanımı durdur'):txt('Enable hardware','Donanımı etkinleştir');
@@ -260,13 +273,13 @@ function renderBridge() {
     const detected=['trackpad','mouse','lid','touchBar','haptics'].filter(k=>caps[k]).map(k=>({trackpad:'Trackpad',mouse:'Magic Mouse',lid:txt('lid angle','kapak açısı'),touchBar:'Touch Bar',haptics:txt('haptics','haptik')})[k]);
     $('bridge-hint').textContent=detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
       txt('Enable hardware, then touch the device you want to play.','Donanımı etkinleştir, sonra çalmak istediğin aygıta dokun.');
-  } else {
+  } else if (tabBridge) {
     renderTabLink();
   }
   $('pointer-lock').disabled=!host||!capture;$('pointer-lock').checked=pointerLocked;
   nativeEditor.hidden=!host||!caps.nativeEditor;nativeEditor.textContent=txt('Open original Mac editor','Özgün Mac editörünü aç');
   $('haptic-test').disabled=!capture||!caps.haptics;
-  $('haptic-link-setup').hidden=Boolean(host)||capture;
+  $('haptic-link-setup').hidden=!useTabLink||capture;
 }
 function renderView(){
   const cfg=settings[source()];
@@ -276,8 +289,10 @@ function renderView(){
   const names={trackpad:'Trackpad',mouse:'Magic Mouse',helper:txt('MIDI Helper','MIDI Yardımcısı'),lid:txt('Lid pedal','Kapak pedalı'),touchbar:'Touch Bar'};
   $('device-title').textContent=names[view];
   const hints={trackpad:txt('Hold a note and slide sideways to change its pitch.','Bir notayı tut ve perdesini değiştirmek için yatay kaydır.'),
-    mouse:txt('Click and drag to play, or connect Mac hardware to use finger contacts on a supported Magic Mouse.','Tıklayıp sürükleyerek çal. Desteklenen Magic Mouse’un parmak temaslarını kullanmak için Mac donanımını bağla.'),
-    helper:txt('Use the XY pad to shape a playing instrument. Set Hardware role to MIDI Helper to use the physical device.','Çalan enstrümanı XY yüzeyinden kontrol et. Fiziksel aygıt için Donanımın görevi bölümünden MIDI Yardımcısı’nı seç.'),
+    mouse:hardwareMode?txt('Play the surface with a pointer or a connected Magic Mouse.','Yüzeyi imleçle veya bağlı Magic Mouse ile çal.'):
+      txt('Move across the surface to change pitch. The browser follows the mouse pointer.','Perdeyi değiştirmek için yüzeyde yatay hareket et. Tarayıcı fare imlecinin konumunu izler.'),
+    helper:hardwareMode?txt('Set Hardware role to MIDI Helper to use the physical device.','Fiziksel aygıt için Donanımın görevi bölümünden MIDI Yardımcısı’nı seç.'):
+      txt('Use the XY pad to control expression, pitch or a MIDI assignment.','İfadeyi, perdeyi veya atadığın MIDI denetimini XY yüzeyinden kontrol et.'),
     lid:txt('Capture two comfortable lid angles, then choose what the pedal controls.','Kapağı rahat kullanabileceğin iki açıda kalibre et, ardından pedalın görevini seç.'),
     touchbar:txt('Play piano, chords and controller strips, or assign eight custom slots.','Piyano, akor ve denetim şeritlerini çal ya da sekiz özel yuva ata.')};
   $('device-hint').textContent=hints[view];
