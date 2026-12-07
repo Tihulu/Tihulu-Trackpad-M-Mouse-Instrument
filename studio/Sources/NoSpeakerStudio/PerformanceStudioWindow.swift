@@ -5,9 +5,17 @@ import NoSpeakerMac
 @preconcurrency import WebKit
 
 enum PerformanceStudio: String, Hashable {
-    case gamepad, camera
-    var title: String { self == .gamepad ? "Gamepad Studio" : "Hand Studio" }
-    var midiName: String { "Tihulu " + title + " Out" }
+    case gamepad, camera, pocket, scale
+    var title: String {
+        switch self {
+        case .gamepad: "Gamepad Studio"
+        case .camera: "Hand Studio"
+        case .pocket: "Pocket Studio"
+        case .scale: "Scale Piano"
+        }
+    }
+    var midiName: String { self == .scale ? "Tihulu Scale Piano Editor Out" : "Tihulu " + title + " Out" }
+    var publishedInstrument: Bool { self == .pocket || self == .scale }
     var backgroundKey: String { "Tihulu.Studios." + rawValue + ".backgroundPlayback" }
 }
 
@@ -139,6 +147,15 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         playbackAccessory.view = background
         window.addTitlebarAccessoryViewController(playbackAccessory)
         backgroundButton = background
+        if studio.publishedInstrument {
+            let browser = NSButton(title: "Open in browser", target: self, action: #selector(openPublishedPage))
+            browser.toolTip = "Open the online edition in your browser to choose a system MIDI destination."
+            browser.sizeToFit()
+            let accessory = NSTitlebarAccessoryViewController()
+            accessory.layoutAttribute = .right
+            accessory.view = browser
+            window.addTitlebarAccessoryViewController(accessory)
+        }
         if studio == .camera {
             let pin = NSButton(checkboxWithTitle: "Keep visible", target: self, action: #selector(pinCamera(_:)))
             pinButton = pin
@@ -196,8 +213,20 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     private func pauseIfNeeded() {
         guard !keepsPlayingInBackground else { return }
+        if studio.publishedInstrument {
+            emit("document.getElementById('panic')?.click()", arguments: [:])
+            return
+        }
         let event = studio == .camera ? "tihulu-camera-pause" : "tihulu-studio-pause"
         emit("window.dispatchEvent(new Event(name))", arguments: ["name": event])
+    }
+
+    @objc private func openPublishedPage() {
+        guard studio.publishedInstrument else { return }
+        let path = studio == .pocket ? "mobile-studio" : "scale-piano"
+        if let address = URL(string: "https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/" + path + "/") {
+            NSWorkspace.shared.open(address)
+        }
     }
 
     @objc private func pinCamera(_ sender: NSButton) {
@@ -214,6 +243,8 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
             do {
                 let entry: URL
                 switch studio {
+                case .pocket, .scale:
+                    entry = try await RemoteLoopbackPageServer.localPublishedStudioURL(pocket: studio == .pocket)
                 case .gamepad: entry = try await RemoteLoopbackPageServer.localGamepadStudioURL()
                 case .camera:
                     let root = try await RemoteLoopbackPageServer.localWebcamMusicURL()
@@ -269,6 +300,8 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
               url.scheme == "http", url.host == "127.0.0.1", url.host == entryURL.host,
               url.port == entryURL.port, url.user == nil, url.password == nil, url.query == nil else { return false }
         switch studio {
+        case .pocket: return url.path == "/mobile-studio/index.html"
+        case .scale: return url.path == "/scale-piano/index.html"
         case .gamepad: return ["/gamepad-studio/index.html", "/gamepad-studio", "/gamepad-studio/"].contains(url.path)
         case .camera: return ["/gesture/index.html","/gesture/drums.html","/classic","/"].contains(url.path)
         }
@@ -308,6 +341,18 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
            url.scheme == "blob", let entryURL,
            url.absoluteString.hasPrefix("blob:http://127.0.0.1:" + String(entryURL.port ?? 0) + "/") { return .download }
         if action.targetFrame?.isMainFrame == true, isStudioPage(url) { return .allow }
+        if studio.publishedInstrument, action.navigationType == .linkActivated,
+           action.sourceFrame.isMainFrame, isIssuedByCurrentPage(webView, action.sourceFrame),
+           url.scheme == entryURL?.scheme, url.host == entryURL?.host, url.port == entryURL?.port {
+            if url.path == "/studios/",
+               let page = URL(string: "https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/") {
+                NSWorkspace.shared.open(page)
+            } else if ["/scale-piano/samples/CREDITS.md", "/mobile-studio/LICENSE.txt"].contains(url.path),
+                      let base = Bundle.main.resourceURL {
+                NSWorkspace.shared.open(base.appendingPathComponent(String(url.path.dropFirst())))
+            }
+            return .cancel
+        }
         if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
            isIssuedByCurrentPage(webView, action.sourceFrame), url.scheme == "https" {
             NSWorkspace.shared.open(url)
@@ -353,7 +398,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
                  initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-        guard studio == .camera, type == .camera, isIssuedByCurrentPage(webView, frame),
+        guard (studio == .camera || studio == .pocket), type == .camera, isIssuedByCurrentPage(webView, frame),
               origin.protocol == "http", origin.host == entryURL?.host, origin.port == entryURL?.port else { return .deny }
         return .prompt
     }

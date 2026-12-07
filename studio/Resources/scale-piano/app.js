@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {mountPitchCheck} from '../shared/pitch-check.js';
+import {releaseOnStudioBlur} from '../shared/performance-embed.js';
+import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
+import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
+import {PianoEngine, PIANO_PRESETS, parseMIDI} from './engine.js';
+
+const $ = id => document.getElementById(id);
+const strings = {
+  panic:['All notes off','Tüm sesleri kes'],intro:['Play and tune individual keys, or lock the keyboard to a scale.','Tuşları ayrı ayrı akort et veya klavyeyi seçtiğin diziye kilitle.'],
+  sound:['Instrument','Enstrüman'], keyboard:['Keyboard','Klavye'], inScale:['Scale note','Dizi sesi'],muted:['Locked key','Kilitli tuş'],
+  edit:['Edit a key','Tuş düzenle'],done:['Finish editing','Çalıma dön'],tuneKey:['Key tuning','Tuş akordu'],
+  editorHelp:['Select a piano key, including a locked one, to edit its tuning.','Akordunu düzenlemek için piyanodan bir tuş seç. Kilitli tuşları da seçebilirsin.'],
+  whichKey:['Physical key','Fiziksel tuş'],scope:['Apply to','Uygulama alanı'],only:['Only this key','Yalnız bu tuş'],
+  every:['Same degree in all octaves','Her oktavdaki aynı derece'],offset:['Offset from anchor (¢)','Referans notaya göre sent (¢)'],
+  enableKey:['Allow this key to sound','Bu tuş çalınabilsin'],apply:['Apply tuning','Akordu uygula'],restore:['Restore key','Tuşu geri yükle'],
+  scales:['Scale library','Dizi kütüphanesi'],lock:['Scale lock','Dizi kilidi'],world:['World','Dünya'],jazz:['Jazz','Caz'],classical:['Classical','Klasik'],
+  scale:['Scale / makam','Dizi / makam'],tradition:['Tradition','Gelenek'],tonic:['Tonic','Karar sesi'],performance:['Performance','Çalım'],
+  sustain:['Sustain','Sustain'],bend:['Pitch bend','Perde bükme'],expression:['Expression','İfade'],vibrato:['Vibrato','Vibrato'],
+  routing:['Sound & MIDI','Ses ve MIDI'],connect:['Connect MIDI','MIDI bağla'],refresh:['Refresh MIDI','MIDI’yi yenile'],route:['Play through','Çıkış'],
+  internal:['Instrument only','Yalnız enstrüman'],both:['Instrument + MIDI','Enstrüman + MIDI'],midi:['MIDI only','Yalnız MIDI'],input:['Keyboard input','Klavye girişi'],output:['MIDI destination','MIDI hedefi'],
+  local:['Tuning edits are saved on this device.','Tuş akortları bu cihazda saklanır.'],credits:['Kanun recording credits','Kanun kayıt kaynağı'],
+  keys:['Keys','Klavye sesleri'],turkish:['Turkish instruments','Türk enstrümanları'],synth:['Synths','Synth sesleri'],
+  noIn:['On-screen keyboard','Ekran klavyesi'],noOut:['Select a MIDI destination','MIDI hedefi seç'],
+  port:['Connect MIDI to choose a physical keyboard or Logic destination.','Fiziksel klavyeyi veya Logic hedefini seçmek için MIDI bağla.'],
+  midiTuning:['MIDI tuning','MIDI akordu'],poly:['Per-note chords (MPE)','Nota başına akor (MPE)'],melody:['Single-channel melody (CH 1)','Tek kanallı melodi (Kanal 1)'],
+  routeInfo:['For chords in Logic, set the track input channel to All. In the instrument, turn on MIDI Mono Mode with common channel 1 and set Mono Mode Bend Range to 12.','Logic’te akor çalmak için izin MIDI giriş kanalını All yap. Enstrümanda MIDI Mono Mode’u ortak kanal 1 ile aç ve Mono Mode Bend Range değerini 12 yap.'],
+  melodyInfo:['Each key keeps its tuning on channel 1. The last held key plays. Select your MIDI destination as the track input in Logic and set the instrument’s ordinary pitch bend range to ±2 semitones.','Her tuş kendi akorduyla kanal 1’de çalar. Basılı tuşlardan en son bastığın duyulur. Logic izinin girişinde MIDI hedefini seç ve enstrümanın normal pitch bend aralığını ±2 yarım ses yap.'],
+  unsupported:['Web MIDI is unavailable in this browser. The built-in instruments work without MIDI.','Bu tarayıcı Web MIDI sunmuyor. Dahili enstrümanlar MIDI olmadan çalışır.'],
+  denied:['MIDI access was not granted. Allow MIDI in the browser’s site permissions and reconnect.','MIDI izni alınamadı. Tarayıcının site izinlerinden MIDI’ye izin verip yeniden bağlan.'],
+  inputFail:['The MIDI input could not open. Reconnect the keyboard and refresh MIDI.','MIDI girişi açılamadı. Klavyeyi bağlayıp MIDI’yi yenile.'],
+  dense:['Consecutive physical keys advance one scale degree.','Ardışık fiziksel tuşlar birer dizi derecesi ilerler.'],
+  finite:['This non-repeating reference starts at the tonic and ends at its last documented degree.','Bu referans, karar sesinden belgelenmiş son dereceye kadar uzanır ve oktavlarda tekrarlanmaz.'],
+  lockOn:['Unassigned keys are muted unless you unlock them.','Atanmamış tuşları tek tek açana kadar sesleri kapalıdır.'],
+  lockOff:['Unassigned keys play their ordinary pitches.','Atanmamış tuşlar normal perdelerinden çalar.'],
+  anchor:['Anchor','Referans'],catalogue:['Catalogue','Katalog'],outside:['Outside the scale','Dizi dışında'],saved:['Tuning applied.','Akort uygulandı.'],
+  reset:['Key settings restored.','Tuş ayarları geri yüklendi.'],limits:['Enter a tuning within ±1200 cents and MIDI notes 0–127.','±1200 sent ve MIDI 0–127 aralığında bir akort gir.'],
+  prev:['Previous octave','Önceki oktav'],next:['Next octave','Sonraki oktav'],notSaved:['Local storage unavailable. Edits apply to this session.','Yerel kayıt açılamadı. Düzenlemeler bu oturum için geçerli.'],
+};
+const storeKey='tihulu-scale-piano-v1';
+let saved;
+try {saved=JSON.parse(localStorage.getItem(storeKey)) || {};} catch {saved={};}
+const state={lang:saved.lang==='tr'?'tr':'en',scale:getScale(saved.scale)?.id || 'tr.rast',
+  tonic:isKey(saved.tonic)?saved.tonic:55,octave:Number.isInteger(saved.octave)?Math.max(-1,Math.min(9,saved.octave)):3,
+  lock:saved.lock!==false, mode:['internal','both','midi'].includes(saved.mode)?saved.mode:'internal',
+  midiTuning:saved.midiTuning==='melody'?'melody':'poly',
+  preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
+  inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
+  profiles:Object.create(null)};
+for(const [key,v] of Object.entries(saved.profiles ?? {})) {
+  const [id,num]=key.split('@');if(getScale(id) && isKey(Number(num)))state.profiles[key]=cleanEdits(v);
+}
+let displayLanguage=state.lang;
+const say=(en,tr)=>displayLanguage==='tr'?tr:en;
+const t=id=>say(...strings[id]);
+function save(){try{localStorage.setItem(storeKey,JSON.stringify(state));}catch{$('status').textContent=t('notSaved');}}
+const names=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const name=key=>names[key%12]+(Math.floor(key/12)-1);
+const signed=n=>(n<-.000001?'−':n>.000001?'+':'')+Math.abs(n).toLocaleString(displayLanguage,{maximumFractionDigits:3})+' ¢';
+const codes=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon'];
+let map=keyboardMap(getScale(state.scale),state.tonic), editing=false,selected=state.tonic;
+let access=null,currentInput=null,openingInput=0,requesting=null;
+const keyOwners=new Map(), localPresses=new Map();
+const short=window.matchMedia('(max-width:480px)');
+const statusTR = {
+  'Audio could not start.':'Ses başlatılamadı.',
+  'MIDI output unavailable.':'MIDI çıkışına ulaşılamadı.',
+  'All MIDI voice channels are in use.':'Ayrılan MIDI ses kanallarının tümü kullanımda.',
+  'Kanun samples could not load. Select modeled Kanun or retry.':'Kanun kayıtları yüklenemedi. Tekrar dene veya modellenmiş Kanun sesini seç.'
+};
+const engine=new PianoEngine({onStatus:msg=>{$('status').textContent=say(msg,statusTR[msg]||msg);},onChange:()=>paintPerformance()});
+const pitchCheck=mountPitchCheck($('midi-pitch-check'),{
+  route:()=>engine.mode!=='internal' && engine.output ? {port:engine.output,channel:engine.melodyOutput?1:2,range:engine.receiverRange} : null,
+  language:()=>displayLanguage,
+  before:()=>{
+    if(engine.activeCount || engine.controls.sustain>=64)return false;
+    // Use the same receiver sensitivity setup as a played USB or screen key.
+    return engine.sendBendRange(engine.melodyOutput?1:2);
+  },
+});
+const profile=()=>state.profiles[state.scale+'@'+state.tonic] ?? {};
+const noteData=k=>resolveKey(map,k,state.lock,profile());
+const family=()=>familyOf(map.scale);
+const base=()=>12*(state.octave+1);
+function options(el,pairs,value) {
+  el.replaceChildren(...pairs.map(([val,label])=>new Option(label,String(val))));
+  el.value=String(value);
+}
+function abortNotes(){
+  pitchCheck.stop();localPresses.clear();keyOwners.clear();engine.panic();
+}
+function applyRoute(){
+  abortNotes();
+  const port=access?.outputs.get(state.outputId);
+  engine.configure({mode:state.mode,midiTuning:state.midiTuning,preset:state.preset,output:port?.state==='connected'?port:null});
+  paintRoute();
+}
+function paintRoute(){
+  $('tuningField').hidden=state.mode==='internal';$('midiTuning').value=state.midiTuning;
+  $('mode').value=state.mode;$('connect').textContent=t(access?'refresh':'connect');
+  let text=access?'':t('port');
+  if(state.mode!=='internal') {
+    if(!engine.output)text+=' '+t('noOut')+'.';
+    text+=' '+t(state.midiTuning==='melody'?'melodyInfo':'routeInfo');
+  }
+  $('routeHint').textContent=text.trim();pitchCheck.refresh();
+}
+function paintScale(){
+  const list=WORLD_SCALES.filter(s=>familyOf(s)===family()), group=map.scale.group;
+  for(const b of document.querySelectorAll('[data-family]'))b.setAttribute('aria-pressed',String(b.dataset.family===family()));
+  $('groupField').hidden=family()!=='world';
+  options($('group'),[...new Set(list.map(s=>s.group))].map(g=>[g,groupLabel(g,displayLanguage)]),group);
+  options($('scale'),list.filter(s=>s.group===group).map(s=>[s.id,scaleLabel(s,displayLanguage)]),state.scale);
+  options($('tonic'),Array.from({length:128},(_,i)=>[i,name(i)]),state.tonic);
+  $('familyName').textContent=t(family())+' / '+(family()==='world'?groupLabel(group,displayLanguage):name(state.tonic));
+  $('scaleTitle').textContent=scaleLabel(map.scale,displayLanguage)+' · '+name(state.tonic);$('lock').checked=state.lock;
+  const hint=map.period===null?t('finite'):!map.chromatic?t('dense'):'';
+  $('mapHint').textContent=(hint+' '+t(state.lock?'lockOn':'lockOff')).trim();
+}
+function buildKeys(){
+  const start=base(),end=Math.min(127,start+(short.matches?12:24));
+  const keys=Array.from({length:end-start+1},(_,i)=>i+start);
+  const black=n=>[1,3,6,8,10].includes(n%12);
+  const whiteCount=keys.filter(n=>!black(n)).length,unit=100/whiteCount;
+  let white=0;
+  $('keys').replaceChildren(...keys.map(k=>{
+    const b=document.createElement('button'), dark=black(k);
+    b.type='button';b.className='key '+(dark?'black':'white');b.dataset.note=String(k);
+    b.style.left=((dark?white-.32:white)*unit)+'%';b.style.width=((dark?.64:1)*unit)+'%';
+    if(!dark)white++;
+    const dot=document.createElement('i'),shortcut=document.createElement('small'),label=document.createElement('span');
+    dot.setAttribute('aria-hidden','true');shortcut.textContent=codes[k-start]?.replace('Key','').replace('Semicolon',';') ?? '';
+    label.textContent=name(k);b.append(dot,shortcut,label);
+    b.addEventListener('click',e=>{if(e.detail===0 && editing)selectKey(k);});
+    return b;
+  }));
+  $('octRange').textContent=name(start)+' – '+name(end);
+  $('octDown').disabled=state.octave<=-1;$('octUp').disabled=state.octave>=9;
+  decorateKeys();paintPerformance();
+}
+function decorateKeys(){
+  for(const b of $('keys').children){
+    const k=Number(b.dataset.note),v=noteData(k);
+    b.classList.toggle('muted',!v.enabled);b.classList.toggle('outside',!v.member);
+    b.classList.toggle('selected',editing&&k===selected);
+    b.setAttribute('aria-disabled',String(!editing&&!v.enabled));
+    b.setAttribute('aria-label',name(k)+' · '+(v.enabled?signed(v.cents):t('muted')));
+  }
+}
+function paintPerformance(){
+  const notes=new Set(keyOwners.values());
+  for(const b of $('keys').children){
+    const down=notes.has(Number(b.dataset.note));b.classList.toggle('active',down);b.setAttribute('aria-pressed',String(down));
+  }
+  const latest=[...notes].at(-1);
+  const sounding=latest==null?null:noteData(latest);
+  $('noteDisplay').textContent=sounding ? (latest!==sounding.anchor ? name(latest)+' → ' : '')+name(sounding.anchor)+'  '+signed(sounding.cents) : '—';
+  for(const n of ['pitch','expression','modulation']) {
+    const v=engine.controls[n];$(n).value=v;$(n+'Val').textContent=n==='pitch'?engine.wheelSemitones.toFixed(2):v;
+  }
+  $('sustain').checked=engine.controls.sustain>=64;
+}
+function selectKey(k){selected=k;$('editKey').value=k;paintEditor();}
+function paintEditor(preserveDraft=false){
+  $('keyEditor').hidden=!editing;$('editMode').setAttribute('aria-pressed',String(editing));$('editMode').textContent=t(editing?'done':'edit');
+  if(editing){
+    const v=noteData(selected);$('editKey').value=selected;$('selection').textContent=name(selected);
+    $('scope').options[1].disabled=!map.period;if(!map.period)$('scope').value='one';
+    $('allowed').checked=v.enabled;if(!preserveDraft)$('cents').value=Number(v.cents.toFixed(6));
+    $('editInfo').textContent=t('anchor')+' '+name(v.anchor)+' · '+(v.member?t('catalogue')+' '+signed(v.originalCents):t('outside'));
+  }
+  decorateKeys();
+}
+function edit(changes){
+  const key=state.scale+'@'+state.tonic;
+  editKey(map,selected,state.profiles[key] ??= {keys:{},degrees:{}},$('scope').value,changes);save();paintEditor();
+}
+function newMap(id,tonic=state.tonic){
+  abortNotes();state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
+  if(!map.scale.octavePeriodic)state.octave=Math.floor(tonic/12)-1;
+  save();paintScale();buildKeys();paintEditor();
+}
+function press(owner,k,vel=96){
+  if(!isKey(k))return;
+  if(editing){selectKey(k);return;}
+  const v=noteData(k);
+  if(!v.enabled)return;
+  pitchCheck.stop();
+  if(engine.noteOn(owner,v.pitch,vel)){keyOwners.set(owner,k);paintPerformance();}
+}
+function lift(owner){
+  engine.noteOff(owner);keyOwners.delete(owner);paintPerformance();
+}
+function releaseManual(){
+  for(const owner of localPresses.keys())lift(owner);
+  localPresses.clear();
+}
+$('keys').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.key');if(!b||e.button!==0)return;
+  e.preventDefault();const owner='ptr:'+e.pointerId,k=Number(b.dataset.note);
+  $('keys').setPointerCapture(e.pointerId);localPresses.set(owner,k);press(owner,k);
+});
+$('keys').addEventListener('pointermove',e=>{
+  const owner='ptr:'+e.pointerId;if(!localPresses.has(owner)||editing)return;
+  const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('#keys .key');
+  const k=b?Number(b.dataset.note):null;if(k===localPresses.get(owner))return;
+  lift(owner);localPresses.set(owner,k);if(k!==null)press(owner,k);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('keys').addEventListener(type,e=>{
+  const owner='ptr:'+e.pointerId;if(localPresses.delete(owner))lift(owner);
+});
+function keyDown(e) {
+  if(e.key==='Escape'){abortNotes();return;}
+  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('input,select,textarea'))return;
+  const b=e.target.closest('#keys .key'),i=codes.indexOf(e.code);
+  const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:base()+i;
+  if(k===null||!isKey(k))return;
+  e.preventDefault();const owner='kbd:'+e.code;localPresses.set(owner,k);press(owner,k);
+}
+document.addEventListener('keydown',keyDown);
+document.addEventListener('keyup',e=>{const owner='kbd:'+e.code;if(localPresses.delete(owner)){e.preventDefault();lift(owner);}});
+releaseOnStudioBlur(releaseManual);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseManual();});
+document.addEventListener('freeze',abortNotes);window.addEventListener('pagehide',abortNotes);
+$('panic').onclick=abortNotes;
+$('families').onclick=e=>{const f=e.target.closest('[data-family]')?.dataset.family;if(f&&f!==family())newMap(WORLD_SCALES.find(s=>familyOf(s)===f).id);};
+$('group').onchange=e=>newMap(WORLD_SCALES.find(s=>s.group===e.target.value).id);
+$('scale').onchange=e=>newMap(e.target.value);$('tonic').onchange=e=>newMap(state.scale,Number(e.target.value));
+$('lock').onchange=e=>{abortNotes();state.lock=e.target.checked;save();paintScale();paintEditor();};
+for(const [id,step] of [['octDown',-1],['octUp',1]])$(id).onclick=()=>{releaseManual();state.octave=Math.max(-1,Math.min(9,state.octave+step));save();buildKeys();};
+short.addEventListener('change',()=>{releaseManual();buildKeys();});
+$('editMode').onclick=()=>{releaseManual();editing=!editing;paintEditor();};
+$('editKey').onchange=e=>selectKey(Number(e.target.value));
+$('scope').onchange=()=>paintEditor();
+$('allowed').onchange=e=>edit({enabled:e.target.checked});
+function commitCents(){
+  const n=$('cents').valueAsNumber,anchor=noteData(selected).anchor;
+  if(!Number.isFinite(n)||Math.abs(n)>1200||anchor+n/100<0||anchor+n/100>127){$('editInfo').textContent=t('limits');return;}
+  edit({cents:n});$('editInfo').textContent+=' · '+t('saved');
+}
+$('applyCents').onclick=commitCents;$('cents').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitCents();}};
+$('restore').onclick=()=>{edit({enabled:null,cents:null});$('editInfo').textContent+=' · '+t('reset');};
+for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>{pitchCheck.stop();engine.control(id,Number(e.target.value));};
+function centerPitch(){engine.control('pitch',0);}
+for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEventListener(event,centerPitch);
+$('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
+$('preset').onchange=e=>{abortNotes();state.preset=e.target.value;engine.configure({preset:state.preset});if(state.mode!=='midi')void engine.startAudio();save();};
+$('mode').onchange=e=>{state.mode=e.target.value;applyRoute();if(state.mode!=='midi')void engine.startAudio();save();};
+
+$('midiTuning').onchange=e=>{state.midiTuning=e.target.value;applyRoute();save();};
+
+function onMIDI(e){
+  const m=parseMIDI(e.data);if(!m||!currentInput)return;
+  const source='input:'+currentInput.id,prefix=source+':'+m.channel+':',owner=prefix+m.note;
+  if(m.type==='noteon' && editing){selectKey(m.note);return;}
+  if(m.type==='noteon' || m.type==='control')pitchCheck.stop();
+  engine.handleMIDI(e.data,{source,mapNote:k=>noteData(k).pitch});
+  if(m.type==='noteon' && noteData(m.note).enabled)keyOwners.set(owner,m.note);
+  else if(m.type==='noteoff')keyOwners.delete(owner);
+  else if(m.type==='panic')for(const key of keyOwners.keys())if(key.startsWith(prefix))keyOwners.delete(key);
+  paintPerformance();
+}
+function detachInput(){
+  if(!currentInput)return;
+  currentInput.onmidimessage=null;
+  const prefix='input:'+currentInput.id+':';engine.releaseSource(prefix);
+  for(const key of keyOwners.keys())if(key.startsWith(prefix))keyOwners.delete(key);
+  currentInput=null;paintPerformance();
+}
+async function refreshPorts(){
+  const generation=++openingInput,inputs=[...(access?.inputs.values() ?? [])].filter(p=>p.state==='connected');
+  const outputs=[...(access?.outputs.values() ?? [])].filter(p=>p.state==='connected');
+  const inPort=inputs.find(p=>p.id===state.inputId),outPort=outputs.find(p=>p.id===state.outputId);
+  options($('input'),[['',t('noIn')],...inputs.map(p=>[p.id,p.name||p.id])],inPort?.id||'');
+  options($('output'),[['',t('noOut')],...outputs.map(p=>[p.id,p.name||p.id])],outPort?.id||'');
+  if((outPort||null)!==engine.output)applyRoute();
+  if((inPort||null)!==currentInput){
+    detachInput();
+    if(inPort){
+      try {
+        await inPort.open?.();
+        if(generation!==openingInput)return;
+        currentInput=inPort;currentInput.onmidimessage=onMIDI;
+      }catch{$('status').textContent=t('inputFail');}
+    }
+  }
+  paintRoute();
+}
+$('input').onchange=()=>{state.inputId=$('input').value;save();void refreshPorts();};
+$('output').onchange=()=>{state.outputId=$('output').value;save();void refreshPorts();};
+$('connect').onclick=async()=>{
+  if(requesting)return;
+  if(state.mode!=='midi')void engine.startAudio();
+  if(!navigator.requestMIDIAccess){$('status').textContent=t('unsupported');return;}
+  try{
+    requesting=navigator.requestMIDIAccess({sysex:false});access=await requesting;
+    access.onstatechange=()=>void refreshPorts();$('status').textContent='';await refreshPorts();
+  }catch{$('status').textContent=t('denied');}finally{requesting=null;}
+};
+function language(){
+  document.documentElement.lang=displayLanguage;$('lang').textContent=say('Türkçe','English');$('lang').lang=say('tr','en');
+  for(const el of document.querySelectorAll('[data-i]'))el.textContent=t(el.dataset.i);
+  $('octDown').setAttribute('aria-label',t('prev'));$('octUp').setAttribute('aria-label',t('next'));
+  const groups=['keys','turkish','synth'].map(g=>{
+    const opt=document.createElement('optgroup');opt.label=t(g);
+    for(const p of PIANO_PRESETS.filter(p=>p.group===g))opt.append(new Option(p.name[displayLanguage],p.id));return opt;
+  });
+  $('preset').replaceChildren(...groups);$('preset').value=state.preset;
+  options($('editKey'),Array.from({length:128},(_,i)=>[i,name(i)]),selected);
+  paintScale();
+  paintEditor(true);paintPerformance();
+  if($('input').options.length)$('input').options[0].text=t('noIn');
+  if($('output').options.length)$('output').options[0].text=t('noOut');
+  paintRoute();
+}
+$('lang').onclick=()=>{state.lang=displayLanguage=displayLanguage==='en'?'tr':'en';releaseManual();save();language();};
+window.addEventListener('tihulu-performance-language',({detail})=>{
+  if((detail==='en'||detail==='tr') && detail!==displayLanguage){displayLanguage=detail;language();}
+});
+engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});buildKeys();language();void refreshPorts();

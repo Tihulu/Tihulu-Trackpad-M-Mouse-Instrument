@@ -30,6 +30,7 @@ struct PerformanceStageView: View {
     @GestureState private var draggedRows: Double? = nil
     let openSetup: () -> Void
     let openMIDI: () -> Void
+    let openKeyboard: () -> Void
 
     private static let divider: CGFloat = 10
 
@@ -94,9 +95,7 @@ struct PerformanceStageView: View {
                     pane(.scale, rect: CGRect(x: right, y: bottom, width: width - left, height: height - top), size: size) {
                         ScrollView([.vertical, .horizontal]) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label(label("Scale Piano · MIDI keyboard"), systemImage: "pianokeys").font(.headline)
-                                KeyboardScaleInputPanel(scale: studio.chordBank.keyboardScale,
-                                                        tonic: studio.chordBank.root, scaleName: studio.chordBank.scaleName)
+                                NativeScaleStudioView(openEditor:openKeyboard)
                             }
                             .padding(12)
                             .frame(minWidth: max(scaleWidth, 400), alignment: .topLeading)

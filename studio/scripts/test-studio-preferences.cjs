@@ -19,7 +19,10 @@ function open({studio, port, actualPort = port, saved = {}, pathname, frame = tr
     postMessage({key,value}) { writes.push(key); if(value === null) delete saved[key]; else saved[key] = value; }
   }}}};
   win.top = frame ? win : {};
-  const source = injected.replaceAll('\\#(port)',port).replaceAll('\\#(gamepad)',String(studio==='gamepad'))
+  const definition = swift.split('case "' + studio + '":')[1].split(/case "|default:/)[0];
+  const [exact, prefixes] = [...definition.matchAll(/\[[^\]]*\]/gs)].map(match => JSON.parse(match[0]));
+  const source = injected.replaceAll('\\#(port)',port).replaceAll('\\#(studio)',studio)
+    .replaceAll('\\#(exact)',JSON.stringify(exact)).replaceAll('\\#(prefixes)',JSON.stringify(prefixes))
     .replaceAll('\\#(installation)','one-window').replaceAll('\\#(payload)',Buffer.from(JSON.stringify(saved)).toString('base64'));
   const context = {window:win, Storage, localStorage, sessionStorage, TextDecoder, TextEncoder, DOMException, Uint8Array, atob,
     location:{origin:'http://127.0.0.1:'+actualPort,pathname}};
@@ -140,4 +143,22 @@ test('the drum page restores its kit, per-camera swatches, routing and language 
   const next = open({...options, port:51003});
   for (const [key,value] of Object.entries(data)) assert.equal(next.local.getItem(key),value);
   assert.equal(next.local.getItem('tihulu.airDrums.penKit.v1.unrelated'),null);
+});
+
+test('Pocket and Scale persist only their own musical controls across window sessions', () => {
+  for (const [studio, pathname, keys, foreign] of [
+    ['pocket', '/mobile-studio/index.html', ['tihulu-pocket-instrument-v1','tihulu-pocket-mixer-v1','tihulu-pocket-pad-library-v1:chords'], 'tihulu-scale-piano-v1'],
+    ['scale','/scale-piano/index.html',['tihulu-scale-piano-v1'], 'tihulu-pocket-instrument-v1']
+  ]) {
+    const saved = {}, first = open({studio,pathname,port:42015,saved});
+    for (const key of keys) first.local.setItem(key,'musical settings');
+    first.local.setItem(foreign,'unrelated');
+    assert.deepEqual(first.writes,keys);
+    const second = open({studio,pathname,port:51004,saved});
+    for (const key of keys) assert.equal(second.local.getItem(key),'musical settings');
+    assert.equal(second.local.getItem(foreign),null);
+    const wrong = open({studio,pathname:'/unknown',port:51004,saved});
+    wrong.local.setItem(keys[0],'ignored');
+    assert.deepEqual(wrong.writes,[]);
+  }
 });

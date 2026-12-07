@@ -12,6 +12,7 @@ struct RemoteLoopbackPanel: View {
     var syntheticSource: SensorSource? = nil
     @Binding var separatePlayerMIDI: Bool
     @Binding var source: SensorSource
+    var pocketPreset: StudioInstrumentPreset? = nil
     @State private var identities: [RemoteTLSIdentityChoice] = []
     @State private var selected: UUID?
     @State private var showCertificateSetup = false
@@ -143,8 +144,9 @@ struct RemoteLoopbackPanel: View {
                             let page = try choice.makeLoopbackPageServer(endpoint: endpoint)
                             studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport,
                                                         remotePage: page, remoteDraft: patch, synthetic: syntheticSource,
-                                                        separateRemoteMIDI: separatePlayerMIDI)
-                            message = ""
+                                                        separateRemoteMIDI: separatePlayerMIDI,
+                                                        nativePreset: pocketPreset.map { .init(preset:$0, patch:patch, root:60, channel:0) })
+                            message = studio.patchRunning ? "" : studio.patchStatus
                         } catch { message = error.localizedDescription }
                     }.disabled(blocker != nil)
                     if let blocker {

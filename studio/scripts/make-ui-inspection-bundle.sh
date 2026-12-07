@@ -27,7 +27,7 @@ if [ "${2:-}" = "--with-stage-assets" ]; then
     src="$(cd "$(dirname "$0")/.." && pwd)"
     assets="$bundle/Contents/Resources"
     mkdir -p "$assets"
-    cp -R "$src/Resources/gamepad-studio" "$src/Resources/gesture-player" "$src/Resources/shared" "$assets/"
+    cp -R "$src/Resources/mobile-studio" "$src/Resources/scale-piano" "$src/Resources/published-studio-camera" "$src/Resources/gamepad-studio" "$src/Resources/gesture-player" "$src/Resources/shared" "$assets/"
     cp "$src/Resources/studio-midi.js" "$src/Resources/MacStudio-tr.json" "$assets/"
     if [ ! -d "$assets/gesture-player/vendor" ]; then
         python3 "$src/scripts/prepare-hand-landmarker.py" \

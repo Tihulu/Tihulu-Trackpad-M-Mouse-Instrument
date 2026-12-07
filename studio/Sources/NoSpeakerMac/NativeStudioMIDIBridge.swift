@@ -133,6 +133,11 @@ public final class NativeStudioMIDIBridge {
         }
     }
 
+    /// Native instruments can publish notes without subscribing to external inputs.
+    public func openOutputOnly() throws { try route.open(session) }
+
+    public func sendOutput(_ bytes: [UInt8]) -> Bool { route.send(bytes, owner: session) }
+
     public func handle(_ message: [String: Any]) throws -> Any {
         switch message["op"] as? String {
         case "open":

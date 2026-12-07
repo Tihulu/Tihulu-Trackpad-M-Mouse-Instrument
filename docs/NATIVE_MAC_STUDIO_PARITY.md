@@ -1,6 +1,14 @@
 # Tihulu Instrument native Mac Studio preview
 
-Choose a device in **Play with** on the Mac Studio home screen, then select what you want to play. Choosing a device opens an editor and leaves live inputs alone. **Live Routes** connects Xbox face buttons and the Pocket MIDI receiver to a Force Touch trackpad. It shares one session across the main and detached windows. **Stage** puts Hand Studio, Gamepad Studio, Pocket input and the native scale keyboard in one resizable grid. Focus any pane and return to the grid with its sessions and splitter positions preserved.
+Play Setup is the default starting screen in the Mac Preview. It opens the four native instrument rooms and the existing trackpad, Magic Mouse, Touch Bar, helper and lid controls. Find custom assignments, pairing and instrument groups in **Connections & mappings**. **Performance** continues to manage saved workspaces, running sessions and Stage. This preview retains the existing instrument identities and preferences.
+
+| Play Setup room | Native performance path | Other controls available |
+| --- | --- | --- |
+| Pocket Studio | Choose a phone or tablet and a note, drum or pedal surface. Open its connection controls to pair the matching Mac-hosted remote. Edit the shared 16-step drum machine locally or receive Pocket MIDI for trackpad haptics. | The full Pocket instrument has its own mixer, trackpad and additional playing surfaces. The paired MIDI receiver and the Mac-hosted controller use different invitations. |
+| Hand Studio | Native Vision tracking offers pinch note, air theremin and wah, input monitoring and Builder MIDI output. Change the root, MIDI channel and camera before starting. The position display uses derived coordinates. | Open the full Hand instrument for finger chords, two-pen drums, song presets, built-in instruments and its existing virtual MIDI output. |
+| Gamepad Studio | Choose melody, drum kit or expression/pedals, inspect the controller map, bind a controller and select MIDI, trackpad haptics or input monitoring according to the role. | The full Gamepad instrument retains four-player arrangements, its mixer and sequencers. Live Routes retains its separate four-button trackpad test. |
+| Scale Piano | Play and slide across the native keys, choose classical, jazz or world tuning, and route the manual to built-in sound or MIDI. The physical-keyboard editor remains separate. | The full Scale Piano retains its instrument bank and its published playing modes. |
+
 
 | Area | What to keep playable | How to check the candidate |
 | --- | --- | --- |
@@ -32,6 +40,6 @@ Pocket note velocity drives the attack. The trackpad route handles note on/off, 
 
 ## Remaining migration work
 
-The two cross-device inputs in this preview produce **trackpad haptics**. Xbox controller rumble, an in-app Swift Pocket receiver replacing the browser handoff, and a complete Swift port of all four published instruments still need separate implementation or evidence. The Pocket Stage pane operates the Mac input and the phone plays the part. The Scale Piano pane uses the native keyboard and scale editor. Compare the four original instruments' settings, presets, MIDI behavior and interactions before retiring any existing surface. The new shell and route controls use English first and provide a Turkish option. Translating the inherited editors and testing the Stage with physical devices remain open.
+The two cross-device inputs in this preview produce **trackpad haptics**. Xbox controller rumble, an in-app Swift Pocket receiver replacing the browser handoff, and a complete Swift port of all four published instruments still need separate implementation or evidence. The Pocket Stage pane operates the Mac input and the phone plays the part. The Scale Piano pane includes the native manual and opens the physical-keyboard editor. Compare the four original instruments' settings, presets, MIDI behavior and interactions before retiring any existing surface. The new shell and route controls use English first and provide a Turkish option. Translating the inherited editors and testing the Stage with physical devices remain open.
 
 Source-level compatibility and mocked output tests cover routing and ownership. Physically playable output, latency, supported devices and behavior on transport failure require the device checks above. The broader acceptance ledger also records device- and mode-specific gaps. [Instrument surface inventory](../studio/docs/INSTRUMENT_SURFACE_PARITY_R66.md) · [Mac hardware acceptance](../studio/docs/MAC_HARDWARE_ACCEPTANCE.md) · [Reported performance regressions](REPORTED_PERFORMANCE_REGRESSIONS.md) · [Workspace presets](../studio/docs/WORKSPACE_PRESETS.md)

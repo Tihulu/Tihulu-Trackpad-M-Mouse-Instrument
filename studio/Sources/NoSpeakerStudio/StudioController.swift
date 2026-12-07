@@ -95,7 +95,14 @@ final class StudioController: ObservableObject {
     @Published var bpm = 120.0
     @Published private(set) var savedInstrumentPatch = StudioController.readInstrumentPatch()
     private var builderDraftSession = BuilderDraftSession()
-    var instrumentPatch: InstrumentPatch { builderDraftSession.activeRemotePatch ?? savedInstrumentPatch }
+    struct NativeStudioRun {
+        let preset: StudioInstrumentPreset
+        let patch: InstrumentPatch
+        let root: Int
+        let channel: Int
+    }
+    @Published private(set) var nativeStudioRun: NativeStudioRun?
+    var instrumentPatch: InstrumentPatch { nativeStudioRun?.patch ?? builderDraftSession.activeRemotePatch ?? savedInstrumentPatch }
     private var groupDraftSession=PerformanceGroupDraftSession()
     @Published private(set) var customPadRunID: UUID?
     @Published private(set) var customPadFrozenLayout: CustomSurfacePadLayout?
@@ -1715,12 +1722,12 @@ final class StudioController: ObservableObject {
     }
 
     func resumeBuilderDraft() -> InstrumentPatch {
-        guard !patchRunning else { return instrumentPatch }
+        if patchRunning && nativeStudioRun == nil { return instrumentPatch }
         return builderDraftSession.resume(saved:savedInstrumentPatch)
     }
 
     func rememberBuilderDraft(_ draft: InstrumentPatch) {
-        guard !patchRunning else { return }
+        guard !patchRunning || nativeStudioRun != nil else { return }
         builderDraftSession.remember(draft,saved:savedInstrumentPatch)
     }
 
@@ -1745,6 +1752,17 @@ final class StudioController: ObservableObject {
         patchCameraChoices = BuilderCameraSource.choices()
     }
 
+    func startNativeStudio(_ preset: StudioInstrumentPreset, root: Int, channel: Int,
+                           sendMIDI: Bool, haptics: Bool) {
+        guard preset.mobile == nil, let patch = preset.patch(root: root, channel: channel), patch.isValid,
+              !haptics || (!preset.isCamera && GamepadHapticVoices.supports(patch) && patch.routes.contains { $0.destination.kind == .note }) else {
+            patchStatus = "This preset needs a compatible output."
+            return
+        }
+        startInstrumentPatch(sendMIDI: sendMIDI, physical: true, sendHaptics: haptics,
+                             nativePreset: .init(preset: preset, patch: patch, root: root, channel: channel))
+    }
+
     func startInstrumentPatch(sendMIDI: Bool, physical: Bool = false,
                               remoteTransport: RemoteLoopbackTransport? = nil,
                               remotePage: RemoteLoopbackPageServer? = nil,
@@ -1752,7 +1770,7 @@ final class StudioController: ObservableObject {
                               synthetic:SensorSource? = nil,tunedAir:Bool = false, sendHaptics:Bool = false,
                               gamepadOutputSelection:GamepadOutputSelection? = nil,
                               gamepadKeyboardTarget: KeyboardPerformanceTarget? = nil,
-                              separateRemoteMIDI: Bool = false) {
+                              separateRemoteMIDI: Bool = false, nativePreset: NativeStudioRun? = nil) {
         guard !patchRunning, !groupGamepadsRunning else {
             if groupGamepadsRunning { patchStatus = "Stop group MIDI before starting Builder." }
             return
@@ -1764,7 +1782,7 @@ final class StudioController: ObservableObject {
             }
         }
         // Validate and configure this exact request without replacing the saved instrument.
-        let instrumentPatch = remoteDraft ?? savedInstrumentPatch
+        let instrumentPatch = nativePreset?.patch ?? remoteDraft ?? savedInstrumentPatch
         let playerPlan: RemotePlayerMIDIPlan?
         if separateRemoteMIDI {
             guard physical, sendMIDI, remoteTransport != nil, remotePage != nil, synthetic == nil,
@@ -1909,7 +1927,7 @@ final class StudioController: ObservableObject {
                 let configure = {
                     try self.patchPhysicalRuntime.configure(instrumentPatch, allowRemote: remoteTransport != nil, synthetic: synthetic)
                 }
-                if remoteDraft != nil {
+                if remoteDraft != nil && nativePreset == nil {
                     try builderDraftSession.admitRemote(instrumentPatch, saved: savedInstrumentPatch, configure: configure)
                 } else {
                     try configure()
@@ -1962,13 +1980,19 @@ final class StudioController: ObservableObject {
             patchMIDIEnabled = sendMIDI
             patchTunedAirActive = requestedTuning != nil
             debugCameraRunToken = UUID()
+            nativeStudioRun = nativePreset
             patchRunning = true
             beginEnsembleTakeIfArmed()
             patchMonitorBuffer = BuilderCommandMonitor.Buffer()
             builderPerformanceMetrics = BuilderPerformanceMetrics()
             patchMessages = []
-            patchStatus = physical ? (synthetic == nil ? "Native input requested · waiting for a physical contact" : "Hybrid · explicit synthetic source · waiting for input") :
+            if let preset = nativePreset?.preset {
+                patchStatus = preset.isCamera ? "Camera starting. Move your hand into view."
+                    : preset.isController ? "Listening for the selected controller." : "Phone listener starting."
+            } else {
+                patchStatus = physical ? (synthetic == nil ? "Native input requested · waiting for a physical contact" : "Hybrid · explicit synthetic source · waiting for input") :
                 (sendMIDI ? "Simulated inputs · live TIHULU Instrument Builder MIDI" : "Simulation only · no MIDI output")
+            }
             if physical {
                 if sources.contains(.touchBar) {
                     patchNativeBar = true
@@ -2754,6 +2778,7 @@ final class StudioController: ObservableObject {
             return !ensembleClockStopDebt
         },teardown:finishBuilderStop)
         builderDraftSession.endRemoteRun()
+        nativeStudioRun = nil
         patchStatus = result.notice(reason:reason)
     }
 
@@ -3859,7 +3884,10 @@ final class StudioController: ObservableObject {
         }
     }
 
+    let scaleStudioPlayer = NativeScaleStudioPlayer()
+
     func panicStop() {
+        scaleStudioPlayer.stopAll()
         liveRoutes.stopAll()
         PerformanceStudioWindow.panicAll()
         NativeKeyboardScaleHost.shared.stop()
@@ -4293,6 +4321,55 @@ final class StudioController: ObservableObject {
             let events = try HapticPatternRenderer.notes(.init(bpm: bpm, stepsPerBeat: 4, length: length, steps: steps))
             playRendered(events, token: token, loop: loop, duration: duration)
         } catch { fail(error, renderRequest: token) }
+    }
+
+    private var pocketDrumPlayback: DrumPlaybackReceipt?
+
+    var pocketDrumsPlaying: Bool {
+        pocketDrumPlayback?.isCurrent(rendering: isPlaying, generation: renderGeneration,
+                                      sequencing: sequenceRunning, token: sequenceToken) == true
+    }
+
+    func pocketDrumBlockReason(_ draft: DrumDraft) -> String? {
+        let output = draft.output ?? .haptic
+        if sequenceRunning && (output.sendsMIDI || sequenceOwnsHaptics) { return "Another sequence is playing." }
+        if output.sendsMIDI && sequenceCleanupPending { return "Resolve pending MIDI releases in Drum Sequencer." }
+        if output.sendsHaptics && isPlaying { return "The trackpad is playing another part." }
+        if draft.active.isEmpty { return "Tap a step to add the first hit." }
+        return nil
+    }
+
+    func playDrumDraft(_ draft: DrumDraft, fromPocket: Bool = false) {
+        guard draft.isValid, !draft.active.isEmpty else { return }
+        if fromPocket, pocketDrumBlockReason(draft) != nil { return }
+        let output = draft.output ?? .haptic
+        if output.sendsMIDI {
+            let previous = sequenceToken
+            startFrozenSequence(output: output) { try draft.take(bpm: bpm) }
+            if fromPocket, let token = sequenceToken, token != previous, sequenceRunning {
+                pocketDrumPlayback = .midi(token)
+            }
+        } else {
+            let previous = renderGeneration
+            if draft.groove != nil {
+                playGrooveClip(loop: draft.loop) { try draft.take(bpm: bpm).clip }
+            } else {
+                playDrums(draft.hits, length: DrumDraft.stepCount, loop: draft.loop)
+            }
+            if fromPocket, isPlaying, renderGeneration != previous {
+                pocketDrumPlayback = .rendered(renderGeneration)
+            }
+        }
+    }
+
+    func stopPocketDrums() {
+        guard pocketDrumsPlaying else { return }
+        switch pocketDrumPlayback {
+        case .rendered: stopRenderedPlayback()
+        case .midi: stopLiveSequence()
+        case nil: break
+        }
+        pocketDrumPlayback = nil
     }
 
     func playDrums(_ hits: [DrumStep], length: Int = 16, loop: Bool = false) {

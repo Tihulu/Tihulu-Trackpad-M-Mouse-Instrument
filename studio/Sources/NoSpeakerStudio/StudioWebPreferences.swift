@@ -14,30 +14,49 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
 
     init(studio: String) { self.studio = studio; super.init() }
 
+    private var keyRules: (exact: [String], prefixes: [String]) {
+        switch studio {
+        case "gamepad":
+            (["tihulu-gamepad-studio-v1"], ["tihulu-input-v1:", "tihulu-gamepad-song-v1:"])
+        case "camera":
+            (["tihulu.handStudio.fingerBank.v1", "tihulu.handStudio.chordRegister.v1", "tihulu.airDrums.penKit.v1",
+              "tihulu.handStudio.penCamera.v1", "tihulu.handStudio.accompaniment.v1", "tihulu.handStudio.drumOutput.v1",
+              "tihulu.handStudio.language.v1", "tihulu.handStudio.view.v1"],
+             ["tihulu.handStudio.helpers.v1.", "tihulu.handStudio.presets.v1."])
+        case "pocket":
+            (["tihulu-pocket-instrument-v1", "tihulu-pocket-mixer-v1"], ["tihulu-pocket-pad-library-v1:"])
+        case "scale": (["tihulu-scale-piano-v1"], [])
+        default: ([], [])
+        }
+    }
+
     func install(in controller: WKUserContentController, origin url: URL) {
         guard url.scheme == "http", url.host == "127.0.0.1", let port = url.port,
-              studio == "gamepad" || studio == "camera" else { return }
+              ["gamepad", "camera", "pocket", "scale"].contains(studio) else { return }
         let saved = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
         let payload = (try? JSONEncoder().encode(saved).base64EncodedString()) ?? "e30="
-        let gamepad = studio == "gamepad"
+        let rules = keyRules
+        let exact = String(decoding: (try? JSONEncoder().encode(rules.exact)) ?? Data("[]".utf8), as: UTF8.self)
+        let prefixes = String(decoding: (try? JSONEncoder().encode(rules.prefixes)) ?? Data("[]".utf8), as: UTF8.self)
         let script = #"""
         (() => {
           if (window !== window.top || location.origin !== 'http://127.0.0.1:\#(port)') return;
-          const gamepad = \#(gamepad);
-          const validPath = gamepad ? location.pathname.startsWith('/gamepad-studio/') :
-            (['/','/classic'].includes(location.pathname) || location.pathname.startsWith('/gesture/'));
+          const studio = '\#(studio)';
+          const path = location.pathname;
+          const validPath = studio === 'gamepad' ? path.startsWith('/gamepad-studio/') :
+            studio === 'pocket' ? path === '/mobile-studio/index.html' :
+            studio === 'scale' ? path === '/scale-piano/index.html' :
+            (['/','/classic'].includes(path) || path.startsWith('/gesture/'));
           if (!validPath) return;
-          const owns = key => gamepad ? key === 'tihulu-gamepad-studio-v1' || key.startsWith('tihulu-input-v1:') || key.startsWith('tihulu-gamepad-song-v1:') :
-            (key === 'tihulu.handStudio.fingerBank.v1' || key === 'tihulu.handStudio.chordRegister.v1' || key.startsWith('tihulu.handStudio.helpers.v1.') ||
-             ['tihulu.airDrums.penKit.v1','tihulu.handStudio.penCamera.v1','tihulu.handStudio.accompaniment.v1','tihulu.handStudio.drumOutput.v1','tihulu.handStudio.language.v1'].includes(key) ||
-             key === 'tihulu.handStudio.view.v1' || key.startsWith('tihulu.handStudio.presets.v1.'));
+          const exact = \#(exact), prefixes = \#(prefixes);
+          const owns = key => exact.includes(key) || prefixes.some(prefix => key.startsWith(prefix));
           const destination = window.webkit.messageHandlers.studioPreferences;
           const mirror = (key, value) => destination.postMessage({key, value});
           const local = window.localStorage;
           const proto = Storage.prototype;
           const {setItem, removeItem, clear} = proto;
           const names = () => Object.keys(local).filter(owns);
-          const stamp = 'tihulu.native.storage.' + (gamepad ? 'gamepad' : 'camera');
+          const stamp = 'tihulu.native.storage.' + studio;
           // Repeated loads in this window already have newer live settings.
           if (sessionStorage.getItem(stamp) !== '\#(installation)') {
             const json = new TextDecoder().decode(Uint8Array.from(atob('\#(payload)'), c => c.charCodeAt(0)));
@@ -79,12 +98,8 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               allowOrigin?(url) == true, let body = message.body as? [String: Any],
               let key = body["key"] as? String, key.utf8.count <= 512 else { return }
-        let allowed = studio == "gamepad"
-            ? key == "tihulu-gamepad-studio-v1" || key.hasPrefix("tihulu-input-v1:") || key.hasPrefix("tihulu-gamepad-song-v1:")
-            : key == "tihulu.handStudio.fingerBank.v1" || key == "tihulu.handStudio.chordRegister.v1" || key.hasPrefix("tihulu.handStudio.helpers.v1.")
-              || ["tihulu.airDrums.penKit.v1", "tihulu.handStudio.penCamera.v1","tihulu.handStudio.accompaniment.v1", "tihulu.handStudio.drumOutput.v1", "tihulu.handStudio.language.v1"].contains(key)
-              || key == "tihulu.handStudio.view.v1" || key.hasPrefix("tihulu.handStudio.presets.v1.")
-        guard allowed else { return }
+        let rules = keyRules
+        guard rules.exact.contains(key) || rules.prefixes.contains(where: key.hasPrefix) else { return }
         var saved = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
         if let value = body["value"] as? String {
             guard value.utf8.count <= 256 * 1024, saved[key] != nil || saved.count < 128 else { return }

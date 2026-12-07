@@ -114,13 +114,6 @@ private struct NoteDraft: Codable {
     var output: MusicalOutput?
 }
 
-private struct DrumDraft: Codable {
-    var active: Set<String> = ["kick:0","kick:8","snare:4","snare:12","closedHat:0","closedHat:2","closedHat:4","closedHat:6","closedHat:8","closedHat:10","closedHat:12","closedHat:14"]
-    var loop: Bool = false
-    var groove: GrooveSettings?
-    var output: MusicalOutput?
-}
-
 /// A saved workspace is declarative settings, not an executable instrument or a
 /// running session. It deliberately excludes voice text, files, permissions,
 /// remote addresses and capture shortcuts.
@@ -158,17 +151,10 @@ private struct WorkspaceSettings: Codable {
         notes.notes.allSatisfy { $0.map { (0...127).contains($0) } ?? true } &&
         (48...95).contains(notes.selectedMIDI) &&
         (0.1...1).contains(notes.velocity) &&
-        (notes.groove?.isValid ?? true) && (drums.groove?.isValid ?? true) &&
-        drums.active.count <= 96 &&
-        drums.active.isSubset(of: Self.validDrumSteps) &&
+        (notes.groove?.isValid ?? true) && drums.isValid &&
         (20...300).contains(bpm)
     }
 
-    private static var validDrumSteps: Set<String> {
-        Set(["kick", "snare", "closedHat", "openHat", "clap", "tom"].flatMap { voice in
-            (0..<16).map { "\(voice):\($0)" }
-        })
-    }
 }
 
 
@@ -222,6 +208,9 @@ struct ContentView: View {
     @State private var pendingWorkspace: QuickWorkspace?
     @State private var preparedWorkspace: QuickWorkspace?
     @State private var setupDevice: BuilderSetupDevice?
+    @State private var customSetup = false
+    @State private var builderSection = BuilderWorkspaceSection.device
+    @State private var builderAnchor: String?
     @State private var setupGamepadStyle: MusicianQuickStart?
     @State private var openKeyboardGuide = false
 
@@ -361,9 +350,6 @@ struct ContentView: View {
                         routes: routes,
                         openHardware: { section in navigation.macSection = section; mode = .macStudio },
                         openRoute: { focus in navigation.routeFocus = focus; mode = .liveRoutes },
-                        openMIDI: { direction in navigation.midiDirection = direction; mode = .midi },
-                        openDevice: { device in setupGamepadStyle = nil; setupDevice = device; mode = .mapping },
-                        openKeyboardGuide: { openKeyboardGuide = true; mode = .theory },
                         workspaceName: workspaceName,
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
@@ -379,12 +365,10 @@ struct ContentView: View {
                             }.padding(20)
                         }
                     case .macStudio:
-                        PerformanceStageView(openSetup: { mode = .mapping }, openMIDI: { mode = .midi })
-                    case .mapping:
-                        InstrumentBuilderView(openChordPads: { showChordStrip = true },
-                                              initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
-                    case .xboxStudio: PerformanceStudioPane(studio: .gamepad).id(PerformanceStudio.gamepad)
-                    case .cameraStudio: PerformanceStudioPane(studio: .camera).id(PerformanceStudio.camera)
+                        PerformanceStageView(openSetup: allInstruments, openMIDI: { mode = .midi }, openKeyboard: keyboardEditor)
+                    case .mapping: playSetupWorkspace
+                    case .xboxStudio: deviceStudio(.gamepad)
+                    case .cameraStudio: deviceStudio(.hand)
                     case .chords: ChordPadPanel(compact: false, openTheory: { mode = .theory })
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
@@ -392,7 +376,7 @@ struct ContentView: View {
                     case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, keyboardTarget: $helperDraft.selectedKeyboardTarget)
                     case .touchBar: TouchBarModeView(presentation: touchBarPresentation)
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
-                    case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
+                    case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, draft: $drumDraft)
                     case .midi: MIDIModeView(direction: $navigation.midiDirection, open: { mode = $0 })
                     case .audio: AudioFileModeView()
                     case .speaker: SpeakerModeView()
@@ -422,7 +406,7 @@ struct ContentView: View {
             if section == .haptics { navigation.midiDirection = .receive }
         }
         .onChange(of: mode) { destination in
-            if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil }
+            if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil; customSetup = false; builderSection = .device; builderAnchor = nil; navigation.playRoom = nil }
             if destination != .theory { openKeyboardGuide = false }
         }
         .alert("Tihulu Instrument", isPresented: Binding(
@@ -471,6 +455,74 @@ struct ContentView: View {
             studio.playStartupGreetingOnce()
         }
         .task { await auditWindowLayoutIfRequested() }
+    }
+
+    private func allInstruments() {
+        customSetup = false
+        setupDevice = nil
+        setupGamepadStyle = nil
+        builderSection = .device
+        builderAnchor = nil
+        navigation.playRoom = nil
+        mode = .mapping
+    }
+
+    private func keyboardEditor() { openKeyboardGuide = true; mode = .theory }
+
+    private func openBuilder(_ device: BuilderSetupDevice? = nil, section: BuilderWorkspaceSection = .device, anchor: String? = nil) {
+        setupDevice = device
+        setupGamepadStyle = nil
+        builderSection = section
+        builderAnchor = anchor
+        customSetup = true
+        mode = .mapping
+    }
+
+    @ViewBuilder private func deviceStudio(_ room: PlayStudio) -> some View {
+        switch room {
+        case .gamepad, .hand:
+            NativeInputStudio(room: room, back: allInstruments, edit: {
+                if room == .hand { openBuilder(section:.assignments,anchor:"builder-air-motion") }
+                else { openBuilder(.gamepad,section:.assignments,anchor:"builder-gamepad-map") }
+            }, hapticRoute: { navigation.routeFocus = .xbox; mode = .liveRoutes })
+            .id(room)
+        case .pocket:
+            PocketSwiftStudioView(drumDraft:$drumDraft, back:allInstruments, edit:{ openBuilder($0) },
+                                  fullInstrument:{ PerformanceStudioWindow.open(.pocket) }, openDrumEditor:{ mode = .drums })
+        case .scale:
+            ScrollView {
+                VStack(alignment:.leading,spacing:12) {
+                    StudioRoomHeading(room:.scale,language:studioLanguage,goBack:allInstruments)
+                    NativeScaleStudioView(openEditor:keyboardEditor)
+                    Button(macStudioText("Full Scale Piano",language:studioLanguage)) { PerformanceStudioWindow.open(.scale) }
+                }.padding(16)
+            }
+        }
+    }
+
+    @ViewBuilder private var playSetupWorkspace: some View {
+        if customSetup || setupDevice != nil {
+            InstrumentBuilderView(openChordPads: { showChordStrip = true }, initialDevice:setupDevice,
+                                  initialGamepadStyle:setupGamepadStyle, openStudioLibrary:allInstruments,
+                                  initialSection:builderSection, initialAnchor:builderAnchor)
+        } else if let room = navigation.playRoom {
+            deviceStudio(room)
+        } else {
+            PlayStudioLibrary(language:studioLanguage, select:{ navigation.playRoom = $0 }, hardware:{ control in
+                switch control {
+                case .trackpad, .mouse:
+                    if !studio.touchRunning { touchDraft.surfaceSelection = control == .mouse ? .magicMouse : .trackpad }
+                    navigation.macSection = .surfaces
+                case .bar: navigation.macSection = .touchBar
+                case .helper: navigation.macSection = .midiHelper
+                case .lid: navigation.macSection = .lidPedal
+                }
+                mode = .macStudio
+            }, routes:{ mode = .liveRoutes }, mappings:{ openBuilder(section:.assignments) },
+            groups:{ openBuilder(section:.tools,anchor:"builder-groups") },
+            depth:{ openBuilder(.lidar,section:.tools,anchor:"builder-groups") }, phone:{ openBuilder(.phone) },
+            stage:{ navigation.macSection = .stage; mode = .macStudio })
+        }
     }
 
     @MainActor private func auditWindowLayoutIfRequested() async {
@@ -558,14 +610,16 @@ struct ContentView: View {
                             var issues = StudioLayoutGeometry.issues(window: window, page: name, expectChord: showChordStrip)
                             if page == .mapping {
                                 let frames = StudioLayoutGeometry.frames(in: window)
-                                for (marker, entry) in [("play-setup-device-phone", "PHONE_SETUP_ENTRY"),
-                                                        ("play-setup-device-tablet", "TABLET_SETUP_ENTRY"),
-                                                        ("play-setup-device-gamepad", "GAMEPAD_SETUP_ENTRY"),
-                                                        ("play-setup-device-lidar", "LIDAR_SETUP_ENTRY"),
-                                                        ("play-setup-camera-menu", "CAMERA_MENU_ENTRY"),
-                                                        ("play-setup-instruments-menu", "INSTRUMENTS_MENU_ENTRY"),
-                                                        ("play-setup-groups-menu", "GROUPS_MENU_ENTRY"),
-                                                        ("play-setup-editor-menu", "EDITOR_MENU_ENTRY")] {
+                                for (marker, entry) in [("play-library-pocket", "POCKET_STUDIO_ENTRY"),
+                                                        ("play-library-hand", "HAND_STUDIO_ENTRY"),
+                                                        ("play-library-gamepad", "GAMEPAD_STUDIO_ENTRY"),
+                                                        ("play-library-scale", "SCALE_STUDIO_ENTRY"),
+                                                        ("play-library-config", "ADVANCED_SETUP_ENTRY"),
+                                                        ("play-library-mac-trackpad", "TRACKPAD_ENTRY"),
+                                                        ("play-library-mac-mouse", "MOUSE_ENTRY"),
+                                                        ("play-library-mac-bar", "TOUCH_BAR_ENTRY"),
+                                                        ("play-library-mac-helper", "HELPER_ENTRY"),
+                                                        ("play-library-mac-lid", "LID_PEDAL_ENTRY")] {
                                     if let frame = frames[marker], StudioLayoutGeometry.contains(window.contentLayoutRect, frame) {
                                         report.append("\(entry) \(density.rawValue) " + NSStringFromRect(frame))
                                     } else {
@@ -643,6 +697,7 @@ struct ContentView: View {
 
     #if DEBUG
     @MainActor private func auditMacStudioViews(window: NSWindow, directory: URL) async throws {
+        try NativeStudioPresetAudit.verify(studio)
         interfaceDensity = .basic
         showChordStrip = false
         captureControlsOverride = false
@@ -650,7 +705,9 @@ struct ContentView: View {
         navigation.routeFocus = .xbox
         navigation.midiDirection = .receive
         let cases: [(StudioMode, MacStudioSection, String)] = [
+            (.mapping, .surfaces, "play-setup"),
             (.performance, .surfaces, "performance-home"),
+            (.macStudio, .touchBar, "touch-bar"),
             (.midi, .surfaces, "midi-routing"),
             (.macStudio, .surfaces, "mac-studio-surfaces"),
             (.liveRoutes, .surfaces, "live-routes"),
@@ -669,6 +726,26 @@ struct ContentView: View {
             }
             try MacStudioWindowAudit.capture(window: window, at: directory.appendingPathComponent(filename + ".png"))
         }
+        allInstruments()
+        for room in PlayStudio.allCases {
+            navigation.playRoom = room
+            try await Task.sleep(for:.milliseconds(300))
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard !studio.patchRunning, !studio.patchRemoteReady, !routes.pocketArmed, !routes.gamepadArmed,
+                  !studio.touchRunning, !studio.touchBarOutputArmed else {
+                throw MacStudioWindowAudit.Failure(message: "Opening a room started an instrument")
+            }
+            try MacStudioWindowAudit.capture(window:window,at:directory.appendingPathComponent("studio-" + String(describing:room) + ".png"))
+        }
+        openBuilder(.gamepad)
+        try await Task.sleep(for:.milliseconds(350))
+        window.contentView?.layoutSubtreeIfNeeded()
+        guard StudioLayoutGeometry.frames(in:window)["builder-workspace-sections"] != nil else {
+            throw MacStudioWindowAudit.Failure(message:"Could not navigate to the controller mapping workspace")
+        }
+        try MacStudioWindowAudit.capture(window:window,at:directory.appendingPathComponent("custom-mappings.png"))
+        allInstruments()
+
     }
     #endif
 
@@ -980,9 +1057,6 @@ private struct PerformanceOverview: View {
     @ObservedObject var routes: StudioLiveRoutes
     let openHardware: (MacStudioSection) -> Void
     let openRoute: (LiveRouteFocus) -> Void
-    let openMIDI: (MIDIRouteDirection) -> Void
-    let openDevice: (BuilderSetupDevice) -> Void
-    let openKeyboardGuide: () -> Void
     let workspaceName: String
     let workspaceMessage: String
     let workspaceBlockers: [String]
@@ -997,7 +1071,7 @@ private struct PerformanceOverview: View {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(text("Performance")).font(.largeTitle.bold())
-                        Text(text("Choose an input to play or route its notes."))
+                        Text(text("Manage live sessions and saved workspaces."))
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
@@ -1008,9 +1082,9 @@ private struct PerformanceOverview: View {
                     .help(text("Play multiple instruments side by side."))
                 }
 
-                PerformanceStartView(language: studioLanguage, open: open, openHardware: openHardware,
-                                     openRoute: openRoute, openDevice: openDevice,
-                                     openKeyboard: openKeyboardGuide, openMIDI: openMIDI)
+                Button { open(.mapping) } label: {
+                    Label(text("Choose an instrument"), systemImage: "square.grid.2x2")
+                }.controlSize(.large)
                 GroupBox(text("Live sessions")) {
                     VStack(spacing: 0) {
                         if interfaceDensity == .basic && !hasListedSessions {
@@ -1366,7 +1440,16 @@ private struct TouchInstrumentView: View {
     let openTheory: () -> Void
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @AppStorage("macStudioLanguage") private var language = "en"
+    @State private var monitoringRequested = false
+    @State private var actionIssue: String?
     @State private var showAdvanced: Bool?
+    @State private var showPlayingDetails: Bool?
+    private func word(_ key: String) -> String { macStudioText(key, language: language) }
+    private var playingDetailsExpanded: Binding<Bool> {
+        Binding(get: { showPlayingDetails ?? interfaceDensity.expandsAdvancedByDefault },
+                set: { showPlayingDetails = $0 })
+    }
     private var advancedExpanded: Binding<Bool> {
         Binding(get:{ showAdvanced ?? interfaceDensity.expandsAdvancedByDefault },set:{ showAdvanced = $0 })
     }
@@ -1489,445 +1572,20 @@ private struct TouchInstrumentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader(
-                    title: "Trackpad & Magic Mouse",
-                    subtitle: "Choose note zones, strings, drum pads or chord pads for each surface. Route to trackpad haptics, DAW MIDI, or both."
-                )
+                Text(word("Trackpad & Magic Mouse")).font(.largeTitle.bold())
+                performanceSetup.background(StudioLayoutMarker("surface-performance-setup"))
 
-                HStack(spacing: 14) {
-                    Picker("Active Surfaces", selection: $surfaceSelection) {
-                        ForEach(TouchSurfaceSelection.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 310)
-                    .disabled(studio.touchRunning)
+                playingMaps.background(StudioLayoutMarker("surface-live-maps"))
 
-                    Spacer()
-
-                    Button(studio.touchRunning ? "Stop Touch Instrument" : (needsFretlessMPE ? "Start with MPE" : "Start Touch Instrument")) {
-                        if studio.touchRunning {
-                            studio.stopTouch()
-                        } else {
-                            // A requested split must be valid rather than silently
-                            // falling back to one shared MIDI channel.
-                            guard !hasInvalidDAWSplit else { return }
-                            let selectedMode: TouchMIDIMode = needsFretlessMPE ? .mpe : midiMode
-                            midiMode = selectedMode
-                            studio.startTouch(
-                                configuration: configuration,
-                                midiOut: configuration.hasMIDIOutput,
-                                midiMode: selectedMode,
-                                multiTouch: multiTouch,
-                                midiChannel: midiChannel - 1,
-                                separateChannels: separateDAWChannels,
-                                independentDAWSustain: independentDAWSustain ?? false,
-                                sustainSettings: .init(
-                                    trackpadEnabled: sustainEnabled && sustainTrackpadEnabled,
-                                    trackpadContactThreshold: sustainTrackpadThreshold,
-                                    magicMouseEnabled: sustainEnabled && sustainMouseEnabled,
-                                    magicMouseGesture: sustainMouseGesture,
-                                    trackpadGesture: sustainTrackpadGesture,
-                                    trackpadSensor: sustainTrackpadSensor,
-                                    magicMouseTapThreshold: sustainMouseTapThreshold ?? 0
-                                )
-                            )
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize()
-                    .disabled(!studio.touchRunning && hasInvalidDAWSplit)
+                DisclosureGroup(word("Tuning, trigger and gesture preview"), isExpanded: playingDetailsExpanded) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        playingDetails
+                    }.padding(.top, 6)
                 }
-
-                if !studio.touchRunning && hasInvalidDAWSplit {
-                    midiSplitRecovery
-                }
-
-                HStack(spacing: 14) {
-                    Picker("Melodic Touch", selection: $fretless) {
-                        Text("Fretted").tag(false)
-                        Text("Fretless").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 230)
-                    .disabled(studio.touchRunning || !hasMelodic)
-
-                    Toggle("MIDI Multi Touch", isOn: $multiTouch)
-                        .toggleStyle(.switch)
-                        .fixedSize()
-                        .disabled(studio.touchRunning)
-                }
-
-                HStack {
-                    Button(StudioMode.theory.navigationTitle, action: openTheory)
-                    if hasChords { Button("Open shared chord bank", action: openChords) }
-                }
-
-                if needsFretlessMPE && !studio.touchRunning {
-                    Text("Fretless + Multi Touch requires independent MIDI bends. Start with MPE selects MPE; enable MPE on your receiving DAW instrument. For Standard MIDI, turn Multi Touch off.")
-                        .font(.callout).foregroundStyle(.orange)
-                }
-
-                GroupBox("Instruments & outputs") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
-                            Label("Force Touch Trackpad", systemImage: "hand.point.up.left")
-                                .frame(width: 190, alignment: .leading)
-                            Picker("Instrument", selection: $trackpadInstrument) {
-                                ForEach(SurfaceInstrumentMode.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .frame(width: 190)
-                            .accessibilityLabel("Force Touch Trackpad instrument")
-                            Picker("Output", selection: $trackpadOutput) {
-                                ForEach(SurfaceOutputRoute.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .frame(width: 200)
-                            .accessibilityLabel("Force Touch Trackpad output")
-                            Text(trackpadInstrument == .drums ? (trackpadOutput.sendsMIDI ? "GM · MIDI Ch 10" : "Local multi-finger drums") : (trackpadInstrument == .chords ? "Chord Bank · 8 pads" : trackpadInstrument.rawValue))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                        }
-
-                        Divider()
-
-                        HStack(spacing: 14) {
-                            Label("Magic Mouse", systemImage: "computermouse")
-                                .frame(width: 190, alignment: .leading)
-                            Picker("Instrument", selection: $magicMouseInstrument) {
-                                ForEach(SurfaceInstrumentMode.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .frame(width: 190)
-                            .accessibilityLabel("Magic Mouse instrument")
-                            Picker("Output", selection: $magicMouseOutput) {
-                                ForEach(SurfaceOutputRoute.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .frame(width: 200)
-                            .accessibilityLabel("Magic Mouse output")
-                            Text(magicMouseInstrument == .drums ? (magicMouseOutput.sendsMIDI ? "GM · MIDI Ch 10" : "Local multi-finger drums") : (magicMouseInstrument == .chords ? "Chord Bank · 8 pads" : magicMouseInstrument.rawValue))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                        }
-
-                        if hasDrums && ((surfaceSelection.accepts(.trackpad) && trackpadInstrument == .drums && trackpadOutput.sendsHaptics) ||
-                            (surfaceSelection.accepts(.magicMouse) && magicMouseInstrument == .drums && magicMouseOutput.sendsHaptics)) {
-                            Text("Local drums use independent finger strikes. Use Touch trigger for light taps; lift each finger to retrigger. Multiple strikes share the six-tone Force Touch actuator. MIDI Multi Touch controls outgoing MIDI only.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text("Choose Drums for a pad grid. For local feedback choose Trackpad Haptic. For a DAW kit choose MIDI Instrument, route NoSpeaker Touch MIDI Out to channel 10, then start and strike a pad.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Magic Mouse → Trackpad Haptic drives your Mac's Force Touch motor. Magic Mouse does not contain a NoSpeaker haptic motor. Select Magic Mouse or Both above to enable its live touch notes.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(6)
-                }
-                .disabled(studio.touchRunning)
-
-                SurfaceGesturePreviewPanel(running: studio.touchRunning) { preview, trigger in
-                    guard !studio.touchRunning else { return }
-                    switch preview.layout {
-                    case .strings:
-                        trackpadInstrument = preview.pitchMode == .fretted ? .guitar : .fretlessStrings
-                    case .drums: trackpadInstrument = .drums
-                    case .chords: trackpadInstrument = .chords
-                    case .piano, .strips:
-                        trackpadInstrument = .melodic
-                        fretless = preview.pitchMode == .fretless
-                    case .custom: return
-                    }
-                    if !surfaceSelection.accepts(.trackpad) { surfaceSelection = .trackpad }
-                    triggerMode = trigger == .touch ? .touch : .press
-                }
-
-                HStack(spacing: 16) {
-                    if hasMelodic {
-                        Picker("Scale", selection: $scale) {
-                            ForEach(TouchScale.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .frame(width: 190)
-                        .disabled(studio.touchRunning || (!fretless && studio.touchCustomScale != nil))
-
-                        Stepper("Root \(rootName)", value: $root, in: 24...96)
-                            .frame(width: 170)
-                            .disabled(studio.touchRunning)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(fretless ? "Pitch Size" : "Note Width")
-                                Spacer()
-                                Text(String(format: "%.2fx", zoneWidth)).monospacedDigit()
-                            }
-                            Slider(value: $zoneWidth, in: 0.5...2.0, step: 0.05)
-                            if fretless {
-                                Text(String(format: "%.1f semitones across surface", effectivePitchSpan))
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(width: 215)
-                        .disabled(studio.touchRunning)
-                    }
-
-                    if hasDrums {
-                        Picker("GM Drum Pads", selection: $drumLayout) {
-                            ForEach(DrumPadLayout.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .frame(width: 170)
-                        .disabled(studio.touchRunning)
-                    }
-
-                    Spacer()
-
-                    Label(
-                        studio.uiInspection ? "Layout preview · hardware off" : (studio.touchPreviewRunning ? "Touch monitor active" : "Touch monitor idle"),
-                        systemImage: "eye.fill"
-                    )
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(studio.touchPreviewRunning ? Color.green : Color.secondary)
-                }
-
-                if hasMelodic {
-                    GroupBox("Shared scale & tuning") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Button("Use chord-bank scale") { studio.useChordBankScaleForTouch() }
-                                if let custom = studio.touchCustomScale {
-                                    Text(custom.name).font(.headline)
-                                    Button("Use built-in Touch scale") { studio.clearTouchCustomScale() }
-                                }
-                            }.disabled(studio.touchRunning || fretless)
-                            if fretless {
-                                Text("Fretless uses continuous pitch; custom fret tuning is bypassed.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else if let custom = studio.touchCustomScale {
-                                Text("Copied from the chord bank; follows the Touch root and note width. Re-copy after editing the bank. " +
-                                     (custom.isMicrotonal ? "Haptic notes use cent offsets. MPE preserves tuning; Standard MIDI requires explicit approximation." : "Equal-tempered custom degrees."))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                Text("Optional: reuse any built-in or custom chord-bank scale for fretted notes.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            if !configuration.permitsMelodicMIDI(isMPE: midiMode == .mpe) {
-                                Text("For custom cent offsets, select MPE in MIDI routing, choose a haptic-only route, or explicitly allow Standard MIDI approximation in the bank's Scale Editor and re-copy.")
-                                    .font(.caption).foregroundStyle(.orange)
-                            }
-                        }.padding(6)
-                    }
-                }
-
-                if surfaceSelection.accepts(.trackpad) {
-                    surfaceMap(
-                        surface: .trackpad,
-                        instrument: trackpadInstrument,
-                        route: trackpadOutput
-                    )
-                }
-                if surfaceSelection.accepts(.magicMouse) {
-                    surfaceMap(
-                        surface: .magicMouse,
-                        instrument: magicMouseInstrument,
-                        route: magicMouseOutput
-                    )
-                }
-
-                GroupBox("Trigger") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Picker("Trigger", selection: $triggerMode) {
-                            Text("Play on Touch").tag(TouchTriggerMode.touch)
-                            Text("Contact Size").tag(TouchTriggerMode.press)
-                        }
-                        .pickerStyle(.segmented)
-
-                        if triggerMode == .press {
-                            Text("Notes start when the contact-size reading reaches the threshold. Lower it to play with smaller contacts.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05) {
-                                Text("Contact size threshold")
-                            } minimumValueLabel: {
-                                Text("10%")
-                            } maximumValueLabel: {
-                                Text("100%")
-                            }
-                            .accessibilityValue(pressThreshold.formatted(.percent.precision(.fractionLength(0))))
-                            Text("Threshold: \(pressThreshold.formatted(.percent.precision(.fractionLength(0)))) of the sensor scale")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                        } else {
-                            Text("A light touch can trigger notes without a physical click. Recommended for Magic Mouse.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(6)
-                }
-
-                DisclosureGroup("Advanced controls: velocity, MIDI routing and sustain", isExpanded: advancedExpanded) {
-                VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
-                    GroupBox("Velocity & Expression") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle("Velocity from Contact Size", isOn: $velocityFromPressure)
-                            if !velocityFromPressure {
-                                Stepper("Fixed Velocity \(fixedVelocity)", value: $fixedVelocity, in: 1...127)
-                            }
-                            Toggle("Contact Size → Expression", isOn: $pressureToExpression)
-                        }
-                        .padding(6)
-                    }
-
-                    GroupBox("Haptic Output") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle("Enable Local Trackpad Haptics", isOn: $localHapticSound)
-                            Text("This is a master switch. Each surface's Output selector determines whether it can drive the haptic motor.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(6)
-                    }
-                }
-
-                if hasGuitar {
-                    if surfaceSelection.accepts(.trackpad) && trackpadInstrument.isStringSurface {
-                        GroupBox("Trackpad · Strings") {
-                            StringLayoutEditor(layout:Binding(
-                                get:{ effectiveStringLayout },
-                                set:{ stringLayout = $0 }
-                            ), localBendAvailable: trackpadOutput == .trackpadHaptic,
-                            mpeBendAvailable: trackpadOutput.sendsMIDI && trackpadInstrument.isStringSurface,
-                            mpeSelected: midiMode == .mpe)
-                        }.disabled(studio.touchRunning)
-                    }
-                    if surfaceSelection.accepts(.magicMouse) && magicMouseInstrument.isStringSurface {
-                        GroupBox("Magic Mouse · Strings") {
-                            VStack(alignment:.leading,spacing:8) {
-                                Toggle("Independent mouse tuning and span",isOn:Binding(
-                                    get:{ mouseStringLayout != nil },
-                                    set:{ mouseStringLayout = $0 ? effectiveStringLayout : nil }
-                                ))
-                                StringLayoutEditor(layout:Binding(
-                                    get:{ mouseStringLayout ?? effectiveStringLayout },
-                                    set:{ mouseStringLayout = $0 }
-                                ), localBendAvailable: magicMouseOutput == .trackpadHaptic,
-                                mpeBendAvailable: magicMouseOutput.sendsMIDI && magicMouseInstrument.isStringSurface,
-                                mpeSelected: midiMode == .mpe).disabled(mouseStringLayout == nil)
-                                if mouseStringLayout == nil {
-                                    Text("Using the shared/Trackpad string layout. Enable independent tuning to edit the mouse separately.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.padding(6)
-                        }.disabled(studio.touchRunning)
-                    }
-                }
-                if hasChords {
-                    GroupBox("Physical Chord Pads") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Your physical surface uses the shared eight-pad chord bank with Touch output and velocity. Lift to release. Use Standard MIDI and explicitly allow approximation for microtonal MIDI.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }.padding(6)
-                    }
-                }
-                if configuration.hasMIDIOutput || separateMouseMIDIChannel != nil {
-                    GroupBox("Logic Pro / DAW MIDI Out") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 14) {
-                                if hasMelodic || hasChords || hasGuitar {
-                                    Picker("Melodic MIDI Mode", selection: $midiMode) {
-                                        ForEach(TouchMIDIMode.allCases) { Text($0.rawValue).tag($0) }
-                                    }
-                                    .pickerStyle(.segmented)
-                                    .frame(width: 260)
-                                    .disabled(studio.touchRunning)
-
-                                    Stepper("Melodic Channel \(midiChannel)", value: $midiChannel, in: 1...16)
-                                        .frame(width: 190)
-                                        .disabled(studio.touchRunning || midiMode == .mpe)
-                                }
-                                if hasDrums {
-                                    Label("Drums: GM Channel 10", systemImage: "drum")
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-
-                            if canSplitDAWChannels || separateMouseMIDIChannel != nil {
-                                Toggle("Separate Trackpad and Magic Mouse MIDI channels",isOn:Binding(
-                                    get:{ separateMouseMIDIChannel != nil },
-                                    set:{ enabled in separateMouseMIDIChannel = enabled ? (midiChannel == 3 ? 4 : 3) : nil }
-                                )).disabled(studio.touchRunning)
-                                if let mouse = separateMouseMIDIChannel {
-                                    Stepper("Magic Mouse Channel \(mouse)",value:Binding(
-                                        get:{ separateMouseMIDIChannel ?? 3 },
-                                        set:{ separateMouseMIDIChannel = $0 }
-                                    ),in:1...16).disabled(studio.touchRunning)
-                                    if hasInvalidDAWSplit {
-                                        Text("Choose two distinct channels, Standard MIDI, and two pitched MIDI surfaces; turn off Fretless. Disable this split to use another mode.")
-                                            .font(.caption).foregroundStyle(.orange)
-                                    } else {
-                                        Toggle("Independent MIDI sustain for each surface",isOn:Binding(
-                                            get:{ independentDAWSustain ?? false },
-                                            set:{ independentDAWSustain = $0 }
-                                        )).disabled(studio.touchRunning)
-                                        Text("Logic MIDI Input: NoSpeaker Touch MIDI Out · Trackpad Ch \(midiChannel) · Magic Mouse Ch \(mouse). " +
-                                            ((independentDAWSustain ?? false) ? "Each enabled surface pedal targets its own MIDI channel." : "Either enabled pedal sustains both MIDI channels.") +
-                                            " Local haptic sustain remains shared. Choose the Helper target channel explicitly.")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-
-                            if hasDrums {
-                                Text("Drum pads send actual GM percussion notes, not pitched scale notes. In Logic Pro, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if hasDrums && hasMelodic && midiChannel == 10 && midiMode == .standard {
-                                Text("Channel 10 is reserved for drums here. Melodic notes are automatically routed to Channel 1.")
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
-                            if needsFretlessMPE {
-                                Text("Start with MPE enables independent fretless MIDI bends. Standard MIDI can play only one fretless melodic finger; turn Multi Touch off to use it.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if hasMelodic && midiMode == .mpe {
-                                Text("MPE member channels 2–16 are allocated per finger, excluding drum Channel 10. Use an MPE-capable DAW instrument with matching per-member pitch-bend ranges.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(6)
-                    }
-                }
-
-                GroupBox("Touch Instrument Sustain") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Enable Sustain", isOn: $sustainEnabled)
-                            .disabled(studio.touchRunning)
-                        Text("Sustain holds local haptic notes when the motor is enabled, and emits MIDI CC64 when this instrument is routed to a DAW.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if sustainEnabled {
-                            SustainSettingsPanel(
-                                surfaceSelection: surfaceSelection,
-                                playing: studio.touchRunning,
-                                active: studio.touchInstrumentSustainActive,
-                                trackpadEnabled: $sustainTrackpadEnabled,
-                                trackpadGesture: $sustainTrackpadGesture,
-                                trackpadThreshold: $sustainTrackpadThreshold,
-                                trackpadSensor: $sustainTrackpadSensor,
-                                magicMouseEnabled: $sustainMouseEnabled,
-                                magicMouseGesture: $sustainMouseGesture,
-                                magicMouseTapThreshold: $sustainMouseTapThreshold,
-                                contactDisplay: studio.touchDisplay,
-                                mouseContactSize: { $0.surface == .magicMouse && $0.isTouching ? $0.pressure : nil }
-                            )
-                            .disabled(studio.touchRunning)
-                        }
-                    }
-                    .padding(6)
-                }
-                }
+                DisclosureGroup(word("Velocity, MIDI routing and sustain"), isExpanded: advancedExpanded) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        advancedSettings
+                    }.padding(.top, 6)
                 }
 
                 PerformanceDisplayReader(display: studio.touchDisplay) { contacts in
@@ -1962,18 +1620,19 @@ private struct TouchInstrumentView: View {
                     }
                 }
 
-                Text("Preview only monitors touches. Playing starts only after Start Touch Instrument; each surface's output route controls where its notes go.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(28)
         }
-        .task {
-            if !studio.uiInspection { studio.startTouchPreview(configuration: configuration) }
+        .onChange(of: interfaceDensity) { _ in
+            showAdvanced = nil
+            showPlayingDetails = nil
         }
-        .onChange(of:interfaceDensity) { _ in showAdvanced = nil }
+        .onChange(of: studio.touchPreviewRunning) { running in
+            if !running { monitoringRequested = false }
+        }
         .onDisappear {
-            studio.stopTouchPreview()
+            if monitoringRequested || studio.touchRunning { studio.stopTouchPreview() }
+            monitoringRequested = false
         }
         .onChange(of: root) { _ in syncConfiguration() }
         .onChange(of: scale) { _ in syncConfiguration() }
@@ -1998,6 +1657,465 @@ private struct TouchInstrumentView: View {
         .onChange(of: mouseStringLayout) { _ in syncConfiguration() }
     }
 
+    @ViewBuilder private var advancedSettings: some View {
+        HStack(alignment: .top, spacing: 14) {
+            GroupBox("Velocity & Expression") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Velocity from Contact Size", isOn: $velocityFromPressure)
+                    if !velocityFromPressure {
+                        Stepper("Fixed Velocity \(fixedVelocity)", value: $fixedVelocity, in: 1...127)
+                    }
+                    Toggle("Contact Size → Expression", isOn: $pressureToExpression)
+                }
+                .padding(6)
+            }
+
+            GroupBox("Haptic Output") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Enable Local Trackpad Haptics", isOn: $localHapticSound)
+                    Text("This is a master switch. Each surface's Output selector determines whether it can drive the haptic motor.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(6)
+            }
+        }
+
+        if hasGuitar {
+            if surfaceSelection.accepts(.trackpad) && trackpadInstrument.isStringSurface {
+                GroupBox("Trackpad · Strings") {
+                    StringLayoutEditor(layout:Binding(
+                        get:{ effectiveStringLayout },
+                        set:{ stringLayout = $0 }
+                    ), localBendAvailable: trackpadOutput == .trackpadHaptic,
+                    mpeBendAvailable: trackpadOutput.sendsMIDI && trackpadInstrument.isStringSurface,
+                    mpeSelected: midiMode == .mpe)
+                }.disabled(studio.touchRunning)
+            }
+            if surfaceSelection.accepts(.magicMouse) && magicMouseInstrument.isStringSurface {
+                GroupBox("Magic Mouse · Strings") {
+                    VStack(alignment:.leading,spacing:8) {
+                        Toggle("Independent mouse tuning and span",isOn:Binding(
+                            get:{ mouseStringLayout != nil },
+                            set:{ mouseStringLayout = $0 ? effectiveStringLayout : nil }
+                        ))
+                        StringLayoutEditor(layout:Binding(
+                            get:{ mouseStringLayout ?? effectiveStringLayout },
+                            set:{ mouseStringLayout = $0 }
+                        ), localBendAvailable: magicMouseOutput == .trackpadHaptic,
+                        mpeBendAvailable: magicMouseOutput.sendsMIDI && magicMouseInstrument.isStringSurface,
+                        mpeSelected: midiMode == .mpe).disabled(mouseStringLayout == nil)
+                        if mouseStringLayout == nil {
+                            Text("Using the shared/Trackpad string layout. Enable independent tuning to edit the mouse separately.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(6)
+                }.disabled(studio.touchRunning)
+            }
+        }
+        if hasChords {
+            GroupBox("Physical Chord Pads") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your physical surface uses the shared eight-pad chord bank with Touch output and velocity. Lift to release. Use Standard MIDI and explicitly allow approximation for microtonal MIDI.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(6)
+            }
+        }
+        if configuration.hasMIDIOutput || separateMouseMIDIChannel != nil {
+            GroupBox("Logic Pro / DAW MIDI Out") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 14) {
+                        if hasMelodic || hasChords || hasGuitar {
+                            Picker("Melodic MIDI Mode", selection: $midiMode) {
+                                ForEach(TouchMIDIMode.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 260)
+                            .disabled(studio.touchRunning)
+
+                            Stepper("Melodic Channel \(midiChannel)", value: $midiChannel, in: 1...16)
+                                .frame(width: 190)
+                                .disabled(studio.touchRunning || midiMode == .mpe)
+                        }
+                        if hasDrums {
+                            Label("Drums: GM Channel 10", systemImage: "drum")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+
+                    if canSplitDAWChannels || separateMouseMIDIChannel != nil {
+                        Toggle("Separate Trackpad and Magic Mouse MIDI channels",isOn:Binding(
+                            get:{ separateMouseMIDIChannel != nil },
+                            set:{ enabled in separateMouseMIDIChannel = enabled ? (midiChannel == 3 ? 4 : 3) : nil }
+                        )).disabled(studio.touchRunning)
+                        if let mouse = separateMouseMIDIChannel {
+                            Stepper("Magic Mouse Channel \(mouse)",value:Binding(
+                                get:{ separateMouseMIDIChannel ?? 3 },
+                                set:{ separateMouseMIDIChannel = $0 }
+                            ),in:1...16).disabled(studio.touchRunning)
+                            if hasInvalidDAWSplit {
+                                Text("Choose two distinct channels, Standard MIDI, and two pitched MIDI surfaces; turn off Fretless. Disable this split to use another mode.")
+                                    .font(.caption).foregroundStyle(.orange)
+                            } else {
+                                Toggle("Independent MIDI sustain for each surface",isOn:Binding(
+                                    get:{ independentDAWSustain ?? false },
+                                    set:{ independentDAWSustain = $0 }
+                                )).disabled(studio.touchRunning)
+                                Text("Logic MIDI Input: NoSpeaker Touch MIDI Out · Trackpad Ch \(midiChannel) · Magic Mouse Ch \(mouse). " +
+                                    ((independentDAWSustain ?? false) ? "Each enabled surface pedal targets its own MIDI channel." : "Either enabled pedal sustains both MIDI channels.") +
+                                    " Local haptic sustain remains shared. Choose the Helper target channel explicitly.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    if hasDrums {
+                        Text("Drum pads send actual GM percussion notes, not pitched scale notes. In Logic Pro, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if hasDrums && hasMelodic && midiChannel == 10 && midiMode == .standard {
+                        Text("Channel 10 is reserved for drums here. Melodic notes are automatically routed to Channel 1.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    if needsFretlessMPE {
+                        Text("Start with MPE enables independent fretless MIDI bends. Standard MIDI can play only one fretless melodic finger; turn Multi Touch off to use it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if hasMelodic && midiMode == .mpe {
+                        Text("MPE member channels 2–16 are allocated per finger, excluding drum Channel 10. Use an MPE-capable DAW instrument with matching per-member pitch-bend ranges.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(6)
+            }
+        }
+
+        GroupBox("Touch Instrument Sustain") {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Enable Sustain", isOn: $sustainEnabled)
+                    .disabled(studio.touchRunning)
+                Text("Sustain holds local haptic notes when the motor is enabled, and emits MIDI CC64 when this instrument is routed to a DAW.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if sustainEnabled {
+                    SustainSettingsPanel(
+                        surfaceSelection: surfaceSelection,
+                        playing: studio.touchRunning,
+                        active: studio.touchInstrumentSustainActive,
+                        trackpadEnabled: $sustainTrackpadEnabled,
+                        trackpadGesture: $sustainTrackpadGesture,
+                        trackpadThreshold: $sustainTrackpadThreshold,
+                        trackpadSensor: $sustainTrackpadSensor,
+                        magicMouseEnabled: $sustainMouseEnabled,
+                        magicMouseGesture: $sustainMouseGesture,
+                        magicMouseTapThreshold: $sustainMouseTapThreshold,
+                        contactDisplay: studio.touchDisplay,
+                        mouseContactSize: { $0.surface == .magicMouse && $0.isTouching ? $0.pressure : nil }
+                    )
+                    .disabled(studio.touchRunning)
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    @ViewBuilder private var playingMaps: some View {
+        if surfaceSelection == .both {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)],
+                      alignment: .leading, spacing: 12) {
+                surfaceMap(surface: .trackpad, instrument: trackpadInstrument, route: trackpadOutput)
+                surfaceMap(surface: .magicMouse, instrument: magicMouseInstrument, route: magicMouseOutput)
+            }
+        } else if surfaceSelection == .trackpad {
+            surfaceMap(surface: .trackpad, instrument: trackpadInstrument, route: trackpadOutput)
+        } else {
+            surfaceMap(surface: .magicMouse, instrument: magicMouseInstrument, route: magicMouseOutput)
+        }
+    }
+
+    @ViewBuilder private var playingDetails: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { playingOptions }
+            VStack(alignment: .leading, spacing: 6) { playingOptions }
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 8) {
+            if hasMelodic {
+                Picker("Scale", selection: $scale) {
+                    ForEach(TouchScale.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .frame(maxWidth: 215)
+                .disabled(studio.touchRunning || (!fretless && studio.touchCustomScale != nil))
+
+                Stepper("Root \(rootName)", value: $root, in: 24...96)
+                    .frame(maxWidth: 195)
+                    .disabled(studio.touchRunning)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(fretless ? "Pitch Size" : "Note Width")
+                        Spacer()
+                        Text(String(format: "%.2fx", zoneWidth)).monospacedDigit()
+                    }
+                    Slider(value: $zoneWidth, in: 0.5...2.0, step: 0.05)
+                    if fretless {
+                        Text(String(format: "%.1f semitones across surface", effectivePitchSpan))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: 230)
+                .disabled(studio.touchRunning)
+            }
+
+            if hasDrums {
+                Picker("GM Drum Pads", selection: $drumLayout) {
+                    ForEach(DrumPadLayout.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .frame(maxWidth: 195)
+                .disabled(studio.touchRunning)
+            }
+
+        }
+
+        if hasMelodic {
+            GroupBox("Shared scale & tuning") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Button("Use chord-bank scale") { studio.useChordBankScaleForTouch() }
+                        if let custom = studio.touchCustomScale {
+                            Text(custom.name).font(.headline)
+                            Button("Use built-in Touch scale") { studio.clearTouchCustomScale() }
+                        }
+                    }.disabled(studio.touchRunning || fretless)
+                    if fretless {
+                        Text("Fretless uses continuous pitch; custom fret tuning is bypassed.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if let custom = studio.touchCustomScale {
+                        Text("Copied from the chord bank; follows the Touch root and note width. Re-copy after editing the bank. " +
+                             (custom.isMicrotonal ? "Haptic notes use cent offsets. MPE preserves tuning; Standard MIDI requires explicit approximation." : "Equal-tempered custom degrees."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Optional: reuse any built-in or custom chord-bank scale for fretted notes.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !configuration.permitsMelodicMIDI(isMPE: midiMode == .mpe) {
+                        Text("For custom cent offsets, select MPE in MIDI routing, choose a haptic-only route, or explicitly allow Standard MIDI approximation in the bank's Scale Editor and re-copy.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }.padding(6)
+            }
+        }
+
+        GroupBox("Trigger") {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("Trigger", selection: $triggerMode) {
+                    Text("Play on Touch").tag(TouchTriggerMode.touch)
+                    Text("Contact Size").tag(TouchTriggerMode.press)
+                }
+                .pickerStyle(.segmented)
+
+                if triggerMode == .press {
+                    Text("Notes start when the contact-size reading reaches the threshold. Lower it to play with smaller contacts.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $pressThreshold, in: 0.1...1.0, step: 0.05) {
+                        Text("Contact size threshold")
+                    } minimumValueLabel: {
+                        Text("10%")
+                    } maximumValueLabel: {
+                        Text("100%")
+                    }
+                    .accessibilityValue(pressThreshold.formatted(.percent.precision(.fractionLength(0))))
+                    Text("Threshold: \(pressThreshold.formatted(.percent.precision(.fractionLength(0)))) of the sensor scale")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                } else {
+                    Text("A light touch can trigger notes without a physical click. Recommended for Magic Mouse.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(6)
+        }
+        SurfaceGesturePreviewPanel(running: studio.touchRunning) { preview, trigger in
+            guard !studio.touchRunning else { return }
+            switch preview.layout {
+            case .strings:
+                trackpadInstrument = preview.pitchMode == .fretted ? .guitar : .fretlessStrings
+            case .drums: trackpadInstrument = .drums
+            case .chords: trackpadInstrument = .chords
+            case .piano, .strips:
+                trackpadInstrument = .melodic
+                fretless = preview.pitchMode == .fretless
+            case .custom: return
+            }
+            if !surfaceSelection.accepts(.trackpad) { surfaceSelection = .trackpad }
+            triggerMode = trigger == .touch ? .touch : .press
+        }
+    }
+
+    @ViewBuilder private var playingOptions: some View {
+        Toggle(word("MIDI Multi Touch"), isOn: $multiTouch)
+            .toggleStyle(.switch).disabled(studio.touchRunning)
+        Button(word("Scales & Tuning"), action: openTheory)
+        if hasChords { Button(word("Open shared chord bank"), action: openChords) }
+    }
+
+    private var hasHapticRoute: Bool {
+        configuration.selectedSurfaces.contains { configuration.output(for: $0).sendsHaptics }
+    }
+
+    private var silentRoute: Bool {
+        !configuration.hasMIDIOutput && !localHapticSound
+    }
+
+    private var performanceSetup: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker(word("Play with"), selection: $surfaceSelection) {
+                ForEach(TouchSurfaceSelection.allCases) { Text(word($0.rawValue)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize(horizontal: false, vertical: true)
+            .disabled(studio.touchRunning)
+
+            ForEach(configuration.selectedSurfaces) { surface in
+                routeRow(surface)
+            }
+
+            if hasMelodic {
+                Picker(word("Pitch"), selection: $fretless) {
+                    Text(word("Fretted")).tag(false)
+                    Text(word("Fretless")).tag(true)
+                }.pickerStyle(.segmented).frame(maxWidth: 285)
+                    .disabled(studio.touchRunning)
+            }
+
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { transport }
+                VStack(alignment: .leading, spacing: 8) { transport }
+            }
+            if !studio.touchRunning && hasInvalidDAWSplit { midiSplitRecovery }
+            if hasHapticRoute && !localHapticSound {
+                Button(word("Enable local trackpad haptics")) { localHapticSound = true }
+            } else if hasHapticRoute && studio.masterLevel == 0 {
+                Label(word("Haptic level is zero. Raise it in the transport to feel notes."), systemImage: "speaker.slash")
+                    .font(.callout)
+            }
+            if needsFretlessMPE && !studio.touchRunning {
+                Text(word("Enable MPE on the receiving instrument for independent pitch on each finger."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if let actionIssue {
+                Label(actionIssue, systemImage: "exclamationmark.circle")
+                    .font(.callout).textSelection(.enabled)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.22)))
+    }
+
+    private func routeRow(_ surface: TouchSurfaceKind) -> some View {
+        let instrument = surface == .trackpad ? $trackpadInstrument : $magicMouseInstrument
+        let output = surface == .trackpad ? $trackpadOutput : $magicMouseOutput
+        return VStack(alignment: .leading, spacing: 4) {
+            if surfaceSelection == .both {
+                Label(word(surface.rawValue), systemImage: surface == .trackpad ? "rectangle" : "computermouse")
+                    .font(.subheadline.bold())
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { routePickers(surface, instrument, output) }
+                VStack(alignment: .leading, spacing: 6) { routePickers(surface, instrument, output) }
+            }
+            if output.wrappedValue.sendsMIDI {
+                HStack(spacing: 5) {
+                    Text(verbatim: "NoSpeaker Touch MIDI Out")
+                    Text("·")
+                    if instrument.wrappedValue == .drums { Text(word("Channel") + " 10") }
+                    else if midiMode == .mpe || needsFretlessMPE { Text("MPE") }
+                    else {
+                        Text(word("Channel") + " " + String(surface == .magicMouse ? (separateMouseMIDIChannel ?? midiChannel) : midiChannel))
+                    }
+                }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            if surface == .magicMouse && output.wrappedValue.sendsHaptics {
+                Text(word("Play the mouse surface and feel its notes on the Force Touch trackpad."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func routePickers(_ surface: TouchSurfaceKind, _ instrument: Binding<SurfaceInstrumentMode>,
+                              _ output: Binding<SurfaceOutputRoute>) -> some View {
+        Picker(word("Instrument"), selection: instrument) {
+            ForEach(SurfaceInstrumentMode.allCases) { Text(word($0.rawValue)).tag($0) }
+        }
+        .accessibilityLabel(word(surface.rawValue) + " · " + word("Instrument"))
+        .disabled(studio.touchRunning)
+        Picker(word("Output"), selection: output) {
+            ForEach(SurfaceOutputRoute.allCases) { Text(word($0.rawValue)).tag($0) }
+        }
+        .accessibilityLabel(word(surface.rawValue) + " · " + word("Output"))
+        .disabled(studio.touchRunning)
+    }
+
+    @ViewBuilder private var transport: some View {
+        Button(word(studio.touchRunning ? "Stop Touch Instrument" : (needsFretlessMPE ? "Start with MPE" : "Start Touch Instrument")),
+               action: changePlayback)
+            .buttonStyle(.borderedProminent)
+            .disabled(!studio.touchRunning && (hasInvalidDAWSplit || silentRoute || studio.uiInspection))
+        if !studio.touchRunning {
+            Button(word(monitoringRequested && studio.touchPreviewRunning ? "Stop contact monitor" : "Monitor contacts")) {
+                actionIssue = nil
+                if monitoringRequested && studio.touchPreviewRunning {
+                    studio.stopTouchPreview()
+                    monitoringRequested = false
+                } else {
+                    studio.startTouchPreview(configuration: configuration)
+                    monitoringRequested = studio.touchPreviewRunning
+                    if !monitoringRequested { actionIssue = studio.lastError ?? word("Contact monitor unavailable") }
+                }
+            }.disabled(studio.uiInspection)
+        }
+        if studio.touchRunning {
+            Label(word("Playing"), systemImage: "waveform").foregroundStyle(Color.accentColor)
+        } else if monitoringRequested && studio.touchPreviewRunning {
+            Label(word("Monitoring contacts only"), systemImage: "eye").font(.callout)
+        }
+    }
+
+    private func changePlayback() {
+        actionIssue = nil
+        if studio.touchRunning {
+            studio.stopTouch()
+            if !monitoringRequested { studio.stopTouchPreview() }
+            return
+        }
+        guard !hasInvalidDAWSplit, !silentRoute else { return }
+        let selectedMode: TouchMIDIMode = needsFretlessMPE ? .mpe : midiMode
+        midiMode = selectedMode
+        studio.startTouch(configuration: configuration, midiOut: configuration.hasMIDIOutput,
+                          midiMode: selectedMode, multiTouch: multiTouch, midiChannel: midiChannel - 1,
+                          separateChannels: separateDAWChannels, independentDAWSustain: independentDAWSustain ?? false,
+                          sustainSettings: .init(trackpadEnabled: sustainEnabled && sustainTrackpadEnabled,
+                                                 trackpadContactThreshold: sustainTrackpadThreshold,
+                                                 magicMouseEnabled: sustainEnabled && sustainMouseEnabled,
+                                                 magicMouseGesture: sustainMouseGesture,
+                                                 trackpadGesture: sustainTrackpadGesture,
+                                                 trackpadSensor: sustainTrackpadSensor,
+                                                 magicMouseTapThreshold: sustainMouseTapThreshold ?? 0))
+        if !studio.touchRunning {
+            actionIssue = studio.lastError ?? word("Could not start the selected surface.")
+            if !monitoringRequested && studio.touchPreviewRunning { studio.stopTouchPreview() }
+        }
+    }
+
     @ViewBuilder
     private func surfaceMap(
         surface: TouchSurfaceKind,
@@ -2012,7 +2130,7 @@ private struct TouchInstrumentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("Output: \(route.rawValue)")
+                Text(word("Output") + " · " + word(route.rawValue))
                     .font(.caption.weight(.semibold))
             }
 
@@ -2033,7 +2151,7 @@ private struct TouchInstrumentView: View {
                     )
                 }
             }
-            .frame(maxWidth: 700, maxHeight: surface == .magicMouse && studio.magicMouseOrientation == .vertical ? 640 : 400)
+            .frame(maxWidth: 700, maxHeight: surfaceSelection == .both ? 280 : 340)
             .frame(maxWidth: .infinity)
             if instrument == .melodic {
                 Label(fretless ? "X: continuous pitch · Y: vibrato" : "X: note zones · Y: vibrato",
@@ -2041,6 +2159,10 @@ private struct TouchInstrumentView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if instrument == .drums {
+                if route.sendsHaptics {
+                    Text(word("Each finger can strike a drum. Choose Play on Touch for light taps."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Text(drumLayout.isGrid
                      ? "Physical X/Y pads · lift and touch to strike another pad."
                      : "Legacy horizontal strip · lift and touch to retrigger haptics.")
@@ -2050,6 +2172,7 @@ private struct TouchInstrumentView: View {
     }
 
     private func syncConfiguration() {
+        if actionIssue != nil { actionIssue = nil }
         studio.updateTouchConfiguration(configuration)
     }
 }
@@ -2460,7 +2583,7 @@ private struct SequencerTakeStatus: View {
 }
 
 /// Mark only a scheduler-confirmed subdivision, independently of draft note state.
-private struct SequencerGridMarker: ViewModifier {
+struct SequencerGridMarker: ViewModifier {
     let current: Bool
 
     func body(content: Content) -> some View {
@@ -2477,7 +2600,7 @@ private struct SequencerGridMarker: ViewModifier {
     }
 }
 
-private struct SequencerGridDisplay<Grid: View>: View {
+struct SequencerGridDisplay<Grid: View>: View {
     @EnvironmentObject private var display: PerformanceDisplayState<SequencerTakePresentation>
     let kind: FrozenSequencerPattern.Kind
     @ViewBuilder let grid: (Int?) -> Grid
@@ -2602,108 +2725,39 @@ private struct NoteSequencerView: View {
 private struct DrumSequencerView: View {
     let openGamepad: () -> Void
     @EnvironmentObject private var studio: StudioController
-    @Binding var active: Set<String>
-    @Binding var loop: Bool
-    @Binding var groove: GrooveSettings?
-    @Binding var output: MusicalOutput?
-    private let voices: [DrumVoice] = [.kick, .snare, .closedHat, .openHat, .clap, .tom]
+    @Binding var draft: DrumDraft
 
     var body: some View {
-        let gridIsEmpty = active.isEmpty
+        let gridIsEmpty = draft.active.isEmpty
         ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             PageHeader(title: "Drum Sequencer", subtitle: "Sequence or generate haptic kick, snare, hats, clap and tom voices.")
             Button("Play drums with a gamepad", action: openGamepad)
-            DrumComposerPanel(active: $active)
-            GroovePanel(settings: $groove)
-            SequencerOutputPanel(output: $output)
+            DrumComposerPanel(active: $draft.active)
+            GroovePanel(settings: $draft.groove)
+            SequencerOutputPanel(output: $draft.output)
             SequencerTakeStatus(kind: .drums)
             HStack {
-                Toggle("Loop", isOn: $loop)
+                Toggle("Loop", isOn: $draft.loop)
                 Spacer()
-                Button("Play Pattern") { play() }.buttonStyle(.borderedProminent)
-                    .disabled(gridIsEmpty || studio.sequenceRunning || ((output ?? .haptic).sendsMIDI &&
+                Button("Play Pattern") { studio.playDrumDraft(draft) }.buttonStyle(.borderedProminent)
+                    .disabled(gridIsEmpty || studio.sequenceRunning || ((draft.output ?? .haptic).sendsMIDI &&
                         !studio.sequencerDisplay.value.permitsMIDIStart(running: studio.sequenceRunning, cleanupPending: studio.sequenceCleanupPending)))
                 MIDIClipExportButton(filename: "TIHULU Drums") {
-                    try makeClip()
+                    try draft.take(bpm: studio.bpm).clip
                 }.disabled(gridIsEmpty)
-                Button("Clear") { active.removeAll() }
+                Button("Clear") { draft.active.removeAll() }
             }
             if gridIsEmpty {
                 Text("Choose a step in a drum row to add the first hit.")
                     .font(.callout)
             }
-            SequencerGridDisplay(kind: .drums) { currentStep in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 5) {
-                        Color.clear.frame(width: 86, height: 1)
-                        ForEach(0..<4, id: \.self) { beat in
-                            Text("Beat \(beat + 1)").font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                    ForEach(voices, id: \.self) { voice in
-                        HStack(spacing: 5) {
-                            Text(label(voice)).font(.callout)
-                                .frame(width: 86, alignment: .leading)
-                            ForEach(0..<4, id: \.self) { beat in
-                                HStack(spacing: 3) {
-                                    ForEach(0..<4, id: \.self) { subdivision in
-                                        let step = beat * 4 + subdivision
-                                        let key = "\(voice.rawValue):\(step)"
-                                        let enabled = active.contains(key)
-                                        Button {
-                                            if enabled { active.remove(key) } else { active.insert(key) }
-                                        } label: {
-                                            Text("\(step + 1)").font(.caption.monospacedDigit())
-                                                .frame(maxWidth: .infinity, minHeight: 29)
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
-                                        .tint(enabled ? .accentColor : .gray.opacity(beat.isMultiple(of: 2) ? 0.35 : 0.22))
-                                        .accessibilityLabel("\(label(voice)), step \(step + 1)")
-                                        .accessibilityValue(enabled ? "On" : "Off")
-                                        .modifier(SequencerGridMarker(current: currentStep == step))
-                                    }
-                                }.frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                }.padding(.vertical, 4)
-            }
+            StudioDrumStepGrid(active: $draft.active)
             Spacer()
         }.padding(28)
         }
     }
 
-    private func label(_ voice: DrumVoice) -> String {
-        switch voice {
-        case .kick: return "Kick"
-        case .snare: return "Snare"
-        case .closedHat: return "Closed Hat"
-        case .openHat: return "Open Hat"
-        case .clap: return "Clap"
-        case .tom: return "Tom"
-        }
-    }
-    private var drumHits: [DrumStep] {
-        voices.flatMap { voice in (0..<16).compactMap { active.contains("\(voice.rawValue):\($0)") ? DrumStep(index: $0, voice: voice, velocity: 0.9) : nil } }
-    }
-    private func makeClip() throws -> MIDIClip {
-        let clip = try MIDIClip.drums(.init(bpm: studio.bpm, hits: drumHits))
-        return try groove?.apply(to: clip) ?? clip
-    }
-
-    private func play() {
-        if (output ?? .haptic).sendsMIDI {
-            studio.startFrozenSequence(output: output ?? .haptic) {
-                try FrozenSequencerPattern(drums: .init(bpm: studio.bpm, hits: drumHits), loop: loop, groove: groove)
-            }
-        }
-        else if groove != nil { studio.playGrooveClip(loop: loop, makeClip: makeClip) }
-        else { studio.playDrums(drumHits, loop: loop) }
-    }
 }
 
 
@@ -3714,43 +3768,76 @@ private struct SpeakerModeView: View {
 }
 
 private struct TouchBarOutputSettings: View {
+    let forLid: Bool
     @EnvironmentObject private var studio: StudioController
+    @AppStorage("macStudioLanguage") private var language = "en"
+
+    private func word(_ key: String) -> String { macStudioText(key, language: language) }
+
     var body: some View {
-        GroupBox("Piano & fretless output") {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Destination", selection: Binding(
-                    get: { studio.touchBarProfile.effectiveOutput },
-                    set: { output in
-                        var profile = studio.touchBarProfile
-                        profile.musicalOutput = output
-                        studio.setTouchBarProfile(profile)
-                    }
-                )) {
-                    ForEach(MusicalOutput.allCases) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).disabled(studio.touchBarOutputArmed)
-                if studio.touchBarProfile.effectiveOutput.sendsHaptics {
-                    HStack {
-                        Button(studio.touchBarOutputArmed ? "Disarm" : "Arm Output") {
-                            if studio.touchBarOutputArmed { studio.disarmTouchBarOutput() }
-                            else { studio.armTouchBarOutput() }
-                        }.buttonStyle(.borderedProminent)
-                        Text(studio.touchBarOutputStatus).font(.caption)
-                    }
-                    SharedNoteOutputSetting()
-                    Text("Trackpad supports notes, fretless bend, expression and sustain. Vibrato/filter are MIDI controls in Both. Both uses the TIHULU Touch Bar source. Other legacy haptic engines require disarming first.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("DAW input · NoSpeaker Touch MIDI Out · Channel \(studio.touchBarProfile.channel + 1)")
-                        .textSelection(.enabled)
-                    Text(studio.bridgeInputHaptics || studio.helperInputHaptics
-                         ? "Incoming-note haptics are enabled in MIDI / Logic or MIDI Helper."
-                         : "Incoming-note haptics are off.")
-                        .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 9) {
+            Picker(word(forLid ? "Pedal output" : "Piano and controller output"), selection: Binding(
+                get: { studio.touchBarProfile.effectiveOutput },
+                set: { output in
+                    var profile = studio.touchBarProfile
+                    profile.musicalOutput = output
+                    studio.setTouchBarProfile(profile)
                 }
-                Button("Release Touch Bar Notes & Controls") { studio.releaseTouchBarPerformance() }
-                    .help("Release Touch Bar notes, sustain and manual controls. Use Stop Tilt & Return to Neutral to stop the lid simulator.")
-            }.padding(8)
+            )) {
+                ForEach(MusicalOutput.allCases) { Text(word($0.rawValue)).tag($0) }
+            }.pickerStyle(.segmented).disabled(studio.touchBarOutputArmed)
+            if studio.touchBarProfile.effectiveOutput.sendsHaptics {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { hapticTransport }
+                    VStack(alignment: .leading, spacing: 6) { hapticTransport }
+                }
+                if studio.touchBarOutputArmed && studio.masterLevel == 0 {
+                    Text(word("Haptic level is zero. Raise it in the transport to feel notes.")).font(.callout)
+                }
+            } else {
+                Text("NoSpeaker Touch MIDI Out · " + word("Channel") + " " + String(studio.touchBarProfile.channel + 1))
+                    .font(.callout.monospacedDigit()).textSelection(.enabled)
+                if studio.midiRunning {
+                    Label(word("MIDI bridge active"), systemImage: "cable.connector").font(.callout)
+                } else {
+                    Button(word("Enable MIDI output")) { studio.startMIDI() }
+                        .disabled(studio.uiInspection || studio.liveRoutes.ownsHaptics)
+                    if studio.liveRoutes.ownsHaptics {
+                        Text(word("Stop the active Xbox or Pocket inputs in Live Routes to use the MIDI bridge."))
+                            .font(.callout)
+                    }
+                }
+            }
+            if !forLid {
+                Button(word("Release Touch Bar notes and controls")) { studio.releaseTouchBarPerformance() }
+                    .buttonStyle(.link)
+            }
+            DisclosureGroup(word("Output settings")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if studio.touchBarProfile.effectiveOutput.sendsHaptics {
+                        SharedNoteOutputSetting()
+                        Text(word("Trackpad plays notes, bend, expression and sustain. Both also sends MIDI through TIHULU Touch Bar."))
+                    } else {
+                        Text(word(studio.bridgeInputHaptics || studio.helperInputHaptics ? "Incoming MIDI also drives the trackpad." : "Incoming MIDI haptics are off."))
+                    }
+                    if !forLid {
+                        Text(word("Chord pads use the output selected in the chord bank."))
+                    }
+                }.font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 5)
+            }
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.22)))
+    }
+
+    @ViewBuilder private var hapticTransport: some View {
+        Button(word(studio.touchBarOutputArmed ? "Disarm Touch Bar output" : "Arm Touch Bar output")) {
+            if studio.touchBarOutputArmed { studio.disarmTouchBarOutput() }
+            else { studio.armTouchBarOutput() }
+        }.buttonStyle(.borderedProminent).disabled(studio.uiInspection)
+        Text(word(studio.touchBarOutputStatus)).font(.callout)
     }
 }
 
@@ -3808,7 +3895,14 @@ private struct TouchBarModeView: View {
     @AppStorage("macStudioLanguage") private var studioLanguage = "en"
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
-    @State private var setupExpanded: Bool?
+    private enum Inspector: String, CaseIterable {
+        case play = "On-screen instrument"
+        case hardware = "Physical Touch Bar"
+        case layout = "Edit layout"
+    }
+
+    @State private var inspector = Inspector.play
+    private func word(_ key: String) -> String { macStudioText(key, language: studioLanguage) }
     @State private var hingeExpanded: Bool?
     @AppStorage("screenPracticeMode.v1") private var pianoScaleMode: PracticeKeyMode = .free
     @AppStorage("screenPracticeOverrides.v1") private var pianoOverrides = ""
@@ -3824,10 +3918,6 @@ private struct TouchBarModeView: View {
         studio.setTouchBarProfile(profile)
     }
 
-    private var showsSetup: Binding<Bool> {
-        Binding(get: { setupExpanded ?? interfaceDensity.expandsAdvancedByDefault }, set: { setupExpanded = $0 })
-    }
-
     private var showsHinge: Binding<Bool> {
         Binding(get: { hingeExpanded ?? interfaceDensity.expandsAdvancedByDefault }, set: { hingeExpanded = $0 })
     }
@@ -3839,7 +3929,7 @@ private struct TouchBarModeView: View {
                     PageHeader(title: macStudioText("Lid Pedal", language: studioLanguage),
                                subtitle: macStudioText("Calibrate the lid sensor or play its MIDI mapping with the simulator.", language: studioLanguage))
                     if studio.touchBarKeyboardSession == nil {
-                        TouchBarOutputSettings()
+                        TouchBarOutputSettings(forLid: true)
                         if studio.touchBarProfile.effectiveOutput.sendsMIDI {
                             midiChannelPicker
                                 .disabled(studio.liveHingeEnabled || studio.tiltSimulator.armed || studio.touchBarOutputArmed)
@@ -3856,7 +3946,6 @@ private struct TouchBarModeView: View {
             }.padding(28)
         }
         .onChange(of: interfaceDensity) { _ in
-            setupExpanded = nil
             hingeExpanded = nil
         }
         .onChange(of: presentation) { next in
@@ -3866,25 +3955,38 @@ private struct TouchBarModeView: View {
     }
 
     @ViewBuilder private var touchBarEditor: some View {
-        PageHeader(
-            title: presentation == .combined ? "Touch Bar & Tilt" : macStudioText("Touch Bar", language: studioLanguage),
-            subtitle: presentation == .combined
-                ? "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
-                : macStudioText("Configure the native bar and play its on-screen controls.", language: studioLanguage)
-        )
-        TouchBarKeyboardTarget()
-        if studio.touchBarKeyboardSession == nil { TouchBarOutputSettings() }
-        TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
-        performanceStrip.disabled(!studio.touchBarAcceptsGestures)
-        if studio.touchBarKeyboardSession == nil {
-            TouchBarSynthPerformancePanel()
-            DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
-                setupDetails.padding(.top, 8)
+        Text(word(presentation == .combined ? "Touch Bar & Tilt" : "Touch Bar")).font(.largeTitle.bold())
+        Picker(word("Touch Bar workspace"), selection: $inspector) {
+            ForEach(Inspector.allCases, id: \.self) { Text(word($0.rawValue)).tag($0) }
+        }.pickerStyle(.segmented)
+            .background(StudioLayoutMarker("touchbar-workspace-tabs"))
+        if studio.touchBarKeyboardSession != nil {
+            TouchBarKeyboardTarget()
+        } else if inspector != .layout {
+            TouchBarOutputSettings(forLid: false)
+        }
+        switch inspector {
+        case .play:
+            performanceStrip.disabled(!studio.touchBarAcceptsGestures)
+            if studio.touchBarKeyboardSession == nil {
+                TouchBarSynthPerformancePanel()
+                keyboardAttachment
             }
-            if presentation == .combined {
-                DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
-                    tiltControls.padding(.top, 8)
-                }
+        case .hardware:
+            hardwareConnection
+            TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
+            if studio.touchBarKeyboardSession == nil { keyboardAttachment }
+        case .layout:
+            TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
+            if studio.touchBarKeyboardSession == nil { setupDetails }
+            else {
+                Text(word("Disconnect the attached keyboard to edit the saved Touch Bar layout."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        if presentation == .combined && studio.touchBarKeyboardSession == nil {
+            DisclosureGroup(word("Hinge pedal and simulator"), isExpanded: showsHinge) {
+                tiltControls.padding(.top, 8)
             }
         }
         if (presentation == .bar || !showsHinge.wrappedValue) && (studio.liveHingeEnabled || studio.tiltSimulator.armed) {
@@ -3892,35 +3994,29 @@ private struct TouchBarModeView: View {
         }
     }
 
+    private var keyboardAttachment: some View {
+        DisclosureGroup(word("Use the Touch Bar with a MIDI keyboard")) {
+            TouchBarKeyboardTarget().padding(.top, 5)
+        }
+    }
+
+    private var hardwareConnection: some View {
+        GroupBox(word("MacBook Touch Bar")) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(word("Bring the Studio window to the front. Select App Controls in macOS Keyboard settings to show the physical strip."))
+                Button(word(studio.groupGamepadsRunning && studio.builderBarToken != nil
+                            ? "Stop group and reconnect physical bar" : "Show or reconnect physical bar")) {
+                    studio.reconnectNativeTouchBar()
+                }.buttonStyle(.borderedProminent).disabled(studio.uiInspection)
+                Text(word("Reconnecting releases Touch Bar notes and controls. Play a physical control to check incoming events."))
+                    .font(.caption).foregroundStyle(.secondary)
+                NativeTouchBarCounterReadout(activity: studio.nativeTouchBarActivity)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        }
+    }
+
     private var setupDetails: some View {
         VStack(alignment: .leading, spacing: 14) {
-                GroupBox("Native Touch Bar · Connection") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("Show / Reconnect Native Touch Bar") { studio.reconnectNativeTouchBar() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(studio.uiInspection)
-                        NativeTouchBarCounterReadout(activity: studio.nativeTouchBarActivity)
-                        Text("Bring this Studio window to the front. In macOS Keyboard settings choose App Controls where supported. Reconnect releases existing Touch Bar notes and controls; it does not arm output. Callback counts are not proof of physical hardware.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8)
-                }
-                GroupBox("Shared MIDI target") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let target = studio.activeTouchControlChannel {
-                            Button("Use active Touch MIDI channel \(target + 1)") {
-                                setProfile { profile in
-                                    profile.channel = target
-                                    profile.musicalOutput = .midi
-                                }
-                            }.disabled(studio.touchBarOutputArmed)
-                        } else {
-                            Text("Start a standard melodic Touch MIDI instrument to copy its actual channel.")
-                        }
-                        Text("Uses the existing shared MIDI source. Route it to the same DAW instrument. Wah CC4 requires MIDI Learn; haptic-only Wah and independent MPE bend mixing are not implemented. Channel is copied, not followed automatically.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(8)
-                }
-                TouchBarSavedProfilesPanel()
                 GroupBox("Touch Bar layout · Customize simultaneous zones") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Choose the zones in your preferred order. Native piano segments send bounded taps; on-screen piano pads support press and hold. At least one built-in or custom synth control is required.")
@@ -4022,6 +4118,27 @@ private struct TouchBarModeView: View {
                     }.padding(8)
                 }
 
+                DisclosureGroup(word("Saved Touch Bar profiles")) {
+                    TouchBarSavedProfilesPanel().padding(.top, 5)
+                }
+                DisclosureGroup(word("Share a surface MIDI channel")) {
+                    GroupBox("Shared MIDI target") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let target = studio.activeTouchControlChannel {
+                                Button("Use active Touch MIDI channel \(target + 1)") {
+                                    setProfile { profile in
+                                        profile.channel = target
+                                        profile.musicalOutput = .midi
+                                    }
+                                }.disabled(studio.touchBarOutputArmed)
+                            } else {
+                                Text("Start a standard melodic Touch MIDI instrument to copy its actual channel.")
+                            }
+                            Text("Uses the existing shared MIDI source. Route it to the same DAW instrument. Wah CC4 requires MIDI Learn; haptic-only Wah and independent MPE bend mixing are not implemented. Channel is copied, not followed automatically.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.padding(8)
+                    }
+                }
                 TouchBarSynthPanel()
         }
     }
@@ -4052,67 +4169,74 @@ private struct TouchBarModeView: View {
 
     @ViewBuilder private var performanceStrip: some View {
         if !studio.displayedTouchBarProfile.zones.isEmpty {
-                GroupBox("Live performance strip · On-screen Touch Bar") {
+                GroupBox(word("On-screen Touch Bar")) {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(studio.displayedTouchBarProfile.zones) { zone in
-                            switch zone {
-                            case .keys:
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Picker("Screen piano scale", selection: $pianoScaleMode) {
-                                        ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                                    }.pickerStyle(.segmented)
-                                    if pianoScaleMode != .free {
-                                        Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class and individual-key exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Text("Piano · hold").font(.caption)
-                                    if let first = studio.touchBarProfile.pianoKeys.first,
-                                       let layout = PianoRangeLayout(low: first.note, count: studio.touchBarProfile.pianoKeys.count) {
-                                        GeometryReader { geo in
-                                            ZStack(alignment: .topLeading) {
-                                                ForEach(layout.keys) { position in
-                                                    if let key = studio.touchBarProfile.pianoKeys.first(where: { $0.note == position.note }) {
-                                                        TouchBarNotePad(note: key.note, label: key.label,
-                                                            permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
-                                                            scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note),
-                                                            manuallyUnlocked: pianoScaleMode == .locked && pianoPractice?.isException(key.note) == true,
-                                                            isBlack: position.isBlack)
-                                                            .frame(width: max(1, geo.size.width * CGFloat(position.width)),
-                                                                   height: geo.size.height * CGFloat(position.height))
-                                                            .offset(x: geo.size.width * CGFloat(position.x))
-                                                            .zIndex(position.isBlack ? 1 : 0)
-                                                    }
-                                                }
-                                            }
-                                        }.frame(height: 120)
-                                        .id(first.note * 32 + studio.touchBarProfile.pianoKeys.count)
-                                    }
-                                }
-                            case .chords:
-                                ChordPadPanel(compact: true)
-                            case .sustain:
-                                HStack {
-                                    Text("Sustain").frame(width: 115, alignment: .leading)
-                                    if studio.touchBarProfile.sustainMode == .slideLock {
-                                        TouchBarSlideSustainPad()
-                                    } else if studio.touchBarProfile.sustainMode == .hold {
-                                        TouchBarHoldSustainPad()
-                                    } else {
-                                        Button(studio.touchBarSustainOn ? "Sustain ON" : "Sustain OFF") {
-                                            studio.toggleTouchBarSustain()
-                                        }
-                                    }
-                                }
-                            case .fretless, .pitchBend, .vibrato, .expression, .filter, .wah:
-                                TouchBarSliderPad(zone: zone)
-                            }
+                            playableZone(zone)
+                                .disabled(studio.touchBarKeyboardSession == nil && zone != .chords &&
+                                          (studio.groupGamepadsRunning ||
+                                           (studio.touchBarProfile.effectiveOutput.sendsHaptics && !studio.touchBarOutputArmed)))
                         }
                         if studio.touchBarKeyboardSession == nil {
-                            Text("MIDI-only keeps the existing bridge. Optional Trackpad/Both uses the dedicated armed output. Chord Pads have their own output selector.")
+                            Text(word("Hold a piano key or drag a controller with the pointer. Sustain follows the selected profile."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(8)
                 }
+        }
+    }
+
+    @ViewBuilder private func playableZone(_ zone: TouchBarZone) -> some View {
+        switch zone {
+        case .keys:
+            VStack(alignment: .leading, spacing: 5) {
+                Picker("Screen piano scale", selection: $pianoScaleMode) {
+                    ForEach(PracticeKeyMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                if pianoScaleMode != .free {
+                    Text("Selected chord-bank scale: \(studio.chordBank.scaleName). Manual pitch-class and individual-key exceptions: Scale & tuning editor. Screen piano only; physical Touch Bar, ribbon and external MIDI are unchanged.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Piano · hold").font(.caption)
+                if let first = studio.touchBarProfile.pianoKeys.first,
+                   let layout = PianoRangeLayout(low: first.note, count: studio.touchBarProfile.pianoKeys.count) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .topLeading) {
+                            ForEach(layout.keys) { position in
+                                if let key = studio.touchBarProfile.pianoKeys.first(where: { $0.note == position.note }) {
+                                    TouchBarNotePad(note: key.note, label: key.label,
+                                        permitted: pianoScaleMode != .locked || pianoPractice?.permits(key.note) == true,
+                                        scaleMember: pianoScaleMode == .free ? nil : pianoPractice?.contains(key.note),
+                                        manuallyUnlocked: pianoScaleMode == .locked && pianoPractice?.isException(key.note) == true,
+                                        isBlack: position.isBlack)
+                                        .frame(width: max(1, geo.size.width * CGFloat(position.width)),
+                                               height: geo.size.height * CGFloat(position.height))
+                                        .offset(x: geo.size.width * CGFloat(position.x))
+                                        .zIndex(position.isBlack ? 1 : 0)
+                                }
+                            }
+                        }
+                    }.frame(height: 120)
+                    .id(first.note * 32 + studio.touchBarProfile.pianoKeys.count)
+                }
+            }
+        case .chords:
+            ChordPadPanel(compact: true)
+        case .sustain:
+            HStack {
+                Text("Sustain").frame(width: 115, alignment: .leading)
+                if studio.touchBarProfile.sustainMode == .slideLock {
+                    TouchBarSlideSustainPad()
+                } else if studio.touchBarProfile.sustainMode == .hold {
+                    TouchBarHoldSustainPad()
+                } else {
+                    Button(studio.touchBarSustainOn ? "Sustain ON" : "Sustain OFF") {
+                        studio.toggleTouchBarSustain()
+                    }
+                }
+            }
+        case .fretless, .pitchBend, .vibrato, .expression, .filter, .wah:
+            TouchBarSliderPad(zone: zone)
         }
     }
 

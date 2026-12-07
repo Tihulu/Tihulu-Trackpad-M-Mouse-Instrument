@@ -35,7 +35,7 @@ fi
 cat "$evidence/layout.txt"
 grep -Fxq 'LAYOUT_AUDIT scenarios=48 failures=0' "$evidence/layout.txt"
 grep -Fxq 'MAC_STUDIO_NATIVE_VIEWS PASS' "$evidence/layout.txt"
-for preview in performance-home midi-routing mac-studio-surfaces live-routes performance-stage performance-stage-focused; do
+for preview in play-setup studio-pocket studio-hand studio-gamepad studio-scale custom-mappings touch-bar performance-home midi-routing mac-studio-surfaces live-routes performance-stage performance-stage-focused; do
     test -s "$evidence/$preview.png"
 done
 ! grep -Eq '(^| )FAIL(:|$)' "$evidence/layout.txt"

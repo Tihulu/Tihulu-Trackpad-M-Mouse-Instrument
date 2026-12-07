@@ -78,3 +78,21 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
         #expect(request("/gamepad-studio/" + path, standalone: true) == .rejected)
     }
 }
+
+@Test func packagedStudioAssetsStayOnTheStandaloneLoopbackListener() throws {
+    let authority = "127.0.0.1:42500"
+    func request(_ path: String, standalone: Bool) -> RemotePageRequest {
+        RemotePageRequest.parse(Data("GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\r\n".utf8),
+                                authority: authority, gamepadStudio: standalone)
+    }
+    for path in ["/mobile-studio/index.html", "/mobile-studio/app.js?v=e947f0a2fb2554c9",
+                 "/scale-piano/index.html", "/scale-piano/samples/kanun-53.flac", "/shared/pitch-check.js", "/camera/source.json"] {
+        let asset = try #require(PublishedStudioAsset(requestPath: path))
+        #expect(request(path, standalone: true) == .published(asset))
+        #expect(request(path, standalone: false) == .rejected)
+    }
+    for path in ["/mobile-studio/../scale-piano/index.html", "/mobile-studio/private-key", "/camera/source.json?path=123",
+                 "/scale-piano/extra.js", "/mobile-studio/app.js?v=."] {
+        #expect(request(path, standalone: true) == .rejected)
+    }
+}

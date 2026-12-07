@@ -43,7 +43,8 @@ enum StudioWindowRecovery {
 
 @MainActor
 final class StudioNavigation: ObservableObject {
-    @Published var selection: StudioMode? = .performance
+    @Published var selection: StudioMode? = .mapping
+    @Published var playRoom: PlayStudio?
     @Published var macSection: MacStudioSection = .surfaces
     @Published var midiDirection: MIDIRouteDirection = .receive
     @Published var routeFocus: LiveRouteFocus = .xbox
@@ -73,6 +74,7 @@ struct NoSpeakerStudioApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
+                Button(macStudioText("Play Setup", language: studioLanguage)) { navigation.playRoom = nil; open(.mapping) }
                 Button(macStudioText("Performance", language: studioLanguage)) { open(.performance) }
                 Button(macStudioText("Open Stage", language: studioLanguage)) {
                     navigation.macSection = .stage
@@ -85,7 +87,7 @@ struct NoSpeakerStudioApp: App {
                 Button(macStudioText("Open Live Routes", language: studioLanguage)) { open(.liveRoutes) }
                 Divider()
                 Button(macStudioText("Open Live Routes Window", language: studioLanguage)) { openWindow(id: "live-routes") }
-                Button(macStudioText("Open Scale Piano", language: studioLanguage)) { open(.theory) }
+                Button(macStudioText("Open Scale Piano", language: studioLanguage)) { navigation.playRoom = .scale; open(.mapping) }
                 Button(macStudioText("Open Gamepad Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.gamepad) }
                 Button(macStudioText("Open Hand Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.camera) }
                 Divider()
