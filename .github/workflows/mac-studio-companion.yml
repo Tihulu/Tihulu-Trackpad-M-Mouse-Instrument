@@ -2,9 +2,9 @@ name: Mac Studio companion
 on:
   push:
     branches: [gh-pages]
-    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
+    paths: ['tools/mac-studio-bridge/**', 'archive/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   pull_request:
-    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
+    paths: ['tools/mac-studio-bridge/**', 'archive/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   workflow_dispatch:
 concurrency:
   group: mac-studio-${{ github.workflow }}-${{ github.ref }}
@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Restore the archived layout in the test workspace
+        run: cp -R archive/mac-studio docs/mac-studio
       - name: Verify source download and MIDI parser
         run: |
           python3 tools/mac-studio-bridge/package.py --check
@@ -47,6 +49,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Restore the archived layout in the test workspace
+        run: cp -R archive/mac-studio docs/mac-studio
       - uses: actions/setup-node@v4
         with:
           node-version: 22
