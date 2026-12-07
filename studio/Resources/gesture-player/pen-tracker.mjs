@@ -996,9 +996,16 @@ export function createPenTracker(options={}) {
         if(shaftRefs[id])detailHistory[id]={...observation,time:now};
         const {x,y,confidence}=observation;
         const point={id,x,y,confidence};
-        const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
-        if(hit)hits.push({pen:id,...hit});
-        state.point=point;state.time=now;state.missed=false;
+        // A marked shaft may first reappear partway along its barrel after
+        // a camera stall. Establish a fresh measured baseline on the next
+        // frame, so correcting that first endpoint cannot produce a beat.
+        const acquiring=Boolean(shaftRefs[id]) && now-state.time>180;
+        if(acquiring)resetStroke(state);
+        else {
+          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
+          if(hit)hits.push({pen:id,...hit});
+        }
+        state.point=point;state.time=now;state.missed=acquiring;
         return point;
       });
       return {pens:lastPens,hits,estimates};
