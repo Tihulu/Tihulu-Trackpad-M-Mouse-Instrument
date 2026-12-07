@@ -246,7 +246,7 @@ function makePanel(s) {
           applyInstrumentLanguage(item);
           const css=doc.createElement('link');
           css.rel='stylesheet';
-          css.href=new URL('./embed.css?v=cda5bf5c8213',import.meta.url).href;
+          css.href=new URL('./embed.css?v=6f507ce4853e',import.meta.url).href;
           doc.head.append(css);
         }
       }

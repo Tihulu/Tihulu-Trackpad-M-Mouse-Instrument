@@ -11,6 +11,9 @@ import playwright
 from playwright.sync_api import sync_playwright
 
 
+CATALOG_URL = "https://tihulu.github.io/Tihulu-Web-Studio/"
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -34,9 +37,11 @@ def verify(browser, url):
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(url + 'studios/')
-    page.locator('#languages').wait_for()
-    assert page.locator('html').get_attribute('lang') == 'en'
+    # GitHub Pages serves the redirect document for both legacy catalog URLs.
+    page.route(CATALOG_URL + '**', lambda route: route.fulfill(status=200, content_type='text/html', body=''))
+    for path in ('studios/', 'studios/index.html'):
+        page.goto(url + path + '?from=bookmark#collection', wait_until='commit')
+        page.wait_for_url(CATALOG_URL + '?from=bookmark#collection')
     page.goto(url)
     page.wait_for_selector('#studio-count[data-ready="true"]')
     verify_language(page, 'en')
@@ -115,11 +120,8 @@ def verify(browser, url):
     page.reload()
     page.wait_for_selector('#studio-count[data-ready="true"]')
     verify_language(page, 'tr')
-    directory = context.new_page()
-    directory.goto(url + 'studios/')
-    directory.locator('#languages').wait_for()
-    assert directory.locator('html').get_attribute('lang') == 'tr'
-    directory.close()
+    assert page.locator('a.directory').get_attribute('href') == CATALOG_URL
+    assert page.evaluate("localStorage.getItem('tihulu.studios.language.v1')") == 'tr'
     page.click('[data-lang="en"]:visible')
     page.goto(url)
     page.wait_for_selector('#studio-count[data-ready="true"]')

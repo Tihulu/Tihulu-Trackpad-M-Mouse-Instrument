@@ -95,7 +95,7 @@ body[data-performance-studio="piano"] .keys { height: clamp(110px,21vw,172px); }
     border: 0;
     background: transparent;
   }
-  body[data-performance-studio="hand"] > header nav a[href="../studios/"] { display: none; }
+  body[data-performance-studio="hand"] > header nav a.studio-directory { display: none; }
   body[data-performance-studio="hand"] .studioHeading { min-height: 44px; padding-right: 310px; }
   body[data-performance-studio="gamepad"] .intro { min-height: 40px; padding-right: 235px; }
 
