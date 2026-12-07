@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {findColorShafts} from './pen-color-shafts.727599c3787d31a8b087b3226768932fd246c89e.mjs';
+import {findColorShafts} from './pen-color-shafts.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs';
 
 // Coordinates are always relative to the unmirrored camera frame.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -709,8 +709,12 @@ export function createShaftVision(){
       if((ref || !slot.unproven) && pose && slot.pose){
         const jump=Math.hypot(pose.x-slot.pose.x,pose.y-slot.pose.y);
         const atMark=ref && Math.hypot(pose.x-ref.tip.x*(view.w-1),pose.y-ref.tip.y*(view.h-1))<3;
-        if(jump>Math.max(4.5,model.width*pose.len) && !atMark &&
-           ((!pose.fullLen && pose.error>19) || (!pose.fullLen && !arrivalEvidence(view,pose,model))))pose=null;
+        // Two visible ends alone cannot transfer a marked identity to a
+        // stationary lookalike elsewhere when its actual pen is removed.
+        const relocated=ref && !color && jump>Math.max(12,slot.pose.len*.65);
+        const patchJump=!pose.fullLen && jump>Math.max(4.5,model.width*pose.len);
+        if(!atMark && (relocated || patchJump) &&
+           ((patchJump && pose.error>19) || !arrivalEvidence(view,pose,model)))pose=null;
       }
       if(pose){
         // One-frame reacquisition at the original hand-marked point is safe:
@@ -738,9 +742,23 @@ export function createShaftVision(){
       }
     }
     const taken=[];
-    for(const {i,pose,model,nearSeed} of picks){
-      const segment={...pose,len:pose.fullLen??pose.len*model.extent};
-      if(taken.some(other=>overlaps(other,segment,view)))continue;
+    for(const pick of picks){
+      const {i,model,nearSeed}=pick,slot=slots[i];
+      let pose=pick.pose,segment={...pose,len:pose.fullLen??pose.len*model.extent};
+      if(taken.some(other=>overlaps(other,segment,view))){
+        // After two similar marked pens cross, both can rank the continuing
+        // shaft first. Retry the missing lane against separate, moving shafts
+        // while its last observation still constrains its length and angle.
+        if(!slot.ref || chromatic[i] || !slot.pose || !slot.misses || now-slot.lastMeasured>650)continue;
+        const full=slot.pose.fullLen??slot.pose.len*model.extent;
+        const alternatives=moving.filter(candidate=>candidate.len>full*.73 && candidate.len<full*1.32 &&
+          Math.abs(Math.sin(candidate.angle-slot.pose.angle))<.29 &&
+          !taken.some(other=>overlaps(other,candidate,view)));
+        pose=followMeasurement(view,slot,alternatives,now,model,{marked:true});
+        if(!pose || !arrivalEvidence(view,pose,model))continue;
+        segment={...pose,len:pose.fullLen};
+        if(taken.some(other=>overlaps(other,segment,view)))continue;
+      }
       taken.push(segment);
       if(slots[i].origin && Math.hypot(pose.x-slots[i].origin.x,pose.y-slots[i].origin.y)>4 &&
          active.some(c=>overlaps(c,pose,view)))slots[i].unproven=false;

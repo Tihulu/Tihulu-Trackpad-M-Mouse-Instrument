@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -996,9 +996,16 @@ export function createPenTracker(options={}) {
         if(shaftRefs[id])detailHistory[id]={...observation,time:now};
         const {x,y,confidence}=observation;
         const point={id,x,y,confidence};
-        const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
-        if(hit)hits.push({pen:id,...hit});
-        state.point=point;state.time=now;state.missed=false;
+        // A marked shaft may first reappear partway along its barrel after
+        // a camera stall. Establish a fresh measured baseline on the next
+        // frame, so correcting that first endpoint cannot produce a beat.
+        const acquiring=Boolean(shaftRefs[id]) && now-state.time>180;
+        if(acquiring)resetStroke(state);
+        else {
+          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
+          if(hit)hits.push({pen:id,...hit});
+        }
+        state.point=point;state.time=now;state.missed=acquiring;
         return point;
       });
       return {pens:lastPens,hits,estimates};
