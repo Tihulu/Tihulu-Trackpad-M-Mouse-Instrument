@@ -123,7 +123,10 @@ pedals=new SurfacePedals((src,down)=>{
 });
 surfaces=mountSurfaces({performance:perform,getDevice:()=>({source:source(),role:role(),visible:['trackpad','mouse','helper'].includes(view)}),
   settings:()=>settings,language:()=>lang,suppressPointer:()=>capture && (caps.trackpad||caps.mouse)});
-editors=mountEditors({getSetup:()=>settings,replaceSetup:next=>{
+editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
+  if(caps.setupFiles)send(cmd);
+  else notify(txt('Download the current Mac companion to open or save setup files.','Set dosyalarını açmak ve kaydetmek için güncel Mac yardımcısını indir.'));
+}:undefined,replaceSetup:next=>{
   panic();settings=next;applyAudioSettings();
   if(engine.midi.ready)void engine.setInput(ports.inputs.some(p=>p.id===settings.output.input)?settings.output.input:'');
   save();render();
@@ -266,6 +269,7 @@ $('pointer-lock').onchange=e=>send({type:'pointerLock',enabled:e.target.checked}
 window.addEventListener('macstudio-native',event=>{
   const m=event.detail;
   if(!host||!m||typeof m!=='object')return;
+  if(m.type==='setupFile'){editors.nativeFileResult(m);return;}
   if(engine.nativeMessage(m))return;
   if(m.type==='devices'){caps={...m};renderBridge();return;}
   if(m.type==='capture'){

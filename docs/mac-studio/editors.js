@@ -6,7 +6,7 @@ const bool=(id,v)=>{$(id).checked=v;};
 const on=(id,type,fn)=>$(id).addEventListener(type,fn);
 const showField=(id,show)=>{$(id).closest('label').hidden=!show;};
 const optionText=(id,val)=>Array.from($(id).options).find(o=>o.value===val)?.textContent||val;
-export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle,neutralizeLid}) {
+export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle,neutralizeLid,requestSetupFile}) {
   const txt=(en,tr)=>lang()==='tr'?tr:en;
   let editing=-1;
   const mapKey=()=>role()==='helper'?'helperMappings':'instrumentMappings';
@@ -160,22 +160,38 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
     catch{notify(txt('Storage unavailable. Export the setup to keep it.','Depolama kullanılamıyor. Seti saklamak için dışa aktar.'));}
   });
   on('set-load','click',()=>{const s=sets.find(it=>it.name===$('set-select').value);if(s){replaceSetup(setup(s.setup));field('set-name',s.name);}});
+  const limit=256000;
+  const invalidSetup=()=>notify(txt('Choose an exported Tihulu Mac Studio setup JSON file.','Tihulu Mac Studio’dan alınmış bir set JSON dosyası seç.'));
+  function importSetup(text) {
+    try {
+      if(typeof text!=='string'||text.length>limit||new TextEncoder().encode(text).length>limit)throw Error();
+      const data=JSON.parse(text);
+      if(data?.application!=='Tihulu Mac Studio'||data.version!==1||data.setup?.version!==1||
+         !data.setup.trackpad||typeof data.setup.trackpad!=='object'||Array.isArray(data.setup.trackpad)||!Array.isArray(data.setup.slots))throw Error();
+      replaceSetup(setup(data.setup));field('set-name',typeof data.name==='string'?data.name.slice(0,48):'');
+      notify(txt('Setup imported.','Set içe aktarıldı.'));
+    }catch{invalidSetup();}
+  }
+  function nativeFileResult(message) {
+    if(message.result==='imported')importSetup(message.json);
+    else if(message.result==='saved')notify(txt('Setup exported.','Set dışa aktarıldı.'));
+    else if(message.result==='invalid')invalidSetup();
+    else if(message.result==='writeFailed')notify(txt('Could not save the setup file.','Set dosyası kaydedilemedi.'));
+  }
   on('set-export','click',()=>{
-    const file={application:'Tihulu Mac Studio',version:1,name:$('set-name').value,setup:getSetup()};
-    const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
+    const file={application:'Tihulu Mac Studio',version:1,name:$('set-name').value.slice(0,48),setup:getSetup()};
+    const json=JSON.stringify(file,null,2);
+    if(requestSetupFile){requestSetupFile({type:'saveSetupFile',json});return;}
+    const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='tihulu-mac-studio.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),10000);
   });
+  if(requestSetupFile)on('set-import','click',e=>{e.preventDefault();requestSetupFile({type:'openSetupFile'});});
   on('set-import','change',async e=>{
     const file=e.target.files[0];if(!file)return;
-    try {
-      if(file.size>256000)throw Error();
-      const data=JSON.parse(await file.text());
-      if(data.application!=='Tihulu Mac Studio'||data.version!==1||data.setup?.version!==1||!data.setup.trackpad||!Array.isArray(data.setup.slots))throw Error();
-      replaceSetup(setup(data.setup));field('set-name',typeof data.name==='string'?data.name.slice(0,48):'');
-      notify(txt('Setup imported.','Set içe aktarıldı.'));
-    }catch{notify(txt('Choose an exported Tihulu Mac Studio setup JSON file.','Tihulu Mac Studio’dan alınmış bir set JSON dosyası seç.'));}
+    try{if(file.size>limit)invalidSetup();else importSetup(await file.text());}
+    catch{invalidSetup();}
     finally{e.target.value='';}
   });
-  return {renderProfile,renderLid,renderBar,renderSets};
+  return {renderProfile,renderLid,renderBar,renderSets,nativeFileResult};
 }

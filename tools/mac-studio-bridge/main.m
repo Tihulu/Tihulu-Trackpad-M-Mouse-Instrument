@@ -25,6 +25,18 @@ static BOOL publicStudioLink(NSURL *url) {
         containsObject:url.path ?: @""];
 }
 
+static const NSUInteger SetupFileLimit = 256000;
+
+static BOOL validSetupData(NSData *data) {
+    if (!data.length || data.length>SetupFileLimit) return NO;
+    NSDictionary *file=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    if (![file isKindOfClass:NSDictionary.class] || ![file[@"application"] isEqual:@"Tihulu Mac Studio"] ||
+        ![file[@"version"] isEqual:@1]) return NO;
+    NSDictionary *setup=file[@"setup"];
+    return [setup isKindOfClass:NSDictionary.class] && [setup[@"version"] isEqual:@1] &&
+        [setup[@"trackpad"] isKindOfClass:NSDictionary.class] && [setup[@"slots"] isKindOfClass:NSArray.class];
+}
+
 @interface Host : NSObject <NSApplicationDelegate,NSWindowDelegate,WKNavigationDelegate,WKScriptMessageHandler,NSTouchBarDelegate>
 @end
 @implementation Host {
@@ -77,7 +89,7 @@ static BOOL publicStudioLink(NSURL *url) {
     NSString *type=event[@"type"];
     if ([type isEqual:@"touchbarPresence"]) { _barVisible=[event[@"available"] boolValue]; event=[_hardware devices]; }
     if ([event[@"type"] isEqual:@"devices"]) {
-        NSMutableDictionary *data=[event mutableCopy]; data[@"touchBar"]=@(_barVisible); data[@"nativeEditor"]=@(MacStudioNativeEditorAvailable()); event=data;
+        NSMutableDictionary *data=[event mutableCopy]; data[@"touchBar"]=@(_barVisible); data[@"nativeEditor"]=@(MacStudioNativeEditorAvailable()); data[@"setupFiles"]=@YES; event=data;
     }
     if (!_ready) return;
     // No input is forwarded while the app is inactive. Stop-time empty frames and releases are delivered.
@@ -119,6 +131,50 @@ static BOOL publicStudioLink(NSURL *url) {
     [self enqueue:@{@"type":@"capture",@"active":@(_active)}];
     [self enqueue:@{@"type":@"pointerLock",@"enabled":@(_locked)}];
 }
+- (void)chooseSetupFileForSaving:(BOOL)saving command:(NSDictionary *)command {
+    if (_window.attachedSheet || _editorActive) return;
+    NSData *exportData=nil;
+    if (saving) {
+        NSString *json=command[@"json"];
+        if ([json isKindOfClass:NSString.class] && json.length<=SetupFileLimit)
+            exportData=[json dataUsingEncoding:NSUTF8StringEncoding];
+        if (!validSetupData(exportData)) {
+            [self enqueue:@{@"type":@"setupFile",@"result":@"writeFailed"}]; return;
+        }
+    }
+    NSSavePanel *panel;
+    if (saving) {
+        panel=[NSSavePanel savePanel];
+        panel.nameFieldStringValue=@"tihulu-mac-studio.json";
+    } else {
+        NSOpenPanel *open=[NSOpenPanel openPanel];
+        open.canChooseDirectories=NO; open.allowsMultipleSelection=NO; panel=open;
+    }
+    panel.allowedFileTypes=@[@"json"];
+    panel.allowsOtherFileTypes=NO;
+    NSUInteger generation=_pageEpoch;
+    [panel beginSheetModalForWindow:_window completionHandler:^(NSModalResponse response) {
+        if (response!=NSModalResponseOK || generation!=self->_pageEpoch || !self->_ready || !trusted(self->_web.URL)) return;
+        NSURL *url=panel.URL;
+        if (!url.isFileURL) return;
+        if (saving) {
+            BOOL saved=[exportData writeToURL:url options:NSDataWritingAtomic error:NULL];
+            [self enqueue:@{@"type":@"setupFile",@"result":saved?@"saved":@"writeFailed"}];
+        } else {
+            NSNumber *regular=nil, *size=nil;
+            [url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL];
+            [url getResourceValue:&size forKey:NSURLFileSizeKey error:NULL];
+            BOOL readable=regular.boolValue && size.unsignedLongLongValue>0 && size.unsignedLongLongValue<=SetupFileLimit;
+            NSFileHandle *file=readable ? [NSFileHandle fileHandleForReadingFromURL:url error:NULL] : nil;
+            NSData *data=[file readDataUpToLength:SetupFileLimit+1 error:NULL];
+            [file closeAndReturnError:NULL];
+            NSString *json=data.length==size.unsignedLongLongValue && validSetupData(data)
+                ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+            if (json) [self enqueue:@{@"type":@"setupFile",@"result":@"imported",@"json":json}];
+            else [self enqueue:@{@"type":@"setupFile",@"result":@"invalid"}];
+        }
+    }];
+}
 - (void)userContentController:(WKUserContentController *)ctrl didReceiveScriptMessage:(WKScriptMessage *)message {
     if (!_ready || !message.frameInfo.mainFrame || message.webView!=_web ||
         !trusted(message.frameInfo.request.URL) || !trusted(_web.URL) || ![message.body isKindOfClass:NSDictionary.class]) return;
@@ -153,6 +209,9 @@ static BOOL publicStudioLink(NSURL *url) {
         _strip.items=accepted; return;
     }
     if (!NSApp.active || !_window.keyWindow) return;
+    if ([type isEqual:@"openSetupFile"] || [type isEqual:@"saveSetupFile"]) {
+        [self chooseSetupFileForSaving:[type isEqual:@"saveSetupFile"] command:cmd]; return;
+    }
     if ([type isEqual:@"openNativeEditor"]) {
         NSString *section=cmd[@"section"];
         if (![@[@"trackpad",@"mouse",@"helper",@"lid",@"touchbar"] containsObject:section ?: @""]) return;

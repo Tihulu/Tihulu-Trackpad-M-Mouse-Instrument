@@ -115,6 +115,11 @@ async function webStudio(browser, url) {
 
     await openSettings(page,'#set-save');
     await page.fill('#set-name','Rehearsal in G');await page.click('#set-save');
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#set-export')]);
+    assert.equal(download.suggestedFilename(),'tihulu-mac-studio.json');
+    await page.locator('#set-import').setInputFiles(await download.path());
+    assert.match(await page.locator('#status').innerText(),/Setup imported/);
+
     await page.selectOption('#root','1');await page.click('button[data-mode=drums]');
     await page.selectOption('#midi-port','daw');
     await page.reload();
@@ -189,7 +194,7 @@ async function advancedStudio(browser, url) {
 function installNativeHost() {
   const commands=[];
   const ports={type:'ports',inputs:[{id:'native-keys',name:'Native Keys'}],outputs:[{id:'native-daw',name:'Native DAW'}]};
-  const devices={type:'devices',trackpad:true,mouse:true,lid:true,touchBar:true,haptics:true,musicalHaptics:true};
+  const devices={type:'devices',trackpad:true,mouse:true,lid:true,touchBar:true,haptics:true,musicalHaptics:true,setupFiles:true};
   let active=false, input='';
   const emit=detail=>{
     if(detail.type==='midiIn' && (!active || !input))return;
@@ -326,6 +331,23 @@ async function nativeStudio(browser, url) {
     await page.waitForFunction(()=>host.commands.filter(c=>c.type==='midiInput' && c.port==='native-keys').length>=2);
     await send({type:'midiIn',bytes:[0x90,79,88]});await expectPacket(page,'native-daw',0x90,79,88);
     await send({type:'midiIn',bytes:[0x80,79,0]});await expectPacket(page,'native-daw',0x80,79,0);
+    // The WKWebView uses an AppKit sheet. Only a recognized setup from the selected file changes the instrument.
+    await openSettings(page,'#set-export');
+    await page.fill('#set-name','Mac preset ç');
+    await page.click('#set-export');
+    const exported=await page.evaluate(()=>JSON.parse(host.commands.findLast(c=>c.type==='saveSetupFile').json));
+    assert.equal(exported.application,'Tihulu Mac Studio');
+    assert.equal(exported.name,'Mac preset ç');
+    assert.equal(exported.setup.slots[0].value,22);
+    await page.click('#set-import');
+    assert.ok(await page.evaluate(()=>host.commands.some(c=>c.type==='openSetupFile')));
+    await send({type:'setupFile',result:'imported',json:'{"application":"Other","version":1}'});
+    assert.match(await page.locator('#status').innerText(),/Choose an exported/);
+    assert.equal(await page.inputValue('#set-name'),'Mac preset ç');
+    exported.setup.slots[0].label='Imported slot';exported.name='Restored';
+    await send({type:'setupFile',result:'imported',json:JSON.stringify(exported)});
+    assert.equal(await page.inputValue('#set-name'),'Restored');
+    assert.equal(await page.locator('[data-slot="0"]').textContent(),'Imported slot');
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
 }
