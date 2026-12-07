@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs';
-import {performanceTimers} from './performance-timers.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {createGestureOutput, defaultSynthSettings, normalizeSynthSettings} from "./output.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
-import {createSongWorkspace} from "./song-workspace.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs';
+import {performanceTimers} from './performance-timers.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {createSongWorkspace} from "./song-workspace.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+  helperGestureOptions} from "./expressive-helpers.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -622,6 +622,8 @@ let pitchCheck=null;
 let cameraAccompaniment=null, songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
+const midiTuningKey="tihulu.handStudio.midiTuning.v1";
+try { if (localStorage.getItem(midiTuningKey)==="melody") ui.midiTuning.value="melody"; } catch {}
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
 const nextMelodicChannel = ch => (ch % 16 + 1) === 10 ? 11 : ch % 16 + 1;
 const selectedPort = () => midi?.outputs.get(ui.port.value);
@@ -637,8 +639,17 @@ function microtonal() {
   return isFinger() && getGestureLegend(guideOptions()).fingers
     .some(chord => chord.pitches.some(pitch => !Number.isInteger(pitch)));
 }
+function pitchedMIDITuning() {
+  return ui.output.value==="midi" && !onlyHelper() && !isHaptics(selectedPort()) ? ui.midiTuning.value : null;
+}
+function independentVoiceChannels() {
+  return pitchedMIDITuning()!=="melody" && microtonal();
+}
+function firstNoteChannel(primary) {
+  return independentVoiceChannels() ? nextMelodicChannel(primary) : primary;
+}
 function mixedMIDITarget() {
-  return ui.output.value==="midi" && helperRoles()===1 && microtonal() ? ui.helperTarget.value : null;
+  return ui.output.value==="midi" && helperRoles()===1 && independentVoiceChannels() ? ui.helperTarget.value : null;
 }
 function say(msg,error=false) {
   putCameraText(ui.status,msg);
@@ -683,7 +694,7 @@ function refreshForm() {
   const cameraError=cameraSettingsError();
   putCameraText(ui.cameraSettingsStatus,cameraError);
   const lockChanged=ui.layout.disabled!==locked;
-  for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
+  for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
   if (lockChanged) presetLibrary?.formLockChanged(locked);
   ui.fingerSettings.hidden=!isFinger() || Boolean(songWorkspace?.active);
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
@@ -725,10 +736,13 @@ function refreshForm() {
       ? "Lowest lane · "+lanes[0].pitches.map(noteName).join(" · ") : "Choose an octave that fits this pitch range.";
   }
   const helperTarget=mixedMIDITarget();
+  const tuning=pitchedMIDITuning(), melody=tuning==="melody";
+  ui.midiTuningBox.hidden=tuning===null;
   ui.helperTargetBox.hidden=helperTarget===null;
-  ui.channelLabel.textContent=microtonal()?"Primary channel":"MIDI channel";
+  ui.channelLabel.textContent=independentVoiceChannels()?"Primary channel":"MIDI channel";
   const hasMIDI=typeof navigator.requestMIDIAccess==="function",port=selectedPort(),validPort=port?.state==="connected";
-  const ch=Number(ui.channel.value),validChannel=Number.isInteger(ch)&&ch>=1&&ch<=16;
+  const ch=Number(ui.channel.value),drumConflict=melody && ch===10;
+  const validChannel=Number.isInteger(ch)&&ch>=1&&ch<=16&&!drumConflict;
   ui.output.options[0].disabled=onlyHelper();
   ui.logic.disabled=ui.scan.disabled=locked||!hasMIDI;
   ui.test.disabled=locked||!validChannel||!validPort||onlyHelper();
@@ -741,9 +755,10 @@ function refreshForm() {
   if(midiMode){
     if(!hasMIDI)destination="MIDI unavailable in this browser";
     else if(!validPort)destination="Choose a MIDI destination";
+    else if(drumConflict)destination="Channel 10 is reserved for drums. Choose another melody channel.";
     else if(!validChannel)destination="Choose a MIDI channel from 1 to 16";
     else {
-      const channels=microtonal()?"notes start on channel "+nextMelodicChannel(ch):"channel "+ch;
+      const channels=independentVoiceChannels()?"notes start on channel "+firstNoteChannel(ch):"channel "+ch;
       const portLabel=(port.name||"MIDI destination")+(isHaptics(port)?" · trackpad vibration":"");
       destination=portLabel+" · "+channels;
       if (helperTarget==="camera") destination+=" · Helper on camera notes";
@@ -767,17 +782,26 @@ function refreshForm() {
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
   else if(!validPort)route="Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
+  else if(drumConflict)route="Channel 10 is reserved for drums. Choose another melody channel.";
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
   else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
   else if(onlyHelper())route=ui.keyboardInput.value ?
     "In Logic, listen to "+(port.name||"this destination")+" only. The selected keyboard and camera share channel "+ch+"; the camera adds your selected effects." :
     "Send the selected camera effects to your instrument on channel "+ch+". To route your keyboard through Hand Studio too, choose its input here.";
-  else if(microtonal()) {
-    route="Use a multichannel instrument with independent ±2-semitone pitch bend on each channel.";
+  else if(melody) {
+    route="Play one tuned note on the selected channel. A chord plays its highest note. Set the instrument’s pitch bend range to ±2 semitones.";
+    if(helperRoles())route+=" · The Helper shapes the camera melody on this channel.";
+  }
+  else if(helperTarget==="keyboard") {
+    route="Use a separate instrument for your keyboard and its Helper on the primary channel. Route only the camera note channels to the camera instrument, with independent ±2-semitone bends.";
+  }
+  else if(independentVoiceChannels()) {
+    route=isLogic(port) || /^IAC (Driver|Bus)\b/i.test(port.name||"")
+      ? "For chords in Logic, set the primary channel to 1 and the track’s MIDI In Channel and MIDI Out Channel to All. In the instrument, enable MIDI Mono Mode (common channel 1) with Mono Mode Pitch Range 2."
+      : "Each note uses its own channel. Set the instrument’s per-channel pitch bend range to ±2 semitones.";
+    route+=" · For a single-channel instrument, choose Melody.";
     if (helperTarget==="camera" && selectedControllers()?.includes("pitch"))
-      route+=" The selected pitch movement bends all camera notes together by up to 150 cents.";
-    if (helperTarget==="keyboard")
-      route+=" Set the keyboard to channel "+ch+" and let its instrument receive both MIDI inputs.";
+      route+=" · The selected pitch movement bends all camera notes together by up to 150 cents.";
   }
   else if(isLogic(port)||/^IAC (Driver|Bus)\b/i.test(port.name||""))route="In Logic, arm a software instrument, select "+port.name+" as its MIDI input, and match channel "+ch+".";
   else route="Camera MIDI goes to "+(port.name||"this destination")+" on channel "+ch+".";
@@ -828,6 +852,9 @@ function changeSettings(event) {
   if (isFinger() && ui.chordBank.value === "custom") populateFingerChoices();
   readCustomChords();
   midiRequest++;putCameraText(ui.receipt,"");putCameraText(ui.synthReceipt,"");
+  if(target===ui.midiTuning) {
+    try { localStorage.setItem(midiTuningKey,ui.midiTuning.value); } catch {}
+  }
   if(event?.target===ui.output&&!onlyHelper())instrumentOutput=ui.output.value;
   if(onlyHelper())ui.output.value="midi";
   else if(event?.target===ui.layout)ui.output.value=instrumentOutput;
@@ -835,7 +862,7 @@ function changeSettings(event) {
   initHandRows();refreshForm();
   if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
 }
-for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 let importSequence = 0;
 function applyImportedScales(records) {
   replacePersonalScales(records);
@@ -902,15 +929,15 @@ async function findPorts(preferLogic){
 }
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
-  const keyboardSource=Symbol();
-  return {mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
+  const keyboardSource=Symbol(),midiTuning=pitchedMIDITuning();
+  return {midiTuning,mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:null,
     controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && onlyHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
     onKeyboardNotes:notes=>cameraAccompaniment?.harmony(keyboardSource,[],notes,session?.output ?? songRun?.output),
     onKeyboardError:message=>void stopAll(message,true),
     onAudioState:refreshAudio,
-    helperTarget:!test && (songWorkspace?.active || ["expressiveChords","fingerChordMelody"].includes(ui.layout.value))?"camera":(!test?(mixedMIDITarget()??"primary"):"primary"),tone:ui.tone.value,synth:synthSettings};
+    helperTarget:!test && (midiTuning==="melody" || songWorkspace?.active || ["expressiveChords","fingerChordMelody"].includes(ui.layout.value))?"camera":(!test?(mixedMIDITarget()??"primary"):"primary"),tone:ui.tone.value,synth:synthSettings};
 }
 function refreshAudio() {
   const run = session || testRun || songRun;
@@ -957,7 +984,7 @@ async function testDestination(){
     if(local) refreshAudio();
     else {
       out.update([60],null);
-      putCameraText(ui.receipt,"Sent test note 60 to "+(port.name||"selected MIDI destination")+" · channel "+(microtonal()?nextMelodicChannel(ch):ch)+".");
+      putCameraText(ui.receipt,"Sent test note 60 to "+(port.name||"selected MIDI destination")+" · channel "+firstNoteChannel(ch)+".");
       run.timer=setTimeout(()=>{if(testRun===run)void stopAll("Camera off");},250);
     }
   }catch{await stopAll("Could not send the test note. Check the selected destination.",true);}
@@ -1457,8 +1484,18 @@ if (ui.midiPitchCheck) {
       route() {
         const port=selectedPort(), primary=Number(ui.channel.value);
         if (ui.output.value!=="midi" || !port || isHaptics(port) ||
-            !Number.isInteger(primary) || primary<1 || primary>16) return null;
-        return {port,channel:microtonal()?nextMelodicChannel(primary):primary,range:2};
+            !Number.isInteger(primary) || primary<1 || primary>16 || (pitchedMIDITuning()==="melody" && primary===10)) return null;
+        const channel=firstNoteChannel(primary);
+        // Initialize the receiving instrument only when the musician starts the test.
+        let prepared=false;
+        const diagnosticPort={id:port.id,name:port.name,get state(){return port.state;},send(bytes){
+          if(!prepared){
+            setTwoSemitoneRange(message=>port.send(message),channel);
+            prepared=true;
+          }
+          return port.send(bytes);
+        }};
+        return {port:diagnosticPort,channel,range:2};
       },
       language:()=>cameraLanguage,
       before:()=>!(session||acquiring||closing||testRun||releaseDebt||songRun),
