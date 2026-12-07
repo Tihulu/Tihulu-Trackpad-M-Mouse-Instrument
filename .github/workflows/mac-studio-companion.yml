@@ -1,0 +1,31 @@
+name: Mac Studio companion
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/Tihulu-Mac-Studio-Companion.zip', '.github/workflows/mac-studio-companion.yml']
+  pull_request:
+    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/Tihulu-Mac-Studio-Companion.zip', '.github/workflows/mac-studio-companion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source download and MIDI parser
+        run: |
+          python3 tools/mac-studio-bridge/package.py --check
+          cc tools/mac-studio-bridge/wire-test.c -Wall -Werror -o "$RUNNER_TEMP/wire-test"
+          "$RUNNER_TEMP/wire-test"
+      - name: Compile and sign the exact downloadable sources
+        run: |
+          unzip -q docs/mac-studio/Tihulu-Mac-Studio-Companion.zip -d "$RUNNER_TEMP/companion"
+          cd "$RUNNER_TEMP/companion/Tihulu Mac Studio Companion"
+          bash "Build and Open.command" --build-only
+          ditto -c -k --keepParent "build/Tihulu Mac Studio.app" "$RUNNER_TEMP/Tihulu-Mac-Studio-app.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-Mac-Studio-macOS
+          path: ${{ runner.temp }}/Tihulu-Mac-Studio-app.zip
