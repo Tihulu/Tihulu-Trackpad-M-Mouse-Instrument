@@ -127,12 +127,12 @@ export class MidiManager {
     this._ownerNotes.get(owner).add(key);
     return true;
   }
-  _rememberSilence(portId, channel, note, action) {
+  _rememberSilence(portId, channel, note, action, neutral) {
     if (!this._pendingSilence.has(portId)) this._pendingSilence.set(portId, { notes: new Map(), channels: new Set(), controls: new Map() });
     const pending = this._pendingSilence.get(portId);
     pending.channels.add(channel);
     if (note !== undefined) pending.notes.set(`${channel}:${note}`, { channel, note });
-    if (action) pending.controls.set(`${channel}:${action}`, { channel, action });
+    if (action) pending.controls.set(`${channel}:${action}`, { channel, action, neutral });
   }
   _releaseNoteOwner(owner, key) {
     const active = this._notes.get(key);
@@ -168,7 +168,7 @@ export class MidiManager {
     return [0xb0 | (channel - 1), cc, Math.round(value * 127)];
   }
   _effectiveControl(control) {
-    if (!control.owners.size) return RESET[control.action] ?? 0;
+    if (!control.owners.size) return control.neutral ?? RESET[control.action] ?? 0;
     if (control.action === 'sustain') return Math.max(...[...control.owners.values()].map(item => item.value));
     return [...control.owners.values()].reduce((latest, item) => item.sequence > latest.sequence ? item : latest).value;
   }
@@ -178,12 +178,12 @@ export class MidiManager {
     if (!bytes) return false;
     const encoded = bytes.join(',');
     if (!force && encoded === control.lastEncoded) return true;
-    if (!this.send(control.portId, bytes)) { this._rememberSilence(control.portId, control.channel, undefined, control.action); return false; }
+    if (!this.send(control.portId, bytes)) { this._rememberSilence(control.portId, control.channel, undefined, control.action, control.neutral); return false; }
     this._pendingSilence.get(control.portId)?.controls.delete(`${control.channel}:${control.action}`);
     control.lastEncoded = encoded;
     return true;
   }
-  control(outputId, channel, action, value, owner = 'global') {
+  control(outputId, channel, action, value, owner = 'global', neutral) {
     if (action === 'panic') { if (value) this.panic(outputId); return true; }
     if (action === 'pitchReset') { action = 'pitch'; value = 0; }
     const port = this._port(outputId);
@@ -197,14 +197,22 @@ export class MidiManager {
     const key = destinationKey(port.id, channel, action);
     if (!this._controls.has(key)) this._controls.set(key, { portId: port.id, channel, action, owners: new Map(), lastEncoded: '' });
     const control = this._controls.get(key);
-    control.owners.set(String(owner), { value, sequence: ++this._sequence });
+    control.neutral = Number.isFinite(neutral) ? this._controlValue(action, neutral) : undefined;
+    control.owners.set(String(owner), { value, neutral: control.neutral, sequence: ++this._sequence });
     return this._applyControl(control);
   }
   releaseOwner(owner, resetControls = true) {
     owner = String(owner);
     for (const key of [...(this._ownerNotes.get(owner) || [])]) this._releaseNoteOwner(owner, key);
     if (resetControls) for (const [key, control] of [...this._controls]) {
-      if (!control.owners.delete(owner)) continue;
+      const claim = control.owners.get(owner);
+      if (!claim) continue;
+      control.owners.delete(owner);
+      // The most recent remaining claim owns the destination; the last release
+      // restores its own requested resting value, including after reconnect.
+      control.neutral = [...control.owners.values()].reduce((latest, item) =>
+        !latest || item.sequence > latest.sequence ? item : latest, null)?.neutral;
+      if (!control.owners.size) control.neutral = claim.neutral;
       this._applyControl(control);
       if (!control.owners.size) this._controls.delete(key);
     }
@@ -223,8 +231,8 @@ export class MidiManager {
       for (const owner of [...active.owners]) this._releaseNoteOwner(owner, key);
     }
     for (const [key, control] of [...this._controls]) if (!target || control.portId === target) {
-      const bytes = this._controlBytes(control.channel, control.action, RESET[control.action] ?? 0);
-      if (bytes && !this.send(control.portId, bytes)) this._rememberSilence(control.portId, control.channel, undefined, control.action);
+      const bytes = this._controlBytes(control.channel, control.action, control.neutral ?? RESET[control.action] ?? 0);
+      if (bytes && !this.send(control.portId, bytes)) this._rememberSilence(control.portId, control.channel, undefined, control.action, control.neutral);
       this._controls.delete(key);
     }
     for (const [portId, channels] of this._channels) {
@@ -270,7 +278,7 @@ export class MidiManager {
         this._rememberSilence(id, active.channel, active.note);
         for (const owner of [...active.owners]) this._releaseNoteOwner(owner, key);
       }
-      for (const [key, control] of [...this._controls]) if (control.portId === id) { this._rememberSilence(id, control.channel, undefined, control.action); this._controls.delete(key); }
+      for (const [key, control] of [...this._controls]) if (control.portId === id) { this._rememberSilence(id, control.channel, undefined, control.action, control.neutral); this._controls.delete(key); }
     }
     this._knownOutputs = connected;
     for (const id of connected) {
@@ -283,8 +291,8 @@ export class MidiManager {
         success = this.send(id, [0xb0 | (channel - 1), 123, 0]) && success;
         success = this.send(id, [0xe0 | (channel - 1), 0, 64]) && success;
       }
-      for (const { channel, action } of pending.controls.values()) {
-        const bytes = this._controlBytes(channel, action, RESET[action] ?? 0);
+      for (const { channel, action, neutral } of pending.controls.values()) {
+        const bytes = this._controlBytes(channel, action, neutral ?? RESET[action] ?? 0);
         if (bytes) success = this.send(id, bytes) && success;
       }
       if (success) this._pendingSilence.delete(id);

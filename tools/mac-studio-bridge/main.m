@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #import "Bridge.h"
+#include <math.h>
 #import "NativeEditorHost.h"
 #import <WebKit/WebKit.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -114,6 +115,7 @@ static BOOL trusted(NSURL *url) {
     if (![type isKindOfClass:NSString.class]) return;
     if ([type isEqual:@"status"]) { [self report]; return; }
     if ([type isEqual:@"stop"]) { [self stop]; [self resumeMIDI]; return; }
+    if ([type isEqual:@"touchbarState"]) { [_strip applyState:cmd]; return; }
     if ([type isEqual:@"touchbarLayout"]) {
         NSArray *items=cmd[@"items"]; NSMutableArray *accepted=[NSMutableArray array];
         if ([items isKindOfClass:NSArray.class] && items.count && items.count<=17) {
@@ -126,7 +128,8 @@ static BOOL trusted(NSURL *url) {
                 id weight=item[@"weight"]; double w=[weight isKindOfClass:NSNumber.class]?[weight doubleValue]:1;
                 if (!isfinite(w) || w<=0 || w>32) return;
                 [accepted addObject:@{@"kind":[item[@"kind"] isKindOfClass:NSString.class]?item[@"kind"]:@"control",
-                      @"label":item[@"label"],@"weight":@(w),@"labels":names,@"black":black}];
+                      @"label":item[@"label"],@"style":[item[@"style"] isKindOfClass:NSString.class]?item[@"style"]:@"slider",
+                      @"weight":@(w),@"labels":names,@"black":black}];
             }
         } else {
             NSArray *labels=cmd[@"labels"];

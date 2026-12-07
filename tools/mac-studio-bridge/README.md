@@ -10,6 +10,12 @@ The private macOS MultitouchSupport framework supplies available trackpad contac
 
 The bridge accepts controls only from the foreground companion’s official Mac Studio main document. Touch and MIDI inputs go to that local document. The companion opens no network listener.
 
+## Original Mac device editor
+
+Choose a device in the web workspace and use **Open original Mac editor** in **Mac hardware**. The companion opens the original SwiftUI editor in another window of the same process. Trackpad and Magic Mouse use Touch Instrument, MIDI Helper has its own page, and lid and Touch Bar open Touch Bar & Tilt. Web capture releases before the handover. Use the original editor’s workspace controls for native presets. The web editor stores its own setups and exports JSON.
+
+The first local build fetches the exact native Preview source from GitHub and requires a Swift 6 toolchain. The dependency is pinned to commit **a41b4efb99e6a366e28f03ddeb0a9e4f00cc3812**. Open an already built app directly for later sessions. To build from a local repository containing that commit, set **TIHULU_MAC_EDITOR_SOURCE** to its absolute path before launching the build command.
+
 ## Source and build
 
 The native implementation uses Objective-C, AppKit, WebKit, IOKit and CoreMIDI. The MT contact record and actuator inventory follow the repository’s **studio/Sources/NoSpeakerMac/HapticTrackpadDriver.swift**, derived from Cody Collier’s **os6/nospeaker**. The Apple lid feature-report layout follows **NoSpeakerMac/LidAngleHID.swift** from the native studio. The original Swift haptic components in **NativeCore/** are pinned to Tihulu’s native Preview commit `a41b4efb99e6a366e28f03ddeb0a9e4f00cc3812`. The Apple lid protocol was documented by Sam Gold’s [LidAngleSensor](https://github.com/samhenrigold/LidAngleSensor) project. Copyright and license notices accompany this download. Source for this companion is available in **tools/mac-studio-bridge/**.

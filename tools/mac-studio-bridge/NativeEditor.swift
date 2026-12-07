@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import AppKit
 import NoSpeakerCore
+import NoSpeakerMac
 
 /// This adapter is compiled in the original NoSpeakerStudio module. Its controller,
 /// instrument views, Touch Bar, MIDI routing and sensors are the pinned Mac implementation.
@@ -11,6 +12,7 @@ final class MacStudioDeviceEditor: NSObject, NSWindowDelegate {
     static var initialSurface: TouchSurfaceSelection = .trackpad
     private var window: NSWindow?
     private var controller: StudioController?
+    private var keyMonitor: Any?
 
     func open(section: Int32) -> Bool {
         guard (0...4).contains(section) else { return false }
@@ -32,11 +34,22 @@ final class MacStudioDeviceEditor: NSObject, NSWindowDelegate {
         editor.contentViewController = view
         editor.center()
         editor.makeKeyAndOrderFront(nil)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak editor, weak studio] event in
+            guard event.window === editor else { return event }
+            if event.keyCode == 53 { studio?.panicStop(); return nil }
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "." {
+                studio?.stopPlayback()
+                return nil
+            }
+            return event
+        }
         studio.installTouchBar(force: true)
         return true
     }
     func close() { window?.close() }
     func windowWillClose(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
         controller?.panicStop()
         window?.contentViewController = nil
         controller = nil

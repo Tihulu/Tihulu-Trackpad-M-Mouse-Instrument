@@ -30,6 +30,7 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
     MIDIClientRef _client;
     MIDIPortRef _input, _output;
     MIDIEndpointRef _source, _selected;
+    NSString *_selectedID;
     NSMutableDictionary<NSString *,NSMutableIndexSet *> *_channels;
     StudioWire _parser;
     NSDictionary<NSString *,NSNumber *> *_outputRefs;
@@ -70,9 +71,10 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
         _drainPending=YES;
     }
     dispatch_async(dispatch_get_main_queue(),^{
-        NSArray *batch;
-        @synchronized(self) { batch=[self->_inbox copy]; [self->_inbox removeAllObjects]; self->_drainPending=NO; }
-        for (NSArray *bytes in batch) self->_emit(bytes.count?@{@"type":@"midiIn",@"bytes":bytes}:@{@"type":@"inputReset"});
+        NSArray *batch; NSString *port;
+        @synchronized(self) { batch=[self->_inbox copy]; port=self->_selectedID;
+            [self->_inbox removeAllObjects]; self->_drainPending=NO; }
+        if (port) for (NSArray *bytes in batch) self->_emit(bytes.count?@{@"type":@"midiIn",@"bytes":bytes,@"port":port}:@{@"type":@"inputReset"});
     });
 }
 - (void)publishPorts {
@@ -93,15 +95,15 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
 - (void)selectInput:(NSString *)identifier {
     if (_selected && [endpointID(_selected) isEqual:identifier]) return;
     MIDIEndpointRef prior;
-    @synchronized(self) { prior=_selected; _selected=0; _parser=(StudioWire){0}; [_inbox removeAllObjects]; }
+    @synchronized(self) { prior=_selected; _selected=0; _selectedID=nil; _parser=(StudioWire){0}; [_inbox removeAllObjects]; }
     if (_input && prior) MIDIPortDisconnectSource(_input,prior);
     if (!identifier.length || !_input) return;
     for (ItemCount i=0;i<MIDIGetNumberOfSources();i++) {
         MIDIEndpointRef ep=MIDIGetSource(i);
         if (ep==_source || ![endpointID(ep) isEqual:identifier]) continue;
-        @synchronized(self) { _selected=ep; }
+        @synchronized(self) { _selected=ep; _selectedID=[identifier copy]; }
         if (MIDIPortConnectSource(_input,ep,(void *)(uintptr_t)ep)!=noErr) {
-            @synchronized(self) { _selected=0; }
+            @synchronized(self) { _selected=0; _selectedID=nil; }
             _emit(@{@"type":@"status",@"message":@"CoreMIDI could not open this input."});
         }
         return;

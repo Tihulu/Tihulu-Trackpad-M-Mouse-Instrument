@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {chordAt, fretOffsets, isString, melodyLayout, padShape, stringRows} from './instrument-modes.js';
+import {pitchName} from '../mobile-studio/pad-bank.js';
+import {translator} from '../mobile-studio/language.js';
+import {clamp} from './settings.js';
+import {drumPads} from './performance.js';
+
+const keys='asdfghjkzxcvbnm,';
+export function noteLabel(pitch,lang) {
+  const cents=Math.round((pitch-Math.round(pitch))*10000)/100;
+  return pitchName(Math.round(pitch),lang,true)+(cents?' '+(cents>0?'+':'')+cents+'¢':'');
+}
+export function mountSurfaces({performance, getDevice, settings, language, suppressPointer}) {
+  const play=document.querySelector('#surface'),helper=document.querySelector('#helper-surface');
+  const dots=new Map(), heldKeys=new Map();
+  const readout=document.querySelector('#note-readout');
+  const guides=document.createElement('div');guides.className='surface-guides';guides.ariaHidden='true';
+  const grid=document.createElement('div');grid.className='drum-grid';
+  play.append(guides,grid);
+  let keyPosition={x:0,y:.65};
+  function visible(c) {
+    const device=getDevice();
+    return device.source===c.source && device.role===c.role && device.visible;
+  }
+  function padCenter(cfg,index){
+    const {columns,rows,count}=padShape(cfg), i=Math.min(index,count-1);
+    return {x:(i%columns+.5)/columns,y:(Math.floor(i/columns)+.5)/rows,oriented:true,pressed:true};
+  }
+  function draw(c,active) {
+    let dot=dots.get(c.key);
+    if(active && visible(c) && c.pad===undefined) {
+      if(!dot){dot=document.createElement('i');dot.className='contact';dot.ariaHidden='true';
+        (c.role==='helper'?helper:play).append(dot);dots.set(c.key,dot);}
+      dot.style.left=c.x*100+'%';dot.style.top=c.y*100+'%';
+    } else if(dot){dot.remove();dots.delete(c.key);}
+    const notes=[...performance.contacts.values()].filter(k=>visible(k)&&k.role==='instrument'&&k.gate);
+    if(c.pad!==undefined && visible(c))for(const el of grid.children)
+      el.classList.toggle('active',notes.some(k=>k.pad===Number(el.dataset.pad)));
+    readout.textContent=notes.map(k=>k.pad===undefined?noteLabel(k.pitch,language()):grid.children[k.pad]?.querySelector('strong')?.textContent).join(' · ') || '—';
+  }
+  function render() {
+    const {source}=getDevice(),cfg=settings()[source];
+    const layout=melodyLayout(cfg),isDrums=cfg.mode==='drums',isPads=isDrums||cfg.mode==='chords',t=translator(language());
+    play.dataset.mode=cfg.mode;play.dataset.source=source;
+    guides.hidden=isPads;grid.hidden=!isPads;
+    guides.replaceChildren();grid.replaceChildren();
+    if(isPads){
+      const shape=padShape(cfg),bank=isDrums?drumPads(cfg):Array.from({length:8},(_,i)=>chordAt(cfg,i));
+      grid.style.gridTemplateColumns='repeat('+shape.columns+',minmax(0,1fr))';
+      grid.style.gridTemplateRows='repeat('+shape.rows+',minmax(0,1fr))';
+      grid.classList.toggle('strip',shape.rows===1);
+      bank.forEach((pad,i)=>{
+        const b=document.createElement('button');b.type='button';b.className='drum-pad';b.dataset.pad=i;
+        const label=document.createElement('strong'),note=document.createElement('small');
+        label.textContent=pad.name||(isDrums?t(pad.voice):pad.notes.map(n=>pitchName(n,language())).join('·'))||'—';
+        note.textContent=isDrums?'MIDI '+pad.note:'['+pad.notes.map(n=>+n.toFixed(2)).join(', ')+']';
+        b.setAttribute('aria-label',label.textContent+' · '+note.textContent);b.disabled=!isDrums&&!pad.notes.length;
+        b.append(label,note);grid.append(b);
+      });
+    } else if(isString(cfg.mode)){
+      const rows=stringRows(cfg);
+      rows.forEach((note,i)=>{
+        const row=document.createElement('span');row.className='string-guide';
+        row.style.top=(i+.5)/rows.length*100+'%';row.textContent=pitchName(note,language(),true);guides.append(row);
+      });
+      const offsets=fretOffsets(cfg);
+      offsets.forEach((v,i)=>{
+        if(i===0||cfg.mode==='strings'&&v%1!==0)return;
+        const mark=document.createElement('i');mark.className='string-fret';
+        mark.style.left=(cfg.mode==='strings'?v/cfg.frets:i/offsets.length)*100+'%';guides.append(mark);
+      });
+    } else {
+      const width=play.clientWidth||500, count=layout.pitches.length;
+      let last=-100;
+      layout.pitches.forEach((pitch,i)=>{
+        const mark=document.createElement('div');mark.className='fret';
+        const x=cfg.mode!=='fretless' ? i/count : (pitch-layout.tonic)/(layout.top-layout.tonic||1);
+        mark.style.left=x*100+'%';mark.style.width=(cfg.mode!=='fretless'?100/count:0)+'%';
+        if(x*width-last>36 && (i===count-1 || (1-x)*width>32)){
+          const name=document.createElement('span');name.textContent=pitchName(pitch,language(),i===0||i===count-1);
+          mark.append(name);last=x*width;
+        }
+        guides.append(mark);
+      });
+    }
+    for(const dot of dots.values())dot.remove();
+    dots.clear();readout.textContent='—';
+    for(const c of performance.contacts.values())draw(c,true);
+  }
+  for(const [surface,role] of [[play,'instrument'],[helper,'helper']]) {
+    const prefix='screen:'+role+':';
+    function sample(e) {
+      const r=surface.getBoundingClientRect(),source=getDevice().source;
+      let x=clamp((e.clientX-r.left)/r.width),y=clamp((e.clientY-r.top)/r.height);
+      const pad=e.target.closest('[data-pad]');
+      if(role==='instrument' && pad && e.type==='pointerdown')({x,y}=padCenter(settings()[source],Number(pad.dataset.pad)));
+      const pressure=e.pointerType==='mouse'||!e.pressure||e.pressure===.5?undefined:e.pressure;
+      // Pointer width/height are CSS pixels, not the companion's normalized contact size.
+      performance.contact(prefix+e.pointerId,source,role,{x,y,pressure,oriented:true,pressed:e.pointerType==='mouse'&&!!(e.buttons&1)});
+    }
+    surface.addEventListener('pointerdown',e=>{
+      if(e.button!==0 || (e.pointerType==='mouse' && suppressPointer()))return;
+      e.preventDefault();surface.focus({preventScroll:true});
+      try{surface.setPointerCapture(e.pointerId);}catch{}
+      sample(e);
+    });
+    surface.addEventListener('pointermove',e=>{if(performance.contacts.has(prefix+e.pointerId))sample(e);});
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(type,e=>performance.release(prefix+e.pointerId));
+    surface.addEventListener('contextmenu',e=>e.preventDefault());
+    surface.addEventListener('keydown',e=>{
+      const {source}=getDevice(),drums=role==='instrument'&&['drums','chords'].includes(settings()[source].mode);
+      const key=e.key.toLowerCase(),i=keys.indexOf(key);
+      if(e.ctrlKey||e.metaKey||e.altKey)return;
+      const pad=e.target.closest('[data-pad]');
+      const keyOwner=prefix+'key:'+key;
+      if(key.startsWith('arrow') && !drums) {
+        e.preventDefault();
+        keyPosition.x=clamp(keyPosition.x+(key==='arrowright'?.035:key==='arrowleft'?-.035:0));
+        keyPosition.y=clamp(keyPosition.y+(key==='arrowdown'?.08:key==='arrowup'?-.08:0));
+        for(const [id,p] of heldKeys)if(id.startsWith(prefix))performance.contact(id,p.source,role,{...keyPosition,oriented:true,pressed:true});
+        return;
+      }
+      if(e.repeat || ![' ','enter'].includes(key) && i<0)return;
+      e.preventDefault();
+      let point=keyPosition;
+      if(drums){const n=pad && (key===' '||key==='enter')?Number(pad.dataset.pad):Math.max(0,i);if(n>=padShape(settings()[source]).count)return;point=padCenter(settings()[source],n);}
+      else if(i>=0){const count=melodyLayout(settings()[source]).pitches.length;point={x:clamp((i+.5)/count),y:.65};}
+      heldKeys.set(keyOwner,{source});
+      performance.contact(keyOwner,source,role,{...point,oriented:true,pressed:true});
+    });
+    surface.addEventListener('blur',()=>{for(const id of heldKeys.keys())if(id.startsWith(prefix)){performance.release(id);heldKeys.delete(id);}},true);
+  }
+  window.addEventListener('keyup',e=>{
+    for(const id of heldKeys.keys())if(id.endsWith(':key:'+e.key.toLowerCase())){performance.release(id);heldKeys.delete(id);}
+  });
+  grid.addEventListener('click',e=>{
+    const b=e.target.closest('[data-pad]');
+    if(!b || e.detail!==0)return;
+    const i=Number(b.dataset.pad),key='screen:accessible:drum';
+    performance.contact(key,getDevice().source,'instrument',padCenter(settings()[getDevice().source],i));performance.release(key);
+  });
+  return {render,draw};
+}

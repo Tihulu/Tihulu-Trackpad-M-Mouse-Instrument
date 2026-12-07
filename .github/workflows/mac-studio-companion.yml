@@ -2,9 +2,9 @@ name: Mac Studio companion
 on:
   push:
     branches: [gh-pages]
-    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/Tihulu-Mac-Studio-Companion.zip', '.github/workflows/mac-studio-companion.yml']
+    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   pull_request:
-    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/Tihulu-Mac-Studio-Companion.zip', '.github/workflows/mac-studio-companion.yml']
+    paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,11 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
+      - name: Rehearse virtual CoreMIDI input and output
+        working-directory: tools/mac-studio-bridge
+        run: |
+          xcrun --sdk macosx clang -fobjc-arc -fblocks -Wno-deprecated-declarations -framework AppKit -framework CoreMIDI verify-midi.m MIDI.m -o "$RUNNER_TEMP/verify-midi"
+          "$RUNNER_TEMP/verify-midi"
       - name: Compile and sign the exact downloadable sources
         run: |
           unzip -q docs/mac-studio/Tihulu-Mac-Studio-Companion.zip -d "$RUNNER_TEMP/companion"
@@ -35,3 +40,24 @@ jobs:
         with:
           name: Tihulu-Mac-Studio-macOS
           path: ${{ runner.temp }}/Tihulu-Mac-Studio-app.zip
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 tools/refresh-pocket-assets.py --mac-studio --check
+      - run: node --test tests/mac-studio/*.test.mjs
+      - name: Rehearse the web studio and simulated companion
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mac-browser" playwright@1.51.1
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/mac-browser/node_modules/playwright"
+          export CHROME_BIN="$(command -v google-chrome)"
+          python3 -m http.server 8899 --bind 127.0.0.1 --directory docs >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node tests/mac-studio/studio-browser.cjs http://127.0.0.1:8899/mac-studio/
+          node tests/mac-studio/touchbar-browser.cjs http://127.0.0.1:8899/mac-studio/

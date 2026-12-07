@@ -9,11 +9,11 @@ if [[ -n "${TIHULU_MAC_EDITOR_SOURCE:-}" ]]; then
   cache="$TIHULU_MAC_EDITOR_SOURCE"
 elif ! git --git-dir="$cache" cat-file -e "$ref^{commit}" 2>/dev/null; then
   git init --bare "$cache" >/dev/null
-  git --git-dir="$cache" fetch --depth=1 --filter=blob:none https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument.git "$ref"
+  git --git-dir="$cache" fetch --depth=1 --no-tags https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument.git "$ref"
 fi
 work="build/native-editor-$ref"
 mkdir -p "$work"
-git -C "$cache" archive "$ref" studio/Package.swift studio/Sources studio/Resources studio/logic LICENSE | tar -xf - -C "$work"
+git -C "$cache" archive "$ref" studio/Package.swift studio/Sources studio/Resources studio/logic studio/NOTICE studio/ATTRIBUTION.md studio/LICENSE-MIT studio/LICENSING.md studio/LICENSE LICENSE | tar -xf - -C "$work"
 # Build a dynamic product from the same sources. Only the top-level app entry and
 # the initial instrument selection differ. All device views and engines stay original.
 python3 - "$work/studio" <<'PY'
@@ -50,6 +50,7 @@ bin=$(swift build --package-path "$work/studio" -c release --show-bin-path)
 mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp "$bin/libMacStudioDeviceEditor.dylib" "$app/Contents/Frameworks/"
 codesign --force --sign - "$app/Contents/Frameworks/libMacStudioDeviceEditor.dylib"
-cp "$work/LICENSE" "$app/Contents/Resources/NativeEditor-LICENSE"
+mkdir -p "$app/Contents/Resources/NativeEditor-Licenses"
+cp "$work/studio/LICENSE" "$work/studio/LICENSING.md" "$work/studio/NOTICE" "$work/studio/ATTRIBUTION.md" "$work/studio/LICENSE-MIT" "$app/Contents/Resources/NativeEditor-Licenses/"
 cp -R "$work/studio/Resources/." "$app/Contents/Resources/"
 cp "$work/studio/logic/Tihulu-World-Live.js" "$app/Contents/Resources/"

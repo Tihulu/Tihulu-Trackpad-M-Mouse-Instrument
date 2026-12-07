@@ -50,12 +50,13 @@ const state={lang:saved.lang==='tr'?'tr':'en',scale:getScale(saved.scale)?.id ||
 for(const [key,v] of Object.entries(saved.profiles ?? {})) {
   const [id,num]=key.split('@');if(getScale(id) && isKey(Number(num)))state.profiles[key]=cleanEdits(v);
 }
-const say=(en,tr)=>state.lang==='tr'?tr:en;
+let displayLanguage=state.lang;
+const say=(en,tr)=>displayLanguage==='tr'?tr:en;
 const t=id=>say(...strings[id]);
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(state));}catch{$('status').textContent=t('notSaved');}}
 const names=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const name=key=>names[key%12]+(Math.floor(key/12)-1);
-const signed=n=>(n<-.000001?'−':n>.000001?'+':'')+Math.abs(n).toLocaleString(state.lang,{maximumFractionDigits:3})+' ¢';
+const signed=n=>(n<-.000001?'−':n>.000001?'+':'')+Math.abs(n).toLocaleString(displayLanguage,{maximumFractionDigits:3})+' ¢';
 const codes=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon'];
 let map=keyboardMap(getScale(state.scale),state.tonic), editing=false,selected=state.tonic;
 let access=null,currentInput=null,openingInput=0,requesting=null;
@@ -70,7 +71,7 @@ const statusTR = {
 const engine=new PianoEngine({onStatus:msg=>{$('status').textContent=say(msg,statusTR[msg]||msg);},onChange:()=>paintPerformance()});
 const pitchCheck=mountPitchCheck($('midi-pitch-check'),{
   route:()=>engine.mode!=='internal' && engine.output ? {port:engine.output,channel:engine.melodyOutput?1:2,range:engine.receiverRange} : null,
-  language:()=>state.lang,
+  language:()=>displayLanguage,
   before:()=>{
     if(engine.activeCount || engine.controls.sustain>=64)return false;
     // Use the same receiver sensitivity setup as a played USB or screen key.
@@ -108,11 +109,11 @@ function paintScale(){
   const list=WORLD_SCALES.filter(s=>familyOf(s)===family()), group=map.scale.group;
   for(const b of document.querySelectorAll('[data-family]'))b.setAttribute('aria-pressed',String(b.dataset.family===family()));
   $('groupField').hidden=family()!=='world';
-  options($('group'),[...new Set(list.map(s=>s.group))].map(g=>[g,groupLabel(g,state.lang)]),group);
-  options($('scale'),list.filter(s=>s.group===group).map(s=>[s.id,scaleLabel(s,state.lang)]),state.scale);
+  options($('group'),[...new Set(list.map(s=>s.group))].map(g=>[g,groupLabel(g,displayLanguage)]),group);
+  options($('scale'),list.filter(s=>s.group===group).map(s=>[s.id,scaleLabel(s,displayLanguage)]),state.scale);
   options($('tonic'),Array.from({length:128},(_,i)=>[i,name(i)]),state.tonic);
-  $('familyName').textContent=t(family())+' / '+(family()==='world'?groupLabel(group,state.lang):name(state.tonic));
-  $('scaleTitle').textContent=scaleLabel(map.scale,state.lang)+' · '+name(state.tonic);$('lock').checked=state.lock;
+  $('familyName').textContent=t(family())+' / '+(family()==='world'?groupLabel(group,displayLanguage):name(state.tonic));
+  $('scaleTitle').textContent=scaleLabel(map.scale,displayLanguage)+' · '+name(state.tonic);$('lock').checked=state.lock;
   const hint=map.period===null?t('finite'):!map.chromatic?t('dense'):'';
   $('mapHint').textContent=(hint+' '+t(state.lock?'lockOn':'lockOff')).trim();
 }
@@ -160,12 +161,12 @@ function paintPerformance(){
   $('sustain').checked=engine.controls.sustain>=64;
 }
 function selectKey(k){selected=k;$('editKey').value=k;paintEditor();}
-function paintEditor(){
+function paintEditor(preserveDraft=false){
   $('keyEditor').hidden=!editing;$('editMode').setAttribute('aria-pressed',String(editing));$('editMode').textContent=t(editing?'done':'edit');
   if(editing){
     const v=noteData(selected);$('editKey').value=selected;$('selection').textContent=name(selected);
     $('scope').options[1].disabled=!map.period;if(!map.period)$('scope').value='one';
-    $('allowed').checked=v.enabled;$('cents').value=Number(v.cents.toFixed(6));
+    $('allowed').checked=v.enabled;if(!preserveDraft)$('cents').value=Number(v.cents.toFixed(6));
     $('editInfo').textContent=t('anchor')+' '+name(v.anchor)+' · '+(v.member?t('catalogue')+' '+signed(v.originalCents):t('outside'));
   }
   decorateKeys();
@@ -230,7 +231,7 @@ for(const [id,step] of [['octDown',-1],['octUp',1]])$(id).onclick=()=>{releaseMa
 short.addEventListener('change',()=>{releaseManual();buildKeys();});
 $('editMode').onclick=()=>{releaseManual();editing=!editing;paintEditor();};
 $('editKey').onchange=e=>selectKey(Number(e.target.value));
-$('scope').onchange=paintEditor;
+$('scope').onchange=()=>paintEditor();
 $('allowed').onchange=e=>edit({enabled:e.target.checked});
 function commitCents(){
   const n=$('cents').valueAsNumber,anchor=noteData(selected).anchor;
@@ -297,16 +298,23 @@ $('connect').onclick=async()=>{
   }catch{$('status').textContent=t('denied');}finally{requesting=null;}
 };
 function language(){
-  document.documentElement.lang=state.lang;$('lang').textContent=say('Türkçe','English');$('lang').lang=say('tr','en');
+  document.documentElement.lang=displayLanguage;$('lang').textContent=say('Türkçe','English');$('lang').lang=say('tr','en');
   for(const el of document.querySelectorAll('[data-i]'))el.textContent=t(el.dataset.i);
   $('octDown').setAttribute('aria-label',t('prev'));$('octUp').setAttribute('aria-label',t('next'));
   const groups=['keys','turkish','synth'].map(g=>{
     const opt=document.createElement('optgroup');opt.label=t(g);
-    for(const p of PIANO_PRESETS.filter(p=>p.group===g))opt.append(new Option(p.name[state.lang],p.id));return opt;
+    for(const p of PIANO_PRESETS.filter(p=>p.group===g))opt.append(new Option(p.name[displayLanguage],p.id));return opt;
   });
   $('preset').replaceChildren(...groups);$('preset').value=state.preset;
   options($('editKey'),Array.from({length:128},(_,i)=>[i,name(i)]),selected);
-  paintScale();buildKeys();paintEditor();void refreshPorts();
+  paintScale();
+  paintEditor(true);paintPerformance();
+  if($('input').options.length)$('input').options[0].text=t('noIn');
+  if($('output').options.length)$('output').options[0].text=t('noOut');
+  paintRoute();
 }
-$('lang').onclick=()=>{state.lang=state.lang==='en'?'tr':'en';releaseManual();save();language();};
-engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});language();
+$('lang').onclick=()=>{state.lang=displayLanguage=displayLanguage==='en'?'tr':'en';releaseManual();save();language();};
+window.addEventListener('tihulu-performance-language',({detail})=>{
+  if((detail==='en'||detail==='tr') && detail!==displayLanguage){displayLanguage=detail;language();}
+});
+engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});buildKeys();language();void refreshPorts();

@@ -9,7 +9,7 @@
   <link rel="icon" href="data:,">
   <link rel="preload" as="font" type="font/woff2" href="./media/bricolage-latin.woff2" crossorigin>
   <link rel="stylesheet" href="./studio.css">
-  <script src="./studio.js" defer></script>
+  <script src="./studio.js?v=5f4c3057785a" defer></script>
 </head>
 <body>
   <a class="skip" href="#collection"><span data-tr="Stüdyolara geç">Skip to studios</span></a>
@@ -18,8 +18,8 @@
     <div class="nav-end">
       <a class="project" href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument">GitHub <span class="out-arrow" aria-hidden="true"></span></a>
       <div id="languages" class="languages" role="group" aria-label="Language" hidden>
-        <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
-        <button type="button" data-lang="tr" lang="tr" aria-label="Türkçe" aria-pressed="false">TR</button>
+        <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="true">English</button>
+        <button type="button" data-lang="tr" lang="tr" aria-label="Türkçe" aria-pressed="false">Türkçe</button>
       </div>
     </div>
   </div></header>
@@ -43,6 +43,13 @@
         </div>
       </div>
       <div class="grid" id="studios">
+        <article class="card" data-inputs="touch keyboard">
+          <a href="../mac-studio/" aria-labelledby="mac-title" aria-describedby="mac-info">
+            <div class="screen"><img src="./media/mac-studio.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Mac · Dokunma ve MIDI">Mac · Touch and MIDI</span></div><div class="card-title"><h3 id="mac-title">Tihulu Mac Studio</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="mac-info"><span data-tr="Trackpad ve Magic Mouse ile çal. Touch Bar’ı, kapak pedalını ve MIDI atamalarını düzenle.">Play Trackpad and Magic Mouse instruments. Edit Touch Bar layouts, lid pedals and MIDI assignments.</span></p></div>
+          </a>
+        </article>
         <article class="card" data-inputs="camera touch">
           <a href="../camera/drums.html" aria-labelledby="drums-title" aria-describedby="drums-info">
             <div class="screen rose"><img src="./media/drums.webp" loading="lazy" alt="" width="600" height="300"></div>

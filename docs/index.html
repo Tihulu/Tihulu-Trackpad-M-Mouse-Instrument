@@ -8,8 +8,8 @@
   <title>Performance Studio · Tihulu</title>
   <link rel="icon" href="./mobile-studio/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="./studios/media/bricolage-latin.woff2" crossorigin>
-  <link rel="stylesheet" href="./performance/desk.css?v=84ef4b17cb46">
-  <script type="module" src="./performance/desk.js?v=3fea647a11f9"></script>
+  <link rel="stylesheet" href="./performance/desk.css?v=8bb79cd861e9">
+  <script type="module" src="./performance/desk.js?v=58e8b04a7bd7"></script>
 </head>
 <body>
   <a class="skip" href="#workspace" data-tr="Çalışma alanına geç">Skip to workspace</a>
@@ -18,7 +18,6 @@
       <a href="./studios/" class="brand" aria-label="Tihulu Studios"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>Tihulu</strong><span class="brand-sub">Studios</span></a>
       <div class="nav-actions">
         <a href="./studios/" target="_blank" rel="noopener" class="directory"><span data-tr="Tüm stüdyolar">All studios</span><i data-icon="external"></i></a>
-        <div class="language" role="group" aria-label="Language"><button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="true">EN</button><button type="button" data-lang="tr" lang="tr" aria-label="Türkçe" aria-pressed="false">TR</button></div>
       </div>
     </div>
   </header>
@@ -33,7 +32,14 @@
     <section id="workspace" aria-labelledby="workspace-heading" tabindex="-1">
       <div class="session-bar">
       <div class="workspace-toolbar">
-        <div class="workspace-title"><h2 id="workspace-heading" data-tr="Çalım alanı">Workspace</h2><span id="studio-count" role="status"></span></div>
+        <div class="workspace-title">
+          <h2 id="workspace-heading" data-tr="Çalım alanı">Workspace</h2>
+          <span id="studio-count" role="status"></span>
+          <div class="language" role="group" aria-label="Language">
+            <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+            <button type="button" data-lang="tr" lang="tr" aria-pressed="false">Türkçe</button>
+          </div>
+        </div>
         <div class="workspace-actions">
           <div class="layout-switch" role="group" aria-label="Workspace layout">
             <button type="button" id="layout-grid" aria-pressed="true"><i data-icon="grid"></i><span data-tr="Izgara">Grid</span></button>

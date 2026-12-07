@@ -71,7 +71,7 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     NSString *_clicked;
     NSNumber *_clickID,*_pressure;
     BOOL _buttonHeld;
-    NSArray *_inventory;
+    CFArrayRef _inventory;
     NSMutableDictionary<NSValue *,NSString *> *_routes;
     NSSet<NSNumber *> *_identities;
     NSMutableArray *_frames;
@@ -118,25 +118,30 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     if (_motor) { _motorClose(_motor); CFRelease(_motor); _motor=NULL; }
     if (_clicked) [self releaseButton];
     [_observations removeAllObjects]; [_times removeAllObjects]; _buttonHeld=NO;
-    _inventory=nil; _identities=nil; _haptics=NO;
+    if (_inventory) CFRelease(_inventory); _inventory=NULL; _identities=nil; _haptics=NO;
 }
 - (void)refresh {
     if (!(_list && _register && _unregister && _start && _stop && _deviceID && _builtIn)) return;
-    NSArray *devices=CFBridgingRelease(_list());
-    if (devices.count>64) { [self releaseSurfaces]; return; }
-    NSMutableSet *ids=[NSMutableSet set]; NSMutableArray *external=[NSMutableArray array], *pads=[NSMutableArray array];
-    for (id obj in devices) {
-        void *ptr=(__bridge void *)obj; uint64_t uid=0;
-        if (_deviceID(ptr,&uid)!=0 || [ids containsObject:@(uid)]) { [self releaseSurfaces]; return; }
-        [ids addObject:@(uid)]; [(_builtIn(ptr)?pads:external) addObject:obj];
+    // The array retains private device handles. Never send Objective-C messages to the handles themselves.
+    CFArrayRef devices=_list();
+    if (!devices) { [self releaseSurfaces]; _emit(self.devices); return; }
+    CFIndex count=CFArrayGetCount(devices);
+    if (count<0 || count>64) { CFRelease(devices); [self releaseSurfaces]; _emit(self.devices); return; }
+    NSMutableSet *ids=[NSMutableSet set]; NSMutableArray<NSValue *> *external=[NSMutableArray array], *pads=[NSMutableArray array];
+    for (CFIndex i=0;i<count;i++) {
+        void *ptr=(void *)CFArrayGetValueAtIndex(devices,i); uint64_t uid=0;
+        if (!ptr || _deviceID(ptr,&uid)!=0 || [ids containsObject:@(uid)]) {
+            CFRelease(devices); [self releaseSurfaces]; _emit(self.devices); return;
+        }
+        [ids addObject:@(uid)]; [(_builtIn(ptr)?pads:external) addObject:[NSValue valueWithPointer:ptr]];
     }
-    if ([_identities isEqual:ids]) return;
+    if ([_identities isEqual:ids]) { CFRelease(devices); return; }
     [self releaseSurfaces];
     _identities=[ids copy]; _inventory=devices;
     NSMutableDictionary *found=[NSMutableDictionary dictionary];
-    if (pads.count==1) found[[NSValue valueWithPointer:(__bridge void *)pads.firstObject]]=@"trackpad";
+    if (pads.count==1) found[pads.firstObject]=@"trackpad";
     if (external.count==1) {
-        void *ptr=(__bridge void *)external.firstObject;
+        void *ptr=external.firstObject.pointerValue;
         if (soleMouseHID()) found[[NSValue valueWithPointer:ptr]]=@"mouse";
         else if (!pads.count && _actuator) {
             uint64_t uid=0;
@@ -270,7 +275,7 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     if (_lid && IOHIDDeviceOpen(_lid,kIOHIDOptionsTypeNone)!=kIOReturnSuccess) { CFRelease(_lid); _lid=NULL; }
     [self pollLid]; _emit(self.devices);
     __weak StudioHardware *weak=self;
-    _timer=[NSTimer timerWithTimeInterval:1.0/100 repeats:YES block:^(NSTimer *timer){ [weak tick]; }];
+    _timer=[NSTimer timerWithTimeInterval:1.0/120 repeats:YES block:^(NSTimer *timer){ [weak tick]; }];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 - (void)tick {
@@ -283,8 +288,8 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     }
     if (_lidOK && now-_lastLidReceipt>=.35) { _lidOK=NO; _emit(self.devices); }
     if (now-_lastFrame>=.015) { _lastFrame=now; [self renderMotor]; }
-    if (++_ticks%8==0) [self pollLid];
-    if (_ticks%120==0) [self refresh];
+    if (++_ticks%12==0) [self pollLid];
+    if (_ticks%144==0) [self refresh];
 }
 - (void)pulse:(NSString *)pattern {
     CFTimeInterval now=NSProcessInfo.processInfo.systemUptime;

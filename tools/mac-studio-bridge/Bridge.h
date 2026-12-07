@@ -27,4 +27,5 @@ typedef void (^StudioEvent)(NSDictionary *event);
 @property(nonatomic,copy) StudioEvent events;
 @property(nonatomic) BOOL capturing;
 - (void)releaseTouches;
+- (void)applyState:(NSDictionary *)state;
 @end

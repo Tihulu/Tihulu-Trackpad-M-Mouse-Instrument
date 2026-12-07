@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {mountPerformanceStudio} from '../shared/performance-embed.js';
+import {mountPerformanceStudio} from '../shared/performance-embed.js?v=9b15fe61d417';
 import {createWindowManager} from './windows.js';
 
 const studios = [
@@ -43,7 +43,7 @@ function paintIcon(el, name) {
 document.querySelectorAll('[data-icon]').forEach(el => paintIcon(el,el.dataset.icon));
 function stored(key) { try {return localStorage.getItem(key);} catch {return null;} }
 function save(key,value) { try {localStorage.setItem(key,value);} catch { /* Private browsing still works. */ } }
-let lang = stored(langKey) || (navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en');
+let lang = stored(langKey) === 'tr' ? 'tr' : 'en';
 let layout = 'grid', featured = 'pocket', stageMode = false;
 try {
   const pref = JSON.parse(stored(layoutKey));
@@ -144,6 +144,11 @@ function choose(nextLayout,studio=featured) {
   applyLayout();
   save(layoutKey,JSON.stringify({layout,featured,stageMode}));
 }
+function applyInstrumentLanguage(item) {
+  if (!item.adapter) return;
+  const child=item.frame.contentWindow;
+  child.dispatchEvent(new child.CustomEvent('tihulu-performance-language',{detail:lang}));
+}
 function paintLanguage() {
   document.documentElement.lang = lang;
   for (const [el,en] of texts) el.textContent = tr(en,el.dataset.tr);
@@ -153,6 +158,7 @@ function paintLanguage() {
   document.querySelectorAll('[data-lang]').forEach(el => el.setAttribute('aria-pressed',String(el.dataset.lang===lang)));
   for (const s of studios) {
     const item=frames.get(s.key);
+    applyInstrumentLanguage(item);
     item.panel.querySelector('.panel-type').textContent = tr(...s.kind);
     item.error.querySelector('strong').textContent = tr('This studio could not load.','Bu stüdyo yüklenemedi.');
     item.retry.textContent = tr('Reload this panel','Bu paneli yeniden yükle');
@@ -219,10 +225,8 @@ function makePanel(s) {
   const item = {panel,frame,expand,error,retry,dock,handle,minimize,maximize,resize,adapter:null};
   frames.set(s.key,item);
   const studioUrl = new URL(s.path+'?performance=1',location.href);
-  if (s.key === 'pocket') {
-    studioUrl.searchParams.set('v','trackpad-2');
-    if (view === 'stage') studioUrl.hash='trackpad';
-  }
+  studioUrl.searchParams.set('v','workspace-language-1');
+  if (s.key === 'pocket' && view === 'stage') studioUrl.hash='trackpad';
   function load() {
     item.adapter?.dispose();
     item.adapter=null;
@@ -239,11 +243,10 @@ function makePanel(s) {
         item.adapter=mountPerformanceStudio(frame,s.key,{onPanic:panic});
         if (item.adapter) {
           doc.body.dataset.performanceStudio=s.key;
+          applyInstrumentLanguage(item);
           const css=doc.createElement('link');
           css.rel='stylesheet';
-          const embedStyle=new URL('./embed.css',import.meta.url);
-          if (s.key==='pocket') embedStyle.searchParams.set('v','trackpad-2');
-          css.href=embedStyle.href;
+          css.href=new URL('./embed.css?v=cda5bf5c8213',import.meta.url).href;
           doc.head.append(css);
         }
       }

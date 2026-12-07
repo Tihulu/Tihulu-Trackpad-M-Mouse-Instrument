@@ -50,6 +50,24 @@ export function mountPerformanceStudio(frame, key, {onPanic} = {}) {
   const win = doc.defaultView;
   const host = frame.ownerDocument.defaultView;
   let blurTimer;
+  function setHandLanguage(event) {
+    const next = event.detail;
+    if ((next !== 'tr' && next !== 'en') || doc.documentElement.lang === next) return;
+    const control = doc.getElementById('cameraLanguage');
+    if (!control) return;
+    // The independently published Hand player exposes its translator through this
+    // button. Keep its standalone preference when applying the desk's language.
+    const preference = 'tihulu.handStudio.language.v1';
+    let previous;
+    try { previous = win.localStorage.getItem(preference); } catch { /* Private storage. */ }
+    control.click();
+    if (previous !== undefined) {
+      try {
+        if (previous === null) win.localStorage.removeItem(preference);
+        else win.localStorage.setItem(preference, previous);
+      } catch { /* Display language is already applied. */ }
+    }
+  }
   const panic = () => {
     if (frame.contentDocument !== doc) return false;
     if (key === 'gamepad') {
@@ -87,10 +105,12 @@ export function mountPerformanceStudio(frame, key, {onPanic} = {}) {
   win.addEventListener('keydown', escape, true);
   doc.addEventListener('click', keepInstrumentOpen, true);
   host.addEventListener('blur', leaveDesk);
+  if (key === 'hand') win.addEventListener('tihulu-performance-language', setHandLanguage);
   return {panic, dispose() {
     clearTimeout(blurTimer);
     host.removeEventListener('blur', leaveDesk);
     win.removeEventListener('keydown', escape, true);
     doc.removeEventListener('click', keepInstrumentOpen, true);
+    if (key === 'hand') win.removeEventListener('tihulu-performance-language', setHandLanguage);
   }};
 }

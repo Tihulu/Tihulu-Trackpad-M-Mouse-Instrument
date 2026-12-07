@@ -347,10 +347,9 @@ export class MusicEngine {
     }
   }
 
-  trackpadOn(owner, pitch, velocity = 100, depth = 0) {
+  trackpadOn(owner, pitch, velocity = 100, depth = 0, route = this.routes.trackpad) {
     if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
     this.trackpadOff(owner);
-    const route = this.routes.trackpad;
     // A platform can reuse a pointer ID while its previous note is sustained.
     const key = keyOf('trackpad', ++this.stepOrder);
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;

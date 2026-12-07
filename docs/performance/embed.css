@@ -5,6 +5,10 @@ body[data-performance-studio] {
 }
 
 /* The desk supplies the instrument title. Keep transport, routing and setup in reach. */
+body[data-performance-studio="pocket"] #lang,
+body[data-performance-studio="piano"] #lang,
+body[data-performance-studio="gamepad"] #language-button,
+body[data-performance-studio="hand"] #cameraLanguage,
 body[data-performance-studio="pocket"] .topinner > .brand,
 body[data-performance-studio="pocket"] .hero > div:first-child,
 body[data-performance-studio="gamepad"] .topbar > .brand,

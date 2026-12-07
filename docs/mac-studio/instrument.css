@@ -1,0 +1,18 @@
+.mode-switch{flex-wrap:wrap;max-width:100%}
+#instrument-options{padding:9px 0}
+#instrument-options summary{font-weight:650;cursor:pointer;color:var(--muted)}
+#instrument-options .field-grid{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end}
+#instrument-options .field-grid>label{min-width:0;display:grid;gap:4px}
+#instrument-options label:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#instrument-options :is(input:not([type=checkbox]),select){width:100%;min-width:0}
+.string-guide{position:absolute;inset-inline:0;transform:translateY(-50%);border-block-start:1px solid #c2bdac;color:#ffecd7;font:600 10px var(--mono,monospace);padding:1px 6px}
+.string-fret{position:absolute;top:0;bottom:0;border-left:1px solid #bccab441}
+#surface[data-mode=piano] .fret{background:linear-gradient(#e1e7db,#f4f0df);color:#25392b;border:1px solid #677867;border-radius:0 0 5px 5px}
+#surface[data-mode=piano] .fret span{color:#354b38;top:auto;bottom:12px}
+#surface .drum-grid.strip{gap:2px}
+#surface .drum-grid.strip .drum-pad{overflow:hidden;align-items:center;justify-content:center;padding:1px 0}
+#surface .drum-grid.strip strong{writing-mode:vertical-rl;text-orientation:mixed;font-size:clamp(8px,1.2vw,13px)}
+#surface .drum-grid.strip small{display:none}
+#surface[data-mode=chords] .drum-pad{min-width:0;overflow:hidden}
+#surface[data-mode=chords] .drum-pad small{font-size:9px;overflow:hidden}
+@media(max-width:690px){.mode-switch{width:100%}.mode-switch button{flex:0 1 auto;min-height:32px}}

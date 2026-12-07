@@ -16,14 +16,30 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def verify_language(page, language):
+    assert page.locator('html').get_attribute('lang') == language
+    assert page.locator('#workspace-heading').inner_text() == {'en': 'Workspace', 'tr': 'Çalım alanı'}[language]
+    for choice in ('en', 'tr'):
+        button = page.locator(f'[data-lang="{choice}"]:visible')
+        assert button.count() == 1
+        assert button.get_attribute('aria-pressed') == str(choice == language).lower()
+    for key in ('pocket', 'hand', 'gamepad', 'piano'):
+        studio = page.frame_locator(f'iframe[data-studio="{key}"]')
+        studio.locator(f'html[lang="{language}"]').wait_for(state='attached')
+
+
 def verify(browser, url):
-    context = browser.new_context(viewport={"width": 1440, "height": 960})
+    context = browser.new_context(locale='tr-TR', viewport={"width": 1440, "height": 960})
     context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + 'studios/')
+    page.locator('#languages').wait_for()
+    assert page.locator('html').get_attribute('lang') == 'en'
     page.goto(url)
     page.wait_for_selector('#studio-count[data-ready="true"]')
+    verify_language(page, 'en')
     assert page.locator('iframe[data-studio]').count() == 4
     frames = {}
     for key in ['pocket', 'hand', 'gamepad', 'piano']:
@@ -58,8 +74,8 @@ def verify(browser, url):
     for key, selector in [('pocket','#tempo'),('hand','#accompanimentBpm'),('gamepad','#bpm')]:
         assert frames[key].input_value(selector) == '126'
     page.click('#close-settings')
-    page.click('[data-lang="tr"]')
-    assert page.locator('html').get_attribute('lang') == 'tr'
+    page.click('[data-lang="tr"]:visible')
+    verify_language(page, 'tr')
     page.click('#layout-grid')
     for width, columns in [(390, 1), (900, 2), (1440, 2)]:
         page.set_viewport_size({"width": width, "height": 960})
@@ -72,9 +88,9 @@ def verify(browser, url):
     context.close()
 
     # A single failed studio can be retried without resetting the other three.
-    context = browser.new_context()
+    context = browser.new_context(locale='tr-TR')
     page = context.new_page()
-    block = "**/gamepad-studio/?performance=1"
+    block = "**/gamepad-studio/?performance=1*"
     page.route(block, lambda route: route.fulfill(status=503, content_type="text/html", body="<p>Offline</p>"))
     page.goto(url + '?view=stage')
     assert page.locator('#stage-mode').get_attribute('aria-pressed') == 'true'
@@ -93,6 +109,21 @@ def verify(browser, url):
     retry.click()
     page.wait_for_selector('#studio-count[data-ready="true"]')
     assert piano.evaluate('window.patch') == 'keep playing'
+    verify_language(page, 'en')
+    page.click('[data-lang="tr"]:visible')
+    verify_language(page, 'tr')
+    page.reload()
+    page.wait_for_selector('#studio-count[data-ready="true"]')
+    verify_language(page, 'tr')
+    directory = context.new_page()
+    directory.goto(url + 'studios/')
+    directory.locator('#languages').wait_for()
+    assert directory.locator('html').get_attribute('lang') == 'tr'
+    directory.close()
+    page.click('[data-lang="en"]:visible')
+    page.goto(url)
+    page.wait_for_selector('#studio-count[data-ready="true"]')
+    verify_language(page, 'en')
     context.close()
 
 

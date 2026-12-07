@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {findColorShafts} from './pen-color-shafts.1e606a72667f293faf660a3b8af50cc573833d2e.mjs';
+import {findColorShafts} from './pen-color-shafts.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
 
 // Coordinates are always relative to the unmirrored camera frame.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -699,6 +699,18 @@ export function createShaftVision(){
       if(!pose && ref && (!slot.pose||slot.misses>1) && now>=slot.nextSweep){
         slot.nextSweep=now+110;pose=findPose(view,ref,null,now,true);
       }
+      let movedPatch=false;
+      if(ref && !color && pose && !pose.fullLen && slot.pose && !slot.misses && now-slot.pose.now<160){
+        // A patch can locate a moving plain barrel without locating its end.
+        // After a sideways jump, measure both ends on the newly found line
+        // before using a patch halfway down the barrel as a playing height.
+        const last=slot.pose,nx=-Math.sin(last.angle),ny=Math.cos(last.angle);
+        const across=(pose.x-last.x)*nx+(pose.y-last.y)*ny;
+        if(Math.abs(across)>Math.max(3,last.len*.14) && Math.abs(across)<last.len*1.40){
+          const seed={...last,x:last.x+across*nx,y:last.y+across*ny,vx:0,vy:0,now};
+          movedPatch=true;pose=traceLocalShaft(view,model,seed,now,true);
+        }
+      }
       if(!color && pose && !pose.fullLen && slot.misses && slot.pose && !slot.texture){
         // A uniform calibrated strip can match halfway along the barrel after
         // a gap. Re-establish its actual ends before declaring a new tip.
@@ -712,7 +724,7 @@ export function createShaftVision(){
         // Two visible ends alone cannot transfer a marked identity to a
         // stationary lookalike elsewhere when its actual pen is removed.
         const relocated=ref && !color && jump>Math.max(12,slot.pose.len*.65);
-        const patchJump=!pose.fullLen && jump>Math.max(4.5,model.width*pose.len);
+        const patchJump=(!pose.fullLen || movedPatch) && jump>Math.max(4.5,model.width*pose.len);
         if(!atMark && (relocated || patchJump) &&
            ((patchJump && pose.error>19) || !arrivalEvidence(view,pose,model)))pose=null;
       }

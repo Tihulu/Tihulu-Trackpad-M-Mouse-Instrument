@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #import "Bridge.h"
+#include <math.h>
 
 @implementation StudioStrip {
     NSMutableDictionary<id<NSCopying>,NSMutableDictionary *> *_fingers;
     NSUInteger _nextOwner;
+    NSArray *_positions,*_activeKeys; BOOL _pedal;
 }
 - (instancetype)initWithFrame:(NSRect)frame {
     if ((self=[super initWithFrame:frame])) {
@@ -23,6 +25,22 @@
 - (void)setItems:(NSArray<NSDictionary *> *)items {
     if ([_items isEqualToArray:items]) return;
     [self releaseTouches]; _items=[items copy]; [self setNeedsDisplay:YES];
+}
+- (void)applyState:(NSDictionary *)state {
+    NSArray *positions=state[@"positions"], *active=state[@"activeKeys"];
+    if (![positions isKindOfClass:NSArray.class] || positions.count>17 || ![active isKindOfClass:NSArray.class] || active.count>64) return;
+    for (id value in positions) if (value!=NSNull.null && (![value isKindOfClass:NSNumber.class] ||
+        !isfinite([value doubleValue]) || [value doubleValue]<0 || [value doubleValue]>1)) return;
+    for (NSDictionary *key in active) if (![key isKindOfClass:NSDictionary.class] ||
+        ![key[@"index"] isKindOfClass:NSNumber.class] || ![key[@"cell"] isKindOfClass:NSNumber.class]) return;
+    BOOL pedal=[state[@"pedal"] isKindOfClass:NSNumber.class] && [state[@"pedal"] boolValue];
+    if ([_positions isEqual:positions] && [_activeKeys isEqual:active] && _pedal==pedal) return;
+    _positions=[positions copy]; _activeKeys=[active copy]; _pedal=pedal; [self setNeedsDisplay:YES];
+}
+- (BOOL)lit:(NSUInteger)slot cell:(NSUInteger)cell {
+    for (NSDictionary *key in _activeKeys)
+        if ([key[@"index"] integerValue]==(NSInteger)slot && [key[@"cell"] integerValue]==(NSInteger)cell) return YES;
+    return NO;
 }
 - (NSRect)boxForSlot:(NSUInteger)slot {
     double total=0,start=0;
@@ -56,6 +74,7 @@
         NSRect box=[self boxForSlot:[finger[@"index"] unsignedIntegerValue]];
         BOOL down=phase==NSTouchPhaseBegan || phase==NSTouchPhaseMoved;
         finger[@"width"]=@(NSWidth(box));
+        finger[@"inside"]=@(p.x>=NSMinX(box) && p.x<=NSMaxX(box) && p.y>=NSMinY(box) && p.y<=NSMaxY(box));
         finger[@"down"]=@(down); finger[@"cancelled"]=@NO;
         finger[@"value"]=@(MAX(0,MIN(1,(p.x-NSMinX(box))/MAX(1,NSWidth(box)))));
         finger[@"y"]=@(MAX(0,MIN(1,1.0-(p.y-NSMinY(box))/MAX(1,NSHeight(box)))));
@@ -79,6 +98,7 @@
     for (NSUInteger i=0;i<_items.count;i++) {
         NSDictionary *item=_items[i]; NSRect box=NSInsetRect([self boxForSlot:i],1,1);
         BOOL held=[[_fingers.allValues valueForKey:@"index"] containsObject:@(i)];
+        if (_pedal && [item[@"kind"] isEqual:@"sustain"]) held=YES;
         BOOL keys=[item[@"kind"] isEqual:@"keys"];
         NSArray *names=item[@"labels"], *black=item[@"black"];
         [((keys || held)?(keys?NSColor.whiteColor:NSColor.systemTealColor):NSColor.darkGrayColor) setFill];
@@ -98,13 +118,28 @@
                         key=NSIntersectionRect(NSInsetRect(key,.5,0),box);
                         if (accidental) { [NSColor.blackColor setFill]; NSRectFill(key); }
                         else { [NSColor.grayColor setStroke]; [NSBezierPath strokeRect:key]; }
+                        BOOL active=[self lit:i cell:j];
+                        if (active) { [NSColor.systemTealColor setFill]; NSRectFill(key); }
                         if (keyboard && !accidental) key.size.height*=.40;
                         [self drawLabel:names[j] inBox:key color:(keyboard && !accidental)?NSColor.blackColor:NSColor.whiteColor];
                     }
                     if (!accidental) before++;
                 }
             }
-        } else [self drawLabel:item[@"label"] inBox:box color:NSColor.whiteColor];
+        } else {
+            [self drawLabel:item[@"label"] inBox:box color:NSColor.whiteColor];
+            id v=i<_positions.count ? _positions[i] : nil;
+            if ([v isKindOfClass:NSNumber.class]) {
+                CGFloat pos=[v doubleValue]; [NSColor.systemTealColor setFill];
+                if ([item[@"style"] isEqual:@"toggle"]) {
+                    if (pos>=.5) NSRectFill(NSMakeRect(NSMinX(box)+2,NSMinY(box)+1,NSWidth(box)-4,3));
+                } else {
+                    CGFloat y=NSMinY(box)+3,x=NSMinX(box)+3+MAX(0,NSWidth(box)-6)*pos;
+                    NSRectFill(NSMakeRect(NSMinX(box)+2,y,MAX(1,x-NSMinX(box)-2),1));
+                    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x-2,y-2,5,5)] fill];
+                }
+            }
+        }
         if (held) { [NSColor.systemTealColor setFill]; NSRectFill(NSMakeRect(box.origin.x,0,box.size.width,2)); }
     }
 }
