@@ -24,14 +24,31 @@ async function verifyPitchCheck(browser, url) {
     await page.selectOption("#scale","tr.rast");
     const test = page.locator("#midiPitchCheck button");
     assert.deepEqual(await page.evaluate(()=>window.pitchPackets),[]);
-    await test.click();
-    await page.waitForFunction(()=>window.pitchPackets.length>=7);
-    assert.deepEqual(await page.evaluate(()=>window.pitchPackets), [
-      [0xe1,0,64],[0x91,69,92],[0x81,69,0],
-      [0xe1,102,76],[0x91,69,92],[0x81,69,0],[0xe1,0,64],
-    ]);
+    async function audition(channel) {
+      await page.evaluate(()=>{window.pitchPackets.length=0;});
+      await test.click();
+      await page.waitForFunction(()=>window.pitchPackets.filter(([s])=>(s & 0xf0)===0x80).length===2);
+      const packets=await page.evaluate(()=>window.pitchPackets);
+      assert.ok(packets.every(([s])=>(s & 15)===channel-1), "The audition must stay on the playing channel.");
+      assert.deepEqual(packets.slice(0,6).map(([,cc,value])=>[cc,value]),
+        [[101,0],[100,0],[6,2],[38,0],[101,127],[100,127]], "Set the receiver to ±2 before the first note.");
+      const noteOn=0x90+channel-1, noteOff=0x80+channel-1, bend=0xe0+channel-1;
+      assert.deepEqual(packets.filter(([s])=>(s & 0xf0)!==0xb0),[
+        [bend,0,64],[noteOn,69,92],[noteOff,69,0],
+        [bend,102,76],[noteOn,69,92],[noteOff,69,0],[bend,0,64],
+      ]);
+    }
+    const mode=page.locator("#midiTuning");
+    assert.equal(await mode.inputValue(),"poly");
+    await audition(2);
+    await mode.selectOption("melody");
+    await page.locator("#channel").fill("4");
+    await page.locator("#channel").dispatchEvent("change");
+    await audition(4);
     await page.locator("#cameraLanguage").click();
     assert.equal(await test.innerText(),"Logic’te akordu test et");
+    await page.reload();
+    assert.equal(await mode.inputValue(),"melody","An ordinary instrument stays on its selected tuning route after reload.");
   } finally { await context.close(); }
 }
 

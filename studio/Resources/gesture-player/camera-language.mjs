@@ -453,6 +453,17 @@ const turkish = {
   "Individual notes & cents": "Tek tek notalar ve sent değerleri",
   "Custom notes…": "Özel notalar…",
   "Choose a note…": "Nota seç…",
+  "MIDI tuning": "MIDI akordu",
+  "Chords · automatic channels": "Akorlar · otomatik kanallar",
+  "Melody · one channel": "Melodi · tek kanal",
+  "Channel 10 is reserved for drums. Choose another melody channel.": "Kanal 10 davullara ayrılmıştır. Melodi için başka bir kanal seç.",
+  "Play one tuned note on the selected channel. A chord plays its highest note. Set the instrument’s pitch bend range to ±2 semitones.": "Seçili kanalda tek bir komalı nota çalabilirsin. Akor atamalarında en tiz nota duyulur. Enstrümanın pitch bend aralığını ±2 yarım sese ayarla.",
+  "The Helper shapes the camera melody on this channel.": "Yardımcı kontroller bu kanalda kamera melodisini şekillendirir.",
+  "For chords in Logic, set the primary channel to 1 and the track’s MIDI In Channel and MIDI Out Channel to All. In the instrument, enable MIDI Mono Mode (common channel 1) with Mono Mode Pitch Range 2.": "Logic’te akor çalmak için ana kanalı 1, izin MIDI In Channel ve MIDI Out Channel ayarlarını All yap. Enstrümanda MIDI Mono Mode’u (common channel 1) aç ve Mono Mode Pitch Range değerini 2 yap.",
+  "Each note uses its own channel. Set the instrument’s per-channel pitch bend range to ±2 semitones.": "Her nota ayrı bir kanaldan gider. Enstrümanda her kanalın pitch bend aralığını ±2 yarım sese ayarla.",
+  "For a single-channel instrument, choose Melody.": "Tek kanallı enstrüman için Melodi’yi seç.",
+  "The selected pitch movement bends all camera notes together by up to 150 cents.": "Seçtiğin hareket bütün kamera notalarını birlikte en fazla 150 sent büker.",
+  "Helper on camera notes": "Kamera notalarında yardımcı kontrol",
   "Primary channel": "Ana kanal",
   "Output settings": "Çıkış ayarları",
   "Retry MIDI release": "MIDI notalarını bırakmayı yeniden dene",
@@ -604,7 +615,7 @@ const turkish = {
   "This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.": "Bu çıkış trackpad titreşimini kontrol eder. Logic enstrümanı için Logic Pro Virtual In’i kullan.",
   "Tracking active · no hand detected": "Takip açık · henüz el algılanmadı",
   "Tracking unavailable": "El takibi kullanılamıyor",
-  "Use a multichannel instrument with independent ±2-semitone pitch bend on each channel.": "Her kanalında bağımsız ±2 yarım seslik perde bükme destekleyen çok kanallı bir enstrüman kullan.",
+  "Use a separate instrument for your keyboard and its Helper on the primary channel. Route only the camera note channels to the camera instrument, with independent ±2-semitone bends.": "Ana kanaldaki klavye ve yardımcı kontroller için ayrı bir enstrüman kullan. Kamera enstrümanına yalnızca kamera nota kanallarını yönlendir. Her kanalda pitch bend aralığını ±2 yarım sese ayarla.",
   "Video is live. Loading hand tracking…": "Görüntü canlı. El takibi yükleniyor…",
   "Video is live. Waiting for a current hand position…": "Görüntü canlı. Güncel el konumu bekleniyor…",
   "Waiting for a current hand position": "Güncel el konumu bekleniyor",
@@ -649,7 +660,13 @@ try { if (globalThis.localStorage?.getItem(preference) === "tr") cameraLanguage 
 
 function turkishLabel(english) {
   if (Object.hasOwn(turkish,english)) return turkish[english];
-  let match = /^(\d+) fingers?$/.exec(english);
+  let match = /^notes start on channel (\d+)$/.exec(english);
+  if (match) return "notalar "+match[1]+". kanaldan başlar";
+  match = /^Helper on keyboard channel (\d+)$/.exec(english);
+  if (match) return "klavyenin "+match[1]+". kanalında yardımcı kontrol";
+  match = /^channel (\d+)$/.exec(english);
+  if (match) return "kanal "+match[1];
+  match = /^(\d+) fingers?$/.exec(english);
   if (match) return match[1] + " parmak";
   match = /^Raise lowest (\d+) notes?$/.exec(english);
   if (match) return "En pes " + match[1] + " sesi yükselt";

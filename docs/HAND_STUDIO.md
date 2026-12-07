@@ -58,9 +58,11 @@ Scale-degree chords use degrees 1, 3 and 5 above the chosen position in the scal
 
 On the Mac, choose **MIDI · Logic or another instrument**. **Use Logic Pro Virtual In** requests MIDI access and selects the uniquely named port without sounding a note. In Logic enable this input under **Settings → MIDI → Inputs** and choose it on a record-enabled software instrument track. Use **Send test note** to check the chosen route. The receipt records the destination and channel sent by this player. To use a physical keyboard with Helper, set the Logic track's input to **All** and use the chosen channel for both the keyboard and Helper. **NoSpeaker Haptic MIDI In** feeds Tihulu's trackpad vibration service.
 
-Microtonal MIDI gives each distinct camera pitch its own channel, starting after the selected primary channel and skipping channel 10. Use a receiver that handles pitch bend on each channel independently with a ±2-semitone range. Reserve those channels or give each player its own MIDI destination.
+In **Output → MIDI tuning**, choose **Melody · one channel** for a flute, organ, or other instrument that accepts ordinary pitch bend. Select the MIDI channel the instrument listens to and set its bend range to **±2 semitones**. A single note keeps its assigned cents. A chord plays its highest note. Channel 10 carries drums.
 
-In **Chords + Helpers** or **Melody + Helpers**, choose **Camera notes** to control the camera instrument. Each held note receives the selected effects on its own channel. Pitch bend moves the entire chord by up to 150 cents in either direction, leaving room for each note's tuning offset. **Return on Lift** restores the selected tuning after the bend pinch ends. **Keep Last Value** holds that bend. When camera sustain is active, a lifted note keeps its pitch and channel until pedal-up. If all member channels are busy, new gestures wait for a free channel.
+Choose **Chords · automatic channels** to play independently tuned notes together. When a scale or chord needs microtonal tuning, each sounding pitch gets its own channel, starting after the primary channel and skipping channel 10. For a Logic instrument that supports MIDI Mono Mode, select primary channel **1** here. Set the track’s MIDI input and output channels to **All**, the instrument’s common channel to **1**, and its Mono Mode Pitch Range to **2**. Reserve the note channels or give each player a separate MIDI destination.
+
+With automatic microtonal routing in **Chords + Helpers** or **Melody + Helpers**, choose **Camera notes** to control the camera instrument. Each held note receives the selected effects on its own channel. Pitch bend moves the entire chord by up to 150 cents in either direction, leaving room for each note's tuning offset. **Return on Lift** restores the selected tuning after the bend pinch ends. **Keep Last Value** holds that bend. When camera sustain is active, a lifted note keeps its pitch and channel until pedal-up. If all member channels are busy, new gestures wait for a free channel.
 
 Choose **Keyboard on the primary channel** to direct Helpers to that channel and release camera keys when the playing hand opens. An instrument that treats the primary channel as an MPE master may itself distribute master controls. **Helpers** targets the keyboard directly. Local synth mode applies Helpers to its own sound.
 
@@ -125,7 +127,7 @@ Select **First five degrees in range** or **Jazz progression**, then choose **Ed
 
 Changing representation preserves the sounding pitches at the moment of conversion. Converting to individual notes resolves the current scale and root into note-and-cent rows. Returning to scale degrees succeeds only when each pitch exactly matches that scale; returning from absolute notes also requires the bass to match a degree in the selected range. An incompatible conversion leaves the existing definition in place and explains the mismatch.
 
-The camera guide and output use the same edited definitions. Any fractional voice selects per-note microtonal MIDI, including when the selected scale is equal-tempered. A running session keeps its own copy of the five definitions; Free play edits remain in the current page session.
+The camera guide and output use the same edited definitions. With automatic channel routing, any fractional voice selects per-note microtonal MIDI, including when the selected scale is equal-tempered. A running session keeps its own copy of the five definitions; Free play edits remain in the current page session.
 
 ## Named presets and studio views
 

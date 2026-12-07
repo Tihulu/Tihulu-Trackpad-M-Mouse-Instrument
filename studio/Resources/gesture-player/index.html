@@ -166,6 +166,7 @@
 <div id="midiPanel" tabindex="-1" hidden>
 <div class="midiActions"><button type="button" id="logic">Use Logic Pro Virtual In</button><button type="button" id="scan">Find destinations</button></div>
 <div class="pair"><label>Send to<select id="port"><option value="">Choose a destination</option></select></label><label><span id="channelLabel">MIDI channel</span><input id="channel" type="number" value="1" min="1" max="16" step="1"></label></div>
+<label id="midiTuningBox">MIDI tuning<select id="midiTuning" aria-describedby="route"><option value="poly">Chords · automatic channels</option><option value="melody">Melody · one channel</option></select></label>
 <label id="helperTargetBox" hidden>Helper controls<select id="helperTarget"><option value="camera">Camera notes</option><option value="keyboard">Keyboard on the primary channel</option></select></label>
 <label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
