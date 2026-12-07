@@ -15,6 +15,8 @@ Mac Studio brings the existing Swift instrument editors into the Mac workspace. 
 
 ## Cross-device session
 
+Pocket note velocity drives the attack. The trackpad route handles note on/off, CC64 sustain, CC7 volume, CC11 expression and pitch bend. For hand camera or tilt, hold a test note and map an axis to expression or pitch bend. CC1 vibrato and CC74 filter remain available to MIDI instruments that respond to them. A/B/X/Y on the controller play notes 60/62/64/67 on the Mac trackpad.
+
 1. Begin with a compatible Force Touch trackpad, a connected Xbox-compatible controller and a working Pocket MIDI receiver. Select the correct MIDI destination in the receiver. Record Mac, macOS, controller, phone/browser, trackpad and candidate commit.
 2. Arm Pocket and controller separately. Hold different pitches from both and verify that both are felt. Release one while continuing the other. Repeat on the same pitch and with the phone's sustain pedal down.
 3. Stop Pocket, then reconnect it while holding the controller note. Repeat with a controller disconnect and a sustained phone note. Check that a held controller button on reconnection needs a fresh press. Test **Stop both inputs**, Panic, and an unplugged external trackpad. Listen and feel for lingering or replayed notes.

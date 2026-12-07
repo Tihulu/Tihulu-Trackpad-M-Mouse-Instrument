@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -x "$1" ] || [ "${2:---with-stage-assets}" != "--with-stage-assets" ]; then
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -x "$1" ] || { [ "$#" -eq 2 ] && [ "$2" != "--with-stage-assets" ]; }; then
     echo "Usage: sh $0 /absolute/path/to/debug/NoSpeakerStudio [--with-stage-assets]" >&2
     exit 2
 fi

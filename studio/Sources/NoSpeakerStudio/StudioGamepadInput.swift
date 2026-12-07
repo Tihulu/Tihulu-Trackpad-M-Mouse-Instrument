@@ -4,13 +4,46 @@ import NoSpeakerCore
 @preconcurrency import GameController
 @preconcurrency import WebKit
 
+/// GameController exposes one process-wide switch. Keep events flowing to
+/// every armed monitor, then restore the setting the app inherited.
+@MainActor
+final class StudioGamepadBackgroundMonitoring {
+    static let shared = StudioGamepadBackgroundMonitoring(
+        read: { GCController.shouldMonitorBackgroundEvents },
+        write: { GCController.shouldMonitorBackgroundEvents = $0 }
+    )
+
+    private let read: () -> Bool
+    private let write: (Bool) -> Void
+    private var owners = Set<UUID>()
+    private var previous = false
+
+    init(read: @escaping () -> Bool, write: @escaping (Bool) -> Void) {
+        self.read = read
+        self.write = write
+    }
+
+    func acquire(_ owner: UUID) {
+        if owners.isEmpty {
+            previous = read()
+            write(true)
+        }
+        owners.insert(owner)
+    }
+
+    func release(_ owner: UUID) {
+        guard owners.remove(owner) != nil, owners.isEmpty else { return }
+        write(previous)
+    }
+}
+
 /// Read extended controllers without replacing another Studio instrument's input callbacks.
 @MainActor
 final class StudioGamepadInput: NSObject {
     private weak var web: WKWebView?
     private var slots = [GCController?](repeating: nil, count: 4)
     private var timer: Timer?
-    private var priorBackground = false
+    private let backgroundOwner = UUID()
     private var nextDiscovery: TimeInterval = 0
     private var deliveryGate = StudioGamepadDeliveryGate()
     private var sending = false
@@ -26,8 +59,7 @@ final class StudioGamepadInput: NSObject {
     func start() {
         guard !started else { return }
         started = true
-        priorBackground = GCController.shouldMonitorBackgroundEvents
-        GCController.shouldMonitorBackgroundEvents = true
+        StudioGamepadBackgroundMonitoring.shared.acquire(backgroundOwner)
         tick()
     }
 
@@ -35,7 +67,7 @@ final class StudioGamepadInput: NSObject {
         guard started else { return }
         started = false
         timer?.invalidate(); timer = nil
-        GCController.shouldMonitorBackgroundEvents = priorBackground
+        StudioGamepadBackgroundMonitoring.shared.release(backgroundOwner)
         slots = [GCController?](repeating: nil, count: 4)
         deliveryGate.reset()
     }

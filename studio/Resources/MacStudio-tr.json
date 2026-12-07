@@ -55,5 +55,8 @@
   "A · C4, B · D4, X · E4, Y · G4": "A · Do4, B · Re4, X · Mi4, Y · Sol4",
   "Input paused. Arm the route again.": "Giriş duraklatıldı. Yönlendirmeyi yeniden aç.",
   "Pocket MIDI input overflowed or arrived late. Arm the route again.": "Telefondan gelen MIDI verileri gecikti veya giriş kuyruğu doldu. Girişi yeniden aç.",
-  "The Mac releases each Pocket note after 30 seconds.": "Mac her telefon notasını en geç 30 saniye sonra bırakır."
+  "The Mac releases each Pocket note after 30 seconds.": "Mac her telefon notasını en geç 30 saniye sonra bırakır.",
+  "For camera or tilt, hold a note and map movement to Expression or Pitch Bend.": "Kamera veya eğimle çalarken bir nota basılı tut ve hareketi Expression veya Pitch Bend’e ata.",
+  "Force Touch output is unavailable. Connect a supported trackpad and reconnect the engine.": "Force Touch çıkışına erişilemiyor. Desteklenen bir trackpad bağlayıp motoru yeniden başlat.",
+  "Another performance owns the trackpad. Stop it or enable Shared Live Notes before arming compatible note sources.": "Trackpad başka bir performansta kullanılıyor. O performansı durdur veya uyumlu nota kaynaklarıyla birlikte çalmak için Shared Live Notes’u aç."
 }

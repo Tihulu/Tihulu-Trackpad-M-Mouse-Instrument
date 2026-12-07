@@ -97,6 +97,7 @@ struct PocketHapticRoutePanel: View {
                         Text(label("1. Enable Pocket input here. On the same Wi-Fi, open Pocket Studio on the Mac in a browser with Web MIDI support."))
                         Text(label("2. On the Mac, open Mixer, connect MIDI, then expand “Pair with a MIDI receiver”. Choose “TIHULU Pocket Haptics” as the receiver output and create an invite."))
                         Text(label("3. On the phone, reply to the invite. Accept the reply on the Mac. In the phone’s Mixer, set the part you want to play to MIDI or Both and select “Paired MIDI receiver”. Keep the receiver open."))
+                        Text(label("For camera or tilt, hold a note and map movement to Expression or Pitch Bend."))
                         if let url = URL(string: "https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/") {
                             Link(label("Open Pocket Studio on this Mac"), destination: url)
                         }

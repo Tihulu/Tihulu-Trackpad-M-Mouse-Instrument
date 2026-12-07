@@ -46,6 +46,7 @@ final class StudioLiveRoutes: ObservableObject {
     private let notifyOwner: @MainActor () -> Void
     private let pocket = PocketHapticMIDIInput()
     private let pads = BuilderGamepadSource()
+    private let gamepadBackgroundOwner = UUID()
     private var gamepadButtons = StudioGamepadNotes()
     private var pocketNotes = StudioRouteNotes()
     private var mixer: SharedLiveNoteOutput?
@@ -112,6 +113,7 @@ final class StudioLiveRoutes: ObservableObject {
         do {
             _ = try begin(.gamepad)
             _ = gamepadButtons.receive(frame)
+            StudioGamepadBackgroundMonitoring.shared.acquire(gamepadBackgroundOwner)
             gamepadArmed = true
             notifyOwner()
             gamepadStatus = "A · C4, B · D4, X · E4, Y · G4"
@@ -232,6 +234,7 @@ final class StudioLiveRoutes: ObservableObject {
     }
 
     private func stopGamepad(_ status: String) {
+        StudioGamepadBackgroundMonitoring.shared.release(gamepadBackgroundOwner)
         gamepadButtons = .init()
         release(.gamepad)
         if gamepadArmed { gamepadArmed = false; notifyOwner() }

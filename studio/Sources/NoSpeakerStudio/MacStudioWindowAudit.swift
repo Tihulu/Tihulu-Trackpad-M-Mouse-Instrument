@@ -36,7 +36,7 @@ enum MacStudioWindowAudit {
             throw Failure(message: "Stage panes missing, overlapping or outside the native viewport")
         }
         for _ in 0..<100 {
-            let documents = window.contentView.map(webViews(in:)) ?? []
+            let documents = window.contentView.map { webViews(in: $0) } ?? []
             let required = Set(["/gesture/index.html", "/gamepad-studio/index.html"])
             let loaded = Set(documents.compactMap { webView -> String? in
                 guard !webView.isLoading, webView.title?.isEmpty == false else { return nil }
@@ -55,7 +55,7 @@ enum MacStudioWindowAudit {
 
     private static func webViews(in root: NSView) -> [WKWebView] {
         if let webView = root as? WKWebView { return [webView] }
-        return root.subviews.flatMap(webViews(in:))
+        return root.subviews.flatMap { webViews(in: $0) }
     }
 }
 #endif

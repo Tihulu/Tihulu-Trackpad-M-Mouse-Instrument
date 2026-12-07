@@ -3804,6 +3804,10 @@ private struct TouchBarModeView: View {
                                subtitle: macStudioText("Calibrate the lid sensor or play its MIDI mapping with the simulator.", language: studioLanguage))
                     if studio.touchBarKeyboardSession == nil {
                         TouchBarOutputSettings()
+                        if studio.touchBarProfile.effectiveOutput.sendsMIDI {
+                            midiChannelPicker
+                                .disabled(studio.liveHingeEnabled || studio.tiltSimulator.armed || studio.touchBarOutputArmed)
+                        }
                         tiltControls
                     } else {
                         TouchBarKeyboardTarget()
@@ -3940,14 +3944,7 @@ private struct TouchBarModeView: View {
                                     Text(mode.rawValue).tag(mode)
                                 }
                             }.frame(width: 220)
-                            Picker("MIDI channel", selection: Binding(
-                                get: { studio.touchBarProfile.channel },
-                                set: { value in setProfile { $0.channel = value } }
-                            )) {
-                                ForEach(0..<16, id: \.self) { channel in
-                                    Text("Channel \(channel + 1)").tag(channel)
-                                }
-                            }.frame(width: 220)
+                            midiChannelPicker
                             Stepper("Base Note \(studio.touchBarProfile.baseNote)",
                                     value: Binding(
                                         get: { studio.touchBarProfile.baseNote },
@@ -3991,6 +3988,17 @@ private struct TouchBarModeView: View {
 
                 TouchBarSynthPanel()
         }
+    }
+
+    private var midiChannelPicker: some View {
+        Picker("MIDI channel", selection: Binding(
+            get: { studio.touchBarProfile.channel },
+            set: { value in setProfile { $0.channel = value } }
+        )) {
+            ForEach(0..<16, id: \.self) { channel in
+                Text("Channel \(channel + 1)").tag(channel)
+            }
+        }.frame(width: 220)
     }
 
     private var fretlessLengthControl: some View {
