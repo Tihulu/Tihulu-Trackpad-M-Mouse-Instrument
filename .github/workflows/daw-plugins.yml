@@ -1,0 +1,62 @@
+name: Tihulu DAW plug-ins
+on:
+  pull_request:
+    paths:
+      - daw-plugins/**
+      - studio/Resources/gesture-player/scale-catalog.mjs
+      - .github/workflows/daw-plugins.yml
+  push:
+    branches: [main]
+    paths:
+      - daw-plugins/**
+      - studio/Resources/gesture-player/scale-catalog.mjs
+      - .github/workflows/daw-plugins.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plugins:
+    name: Build and play · ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libfreetype6-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxrender-dev libxcomposite-dev libgl1-mesa-dev xvfb
+      - name: Configure the instrument and controllers
+        run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build the plug-in bundles and test host
+        run: cmake --build build-daw --config Release
+      - name: Play the VST3 bundles on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ctest --test-dir build-daw -C Release --output-on-failure
+      - name: Play the VST3 bundles on macOS
+        if: runner.os == 'macOS'
+        run: ctest --test-dir build-daw -C Release --output-on-failure
+      - name: Validate Audio Units
+        if: runner.os == 'macOS'
+        run: |
+          bash daw-plugins/tests/check-audio-units.sh \
+            "build-daw/TihuluScalePiano_artefacts/Release/AU/Tihulu Scale Piano.component" \
+            "build-daw/TihuluTouchBar_artefacts/Release/AU/Tihulu Touch Bar.component" \
+            "build-daw/TihuluLidPedal_artefacts/Release/AU/Tihulu Lid Pedal.component"
+      - name: Package the validated plug-ins
+        run: bash daw-plugins/scripts/package.sh build-daw "$RUNNER_TEMP/tihulu-plugins"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-DAW-Plugins-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/tihulu-plugins/*.zip
+          if-no-files-found: error
