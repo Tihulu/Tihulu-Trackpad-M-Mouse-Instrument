@@ -4,6 +4,13 @@ on:
     branches: [gh-pages]
     paths:
       - docs/index.html
+      - 'docs/performance/**'
+      - docs/shared/performance-embed.js
+      - docs/camera/index.html
+      - docs/gamepad-studio/app.js
+      - docs/scale-piano/app.js
+      - docs/mobile-studio/app.js
+      - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
       - .github/workflows/pages-ui-verification.yml
   workflow_dispatch:

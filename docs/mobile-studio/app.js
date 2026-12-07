@@ -1,4 +1,5 @@
 import {mountPerformanceLoop} from './performance-loop.mjs';
+import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
@@ -652,7 +653,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>{const i=shortcuts.indexOf(e.key.toLowerCase());if(i!==-1)lift('key-'+i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHands(true);});
-window.addEventListener('blur',()=>releaseHands(true));
+releaseOnStudioBlur(()=>releaseHands(true));
 document.addEventListener('freeze',()=>{panic();mixer.closeReceiver();});
 window.addEventListener('pagehide',()=>{panic();mixer.closeReceiver();});
 mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,onSignal:signal,onChange:updateOutput});

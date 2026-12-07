@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {mountPitchCheck} from '../shared/pitch-check.js';
+import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
 import {PianoEngine, PIANO_PRESETS, parseMIDI} from './engine.js';
@@ -217,7 +218,7 @@ function keyDown(e) {
 }
 document.addEventListener('keydown',keyDown);
 document.addEventListener('keyup',e=>{const owner='kbd:'+e.code;if(localPresses.delete(owner)){e.preventDefault();lift(owner);}});
-window.addEventListener('blur',releaseManual);
+releaseOnStudioBlur(releaseManual);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseManual();});
 document.addEventListener('freeze',abortNotes);window.addEventListener('pagehide',abortNotes);
 $('panic').onclick=abortNotes;

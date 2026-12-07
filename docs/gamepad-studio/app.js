@@ -1,4 +1,5 @@
 import {mountPitchCheck} from '../shared/pitch-check.js';
+import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';
 import {performanceTimers} from './performance-timers.mjs';
 import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer} from './gamepad-accompaniment.js';
@@ -1449,7 +1450,7 @@ document.addEventListener('keyup',e=>{
   if(record.pedal){keyboardKeys.delete(key);performanceEngine.setPedal(record.slot,false,record.source);return;}
   if(record.index!==null)performanceEngine.button(record.slot,record.index,false,1,record.source);else performanceEngine.localTest(record.slot,record.note,false,'accessible');keyboardKeys.delete(key);$$(`[data-test-note="${record.note}"]`).forEach(el=>el.classList.remove('pressed'));
 });
-window.addEventListener('blur',releaseHandInputs);
+releaseOnStudioBlur(releaseHandInputs);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) releaseHandInputs();
   else if(performanceEngine.running && audio.context && !audio.ready) audio.start().then(ok=>{
