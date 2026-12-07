@@ -228,4 +228,40 @@ private final class SharedNoteMockSink: @unchecked Sendable {
     #expect(sink.read().1==0)
     host.retire()
 }
+
+@Test func pocketAndXboxTrackpadRoutesReleaseIndependentlyAcrossReconnect() throws {
+    let sink = SharedNoteMockSink()
+    let output = HapticOutputCoordinator(clock: { 1 }, sink: { try sink.write($0) })
+    let host = SharedLiveNoteOutput(coordinator: output, automaticScheduling: false, clock: { 1 })
+    defer { host.retire() }
+    let pocket = try host.begin(.pocketStudio) { _ in sink.recordFailure() }
+    let xbox = try host.begin(.gamepad) { _ in sink.recordFailure() }
+    let chord = try host.begin(.chords) { _ in sink.recordFailure() }
+    #expect(throws: SharedLiveNoteError.capacity) {
+        try host.begin(.touchBar) { _ in sink.recordFailure() }
+    }
+    #expect(output.sourceCount == 3)
+    host.release(chord)
+    let phoneNote = HapticFrame(tones: [.init(frequencyHz: 220)], durationMS: 18, level: 0.5)
+    let padNote = HapticFrame(tones: [.init(frequencyHz: 330)], durationMS: 18, level: 0.5)
+    host.update(pocket, frame: phoneNote, level: 1)
+    host.update(xbox, frame: padNote, level: 1)
+    host.renderOnce()
+    #expect(Set(sink.read().0.last?.tones.map(\.frequencyHz) ?? []) == Set([220.0, 330.0]))
+
+    host.release(pocket)
+    host.renderOnce()
+    #expect(sink.read().0.last?.tones == padNote.tones)
+    let reconnected = try host.begin(.pocketStudio) { _ in sink.recordFailure() }
+    host.update(reconnected, frame: phoneNote, level: 1)
+    host.update(pocket, frame: nil, level: 0, discardPendingAttacks: true)
+    host.release(pocket)
+    host.release(xbox)
+    host.renderOnce()
+    #expect(sink.read().0.last?.tones == phoneNote.tones)
+    host.release(reconnected)
+    host.renderOnce()
+    #expect(sink.read().0.count == 3)
+    #expect(sink.read().1 == 0)
+}
 #endif

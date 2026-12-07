@@ -19,12 +19,50 @@ private enum ChordMPEConfigurationError: LocalizedError {
 
 @MainActor
 final class StudioController: ObservableObject {
+    private enum LiveRouteError: LocalizedError {
+        case busy, unavailable
+        var errorDescription: String? {
+            switch self {
+            case .busy: "Another performance owns the trackpad. Stop it or enable Shared Live Notes before arming compatible note sources."
+            case .unavailable: "Force Touch output is unavailable. Connect a supported trackpad and reconnect the engine."
+            }
+        }
+    }
+
+    lazy var liveRoutes = StudioLiveRoutes(
+        reserve: { [weak self] in
+            guard let self else { throw LiveRouteError.unavailable }
+            return try self.reserveStudioRouteOutput()
+        },
+        releaseMixer: { [weak self] in self?.releaseSharedOutputIfIdle() },
+        level: { [weak self] in self?.masterLevel ?? 0 }
+    )
+
+    private func reserveStudioRouteOutput() throws -> SharedLiveNoteOutput {
+        let legacyNotes = chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil
+        guard !uiInspection else { throw LiveRouteError.unavailable }
+        guard !customPadBlocksOtherStarts, !groupGamepadsRunning, !sequenceOwnsHaptics,
+              !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning, !liveHingeEnabled,
+              !captureArmed, !pointerCaptured, !isPlaying, !legacyNotes || sharedNoteOutputEnabled else {
+            throw LiveRouteError.busy
+        }
+        guard requireEngine(), let driver else { throw LiveRouteError.unavailable }
+        if let sharedNoteOutput { return sharedNoteOutput }
+        cancelStartupGreeting()
+        renderGeneration &+= 1
+        playback?.stop(closeDriver: false)
+        let output = SharedLiveNoteOutput(driver: driver)
+        sharedNoteOutput = output
+        return output
+    }
+
     @Published var engineStatus = "Initializing haptic engine…"
     @Published var engineReady = false
     @Published var lastError: String?
     @Published var isPlaying = false
     @Published var masterLevel = 0.75 {
         didSet {
+            liveRoutes.updateLevel()
             updateChordHaptics(); updateTouchBarHaptics(); updateGamepadHaptics(force:true)
             // Gain must also follow the master slider while the Touch view
             // is not mounted. Keep the armed mapping and note ownership.
@@ -1309,7 +1347,7 @@ final class StudioController: ObservableObject {
     private var touchBarPianoTapTokens: [TouchBarPianoTap: UUID] = [:]
     private(set) var touchBarGestureEpoch = TouchBarGestureEpoch()
     var touchBarOwnsHaptics: Bool { touchBarOutputArmed }
-    var liveNoteOwnsHaptics: Bool { chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil || groupHaptics != nil }
+    var liveNoteOwnsHaptics: Bool { liveRoutes.ownsHaptics || chordOwnsHaptics || touchBarOwnsHaptics || gamepadHaptics != nil || groupHaptics != nil }
     @Published private(set) var chordProgression = StudioController.readChordProgression()
     @Published private(set) var progressionRunning = false
     @Published private(set) var progressionStep: Int?
@@ -2807,7 +2845,7 @@ final class StudioController: ObservableObject {
     }
 
     private func releaseSharedOutputIfIdle() {
-        guard chordHaptics == nil, touchBarHaptics == nil, gamepadHaptics == nil else { return }
+        guard !liveRoutes.ownsHaptics, chordHaptics == nil, touchBarHaptics == nil, gamepadHaptics == nil else { return }
         sharedNoteOutput?.retire()
         sharedNoteOutput = nil
     }
@@ -2827,7 +2865,7 @@ final class StudioController: ObservableObject {
             return
         }
         if selected.sendsHaptics {
-            guard (gamepadHaptics == nil && !touchBarOwnsHaptics) || sharedNoteOutputEnabled,
+            guard (!liveRoutes.ownsHaptics && gamepadHaptics == nil && !touchBarOwnsHaptics) || sharedNoteOutputEnabled,
                   !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning,
                   !isPlaying, !sequenceOwnsHaptics, !liveHingeEnabled, !captureArmed, !pointerCaptured else {
                 chordStatus = "Stop other haptic performances and the MIDI bridge first, or choose MIDI only."
@@ -3486,7 +3524,7 @@ final class StudioController: ObservableObject {
         guard !customPadBlocksOtherStarts else { touchBarOutputStatus = "Stop Custom Pad first."; return }
         guard !groupGamepadsRunning else { touchBarOutputStatus = "Stop group MIDI first."; return }
         guard touchBarProfile.effectiveOutput.sendsHaptics, !touchBarOutputArmed else { return }
-        guard (gamepadHaptics == nil && !chordOwnsHaptics) || sharedNoteOutputEnabled,
+        guard (!liveRoutes.ownsHaptics && gamepadHaptics == nil && !chordOwnsHaptics) || sharedNoteOutputEnabled,
               !speakerBusy, !touchRunning, !midiHelperRunning, !midiRunning,
               !isPlaying, !sequenceOwnsHaptics, !liveHingeEnabled, !captureArmed, !pointerCaptured else {
             touchBarOutputStatus = "Stop other haptic sessions and the MIDI bridge first."
@@ -3805,6 +3843,7 @@ final class StudioController: ObservableObject {
     }
 
     func panicStop() {
+        liveRoutes.stopAll()
         PerformanceStudioWindow.panicAll()
         NativeKeyboardScaleHost.shared.stop()
         capturePanicRevision &+= 1
@@ -4340,7 +4379,7 @@ final class StudioController: ObservableObject {
     /// Experimental single-device Standard MIDI performance. The shared
     /// monitor remains the sole owner of private callback registration.
     private var customPadCanStart: Bool {
-        let producersIdle = !customPadBlocksOtherStarts && !touchRunning && !midiHelperRunning &&
+        let producersIdle = !liveRoutes.ownsHaptics && !customPadBlocksOtherStarts && !touchRunning && !midiHelperRunning &&
             !midiRunning && !patchRunning && !groupGamepadsRunning && !sequenceRunning &&
             !chordArmed && !touchBarOutputArmed && !isPlaying && !speakerBusy && !liveHingeEnabled
         let inputIdle = !captureArmed && !captureHotkeyArmed && !pointerCaptured && !keyboardAuditRunning

@@ -175,7 +175,32 @@ private struct WorkspaceSettings: Codable {
 struct ContentView: View {
     @EnvironmentObject private var studio: StudioController
     @ScaledMetric(relativeTo: .body) private var sessionStopWidth: CGFloat = 180
-    @State private var mode: StudioMode? = .performance
+    @ObservedObject private var navigation: StudioNavigation
+
+    let openRoutesWindow: () -> Void
+
+    init(navigation: StudioNavigation, openRoutesWindow: @escaping () -> Void) {
+        self.navigation = navigation
+        self.openRoutesWindow = openRoutesWindow
+    }
+
+    @State private var macSection: MacStudioSection = .surfaces
+    @State private var hapticsSource: MacHapticsSource = .midi
+    @AppStorage("macStudioLanguage") private var studioLanguage = "en"
+
+    private var mode: StudioMode? {
+        get { navigation.selection }
+        nonmutating set { navigation.selection = newValue }
+    }
+    private var editor: StudioMode {
+        mode == .macStudio ? macSection.editor(for: hapticsSource) : (mode ?? .performance)
+    }
+
+    private var touchBarPresentation: TouchBarModeView.Presentation {
+        guard mode == .macStudio else { return .combined }
+        return macSection == .lidPedal ? .lid : .bar
+    }
+
     @State private var voiceDraft = VoiceDraft()
     @State private var touchDraft = TouchDraft()
     @State private var helperDraft = HelperDraft()
@@ -237,7 +262,7 @@ struct ContentView: View {
             .padding(8)
             .background(StudioLayoutMarker("home"))
             Divider()
-            List(selection: $mode) {
+            List(selection: $navigation.selection) {
                 ForEach(StudioMode.navigationSections.indices, id: \.self) { index in
                     let section = StudioMode.navigationSections[index]
                     let items = section.modes.filter { $0 != .performance }
@@ -245,7 +270,7 @@ struct ContentView: View {
                         Section(section.title) {
                             ForEach(items) { item in
                                 HStack {
-                                    Label(item.navigationTitle, systemImage: icon(for: item))
+                                    Label(macStudioText(item.navigationTitle, language: studioLanguage), systemImage: icon(for: item))
                                         .lineLimit(1)
                                     Spacer(minLength: 2)
                                     if isSessionActive(item) {
@@ -263,6 +288,10 @@ struct ContentView: View {
             .layoutPriority(1)
             Divider()
             VStack(alignment: .leading, spacing: 6) {
+                Picker(macStudioText("Language", language: studioLanguage), selection: $studioLanguage) {
+                    Text(verbatim: "English").tag("en")
+                    Text(verbatim: "T\u{00FC}rk\u{00E7}e").tag("tr")
+                }.pickerStyle(.menu)
                 Picker("Interface", selection: $interfaceDensity) {
                     ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -303,12 +332,17 @@ struct ContentView: View {
                     .frame(maxHeight: 68)
                 }
                 Divider()
-                if let preparedWorkspace, mode == .touch || mode == .midiHelper {
+                if mode == .macStudio {
+                    MacStudioControls(section: $macSection, haptics: $hapticsSource, language: studioLanguage,
+                                      openRoutes: { mode = .liveRoutes })
+                    Divider()
+                }
+                if let preparedWorkspace, editor == .touch || editor == .midiHelper {
                     ScrollView { quickStartNotice(preparedWorkspace) }
                         .frame(maxHeight: 64)
                     Divider()
                 }
-                if showChordStrip && mode != .chords && !(mode == .touchBar && studio.touchBarProfile.zones.contains(.chords)) {
+                if showChordStrip && editor != .chords && !(editor == .touchBar && touchBarPresentation != .lid && studio.touchBarProfile.zones.contains(.chords)) {
                     ScrollView {
                         ChordPadPanel(compact: true).padding(8)
                     }
@@ -320,15 +354,27 @@ struct ContentView: View {
                 // Its own scroll view receives the remaining finite viewport.
                 GeometryReader { pageViewport in
                 Group {
-                    switch mode ?? .performance {
+                    switch editor {
                     case .performance: PerformanceOverview(
                         open: { mode = $0 },
+                        openStage: { macSection = .stage; mode = .macStudio },
                         openDevice: { device in setupGamepadStyle = nil; setupDevice = device; mode = .mapping },
                         openKeyboardGuide: { openKeyboardGuide = true; mode = .theory },
                         workspaceName: workspaceName,
                         workspaceMessage: workspaceMessage, workspaceBlockers: workspaceBlockers,
                         choose: { pendingWorkspace = $0 }, save: saveWorkspace, load: loadWorkspace
                     )
+                    case .liveRoutes:
+                        ScrollView {
+                            VStack(alignment: .trailing, spacing: 12) {
+                                Button(action: openRoutesWindow) {
+                                    Label(macStudioText("Open Live Routes Window", language: studioLanguage), systemImage: "macwindow.badge.plus")
+                                }
+                                LiveRoutesView(openSetup: { mode = .mapping }, openMIDI: { mode = .midi })
+                            }.padding(20)
+                        }
+                    case .macStudio:
+                        PerformanceStageView(openSetup: { mode = .mapping }, openMIDI: { mode = .midi })
                     case .mapping:
                         InstrumentBuilderView(openChordPads: { showChordStrip = true },
                                               initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
@@ -339,7 +385,7 @@ struct ContentView: View {
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
                     case .touch: TouchInstrumentView(openChords: { mode = .chords }, openTheory: { mode = .theory }, root: $touchDraft.root, scale: $touchDraft.scale, fretless: $touchDraft.fretless, zoneWidth: $touchDraft.zoneWidth, pitchSpan: $touchDraft.pitchSpan, surfaceSelection: $touchDraft.surfaceSelection, triggerMode: $touchDraft.triggerMode, pressThreshold: $touchDraft.pressThreshold, velocityFromPressure: $touchDraft.velocityFromPressure, fixedVelocity: $touchDraft.fixedVelocity, pressureToExpression: $touchDraft.pressureToExpression, localHapticSound: $touchDraft.localHapticSound, multiTouch: $touchDraft.multiTouch, midiMode: $touchDraft.midiMode, midiChannel: $touchDraft.midiChannel, separateMouseMIDIChannel: $touchDraft.separateMouseMIDIChannel, independentDAWSustain: $touchDraft.independentDAWSustain, trackpadInstrument: $touchDraft.trackpadInstrument, magicMouseInstrument: $touchDraft.magicMouseInstrument, trackpadOutput: $touchDraft.trackpadOutput, magicMouseOutput: $touchDraft.magicMouseOutput, drumLayout: $touchDraft.drumLayout, stringLayout: $touchDraft.stringLayout, mouseStringLayout: $touchDraft.mouseStringLayout, sustainEnabled: $touchDraft.sustainEnabled, sustainTrackpadEnabled: $touchDraft.sustainTrackpadEnabled, sustainTrackpadGesture: $touchDraft.sustainTrackpadGesture, sustainTrackpadThreshold: $touchDraft.sustainTrackpadThreshold, sustainTrackpadSensor: $touchDraft.sustainTrackpadSensor, sustainMouseEnabled: $touchDraft.sustainMouseEnabled, sustainMouseGesture: $touchDraft.sustainMouseGesture, sustainMouseTapThreshold: $touchDraft.sustainMouseTapThreshold)
                     case .midiHelper: MIDIHelperView(openDeviceRouting: { setupGamepadStyle = nil; mode = .mapping }, openGamepad: { openGamepad(.controllerHelper) }, surfaceSelection: $helperDraft.surfaceSelection, sendToDAW: $helperDraft.sendToDAW, localSound: $helperDraft.localSound, targetChannel: $helperDraft.targetChannel, pitchBendRange: $helperDraft.pitchBendRange, vibratoCC: $helperDraft.vibratoCC, expressionCC: $helperDraft.expressionCC, vibratoEnabled: $helperDraft.vibratoEnabled, pitchBendEnabled: $helperDraft.pitchBendEnabled, expressionEnabled: $helperDraft.expressionEnabled, sustainEnabled: $helperDraft.sustainEnabled, trackpadSustainEnabled: $helperDraft.trackpadSustainEnabled, trackpadSustainThreshold: $helperDraft.trackpadSustainThreshold, trackpadSustainSensor: $helperDraft.trackpadSustainSensor, trackpadSustainGesture: $helperDraft.trackpadSustainGesture, magicMouseSustainEnabled: $helperDraft.magicMouseSustainEnabled, magicMouseSustainGesture: $helperDraft.magicMouseSustainGesture, magicMouseTapThreshold: $helperDraft.magicMouseTapThreshold, sharePedalSurface:$helperDraft.sharePedalSurface,configureReceiverBendRange:$helperDraft.configureReceiverBendRange, keyboardTarget: $helperDraft.selectedKeyboardTarget)
-                    case .touchBar: TouchBarModeView()
+                    case .touchBar: TouchBarModeView(presentation: touchBarPresentation)
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
                     case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
                     case .midi: MIDIModeView(openTouch: { mode = .touch })
@@ -853,6 +899,8 @@ struct ContentView: View {
     private func icon(for mode: StudioMode) -> String {
         switch mode {
         case .performance: "music.note.house"
+        case .macStudio: "laptopcomputer"
+        case .liveRoutes: "point.3.connected.trianglepath.dotted"
         case .mapping: "gamecontroller"
         case .xboxStudio: "gamecontroller.fill"
         case .cameraStudio: "camera.fill"
@@ -877,7 +925,9 @@ private struct PerformanceOverview: View {
     @ObservedObject private var keyboard = NativeKeyboardScaleHost.shared
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
+    @AppStorage("macStudioLanguage") private var studioLanguage = "en"
     let open: (StudioMode) -> Void
+    let openStage: () -> Void
     let openDevice: (BuilderSetupDevice) -> Void
     let openKeyboardGuide: () -> Void
     let workspaceName: String
@@ -905,10 +955,18 @@ private struct PerformanceOverview: View {
                         }
                         Text("On this Mac").font(.subheadline.bold()).padding(.top, 4)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
+                            setupLaunch(macStudioText("Performance Stage", language: studioLanguage),
+                                        macStudioText("Play multiple instruments side by side.", language: studioLanguage),
+                                        "rectangle.split.2x2", action: openStage)
+                            launch(macStudioText("Mac Studio", language: studioLanguage),
+                                   macStudioText("Play with the trackpad, Magic Mouse, lid sensor or Touch Bar.", language: studioLanguage), "laptopcomputer", .macStudio)
+                            launch(macStudioText("Live Routes", language: studioLanguage),
+                                   macStudioText("View connections between instruments and outputs.", language: studioLanguage), "point.3.connected.trianglepath.dotted", .liveRoutes)
                             setupLaunch("Xbox Studio", "Play drums, chords and bass or synth sequences with up to four controllers.", "gamecontroller.fill") { open(.xboxStudio) }
                             setupLaunch("Camera Studio", "Play notes, chords and expressive Helpers with the Mac camera.", "hand.raised") { open(.cameraStudio) }
                             launch("Play without a DAW", "Use the Force Touch trackpad as the instrument and sound output.", "hand.tap", .touch)
-                            setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
+                            setupLaunch(macStudioText("Scale Piano", language: studioLanguage),
+                                        macStudioText("Play and tune scales with a MIDI keyboard.", language: studioLanguage), "pianokeys", action: openKeyboardGuide)
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
                             launch(StudioMode.theory.navigationTitle, "Choose scales, inspect keys or edit tuning.", "pianokeys", .theory)
                         }
@@ -3664,6 +3722,15 @@ private struct TouchBarKeyboardTarget: View {
 }
 
 private struct TouchBarModeView: View {
+    enum Presentation: Equatable { case combined, bar, lid }
+
+    let presentation: Presentation
+
+    init(presentation: Presentation) {
+        self.presentation = presentation
+    }
+
+    @AppStorage("macStudioLanguage") private var studioLanguage = "en"
     @EnvironmentObject private var studio: StudioController
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @State private var setupExpanded: Bool?
@@ -3693,25 +3760,19 @@ private struct TouchBarModeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                PageHeader(
-                    title: "Touch Bar & Tilt",
-                    subtitle: "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
-                )
-                TouchBarKeyboardTarget()
-                if studio.touchBarKeyboardSession == nil { TouchBarOutputSettings() }
-                TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
-                performanceStrip.disabled(!studio.touchBarAcceptsGestures)
-                if studio.touchBarKeyboardSession == nil {
-                    TouchBarSynthPerformancePanel()
-                    DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
-                        setupDetails.padding(.top, 8)
+                if presentation == .lid {
+                    PageHeader(title: macStudioText("Lid Pedal", language: studioLanguage),
+                               subtitle: macStudioText("Calibrate the lid sensor or play its MIDI mapping with the simulator.", language: studioLanguage))
+                    if studio.touchBarKeyboardSession == nil {
+                        TouchBarOutputSettings()
+                        tiltControls
+                    } else {
+                        TouchBarKeyboardTarget()
+                        Text("Disconnect the Touch Bar keyboard above to use the independent lid pedal.")
+                            .foregroundStyle(.secondary)
                     }
-                    DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
-                        tiltControls.padding(.top, 8)
-                    }
-                }
-                if !showsHinge.wrappedValue && (studio.liveHingeEnabled || studio.tiltSimulator.armed) {
-                    Button("Stop hinge pedal and return to neutral") { studio.returnTiltToNeutral() }
+                } else {
+                    touchBarEditor
                 }
             }.padding(28)
         }
@@ -3719,7 +3780,37 @@ private struct TouchBarModeView: View {
             setupExpanded = nil
             hingeExpanded = nil
         }
+        .onChange(of: presentation) { next in
+            if next == .bar { studio.stopTiltSimulator() }
+        }
         .onDisappear { studio.stopTiltSimulator() }
+    }
+
+    @ViewBuilder private var touchBarEditor: some View {
+        PageHeader(
+            title: presentation == .combined ? "Touch Bar & Tilt" : macStudioText("Touch Bar", language: studioLanguage),
+            subtitle: presentation == .combined
+                ? "Choose an output and play the on-screen controls. Open Touch Bar setup to configure the native bar, layouts and MIDI assignments."
+                : macStudioText("Configure the native bar and play its on-screen controls.", language: studioLanguage)
+        )
+        TouchBarKeyboardTarget()
+        if studio.touchBarKeyboardSession == nil { TouchBarOutputSettings() }
+        TouchBarLayoutPreview(profile: studio.displayedTouchBarProfile, builderRibbon: studio.builderBarToken != nil)
+        performanceStrip.disabled(!studio.touchBarAcceptsGestures)
+        if studio.touchBarKeyboardSession == nil {
+            TouchBarSynthPerformancePanel()
+            DisclosureGroup("Touch Bar setup and customization", isExpanded: showsSetup) {
+                setupDetails.padding(.top, 8)
+            }
+            if presentation == .combined {
+                DisclosureGroup("Hinge pedal and simulator", isExpanded: showsHinge) {
+                    tiltControls.padding(.top, 8)
+                }
+            }
+        }
+        if (presentation == .bar || !showsHinge.wrappedValue) && (studio.liveHingeEnabled || studio.tiltSimulator.armed) {
+            Button("Stop hinge pedal and return to neutral") { studio.returnTiltToNeutral() }
+        }
     }
 
     private var setupDetails: some View {

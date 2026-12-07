@@ -2,8 +2,8 @@
 import Foundation
 import NoSpeakerCore
 
-/// Opt-in shared live-note path. One timer, one synchronous sink, at most three
-/// armed sources. All held-note intents and timer callbacks are queue-confined.
+/// Opt-in shared live-note path. One timer, one synchronous sink, one lease per
+/// admitted source. All held-note intents and timer callbacks are queue-confined.
 /// Only the controller may reserve the driver against legacy producers.
 public final class SharedLiveNoteOutput: @unchecked Sendable {
     private struct Input {
@@ -44,13 +44,14 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
     }
 
     // Nonblocking publication check, never reenter the host or sink.
-    func begin(_ source:HapticMixSource,admitted:@escaping @Sendable ()->Bool,
+    public func begin(_ source:HapticMixSource,admitted:@escaping @Sendable ()->Bool,
                onFailure:@escaping @Sendable (String)->Void) throws -> HapticMixLease {
         try queue.sync {
-            guard source == .chords || source == .touchBar || source == .gamepad else {
+            guard source == .chords || source == .touchBar || source == .gamepad || source == .pocketStudio else {
                 throw SharedLiveNoteError.unsupportedSource
             }
             guard inputs[source] == nil else { throw SharedLiveNoteError.alreadyArmed }
+            guard inputs.count < 3 else { throw SharedLiveNoteError.capacity }
             let lease = try coordinator.begin(source)
             inputs[source] = Input(lease:lease,failure:onFailure,admitted:admitted)
             return lease
@@ -162,11 +163,12 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
 }
 
 public enum SharedLiveNoteError: LocalizedError {
-    case unsupportedSource, alreadyArmed
+    case unsupportedSource, alreadyArmed, capacity
     public var errorDescription: String? {
         switch self {
         case .unsupportedSource: "This source is not supported by experimental shared output."
         case .alreadyArmed: "This shared output source is already armed."
+        case .capacity: "Three live haptic sources are already armed."
         }
     }
 }

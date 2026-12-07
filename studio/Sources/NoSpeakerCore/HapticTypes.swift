@@ -77,6 +77,8 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     case about = "About"
 
     case theory = "Music Theory"
+    case macStudio = "Mac Studio"
+    case liveRoutes = "Live Routes"
 
     public var navigationTitle: String {
         switch self {
@@ -90,8 +92,8 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
 
     /// Basic and Pro use the same destinations. Density controls the details within each page.
     public static let navigationSections: [(title: String, modes: [StudioMode])] = [
-        ("Workspace", [.performance]),
-        ("Devices & Routing", [.mapping, .midi]),
+        ("Workspace", [.performance, .macStudio]),
+        ("Devices & Routing", [.mapping, .liveRoutes, .midi]),
         ("Play", [.touch, .xboxStudio, .cameraStudio, .chords, .midiHelper, .touchBar]),
         ("Music Theory", [.theory]),
         ("Compose", [.notes, .drums]),
@@ -100,6 +102,38 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     ]
 
     public var id: String { rawValue }
+}
+
+/// Mac Studio opens the same native editors and retains their session owners.
+public enum MacStudioSection: String, CaseIterable, Identifiable, Sendable {
+    case surfaces, haptics, midiHelper, lidPedal, touchBar, stage
+
+    public var id: Self { self }
+
+    public func editor(for haptics: MacHapticsSource) -> StudioMode {
+        switch self {
+        case .surfaces: .touch
+        case .haptics: haptics.editor
+        case .midiHelper: .midiHelper
+        case .lidPedal, .touchBar: .touchBar
+        case .stage: .macStudio
+        }
+    }
+}
+
+public enum MacHapticsSource: String, CaseIterable, Identifiable, Sendable {
+    case midi, audio, voice, speaker
+
+    public var id: Self { self }
+
+    public var editor: StudioMode {
+        switch self {
+        case .midi: .midi
+        case .audio: .audio
+        case .voice: .voice
+        case .speaker: .speaker
+        }
+    }
 }
 
 public struct ScheduledHapticEvent: Sendable, Equatable, Codable {

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum HapticMixSource: String, CaseIterable, Hashable, Sendable {
-    case touch, midi, chords, touchBar, sequencer, speech, gamepad
+    case touch, midi, chords, touchBar, sequencer, speech, gamepad, pocketStudio
 }
 
 public enum HapticMixMode: Sendable {

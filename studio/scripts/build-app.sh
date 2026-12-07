@@ -102,6 +102,7 @@ cp -R Resources/gamepad-studio "$RESOURCES/gamepad-studio"
 mkdir -p "$RESOURCES/shared"
 cp Resources/shared/world-scales.js "$RESOURCES/shared/world-scales.js"
 cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
+cp Resources/MacStudio-tr.json "$RESOURCES/MacStudio-tr.json"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
 # A source Preview ships with verified loose assets. The Git checkout also has
 # an offline Mac player ZIP containing the same pinned vendor runtime.
