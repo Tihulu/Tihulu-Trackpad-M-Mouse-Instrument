@@ -1,8 +1,8 @@
-import {performanceTimers} from './performance-timers.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
-import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
-import {mountPenKit} from "./pen-kit.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {performanceTimers} from './performance-timers.4e13831752e574d7cf489a7de3778411122351c6.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {mountPenKit} from "./pen-kit.4e13831752e574d7cf489a7de3778411122351c6.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -175,12 +175,17 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     // repeat mediaTime. Polling fallbacks must independently establish freshness.
     if(fromVideoCallback){
       if(Number.isFinite(presented) && presented===s.presented && !clockMoved && !decodedMoved)return;
-      const alreadyPolled=s.polled && !clockMoved && !decodedMoved && decoded!==null;
+      // The watchdog reads video.currentTime, while the callback reports the frame's
+      // presentation time. Only the decoded counter reliably identifies that same frame.
+      const alreadyPolled=s.polled && !decodedMoved && decoded!==null;
       s.polled=false;s.presented=presented;
       if(alreadyPolled)return;
     } else if(!(decoded!==null ? decodedMoved : clockMoved))return;
     const elapsed=now-s.lastDraw;
-    if(s.stale || elapsed>penReacquireGapMs || (clockMoved && mediaTime<s.mediaTime))resetTracking();
+    const previousClock=fromVideoCallback ? s.callbackTime : s.pollTime;
+    if(s.stale || elapsed>penReacquireGapMs || (Number.isFinite(previousClock) && mediaTime<previousClock))resetTracking();
+    if(fromVideoCallback)s.callbackTime=mediaTime;
+    else s.pollTime=mediaTime;
     if(elapsed>0 && elapsed<=penReacquireGapMs)s.staleAfter=Math.max(260,Math.min(penReacquireGapMs,elapsed*1.65));
     s.lastDraw=now;s.mediaTime=mediaTime;s.lastDecoded=decoded;s.polled=!fromVideoCallback;s.stale=false;
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
@@ -201,7 +206,13 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     const pixels=context.getImageData(0,0,width,height);
     const playing=!kit.editing && kit.sampling==null;
     const result=tracker.update(pixels,now,playing ? kit.zones : [],readArea);
+    const sounded=[];
+    if(playing)for(const event of result.hits) {
+      const sound=kit.soundFor(event.zoneId);
+      if(sound && hit(sound,event.velocity,"pen"))sounded.push(event);
+    }
     kit.renderTips(result.pens,now,tracker.regions);
+    for(const event of sounded)kit.flash(event.zoneId,event.pen);
     const count=result.pens.filter(Boolean).length;
     s.frames++;
     const interval=!s.meterTime || now-s.meterTime>=650;
@@ -215,18 +226,15 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       s.meterCount=count;
     }
     showAcquisition(result.pens);
-    if(!kit.editing){
-      for(const event of playing ? result.hits : []) {
-        const sound=kit.soundFor(event.zoneId);
-        if(sound && hit(sound,event.velocity,"pen")) kit.flash(event.zoneId);
-      }
-    }
   }
   function next(s) {
     if(run!==s)return;
-    const callback=(now,meta)=>{
+    const callback=(_timestamp,meta)=>{
       if(run!==s)return;
-      try {frame(s,now,meta?.mediaTime??video.currentTime,meta?.presentedFrames,s.videoCallback);next(s);}
+      // Polls and callbacks can interleave. Use the same monotonic observation
+      // clock for the velocity model regardless of how this frame arrived.
+      s.lastCallbackAt=performance.now();
+      try {frame(s,s.lastCallbackAt,meta?.mediaTime??video.currentTime,meta?.presentedFrames,s.videoCallback);next(s);}
       catch {stop("failed");}
     };
     s.frame=s.videoCallback?video.requestVideoFrameCallback(callback):requestAnimationFrame(callback);
@@ -258,13 +266,17 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       session.watch=performanceTimers.setInterval(()=>{
         const now=performance.now(),sinceDelivery=now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt);
         if(run!==session)return;
-        if(document.hidden || sinceDelivery>350) {
+        // If presentation stalls, follow each fresh decoded frame until callbacks
+        // resume. Polling a frame must not restart the wait for a callback.
+        const sinceCallback=now-(session.lastCallbackAt??session.openedAt);
+        const recover=Number.isFinite(session.lastDraw) && sinceCallback>=45;
+        if(recover || document.hidden || sinceDelivery>350) {
           try {frame(session,now,video.currentTime);} catch {stop("failed");return;}
         }
         if(session.stale || now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt)<session.staleAfter)return;
         kit.clearTips();showAcquisition([]);session.stale=true;
         putCameraText(get("penFrameStatus"),"Waiting for a fresh camera frame");
-      },45);
+      },16);
     } catch(error) {
       if(run===session)stop(error.name==="NotAllowedError"?"denied":error.name==="NotFoundError"?"noCamera":"failed");
     }

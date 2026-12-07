@@ -1,5 +1,6 @@
-import {drumKit} from "./drums.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
-import {cameraText,putCameraText} from "./camera-language.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs";
+import {drumKit} from "./drums.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {penStrikeTarget} from "./pen-tracker.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {cameraText,putCameraText} from "./camera-language.4e13831752e574d7cf489a7de3778411122351c6.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
@@ -10,6 +11,7 @@ const kitSounds={
   jazz:{snare:"rim",hat:"ride",crash:"ride",midTom:"snare"},
   hand:{kick:"lowTom",snare:"clap",hat:"rim",openHat:"cowbell",crash:"cowbell"},
 };
+const laneDefaults=["hat","snare","kick","lowTom"];
 const dimensions=["x","y","width","height"];
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const round=value=>Math.round(value*10000)/10000;
@@ -101,6 +103,62 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   try { record=JSON.parse(localStorage.getItem(storageKey)); } catch { /* The session can still play and edit. */ }
   const restored=restorePenLayout(record);
   let pieces=restored.zones,selected=pieces[0]?.id??null,editing=false,active=false,sampling=null,drag=null;
+  const stageView = get("penStageView"), stageToggle = get("penStageToggle");
+  const backgroundControls = [];
+  let originalScroll = null, escapedStage = false;
+  function setStageExpanded(expanded) {
+    if (expanded === Boolean(originalScroll)) return;
+    if (expanded) {
+      originalScroll = {left:window.scrollX, top:window.scrollY};
+      // Keep the live video attached while the controls outside the stage leave the tab order.
+      for (let branch = stageView; branch !== document.body; branch = branch.parentElement) {
+        for (const sibling of branch.parentElement.children) {
+          if (sibling === branch || sibling.inert) continue;
+          sibling.inert = true;
+          backgroundControls.push(sibling);
+        }
+      }
+      stageView.setAttribute("role","dialog");
+      stageView.setAttribute("aria-modal","true");
+    } else {
+      for (const sibling of backgroundControls) sibling.inert = false;
+      backgroundControls.length = 0;
+      stageView.removeAttribute("aria-modal");
+      stageView.setAttribute("role","group");
+    }
+    document.documentElement.classList.toggle("penStageExpanded",expanded);
+    stageToggle.setAttribute("aria-expanded",String(expanded));
+    putCameraText(stageToggle,expanded ? "Exit large stage" : "Expand stage");
+    if (!expanded) {
+      window.scrollTo(originalScroll);
+      originalScroll = null;
+    }
+    stageToggle.focus({preventScroll:true});
+  }
+  stageToggle.addEventListener("click",() => setStageExpanded(!originalScroll));
+  window.addEventListener("keydown",event => {
+    if (event.key === "Escape") {
+      // A held Escape must not repeat into the regular screen's Stop all shortcut.
+      if (!event.repeat) escapedStage = Boolean(originalScroll);
+      if (escapedStage) {
+        event.preventDefault();
+        event.stopPropagation();
+        setStageExpanded(false);
+      }
+    }
+    if (event.key !== "Tab" || !originalScroll) return;
+    const controls = Array.from(stageView.querySelectorAll("button:enabled, input:enabled, [tabindex]"))
+      .filter(node => node.tabIndex >= 0 && node.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  },true);
+  function updateStageToggle() {
+    stageToggle.hidden = editing || sampling !== null;
+    if (stageToggle.hidden && originalScroll) setStageExpanded(false);
+  }
   const kitSound=get("penKitSound");
   kitSound.value=Object.hasOwn(kitSounds,record?.voicing) ? record.voicing : "studio";
   const overrides=Object.create(null);
@@ -117,7 +175,19 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const style=kitSound.value;
     return overrides[style][piece.id] ?? kitSounds[style][piece.sound] ?? piece.sound;
   }
-  let detectorZones,lastTips=[],samplePoint={x:.5,y:.5};
+  const surface=get("penSurface"),laneEditor=get("laneEditor"),laneAssignments=get("laneAssignments");
+  // Existing sessions reopen their hand-positioned kit. New sessions start with full-height lanes.
+  surface.value=record?.surface==="kit" || (record?.surface!=="lanes" && Array.isArray(record?.zones)) ? "kit" : "lanes";
+  const laneSounds={};
+  for(const [style,voicing] of Object.entries(kitSounds)) {
+    laneSounds[style]=laneDefaults.map((sound,index)=>{
+      const saved=record?.laneSounds?.[style]?.[index];
+      return sounds.has(saved)?saved:(voicing[sound]??sound);
+    });
+  }
+  const lanes=()=>surface.value==="lanes";
+  const pickSound=piece=>lanes()?piece?.sound:voice(piece);
+  let activePieces=[],detectorZones,lastTips=[],samplePoint={x:.5,y:.5};
   const nodes=new Map(),timers=new Map();
   const moveButton=get("penMoveToggle"),moveStatus=get("penMoveStatus"),penMove=createPenMoveGesture();
   let moveEnabled=false,moveZone=null;
@@ -129,11 +199,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     return {x:clamp((event.clientX-box.left)/box.width,0,1),y:clamp((event.clientY-box.top)/box.height,0,1)};
   };
   function updateGeometry() {
-    detectorZones=rawPenZones(pieces,mirror.checked);
+    activePieces=lanes()?laneSounds[kitSound.value].map((sound,i)=>({
+      id:"lane-"+i,sound,x:i/laneDefaults.length,y:0,width:1/laneDefaults.length,height:1
+    })):pieces;
+    detectorZones=rawPenZones(activePieces,mirror.checked);
   }
   function save() {
     try {
-      localStorage.setItem(storageKey,JSON.stringify({version:1,zones:pieces,mirror:mirror.checked,voicing:kitSound.value,voicingEdits:overrides}));
+      localStorage.setItem(storageKey,JSON.stringify({version:1,zones:pieces,mirror:mirror.checked,voicing:kitSound.value,voicingEdits:overrides,surface:surface.value,laneSounds}));
       putCameraText(get("penSaveStatus"),"Your kit layout is saved in this browser.");
     } catch { putCameraText(get("penSaveStatus"),"Device storage is unavailable. Your kit will last for this session."); }
   }
@@ -153,27 +226,43 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   function select(id) {
     selected=id;
     for(const [key,node] of nodes) {
-      const chosen=editing && key===id;
+      const chosen=editing && !lanes() && key===id;
       node.dataset.selected=String(chosen);
-      node.lastElementChild.hidden=!chosen;
-      if(editing) node.setAttribute("aria-pressed",String(chosen));
+      const handle=node.querySelector(".sizeHandle");
+      if(handle)handle.hidden=!chosen;
+      if(editing && !lanes()) node.setAttribute("aria-pressed",String(chosen));
       else node.removeAttribute("aria-pressed");
     }
     paintFields();
   }
+  function paintLaneFields() {
+    laneAssignments.replaceChildren();
+    for(const [i,id] of laneSounds[kitSound.value].entries()) {
+      const label=document.createElement("label"),select=document.createElement("select");
+      select.dataset.lane=String(i);
+      label.append(cameraText("Lane")+" "+(i+1),select);
+      for(const [sound,name] of sounds)select.add(new Option(cameraText(name),sound));
+      select.value=id;laneAssignments.append(label);
+    }
+  }
   function rebuild() {
-    nodes.clear();
+    clearAim();nodes.clear();
+    for(const timer of timers.values())clearTimeout(timer);
+    timers.clear();updateGeometry();scene.dataset.surface=surface.value;
     rack.replaceChildren();choice.replaceChildren();
-    for (const [i,piece] of pieces.entries()) {
+    for (const [i,piece] of activePieces.entries()) {
       const node=document.createElement("button");
-      node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=voice(piece);
-      const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(voice(piece)));
+      node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=pickSound(piece);
+      const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(pickSound(piece)));
       const handle=document.createElement("span");handle.className="sizeHandle";handle.setAttribute("aria-hidden","true");
-      node.append(label,handle);node.setAttribute("aria-label",(i+1)+" · "+label.textContent);
+      node.append(label);
+      if(!lanes())node.append(handle);
+      node.setAttribute("aria-label",(i+1)+" · "+label.textContent);
       position(node,piece);nodes.set(piece.id,node);rack.append(node);
       choice.add(new Option((i+1)+" · "+label.textContent,piece.id));
     }
-    select(selected);updateGeometry();
+    select(selected);
+    if(lanes())paintLaneFields();
   }
   function editZone(id,patch,persist=true) {
     const index=pieces.findIndex(piece=>piece.id===id);
@@ -208,8 +297,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(moveEnabled)moveFeedback(interrupted ? "lost" : "ready");
   }
   function updateMoveButton() {
-    get("penMoveControls").hidden=!editing;
-    moveButton.disabled=!active || !editing || sampling!==null || !pieces.length;
+    get("penMoveControls").hidden=!editing || lanes();
+    moveButton.disabled=!active || !editing || lanes() || sampling!==null || !pieces.length;
     if(moveButton.disabled && moveEnabled){cancelPenMove();moveEnabled=false;}
     moveButton.setAttribute("aria-pressed",String(moveEnabled));
     moveStatus.hidden=!moveEnabled;
@@ -258,7 +347,29 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     for(let i=0;i<2;i++)if(references[i]!==next[i])lastMeasured[i]=null;
     references=next;paintPending();
   }
+  let aimed=[null,null];
+  function clearAim() {
+    for(const id of aimed)if(id)nodes.get(id)?.removeAttribute("data-aimed");
+    for(const tip of tips)delete tip.dataset.targetLabel;
+    aimed=[null,null];
+  }
+  function aimAt(i,id) {
+    if(aimed[i]===id)return;
+    const old=aimed[i];aimed[i]=id;
+    if(old && !aimed.includes(old))nodes.get(old)?.removeAttribute("data-aimed");
+    const node=nodes.get(id);
+    if(node) {
+      node.dataset.aimed="true";
+      tips[i].dataset.targetLabel=node.querySelector(".partName").textContent;
+    } else delete tips[i].dataset.targetLabel;
+  }
+  const impacts=tips.map(()=>{
+    const ring=document.createElement("i");ring.className="penImpact";ring.hidden=true;
+    ring.setAttribute("aria-hidden","true");scene.append(ring);return ring;
+  });
   function clearTips() {
+    clearAim();
+    for(const ring of impacts){ring.getAnimations?.().forEach(a=>a.cancel());ring.hidden=true;}
     for(const el of searchWindows)el.hidden=true;
     cancelPenMove();
     lastTips=[];for(const node of tips){node.hidden=true;node.dataset.state="missing";delete node.dataset.x;delete node.dataset.y;}
@@ -272,12 +383,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     lastTips=pens??[];
     for(let i=0;i<tips.length;i++) {
       const node=tips[i],pen=lastTips[i];
+      aimAt(i,active && !editing && sampling===null && pen ? penStrikeTarget(pen,detectorZones) : null);
       if (!active || !pen || !Number.isFinite(pen.x) || !Number.isFinite(pen.y)) {
         node.hidden=true;node.dataset.state=references[i] ? "searching" : "missing";delete node.dataset.x;delete node.dataset.y;continue;
       }
       if(references[i])lastMeasured[i]=pen;
       node.dataset.state="live";const point=mapPoint(pen);
       node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";
+      node.dataset.nearRight=String(point.x>.73);
       node.dataset.x=String(pen.x);node.dataset.y=String(pen.y);node.hidden=false;
     }
     paintPending();
@@ -288,9 +401,16 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     });
     if(active)handlePenMove(lastTips,time);
   }
-  function flash(id) {
+  function flash(id,penId) {
     const node=nodes.get(id);
     if (!node) return;
+    const ring=impacts[penId],pen=lastTips[penId];
+    if(ring && pen && ring.animate) {
+      const point=mapPoint(pen);ring.getAnimations().forEach(a=>a.cancel());ring.hidden=false;
+      ring.style.left=point.x*100+"%";ring.style.top=point.y*100+"%";
+      const pulse=ring.animate([{opacity:1,transform:"translate(-50%,-50%) scale(.55)"},{opacity:0,transform:"translate(-50%,-50%) scale(1.6)"}],180);
+      pulse.onfinish=()=>{ring.hidden=true;};
+    }
     clearTimeout(timers.get(id));node.dataset.hit="true";
     timers.set(id,setTimeout(()=>{node.dataset.hit="false";timers.delete(id);},140));
   }
@@ -332,7 +452,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
       guide=null;savedMarker.hidden=true;frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
     }
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
-    scene.dataset.sampling=String(sampling!==null);updateMoveButton();paintPending();
+    scene.dataset.sampling=String(sampling!==null);updateStageToggle();updateMoveButton();paintPending();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
   }
   function cancelSampling() {
@@ -350,7 +470,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const completed=guide;
     if(!completed?.refs.length)return;
     sampling=null;paintSample();onApplyMarks(completed.slots,completed.refs);
-    putCameraText(get("penSampleStatus"),"Watch for a solid number at each live tip. Lift it above a drum, then strike through the top edge.");
+    putCameraText(get("penSampleStatus"),"Watch for a solid number at each live tip. Tap down, then lift slightly for the next hit.");
   }
   function markGuidePoint(point){
     samplePoint=point;
@@ -494,13 +614,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(old.moved)save();
   }
   function describeMode() {
-    putCameraText(get("penInstructions"),editing
-      ? "Editing is silent. Move or resize the pieces, then choose Play kit to strike."
-      : "Lift a numbered tip above a drum and strike through its upper edge.");
+    let hint;
+    if(lanes())hint=editing?"Choose the four sounds from left to right, then return to Play kit.":"Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.";
+    else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Aim for a drum head and tap down. Lift slightly to repeat on the same drum.";
+    putCameraText(get("penInstructions"),hint);
+    editor.hidden=!editing || lanes();laneEditor.hidden=!editing || !lanes();
   }
   function setEditing(value) {
     if (editing===value) return;
-    finishDrag();cancelSampling();cancelPenMove();editing=value;updateMoveButton();editor.hidden=!value;scene.dataset.editing=String(value);
+    finishDrag();cancelSampling();cancelPenMove();editing=value;updateStageToggle();updateMoveButton();editor.hidden=!value;scene.dataset.editing=String(value);
     get("penPlay").setAttribute("aria-pressed",String(!value));get("penEdit").setAttribute("aria-pressed",String(value));
     describeMode();select(selected);syncSampling();onChange();
   }
@@ -508,10 +630,11 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   get("penEdit").addEventListener("click",()=>setEditing(true));
   rack.addEventListener("pointerdown",event=>{
     const node=event.target.closest("[data-zone]");if (!node || event.button!==0) return;
-    const piece=pieces.find(item=>item.id===node.dataset.zone);
+    const piece=activePieces.find(item=>item.id===node.dataset.zone);
     if (!piece) return;
     event.preventDefault();
-    if (!editing) {onStrike(voice(piece),.85);flash(piece.id);return;}
+    if (!editing) {if(onStrike(pickSound(piece),.85)!==false)flash(piece.id);return;}
+    if(lanes()){laneAssignments.querySelector('[data-lane="'+piece.id.slice(5)+'"]')?.focus();return;}
     if(drag) return;
     cancelPenMove();select(piece.id);node.focus({preventScroll:true});
     drag={id:piece.id,pointerId:event.pointerId,origin:displayed(event),piece:{...piece},resize:event.target.classList.contains("sizeHandle"),moved:false};
@@ -530,14 +653,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   rack.addEventListener("click",event=>{
     if(event.detail!==0 || sampling!==null) return; // Native keyboard / assistive activation.
     const node=event.target.closest("[data-zone]");if(!node)return;
-    if(editing){cancelPenMove();select(node.dataset.zone);}
-    else {onStrike(node.dataset.sound,.85);flash(node.dataset.zone);}
+    if(editing && lanes())laneAssignments.querySelector('[data-lane="'+node.dataset.zone.slice(5)+'"]')?.focus();
+    else if(editing){cancelPenMove();select(node.dataset.zone);}
+    else if(onStrike(node.dataset.sound,.85)!==false)flash(node.dataset.zone);
   });
   function direction(key,amount) {
     return {ArrowLeft:{x:-amount,y:0},ArrowRight:{x:amount,y:0},ArrowUp:{x:0,y:-amount},ArrowDown:{x:0,y:amount}}[key];
   }
   rack.addEventListener("keydown",event=>{
-    if (!editing || sampling!==null) return;
+    if (!editing || lanes() || sampling!==null) return;
     const node=event.target.closest("[data-zone]"),delta=direction(event.key,event.shiftKey ? .05 : .01);
     if(!node || !delta) return;
     event.preventDefault();event.stopPropagation();cancelPenMove();select(node.dataset.zone);
@@ -582,6 +706,19 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     cancelSampling();cancelPenMove();finishDrag();scene.dataset.mirror=String(mirror.checked);
     updateGeometry();clearTips();save();onChange();
   });
+  surface.addEventListener("change",()=>{
+    finishDrag();cancelSampling();cancelPenMove();moveEnabled=false;clearTips();
+    rebuild();describeMode();updateMoveButton();syncSampling();save();onChange();
+  });
+  laneAssignments.addEventListener("change",event=>{
+    const select=event.target.closest("select[data-lane]");
+    if(!editing || !lanes() || !select || !sounds.has(select.value))return;
+    const index=Number(select.dataset.lane);
+    if(!Number.isInteger(index) || index<0 || index>=laneDefaults.length)return;
+    laneSounds[kitSound.value][index]=select.value;
+    rebuild();save();onChange();
+    laneAssignments.querySelector('[data-lane="'+index+'"]')?.focus({preventScroll:true});
+  });
   kitSound.addEventListener("change",()=>{
     finishDrag();cancelPenMove();rebuild();save();onChange();
   });
@@ -607,6 +744,6 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   window.addEventListener("tihulu-camera-language",translate);
   window.addEventListener("pagehide",()=>{finishDrag();cancelSampling();clearTips();});
   return {get zones(){return detectorZones;},get editing(){return editing;},get mirror(){return mirror.checked;},
-    get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>voice(pieces.find(piece=>piece.id===id)),
+    get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>pickSound(activePieces.find(piece=>piece.id===id)),
     renderTips,clearTips,flash,setCameraActive,setAspect,setReferences,cancelSampling};
 }

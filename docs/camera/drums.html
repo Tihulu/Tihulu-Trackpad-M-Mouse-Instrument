@@ -3,37 +3,38 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Drum Pads &amp; Air Drums · Tihulu Instrument</title>
-<link rel="stylesheet" href="./drums.4e7c3720f28cd5f7d596da747cca168abd5ba441.css">
-<script type="module" src="./drum-player.4e7c3720f28cd5f7d596da747cca168abd5ba441.mjs"></script>
+<link rel="stylesheet" href="./drums.4e13831752e574d7cf489a7de3778411122351c6.css">
+<script type="module" src="./drum-player.4e13831752e574d7cf489a7de3778411122351c6.mjs"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./pages.4e7c3720f28cd5f7d596da747cca168abd5ba441.css">
+<link rel="stylesheet" href="./pages.4e13831752e574d7cf489a7de3778411122351c6.css">
 </head>
 <body>
-<header><span>Tihulu Instrument</span><a href="./">Hand Studio</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></header>
+<header><span>Tihulu Instrument</span><a href="./">Hand Studio</a><a href="../studios/">Tihulu Studios</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></header>
 <main>
 <h1>Drum Pads &amp; Air Drums</h1>
-<div class="transport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button></div>
-<p id="soundStatus" role="status">This device · percussion</p>
+<div class="transport soundTransport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button><p id="soundStatus" role="status">This device · percussion</p></div>
 <section id="penKit" aria-labelledby="penHeading">
 <div class="penHeading"><h2 id="penHeading">Two-pen camera kit</h2>
 <div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
-<label class="penKitSound">Kit sound<select id="penKitSound"><option value="studio">Studio kit</option><option value="house">House</option><option value="jazz">Jazz trio</option><option value="hand">Hand percussion</option></select></label>
-<p class="hint" id="penInstructions">Lift a numbered tip above a drum and strike through its upper edge.</p>
-<div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
-<p id="penCameraStatus" role="status">Camera off</p><p id="penFrameStatus" aria-live="off"></p><p id="penTrackingStatus" aria-live="off"></p>
-<details id="penSettings"><summary>Tracking &amp; calibration</summary>
-<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shaft">Shaft tracking</option><option value="shape">Classic · shape and color</option><option value="color">Sampled pens · color or outline</option></select></label>
-<label>Tracked end<select id="penTipEnd"><option value="auto">Auto · free end</option><option value="upper">Upper end</option><option value="lower">Lower end</option></select></label>
-<label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
-<label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
-<p id="penModeHint" class="hint">Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.</p>
-<div id="penSamples" class="transport"><button type="button" id="penFind" disabled>Find missing pen</button><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1<small id="penSampleMethod0" hidden></small></button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2<small id="penSampleMethod1" hidden></small></button><button type="button" id="penClearColors" hidden>Clear pen samples</button></div>
-</details>
-<div id="penMoveControls" hidden>
-<button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
-<p id="penMoveStatus" class="hint" role="status" hidden></p>
+<div class="kitChoices">
+<label>Playing surface<select id="penSurface"><option value="lanes">Open lanes</option><option value="kit">Movable drum kit</option></select></label>
+<label>Kit sound<select id="penKitSound"><option value="studio">Studio kit</option><option value="house">House</option><option value="jazz">Jazz trio</option><option value="hand">Hand percussion</option></select></label>
 </div>
+<div id="laneEditor" hidden><fieldset><legend>Lane sounds · left to right</legend><div id="laneAssignments"></div></fieldset></div>
+<div id="penStageView" role="group" aria-label="Air Drums">
+<div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label><button type="button" id="penStageToggle" aria-controls="penScene" aria-expanded="false">Expand stage</button></div>
+<div class="penStageBounds">
+<div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage" aria-describedby="penInstructions penSampleStatus">
+<video id="penVideo" muted playsinline autoplay></video>
+<canvas id="penSampleFrame" aria-hidden="true" hidden></canvas>
+<div id="penZones" role="group" aria-label="Drum regions"></div>
+<span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
+</div>
+</div>
+</div>
+<p class="hint" id="penInstructions">Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.</p>
+<div class="kitReadout"><p id="penCameraStatus" role="status">Camera off</p><p id="penFrameStatus" aria-live="off"></p></div><p id="penTrackingStatus" aria-live="off"></p>
 <div class="transport penMarkControls">
 <button type="button" id="penGuide" aria-controls="penScene" disabled>Mark both pens</button>
 <button type="button" id="penFinishOne" hidden>Finish with one mark</button>
@@ -42,11 +43,9 @@
 <button type="button" id="penCancelSample" hidden>Cancel marking</button>
 </div>
 <p id="penSampleStatus" role="status">Start the camera with both pens in view.</p>
-<div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage" aria-describedby="penSampleStatus">
-<video id="penVideo" muted playsinline autoplay></video>
-<canvas id="penSampleFrame" aria-hidden="true" hidden></canvas>
-<div id="penZones" role="group" aria-label="Drum regions"></div>
-<span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
+<div id="penMoveControls" hidden>
+<button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
+<p id="penMoveStatus" class="hint" role="status" hidden></p>
 </div>
 <div id="zoneEditor" hidden>
 <div class="settings"><label>Selected piece<select id="zoneChoice"></select></label><label>Drum sound<select id="zoneSound"></select></label></div>
@@ -59,6 +58,14 @@
 <div class="transport"><button id="addZone" type="button">Add piece</button><button id="removeZone" type="button">Remove selected piece</button></div>
 <p class="hint" id="penSaveStatus">Your kit layout is saved in this browser.</p>
 </div>
+<details id="penSettings"><summary>Tracking &amp; calibration</summary>
+<div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shaft">Shaft tracking</option><option value="shape">Classic · shape and color</option><option value="color">Sampled pens · color or outline</option></select></label>
+<label>Tracked end<select id="penTipEnd"><option value="auto">Auto · free end</option><option value="upper">Upper end</option><option value="lower">Lower end</option></select></label>
+<label>Camera direction<select id="penFacing"><option value="user">Front camera</option><option value="environment">Rear camera</option></select></label>
+<label>Strike sensitivity<select id="penSensitivity"><option value="soft">Soft strikes</option><option value="normal" selected>Normal strikes</option><option value="firm">Firm strikes</option></select></label></div>
+<p id="penModeHint" class="hint">Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.</p>
+<div id="penSamples" class="transport"><button type="button" id="penFind" disabled>Find missing pen</button><button type="button" id="sampleLeft" aria-pressed="false" disabled>Sample pen 1<small id="penSampleMethod0" hidden></small></button><button type="button" id="sampleRight" aria-pressed="false" disabled>Sample pen 2<small id="penSampleMethod1" hidden></small></button><button type="button" id="penClearColors" hidden>Clear pen samples</button></div>
+</details>
 </section>
 <section id="drumRouting" aria-labelledby="drumOutputHeading"><h2 id="drumOutputHeading">Drum output</h2>
 <div class="settings"><label>Play through<select id="drumOutput"><option value="synth">This device · synth</option><option value="midi">MIDI output</option><option value="both">This device and MIDI</option></select></label>
@@ -81,6 +88,6 @@
 <p class="hint">Keep a secure grip and use small movements. Motion needs fresh sensor readings.</p>
 </section>
 </main>
-<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/4e7c3720f28cd5f7d596da747cca168abd5ba441/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/4e7c3720f28cd5f7d596da747cca168abd5ba441">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
+<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/4e13831752e574d7cf489a7de3778411122351c6/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/4e13831752e574d7cf489a7de3778411122351c6">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
 </body>
 </html>
