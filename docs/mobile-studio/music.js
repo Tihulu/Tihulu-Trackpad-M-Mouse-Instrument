@@ -347,42 +347,64 @@ export class MusicEngine {
     }
   }
 
-  trackpadOn(owner, pitch, velocity = 100) {
+  trackpadOn(owner, pitch, velocity = 100, depth = 0) {
     if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
     this.trackpadOff(owner);
     const route = this.routes.trackpad;
     // A platform can reuse a pointer ID while its previous note is sustained.
     const key = keyOf('trackpad', ++this.stepOrder);
-    const voice = {key, pitch, velocity:bound(Math.round(velocity), 1, 127), local:internal(route),
+    depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
+    const voice = {key, pitch, depth, velocity:bound(Math.round(velocity), 1, 127), local:internal(route),
       wire:false, rounded:false, output:route.output, tuned:route.tuned, channel:route.channel};
     this.trackpadVoices.set(owner, voice);
-    if (voice.local) this.audio.noteOn(pitch, voice.velocity, BUS.trackpad, key, 'keys');
+    if (voice.local) {
+      this.audio.noteOn(pitch, voice.velocity, BUS.trackpad, key, 'keys');
+      if (depth) this.audio.setNoteVibrato(depth, BUS.trackpad, key);
+    }
     if (external(route) && this.midi.outputs.some(port => port.id === route.output)) {
-      if (route.tuned) voice.wire = this.tuned.start(key, 'trackpad', route, pitch, voice.velocity);
+      if (route.tuned) voice.wire = this.tuned.start(key, 'trackpad', route, pitch, voice.velocity, depth);
       else {
+        if (depth) this._trackpadModulation(voice, depth);
         voice.wire = this.midi.noteOn(route.output, route.channel, Math.round(pitch), voice.velocity, key);
+        if (!voice.wire && depth) this._trackpadModulation(voice, 0);
         if (!Number.isInteger(pitch)) { this.notice('roundedWire'); voice.rounded = true; }
       }
     }
     return true;
   }
 
-  trackpadMove(owner, pitch) {
+  _trackpadModulation(voice, depth) {
+    // Standard MIDI has a single CC1 for this channel. With a separate owner,
+    // returning Y to neutral restores the other finger/pedal without a note-off.
+    const owner = 'vibrato:' + voice.key;
+    if (depth) this.midi.control(voice.output, voice.channel, 'modulation', depth, owner);
+    else this.midi.releaseOwner(owner);
+  }
+
+  trackpadMove(owner, pitch, depth = 0) {
     const voice = this.trackpadVoices.get(owner);
-    if (!voice || !isPitch(pitch) || pitch === voice.pitch) return;
-    if (voice.local) this.audio.glideNote(pitch, BUS.trackpad, voice.key);
+    if (!voice || !isPitch(pitch)) return;
+    depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
+    if (pitch === voice.pitch && depth === voice.depth) return;
+    if (voice.local) {
+      if (pitch !== voice.pitch) this.audio.glideNote(pitch, BUS.trackpad, voice.key);
+      if (depth !== voice.depth) this.audio.setNoteVibrato(depth, BUS.trackpad, voice.key);
+    }
     if (voice.wire) {
-      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity);
+      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth);
       else {
+        if (depth !== voice.depth) this._trackpadModulation(voice, depth);
         if (!Number.isInteger(pitch) && !voice.rounded) { this.notice('roundedWire'); voice.rounded = true; }
         const note = Math.round(pitch);
         if (note !== Math.round(voice.pitch)) {
           this.midi.noteOff(voice.output, voice.channel, Math.round(voice.pitch), voice.key);
           voice.wire = this.midi.noteOn(voice.output, voice.channel, note, voice.velocity, voice.key);
+          if (!voice.wire && depth) this._trackpadModulation(voice, 0);
         }
       }
     }
     voice.pitch = pitch;
+    voice.depth = depth;
   }
 
   trackpadOff(owner) {
@@ -391,7 +413,10 @@ export class MusicEngine {
     this.trackpadVoices.delete(owner);
     if (voice.local) this.audio.noteOff(voice.pitch, BUS.trackpad, voice.key);
     if (voice.tuned) this.tuned.off(voice.key);
-    else if (voice.wire) this.midi.releaseOwner(voice.key);
+    else if (voice.wire) {
+      this.midi.releaseOwner(voice.key);
+      if (voice.depth) this._trackpadModulation(voice, 0);
+    }
   }
 
   _follow(deferAttack = false) {

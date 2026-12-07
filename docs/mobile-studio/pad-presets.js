@@ -16,11 +16,12 @@ export function makeDrumEditor({t, read, assign}) {
     const index=Number(slot.value), drum=read()[index];
     el('drum-name').value=drum.name;el('drum-voice').value=drum.voice;el('drum-midi').value=drum.note;
   }
-  el('drum-edit').onclick=()=>{
+  function open(){
     el('drum-close').setAttribute('aria-label',t('close'));
     options(slot,read().map((d,i)=>[String(i),(i+1)+' · '+(d.name||t(d.voice))]));
     options(el('drum-voice'),asOptions(Object.keys(DRUM_NOTES),t));fields();dialog.showModal();
-  };
+  }
+  el('drum-edit').onclick=open;
   slot.onchange=fields;
   el('drum-form').onsubmit=event=>{
     event.preventDefault();
@@ -29,6 +30,7 @@ export function makeDrumEditor({t, read, assign}) {
   };
   el('drum-reset').onclick=()=>{assign(Number(slot.value),{...DEFAULT_DRUMS[Number(slot.value)]});dialog.close();};
   el('drum-close').onclick=()=>dialog.close();
+  return open;
 }
 
 export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded, setLoaded}) {
@@ -75,16 +77,16 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
     }
     fillScales();
   }
-  function open(partToOpen=getPart()) {
+  function open(partToOpen=getPart(),familyToOpen='mine') {
     el('library-close').setAttribute('aria-label',t('close'));
     part=partToOpen;
     if (part!=='chords' && part!=='drums') return;
     try {personal=readPresets(localStorage,part);} catch {personal=[];}
-    options(family,asOptions(part==='drums'?['mine','kits']:['mine','world','jazz','popular','experimental'],t),'mine');
+    options(family,asOptions(part==='drums'?['mine','kits']:['mine','world','jazz','popular','experimental'],t),familyToOpen);
     el('library-family-row').hidden=false;
     groupChanged();
     const active=loaded(part);
-    if (active?.id && personal.some(r=>r.id===active.id)) fillItems(active.id);
+    if (family.value==='mine' && active?.id && personal.some(r=>r.id===active.id)) fillItems(active.id);
     el('library-name').value=active?.name ?? '';
     el('library-update').hidden=!personal.some(r=>r.id===active?.id);
     el('library-status').textContent='';

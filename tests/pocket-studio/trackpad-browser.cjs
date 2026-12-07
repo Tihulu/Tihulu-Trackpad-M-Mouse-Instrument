@@ -4,17 +4,20 @@ const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
 function installProbe() {
-  const packets = [], meters = [];
-  const output = Object.assign(new EventTarget(), {
-    id:'trackpad-test', name:'Trackpad test output', state:'connected', type:'output',
-    async open() { return this; }, send(bytes) { packets.push(Array.from(bytes)); },
+  const packets = [], drumPackets = [], meters = [], modulationGains = new Set();
+  const port = (id, log) => Object.assign(new EventTarget(), {
+    id, name:id, state:'connected', type:'output',
+    async open() { return this; }, send(bytes) { log.push(Array.from(bytes)); },
   });
+  const outputs = [port('trackpad-test',packets),port('drum-test',drumPackets)];
   const access = Object.assign(new EventTarget(), {
-    outputs:new Map([[output.id, output]]), inputs:new Map(),
+    outputs:new Map(outputs.map(out => [out.id,out])), inputs:new Map(),
   });
-  Object.defineProperty(navigator, 'requestMIDIAccess', {value:async () => access});
+  let midiRequests = 0;
+  Object.defineProperty(navigator,'requestMIDIAccess',{value:async () => {midiRequests++; return access;}});
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(destination, ...options) {
+    if (destination instanceof AudioParam && this instanceof GainNode) modulationGains.add(this);
     if (destination instanceof AudioDestinationNode) {
       const meter = this.context.createAnalyser();
       connect.call(this, meter);
@@ -23,12 +26,176 @@ function installProbe() {
     return connect.call(this, destination, ...options);
   };
   window.trackpadTest = {
-    packets, sounding:() => meters.some(meter => {
+    packets, drumPackets, get midiRequests() { return midiRequests; },
+    modulatedVoices:() => [...modulationGains].filter(node => node.gain.value > 1).length,
+    sounding:() => meters.some(meter => {
       const samples = new Float32Array(meter.fftSize);
       meter.getFloatTimeDomainData(samples);
       return samples.some(sample => Math.abs(sample) > .0001);
     }),
   };
+}
+
+async function checkExpressionAndKit(page) {
+  const surface = page.locator('#trackpad-surface');
+  const mode = page.locator('#trackpad-mode');
+  const output = page.locator('#trackpad-output-mode');
+  const port = page.locator('#trackpad-output-port');
+  const vibrato = page.locator('#trackpad-vibrato');
+  const readout = page.locator('#note-readout');
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const quiet = () => page.waitForFunction(() => !trackpadTest.sounding());
+  const clear = () => page.evaluate(() => {
+    trackpadTest.packets.length = 0; trackpadTest.drumPackets.length = 0;
+  });
+  const notes = () => page.evaluate(() =>
+    trackpadTest.packets.filter(([status]) => (status & 0xf0) === 0x90));
+  assert.equal(await page.evaluate(() => trackpadTest.midiRequests),0);
+  await output.selectOption('internal');
+  await output.selectOption('both');
+  await port.selectOption('trackpad-test');
+  assert.equal(await page.evaluate(() => trackpadTest.midiRequests),1,'The inline output selector connects MIDI');
+  await vibrato.check();
+  for (const playMode of ['fretted','fretless']) {
+    await mode.selectOption(playMode);
+    await surface.scrollIntoViewIfNeeded();
+    const box = await surface.boundingBox();
+    const point = (id,x,y) => ({id,x:Math.round(box.x+x*box.width),y:Math.round(box.y+y*box.height)});
+    const low = point(1,.19,.66), high = point(2,.78,.81);
+    await clear();
+    await send('touchStart',[low]);
+    await send('touchStart',[low,high]);
+    const attacks = await notes();
+    assert.equal(attacks.length,2,playMode + ' starts both notes');
+    const [chA,chB] = attacks.map(([status]) => status & 15);
+    assert.notEqual(chA,chB);
+    const pitch = await readout.textContent();
+    const maxDepth = packet => (packet[0] & 0xf0) === 0xb0 && packet[1] === 1 && packet[2] > 0;
+    assert.ok(!(await page.evaluate(() => trackpadTest.packets)).some(maxDepth),'Both contacts start neutral at different heights');
+    await clear();
+    const assertCC = async (channel, positive) => {
+      await page.waitForFunction(([channel,positive]) => trackpadTest.packets.some(([status,cc,v]) =>
+        status === (0xb0|channel) && cc === 1 && (positive ? v > 0 : v === 0)), [channel,positive]);
+      const messages = await page.evaluate(() => trackpadTest.packets);
+      assert.ok(messages.every(([status,cc]) => status === (0xb0|channel) && cc === 1),
+        'A vertical movement only changes CC1 on its own channel');
+      assert.equal((await readout.textContent()).replace(/ ∿\d+%/g,''),pitch,'Vertical movement preserves both pitches');
+    };
+    const raisedA = point(1,.19,.37), raisedB = point(2,.78,.56);
+    await send('touchMove',[raisedA,high]);
+    await assertCC(chA,true);
+    await page.waitForFunction(() => trackpadTest.modulatedVoices() === 1);
+    await clear();
+    await send('touchMove',[raisedA,raisedB]);
+    await assertCC(chB,true);
+    await page.waitForFunction(() => trackpadTest.modulatedVoices() === 2);
+    await clear();
+    await send('touchMove',[low,raisedB]);
+    await assertCC(chA,false);
+    await page.waitForFunction(() => trackpadTest.modulatedVoices() === 1);
+    await clear();
+    await send('touchMove',[low,high]);
+    await assertCC(chB,false);
+    await page.waitForFunction(() => trackpadTest.modulatedVoices() === 0);
+    await send('touchEnd',[]);
+  }
+
+  // Keep one note held across both checkbox transitions, including movement while disabled.
+  await surface.scrollIntoViewIfNeeded();
+  const {x,y,width,height} = await surface.boundingBox();
+  const finger = heightFraction => ({id:1,x:x+.46*width,y:y+heightFraction*height});
+  await clear();
+  await send('touchStart',[finger(.82)]);
+  const [[attack,note]] = await notes();
+  const channel = attack & 15;
+  await send('touchMove',[finger(.54)]);
+  await page.waitForFunction(() => trackpadTest.modulatedVoices() === 1);
+  const toggle = async (at, target) => {
+    const box = await target.boundingBox();
+    const second = {id:2,x:box.x+box.width/2,y:box.y+box.height/2};
+    assert.ok(await target.evaluate((el,p) => el.contains(document.elementFromPoint(p.x,p.y)),second),
+      'The checkbox is reachable with the free finger: ' + JSON.stringify(second));
+    await send('touchStart',[finger(at),second]);
+    await send('touchEnd',[second]);
+  };
+  const packets = () => page.evaluate(() => trackpadTest.packets);
+  await clear();
+  await toggle(.54,vibrato);
+  assert.equal(await vibrato.isChecked(),false);
+  assert.deepEqual(await packets(),[[0xb0|channel,1,0]],'Turning vibrato off resets CC1 while keeping the held note');
+  await page.waitForFunction(() => trackpadTest.modulatedVoices() === 0);
+  await clear();
+  await send('touchMove',[finger(.42)]);
+  assert.deepEqual(await packets(),[]);
+  await toggle(.42,page.locator('label.trackpad-vibrato-field span'));
+  assert.equal(await vibrato.isChecked(),true);
+  // This is higher than the original attack but below the newly established neutral point.
+  await send('touchMove',[finger(.5)]);
+  assert.deepEqual(await packets(),[]);
+  assert.equal(await page.evaluate(() => trackpadTest.modulatedVoices()),0);
+  await send('touchMove',[finger(.22)]);
+  await page.waitForFunction(() => trackpadTest.modulatedVoices() === 1);
+  const resumed = await packets();
+  assert.ok(resumed.length > 0 && resumed.every(([status,cc,depth]) =>
+    status === (0xb0|channel) && cc === 1 && depth > 0));
+  assert.equal(await surface.locator('.trackpad-contact').count(),1);
+  await send('touchEnd',[]);
+  const noteEvents = (await packets()).filter(([status]) => [0x80,0x90].includes(status & 0xf0));
+  assert.deepEqual(noteEvents,[[0x80|channel,note,0]],'Lifting the original finger ends the uninterrupted note');
+
+  for (const route of ['midi','internal','both']) {
+    await output.selectOption(route);
+    await quiet();
+    await clear();
+    await surface.focus();
+    await page.keyboard.down('Space');
+    await page.waitForFunction(() => document.querySelector('#trackpad-surface .trackpad-contact'));
+    if (route !== 'internal') await page.waitForFunction(() =>
+      trackpadTest.packets.some(([status]) => (status & 0xf0) === 0x90));
+    if (route !== 'midi') await page.waitForFunction(() => trackpadTest.sounding());
+    assert.equal((await notes()).length,route === 'internal' ? 0 : 1);
+    assert.equal(await page.evaluate(() => trackpadTest.sounding()),route !== 'midi');
+    await page.keyboard.up('Space');
+  }
+
+  // Make an actual edit in Drum Pads and play that assignment back on the Trackpad.
+  await page.click('button[data-tab=drums]');
+  await page.click('#drum-edit');
+  await page.fill('#drum-name','Custom bell');
+  await page.selectOption('#drum-voice','cowbell');
+  await page.fill('#drum-midi','77');
+  await page.click('#drum-save');
+  await page.click('button[data-tab=trackpad]');
+  await mode.selectOption('drums');
+  const pads = page.locator('[data-trackpad-drum]');
+  assert.equal(await pads.count(),16);
+  assert.match(await pads.first().innerText(),/Custom bell/);
+  await output.selectOption('both');
+  await port.selectOption('drum-test');
+  await page.click('#mixer-open');
+  assert.equal(await page.inputValue('#route-drums-output'),'drum-test');
+  assert.equal(await page.inputValue('#route-trackpad-output'),'trackpad-test');
+  await page.click('#mixer-close');
+  await pads.first().scrollIntoViewIfNeeded();
+  const at = async (index,id) => {
+    const b = await pads.nth(index).boundingBox();
+    return {id,x:b.x+b.width/2,y:b.y+b.height/2};
+  };
+  const kick = await at(0,1), snare = await at(1,2);
+  await quiet();
+  await clear();
+  await send('touchStart',[kick]);
+  await page.waitForFunction(() => trackpadTest.sounding());
+  await send('touchStart',[kick,snare]);
+  await send('touchMove',[await at(4,1),snare]);
+  await send('touchEnd',[]);
+  const hits = await page.evaluate(() =>
+    trackpadTest.drumPackets.filter(([status]) => (status & 0xf0) === 0x90));
+  assert.deepEqual(hits.map(([status,note]) => [status,note]), [[0x99,77],[0x99,38]]);
+  assert.equal((await notes()).length,0,'A drum hit only uses the percussion route');
+  await mode.selectOption('fretted');
+  assert.equal(await port.inputValue(),'trackpad-test');
 }
 
 async function check(url) {
@@ -147,8 +314,9 @@ async function check(url) {
     assert.equal(await readout.textContent(),'A3 +3.77¢');
     await page.keyboard.up('Enter');
     await contacts(0);
+    await checkExpressionAndKit(page);
     assert.deepEqual(errors,[]);
-    console.log('Trackpad passed responsive layout, first-touch audio, fretted slides, independent fretless MIDI bends, single-finger lift, cancel, panic, tab change, keyboard play, and restored G3 Nihâvend tuning.');
+    console.log('Trackpad passed responsive layout, first-touch audio, fretted slides, independent fretless MIDI bends, single-finger lift, cancel, panic, tab change, keyboard play, restored G3 Nihâvend tuning, per-finger CC1 and local vibrato, live vibrato toggling during a held note, all sound routes, and shared drum assignments.');
   } finally {
     await browser.close();
   }

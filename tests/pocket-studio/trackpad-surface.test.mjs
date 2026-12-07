@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {WORLD_SCALES, getScale} from '../../docs/shared/world-scales.js';
-import {pitchAtX, trackpadLayout} from '../../docs/mobile-studio/trackpad.js';
+import {pitchAtX, trackpadLayout, vibratoDepth} from '../../docs/mobile-studio/trackpad.js';
 
 test('frets keep exact fractional scale degrees including the closing tonic', () => {
   const scale = getScale('tr.rast');
@@ -34,4 +34,14 @@ test('every catalog scale stays ascending, playable and in MIDI range near its c
     assert.equal(layout.pitches[0], 119);
     assert.ok(layout.pitches.every((p, i) => p <= 127 && (i === 0 || p > layout.pitches[i - 1])));
   }
+});
+
+test('relative Y vibrato rejects jitter and opens only above each individual contact origin', () => {
+  assert.equal(vibratoDepth(.68, .68), 0);
+  assert.equal(vibratoDepth(.68, .673), 0);
+  assert.equal(vibratoDepth(.68, .72), 0);
+  assert.ok(Math.abs(vibratoDepth(.7, .7 - (.02 + 1 / 3) / 2) - .5) < 1e-12);
+  assert.equal(vibratoDepth(.68, .32), 1);
+  assert.equal(vibratoDepth(.25, .32), 0);
+  assert.equal(vibratoDepth(.68, .68), 0);
 });

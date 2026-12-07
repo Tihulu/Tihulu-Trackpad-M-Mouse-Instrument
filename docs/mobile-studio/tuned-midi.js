@@ -37,20 +37,20 @@ export class TunedMidi {
   constructor(midi, stateFor, notice) {
     this.midi=midi;this.stateFor=stateFor;this.notice=notice;this.voices=new Map();
   }
-  start(key, part, route, pitch, velocity) {
+  start(key, part, route, pitch, velocity, vibrato = 0) {
     const prior=this.voices.get(key);
     if(prior)this.end(key,prior);
     const occupied=new Set([...this.voices.values()].filter(v=>v.output===route.output).map(v=>v.channel));
     const channel=parseMembers(route.members)?.find(ch=>!occupied.has(ch));
     if(!channel){this.notice('memberFull');return false;}
-    const note=Math.round(pitch), voice={part,output:route.output,base:route.channel,channel,note,bend:(pitch-note)/2,released:false};
+    const note=Math.round(pitch), voice={part,output:route.output,base:route.channel,channel,note,bend:(pitch-note)/2,vibrato,released:false};
     const state=this.stateFor(voice.output,voice.base);
     this.write(key,voice,state);
     if(this.midi.noteOn(voice.output,channel,note,velocity,key)){this.voices.set(key,voice);return true;}
     this.midi.releaseOwner(key);
     return false;
   }
-  retune(key, pitch, velocity) {
+  retune(key, pitch, velocity, vibrato = 0) {
     const voice = this.voices.get(key);
     if (!voice || voice.released) return;
     const reanchor = Math.abs(pitch - voice.note) > 2;
@@ -59,6 +59,7 @@ export class TunedMidi {
       voice.note = Math.round(pitch);
     }
     voice.bend = (pitch - voice.note) / 2;
+    voice.vibrato = vibrato;
     this.write(key, voice, this.stateFor(voice.output, voice.base));
     if (reanchor && !this.midi.noteOn(voice.output, voice.channel, voice.note, velocity, key)) this.end(key, voice);
   }
@@ -66,9 +67,10 @@ export class TunedMidi {
     // Receiver pitch-bend sensitivity is set by the musician to ±2 semitones.
     this.midi.control(v.output,v.channel,'pitch',Math.max(-1,Math.min(1,v.bend+(state.pitch??0))),key);
     for(const target of ['modulation','expression','brightness']) {
-      if(state[target]!==undefined || v[target]!==undefined){
-        this.midi.control(v.output,v.channel,target,state[target]??({modulation:0,expression:1,brightness:.82})[target],key);
-        v[target]=state[target];
+      const value = target === 'modulation' && v.vibrato > 0 ? Math.max(v.vibrato, state.modulation ?? 0) : state[target];
+      if(value!==undefined || v[target]!==undefined){
+        this.midi.control(v.output,v.channel,target,value??({modulation:0,expression:1,brightness:.82})[target],key);
+        v[target]=value;
       }
     }
   }

@@ -29,13 +29,24 @@
 <div id="pads" class="pad-grid"></div></div>
 <div id="trackpad-pane" hidden>
 <div class="selectors" id="trackpad-controls">
-<label><span data-t="airMode">Playing mode</span><select id="trackpad-mode"><option value="fretted" data-t="fretted">Fretted</option><option value="fretless" data-t="fretless">Fretless</option></select></label>
+<label><span data-t="airMode">Playing mode</span><select id="trackpad-mode"><option value="fretted" data-t="fretted">Fretted</option><option value="fretless" data-t="fretless">Fretless</option><option value="drums" data-t="drums">Drums</option></select></label>
 <label><span data-t="root">Root</span><select id="trackpad-root"></select></label>
 <label><span data-t="octave">Octave</span><select id="trackpad-octave"></select></label>
-<label><span data-t="scale">Scale</span><select id="trackpad-scale"></select></label>
+<label class="trackpad-scale-field"><span data-t="scale">Scale</span><select id="trackpad-scale"></select></label>
+<label class="trackpad-vibrato-field"><input id="trackpad-vibrato" type="checkbox" checked><span data-t="trackpadVibrato">Y vibrato</span></label>
+<button id="trackpad-kits" type="button" data-t="trackpadKits" hidden>Drum kits</button>
+<button id="trackpad-edit-drums" type="button" data-t="editDrums" hidden>Edit drums</button>
 </div>
 <div id="trackpad-surface" tabindex="0" aria-labelledby="play-title" aria-describedby="play-guide trackpad-keyboard-guide"></div>
 <p id="trackpad-keyboard-guide" data-t="trackpadKeyboard">Focus the surface, hold Space or Enter and use the arrow keys to change pitch.</p>
+<div class="selectors" id="trackpad-routing">
+<label><span data-t="output">Output</span><select id="trackpad-output-mode">
+<option value="internal" data-t="internal">Built-in</option><option value="midi">MIDI</option><option value="both" data-t="builtInAndMidi">Built-in + MIDI</option>
+</select></label>
+<label id="trackpad-port-row" hidden><span data-t="port">MIDI port</span><select id="trackpad-output-port"></select></label>
+<button id="trackpad-connect" type="button" data-t="connectMidi" hidden>Connect MIDI</button>
+</div>
+<p id="trackpad-route-status" role="status" hidden></p>
 </div>
 <div id="sensor-pane" hidden><h3 class="table-setting-label" data-t="airTitle">Air instrument</h3>
 <div class="sensor-select"><label id="air-mode-row" hidden><span data-t="airMode">Playing mode</span><select id="air-mode"></select></label><label><span data-t="source">Control source</span><select id="source"></select></label>

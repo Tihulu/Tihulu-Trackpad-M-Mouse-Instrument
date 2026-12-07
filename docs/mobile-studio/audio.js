@@ -446,6 +446,22 @@ export class SoundEngine {
     voice.pitched.forEach((osc, i) => this._smooth(osc.frequency, hz * voice.sound.waves[i][1]));
   }
 
+  setNoteVibrato(depth, index, key) {
+    const voice = this._players[index]?.keys.get(key);
+    if (!voice || !this.ready) return;
+    depth = clamp(depth, 0, 1);
+    if (!voice.vibratoDepth) {
+      if (!depth) return;
+      const amount = this.context.createGain();
+      amount.gain.value = 0;
+      for (const oscillator of voice.pitched) amount.connect(oscillator.detune);
+      voice.nodes.push(amount);
+      this._osc(voice, 'sine', 5.2, amount);
+      voice.vibratoDepth = amount.gain;
+    }
+    this._smooth(voice.vibratoDepth, depth * 45);
+  }
+
   glideAir(pitch, level, index, key) {
     const player = this._players[index];
     if (!this.ready || !player) return;

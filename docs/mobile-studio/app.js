@@ -1,4 +1,5 @@
 import {mountPerformanceLoop} from './performance-loop.mjs';
+import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
@@ -50,7 +51,8 @@ function padProfile(raw={}) {
 const settings = {
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
   trackpad:{
-    mode:choices(saved.trackpad?.mode,['fretted','fretless'],'fretted'),
+    mode:choices(saved.trackpad?.mode,['fretted','fretless','drums'],'fretted'),
+    vibrato:saved.trackpad?.vibrato!==false,
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
     scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
     octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
@@ -153,18 +155,25 @@ function perform(callback) {
 // A finger can slide or lift while the browser is opening its audio context.
 const trackpadContacts = new Map();
 const trackpad = createTrackpad($('#trackpad-surface'),{
-  onStart(owner,pitch,velocity) {
-    const contact={pitch};
+  onStart(owner,pitch,velocity,depth) {
+    const contact={pitch,depth};
     trackpadContacts.set(owner,contact);
     perform(()=>{
-      if(trackpadContacts.get(owner)===contact)engine.trackpadOn(owner,contact.pitch,velocity);
+      if(trackpadContacts.get(owner)===contact)engine.trackpadOn(owner,contact.pitch,velocity,contact.depth);
     });
   },
-  onMove(owner,pitch) {
+  onMove(owner,pitch,depth) {
     const contact=trackpadContacts.get(owner);
     if(!contact)return;
     contact.pitch=pitch;
-    engine.trackpadMove(owner,pitch);
+    contact.depth=depth;
+    engine.trackpadMove(owner,pitch,depth);
+  },
+  onDrum(index,velocity) {
+    const pad=settings.drums[index], revision=drumRevision[0];
+    perform(()=>{
+      if(mode==='trackpad' && settings.trackpad.mode==='drums' && revision===drumRevision[0] && pad===settings.drums[index])engine.drum(pad,velocity);
+    });
   },
   onEnd(owner) {
     trackpadContacts.delete(owner);
@@ -173,13 +182,17 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
   onReadout(notes) {
     if(mode==='trackpad'){
       $('#note-readout').textContent=notes || '—';
-      $('.signal').classList.toggle('hot',trackpadContacts.size>0 || latched.some(i=>i!==null));
+      $('.signal').classList.toggle('hot',Boolean(notes && notes!=='—') || latched.some(i=>i!==null));
     }
   },
 });
 function renderTrackpad() {
   const prefs=settings.trackpad;
+  const drums=prefs.mode==='drums';
   $('#trackpad-mode').value=prefs.mode;
+  $('#trackpad-vibrato').checked=prefs.vibrato;
+  for(const id of ['root','octave','scale','vibrato'])$('#trackpad-'+id).closest('label').hidden=drums;
+  $('#trackpad-kits').hidden=$('#trackpad-edit-drums').hidden=!drums;
   selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[settings.lang][n]);
   selectOptions($('#trackpad-octave'),trackpadOctaves,prefs.octave,String);
   const groups=new Map();
@@ -193,10 +206,52 @@ function renderTrackpad() {
   }
   $('#trackpad-scale').replaceChildren(...groups.values());
   $('#trackpad-scale').value=prefs.scale;
-  $('#play-guide').textContent=t(prefs.mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
-  trackpad.configure({...prefs,scale:getScale(prefs.scale),lang:settings.lang});
+  updateTrackpadGuide();
+  $('#deck-label').textContent=t(drums?'perc':'poly');
+  trackpad.configure({...prefs,drums:settings.drums,scale:getScale(prefs.scale),lang:settings.lang});
+  mixer?.renderTrackpadOutput();
 }
-$('#trackpad-controls').addEventListener('change',()=>{
+function updateTrackpadGuide() {
+  const {mode,vibrato}=settings.trackpad, drums=mode==='drums';
+  const guide=t(drums?'drumGuide':mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
+  $('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
+  $('#trackpad-keyboard-guide').textContent=t(drums?'trackpadDrumKeys':vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
+}
+// Browsers may only synthesize a checkbox click for the first finger. Let a
+// second finger switch vibrato while the first finger continues playing.
+const vibratoCheckbox=$('#trackpad-vibrato');
+const vibratoLabel=vibratoCheckbox.closest('label');
+let togglePointer=null, suppressTouchClick=false;
+vibratoLabel.addEventListener('pointerdown',event=>{
+  suppressTouchClick=false;
+  if(event.pointerType!=='touch' || event.isPrimary || togglePointer!==null)return;
+  event.preventDefault();
+  togglePointer=event.pointerId;
+  vibratoLabel.setPointerCapture(togglePointer);
+});
+vibratoLabel.addEventListener('pointerup',event=>{
+  if(event.pointerId!==togglePointer)return;
+  togglePointer=null;
+  suppressTouchClick=true;
+  if(vibratoLabel.contains(document.elementFromPoint(event.clientX,event.clientY)))vibratoCheckbox.click();
+});
+for(const type of ['pointercancel','lostpointercapture'])vibratoLabel.addEventListener(type,event=>{
+  if(event.pointerId===togglePointer)togglePointer=null;
+});
+vibratoLabel.addEventListener('click',event=>{
+  if(suppressTouchClick && event.isTrusted && event.detail>0){
+    event.preventDefault();
+    suppressTouchClick=false;
+  }
+},true);
+$('#trackpad-controls').addEventListener('change',event=>{
+  if(event.target.id==='trackpad-vibrato'){
+    settings.trackpad.vibrato=event.target.checked;
+    trackpad.setVibrato(settings.trackpad.vibrato);
+    save();
+    updateTrackpadGuide();
+    return;
+  }
   trackpad.release();
   Object.assign(settings.trackpad,{
     mode:$('#trackpad-mode').value,root:Number($('#trackpad-root').value),
@@ -204,6 +259,7 @@ $('#trackpad-controls').addEventListener('change',()=>{
   });
   save();
   renderTrackpad();
+  updateOutput();
 });
 function lightPads() {
   for(const el of all('.pad')) {
@@ -509,8 +565,9 @@ function renderMapping() {
     },id=>{lift('test-'+id);btn.classList.toggle('active',[...held.values()].some(h=>h.mode==='test'));});
   }
 }
+const trackpadPart=()=>settings.trackpad.mode==='drums'?'drums':'trackpad';
 function updateOutput() {
-  const route=engine.routes[mode];
+  const route=engine.routes[mode==='trackpad'?trackpadPart():mode];
   if (route.mode==='internal') $('#deck-right').textContent=t('builtInSound');
   else $('#deck-right').textContent=(route.mode==='both'?t('builtInAndMidi'):'MIDI')+' · CH '+String(route.channel).padStart(2,'0');
   $('#air-speaker').hidden=mode!=='air'||route.mode!=='midi';
@@ -640,7 +697,9 @@ const openPadLibrary=makePadLibrary({t,language:()=>settings.lang,getPart:()=>mo
     pads.loadedBanks[part]=info;save();renderInstrument();
   }
 });
-makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
+const openDrumEditor=makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
+$('#trackpad-edit-drums').onclick=openDrumEditor;
+$('#trackpad-kits').onclick=()=>openPadLibrary('drums','kits');
 $('#chord-direct').onclick=()=>{
   const pads=editProfile();pads.directChords=!pads.directChords;
   engine.setDirectChords(pads.directChords,editGroup());paintDirect();save();
@@ -719,10 +778,10 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>{const i=shortcuts.indexOf(e.key.toLowerCase());if(i!==-1)lift('key-'+i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHands(true);});
-window.addEventListener('blur',()=>releaseHands(true));
+releaseOnStudioBlur(()=>releaseHands(true));
 document.addEventListener('freeze',()=>{panic();mixer.closeReceiver();});
 window.addEventListener('pagehide',()=>{panic();mixer.closeReceiver();});
-mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,onSignal:signal,onChange:updateOutput});
+mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,trackpadPart,onSignal:signal,onChange:updateOutput});
 table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   active:()=>settings.tabletop.enabled && settings.tabletop.seats.helper.visible,
   renderBank:makePads,

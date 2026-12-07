@@ -27,7 +27,7 @@ function labeledSelect(id) {
   return {label, caption, select};
 }
 
-export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange = () => {}, initialRoutes, initialVolume} = {}) {
+export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () => {}, onChange = () => {}, initialRoutes, initialVolume} = {}) {
   const tr = key => getLanguage ? translator(getLanguage())(key) : t(key);
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* private browsing */ }
@@ -100,7 +100,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   $('mixer').addEventListener('close',()=>pitchCheck.stop());
   function changeRoute(part, change) {
     pitchCheck.stop();tuningNotice='';engine.setRoute(part,change);
-    renderRoute(part);updatePitchTools();persist();onChange();
+    renderRoute(part);renderTrackpadOutput();updatePitchTools();persist();onChange();
   }
   for (const part of parts) {
     const row = document.createElement('div');
@@ -258,7 +258,35 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     if (!selected && peer.run?.role === 'receiver') closeReceiver();
   };
 
+  function renderTrackpadOutput() {
+    const route=engine.routes[trackpadPart()];
+    const external=route.mode!=='internal';
+    $('trackpad-output-mode').value=route.mode;
+    $('trackpad-port-row').hidden=!external;
+    $('trackpad-connect').hidden=!external || engine.midi.ready || !engine.midi.supported;
+    $('trackpad-connect').disabled=busyMidi;
+    addLabel('trackpad-output-port',ports.outputs,route.output,'selectPort');
+    const connected=ports.outputs.some(port=>port.id===route.output);
+    let status=engine.routeError;
+    if(external && !connected && !status){
+      if(busyMidi)status='trackpadConnecting';
+      else if(route.output)status='missingPort';
+      else if(ports.outputs.length)status='trackpadChoosePort';
+      else if(!engine.midi.supported)status='trackpadPeerTip';
+      else status=midiError || (engine.midi.ready?'noMidi':'trackpadConnectTip');
+    }
+    $('trackpad-route-status').hidden=!status;
+    $('trackpad-route-status').textContent=status?tr(status):'';
+  }
+  $('trackpad-output-mode').onchange=event=>{
+    const part=trackpadPart();
+    changeRoute(part,{mode:event.target.value});
+    if(engine.routes[part].mode!=='internal' && !engine.midi.ready && engine.midi.supported && !ports.outputs.length)void connectMidi();
+  };
+  $('trackpad-output-port').onchange=event=>changeRoute(trackpadPart(),{output:event.target.value});
+
   function drawMidi() {
+    renderTrackpadOutput();
     $('midi-connect').disabled = busyMidi;
     const status = midiError || (engine.midi.ready ?
       (ports.outputs.some(p=>p.id!==PEER_ID) || ports.inputs.length ? 'midiReady' : 'noMidi') :
@@ -281,14 +309,15 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     drawMidi();
   }
   $('midi-input').onchange = () => selectInput($('midi-input').value, false);
-  $('midi-connect').onclick = async () => {
+  async function connectMidi() {
     if (busyMidi) return;
     midiError = ''; busyMidi = true; drawMidi();
     try { await engine.connectMIDI(); }
     catch (error) {
       midiError = ({denied:'midiDenied',unsupported:'midiMissing'})[error.code] || 'midiError';
     } finally { busyMidi = false; drawMidi(); }
-  };
+  }
+  $('midi-connect').onclick=$('trackpad-connect').onclick=connectMidi;
 
   function portsChanged(list) {
     ports = list;
@@ -326,7 +355,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     }
   }
   render();
-  return {render,portsChanged,inputEvent,closeReceiver,stopPitchCheck:()=>pitchCheck.stop(),
+  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,stopPitchCheck:()=>pitchCheck.stop(),
     setRouteMode(part, mode) { changeRoute(part,{mode}); },
     get routes() { return engine.routes; }, get volume() { return volume; }};
 }

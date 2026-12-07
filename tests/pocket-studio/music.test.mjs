@@ -29,7 +29,7 @@ function setup(t, options = {}) {
   const wire = [], local = [], steps = [], ports = [], input = [];
   const {clock, advance} = fakeClock();
   const audio = {start: async () => true};
-  for (const method of ['setControl','setMaster','stopPlayer','noteOn','noteOff','glideAir','glideNote','playDrum','panic']) {
+  for (const method of ['setControl','setMaster','stopPlayer','noteOn','noteOff','glideAir','glideNote','setNoteVibrato','playDrum','panic']) {
     audio[method] = (...args) => local.push([method, ...args]);
   }
   const engine = new MusicEngine({audio, clock, onStep: (...data) => steps.push(data),
@@ -642,4 +642,77 @@ test('Trackpad suggests unused tuning channels and preserves sustained notes whe
   assert.ok(isMessage(wire, [0x8b,63,0]));
   assert.equal(engine.setRoute('trackpad', {members:'9'}), false);
   assert.equal(engine.routeError, 'memberConflict');
+});
+
+test('Trackpad Y controls each local voice independently across built-in, MIDI and simultaneous routes', async t => {
+  const {engine, local, wire} = setup(t);
+  await engine.start();
+  for (const mode of ['internal','midi','both']) {
+    engine.setRoute('trackpad', {mode, output:'peer-midi'});
+    local.length = 0;
+    wire.length = 0;
+    engine.trackpadOn('left', 60, 86);
+    engine.trackpadOn('right', 64, 95, .75);
+    engine.trackpadMove('left', 60, .5);
+    engine.trackpadMove('left', 60, 0);
+    engine.trackpadOff('right');
+    engine.trackpadOff('left');
+    const voices = local.filter(([kind]) => kind === 'noteOn');
+    const effects = local.filter(([kind]) => kind === 'setNoteVibrato');
+    if (mode !== 'midi') {
+      assert.equal(voices.length, 2);
+      assert.deepEqual(effects, [
+        ['setNoteVibrato', .75, 5, voices[1][4]],
+        ['setNoteVibrato', .5, 5, voices[0][4]],
+        ['setNoteVibrato', 0, 5, voices[0][4]],
+      ]);
+      assert.equal(local.filter(([kind]) => kind === 'glideNote').length, 0);
+    } else assert.deepEqual(local, []);
+    if (mode !== 'internal') {
+      assert.deepEqual(wire, [
+        [0x90,60,86],[0xb0,1,95],[0x90,64,95],[0xb0,1,64],
+        [0xb0,1,95],[0x80,64,0],[0xb0,1,0],[0x80,60,0],
+      ]);
+    } else assert.deepEqual(wire, []);
+  }
+});
+
+test('tuned Trackpad Y sends isolated CC1 without touching another finger or its pitch bend through sustain', async t => {
+  const {engine, wire, route} = setup(t);
+  await engine.start();
+  engine.setRoute('trackpad', {mode:'midi', output:'peer-midi', tuned:true, members:'5-6'});
+  route('helper');
+  engine.trackpadOn('first', 60.25, 90, .75);
+  engine.trackpadOn('second', 64.5, 99);
+  assert.deepEqual(wire.slice(0, 3), [[0xe4,0,72],[0xb4,1,95],[0x94,60,90]]);
+  wire.length = 0;
+  engine.trackpadMove('second', 64.5, .3);
+  engine.trackpadMove('first', 60.25, .9);
+  engine.trackpadMove('first', 60.25, .9);
+  assert.deepEqual(wire, [[0xb5,1,38],[0xb4,1,114]]);
+  engine.control('helper','sustain',1,'pedal');
+  wire.length = 0;
+  engine.trackpadOff('first');
+  engine.trackpadMove('second', 66.2, .3);
+  assert.ok(!wire.some(([status]) => (status & 15) === 4 || status === 0xb5));
+  engine.releaseControl('helper', 'pedal');
+  assert.ok(isMessage(wire,[0x84,60,0]));
+  assert.ok(isMessage(wire,[0xb4,1,0]));
+  engine.panic();
+  assert.ok(isMessage(wire,[0xb5,1,0]));
+  assert.equal(engine.tuned.voices.size, 0);
+});
+
+test('trackpad drum hits follow the current drum route and gate their assigned MIDI note', async t => {
+  const {engine, local, wire, advance} = setup(t);
+  await engine.start();
+  for (const mode of ['internal','midi','both']) {
+    engine.setRoute('drums', {mode, output:'peer-midi', channel:10});
+    local.length = 0;
+    wire.length = 0;
+    engine.drum({voice:'snare', note:115}, 72);
+    advance(90);
+    assert.deepEqual(local.filter(e=>e[0]==='playDrum'), mode==='midi' ? [] : [['playDrum','snare',72,3,'drum:115']]);
+    assert.deepEqual(wire, mode==='internal' ? [] : [[0x99,115,72],[0x89,115,0]]);
+  }
 });

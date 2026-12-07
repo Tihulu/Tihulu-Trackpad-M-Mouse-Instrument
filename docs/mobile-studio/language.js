@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const copy = {
   trackpad:['Trackpad','Trackpad'],fretted:['Fretted','Perdeli'],fretless:['Fretless','Perdesiz'],
+  trackpadVibrato:['Y vibrato','Y vibratosu'],trackpadKits:['Drum kits','Davul setleri'],
+  trackpadVibratoGuide:['Slide up from where you touched to add vibrato. Return to that height for a steady note.','Vibratoyu artırmak için ilk dokunduğun yerden yukarı kaydır. Aynı yüksekliğe dönünce nota düz çalar.'],
+  trackpadVibratoKeys:['Hold Space or Enter. Left and right change pitch, up and down adjust vibrato.','Boşluk veya Enter’a basılı tut. Sağ ve sol oklar perdeyi, yukarı ve aşağı oklar vibratoyu değiştirir.'],
+  trackpadDrumKeys:['Use A–K and Z–comma, or focus a pad and press Space.','A S D F G H J K ve Z X C V B N M , tuşlarıyla çalabilir veya bir pade odaklanıp Boşluk’a basabilirsin.'],
+  trackpadConnecting:['Connecting to MIDI…','MIDI bağlantısı kuruluyor…'],trackpadChoosePort:['Choose the MIDI port to play.','Çalmak için MIDI portunu seç.'],
+  trackpadConnectTip:['Connect MIDI to list output ports.','Çıkış portlarını görmek için MIDI’yi bağla.'],
+  trackpadPeerTip:['For MIDI in this browser, pair a receiver in Mixer.','Bu tarayıcıda MIDI kullanmak için mikserden bir alıcı eşleştir.'],
   trackpadFrettedGuide:['Touch a note and slide across the scale. Hold a second note with another finger.','Bir notaya dokun ve dizinin sesleri arasında kaydır. İkinci bir parmakla başka bir notayı basılı tutabilirsin.'],
   trackpadFretlessGuide:['Slide right to raise the pitch, or left to lower it. Lift each finger to release its note.','Sesi tizleştirmek için sağa, pesleştirmek için sola kaydır. Parmağını kaldırdığında o parmağın notası biter.'],
   trackpadKeyboard:['Focus the surface, hold Space or Enter and use the arrow keys to change pitch.','Yüzeye odaklan, Boşluk veya Enter tuşunu basılı tut ve ok tuşlarıyla perdeyi değiştir.'],
