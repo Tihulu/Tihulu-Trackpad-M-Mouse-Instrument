@@ -4,6 +4,7 @@ import {Performance} from './performance.js';
 import {setup, deviceNames} from './settings.js';
 import {mountSurfaces, noteLabel} from './surface.js';
 import {mountTouchBarStudio} from './touchbar-studio.js';
+import {createWebHIDLid} from './web-hid-lid.js';
 import {SurfacePedals,lidNeutralAngle} from './device-controls.js';
 import {mountInstrumentEditor} from './instrument-editor.js';
 import {mountEditors} from './editors.js';
@@ -61,6 +62,13 @@ function panic(){
   $('helper-lock').setAttribute('aria-pressed','false');
   for(const b of all('.touchbar-key.active'))b.classList.remove('active');
 }
+function stopFromTransport() {
+  if (browserLid && ['requesting','waiting','live','stale'].includes(browserLid.state)) {
+    chooseLidInput('off');
+    if (browserLid.state==='requesting') void browserLid.disconnect();
+  }
+  panic();
+}
 function sendLabels(){if(host)send({type:'touchbarLayout',labels:touchbarStudio?.labels()??settings.slots.map(s=>s.label),items:touchbarStudio?.items()??[]});}
 function showAngle({degrees,source:origin}){
   shownAngle=degrees;
@@ -69,10 +77,39 @@ function showAngle({degrees,source:origin}){
   $('lid-value').textContent=Number(degrees.toFixed(1))+'° · '+label;
   document.querySelector('.lid-diagram').style.setProperty('--lid-angle',degrees+'deg');
 }
+const browserLid = host ? null : createWebHIDLid({
+  onState() { renderLidInput(); },
+  onAngle(degrees) { perform.lid(degrees,'hardware'); }
+});
+function renderBrowserLid() {
+  const group=$('browser-lid'), button=$('browser-lid-connect'), status=$('browser-lid-status');
+  group.hidden=Boolean(host);
+  if (!browserLid) return;
+  const state=browserLid.state;
+  const active=['waiting','live','stale'].includes(state);
+  button.disabled=!browserLid.supported || state==='requesting';
+  button.textContent=active ? txt('Disconnect lid sensor','Kapak sensörünü ayır') : txt('Connect lid sensor','Kapak sensörünü bağla');
+  const messages={
+    closed:txt('Choose the Mac lid angle sensor if your browser lists one.','Tarayıcının aygıt listesinde görünüyorsa Mac kapak açısı sensörünü seç.'),
+    requesting:txt('Choose a lid angle sensor in the browser.','Tarayıcıda kapak açısı sensörünü seç.'),
+    waiting:txt('Connected. Move the lid to send its first angle.','Bağlandı. İlk açı ölçümü için kapağı hareket ettir.'),
+    live:txt('Receiving the physical lid angle through WebHID.','Fiziksel kapak açısı WebHID üzerinden geliyor.'),
+    stale:txt('Angle data stopped or is invalid. The pedal has been released.','Geçerli açı verisi kesildi. Pedal bırakıldı.'),
+    unsupported:txt('This browser does not expose WebHID. Use the on-screen pedal, or try Chrome on your Mac.','Bu tarayıcı WebHID sunmuyor. Ekrandaki pedalı kullanabilir veya Mac’te Chrome ile deneyebilirsin.'),
+    unavailable:txt('No compatible angle sensor was selected. You can use the on-screen pedal.','Uyumlu bir açı sensörü seçilmedi. Ekrandaki pedalı kullanabilirsin.'),
+    denied:txt('Sensor access was not granted. You can try again or use the on-screen pedal.','Sensör izni verilmedi. Yeniden deneyebilir veya ekrandaki pedalı kullanabilirsin.'),
+    error:txt('The sensor could not be opened. Reconnect or use the on-screen pedal.','Sensör açılamadı. Yeniden bağlanabilir veya ekrandaki pedalı kullanabilirsin.')
+  };
+  status.textContent=messages[browserLid.supported?state:'unsupported'] || messages.error;
+}
 function renderLidInput() {
-  const available=capture && Boolean(caps.lid);
-  if (lidFollowsHardware) perform.selectLidInput(available?'hardware':'off');
-  if (!available && perform.lidInput==='hardware') perform.selectLidInput('off');
+  renderBrowserLid();
+  const available=host ? capture && Boolean(caps.lid) : browserLid?.state==='live';
+  if (lidFollowsHardware && (host || available)) perform.selectLidInput(available?'hardware':'off');
+  if (!available && perform.lidInput==='hardware') {
+    perform.selectLidInput('off');
+    if (browserLid) showAngle({degrees:lidNeutralAngle(settings.lid),source:'neutral'});
+  }
   const select=$('lid-source');
   select.querySelector('[value="hardware"]').disabled=!available;
   select.value=perform.lidInput;
@@ -141,6 +178,8 @@ $('midi-input').closest('.detail-body').append(routeMessage);
 function applyAudioSettings(){engine.setVolume(settings.volume);engine.setOutput(settings.output);}
 function renderBridge() {
   renderLidInput();
+  $('bridge-connect').hidden=!host;
+  $('pointer-lock').closest('label').hidden=!host;
   $('bridge-connect').disabled=!host;
   $('bridge-connect').textContent=capture?txt('Stop hardware','Donanımı durdur'):txt('Enable hardware','Donanımı etkinleştir');
   $('bridge-connect').setAttribute('aria-pressed',String(capture));
@@ -148,7 +187,7 @@ function renderBridge() {
   const detected=['trackpad','mouse','lid','touchBar','haptics'].filter(k=>caps[k]).map(k=>({trackpad:'Trackpad',mouse:'Magic Mouse',lid:txt('lid angle','kapak açısı'),touchBar:'Touch Bar',haptics:txt('haptics','haptik')})[k]);
   $('bridge-hint').textContent=host?(detected.length?txt('Detected · ','Algılanan · ')+detected.join(', '):
     txt('Enable hardware, then touch the device you want to play.','Donanımı etkinleştir, sonra çalmak istediğin aygıta dokun.')):
-    txt('Play here by clicking or touching. For physical Mac sensors, unzip the companion on your Mac and run Build and Open.command.','Burada tıklayarak veya dokunarak çal. Fiziksel Mac sensörleri için yardımcı ZIP’ini Mac’te aç ve Build and Open.command dosyasını çalıştır.');
+    txt('Click and drag to play in this tab. Use Lid pedal to connect a supported sensor. The optional Mac app has its own window for raw contacts, musical haptics and the physical Touch Bar.','Bu sekmede tıklayıp sürükleyerek çal. Uyumlu sensörü Kapak pedalı bölümünden bağla. İsteğe bağlı Mac uygulaması ham parmak temaslarını, müzikal titreşimi ve fiziksel Touch Bar’ı kendi penceresinde kullanır.');
   $('pointer-lock').disabled=!host||!capture;$('pointer-lock').checked=pointerLocked;
   nativeEditor.hidden=!host||!caps.nativeEditor;nativeEditor.textContent=txt('Open original Mac editor','Özgün Mac editörünü aç');
   $('haptic-test').disabled=!capture||!caps.haptics;
@@ -228,7 +267,7 @@ for(const id of ['hybrid','sustain','wah'])$('helper-preset-'+id).onclick=()=>{
 };
 $('lang').onclick=()=>{lang=lang==='en'?'tr':'en';try{localStorage.setItem(langKey,lang);}catch{}render();};
 $('start-audio').onclick=()=>perform.ready(audioState);
-$('panic').onclick=()=>{panic();notify(txt('All notes and controls released.','Tüm notalar ve kontroller bırakıldı.'));};
+$('panic').onclick=()=>{stopFromTransport();notify(txt('All notes and controls released.','Tüm notalar ve kontroller bırakıldı.'));};
 $('volume').oninput=e=>{settings.volume=e.target.valueAsNumber/100;engine.setVolume(settings.volume);save();};
 for(const id of ['output-mode','midi-port','midi-channel','route-tuned'])$(id).onchange=()=>{
   const next={...settings.output,mode:$('output-mode').value,output:$('midi-port').value,
@@ -239,7 +278,7 @@ for(const id of ['output-mode','midi-port','midi-channel','route-tuned'])$(id).o
 };
 $('midi-connect').onclick=async()=>{
   try{const p=await engine.connectMIDI();receivePorts(p);notify(p.outputs.length?txt('MIDI connected.','MIDI bağlandı.'):txt('MIDI is enabled. Connect an output device.','MIDI açık. Bir çıkış aygıtı bağla.'));}
-  catch(e){notify(e.code==='unsupported'?txt('Web MIDI is unavailable. Use the Mac companion for CoreMIDI.','Web MIDI kullanılamıyor. CoreMIDI için Mac yardımcısını aç.'):txt('MIDI could not connect. Check the browser permission and try again.','MIDI bağlanamadı. Tarayıcı iznini kontrol edip tekrar dene.'));}
+  catch(e){notify(e.code==='unsupported'?txt('This browser does not provide Web MIDI. For Logic, open this page in Chrome and choose an enabled IAC bus.','Bu tarayıcı Web MIDI sunmuyor. Logic için sayfayı Chrome’da aç ve etkin bir IAC portunu seç.'):txt('MIDI could not connect. Check the browser permission and try again.','MIDI bağlanamadı. Tarayıcı iznini kontrol edip tekrar dene.'));}
 };
 $('midi-input').onchange=async e=>{
   const id=e.target.value;
@@ -264,6 +303,17 @@ for(const k of ['enabled','pattern','trigger'])$('haptic-'+k).onchange=e=>{
 };
 $('haptic-test').onclick=()=>haptic('test',true);
 $('lid-source').onchange=e=>chooseLidInput(e.target.value);
+$('browser-lid-connect').onclick=()=>{
+  if (!browserLid?.supported) return;
+  if (['waiting','live','stale'].includes(browserLid.state)) {
+    void browserLid.disconnect();
+  } else {
+    lidFollowsHardware=true;
+    const connection=browserLid.connect();
+    perform.ready(audioState);
+    void connection;
+  }
+};
 $('bridge-connect').onclick=()=>{if(capture){send({type:'stop'});panic();}else{perform.ready(audioState);send({type:'start'});}};
 $('pointer-lock').onchange=e=>send({type:'pointerLock',enabled:e.target.checked});
 window.addEventListener('macstudio-native',event=>{
@@ -303,10 +353,14 @@ window.addEventListener('macstudio-native',event=>{
     for(const key of perform.contacts.keys())if(key.startsWith(prefix)&&!active.has(key))perform.release(key);
   }
 });
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){panic();if(pointerLocked)send({type:'pointerLock',enabled:false});}});
-window.addEventListener('blur',panic);
-window.addEventListener('pagehide',()=>{panic();if(capture)send({type:'stop'});});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)panic();});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){stopFromTransport();if(pointerLocked)send({type:'pointerLock',enabled:false});}});
+function leavePerformancePage() {
+  if (browserLid && ['waiting','live','stale'].includes(browserLid.state)) void browserLid.disconnect();
+  panic();
+}
+window.addEventListener('blur',leavePerformancePage);
+window.addEventListener('pagehide',()=>{void browserLid?.disconnect();panic();if(capture)send({type:'stop'});});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){void browserLid?.disconnect();panic();}});
 applyAudioSettings();render();
 if(host)send({type:'status'});
 document.body.dataset.studioReady='true';

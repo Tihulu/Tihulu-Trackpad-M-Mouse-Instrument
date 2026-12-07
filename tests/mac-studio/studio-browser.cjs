@@ -118,7 +118,7 @@ async function webStudio(browser, url) {
     const [download]=await Promise.all([page.waitForEvent('download'),page.click('#set-export')]);
     assert.equal(download.suggestedFilename(),'tihulu-mac-studio.json');
     await page.locator('#set-import').setInputFiles(await download.path());
-    assert.match(await page.locator('#status').innerText(),/Setup imported/);
+    await page.locator('#status').filter({hasText:'Setup imported'}).waitFor();
 
     await page.selectOption('#root','1');await page.click('button[data-mode=drums]');
     await page.selectOption('#midi-port','daw');
@@ -352,9 +352,65 @@ async function nativeStudio(browser, url) {
   }finally{await context.close();}
 }
 
+async function browserLidPedal(browser,url) {
+  const page=await browser.newPage();
+  try {
+    await page.addInitScript(installProbe);
+    await page.addInitScript(()=>{
+      const hid=new EventTarget(), device=new EventTarget();
+      Object.assign(device,{
+        vendorId:0x05ac,productId:0x8104,opened:false,
+        collections:[{usagePage:0x20,usage:0x8a,inputReports:[{reportId:1,items:[
+          {usages:[0x20047f],reportSize:9,reportCount:1,logicalMaximum:360,isAbsolute:true}
+        ]}]}],
+        async open(){this.opened=true;},async close(){this.opened=false;}
+      });
+      hid.requestDevice=async()=>[device];
+      Object.defineProperty(navigator,'hid',{value:hid});
+      window.moveLid=degrees=>{
+        const data=new DataView(new ArrayBuffer(2));
+        data.setUint16(0,degrees,true);
+        device.dispatchEvent(Object.assign(new Event('inputreport'),{device,reportId:1,data}));
+      };
+    });
+    await page.goto(url);
+    await page.click('#start-audio');await page.click('#midi-connect');
+    await page.selectOption('#output-mode','both');await page.selectOption('#midi-port','daw');
+    await page.click('[data-device=lid]');
+    assert.ok(await page.locator('#bridge-connect').isHidden());
+    await page.click('#browser-lid-connect');
+    await page.waitForFunction(()=>document.querySelector('#browser-lid-status').textContent.includes('first angle'));
+    assert.notEqual(await page.locator('#lid-source').inputValue(),'hardware');
+    await clearPackets(page);
+    await page.evaluate(()=>moveLid(120));
+    assert.equal(await page.locator('#lid-source').inputValue(),'hardware');
+    assert.match(await page.locator('#lid-value').textContent(),/120°/);
+    await expectPacket(page,'daw',0xb0,64,127);
+    await page.click('#lid-neutral');
+    await expectPacket(page,'daw',0xb0,64,0);
+    await clearPackets(page);
+    await page.evaluate(()=>moveLid(125));
+    assert.equal(await page.locator('#lid-source').inputValue(),'off');
+    assert.equal(await page.evaluate(()=>probe.packets.length),0);
+    await page.selectOption('#lid-source','hardware');
+    await page.evaluate(()=>moveLid(130));
+    await expectPacket(page,'daw',0xb0,64,127);
+    await page.click('#panic');
+    await clearPackets(page);await page.evaluate(()=>moveLid(135));
+    assert.equal(await page.locator('#lid-source').inputValue(),'off');
+    assert.equal(await page.evaluate(()=>probe.packets.length),0);
+    await page.selectOption('#lid-source','hardware');await page.evaluate(()=>moveLid(140));
+    await expectPacket(page,'daw',0xb0,64,127);
+    await page.click('#browser-lid-connect');
+    await expectPacket(page,'daw',0xb0,64,0);
+    assert.equal(await page.locator('#lid-source').inputValue(),'off');
+  } finally { await page.close(); }
+}
+
 async function main(url) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
   try {
+    await browserLidPedal(browser,url);console.log('PASS browser-only WebHID pedal with controlled readings, MIDI sustain, neutral and disconnect.');
     await webStudio(browser,url);console.log('PASS browser touch PCM, note release, routing, drum kit, gesture CC, setup recall, Turkish and responsive device views.');
     await advancedStudio(browser,url);console.log('PASS edited microtonal chords, 53-EDO frets, string bends, scale keyboard, reassigned drum strips and persistence.');
     await nativeStudio(browser,url);console.log('PASS click-owned pitched haptic events, separate mouse sustain, simulated companion capture, two contacts, independent vibrato and releases, CoreMIDI, lid pedal, strip programming and hardware stop.');

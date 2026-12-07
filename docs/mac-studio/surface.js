@@ -89,23 +89,53 @@ export function mountSurfaces({performance, getDevice, settings, language, suppr
   }
   for(const [surface,role] of [[play,'instrument'],[helper,'helper']]) {
     const prefix='screen:'+role+':';
+    let mouseId=null, forcePressure;
+    function releasePointer(id) {
+      if (id===mouseId) { mouseId=null; forcePressure=undefined; }
+      performance.release(prefix+id);
+    }
     function sample(e) {
       const r=surface.getBoundingClientRect(),source=getDevice().source;
       let x=clamp((e.clientX-r.left)/r.width),y=clamp((e.clientY-r.top)/r.height);
       const pad=e.target.closest('[data-pad]');
       if(role==='instrument' && pad && e.type==='pointerdown')({x,y}=padCenter(settings()[source],Number(pad.dataset.pad)));
-      const pressure=e.pointerType==='mouse'||!e.pressure||e.pressure===.5?undefined:e.pressure;
+      const key=prefix+e.pointerId;
+      // Pointer Events specifies 0.5 while pressed on hardware without pressure.
+      // Admit that value only after this contact has produced a measured sample.
+      const prior=performance.contacts.get(key);
+      const measured=(e.pressure>0 && e.pressure!==.5) || prior?.pressure!==undefined;
+      const pointerPressure=measured && Number.isFinite(e.pressure) && e.pressure>=0 && e.pressure<=1 ? e.pressure : undefined;
+      const pressure=(e.pointerId===mouseId ? forcePressure : undefined) ?? pointerPressure;
       // Pointer width/height are CSS pixels, not the companion's normalized contact size.
-      performance.contact(prefix+e.pointerId,source,role,{x,y,pressure,oriented:true,pressed:e.pointerType==='mouse'&&!!(e.buttons&1)});
+      performance.contact(key,source,role,{x,y,pressure,oriented:true,pressed:e.pointerType==='mouse'&&!!(e.buttons&1)});
     }
     surface.addEventListener('pointerdown',e=>{
       if(e.button!==0 || (e.pointerType==='mouse' && suppressPointer()))return;
+      if (e.pointerType==='mouse') { mouseId=e.pointerId; forcePressure=undefined; }
       e.preventDefault();surface.focus({preventScroll:true});
       try{surface.setPointerCapture(e.pointerId);}catch{}
       sample(e);
     });
-    surface.addEventListener('pointermove',e=>{if(performance.contacts.has(prefix+e.pointerId))sample(e);});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(type,e=>performance.release(prefix+e.pointerId));
+    surface.addEventListener('pointermove',e=>{
+      if (!performance.contacts.has(prefix+e.pointerId)) return;
+      if (e.pointerType==='mouse' && suppressPointer()) releasePointer(e.pointerId);
+      else sample(e);
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(type,e=>releasePointer(e.pointerId));
+    surface.addEventListener('webkitmouseforcewillbegin',e=>{
+      if (!suppressPointer()) e.preventDefault(); // Reserve force click on this playing surface.
+    });
+    window.addEventListener('webkitmouseforcechanged',e=>{
+      if (mouseId===null) return;
+      const key=prefix+mouseId, c=performance.contacts.get(key);
+      if (!c) return;
+      if (suppressPointer()) { releasePointer(mouseId); return; }
+      const start=MouseEvent.WEBKIT_FORCE_AT_MOUSE_DOWN, full=MouseEvent.WEBKIT_FORCE_AT_FORCE_MOUSE_DOWN;
+      if (!Number.isFinite(e.webkitForce) || !(full>start)) return;
+      // A normal click starts the range; the system's force-click threshold is full scale.
+      forcePressure=clamp((e.webkitForce-start)/(full-start));
+      performance.contact(key,c.source,role,{x:c.rawX,y:c.rawY,pressure:forcePressure,oriented:true,pressed:true});
+    },true);
     surface.addEventListener('contextmenu',e=>e.preventDefault());
     surface.addEventListener('keydown',e=>{
       const {source}=getDevice(),drums=role==='instrument'&&['drums','chords'].includes(settings()[source].mode);

@@ -28,7 +28,7 @@
     "../mobile-studio/trackpad.js": "../mobile-studio/trackpad.js?v=bc5b5576fb2dfba5",
     "../mobile-studio/tuned-midi.js": "../mobile-studio/tuned-midi.js?v=0af58e58217c73fa",
     "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
-    "./app.js": "./app.js?v=5cd9051fa2545539",
+    "./app.js": "./app.js?v=1c388c321a2ed131",
     "./core-midi.js": "./core-midi.js?v=f9f5a28cfdfbdf97",
     "./device-controls.js": "./device-controls.js?v=88f546716b3a4883",
     "./editors.js": "./editors.js?v=5b9ebe650ae51a3e",
@@ -37,13 +37,14 @@
     "./instrument-modes.js": "./instrument-modes.js?v=56a2adfc2a670d15",
     "./performance.js": "./performance.js?v=ea4022da114ee056",
     "./settings.js": "./settings.js?v=9a92f6429f1e0cef",
-    "./surface.js": "./surface.js?v=036fdb53c58ea9d4",
-    "./touchbar-studio.js": "./touchbar-studio.js?v=eb116a20ef6dac0d"
+    "./surface.js": "./surface.js?v=3325edbfb5c83af3",
+    "./touchbar-studio.js": "./touchbar-studio.js?v=eb116a20ef6dac0d",
+    "./web-hid-lid.js": "./web-hid-lid.js?v=71fe128c62c254f6"
   }
 }
 </script>
 <!-- End Mac Studio assets -->
-  <script type="module" src="./app.js?v=5cd9051fa2545539"></script>
+  <script type="module" src="./app.js?v=1c388c321a2ed131"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -120,6 +121,10 @@
           <div class="instrument-top"><span class="instrument-label" data-tr="Kapak açısı">Lid angle</span><output id="lid-value" aria-live="off">—</output></div>
           <div class="lid-diagram" aria-hidden="true"><i class="laptop-display"></i><i class="laptop-base"></i></div>
           <label class="preview-range"><span data-tr="Açıyı tarayıcıda dene">Preview angle in browser</span><input id="lid-preview" type="range" min="5" max="175" step="any" value="90" aria-label="Preview lid angle"></label>
+        </div>
+        <div class="command-row" id="browser-lid" hidden>
+          <button type="button" class="secondary" id="browser-lid-connect">Connect lid sensor</button>
+          <span id="browser-lid-status" role="status"></span>
         </div>
         <div class="command-row"><button type="button" class="secondary" id="lid-wah" data-tr="Wah önayarı">Wah preset</button><button type="button" class="secondary" id="lid-neutral" data-tr="Nötre dön">Return to neutral</button></div><div class="calibration"><div class="cal-field"><label><span data-tr="Alt açı (°)">Low angle (°)</span><input id="lid-low" type="number" min="5" max="170" value="50"></label><button type="button" class="secondary" id="lid-learn-low" data-tr="Alt açıyı al">Capture low</button></div><div class="cal-field"><label><span data-tr="Üst açı (°)">High angle (°)</span><input id="lid-high" type="number" min="10" max="175" value="135"></label><button type="button" class="secondary" id="lid-learn-high" data-tr="Üst açıyı al">Capture high</button></div></div>
         <div class="field-grid">
@@ -202,10 +207,10 @@
     </aside>
     <section class="bridge" id="hardware-setup" aria-labelledby="bridge-title">
       <svg aria-hidden="true"><use href="#i-bridge"/></svg>
-      <div class="bridge-copy"><div class="bridge-heading"><h2 id="bridge-title" data-tr="Mac donanımı">Mac hardware</h2><span id="bridge-status" role="status" data-tr="Tarayıcı">Browser</span></div><p id="bridge-hint" data-tr="Yerleşik trackpad temasları, kapak açısı, Touch Bar ve dokunsal geri bildirim için Mac yardımcı uygulamasını aç.">Open the Mac companion for native touch contacts, lid angle, Touch Bar and haptics.</p></div>
+      <div class="bridge-copy"><div class="bridge-heading"><h2 id="bridge-title" data-tr="Mac donanımı">Mac hardware</h2><span id="bridge-status" role="status" data-tr="Tarayıcı">Browser</span></div><p id="bridge-hint" data-tr="Bu sekmede tıklayıp sürükleyerek çal.">Click and drag to play in this tab.</p></div>
       <button id="bridge-connect" type="button" class="secondary" disabled data-tr="Donanımı etkinleştir">Enable hardware</button>
       <label class="check pointer-lock"><input type="checkbox" id="pointer-lock" disabled><span data-tr="Çalarken imleci kilitle (Esc ile bırak)">Lock pointer while playing (Esc to release)</span></label>
-      <a id="bridge-download" class="secondary" href="./Tihulu-Mac-Studio-Companion.zip" data-tr="Mac yardımcısını indir">Download Mac companion</a>
+      <a id="bridge-download" class="secondary" href="./Tihulu-Mac-Studio-Companion.zip" data-tr="İsteğe bağlı Mac uygulaması · kaynak ZIP">Optional Mac app · source ZIP</a>
     </section>
   </div>
   <p class="status-line" id="status" role="status"></p>
