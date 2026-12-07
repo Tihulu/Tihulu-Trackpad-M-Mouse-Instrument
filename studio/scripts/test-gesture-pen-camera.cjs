@@ -458,6 +458,7 @@ if(require.main===module)test('camera pen pixels reach independently positioned 
       await evaluate("document.querySelector('#penScene').scrollIntoView({block:'center'})");
       const box=await zoneRect('#penScene');await pointer({x:box.x+x*box.w,y:box.y+y*box.h});
     }
+    await select('penTrackMode','color'); // Exercise the optional classic outline calibration.
     await click('sampleLeft');await click('penMarkOutline');
     await tapPreview(.32,.46);await tapPreview(.32,.34);
     await until("document.querySelector('#sampleLeft').dataset.method==='outline'",'Two-point outline was not saved');

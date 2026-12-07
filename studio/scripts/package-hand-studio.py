@@ -14,7 +14,7 @@ GESTURE_ASSETS = (
     "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
     "music.mjs", "scale-catalog.mjs", "practice-scales.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
     "drums.html", "drums.css", "drums.mjs", "drum-player.mjs",
-    "pen-tracker.mjs", "pen-kit.mjs", "pen-camera.mjs", "drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs",
+    "pen-tracker.mjs", "pen-shaft-vision.mjs", "pen-color-shafts.mjs", "pen-kit.mjs", "pen-camera.mjs", "drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs",
     "camera-language.mjs", "camera-presets.mjs", "song-repertoire.mjs", "chord-note-editor.mjs", "song-workspace.mjs", "song-player.mjs", "song-library.mjs",
     "kimseye-score.mjs", "kimseye-arrangement.mjs", "SONG_DATA_LICENSE.md",
 )

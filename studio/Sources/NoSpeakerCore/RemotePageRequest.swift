@@ -73,6 +73,8 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case drums = "drums.mjs"
     case drumPlayer = "drum-player.mjs"
     case penTracker = "pen-tracker.mjs"
+    case penShaftVision = "pen-shaft-vision.mjs"
+    case penColorShafts = "pen-color-shafts.mjs"
     case penKit = "pen-kit.mjs"
     case penCamera = "pen-camera.mjs"
     case drumMidi = "drum-midi.mjs"
@@ -89,7 +91,7 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
 
     public var isPenDrumAsset: Bool {
         switch self {
-        case .penTracker, .penKit, .penCamera, .drumMidi: return true
+        case .penTracker, .penShaftVision, .penColorShafts, .penKit, .penCamera, .drumMidi: return true
         default: return false
         }
     }

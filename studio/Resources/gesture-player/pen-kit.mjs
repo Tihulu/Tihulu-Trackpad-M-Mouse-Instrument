@@ -91,7 +91,7 @@ export function createPenMoveGesture() {
   return {update,reset};
 }
 
-export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}) {
+export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onMark=()=>null,onApplyMarks=()=>{},frameAvailable=()=>true}={}) {
   const get=id=>document.getElementById(id);
   const scene=get("penScene"), rack=get("penZones"),editor=get("zoneEditor"),choice=get("zoneChoice"),sound=get("zoneSound");
   const video=get("penVideo"),mirror=get("penMirror"),trackMode=get("penTrackMode");
@@ -245,7 +245,9 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function paintPending(){
     pendingTips.forEach((marker,i)=>{
       const ref=references[i],last=lastMeasured[i];
-      marker.hidden=!active || !ref || Boolean(lastTips[i]) || sampling!==null;
+      // An old location in the live shaft view can look like a pen stuck to the room.
+      // Classic close-up tracking still offers its dashed return marker.
+      marker.hidden=trackMode.value==="shaft" || !active || !ref || Boolean(lastTips[i]) || sampling!==null;
       if(marker.hidden)return;
       const p=mapPoint(last || ref);marker.style.left=p.x*100+"%";marker.style.top=p.y*100+"%";
       marker.textContent=cameraText((i+1)+" · searching");
@@ -295,6 +297,10 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   const snapshot=get("penSampleFrame");
   const snapshotContext=snapshot.getContext("2d",{willReadFrequently:true});
   let frozenPixels=null,markOutline=false,markedTip=null,locating=false,zoom=null;
+  let guide=null;
+  const savedMarker=document.createElement("span");
+  savedMarker.className="penSavedMark";savedMarker.hidden=true;savedMarker.setAttribute("aria-hidden","true");
+  scene.append(savedMarker);
   const fullFrame=document.createElement("canvas");
   function sampledPoint(display){
     const raw=mapPoint(display);
@@ -308,13 +314,22 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   function paintSample() {
     cursor.hidden=sampling===null;snapshot.hidden=sampling===null;
     get("penRetake").hidden=sampling===null;
-    markButton.hidden=sampling===null || locating;
+    get("penGuide").hidden=sampling!==null;
+    get("penCancelSample").hidden=sampling===null;
+    get("penFinishOne").hidden=sampling===null || !guide || guide.slots.length!==2 || guide.refs.length!==1;
+    markButton.hidden=sampling===null || locating || guide!==null;
+    savedMarker.hidden=!guide?.refs.length;
+    if(!savedMarker.hidden){
+      putCameraText(savedMarker,"1 · marked");
+      const first=mapPoint(guide.refs[0].tip);
+      savedMarker.style.left=first.x*100+"%";savedMarker.style.top=first.y*100+"%";
+    }
     markButton.setAttribute("aria-pressed",String(markOutline));
     tipMarker.hidden=sampling===null || !markedTip;
     if(markedTip){tipMarker.style.left=markedTip.x*100+"%";tipMarker.style.top=markedTip.y*100+"%";}
     if(sampling===null){
       if(frozenPixels){fullFrame.width=1;snapshot.width=1;}
-      frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
+      guide=null;savedMarker.hidden=true;frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
     }
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
     scene.dataset.sampling=String(sampling!==null);updateMoveButton();paintPending();
@@ -322,11 +337,54 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   function cancelSampling() {
     if (sampling===null) return;
-    sampling=null;paintSample();onChange();
+    sampling=null;paintSample();syncSampling();onChange();
+  }
+  const guideSteps=[
+    ["Pen 1 · tap its free striking tip.","Pen 1 · tap farther along the same shaft, toward your hand."],
+    ["Pen 2 · tap its free striking tip.","Pen 2 · tap farther along the same shaft, toward your hand."]
+  ];
+  function guideStep(){
+    putCameraText(get("penSampleStatus"),guideSteps[sampling][markedTip ? 1 : 0]);
+  }
+  function finishGuide(){
+    const completed=guide;
+    if(!completed?.refs.length)return;
+    sampling=null;paintSample();onApplyMarks(completed.slots,completed.refs);
+    putCameraText(get("penSampleStatus"),"Watch for a solid number at each live tip. Lift it above a drum, then strike through the top edge.");
+  }
+  function markGuidePoint(point){
+    samplePoint=point;
+    if(!markedTip){
+      markedTip=point;paintSample();guideStep();return;
+    }
+    const ref=onMark(frozenPixels,sampledPoint(markedTip),sampledPoint(point));
+    markedTip=null;
+    if(!ref){
+      paintSample();
+      putCameraText(get("penSampleStatus"),"Could not see a shaft between those points. Tap the free tip and a point farther down the same pen, or retake the frame.");
+      return;
+    }
+    const first=guide.refs[0];
+    if(first && Math.hypot(first.tip.x-ref.tip.x,first.tip.y-ref.tip.y)<.03 &&
+       Math.hypot(first.barrel.x-ref.barrel.x,first.barrel.y-ref.barrel.y)<.05){
+      paintSample();putCameraText(get("penSampleStatus"),"Both marks are on the same pen. Tap the free tip of the other pen.");return;
+    }
+    guide.refs.push(ref);
+    if(guide.refs.length===guide.slots.length){finishGuide();return;}
+    // The visible guide line belongs to the frozen preview. Samples continue
+    // reading frozenPixels so the annotation cannot become part of pen 2.
+    snapshotContext.save();
+    snapshotContext.strokeStyle="#a8f5d5";snapshotContext.lineWidth=Math.max(2,snapshot.width/240);
+    snapshotContext.setLineDash([snapshotContext.lineWidth*2,snapshotContext.lineWidth]);
+    snapshotContext.beginPath();snapshotContext.moveTo(ref.tip.x*snapshot.width,ref.tip.y*snapshot.height);
+    snapshotContext.lineTo(ref.barrel.x*snapshot.width,ref.barrel.y*snapshot.height);
+    snapshotContext.stroke();snapshotContext.restore();
+    sampling=guide.slots[guide.refs.length];samplePoint={x:.5,y:.5};paintSample();guideStep();
   }
   function sample(point) {
     if (sampling===null || !active) return;
     const index=sampling;
+    if(guide!==null){markGuidePoint(point);return;}
     if(locating && !zoom){
       // The displayed zoom and subsequent pointer coordinates refer to the same
       // frozen, unmirrored source image, including on a mirrored front camera.
@@ -362,19 +420,21 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
   }
   function syncSampling() {
     if(!active)cancelSampling();
-    get("penFind").disabled=!active;
-    sampleButtons.forEach(button=>button.disabled=!active);
+    get("penFind").disabled=!active || guide!==null;
+    get("penGuide").disabled=!active;
+    sampleButtons.forEach(button=>button.disabled=!active || guide!==null);
     putCameraText(get("penModeHint"),"Show the full visible shaft. If the cursor follows your grip, choose Upper end or Lower end.");
     if(sampling===null){
       const saved=references.some(Boolean);
-      const tipHelp=saved ? "A dashed number marks a saved location. A solid number follows a live pen."
-        : "Pens track automatically. To pick a pen, hold it in view and choose its sample button.";
+      const tipHelp=saved && trackMode.value==="shaft" ? "A number follows each visible pen tip. If a number drifts, mark the tip and shaft again."
+        : saved ? "A dashed number marks a saved location. A solid number follows a live pen."
+        : "Choose Mark both pens to mark their tips and shafts on one still frame.";
       putCameraText(get("penSampleStatus"),active ? tipHelp : saved ? "Start the camera to use your saved pen references."
-        : "Start the camera to track pens or sample a color.");
+        : "Start the camera with both pens in view.");
     }
   }
-  function freezeForSample(index,find=false) {
-    if(!active || video.readyState<2 || !video.videoWidth || !video.videoHeight || video.srcObject?.getVideoTracks()[0]?.muted) {
+  function freezeForSample(index,find=false,slots=null) {
+    if(!active || !frameAvailable() || video.readyState<2 || !video.videoWidth || !video.videoHeight || video.srcObject?.getVideoTracks()[0]?.muted) {
       putCameraText(get("penSampleStatus"),"Waiting for a camera frame. Try again when you see the pen.");
       return;
     }
@@ -383,12 +443,22 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
     snapshot.width=Math.max(1,Math.round(video.videoWidth*scale));
     snapshot.height=Math.max(1,Math.round(video.videoHeight*scale));
-    snapshotContext.drawImage(video,0,0,snapshot.width,snapshot.height);
-    frozenPixels=snapshotContext.getImageData(0,0,snapshot.width,snapshot.height);
-    sampling=index;markOutline=find;markedTip=null;locating=find;zoom=null;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
-    finishDrag();paintSample();onChange();scene.focus();
+    try {
+      snapshotContext.drawImage(video,0,0,snapshot.width,snapshot.height);
+      frozenPixels=snapshotContext.getImageData(0,0,snapshot.width,snapshot.height);
+    } catch {
+      cancelSampling();
+      putCameraText(get("penSampleStatus"),"Waiting for a camera frame. Try again when you see the pen.");
+      return;
+    }
+    guide=slots ? {slots,refs:[]} : null;sampling=index;markOutline=find;markedTip=null;locating=find;zoom=null;samplePoint=lastTips[index] ? mapPoint(lastTips[index]) : {x:.5,y:.5};
+    finishDrag();paintSample();syncSampling();onChange();scene.focus({preventScroll:true});
+    if(guide){guideStep();return;}
     putCameraText(get("penSampleStatus"),find ? "Tap where you see the missing pen to enlarge that part of the picture." : "Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
   }
+  get("penGuide").addEventListener("click",()=>freezeForSample(0,false,[0,1]));
+  get("penFinishOne").addEventListener("click",finishGuide);
+  get("penCancelSample").addEventListener("click",cancelSampling);
   get("penFind").addEventListener("click",()=>{
     const index=lastTips[0] ? 1 : 0;freezeForSample(index,true);
   });
@@ -398,10 +468,10 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{}}={}
     putCameraText(get("penSampleStatus"),markOutline ? "Tap the free tip of this pen in the paused picture."
       : "Frame paused. Tap this pen in the picture, or use arrow keys and Enter.");
   });
-  get("penRetake").addEventListener("click",()=>{if(sampling!==null)freezeForSample(sampling,locating);});
+  get("penRetake").addEventListener("click",()=>{if(sampling!==null)freezeForSample(guide ? guide.slots[0] : sampling,locating,guide?.slots);});
   sampleButtons.forEach((button,index)=>button.addEventListener("click",()=>{
     if(sampling===index){cancelSampling();syncSampling();return;}
-    freezeForSample(index,locating);
+    freezeForSample(index,locating,!locating && trackMode.value==="shaft" ? [index] : null);
   }));
   scene.tabIndex=-1;
   scene.addEventListener("pointerdown",event=>{

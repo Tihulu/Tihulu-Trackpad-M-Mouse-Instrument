@@ -222,7 +222,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                                        encoding: .utf8) else { return false }
         let importsPenCamera = player.contains("./pen-camera.mjs")
         return HandStudioAsset.allCases.filter { $0.isDrumAsset && (!$0.isPenDrumAsset || importsPenCamera) }.allSatisfy {
-            FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path)
+            if FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0.rawValue).path) { return true }
+            // Older complete kits use a self-contained tracker.
+            guard $0 == .penShaftVision || $0 == .penColorShafts,
+                  let tracker = try? String(contentsOf: directory.appendingPathComponent(HandStudioAsset.penTracker.rawValue),
+                                            encoding: .utf8) else { return false }
+            return !tracker.contains("./pen-shaft-vision.mjs")
         }
     }
     private func respondWithClassicPage(_ id: UUID) {

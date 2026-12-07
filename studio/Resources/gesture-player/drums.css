@@ -97,3 +97,8 @@ select { max-width:100%; width:100%; }
 .sampleCursor::before { height:1px; width:100%; top:50%; left:0; }.sampleCursor::after { width:1px; height:100%; left:50%; top:0; }
 
 .penKitSound { display:inline-flex; gap:.55rem; align-items:center; margin:.5rem 0; }
+
+.penMarkControls { margin-top:1rem; }
+#penGuide { background:#b8f3ce; color:#152d1e; border-color:#b8f3ce; font-weight:700; }
+#penGuide:disabled { opacity:.55; }
+.penSavedMark { position:absolute; z-index:6; pointer-events:none; transform:translate(-50%,-110%); background:#153428; color:white; border:1px dashed #aff4d0; border-radius:.3rem; padding:.15rem .35rem; white-space:nowrap; font:700 .8rem system-ui; }
