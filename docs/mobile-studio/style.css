@@ -257,3 +257,33 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 .loop-controls output{font-size:.85rem}
 
 #midi-pitch-check{margin:8px 0 16px}#midi-pitch-check p:empty,#tune-setup-status:empty{display:none}
+
+#trackpad-controls { display:grid; grid-template-columns:auto auto auto minmax(0,1fr) auto; }
+#trackpad-controls:has(#trackpad-kits:not([hidden])) { grid-template-columns:repeat(3,max-content); }
+#trackpad-controls button, #trackpad-routing button { margin-left:0; }
+#trackpad-controls .trackpad-vibrato-field { justify-content:center; }
+#trackpad-vibrato { accent-color:var(--light); }
+#trackpad-vibrato + span { color:#edf2ec; }
+#trackpad-controls select { min-width:0; }
+.instrument[data-mode=trackpad] .deck-title-row { grid-template-columns:auto minmax(0,1fr); }
+.instrument[data-mode=trackpad] #note-readout { justify-self:end; max-width:100%; overflow-x:auto; text-overflow:clip; }
+#trackpad-controls .trackpad-scale-field select { width:100%; }
+#trackpad-routing { margin:12px 0 0; flex-wrap:wrap; }
+#trackpad-routing label { min-width:0; }
+#trackpad-output-port { min-width:0; }
+#trackpad-route-status { font-size:12px; color:#e4d8b5; margin:6px 0 0; }
+#trackpad-keyboard-guide { margin-top:8px; color:#c1cec2; font-size:12px; }
+@media (hover:none) {
+  #trackpad-keyboard-guide { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+@media (max-width:1100px) {
+  #trackpad-controls { grid-template-columns:repeat(3,minmax(0,auto)); }
+  #trackpad-controls .trackpad-scale-field { grid-column:span 2; }
+}
+@media (max-width:690px) {
+  .tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .tabs button { flex-direction:column; min-height:44px; }
+  #trackpad-controls label { flex-wrap:wrap; gap:0 4px; }
+  #trackpad-controls:has(#trackpad-kits:not([hidden])) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #trackpad-routing select { max-width:min(100%,55vw); }
+}

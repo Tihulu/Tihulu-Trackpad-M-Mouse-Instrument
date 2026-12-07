@@ -7,14 +7,14 @@ import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
 
 export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
-export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1});
+export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1, trackpad: 1});
 export const DRUM_NOTES = Object.freeze({
   kick: 36, snare: 38, clap: 39, closedhat: 42, openhat: 46, tomlow: 45,
   tommid: 48, tomhigh: 50, crash: 49, ride: 51, rim: 37, cowbell: 56,
 });
 
 const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).map(([name, pitch]) => [pitch, name]));
-const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0};
+const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 5};
 const SEQUENCE_PART = ['arp','arp','bass','bass'];
 const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
 const touchPrefix = seat => seat === 1 ? 'touch2:' : 'touch:';
@@ -54,6 +54,7 @@ export class MusicEngine {
     this.inputPort = '';
     this.stepOrder = 0;
     this.voices = new Map();
+    this.trackpadVoices = new Map();
     this.controls = new Map();
     this.drumTimers = new Map();
     this.airAnchor = null;
@@ -64,7 +65,11 @@ export class MusicEngine {
         if (this.inputPort && this.midi.selectedInput !== this.inputPort) this._clearKeyboard();
         if (!ports.outputs.some(port => port.id === this.routes.air.output)) this.airAnchor = null;
         this.inputPort = this.midi.selectedInput;
-        this.tuned?.portsChanged(ports.outputs.map(p=>p.id));
+        const outputs = ports.outputs.map(port => port.id);
+        this.tuned?.portsChanged(outputs);
+        for (const voice of this.trackpadVoices.values()) {
+          if (!outputs.includes(voice.output)) voice.wire = false;
+        }
         onPorts(ports);
       },
       onMessage: message => this._input(message.data),
@@ -113,6 +118,10 @@ export class MusicEngine {
     const sender = typeof sendOrNull === 'function' ? sendOrNull : null;
     if (sender === this.peerSender) return;
     if (this.routes.air.output === 'peer-midi') this.airAnchor = null;
+    if (this.routes.trackpad.output === 'peer-midi' && this.peerSender) {
+      this.tuned.clear('trackpad');
+      for (const voice of this.trackpadVoices.values()) voice.wire = false;
+    }
     this.peerSender = sender;
     this.midi.setPeerOutput(sender);
   }
@@ -216,11 +225,22 @@ export class MusicEngine {
       next.members=settings.members ?? old.members ?? defaultMembers[part];
       if(typeof next.tuned!=='boolean' || !parseMembers(next.members))this.routeError='invalidMembers';
     }
+    // On an already configured instrument, choose spare channels when the
+    // suggested Trackpad pool is occupied. Explicit channel lists stay exact.
+    if (part === 'trackpad' && next.tuned && settings.members == null && next.members === defaultMembers.trackpad &&
+        validateRoutes({...this.routes, trackpad: next}) === 'memberConflict') {
+      const channels = [5,6,7,8,9,11,12,13,14,15,16,2,3,4,1].filter(channel =>
+        !validateRoutes({...this.routes, trackpad: {...next, members: String(channel)}}));
+      if (channels.length) next.members = channels.slice(0, 5).join(',');
+    }
     this.routeError ||= validateRoutes({...this.routes,[part]:next});
     if(this.routeError){this.notice(this.routeError);return false;}
     if (old.mode === next.mode && old.channel === next.channel && old.output === next.output && old.tuned===next.tuned && old.members===next.members) return false;
     // Release using the old captured destination. Other parts can still own the same MIDI pitch.
     if (part === 'air') this.airOff();
+    if (part === 'trackpad') {
+      for (const owner of this.trackpadVoices.keys()) this.trackpadOff(owner);
+    }
     for (const voice of [...this.voices.values()]) {
       if (voice.part === part) this._off(part, voice.owner, voice.note);
     }
@@ -324,6 +344,78 @@ export class MusicEngine {
     const key = 'test:' + String(owner);
     for (const voice of this.voices.values()) {
       if (voice.part === 'helper' && voice.owner === key) this._off('helper', key, voice.note);
+    }
+  }
+
+  trackpadOn(owner, pitch, velocity = 100, depth = 0) {
+    if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
+    this.trackpadOff(owner);
+    const route = this.routes.trackpad;
+    // A platform can reuse a pointer ID while its previous note is sustained.
+    const key = keyOf('trackpad', ++this.stepOrder);
+    depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
+    const voice = {key, pitch, depth, velocity:bound(Math.round(velocity), 1, 127), local:internal(route),
+      wire:false, rounded:false, output:route.output, tuned:route.tuned, channel:route.channel};
+    this.trackpadVoices.set(owner, voice);
+    if (voice.local) {
+      this.audio.noteOn(pitch, voice.velocity, BUS.trackpad, key, 'keys');
+      if (depth) this.audio.setNoteVibrato(depth, BUS.trackpad, key);
+    }
+    if (external(route) && this.midi.outputs.some(port => port.id === route.output)) {
+      if (route.tuned) voice.wire = this.tuned.start(key, 'trackpad', route, pitch, voice.velocity, depth);
+      else {
+        if (depth) this._trackpadModulation(voice, depth);
+        voice.wire = this.midi.noteOn(route.output, route.channel, Math.round(pitch), voice.velocity, key);
+        if (!voice.wire && depth) this._trackpadModulation(voice, 0);
+        if (!Number.isInteger(pitch)) { this.notice('roundedWire'); voice.rounded = true; }
+      }
+    }
+    return true;
+  }
+
+  _trackpadModulation(voice, depth) {
+    // Standard MIDI has a single CC1 for this channel. With a separate owner,
+    // returning Y to neutral restores the other finger/pedal without a note-off.
+    const owner = 'vibrato:' + voice.key;
+    if (depth) this.midi.control(voice.output, voice.channel, 'modulation', depth, owner);
+    else this.midi.releaseOwner(owner);
+  }
+
+  trackpadMove(owner, pitch, depth = 0) {
+    const voice = this.trackpadVoices.get(owner);
+    if (!voice || !isPitch(pitch)) return;
+    depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
+    if (pitch === voice.pitch && depth === voice.depth) return;
+    if (voice.local) {
+      if (pitch !== voice.pitch) this.audio.glideNote(pitch, BUS.trackpad, voice.key);
+      if (depth !== voice.depth) this.audio.setNoteVibrato(depth, BUS.trackpad, voice.key);
+    }
+    if (voice.wire) {
+      if (voice.tuned) this.tuned.retune(voice.key, pitch, voice.velocity, depth);
+      else {
+        if (depth !== voice.depth) this._trackpadModulation(voice, depth);
+        if (!Number.isInteger(pitch) && !voice.rounded) { this.notice('roundedWire'); voice.rounded = true; }
+        const note = Math.round(pitch);
+        if (note !== Math.round(voice.pitch)) {
+          this.midi.noteOff(voice.output, voice.channel, Math.round(voice.pitch), voice.key);
+          voice.wire = this.midi.noteOn(voice.output, voice.channel, note, voice.velocity, voice.key);
+          if (!voice.wire && depth) this._trackpadModulation(voice, 0);
+        }
+      }
+    }
+    voice.pitch = pitch;
+    voice.depth = depth;
+  }
+
+  trackpadOff(owner) {
+    const voice = this.trackpadVoices.get(owner);
+    if (!voice) return;
+    this.trackpadVoices.delete(owner);
+    if (voice.local) this.audio.noteOff(voice.pitch, BUS.trackpad, voice.key);
+    if (voice.tuned) this.tuned.off(voice.key);
+    else if (voice.wire) {
+      this.midi.releaseOwner(voice.key);
+      if (voice.depth) this._trackpadModulation(voice, 0);
     }
   }
 
@@ -577,7 +669,7 @@ export class MusicEngine {
     this.airOff();
     this.tuned.clear();
     this.midi.panic();
-    this.voices.clear(); this.controls.clear();
+    this.voices.clear(); this.trackpadVoices.clear(); this.controls.clear();
     this.audio.panic();
     if (this.running) this.seq.start();
   }

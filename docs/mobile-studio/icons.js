@@ -3,6 +3,7 @@ const paths = {
   sliders:'<path d="M4 6h8m4 0h4M4 12h2m4 0h10M4 18h10m4 0h2"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
   play:'<path fill="currentColor" stroke="none" d="M6 4l13 8-13 8z"/>', stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
   pads:'<rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/>',
+  trackpad:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 8v2m5-2v2m5-2v2"/>',
   drums:'<ellipse cx="12" cy="11" rx="8" ry="3"/><path d="M4 11v6c1 4 15 4 16 0v-6M7 12v6m5-5v6m5-7v6M6 3l8 6m5-7-6 7"/>',
   wave:'<path d="M2 13c2.6 0 2.2-7 5-7s2.4 13 5.2 13S14.7 4 17 4s2.2 9 5 9"/>',
   motion:'<path d="m9 2 9 3a2 2 0 0 1 1 2l-4 13a2 2 0 0 1-2 1l-8-3a2 2 0 0 1-1-2L8 3zM9 16l2 1"/>',

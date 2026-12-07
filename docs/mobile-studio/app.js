@@ -15,6 +15,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
+import {createTrackpad} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -26,6 +27,7 @@ try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { save
 const targets = ['off','pitch','expression','filter','vibrato','sustain'];
 const axes = ['x','y','z'];
 const sequenceParts = ['arp','bass'];
+const trackpadOctaves = [0,1,2,3,4,5,6,7];
 function padProfile(raw={}) {
   const profile={
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
@@ -48,6 +50,13 @@ function padProfile(raw={}) {
 }
 const settings = {
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
+  trackpad:{
+    mode:choices(saved.trackpad?.mode,['fretted','fretless','drums'],'fretted'),
+    vibrato:saved.trackpad?.vibrato!==false,
+    root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
+    scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
+    octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
+  },
   lang:saved.lang==='tr'?'tr':'en',tempo:clamp(Number(saved.tempo)||110,40,240), source:'touch',
   sensitivity:clamp(Number(saved.sensitivity)||1,.25,2),airMode:choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
   facing:choices(saved.facing,['user','environment'],'user'),
@@ -83,7 +92,7 @@ const engine = new MusicEngine({
 });
 let mixer,table;
 let soloMode="chords";
-let mode = 'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
+let mode = location.hash==='#trackpad'?'trackpad':'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
 let epoch = 0, pendingStart = null, surfacePointer = null, lastFrame = null;
 const held = new Map();
 const latched=[null,null], drumRevision=[0,0];
@@ -143,6 +152,115 @@ function perform(callback) {
   const current=epoch;
   unlock().then(ok=>{if(ok && current===epoch) callback();});
 }
+// A finger can slide or lift while the browser is opening its audio context.
+const trackpadContacts = new Map();
+const trackpad = createTrackpad($('#trackpad-surface'),{
+  onStart(owner,pitch,velocity,depth) {
+    const contact={pitch,depth};
+    trackpadContacts.set(owner,contact);
+    perform(()=>{
+      if(trackpadContacts.get(owner)===contact)engine.trackpadOn(owner,contact.pitch,velocity,contact.depth);
+    });
+  },
+  onMove(owner,pitch,depth) {
+    const contact=trackpadContacts.get(owner);
+    if(!contact)return;
+    contact.pitch=pitch;
+    contact.depth=depth;
+    engine.trackpadMove(owner,pitch,depth);
+  },
+  onDrum(index,velocity) {
+    const pad=settings.drums[index], revision=drumRevision[0];
+    perform(()=>{
+      if(mode==='trackpad' && settings.trackpad.mode==='drums' && revision===drumRevision[0] && pad===settings.drums[index])engine.drum(pad,velocity);
+    });
+  },
+  onEnd(owner) {
+    trackpadContacts.delete(owner);
+    engine.trackpadOff(owner);
+  },
+  onReadout(notes) {
+    if(mode==='trackpad'){
+      $('#note-readout').textContent=notes || '—';
+      $('.signal').classList.toggle('hot',Boolean(notes && notes!=='—') || latched.some(i=>i!==null));
+    }
+  },
+});
+function renderTrackpad() {
+  const prefs=settings.trackpad;
+  const drums=prefs.mode==='drums';
+  $('#trackpad-mode').value=prefs.mode;
+  $('#trackpad-vibrato').checked=prefs.vibrato;
+  for(const id of ['root','octave','scale','vibrato'])$('#trackpad-'+id).closest('label').hidden=drums;
+  $('#trackpad-kits').hidden=$('#trackpad-edit-drums').hidden=!drums;
+  selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[settings.lang][n]);
+  selectOptions($('#trackpad-octave'),trackpadOctaves,prefs.octave,String);
+  const groups=new Map();
+  for(const scale of WORLD_SCALES) {
+    if(!groups.has(scale.group)){
+      const group=document.createElement('optgroup');
+      group.label=groupLabel(scale.group,settings.lang);
+      groups.set(scale.group,group);
+    }
+    groups.get(scale.group).append(new Option(scaleLabel(scale,settings.lang),scale.id));
+  }
+  $('#trackpad-scale').replaceChildren(...groups.values());
+  $('#trackpad-scale').value=prefs.scale;
+  updateTrackpadGuide();
+  $('#deck-label').textContent=t(drums?'perc':'poly');
+  trackpad.configure({...prefs,drums:settings.drums,scale:getScale(prefs.scale),lang:settings.lang});
+  mixer?.renderTrackpadOutput();
+}
+function updateTrackpadGuide() {
+  const {mode,vibrato}=settings.trackpad, drums=mode==='drums';
+  const guide=t(drums?'drumGuide':mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
+  $('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
+  $('#trackpad-keyboard-guide').textContent=t(drums?'trackpadDrumKeys':vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
+}
+// Browsers may only synthesize a checkbox click for the first finger. Let a
+// second finger switch vibrato while the first finger continues playing.
+const vibratoCheckbox=$('#trackpad-vibrato');
+const vibratoLabel=vibratoCheckbox.closest('label');
+let togglePointer=null, suppressTouchClick=false;
+vibratoLabel.addEventListener('pointerdown',event=>{
+  suppressTouchClick=false;
+  if(event.pointerType!=='touch' || event.isPrimary || togglePointer!==null)return;
+  event.preventDefault();
+  togglePointer=event.pointerId;
+  vibratoLabel.setPointerCapture(togglePointer);
+});
+vibratoLabel.addEventListener('pointerup',event=>{
+  if(event.pointerId!==togglePointer)return;
+  togglePointer=null;
+  suppressTouchClick=true;
+  if(vibratoLabel.contains(document.elementFromPoint(event.clientX,event.clientY)))vibratoCheckbox.click();
+});
+for(const type of ['pointercancel','lostpointercapture'])vibratoLabel.addEventListener(type,event=>{
+  if(event.pointerId===togglePointer)togglePointer=null;
+});
+vibratoLabel.addEventListener('click',event=>{
+  if(suppressTouchClick && event.isTrusted && event.detail>0){
+    event.preventDefault();
+    suppressTouchClick=false;
+  }
+},true);
+$('#trackpad-controls').addEventListener('change',event=>{
+  if(event.target.id==='trackpad-vibrato'){
+    settings.trackpad.vibrato=event.target.checked;
+    trackpad.setVibrato(settings.trackpad.vibrato);
+    save();
+    updateTrackpadGuide();
+    return;
+  }
+  trackpad.release();
+  Object.assign(settings.trackpad,{
+    mode:$('#trackpad-mode').value,root:Number($('#trackpad-root').value),
+    octave:Number($('#trackpad-octave').value),scale:$('#trackpad-scale').value,
+  });
+  save();
+  renderTrackpad();
+  updateOutput();
+});
 function lightPads() {
   for(const el of all('.pad')) {
     const idx=Number(el.dataset.index);
@@ -155,7 +273,7 @@ function lightPads() {
     const index=last?.i??(mode==='chords'?latched[0]:null);
     $('#note-readout').textContent=index==null?'—':mode==='chords'?chord(index).name:settings.drums[index].name||t(settings.drums[index].voice);
   }
-  $('.signal').classList.toggle('hot',held.size>0||latched.some(i=>i!==null)||lastFrame?.active===true);
+  $('.signal').classList.toggle('hot',held.size>0||trackpadContacts.size>0||latched.some(i=>i!==null)||lastFrame?.active===true);
 }
 function lift(owner) {
   if(!held.has(owner)) return;
@@ -447,8 +565,9 @@ function renderMapping() {
     },id=>{lift('test-'+id);btn.classList.toggle('active',[...held.values()].some(h=>h.mode==='test'));});
   }
 }
+const trackpadPart=()=>settings.trackpad.mode==='drums'?'drums':'trackpad';
 function updateOutput() {
-  const route=engine.routes[mode];
+  const route=engine.routes[mode==='trackpad'?trackpadPart():mode];
   if (route.mode==='internal') $('#deck-right').textContent=t('builtInSound');
   else $('#deck-right').textContent=(route.mode==='both'?t('builtInAndMidi'):'MIDI')+' · CH '+String(route.channel).padStart(2,'0');
   $('#air-speaker').hidden=mode!=='air'||route.mode!=='midi';
@@ -463,14 +582,16 @@ function renderInstrument() {
   const chordSettings=mode==='chords'||ensemble;
   $('#helper-keyboard-row').hidden=mode!=='helper'||ensemble;
   $('#helper-keyboard-mode').value=settings.helperKeyboardMode;
-  $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys;
+  const isTrackpad=mode==='trackpad';
+  $('#trackpad-pane').hidden=!isTrackpad;
+  $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys||isTrackpad;
   $('#key-controls').hidden=!chordSettings;$('#bank-options').hidden=!isKeys&&!ensemble;
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
   $('#drum-edit').hidden=mode!=='drums'&&!ensemble;paintDirect();
-  const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad'};
+  const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad',trackpad:'trackpad'};
   $('#return-scale').hidden=!chordSettings||!pads.activeBank;
-  $('#play-title').textContent=pads.loadedBanks[mode]?.name||t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller'})[mode]);
+  $('#play-title').textContent=pads.loadedBanks[mode]?.name||t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller',trackpad:'poly'})[mode]);
   updateOutput();
   $('#note-readout').textContent='—';$('#latch').setAttribute('aria-pressed',String(pads.latch));
   if(isKeys||ensemble) {
@@ -479,10 +600,12 @@ function renderInstrument() {
       $('#play-guide').textContent=t(mode==='drums'?'drumGuide':pads.latch?'latchGuide':'chordGuide');makePads();
     }
   }
-  if(!isKeys) {selectOptions($('#source'),['touch','motion','camera','depth'],settings.source);renderMapping();updateSensorUI();}
+  if(isTrackpad)renderTrackpad();
+  else if(!isKeys) {selectOptions($('#source'),['touch','motion','camera','depth'],settings.source);renderMapping();updateSensorUI();}
   table?.refresh();
 }
 function releaseHands(surfacesOnly=false) {
+  trackpad.release();
   contactEnds.clear();
   drumRevision[0]++;drumRevision[1]++;
   table?.clearHelper();
@@ -574,7 +697,9 @@ const openPadLibrary=makePadLibrary({t,language:()=>settings.lang,getPart:()=>mo
     pads.loadedBanks[part]=info;save();renderInstrument();
   }
 });
-makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
+const openDrumEditor=makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
+$('#trackpad-edit-drums').onclick=openDrumEditor;
+$('#trackpad-kits').onclick=()=>openPadLibrary('drums','kits');
 $('#chord-direct').onclick=()=>{
   const pads=editProfile();pads.directChords=!pads.directChords;
   engine.setDirectChords(pads.directChords,editGroup());paintDirect();save();
@@ -656,7 +781,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHand
 releaseOnStudioBlur(()=>releaseHands(true));
 document.addEventListener('freeze',()=>{panic();mixer.closeReceiver();});
 window.addEventListener('pagehide',()=>{panic();mixer.closeReceiver();});
-mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,onSignal:signal,onChange:updateOutput});
+mixer=makeMixer({engine,t,getLanguage:()=>settings.lang,trackpadPart,onSignal:signal,onChange:updateOutput});
 table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   active:()=>settings.tabletop.enabled && settings.tabletop.seats.helper.visible,
   renderBank:makePads,
