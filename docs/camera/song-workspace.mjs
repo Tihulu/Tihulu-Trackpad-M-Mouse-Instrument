@@ -1,10 +1,10 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {studioScales} from "./scale-catalog.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {createSongTransport} from "./song-player.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {studioScales} from "./scale-catalog.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {createSongTransport} from "./song-player.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

@@ -1,8 +1,8 @@
-import {performanceTimers} from './performance-timers.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
-import {mountPenKit} from "./pen-kit.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
+import {performanceTimers} from './performance-timers.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {mountPenKit} from "./pen-kit.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -159,11 +159,14 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     tracker.reset();kit.clearTips();tracking("");release("pen");show(key);
   }
   const closeCanvas=document.createElement("canvas");
+  // The two pens usually request differently sized close-ups. Reuse a single
+  // backing store and read only the rectangle just drawn for that pen.
+  const closeSize=256;
+  closeCanvas.width=closeSize;closeCanvas.height=closeSize;
   let closeContext=null;
   function readArea(box){
-    const sw=box.width*video.videoWidth,sh=box.height*video.videoHeight,scale=Math.min(1,256/Math.max(sw,sh));
+    const sw=box.width*video.videoWidth,sh=box.height*video.videoHeight,scale=Math.min(1,closeSize/Math.max(sw,sh));
     const w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
-    if(closeCanvas.width!==w || closeCanvas.height!==h){closeCanvas.width=w;closeCanvas.height=h;}
     closeContext??=closeCanvas.getContext("2d",{willReadFrequently:true});
     closeContext.drawImage(video,box.x*video.videoWidth,box.y*video.videoHeight,sw,sh,0,0,w,h);
     return closeContext.getImageData(0,0,w,h);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.8632117d39cb54fd01fcc820efe253004fb5e04a.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -645,7 +645,8 @@ export function penStrikeTarget(point,zones) {
       if(d<centerDistance){centerDistance=d;inside=zone.id;}
     }else {
       const marginX=clamp(zone.width*.26,.026,.07);
-      const marginY=clamp(zone.height*.18,.018,.044);
+    const rim=clamp(zone.height*.18,.018,.044);
+    const marginY=point.y<zone.y && Number.isFinite(zone.aimAbove) ? Math.max(rim,zone.aimAbove) : rim;
       if((dx/marginX)**2+(dy/marginY)**2>1)continue;
       const d=Math.hypot(dx,dy);
       if(d<best){second=best;best=d;near=zone.id;}
@@ -659,24 +660,29 @@ function resetStroke(t) {
   t.strokeStart=null;
   t.nearExit=null;
   t.deepest=null;
+  t.liftedAt=-Infinity;
   t.history.length=0;
 }
 
-function strike(t,p,now,zones,minSpeed) {
+function strike(t,p,now,zones,minSpeed,shaft=null) {
   const prior=t.point,elapsed=now-t.time;
   if(!prior || t.missed || elapsed<=0 || elapsed>180 || !zones.length){
     resetStroke(t);
     t.strokeStart=p;
-    t.history.push({point:p,time:now});
+    t.history.push({point:p,time:now,shaft});
     return null;
   }
   const history=t.history;
   // Fit speed to observed travel over a short window. A single pixel on a
   // high-frame-rate webcam must not turn hand tremor into a loud hit.
   while(history.length>1 && now-history[0].time>110)history.shift();
-  history.push({point:p,time:now});
+  history.push({point:p,time:now,shaft});
   const travel=.019+minSpeed*.014;
-  const rebound=.016+minSpeed*.013;
+  // A compact wrist stroke needs a shorter lift than a swept rim crossing.
+  // Treat a measured lift and its ensuing fall as separate phases per pen.
+  const compactTravel=.009+minSpeed*.0075;
+  const rebound=.0075+minSpeed*.007;
+  if(history.some(s=>s.point.y-p.y>=rebound && s.point.y-p.y>Math.abs(s.point.x-p.x)*.95))t.liftedAt=now;
   if(t.deepest!==null){
     t.deepest=Math.max(t.deepest,p.y);
     if(t.deepest-p.y<rebound)return null;
@@ -703,17 +709,51 @@ function strike(t,p,now,zones,minSpeed) {
   // rest after moving sideways into position. It need not cross a box edge.
   const dy=p.y-prior.y;
   if(!t.strokeStart || dy<-.002 || Math.abs(p.x-prior.x)>Math.abs(dy)*2+.012)t.strokeStart=p;
-  if(history.length>1 && now-history[0].time>=65 &&
-      history.every(s=>Math.abs(p.y-s.point.y)<.009))t.strokeStart=p;
+  if(Math.abs(dy)<.002 && history.length>1 && now-history[0].time>=65 &&
+      history.every(s=>Math.abs(p.y-s.point.y)<.004))t.strokeStart=p;
   const drop=p.y-t.strokeStart.y;
-  if(dy<=0 || drop<travel || now-t.lastHit<45)return null;
-  let speed=0;
-  for(const sample of history){
-    const fall=p.y-sample.point.y;
-    if(fall<Math.min(travel,.017) || fall<Math.abs(p.x-sample.point.x)*.45)continue;
-    speed=Math.max(speed,1000*fall/(now-sample.time));
+  if(dy<=0 || drop<compactTravel || now-t.lastHit<45)return null;
+  let speed=0,compactSpeed=0;
+  for(const s of history){
+    const fall=p.y-s.point.y,side=Math.abs(p.x-s.point.x);
+    if(fall>=Math.min(travel,.017) && fall>=side*.45){
+      speed=Math.max(speed,1000*fall/(now-s.time));
+    }
+    if(fall>=compactTravel*.70 && side<=fall*.65+.0015){
+      compactSpeed=Math.max(compactSpeed,1000*fall/(now-s.time));
+    }
   }
-  if(speed<minSpeed)return null;
+  if(drop<travel || speed<minSpeed){
+    if(compactSpeed<minSpeed*.38 || Math.abs(p.x-t.strokeStart.x)>drop*.65+.0015)return null;
+    const target=penStrikeTarget(p,zones);
+    if(target===null || target!==penStrikeTarget(t.strokeStart,zones))return null;
+    const head=zones.find(zone=>zone?.id===target);
+    if(t.strokeStart.y<head.y && p.y>=head.y)return null;
+    // A moving grey barrel can make a native close-up pick a slightly
+    // different cap pixel during sideways travel. Its independently fitted
+    // shaft should also show the fall, without swinging sideways about a
+    // stationary playing tip.
+    const start=history.find(s=>s.point===t.strokeStart)??history[0];
+    if(shaft && start.shaft){
+      const guideFall=shaft.y-start.shaft.y;
+      const guideSide=Math.abs(shaft.x-start.shaft.x);
+      const farSide=Math.abs(shaft.otherX-start.shaft.otherX);
+      if(guideFall<compactTravel*.70 || guideSide>drop*.78+.003 ||
+         farSide>Math.max(.017,drop*1.05))return null;
+    }
+    // The first small tap needs measured movement towards the contact.
+    // For repeats the preceding lift already confirms a reversal.
+    if(now-t.liftedAt>170){
+      let falling=0,quiet=history.length>=3;
+      for(let i=0;i<history.length-1;i++){
+        const sample=history[i];
+        if(sample.time>=start.time && history[i+1].point.y-sample.point.y>=.0025)falling++;
+        if(distance(sample.point,t.strokeStart)>.004)quiet=false;
+      }
+      if(falling<2 && !quiet)return null;
+    }
+    speed=compactSpeed;
+  }
 
   // Sweep the last measured segment so a quick stroke can cross a whole
   // drum between frames. Only the first intersected rim sounds.
@@ -1002,7 +1042,7 @@ export function createPenTracker(options={}) {
         const acquiring=Boolean(shaftRefs[id]) && now-state.time>180;
         if(acquiring)resetStroke(state);
         else {
-          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
+          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed,wide[id]);
           if(hit)hits.push({pen:id,...hit});
         }
         state.point=point;state.time=now;state.missed=acquiring;
