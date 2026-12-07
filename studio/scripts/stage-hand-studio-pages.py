@@ -57,6 +57,10 @@ def public_html(body, revision, drums=False):
         text = text.replace('href="/gesture/drums.html"', 'href="./drums.html"')
         text = text.replace('<a href="/classic">Keyboard &amp; MIDI tools</a>',
                             '<a href="../">Tihulu home</a>')
+        receipt = '<p role="status" id="receipt"></p>'
+        if text.count(receipt) != 1:
+            raise ValueError("Could not locate the Hand Studio MIDI output controls.")
+        text = text.replace(receipt, receipt + '\n<div id="midiPitchCheck" data-module="../shared/pitch-check.js"></div>')
     if re.search(r'(?:href|src)="/(?!/)', text):
         raise ValueError("The public player still contains a server-root URL.")
     meta = '<meta http-equiv="Content-Security-Policy" content="' + html.escape(POLICY, quote=True) + '">\n'
