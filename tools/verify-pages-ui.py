@@ -34,10 +34,20 @@ def verify(browser, url):
         frames[key] = frame
     page.click('#stage-mode')
     assert page.locator('#stage-mode').get_attribute('aria-pressed') == 'true'
+    page.locator('#stage[data-layout="windows"]').wait_for()
     assert page.locator('[data-panel]').evaluate_all(
         "(panels) => panels.every(el => el.getBoundingClientRect().bottom <= innerHeight + 1)"
     )
     page.click('#stage-mode')
+    page.click('#layout-windows')
+    page.locator('#window-dock').wait_for()
+    page.click('[data-window-activate="piano"]')
+    page.click('[data-panel="piano"] [data-window-minimize]')
+    assert page.locator('[data-panel="piano"]').get_attribute('data-minimized') == 'true'
+    page.click('[data-window-activate="piano"]')
+    page.click('[data-panel="piano"] [data-window-maximize]')
+    assert page.locator('[data-panel="piano"]').get_attribute('data-maximized') == 'true'
+    page.click('#window-arrange')
     page.click('#layout-focus')
     for key in frames:
         page.select_option('#focus-instrument', key)
@@ -68,6 +78,8 @@ def verify(browser, url):
     page.route(block, lambda route: route.fulfill(status=503, content_type="text/html", body="<p>Offline</p>"))
     page.goto(url + '?view=stage')
     assert page.locator('#stage-mode').get_attribute('aria-pressed') == 'true'
+    page.locator('#stage[data-layout="windows"]').wait_for()
+    page.locator('#window-dock').wait_for()
     retry = page.locator('[data-panel="gamepad"] .redo')
     retry.wait_for(state="visible")
     piano = page.locator('iframe[data-studio="piano"]').element_handle().content_frame()
@@ -96,7 +108,8 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             env = {**os.environ, "PLAYWRIGHT_MODULE": str(driver / "package")}
             if executable:
                 env["CHROME_BIN"] = executable
-            subprocess.run([str(driver / "node"), str(root.parent / "tests/performance-studio/ensemble-browser.cjs"),
-                            f"http://127.0.0.1:{server.server_port}/"], env=env, check=True)
+            for script in ["ensemble-browser.cjs", "window-browser.cjs"]:
+                subprocess.run([str(driver / "node"), str(root.parent / "tests/performance-studio" / script),
+                                f"http://127.0.0.1:{server.server_port}/"], env=env, check=True)
         print(f"PASS {engine}: four live panels, persistent layouts, tempo, language, mobile and independent recovery")
     server.shutdown()

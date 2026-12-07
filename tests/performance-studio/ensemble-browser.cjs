@@ -47,39 +47,43 @@ function installDevices() {
       }),
     }];
   }});
-  if (location.pathname.endsWith('/camera/')) {
-    fixture.pinched = false;
-    fixture.detected = 0;
-    navigator.mediaDevices.getUserMedia = async () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 320;
-      canvas.height = 240;
-      const ctx = canvas.getContext('2d');
-      const draw = () => ctx.fillRect(0,0,320,240);
-      draw();
-      const timer = setInterval(draw,40);
-      const stream = canvas.captureStream(25);
-      stream.addEventListener('inactive',() => clearInterval(timer),{once:true});
-      return stream;
-    };
-    const connect = AudioNode.prototype.connect;
-    const meters = [];
-    AudioNode.prototype.connect = function(target,...args) {
-      if (target instanceof AudioDestinationNode) {
-        const meter = this.context.createAnalyser();
-        meter.fftSize = 512;
-        connect.call(this,meter);
-        meters.push(meter);
-      }
-      return connect.call(this,target,...args);
-    };
-    fixture.hasSound = () => meters.some(meter => {
-      if (meter.context.state !== 'running') return false;
-      const samples = new Float32Array(meter.fftSize);
-      meter.getFloatTimeDomainData(samples);
-      return samples.some(value => Math.abs(value) > .0001);
-    });
-  }
+}
+
+// Install in the loaded instrument frame. During a browser init script the
+// iframe may still report about:blank even though its eventual URL is /camera/.
+function installHandCamera() {
+  const fixture=window.ensembleTest;
+  fixture.pinched = false;
+  fixture.detected = 0;
+  navigator.mediaDevices.getUserMedia = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    const draw = () => ctx.fillRect(0,0,320,240);
+    draw();
+    const timer = setInterval(draw,40);
+    const stream = canvas.captureStream(25);
+    stream.addEventListener('inactive',() => clearInterval(timer),{once:true});
+    return stream;
+  };
+  const connect = AudioNode.prototype.connect;
+  const meters = [];
+  AudioNode.prototype.connect = function(target,...args) {
+    if (target instanceof AudioDestinationNode) {
+      const meter = this.context.createAnalyser();
+      meter.fftSize = 512;
+      connect.call(this,meter);
+      meters.push(meter);
+    }
+    return connect.call(this,target,...args);
+  };
+  fixture.hasSound = () => meters.some(meter => {
+    if (meter.context.state !== 'running') return false;
+    const samples = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(samples);
+    return samples.some(value => Math.abs(value) > .0001);
+  });
 }
 
 // Supply only the detector observations. The real camera stream, gesture mapper,
@@ -149,6 +153,7 @@ async function check(url) {
       await page.selectOption('#focus-instrument',key);
     }
     const {pocket,piano,gamepad,hand} = frames;
+    await hand.evaluate(installHandCamera);
 
     await page.click('#session-settings');
     await page.fill('#session-bpm','126');

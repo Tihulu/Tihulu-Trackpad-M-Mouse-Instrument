@@ -37,6 +37,7 @@
         <div class="workspace-actions">
           <div class="layout-switch" role="group" aria-label="Workspace layout">
             <button type="button" id="layout-grid" aria-pressed="true"><i data-icon="grid"></i><span data-tr="Izgara">Grid</span></button>
+            <button type="button" id="layout-windows" aria-pressed="false"><i data-icon="windows"></i><span data-tr="Pencereler">Windows</span></button>
             <button type="button" id="layout-focus" aria-pressed="false"><i data-icon="focus"></i><span data-tr="Odak">Focus</span></button>
           </div>
           <button class="utility" id="stage-mode" type="button" aria-pressed="false" aria-label="Stage view" data-tr-label="Sahne görünümü"><i data-icon="stage"></i><span data-tr="Sahne">Stage view</span></button>
@@ -46,7 +47,13 @@
       </div>
       <div id="focus-bar" hidden><label for="focus-instrument" data-tr="Öndeki enstrüman">Focused instrument</label><select id="focus-instrument"></select></div>
       </div>
-      <div id="stage" data-layout="grid"></div>
+      <div id="stage" data-layout="grid">
+        <div id="windows-empty" hidden><i data-icon="windows"></i><p data-tr="Pencereleri tekrar açmak için aşağıdan bir enstrüman seç.">Choose an instrument below to restore its window.</p></div>
+      </div>
+      <div id="window-dock" role="group" aria-label="Instrument windows" data-tr-label="Enstrüman pencereleri" hidden>
+        <div id="window-list"></div>
+        <button type="button" id="window-arrange" class="utility"><i data-icon="grid"></i><span data-tr="Düzenle">Arrange</span></button>
+      </div>
       <p class="sr" role="status" id="announcement"></p>
       <noscript><p>Enable JavaScript to play the four instruments together. <a href="./studios/">Open the studio directory.</a></p></noscript>
     </section>

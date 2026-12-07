@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {mountPerformanceStudio} from '../shared/performance-embed.js';
+import {createWindowManager} from './windows.js';
 
 const studios = [
   {key:'pocket', name:'Pocket Studio', path:'mobile-studio/', kind:['Pads & loops','Padler ve loop'], ready:'#pads .pad', tempo:'tempo',
@@ -17,6 +18,11 @@ const layoutKey = 'tihulu.performance.layout.v1';
 const icons = {
   grid:'<rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/>',
   focus:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16"/>',
+  windows:'<path d="M4 15H2V3h14v2"/><rect x="6" y="7" width="16" height="14" rx="2"/><path d="M6 11h16"/>',
+  minimize:'<path d="M5 17h14"/>',
+  maximize:'<rect x="4" y="4" width="16" height="16" rx="1.6"/>',
+  restore:'<path d="M8 7V3h13v13h-4"/><rect x="3" y="8" width="13" height="13" rx="1.5"/>',
+  resize:'<path d="m5 20 15-15m-8 15 8-8"/>',
   expand:'<path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>',
   collapse:'<path d="M20 4l-6 6m0-5v5h5M4 20l6-6m-5 0h5v5"/>',
   settings:'<path d="M3 6h10m4 0h4M3 18h4m4 0h10"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="18" r="2"/>',
@@ -42,11 +48,12 @@ let layout = 'grid', featured = 'pocket', stageMode = false;
 try {
   const pref = JSON.parse(stored(layoutKey));
   stageMode = pref?.stageMode === true;
-  if (pref?.layout === 'focus') layout = 'focus';
+  if (pref?.layout === 'focus' || pref?.layout === 'windows') layout = pref.layout;
   if (studios.some(s => s.key === pref?.featured)) featured = pref.featured;
 } catch { /* Unknown older settings. */ }
-if (new URLSearchParams(location.search).get('view') === 'stage') {
-  layout='grid';
+const view = new URLSearchParams(location.search).get('view');
+if (view === 'stage' || view === 'windows') {
+  layout='windows';
   stageMode=true;
 }
 const tr = (en,turkish) => lang === 'tr' ? turkish : en;
@@ -75,6 +82,32 @@ function updateStatus() {
   $('#panic').disabled = loaded === 0;
   $('#apply-tempo').disabled = !studios.filter(s => s.tempo).every(s => frames.get(s.key)?.adapter);
 }
+function labelControl(button,label) {
+  button.title=label;
+  button.setAttribute('aria-label',label);
+}
+function paintWindows({active,minimized}) {
+  $('#windows-empty').hidden = layout!=='windows' || minimized.length!==studios.length;
+  for (const {key,name} of studios) {
+    const item=frames.get(key);
+    const maximized=item.panel.dataset.maximized==='true';
+    const tucked=minimized.includes(key);
+    item.dock.dataset.minimized=String(tucked);
+    item.dock.setAttribute('aria-pressed',String(active===key && !tucked));
+    labelControl(item.dock, tucked ? tr('Restore '+name,name+' penceresini geri getir') : tr('Bring '+name+' to front',name+' penceresini öne getir'));
+    labelControl(item.minimize,tr('Minimize '+name,name+' penceresini küçült'));
+    labelControl(item.maximize,maximized ? tr('Restore window size','Önceki boyuta dön') : tr('Maximize '+name,name+' penceresini büyüt'));
+    item.maximize.setAttribute('aria-pressed',String(maximized));
+    const icon=maximized?'restore':'maximize';
+    if (item.maximize.firstElementChild.dataset.icon!==icon) paintIcon(item.maximize.firstElementChild,icon);
+    item.resize.hidden=layout!=='windows' || maximized;
+    const resizeHint=tr('Resize '+name+' · drag or use arrow keys',name+' boyutunu değiştir · sürükle veya yön tuşlarını kullan');
+    labelControl(item.resize,resizeHint);
+    const dragHint=tr('Drag to move. Arrow keys move, Shift + arrows resize.','Taşımak için sürükle. Yön tuşları taşır, Shift + yön tuşları boyutlandırır.');
+    if (layout==='windows') item.handle.title=dragHint;
+    else item.handle.removeAttribute('title');
+  }
+}
 function applyLayout() {
   stage.dataset.layout = layout;
   document.body.classList.toggle('stage-mode',stageMode);
@@ -83,10 +116,18 @@ function applyLayout() {
   $('#stage-mode').title = stageMode ? tr('Exit stage view','Sahne görünümünden çık') : tr('Fit the workspace to this window','Çalım alanını pencereye sığdır');
   $('#layout-grid').setAttribute('aria-pressed',String(layout==='grid'));
   $('#layout-focus').setAttribute('aria-pressed',String(layout==='focus'));
+  const windowed=layout==='windows';
+  $('#layout-windows').setAttribute('aria-pressed',String(windowed));
+  $('#window-dock').hidden=!windowed;
+  labelControl($('#window-arrange'),tr('Arrange all four windows','Dört pencereyi yeniden düzenle'));
   $('#focus-bar').hidden = layout!=='focus';
   $('#focus-instrument').value = featured;
   for (const s of studios) {
     const item = frames.get(s.key);
+    item.expand.hidden=windowed;
+    item.minimize.hidden=!windowed;
+    item.maximize.hidden=!windowed;
+    item.handle.tabIndex=windowed?0:-1;
     const selected = layout==='focus' && featured===s.key;
     item.panel.dataset.featured = String(selected);
     const label = selected ? tr('Return to grid','Izgaraya dön') : tr('Expand ','Büyüt · ')+s.name;
@@ -95,6 +136,8 @@ function applyLayout() {
     item.expand.setAttribute('aria-pressed',String(selected));
     paintIcon(item.expand.firstElementChild,selected?'collapse':'expand');
   }
+  wm.setEnabled(windowed);
+  paintWindows(wm.snapshot());
 }
 function choose(nextLayout,studio=featured) {
   layout=nextLayout; featured=studio;
@@ -122,11 +165,44 @@ function makePanel(s) {
   panel.className = 'studio-panel';
   panel.dataset.panel = s.key;
   panel.setAttribute('aria-labelledby','title-'+s.key);
-  panel.innerHTML = '<header class="panel-top"><div class="panel-title"><i></i><h3></h3><span class="panel-type"></span></div><button class="icon-button" type="button"><i></i></button></header><div class="panel-error" hidden><strong></strong><button type="button" class="redo"></button></div>';
+  panel.innerHTML = `<header class="panel-top" data-window-handle>
+    <div class="panel-title"><i></i><h3></h3><span class="panel-type"></span></div>
+    <div class="window-actions">
+      <button class="icon-button" type="button" data-window-minimize hidden><i></i></button>
+      <button class="icon-button" type="button" data-window-maximize hidden><i></i></button>
+      <button class="icon-button" type="button" data-focus-studio><i></i></button>
+    </div>
+  </header>
+  <button type="button" class="resize-window" data-window-resize hidden><i></i></button>
+  <div class="panel-error" hidden><strong></strong><button type="button" class="redo"></button></div>`;
   panel.querySelector('h3').id = 'title-'+s.key;
   panel.querySelector('h3').textContent = s.name;
   paintIcon(panel.querySelector('.panel-title i'),s.key);
-  const expand = panel.querySelector('.icon-button'), error=panel.querySelector('.panel-error'), retry=error.querySelector('button');
+  const expand=panel.querySelector('[data-focus-studio]'), error=panel.querySelector('.panel-error'), retry=error.querySelector('button');
+  const handle=panel.querySelector('[data-window-handle]');
+  handle.setAttribute('aria-labelledby','title-'+s.key);
+  const minimize=panel.querySelector('[data-window-minimize]'), maximize=panel.querySelector('[data-window-maximize]');
+  const resize=panel.querySelector('[data-window-resize]');
+  paintIcon(minimize.firstElementChild,'minimize');
+  paintIcon(resize.firstElementChild,'resize');
+  const dock=document.createElement('button');
+  dock.type='button';
+  dock.dataset.windowActivate=s.key;
+  dock.innerHTML='<i></i><span></span>';
+  dock.querySelector('span').textContent=s.name;
+  paintIcon(dock.firstElementChild,s.key);
+  panel.id='window-'+s.key;
+  dock.setAttribute('aria-controls',panel.id);
+  $('#window-list').append(dock);
+  dock.onclick=()=>{
+    wm.activate(s.key);
+    handle.focus({preventScroll:true});
+  };
+  minimize.onclick=()=>{
+    wm.minimize(s.key);
+    dock.focus({preventScroll:true});
+  };
+  maximize.onclick=()=>wm.toggleMaximize(s.key);
   expand.dataset.focusStudio = s.key;
   expand.onclick = () => {
     const next = layout==='focus' && featured===s.key ? 'grid' : 'focus';
@@ -140,7 +216,7 @@ function makePanel(s) {
   frame.title = s.name;
   frame.dataset.studio = s.key;
   frame.allow = ['autoplay','midi','fullscreen',...s.devices.split(';').map(v=>v.trim()).filter(Boolean)].join('; ');
-  const item = {panel,frame,expand,error,retry,adapter:null};
+  const item = {panel,frame,expand,error,retry,dock,handle,minimize,maximize,resize,adapter:null};
   frames.set(s.key,item);
   const studioUrl = new URL(s.path+'?performance=1',location.href);
   function load() {
@@ -175,13 +251,22 @@ function makePanel(s) {
   stage.append(panel);
 }
 for (const s of studios) makePanel(s);
+const wm=createWindowManager(stage,{onChange:paintWindows});
 paintLanguage();
 $('#layout-grid').onclick=()=>choose('grid');
 $('#layout-focus').onclick=()=>choose('focus');
+$('#layout-windows').onclick=()=>{
+  choose('windows');
+  $('#workspace').scrollIntoView({block:'start'});
+};
+$('#window-arrange').onclick=()=>{
+  wm.arrange();
+  notify(tr('Four windows arranged.','Dört pencere düzenlendi.'));
+};
 $('#focus-instrument').onchange=event=>choose('focus',event.target.value);
 $('#stage-mode').onclick=()=>{
   stageMode=!stageMode;
-  choose(stageMode?'grid':layout);
+  choose(stageMode ? 'windows' : layout);
   if (stageMode) window.scrollTo(0,0);
   else $('#workspace').scrollIntoView({block:'start'});
 };

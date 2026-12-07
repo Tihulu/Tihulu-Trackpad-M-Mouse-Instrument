@@ -34,3 +34,78 @@ dialog{border:1px solid #535b49;border-radius:13px;background:#22271f;color:var(
   #stage-mode{min-width:32px}
   #stage-mode span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
+
+.window-actions {display:flex;align-items:center;gap:2px}
+.workspace-toolbar {flex-wrap:wrap}
+#stage[data-layout=windows] {
+  position:relative; isolation:isolate; display:block; height:76vh; height:76dvh; min-height:330px;
+  overflow:hidden; background-color:#191d18; border-radius:8px;
+  background-image:radial-gradient(#41483a 1px,transparent 1px); background-size:16px 16px;
+}
+#stage[data-layout=windows] .studio-panel {
+  position:absolute; left:var(--win-x,0); top:var(--win-y,0); width:var(--win-w,50%); height:var(--win-h,50%);
+  z-index:var(--win-z,1); box-shadow:0 5px 19px #0005;
+}
+#stage[data-layout=windows] .studio-panel[data-front=true] {
+  border-color:color-mix(in srgb,var(--accent) 78%,#333a2c); box-shadow:0 5px 22px #0008;
+}
+#stage[data-layout=windows] .studio-panel[data-front=true] .panel-top {
+  background:color-mix(in srgb,var(--accent) 8%,var(--panel));
+}
+#stage[data-layout=windows] .panel-top {
+  cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; min-height:41px; padding:4px 7px 4px 9px;
+}
+#stage[data-layout=windows] .panel-top:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
+#stage[data-layout=windows] .panel-top .icon-button {width:32px;min-height:32px}
+#stage[data-layout=windows] .panel-type {display:none}
+#stage[data-layout=windows] .panel-top:active {cursor:grabbing}
+#stage[data-layout=windows] .panel-title h3 {font-size:16px}
+#stage[data-layout=windows] .studio-panel[data-minimized=true] {
+  opacity:0; clip-path:inset(100%); pointer-events:none;
+}
+#stage.window-dragging iframe {pointer-events:none}
+.resize-window {
+  position:absolute; right:0; bottom:0; z-index:1; width:24px; height:24px; padding:4px 2px 1px 5px;
+  display:grid; place-items:center; border-radius:8px 0 0 0; cursor:nwse-resize; touch-action:none;
+  color:var(--accent); background:#272d24; border:1px solid #5c6653; border-width:1px 0 0 1px;
+}
+.resize-window:focus-visible {outline-offset:-3px}
+#window-dock {
+  position:sticky; bottom:0; z-index:2; display:flex; justify-content:space-between; align-items:center; gap:10px;
+  flex:none; margin-top:6px; padding:6px 0 max(6px,env(safe-area-inset-bottom)); background:var(--base);
+}
+#window-list {display:flex;gap:4px;align-items:stretch;min-width:0}
+#window-dock button {
+  display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;
+  padding:5px 12px;border:1px solid var(--edge);border-radius:7px;background:#272d24;
+  color:#dce3d3;font-size:13px;font-weight:580;
+}
+#window-dock button[data-window-activate=pocket] {--accent:#b6d88c}
+#window-dock button[data-window-activate=hand] {--accent:#efad8e}
+#window-dock button[data-window-activate=gamepad] {--accent:#c1b0e3}
+#window-dock button[data-window-activate=piano] {--accent:#8ccdc4}
+#window-list button>i {color:var(--accent)}
+#window-list button[aria-pressed=true] {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--base))}
+#window-list button[data-minimized=true] {background:transparent;border-style:dashed;color:var(--muted)}
+#window-dock button:hover {background:#393f32}
+#windows-empty {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:8px;padding:16px;text-align:center;color:var(--muted)}
+#windows-empty svg {width:28px;height:28px;color:var(--lime)}
+#windows-empty p {margin:0;font-size:15px}
+.stage-mode[data-layout=windows] #workspace {display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:270px}
+.stage-mode[data-layout=windows] #stage {flex:1;min-height:0}
+@media(max-width:760px) {
+  .workspace-actions{flex-wrap:wrap}
+  #window-dock{gap:5px}
+  #window-list{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #window-dock button{font-size:11px;gap:4px;padding:4px 3px;min-height:38px}
+  #window-list button{flex-direction:column;line-height:1.08}
+  #window-arrange{flex-direction:column}
+}
+@media(max-width:580px) {
+  .workspace-actions .layout-switch button{gap:4px;padding-inline:6px}
+  #window-list button span{font-size:10px}
+}
+@media(pointer:coarse) {
+  #stage[data-layout=windows] .panel-top .icon-button{min-height:38px;width:38px}
+  .resize-window{width:29px;height:29px}
+}
