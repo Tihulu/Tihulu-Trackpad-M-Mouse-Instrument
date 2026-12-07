@@ -80,6 +80,11 @@ def verify(browser, url):
     assert page.locator('#stage-mode').get_attribute('aria-pressed') == 'true'
     page.locator('#stage[data-layout="windows"]').wait_for()
     page.locator('#window-dock').wait_for()
+    pocket = page.frame_locator('iframe[data-studio="pocket"]')
+    pocket.locator('#trackpad-surface').wait_for()
+    assert pocket.locator('[data-tab="trackpad"]').get_attribute('aria-pressed') == 'true'
+    pocket.locator('#trackpad-mode').select_option('drums')
+    assert pocket.locator('#trackpad-surface .trackpad-drum').count() == 16
     retry = page.locator('[data-panel="gamepad"] .redo')
     retry.wait_for(state="visible")
     piano = page.locator('iframe[data-studio="piano"]').element_handle().content_frame()
