@@ -61,8 +61,17 @@ function language(lang){
   document.documentElement.lang=lang;
   for(const article of document.querySelectorAll('article'))article.hidden=article.lang!==lang;
   button.textContent=lang==='tr'?'English':'Türkçe';
+  try{localStorage.setItem('tihulu.mac-studio.lang.v1',lang);}catch{}
 }
 let initial='en';try{if(localStorage.getItem('tihulu.mac-studio.lang.v1')==='tr')initial='tr';}catch{}
-language(initial);button.onclick=()=>language(document.documentElement.lang==='tr'?'en':'tr');
+const url=new URL(location.href);
+const requested=url.searchParams.get('lang');
+language(requested==='en'||requested==='tr'?requested:initial);
+button.onclick=()=>{
+  const next=document.documentElement.lang==='tr'?'en':'tr';
+  url.searchParams.set('lang',next);
+  history.replaceState(null,'',url);
+  language(next);
+};
 </script>
 </body></html>

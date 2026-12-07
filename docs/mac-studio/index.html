@@ -28,7 +28,7 @@
     "../mobile-studio/trackpad.js": "../mobile-studio/trackpad.js?v=bc5b5576fb2dfba5",
     "../mobile-studio/tuned-midi.js": "../mobile-studio/tuned-midi.js?v=0af58e58217c73fa",
     "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
-    "./app.js": "./app.js?v=d25f85c50a2b796a",
+    "./app.js": "./app.js?v=b76f69623220e063",
     "./core-midi.js": "./core-midi.js?v=f9f5a28cfdfbdf97",
     "./device-controls.js": "./device-controls.js?v=81577bef037e188f",
     "./editors.js": "./editors.js?v=99fd6c9d83a94276",
@@ -43,7 +43,7 @@
 }
 </script>
 <!-- End Mac Studio assets -->
-  <script type="module" src="./app.js?v=d25f85c50a2b796a"></script>
+  <script type="module" src="./app.js?v=b76f69623220e063"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -62,7 +62,7 @@
 </svg>
 <header class="topbar">
   <a class="brand" href="../studios/" aria-label="Tihulu Studios"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Tihulu <b>Studios</b></a>
-  <div class="top-links"><a class="desk-link" href="./guide.html" data-tr="Kılavuz">Guide</a><a href="../" class="desk-link"><span data-tr="Performance Studio">Performance Studio</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a><button type="button" class="language" id="lang" aria-label="Switch to Turkish">EN / TR</button></div>
+  <div class="top-links"><a id="device-guide" class="desk-link" href="./guide.html" data-tr="Kılavuz">Guide</a><a href="../" class="desk-link"><span data-tr="Performance Studio">Performance Studio</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a><button type="button" class="language" id="lang" aria-label="Switch to Turkish">EN / TR</button></div>
 </header>
 
 <main>
@@ -124,7 +124,7 @@
         <div class="command-row"><button type="button" class="secondary" id="lid-wah" data-tr="Wah önayarı">Wah preset</button><button type="button" class="secondary" id="lid-neutral" data-tr="Nötre dön">Return to neutral</button></div><div class="calibration"><div class="cal-field"><label><span data-tr="Alt açı (°)">Low angle (°)</span><input id="lid-low" type="number" min="0" max="359" value="45"></label><button type="button" class="secondary" id="lid-learn-low" data-tr="Alt açıyı al">Capture low</button></div><div class="cal-field"><label><span data-tr="Üst açı (°)">High angle (°)</span><input id="lid-high" type="number" min="1" max="360" value="120"></label><button type="button" class="secondary" id="lid-learn-high" data-tr="Üst açıyı al">Capture high</button></div></div>
         <div class="field-grid">
           <label><span data-tr="Çalışma biçimi">Pedal mode</span><select id="lid-mode"><option value="continuous" data-tr="Sürekli">Continuous</option><option value="switch" data-tr="Anahtar">Switch</option></select></label>
-          <label><span data-tr="Hedef">Target</span><select id="lid-target"><option value="off" data-tr="Kapalı">Off</option><option value="wah">Wah · CC4</option><option value="vibrato">Vibrato · CC1</option><option value="off" data-tr="Kapalı">Off</option><option value="sustain">Sustain</option><option value="expression">Expression</option><option value="filter" data-tr="Filtre">Filter</option><option value="pitch">Pitch bend</option><option value="cc">MIDI CC</option></select></label>
+          <label><span data-tr="Hedef">Target</span><select id="lid-target"><option value="off" data-tr="Kapalı">Off</option><option value="wah">Wah · CC4</option><option value="vibrato">Vibrato · CC1</option><option value="sustain">Sustain</option><option value="expression">Expression</option><option value="filter" data-tr="Filtre">Filter</option><option value="pitch">Pitch bend</option><option value="cc">MIDI CC</option></select></label>
           <label><span>MIDI CC</span><input id="lid-cc" type="number" min="0" max="119" value="11"></label>
           <label><span data-tr="Eşik (%)">Threshold (%)</span><input id="lid-threshold" type="number" min="1" max="99" value="50"></label>
           <label><span data-tr="Anahtar davranışı">Switch behavior</span><select id="lid-behavior"><option value="momentary" data-tr="Basılı tut">Momentary</option><option value="lock" data-tr="Kilitle">Lock</option></select></label>

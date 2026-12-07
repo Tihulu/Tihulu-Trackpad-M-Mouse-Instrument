@@ -162,6 +162,7 @@ function renderView(){
 }
 function render() {
   document.documentElement.lang=lang;
+  $('device-guide').href='./guide.html?lang='+lang;
   for(const [el,en] of translations)el.textContent=lang==='tr'?el.dataset.tr:en;
   $('lang').ariaLabel=lang==='en'?'Türkçeye geç':'Switch to English';
   $('lang').textContent=lang==='en'?'EN / TR':'TR / EN';
