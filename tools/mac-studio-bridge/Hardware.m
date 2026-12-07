@@ -276,7 +276,11 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
 - (void)tick {
     [self drainFrames];
     double now=NSProcessInfo.processInfo.systemUptime;
-    if (_clicked && now-[_times[_clicked] doubleValue]>=.35) [self releaseButton];
+    // Retire vanished contacts even if the device disappears without its terminal empty frame.
+    for (NSString *source in _observations.allKeys) {
+        if ([_observations[source] count] && now-[_times[source] doubleValue]>=.35)
+            [self forwardFrame:@{@"source":source,@"contacts":@[],@"receipt":@(now)}];
+    }
     if (_lidOK && now-_lastLidReceipt>=.35) { _lidOK=NO; _emit(self.devices); }
     if (now-_lastFrame>=.015) { _lastFrame=now; [self renderMotor]; }
     if (++_ticks%8==0) [self pollLid];

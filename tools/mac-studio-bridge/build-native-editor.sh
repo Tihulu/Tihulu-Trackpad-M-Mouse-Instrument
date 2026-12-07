@@ -31,6 +31,8 @@ replace(pkg,'.executableTarget(\n            name: "NoSpeakerStudio"', '.target(
 # Never run two application delegates in the same process.
 entry=root/'Sources/NoSpeakerStudio/StudioApp.swift'
 entry.write_text(entry.read_text().split('@main\nstruct NoSpeakerStudioApp: App')[0]+'\n#endif\n')
+controller=root/'Sources/NoSpeakerStudio/StudioController.swift'
+replace(controller,'let uiInspection: Bool = {','let uiInspection: Bool = {\n        if CommandLine.arguments.contains("--verify-mac-studio-editors") { return true }')
 view=root/'Sources/NoSpeakerStudio/ContentView.swift'
 replace(view,'@State private var mode: StudioMode? = .performance',
              '@State private var mode: StudioMode? = MacStudioDeviceEditor.initialMode')

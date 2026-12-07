@@ -28,6 +28,8 @@ jobs:
           unzip -q docs/mac-studio/Tihulu-Mac-Studio-Companion.zip -d "$RUNNER_TEMP/companion"
           cd "$RUNNER_TEMP/companion/Tihulu Mac Studio Companion"
           bash "Build and Open.command" --build-only
+          xcrun clang -fobjc-arc -framework AppKit verify-editor.m -o "$RUNNER_TEMP/check-device-editor"
+          "$RUNNER_TEMP/check-device-editor" "$PWD/build/Tihulu Mac Studio.app/Contents/Frameworks/libMacStudioDeviceEditor.dylib" --verify-mac-studio-editors
           ditto -c -k --keepParent "build/Tihulu Mac Studio.app" "$RUNNER_TEMP/Tihulu-Mac-Studio-app.zip"
       - uses: actions/upload-artifact@v4
         with:

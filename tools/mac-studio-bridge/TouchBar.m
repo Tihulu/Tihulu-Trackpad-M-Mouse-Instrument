@@ -86,14 +86,15 @@
         BOOL keyboard=keys && names.count && names.count==black.count;
         if (keyboard || ([item[@"kind"] isEqual:@"chords"] && names.count)) {
             NSUInteger whites=0; for (NSUInteger j=0;j<names.count;j++) if (!keyboard || ![black[j] boolValue]) whites++;
-            double w=NSWidth(box)/MAX(1,whites);
+            BOOL startBlack=keyboard && [black.firstObject boolValue], endBlack=keyboard && [black.lastObject boolValue];
+            double w=NSWidth(box)/MAX(1,whites+(startBlack?.5:0)+(endBlack?.5:0));
             for (int pass=0;pass<2;pass++) {
-                NSUInteger before=0;
+                double before=startBlack?.5:0;
                 for (NSUInteger j=0;j<names.count;j++) {
                     BOOL accidental=keyboard && [black[j] boolValue];
                     if (accidental==(pass==1)) {
                         NSRect key=NSMakeRect(NSMinX(box)+before*w,NSMinY(box),w,NSHeight(box));
-                        if (accidental) { key.origin.x-=w*.31; key.size.width=w*.62; key.size.height*=.62; key.origin.y=NSMaxY(box)-key.size.height; }
+                        if (accidental) { key.origin.x-=w*.30; key.size.width=w*.60; key.size.height*=.62; key.origin.y=NSMaxY(box)-key.size.height; }
                         key=NSIntersectionRect(NSInsetRect(key,.5,0),box);
                         if (accidental) { [NSColor.blackColor setFill]; NSRectFill(key); }
                         else { [NSColor.grayColor setStroke]; [NSBezierPath strokeRect:key]; }
