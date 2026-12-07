@@ -1,8 +1,8 @@
-import {performanceTimers} from './performance-timers.4e13831752e574d7cf489a7de3778411122351c6.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.4e13831752e574d7cf489a7de3778411122351c6.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.4e13831752e574d7cf489a7de3778411122351c6.mjs";
-import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.4e13831752e574d7cf489a7de3778411122351c6.mjs";
-import {mountPenKit} from "./pen-kit.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {performanceTimers} from './performance-timers.727599c3787d31a8b087b3226768932fd246c89e.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {mountPenKit} from "./pen-kit.727599c3787d31a8b087b3226768932fd246c89e.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -70,7 +70,15 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if(get(id).textContent!==text) get(id).textContent=text;
   }
   function tracking(key) {info=key;message("penTrackingStatus",key);}
-  function showAcquisition(pens){
+  function showAcquisition(pens,estimates=[]){
+    const estimatedIds=estimates.flatMap((point,i)=>point ? [i+1] : []);
+    if(estimatedIds.length){
+      const ids=estimatedIds.join(", ");
+      const text=cameraLanguage==="tr" ? "Noktalı halka · kalem "+ids+" için kısa konum tahmini."
+        : "Dotted ring · estimating pen "+ids+" briefly.";
+      info="";if(get("penTrackingStatus").textContent!==text)get("penTrackingStatus").textContent=text;
+      return;
+    }
     const missing=[0,1].filter(i=>referencePoints[i] && !pens[i]);
     if(missing.length){
       const live=[0,1].filter(i=>pens[i]).map(i=>String(i+1)).join(", ");
@@ -211,7 +219,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       const sound=kit.soundFor(event.zoneId);
       if(sound && hit(sound,event.velocity,"pen"))sounded.push(event);
     }
-    kit.renderTips(result.pens,now,tracker.regions);
+    const estimates=kit.renderTips(result.pens,now,tracker.regions,result.estimates);
     for(const event of sounded)kit.flash(event.zoneId,event.pen);
     const count=result.pens.filter(Boolean).length;
     s.frames++;
@@ -225,7 +233,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       get("penFrameStatus").textContent=video.videoWidth+" × "+video.videoHeight+(s.fps ? " · "+s.fps+" fps" : "")+" · "+count+"/2 "+suffix;
       s.meterCount=count;
     }
-    showAcquisition(result.pens);
+    showAcquisition(result.pens,estimates);
   }
   function next(s) {
     if(run!==s)return;

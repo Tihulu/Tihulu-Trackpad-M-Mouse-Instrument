@@ -1,6 +1,6 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.4e13831752e574d7cf489a7de3778411122351c6.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.4e13831752e574d7cf489a7de3778411122351c6.mjs";
-import {studioScales} from "./scale-catalog.4e13831752e574d7cf489a7de3778411122351c6.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.727599c3787d31a8b087b3226768932fd246c89e.mjs";
+import {studioScales} from "./scale-catalog.727599c3787d31a8b087b3226768932fd246c89e.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
