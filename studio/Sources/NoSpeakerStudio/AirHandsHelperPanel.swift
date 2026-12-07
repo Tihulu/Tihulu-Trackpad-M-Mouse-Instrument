@@ -91,14 +91,11 @@ struct WebcamMusicLauncher: View {
     let prepareLogic: (MusicianQuickStart) -> Void
     let showDuoSetup: () -> Void
     let showFourPlayerSetup: () -> Void
-    @State private var errorMessage: String?
-    @State private var openingLocalPlayer = false
 
     var body: some View {
         Menu {
             Section("This Mac’s camera") {
-                Button("Play camera with built-in sound", action: openWebcamMusic)
-                    .disabled(openingLocalPlayer)
+                Button("Open Hand Studio · built-in sound or MIDI") { PerformanceStudioWindow.open(.camera) }
                 Button(MusicianQuickStart.macWebcamNotes.title) { prepareLogic(.macWebcamNotes) }
                     .disabled(!canPrepareInstrument)
                 Button(MusicianQuickStart.macWebcamHelper.title) { prepareLogic(.macWebcamHelper) }
@@ -115,24 +112,6 @@ struct WebcamMusicLauncher: View {
             Text("Webcam Music")
         }
             .help("Play camera notes with this device's synth, send gestures to Logic, or pair a phone or tablet.")
-            .alert("Webcam Music", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK") { errorMessage = nil }
-            } message: { Text(errorMessage ?? "") }
-    }
-
-    private func openWebcamMusic() {
-        guard !openingLocalPlayer else { return }
-        openingLocalPlayer = true
-        Task { @MainActor in
-            defer { openingLocalPlayer = false }
-            do {
-                let page = try await RemoteLoopbackPageServer.localWebcamMusicURL()
-                guard NSWorkspace.shared.open(page) else {
-                    errorMessage = "Could not open Webcam Music in the default browser."
-                    return
-                }
-            } catch { errorMessage = "Could not open the local Webcam Music page: " + error.localizedDescription }
-        }
     }
 }
 #endif

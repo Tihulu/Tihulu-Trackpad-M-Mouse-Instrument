@@ -63,7 +63,6 @@ private struct KeyboardScaleSessionControls: View {
     @State private var selectedKey: Int?
     @State private var logicSetStatus = ""
     @State private var cameraTuningStatus = ""
-    @State private var openingCameraTuning = false
     @AppStorage private var savedKeyPermissions: Data
     @AppStorage private var recoveredKeyPermissions: Data
     @AppStorage private var savedCents: Data
@@ -508,7 +507,7 @@ private struct KeyboardScaleSessionControls: View {
                 Button("Play this tuning with camera") {
                     guard let snapshot else { return }
                     openCameraTuning(snapshot)
-                }.disabled(snapshot == nil || openingCameraTuning)
+                }.disabled(snapshot == nil)
                 Button("Save camera tuning for phone…") {
                     guard let snapshot else { return }
                     saveCameraTuning(snapshot)
@@ -596,17 +595,8 @@ private struct KeyboardScaleSessionControls: View {
     }
 
     private func openCameraTuning(_ snapshot: HandStudioKeyboardTuning) {
-        guard !openingCameraTuning else { return }
-        openingCameraTuning = true
-        Task { @MainActor in
-            defer { openingCameraTuning = false }
-            do {
-                let base = try await RemoteLoopbackPageServer.localWebcamMusicURL()
-                let url = try snapshot.playerURL(base: base)
-                guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
-                cameraTuningStatus = "Opened Hand Studio with the current keyboard tuning. Select Start camera to play."
-            } catch { cameraTuningStatus = "Could not open the camera tuning. " + error.localizedDescription }
-        }
+        PerformanceStudioWindow.open(.camera, tuning: snapshot)
+        cameraTuningStatus = "Opening Hand Studio with the current keyboard tuning. Select Start camera to play."
     }
 
     private func saveCameraTuning(_ snapshot: HandStudioKeyboardTuning) {

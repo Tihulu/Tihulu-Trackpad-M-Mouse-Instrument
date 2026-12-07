@@ -37,6 +37,8 @@ import Testing
     #expect(destinations.count == Set(destinations).count)
     #expect(Set(destinations) == Set(StudioMode.allCases))
     #expect(sections.first { $0.title == "Devices & Routing" }?.modes == [.mapping, .midi])
+    #expect(sections.first { $0.title == "Play" }?.modes.contains(.xboxStudio) == true)
+    #expect(sections.first { $0.title == "Play" }?.modes.contains(.cameraStudio) == true)
     #expect(sections.first { $0.title == "Music Theory" }?.modes == [.theory])
     #expect(StudioMode(rawValue: "Music Theory")?.navigationTitle == "Scales & Tuning")
     #expect(StudioMode(rawValue: "Mapping Lab")?.navigationTitle == "Play Setup")

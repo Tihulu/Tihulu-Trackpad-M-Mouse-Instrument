@@ -3805,6 +3805,7 @@ final class StudioController: ObservableObject {
     }
 
     func panicStop() {
+        PerformanceStudioWindow.panicAll()
         NativeKeyboardScaleHost.shared.stop()
         capturePanicRevision &+= 1
         // Revoke simulator consent; the global output ledgers settle values.

@@ -332,6 +332,8 @@ struct ContentView: View {
                     case .mapping:
                         InstrumentBuilderView(openChordPads: { showChordStrip = true },
                                               initialDevice: setupDevice, initialGamepadStyle: setupGamepadStyle)
+                    case .xboxStudio: PerformanceStudioPane(studio: .gamepad).id(PerformanceStudio.gamepad)
+                    case .cameraStudio: PerformanceStudioPane(studio: .camera).id(PerformanceStudio.camera)
                     case .chords: ChordPadPanel(compact: false, openTheory: { mode = .theory })
                     case .theory: MusicTheoryView(openKeyboardGuide: openKeyboardGuide)
                     case .voice: VoiceModeView(text: $voiceDraft.text, selectedLanguage: $voiceDraft.selectedLanguage, selectedVoice: $voiceDraft.selectedVoice)
@@ -395,6 +397,7 @@ struct ContentView: View {
             studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            PerformanceStudioWindow.closeAll()
             NativeKeyboardScaleHost.shared.stop()
             studio.stopInstrumentPatch()
             studio.stopLiveSequence()
@@ -851,6 +854,8 @@ struct ContentView: View {
         switch mode {
         case .performance: "music.note.house"
         case .mapping: "gamecontroller"
+        case .xboxStudio: "gamecontroller.fill"
+        case .cameraStudio: "camera.fill"
         case .chords: "pianokeys"
         case .theory: "music.quarternote.3"
         case .voice: "text.bubble"
@@ -900,6 +905,8 @@ private struct PerformanceOverview: View {
                         }
                         Text("On this Mac").font(.subheadline.bold()).padding(.top, 4)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
+                            setupLaunch("Xbox Studio", "Play drums, chords and bass or synth sequences with up to four controllers.", "gamecontroller.fill") { open(.xboxStudio) }
+                            setupLaunch("Camera Studio", "Play notes, chords and expressive Helpers with the Mac camera.", "hand.raised") { open(.cameraStudio) }
                             launch("Play without a DAW", "Use the Force Touch trackpad as the instrument and sound output.", "hand.tap", .touch)
                             setupLaunch("MIDI keyboard", "Choose input, scale and receiving instrument.", "pianokeys", action: openKeyboardGuide)
                             launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
@@ -1534,7 +1541,21 @@ private struct TouchInstrumentView: View {
                 }
                 .disabled(studio.touchRunning)
 
-                SurfaceGesturePreviewPanel()
+                SurfaceGesturePreviewPanel(running: studio.touchRunning) { preview, trigger in
+                    guard !studio.touchRunning else { return }
+                    switch preview.layout {
+                    case .strings:
+                        trackpadInstrument = preview.pitchMode == .fretted ? .guitar : .fretlessStrings
+                    case .drums: trackpadInstrument = .drums
+                    case .chords: trackpadInstrument = .chords
+                    case .piano, .strips:
+                        trackpadInstrument = .melodic
+                        fretless = preview.pitchMode == .fretless
+                    case .custom: return
+                    }
+                    if !surfaceSelection.accepts(.trackpad) { surfaceSelection = .trackpad }
+                    triggerMode = trigger == .touch ? .touch : .press
+                }
 
                 HStack(spacing: 16) {
                     if hasMelodic {

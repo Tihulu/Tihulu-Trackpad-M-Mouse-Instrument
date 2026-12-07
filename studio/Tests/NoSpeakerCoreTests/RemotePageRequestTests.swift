@@ -42,3 +42,39 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     #expect(HandStudioAsset.songDataLicense.contentType == "text/plain; charset=utf-8")
     #expect(HandStudioAsset.songLibrary.contentType == "text/javascript; charset=utf-8")
 }
+
+@Test func gamepadAssetsUseOnlyTheStandaloneListenerAndKnownReleaseTags() {
+    let host = "127.0.0.1:49152"
+    func request(_ path: String, standalone: Bool) -> RemotePageRequest {
+        .parse(Data("GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8),
+               authority: host, gamepadStudio: standalone)
+    }
+    for file in GamepadStudioAsset.allCases {
+        let path = "/gamepad-studio/" + file.rawValue
+        #expect(request(path, standalone: true) == .gamepad(file))
+        #expect(request(path, standalone: false) == .rejected)
+    }
+    #expect(request("/shared/world-scales.js", standalone: true) == .studioWorldScales)
+    #expect(request("/camera/scale-catalog.mjs", standalone: true) == .gesture(.scaleCatalog))
+    #expect(request("/camera/song-repertoire.mjs", standalone: true) == .gesture(.songRepertoire))
+    #expect(request("/gamepad-studio/app.js?v=song-presets-1", standalone: true) == .gamepad(.app))
+    for path in ["/shared/world-scales.js", "/camera/scale-catalog.mjs", "/camera/song-repertoire.mjs"] {
+        #expect(request(path, standalone: false) == .rejected)
+        #expect(request(path + "?other=1", standalone: true) == .rejected)
+    }
+    #expect(request("/gamepad-studio/", standalone: true) == .gamepad(.index))
+    #expect(request("/gamepad-studio/app.js?v=seq-1", standalone: true) == .gamepad(.app))
+    for file in [GamepadStudioAsset.app, .style, .worldBank, .songPresets] {
+        #expect(request("/gamepad-studio/" + file.rawValue + "?v=song-banks-2", standalone: true) == .gamepad(file))
+    }
+    let worldRelease: [GamepadStudioAsset] = [.app, .style, .core, .audio, .performance, .midi, .sequence]
+    for file in worldRelease {
+        #expect(request("/gamepad-studio/" + file.rawValue + "?v=world-1", standalone: true) == .gamepad(file))
+    }
+    #expect(request("/gamepad-studio/world-bank.js?v=world-1", standalone: true) == .rejected)
+    #expect(request("/gamepad-studio/controller-view.js?v=map-3", standalone: true) == .gamepad(.controllerView))
+    for path in ["../control.js", "%2e%2e/control.js", "/app.js", "app.js?",
+                 "app.js?v=seq-1&extra", "LICENSE.txt?v=seq-1", "file.js"] {
+        #expect(request("/gamepad-studio/" + path, standalone: true) == .rejected)
+    }
+}

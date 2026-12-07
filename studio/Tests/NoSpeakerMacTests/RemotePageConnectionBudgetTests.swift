@@ -35,3 +35,13 @@ import Testing
     let later = budget.admit(UUID(), host: "phone", now: 61)
     #expect(!same && peer && later)
 }
+
+@Test func twoLocalStudioWindowsCanLoadModulesFromTheSameLoopbackHost() {
+    var budget = RemotePageConnectionBudget(browserCount: 2, browsersPerHost: 2)
+    for _ in 0..<16 {
+        let accepted = budget.admit(UUID(), host: "127.0.0.1", now: 0)
+        #expect(accepted)
+    }
+    let extra = budget.admit(UUID(), host: "127.0.0.1", now: 0)
+    #expect(!extra)
+}

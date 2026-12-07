@@ -41,12 +41,12 @@ struct GamepadMapPresentationTests {
         #expect(map[.padY]?.compact == "G4")
         #expect(map[.padLSX]?.compact == "Pitch bend")
         #expect(map[.padRSY]?.detail == "Filter · CC74 · Ch 4")
-        #expect(map[.padRT]?.compact == "Sustain")
+        #expect(map[.padRT]?.compact == "Sustain Hold")
         let helper = try #require(MusicianQuickStart.controllerHelper.patch(helperChannel: 5))
         let controls = GamepadMapPresentation.assignments(in: helper, source: .gamepad1)
         #expect(controls[.padLT]?.compact == "Filter")
         #expect(controls[.padRSY]?.compact == "Modulation")
-        #expect(controls[.padRT]?.detail == "Sustain · CC64 · Ch 6")
+        #expect(controls[.padRT]?.detail == "Sustain Hold · CC64 · Ch 6")
     }
 
     @Test func effectiveHelperChannelNeverChangesDrumLabelsOrDraft() throws {
