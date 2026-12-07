@@ -1,7 +1,7 @@
 name: Mac Studio companion
 on:
   push:
-    branches: [gh-pages]
+    branches: ['verify/mac-studio-28b47a4-intel']
     paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
   pull_request:
     paths: ['tools/mac-studio-bridge/**', 'docs/mac-studio/**', 'tests/mac-studio/**', '.github/workflows/mac-studio-companion.yml']
@@ -13,8 +13,8 @@ permissions:
   contents: read
 jobs:
   native:
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Verify source download and MIDI parser
@@ -36,10 +36,45 @@ jobs:
           bash "Build and Open.command" --build-only
           xcrun clang -fobjc-arc -framework AppKit verify-editor.m -o "$RUNNER_TEMP/check-device-editor"
           "$RUNNER_TEMP/check-device-editor" "$PWD/build/Tihulu Mac Studio.app/Contents/Frameworks/libMacStudioDeviceEditor.dylib" --verify-mac-studio-editors
+      - name: Build and sign Apple Silicon slices alongside the verified Intel app
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/companion/Tihulu Mac Studio Companion"
+          app="$PWD/build/Tihulu Mac Studio.app"
+          out="$RUNNER_TEMP/arm64-slices"
+          mkdir -p "$out"
+          xcrun --sdk macosx clang -target arm64-apple-macos13.0 -O2 -fobjc-arc -fblocks \
+            -Wno-unused-parameter -Wno-deprecated-declarations -Werror=implicit-function-declaration \
+            -framework AppKit -framework WebKit -framework CoreGraphics -framework IOKit -framework CoreMIDI \
+            main.m Hardware.m TouchBar.m MIDI.m -o "$out/TihuluMacStudio"
+          xcrun --sdk macosx swiftc -O -swift-version 5 -parse-as-library -emit-library \
+            -target arm64-apple-macosx13.0 -module-name TihuluStudioHaptics \
+            -Xlinker -install_name -Xlinker @rpath/TihuluStudioHaptics.dylib \
+            NativeCore/*.swift HapticMixer.swift -o "$out/TihuluStudioHaptics.dylib"
+          packages=(build/native-editor-*/studio)
+          [[ ${#packages[@]} == 1 ]]
+          package=${packages[0]}
+          flags=(--package-path "$package" -c release --arch arm64 -Xswiftc -DTIHULU_GROUP_REMOTE_LIVE)
+          swift build "${flags[@]}" --product MacStudioDeviceEditor
+          bin=$(swift build "${flags[@]}" --show-bin-path)
+          cp "$bin/libMacStudioDeviceEditor.dylib" "$out/"
+          for rel in Frameworks/TihuluStudioHaptics.dylib Frameworks/libMacStudioDeviceEditor.dylib MacOS/TihuluMacStudio; do
+            product="$app/Contents/$rel"
+            fat="$out/universal-${rel##*/}"
+            xcrun lipo -create "$product" "$out/${rel##*/}" -output "$fat"
+            xcrun lipo -verify_arch x86_64 arm64 "$fat"
+            mv "$fat" "$product"
+            chmod 755 "$product"
+            codesign --force --sign - "$product"
+          done
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          "$RUNNER_TEMP/check-device-editor" "$app/Contents/Frameworks/libMacStudioDeviceEditor.dylib" --verify-mac-studio-editors
           ditto -c -k --keepParent "build/Tihulu Mac Studio.app" "$RUNNER_TEMP/Tihulu-Mac-Studio-app.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Tihulu-Mac-Studio-macOS
+          name: Tihulu-Mac-Studio-Universal
           path: ${{ runner.temp }}/Tihulu-Mac-Studio-app.zip
 
   web:
