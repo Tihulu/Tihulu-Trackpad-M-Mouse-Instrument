@@ -56,9 +56,9 @@ enum MacStudioWindowAudit {
 
         let original = try gridFrames(window: window)
         let players = try await loadedPlayers(in: window)
-        var originalDocuments: [ObjectIdentifier: Double] = [:]
+        var originalDocuments: [ObjectIdentifier: String] = [:]
         for player in players {
-            originalDocuments[ObjectIdentifier(player)] = try await documentStart(in: player)
+            originalDocuments[ObjectIdentifier(player)] = try await markDocument(in: player)
         }
         defaults.set(0.43, forKey: columnsKey)
         defaults.set(0.61, forKey: rowsKey)
@@ -75,7 +75,7 @@ enum MacStudioWindowAudit {
                 guard let target = frames["stage-" + view.rawValue], let viewport = frames["stage-viewport"] else { return false }
                 return sameRect(target, viewport)
             }
-            try await verifyPlayers(in: window, expected: originalDocuments)
+            try await verifyPlayers(in: window, expected: originalDocuments, focus: view.rawValue)
             if view == .pocket {
                 try capture(window: window, at: directory.appendingPathComponent("performance-stage-focused.png"))
             }
@@ -84,7 +84,7 @@ enum MacStudioWindowAudit {
         try await waitUntil(window: window, failure: "Restoring all four lost the saved split sizes") { frames in
             resized.allSatisfy { key, value in frames[key].map { sameRect($0, value) } == true }
         }
-        try await verifyPlayers(in: window, expected: originalDocuments)
+        try await verifyPlayers(in: window, expected: originalDocuments, focus: "grid")
 
         // Return to the original presentation before the main audit records its screenshot.
         for (key, value) in saved where key != viewKey {
@@ -144,26 +144,43 @@ enum MacStudioWindowAudit {
         throw Failure(message: "Bundled Hand Studio and Gamepad Studio did not finish loading")
     }
 
-    private static func documentStart(in player: WKWebView) async throws -> Double {
+    // A JS value owned by the document disappears on navigation, including reloads
+    // that reuse the same WKWebView. Date/performance clock precision is irrelevant.
+    private static let tokenProperty = "__tihuluStageAuditDocumentToken"
+
+    private static func markDocument(in player: WKWebView) async throws -> String {
+        let token = UUID().uuidString
+        let result = try await evaluateString("""
+            Object.defineProperty(document, '\(tokenProperty)', { value: '\(token)', configurable: true });
+            document.\(tokenProperty)
+            """, in: player)
+        guard result == token else { throw Failure(message: "Could not mark Stage document " + (player.url?.path ?? "(no URL)")) }
+        return token
+    }
+
+    private static func evaluateString(_ script: String, in player: WKWebView) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            player.evaluateJavaScript("performance.timeOrigin") { value, error in
+            player.evaluateJavaScript(script) { value, error in
                 if let error { continuation.resume(throwing: error) }
-                else if let time = value as? Double, time.isFinite, time > 0 { continuation.resume(returning: time) }
-                else { continuation.resume(throwing: Failure(message: "No document timing from loaded player")) }
+                else if let value = value as? String { continuation.resume(returning: value) }
+                else { continuation.resume(throwing: Failure(message: "Unexpected Stage JavaScript result: " + String(describing: value))) }
             }
         }
     }
 
-    private static func verifyPlayers(in window: NSWindow, expected: [ObjectIdentifier: Double]) async throws {
+    private static func verifyPlayers(in window: NSWindow, expected: [ObjectIdentifier: String], focus: String) async throws {
         let retained = window.contentView.map { webViews(in: $0) } ?? []
         guard Set(retained.map(ObjectIdentifier.init)) == Set(expected.keys) else {
-            throw Failure(message: "Changing Stage focus replaced or unmounted a live player")
+            let paths = retained.map { ($0.url?.path ?? "(no URL)") + " " + String(describing: ObjectIdentifier($0)) }
+            throw Failure(message: "Stage focus \(focus) changed players. Expected \(expected.keys), found \(paths)")
         }
         for web in retained {
-            let time = try await documentStart(in: web)
-            guard expected[ObjectIdentifier(web)] == time,
-                  web.cameraCaptureState == .none, web.microphoneCaptureState == .none else {
-                throw Failure(message: "Changing Stage focus reloaded a document or activated media capture")
+            let token = try await evaluateString("document.\(tokenProperty) ?? '(missing)'", in: web)
+            let previous = expected[ObjectIdentifier(web)] ?? "(unknown)"
+            let camera = web.cameraCaptureState, microphone = web.microphoneCaptureState
+            guard previous == token, camera == .none, microphone == .none else {
+                let page = web.url?.path ?? "(no URL)"
+                throw Failure(message: "Stage focus \(focus), \(page): expected document \(previous), found \(token), camera \(camera.rawValue), microphone \(microphone.rawValue) (0 = none)")
             }
         }
     }
