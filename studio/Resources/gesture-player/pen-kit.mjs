@@ -692,7 +692,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   function describeMode() {
     let hint;
     if(lanes())hint=editing?"Choose the four sounds from left to right, then return to Play kit.":"Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.";
-    else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Point at a drum or just above it. Tap down to play the highlighted drum and lift slightly to repeat.";
+    else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Tap down at the highlighted drum or just above it. Lift slightly to repeat, or move sideways on the lift to change drums.";
     putCameraText(get("penInstructions"),hint);
     editor.hidden=!editing || lanes();laneEditor.hidden=!editing || !lanes();
   }

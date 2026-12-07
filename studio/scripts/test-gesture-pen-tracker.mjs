@@ -639,7 +639,7 @@ function wristCamera(){
     const light=190+Math.round(x/64);wall.set([light,light+1,light,255],4*(y*width+x));
   }
   const xs=[92,211],rest=.68,dxs=[-6,6];
-  function render(tips,{side=0,tilt=0}={}){
+  function render(tips,{side=0,tilt=0,capMask=0}={}){
     const data=wall.slice();
     for(const [k,fraction] of tips.entries()){
       if(fraction===null)continue;
@@ -647,7 +647,7 @@ function wristCamera(){
       for(let j=Math.floor(y+dy-3);j<=Math.ceil(y+2);j++){
         for(let i=Math.floor(x+Math.min(0,dx)-3);i<=Math.ceil(x+Math.max(0,dx)+3);i++){
           const along=((i-x)*dx+(j-y)*dy)/len,across=((i-x)*dy-(j-y)*dx)/len;
-          const alpha=Math.max(0,Math.min(1,2.05-Math.abs(across),along+.5,len+.5-along));
+          const alpha=Math.max(0,Math.min(1,2.05-Math.abs(across),along+.5-(k===0?capMask:0),len+.5-along));
           const index=(i+j*width)*4;
           for(let c=0;c<3;c++)data[index+c]+=(100+20*k+(c===1?1:0)-data[index+c])*alpha;
         }
@@ -661,9 +661,9 @@ function wristCamera(){
   return {rest,sample(tips,ms,options){
     const frame=render(tips,options);
     if(!options?.detail)return camera.update(frame,ms,zones,box=>cropPenPixels(frame,box));
-    const detail=render(options.detail);
+    const detail=render(options.detail,{side:options.side,tilt:options.tilt});
     const pixels=new Uint32Array(detail.data.buffer);
-    return camera.update(frame,ms,zones,box=>{
+    return camera.update(frame,ms,options.zones??zones,box=>{
       const width=Math.round(box.width*detail.width*2),height=Math.round(box.height*detail.height*2);
       const close=new Uint32Array(width*height);
       for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -735,5 +735,30 @@ test('short tip tremor, sideways travel, rocking about a fixed tip and reappeari
     else tips[0]+=.07;
     const {hits}=camera.sample(tips,i*1000/fps,{side,tilt});
     assert.deepEqual(hits,[],'Quiet frame '+i);
+  }
+});
+
+test('one marked pen can move silently between two toms and play the arriving head',()=>{
+  const toms=[{id:'mid',x:.17,y:.62,width:.085,height:.16},{id:'high',x:.255,y:.62,width:.085,height:.16}];
+  for(const [rate,fps] of [[4,30],[6,30],[8,60]])for(const playing of [false,true]){
+    const camera=wristCamera(),hits=[],num=12;
+    let previous=0;
+    for(let i=0;i<Math.ceil(fps*(num/rate+.8));i++){
+      const beat=(i/fps-.4)*rate;
+      const which=Math.max(0,Math.min(num-1,Math.floor(beat)));
+      const phase=beat<0?0:beat>=num?1:beat-which;
+      const slide=which===num-1?0:Math.max(0,Math.min(1,(phase-.67)/.31));
+      const ease=slide*slide*(3-2*slide);
+      const side=-20.5*(which%2?1-ease:ease);
+      const y=camera.rest+(playing && phase<.67?.05*Math.sin(Math.PI*phase/.67)**2:0);
+      // On a fast lateral transit, a tapered grey cap can disappear from the
+      // downsampled room image while it remains visible in the native crop.
+      const capMask=Math.abs(side-previous)>6 ? 4 : 0;
+      previous=side;
+      const tips=[y,null],observed=camera.sample(tips,i*1000/fps,{side,capMask,detail:tips,zones:toms});
+      for(const hit of observed.hits)hits.push([Math.floor(beat),hit.zoneId]);
+    }
+    const expected=playing?Array.from({length:num},(_,i)=>[i,i%2?'mid':'high']):[];
+    assert.deepEqual(hits,expected,rate+' tom transfers/second');
   }
 });
