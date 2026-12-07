@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.b5065b6bfb9f99e9199b0c77786a69c69ccdceee.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.92256cd8d849827a611309b8e71bb14a0467e0e3.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -660,6 +660,7 @@ function resetStroke(t) {
   t.strokeStart=null;
   t.nearExit=null;
   t.deepest=null;
+  t.resting=null;
   t.liftedAt=-Infinity;
   t.history.length=0;
 }
@@ -685,7 +686,15 @@ function strike(t,p,now,zones,minSpeed,shaft=null) {
   if(history.some(s=>s.point.y-p.y>=rebound && s.point.y-p.y>Math.abs(s.point.x-p.x)*.95))t.liftedAt=now;
   if(t.deepest!==null){
     t.deepest=Math.max(t.deepest,p.y);
-    if(t.deepest-p.y<rebound)return null;
+    if(t.deepest-p.y<rebound){
+      // A player can reposition, pause, and begin another downstroke at that
+      // height. Require a stationary interval so a slow descent or the brief
+      // bottom of an ordinary beat cannot rearm the same gesture.
+      if(!t.resting || Math.abs(p.y-t.resting.y)>.004 || Math.abs(p.x-t.resting.x)>.008)
+        t.resting={x:p.x,y:p.y,since:now};
+      if(now-t.resting.since<230)return null;
+    }
+    t.resting=null;
     t.deepest=null;
     t.strokeStart=p;
     history.splice(0,history.length-1);
