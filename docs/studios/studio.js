@@ -29,10 +29,7 @@ function setLanguage(value) {
 
 let preference;
 try { preference = localStorage.getItem(storageKey); } catch {}
-const preferredLanguage = (navigator.languages || [navigator.language])
-  .map(tag => tag.split('-')[0].toLowerCase())
-  .find(tag => tag === 'en' || tag === 'tr');
-setLanguage(preference || preferredLanguage);
+setLanguage(preference);
 for (const button of languages) {
   button.addEventListener('click', () => {
     setLanguage(button.dataset.lang);

@@ -298,6 +298,21 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   surface.addEventListener('blur', () => { end(keyboardOwner); heldKey = null; });
   const observer = new ResizeObserver(refresh);
   observer.observe(surface);
+  function setLanguage(next,bank) {
+    lang=next;
+    if(layout.mode==='drums'){
+      const t=translator(lang);
+      for(const button of drumGrid.children){
+        const drum=bank[Number(button.dataset.trackpadDrum)];
+        button.title=drum.name || t(drum.voice);
+        button.querySelector('strong').textContent=button.title;
+      }
+    }else{
+      refresh();
+      showCursor();
+    }
+    readout();
+  }
   function configure(config) {
     release();
     const drums = config.mode === 'drums';
@@ -322,5 +337,5 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     showCursor();
     readout();
   }
-  return {configure, release, refresh, setVibrato};
+  return {configure, release, refresh, setVibrato, setLanguage};
 }

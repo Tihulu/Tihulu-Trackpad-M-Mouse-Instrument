@@ -37,6 +37,15 @@ dialog{border:1px solid #535b49;border-radius:13px;background:#22271f;color:var(
 
 .window-actions {display:flex;align-items:center;gap:2px}
 .workspace-toolbar {flex-wrap:wrap}
+.workspace-title .language {flex:none}
+.workspace-title .language button {min-height:28px}
+@media(max-width:420px) {
+  .workspace-title {gap:6px;flex-wrap:wrap}
+}
+@media(max-width:375px) {
+  .workspace-title h2 {font-size:18px}
+  .workspace-title .language button {padding-inline:4px}
+}
 #stage[data-layout=windows] {
   position:relative; isolation:isolate; display:block; height:76vh; height:76dvh; min-height:330px;
   overflow:hidden; background-color:#191d18; border-radius:8px;

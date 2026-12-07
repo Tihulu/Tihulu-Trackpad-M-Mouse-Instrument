@@ -90,6 +90,7 @@ function switchLanguage() {
   $('#toast').classList.remove('show');
   $('#toast').textContent='';
   lang = lang === 'en' ? 'tr' : 'en';
+  standaloneLanguage = lang;
   save();
   render();
 }
@@ -129,6 +130,20 @@ try {
     if(repaired)localStorage.setItem(STORE,JSON.stringify(saved));
   }
 } catch { storageGood=false; }
+let standaloneLanguage = lang;
+let pendingDeskLanguage = null;
+
+function applyDeskLanguage() {
+  // A rendered pad owns pointer capture until its release. Keep its DOM intact while held.
+  if (!pendingDeskLanguage || pointerKeys.size || padMove) return;
+  const next = pendingDeskLanguage;
+  pendingDeskLanguage = null;
+  if (next === lang) return;
+  lang = next;
+  refreshPlayerNames();
+  render();
+}
+
 let profileStorage;
 try { profileStorage = window.localStorage; } catch {}
 const deviceProfiles = new DeviceProfiles(profileStorage);
@@ -398,7 +413,7 @@ function saveTuning(p,mode,members) {
   p.worldBank=bank;
   releaseUnroutedVoices();save();render();return true;
 }
-function save(){refreshPlayerNames();try{localStorage.setItem(STORE,JSON.stringify({version:1,players,lang,master,bpm,selected}));storageGood=true;}catch{storageGood=false;}updateSaveStatus();}
+function save(){refreshPlayerNames();try{localStorage.setItem(STORE,JSON.stringify({version:1,players,lang:standaloneLanguage,master,bpm,selected}));storageGood=true;}catch{storageGood=false;}updateSaveStatus();}
 function updateSaveStatus(){const el=$('#save-status');if(el)el.innerHTML=icon(storageGood?'check':'help')+tr(storageGood?'Bu tarayıcıya kaydedildi':'Oturum geçici; dışa aktarabilirsin',storageGood?'Saved in this browser':'Temporary session; export to save');}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200);}
 
@@ -669,6 +684,7 @@ function releaseHandInputs(){
   for(const record of pointerKeys.values()){record.down=false;record.pad?.classList.remove('pressed');}
   for(const record of keyboardKeys.values())record.down=false;
   pointerKeys.clear();keyboardKeys.clear();performanceEngine.releaseHands();clearHeldButtons(undefined,true);restoreHeldButtons();updateRunning();
+  applyDeskLanguage();
 }
 function primeTriggerRests(slot) {
   if(!performanceEngine.running)return;
@@ -1424,6 +1440,14 @@ function pointerUp(e){
 }
 document.addEventListener('pointerdown',pointerDown);
 document.addEventListener('pointerup',pointerUp);document.addEventListener('pointercancel',pointerUp);document.addEventListener('lostpointercapture',pointerUp);
+if (window.parent !== window && new URLSearchParams(location.search).get('performance') === '1') {
+  window.addEventListener('tihulu-performance-language', event => {
+    if (event.detail !== 'en' && event.detail !== 'tr') return;
+    pendingDeskLanguage = event.detail;
+    applyDeskLanguage();
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(type,applyDeskLanguage);
+}
 document.addEventListener('keydown',async e=>{
   if(calibration) return;
   if(e.key==='Escape'){if($('#modal').open)closeModal();else panic();return;}
