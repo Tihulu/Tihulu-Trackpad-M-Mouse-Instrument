@@ -660,9 +660,43 @@ function wristCamera(){
   const camera=createPenTracker({mode:'shaft',shaftRefs});
   return {rest,sample(tips,ms,options){
     const frame=render(tips,options);
-    return camera.update(frame,ms,zones,box=>cropPenPixels(frame,box));
+    if(!options?.detail)return camera.update(frame,ms,zones,box=>cropPenPixels(frame,box));
+    const detail=render(options.detail);
+    const pixels=new Uint32Array(detail.data.buffer);
+    return camera.update(frame,ms,zones,box=>{
+      const width=Math.round(box.width*detail.width*2),height=Math.round(box.height*detail.height*2);
+      const close=new Uint32Array(width*height);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const px=Math.floor(box.x*detail.width+x/2),py=Math.floor(box.y*detail.height+y/2);
+        close[y*width+x]=pixels[py*detail.width+px];
+      }
+      return {width,height,data:new Uint8ClampedArray(close.buffer)};
+    });
   }};
 }
+
+test('wide and detailed measurements distinguish a settled pen from a continuing downstroke',()=>{
+  for(const settling of [true,false]){
+    const camera=wristCamera(),hits=[];
+    for(let i=0;i<59;i++){
+      const first=Math.max(0,Math.min(1,(i-4)/4)),second=Math.max(0,Math.min(1,(i-25)/4));
+      const drift=settling ? 0 : .0018*Math.max(0,Math.min(17,i-8));
+      const lift=Math.max(0,Math.min(1,(i-32)/4)),last=Math.max(0,Math.min(1,(i-39)/4));
+      const y=camera.rest+.065*first+drift+.046*second-.060*lift+.042*last;
+      // The close-up and wide fits can disagree on the tapered cap by a few
+      // camera pixels. Keep both observations while varying the actual stroke.
+      const offset=i>=8 && i<25 ? [0,-.007,-.001,-.006][i%4] : 0;
+      const r=camera.sample([y,camera.rest],i*33,{detail:[y+offset,camera.rest]});
+      for(const hit of r.hits){
+        assert.deepEqual([hit.pen,hit.zoneId],[0,'left']);
+        hits.push(i);
+      }
+    }
+    const windows=settling ? [[5,8],[26,30],[40,44]] : [[5,8],[40,44]];
+    assert.equal(hits.length,windows.length,'Observed frames '+hits.join(','));
+    windows.forEach(([start,end],i)=>assert.ok(hits[i]>=start && hits[i]<=end));
+  }
+});
 
 test('compact single and alternating wrist rolls produce one measured hit per downstroke at 30 and 60 FPS',()=>{
   for(const fps of [30,60])for(const [hands,rate,travel] of [[1,5,.018],[1,7.5,.022],[1,10,.022],[2,10,.022],[2,15,.022]]){

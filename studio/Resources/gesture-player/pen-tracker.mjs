@@ -665,7 +665,18 @@ function resetStroke(t) {
   t.history.length=0;
 }
 
-function strike(t,p,now,zones,minSpeed,shaft=null) {
+function heldAtContact(anchor,p,shaft){
+  if(!anchor)return false;
+  if(!shaft || !anchor.shaft)return Math.abs(p.y-anchor.y)<=.004 && Math.abs(p.x-anchor.x)<=.008;
+  // A close-up can move a few pixels along a thin cap at rest. Allow this
+  // only while the independent wide fit holds both ends of that same shaft.
+  const old=anchor.shaft;
+  return Math.abs(p.y-anchor.y)<=.014 && Math.abs(p.x-anchor.x)<=.012 &&
+    Math.abs(shaft.y-old.y)<=.0068 && Math.abs(shaft.x-old.x)<=.008 &&
+    Math.abs(shaft.otherY-old.otherY)<=.010 && Math.abs(shaft.otherX-old.otherX)<=.010;
+}
+
+function strike(t,p,now,zones,minSpeed,shaft=null,hasDetail=false) {
   const prior=t.point,elapsed=now-t.time;
   if(!prior || t.missed || elapsed<=0 || elapsed>180 || !zones.length){
     resetStroke(t);
@@ -690,8 +701,8 @@ function strike(t,p,now,zones,minSpeed,shaft=null) {
       // A player can reposition, pause, and begin another downstroke at that
       // height. Require a stationary interval so a slow descent or the brief
       // bottom of an ordinary beat cannot rearm the same gesture.
-      if(!t.resting || Math.abs(p.y-t.resting.y)>.004 || Math.abs(p.x-t.resting.x)>.008)
-        t.resting={x:p.x,y:p.y,since:now};
+      const guide=hasDetail ? shaft : null;
+      if(!heldAtContact(t.resting,p,guide))t.resting={x:p.x,y:p.y,shaft:guide,since:now};
       if(now-t.resting.since<230)return null;
     }
     t.resting=null;
@@ -1051,7 +1062,7 @@ export function createPenTracker(options={}) {
         const acquiring=Boolean(shaftRefs[id]) && now-state.time>180;
         if(acquiring)resetStroke(state);
         else {
-          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed,wide[id]);
+          const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed,wide[id],observation===details[id]);
           if(hit)hits.push({pen:id,...hit});
         }
         state.point=point;state.time=now;state.missed=acquiring;
