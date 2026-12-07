@@ -111,19 +111,22 @@ import NoSpeakerCore
     }
 }
 
-@Test(arguments: [false, true])
-func penKitIsOptionalForSongPlaybackAndRequiredForItsOwnDrumPage(importsPens: Bool) async throws {
+@Test(arguments: [false, true], [HandStudioAsset.penTracker, .penShaftVision, .penColorShafts])
+func penKitIsOptionalForSongPlaybackAndRequiredForItsOwnDrumPage(importsMissingAsset: Bool, missing: HandStudioAsset) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let link = "<a href=\"/gesture/drums.html\">Drum pads &amp; two-pen camera kit</a>"
-    for asset in HandStudioAsset.allCases where asset != .penTracker {
+    for asset in HandStudioAsset.allCases where asset != missing {
         let file = folder.appendingPathComponent(asset.rawValue)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         var text = asset.rawValue
         if asset == .index { text = "<title>Hand Studio</title>" + link }
         if asset == .player { text = "import './song-workspace.mjs'" }
-        if asset == .drumPlayer && importsPens { text = "import './pen-camera.mjs'" }
+        if asset == .drumPlayer && (importsMissingAsset || missing != .penTracker) {
+            text = "import './pen-camera.mjs'"
+        }
+        if asset == .penTracker && importsMissingAsset { text = "import './pen-shaft-vision.mjs'" }
         try Data(text.utf8).write(to: file)
     }
     let server = RemoteLoopbackPageServer(handStudioDirectory: folder)
@@ -136,11 +139,11 @@ func penKitIsOptionalForSongPlaybackAndRequiredForItsOwnDrumPage(importsPens: Bo
     defer { session.invalidateAndCancel() }
     let root = String(decoding: try await session.data(from: url).0, as: UTF8.self)
     #expect(root.contains("<title>Hand Studio</title>"))
-    #expect(root.contains(link) == !importsPens)
+    #expect(root.contains(link) == !importsMissingAsset)
     let synth = try await session.data(from: url.appendingPathComponent("gesture/drums.mjs")).0
     #expect(String(decoding: synth, as: UTF8.self) == HandStudioAsset.drums.rawValue)
     let drums = url.appendingPathComponent("gesture/drums.html")
-    if importsPens {
+    if importsMissingAsset {
         await #expect(throws: URLError.self) { _ = try await session.data(from: drums) }
     } else {
         let data = try await session.data(from: drums).0

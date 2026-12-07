@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {createShaftVision, validShaftReference} from "./pen-shaft-vision.mjs";
+
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
 export const penReacquireGapMs = 650;
@@ -782,6 +784,8 @@ function discoverThinPen(detector,pixels,box,tipEnd) {
 /** One detector per camera stream. Input uses the ImageData shape without a DOM dependency. */
 export function createPenTracker(options={}) {
   let mode='shape',tipEnd='auto',colors=[null,null],outlines=[null,null],minSpeed=speeds.normal;
+  const shaftVision=createShaftVision();
+  let shaftRefs=[null,null];
   const closeDetectors=[new Candidates(),new Candidates()],searchers=[new FocusSearch(),new FocusSearch()];
   let focusRefs=[null,null],regions=[null,null],foundAt=[null,null];
   let autoRefs=[null,null],tiles=[],tileIndex=0,nextSweep=0;
@@ -790,13 +794,15 @@ export function createPenTracker(options={}) {
   let anchors=[null,null];
   const detector=new Candidates();
   function reset(){
+    shaftVision.reset();
     tipTemplates=[null,null];
     searchers.forEach(search=>search.reset());autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
     foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
     frameWidth=0;frameHeight=0;detector.hasHistory=false;
   }
   function configure(input={}) {
-    if(input.mode==='color' || input.mode==='shape')mode=input.mode;
+    if(['shaft','shape','color'].includes(input.mode))mode=input.mode;
+    if(Array.isArray(input.shaftRefs))shaftRefs=[0,1].map(id=>validShaftReference(input.shaftRefs[id]) ? input.shaftRefs[id] : null);
     if(['auto','upper','lower'].includes(input.tipEnd))tipEnd=input.tipEnd;
     if(Array.isArray(input.colors))colors=[0,1].map(i=>validRGB(input.colors[i])?[...input.colors[i]]:null);
     if(Array.isArray(input.outlines))outlines=[0,1].map(i=>validPenOutline(input.outlines[i]) ? input.outlines[i] : null);
@@ -819,6 +825,24 @@ export function createPenTracker(options={}) {
     if(now===lastTime)return {pens:lastPens,hits:[]};
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
     for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
+    if(mode==='shaft'){
+      const measured=shaftVision.update(frame,now,{references:shaftRefs,enabled:[true,true],tipEnd,staticShafts:()=>detector.exposedShafts(frame)});
+      const hits=[];
+      lastPens=measured.map((observation,id)=>{
+        const state=tracks[id];
+        if(!observation){
+          state.missed=true;state.armed.clear();state.deepest=null;
+          return null;
+        }
+        const {x,y,confidence}=observation;
+        const point={id,x,y,confidence};
+        const hit=strike(state,point,now,Array.isArray(zones) ? zones : [],minSpeed);
+        if(hit)hits.push({pen:id,...hit});
+        state.point=point;state.time=now;state.missed=false;
+        return point;
+      });
+      return {pens:lastPens,hits};
+    }
     // In Automatic, a marked outline or close-up identifies that particular pen.
     // Free slots still use shape and motion, including when a bare shaft loses
     // the colour of its cap. Two marked pens need only the sampled detector.
