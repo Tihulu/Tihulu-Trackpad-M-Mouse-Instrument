@@ -103,6 +103,23 @@
       "status": "offline pitch planning; separate group MPE not implemented"
     },
     {
+      "id": "mac-studio-live-routes",
+      "api": [
+        "StudioRouteNotes",
+        "StudioGamepadNotes",
+        "PocketHapticMIDIInput"
+      ],
+      "source": [
+        "studio/Sources/NoSpeakerCore/StudioRouteNotes.swift",
+        "studio/Sources/NoSpeakerMac/PocketHapticMIDIInput.swift",
+        "studio/Sources/NoSpeakerStudio/StudioLiveRoutes.swift",
+        "studio/Sources/NoSpeakerStudio/PerformanceStageView.swift",
+        "docs/NATIVE_MAC_STUDIO_PARITY.md"
+      ],
+      "cli": [],
+      "status": "Mac Preview; user-enabled Pocket MIDI and game controller inputs share a compatible Force Touch trackpad. Physical acceptance is pending."
+    },
+    {
       "id": "haptic-mixing",
       "api": [
         "HapticFrameMixer"

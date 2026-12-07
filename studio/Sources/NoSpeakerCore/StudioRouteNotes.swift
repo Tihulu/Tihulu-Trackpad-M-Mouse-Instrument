@@ -8,7 +8,7 @@ public struct StudioRouteNotes: Sendable {
     private var deadlines: [Key: Double] = [:]
     private var sounding = Set<Key>()
     private var pressed = Set<Key>()
-    private var sustained = Set<Int>()
+    private var pedalDeadlines: [Int: Double] = [:]
 
     public init() {}
 
@@ -24,27 +24,27 @@ public struct StudioRouteNotes: Sendable {
             let attack = Self.note(key, value)
             return repeated ? [Self.note(key, 0), attack] : [attack]
         case 0x80, 0x90:
-            guard pressed.remove(key) != nil, !sustained.contains(channel) else { return [] }
+            guard pressed.remove(key) != nil, pedalDeadlines[channel] == nil else { return [] }
             sounding.remove(key)
             deadlines.removeValue(forKey: key)
             return [Self.note(key, 0)]
         case 0xb0:
             switch data {
             case 64:
-                if value >= 64 { sustained.insert(channel); return [] }
-                sustained.remove(channel)
+                if value >= 64 { pedalDeadlines[channel] = now + Self.maximumHoldSeconds; return [] }
+                pedalDeadlines.removeValue(forKey: channel)
                 return releaseKeys(in: channel, onlyLifted: true)
             case 120:
                 return releaseKeys(in: channel, onlyLifted: false)
             case 121:
-                sustained.remove(channel)
+                pedalDeadlines.removeValue(forKey: channel)
                 return releaseKeys(in: channel, onlyLifted: true) + [
                     SensorCommand(.init(.controlChange, channel: channel, number: 11), value: 127),
                     SensorCommand(.init(.pitchBend, channel: channel), value: 8192)
                 ]
             case 123:
                 pressed = pressed.filter { $0.channel != channel }
-                return sustained.contains(channel) ? [] : releaseKeys(in: channel, onlyLifted: false)
+                return pedalDeadlines[channel] != nil ? [] : releaseKeys(in: channel, onlyLifted: false)
             case 7, 11:
                 return [SensorCommand(.init(.controlChange, channel: channel, number: data), value: value)]
             default:
@@ -61,13 +61,18 @@ public struct StudioRouteNotes: Sendable {
     /// even a sustained note has a finite lifetime. Unrelated notes keep playing.
     public mutating func expire(now: Double) -> [SensorCommand] {
         guard now.isFinite else { return [] }
+        var pedalOffs: [SensorCommand] = []
+        for channel in pedalDeadlines.keys.filter({ (pedalDeadlines[$0] ?? .infinity) <= now }).sorted() {
+            pedalDeadlines.removeValue(forKey: channel)
+            pedalOffs += releaseKeys(in: channel, onlyLifted: true)
+        }
         let expired = deadlines.keys.filter { (deadlines[$0] ?? .infinity) <= now }
         for key in expired {
             deadlines.removeValue(forKey: key)
             sounding.remove(key)
             pressed.remove(key)
         }
-        return expired.sorted { ($0.channel, $0.note) < ($1.channel, $1.note) }.map { Self.note($0, 0) }
+        return pedalOffs + expired.sorted { ($0.channel, $0.note) < ($1.channel, $1.note) }.map { Self.note($0, 0) }
     }
 
     public mutating func release() -> [SensorCommand] {

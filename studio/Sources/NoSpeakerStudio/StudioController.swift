@@ -35,7 +35,8 @@ final class StudioController: ObservableObject {
             return try self.reserveStudioRouteOutput()
         },
         releaseMixer: { [weak self] in self?.releaseSharedOutputIfIdle() },
-        level: { [weak self] in self?.masterLevel ?? 0 }
+        level: { [weak self] in self?.masterLevel ?? 0 },
+        notifyOwner: { [weak self] in self?.objectWillChange.send() }
     )
 
     private func reserveStudioRouteOutput() throws -> SharedLiveNoteOutput {

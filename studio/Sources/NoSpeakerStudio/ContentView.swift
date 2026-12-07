@@ -176,10 +176,12 @@ struct ContentView: View {
     @EnvironmentObject private var studio: StudioController
     @ScaledMetric(relativeTo: .body) private var sessionStopWidth: CGFloat = 180
     @ObservedObject private var navigation: StudioNavigation
+    @ObservedObject private var routes: StudioLiveRoutes
 
     let openRoutesWindow: () -> Void
 
-    init(navigation: StudioNavigation, openRoutesWindow: @escaping () -> Void) {
+    init(navigation: StudioNavigation, routes: StudioLiveRoutes, openRoutesWindow: @escaping () -> Void) {
+        self.routes = routes
         self.navigation = navigation
         self.openRoutesWindow = openRoutesWindow
     }
@@ -225,6 +227,7 @@ struct ContentView: View {
 
     private var workspaceBlockers: [String] {
         var blockers: [String] = []
+        if routes.pocketArmed || routes.gamepadArmed { blockers.append(macStudioText("Live Routes", language: studioLanguage)) }
         if studio.touchRunning { blockers.append("Touch Instrument") }
         if studio.midiHelperRunning { blockers.append("MIDI Helper") }
         if studio.midiRunning { blockers.append("MIDI Bridge") }
@@ -443,6 +446,7 @@ struct ContentView: View {
             studio.releaseTouchBarPerformance()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            studio.liveRoutes.stopAll()
             PerformanceStudioWindow.closeAll()
             NativeKeyboardScaleHost.shared.stop()
             studio.stopInstrumentPatch()
@@ -614,6 +618,13 @@ struct ContentView: View {
                     report += StudioLayoutGeometry.report(window: window)
                 }
             }
+            do {
+                try await auditMacStudioViews(window: window, directory: url.deletingLastPathComponent())
+                report.append("MAC_STUDIO_NATIVE_VIEWS PASS")
+            } catch {
+                failures += 1
+                report.append("MAC_STUDIO_NATIVE_VIEWS FAIL: " + error.localizedDescription)
+            }
         } else {
             failures += 1
             report.append("FAIL: no visible Studio window or screen")
@@ -624,6 +635,33 @@ struct ContentView: View {
         NSApp.terminate(nil)
         #endif
     }
+
+    #if DEBUG
+    @MainActor private func auditMacStudioViews(window: NSWindow, directory: URL) async throws {
+        interfaceDensity = .basic
+        showChordStrip = false
+        captureControlsOverride = false
+        studioLanguage = "en"
+        let cases: [(StudioMode, MacStudioSection, String)] = [
+            (.macStudio, .surfaces, "mac-studio-surfaces"),
+            (.liveRoutes, .surfaces, "live-routes"),
+            (.macStudio, .stage, "performance-stage")
+        ]
+        for (destination, section, filename) in cases {
+            mode = destination
+            macSection = section
+            try await Task.sleep(for: .milliseconds(350))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let issues = StudioLayoutGeometry.issues(window: window, page: String(describing: destination), expectChord: false)
+            guard issues.isEmpty else { throw MacStudioWindowAudit.Failure(message: issues.joined(separator: ", ")) }
+            if section == .stage { try await MacStudioWindowAudit.checkStage(window: window) }
+            guard workspaceBlockers.isEmpty, !routes.gamepadArmed, !routes.pocketArmed else {
+                throw MacStudioWindowAudit.Failure(message: "Hardware was armed during inspection")
+            }
+            try MacStudioWindowAudit.capture(window: window, at: directory.appendingPathComponent(filename + ".png"))
+        }
+    }
+    #endif
 
     private func openGamepad(_ style: MusicianQuickStart) {
         setupGamepadStyle = style
@@ -746,6 +784,7 @@ struct ContentView: View {
         switch item {
         case .notes, .drums: studio.sequencerDisplay.value.activeEditorPage(running: studio.sequenceRunning) == item
         case .chords: studio.chordArmed
+        case .liveRoutes: routes.pocketArmed || routes.gamepadArmed
         case .touch: studio.touchRunning
         case .midiHelper: studio.midiHelperRunning
         case .midi: studio.midiRunning

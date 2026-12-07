@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import AppKit
 import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
@@ -42,6 +43,7 @@ final class StudioLiveRoutes: ObservableObject {
     private let reserve: @MainActor () throws -> SharedLiveNoteOutput
     private let releaseMixer: @MainActor () -> Void
     private let level: @MainActor () -> Double
+    private let notifyOwner: @MainActor () -> Void
     private let pocket = PocketHapticMIDIInput()
     private let pads = BuilderGamepadSource()
     private var gamepadButtons = StudioGamepadNotes()
@@ -52,13 +54,17 @@ final class StudioLiveRoutes: ObservableObject {
     private var sources: [HapticMixSource: UUID] = [:]
     private var heartbeat = StudioRouteHeartbeat()
     private var poll: Task<Void, Never>?
+    private var activity: NSObjectProtocol?
+    private var sleepObserver: NSObjectProtocol?
 
     init(reserve: @escaping @MainActor () throws -> SharedLiveNoteOutput,
          releaseMixer: @escaping @MainActor () -> Void,
-         level: @escaping @MainActor () -> Double) {
+         level: @escaping @MainActor () -> Double,
+         notifyOwner: @escaping @MainActor () -> Void) {
         self.reserve = reserve
         self.releaseMixer = releaseMixer
         self.level = level
+        self.notifyOwner = notifyOwner
     }
 
     func refreshGamepads() {
@@ -79,13 +85,16 @@ final class StudioLiveRoutes: ObservableObject {
             try pocket.start(receive: { [weak self] bytes in
                 guard let self, self.sources[.pocketStudio] == token else { return }
                 let commands = self.pocketNotes.receive(bytes)
-                self.apply(commands, from: .pocketStudio)
+                let silence = bytes.count == 3 && bytes[0] & 0xf0 == 0xb0 &&
+                    (bytes[1] == 120 || ([7, 11].contains(bytes[1]) && bytes[2] == 0))
+                self.apply(commands, from: .pocketStudio, discardPendingAttacks: silence)
             }, failed: { [weak self] message in
                 guard let self, self.sources[.pocketStudio] == token else { return }
                 self.stopPocket(message)
             })
             pocketStatus = "Listening on TIHULU Pocket Haptics"
             pocketArmed = true
+            notifyOwner()
             startPolling()
         } catch {
             stopPocket(error.localizedDescription)
@@ -104,6 +113,7 @@ final class StudioLiveRoutes: ObservableObject {
             _ = try begin(.gamepad)
             _ = gamepadButtons.receive(frame)
             gamepadArmed = true
+            notifyOwner()
             gamepadStatus = "A · C4, B · D4, X · E4, Y · G4"
             startPolling()
         } catch {
@@ -130,8 +140,8 @@ final class StudioLiveRoutes: ObservableObject {
         return token
     }
 
-    private func apply(_ commands: [SensorCommand], from source: HapticMixSource) {
-        guard !commands.isEmpty, let lease = leases[source], var voice = voices[source] else { return }
+    private func apply(_ commands: [SensorCommand], from source: HapticMixSource, discardPendingAttacks: Bool = false) {
+        guard !commands.isEmpty || discardPendingAttacks, let lease = leases[source], var voice = voices[source] else { return }
         for command in commands {
             voice.apply(command)
             if let attack = voice.attackFrame(command) {
@@ -139,7 +149,7 @@ final class StudioLiveRoutes: ObservableObject {
             }
         }
         voices[source] = voice
-        mixer?.update(lease, frame: voice.frame(), level: level())
+        mixer?.update(lease, frame: voice.frame(), level: level(), discardPendingAttacks: discardPendingAttacks)
     }
 
     func updateLevel() {
@@ -150,6 +160,17 @@ final class StudioLiveRoutes: ObservableObject {
 
     private func startPolling() {
         guard poll == nil else { return }
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                        reason: "Live trackpad instrument input")
+        let gate = heartbeat
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.heartbeat === gate else { return }
+                self.stopAll()
+            }
+        }
         poll = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let delay = self?.pollInputs() else { return }
@@ -192,6 +213,11 @@ final class StudioLiveRoutes: ObservableObject {
         if leases.isEmpty {
             poll?.cancel()
             poll = nil
+            if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
+            if let sleepObserver {
+                NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
+                self.sleepObserver = nil
+            }
             mixer = nil
             releaseMixer()
         }
@@ -201,14 +227,14 @@ final class StudioLiveRoutes: ObservableObject {
         pocket.stop()
         pocketNotes = .init()
         release(.pocketStudio)
-        pocketArmed = false
+        if pocketArmed { pocketArmed = false; notifyOwner() }
         pocketStatus = status
     }
 
     private func stopGamepad(_ status: String) {
         gamepadButtons = .init()
         release(.gamepad)
-        gamepadArmed = false
+        if gamepadArmed { gamepadArmed = false; notifyOwner() }
         gamepadStatus = status
     }
 

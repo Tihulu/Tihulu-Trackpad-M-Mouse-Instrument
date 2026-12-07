@@ -65,6 +65,22 @@ private func noteChanges(_ commands: [SensorCommand]) -> [SensorCommand] {
     #expect(pocket.release().isEmpty)
 }
 
+@Test func lostPocketPedalReleaseCannotLatchTheNextPlayersNotes() {
+    var pocket = StudioRouteNotes()
+    let ttl = StudioRouteNotes.maximumHoldSeconds
+    _ = pocket.receive([0xB1, 64, 127], now: 1)
+    _ = pocket.receive([0x91, 64, 75], now: 15)
+    #expect(pocket.receive([0x81, 64, 0], now: 16).isEmpty)
+    _ = pocket.receive([0x91, 67, 90], now: 17)
+    #expect(pocket.expire(now: 1 + ttl) == [note(64, channel: 1)])
+    #expect(pocket.receive([0x81, 67, 0], now: 2 + ttl) == [note(67, channel: 1)])
+    _ = pocket.receive([0xB1, 64, 127], now: 50)
+    #expect(pocket.expire(now: 50 + ttl).isEmpty)
+    _ = pocket.receive([0x91, 69, 82], now: 51 + ttl)
+    #expect(pocket.receive([0x81, 69, 0], now: 52 + ttl) == [note(69, channel: 1)])
+    #expect(pocket.release().isEmpty)
+}
+
 private func padFrame(_ pressed: Set<SensorSignal>) throws -> GamepadFrame {
     try #require(GamepadFrame(
         buttons: GamepadFrame.buttons.map { pressed.contains($0) ? 1 : 0 },

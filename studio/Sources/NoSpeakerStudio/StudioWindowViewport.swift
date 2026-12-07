@@ -66,7 +66,7 @@ final class StudioViewportController: NSViewController {
 
     init(studio: StudioController, navigation: StudioNavigation, openRoutesWindow: @escaping () -> Void) {
         let child = NSHostingController(rootView: AnyView(
-            ContentView(navigation: navigation, openRoutesWindow: openRoutesWindow)
+            ContentView(navigation: navigation, routes: studio.liveRoutes, openRoutesWindow: openRoutesWindow)
                 .environmentObject(studio)
                 .environmentObject(studio.sequencerDisplay)
         ))

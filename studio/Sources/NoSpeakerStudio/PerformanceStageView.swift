@@ -35,9 +35,11 @@ struct PerformanceStageView: View {
                 ZStack(alignment: .topLeading) {
                     PerformanceStudioPane(studio: .camera)
                         .frame(width: left, height: top).clipped()
+                        .background(StudioLayoutMarker("stage-hand"))
 
                     PerformanceStudioPane(studio: .gamepad)
                         .frame(width: width - left, height: top).clipped()
+                        .background(StudioLayoutMarker("stage-gamepad"))
                         .offset(x: left + Self.divider)
 
                     ScrollView {
@@ -51,6 +53,7 @@ struct PerformanceStageView: View {
                         .padding(10)
                     }
                     .frame(width: left, height: height - top).clipped()
+                    .background(StudioLayoutMarker("stage-pocket"))
                     .offset(y: top + Self.divider)
 
                     ScrollView([.vertical, .horizontal]) {
@@ -63,6 +66,7 @@ struct PerformanceStageView: View {
                         .frame(minWidth: max(width - left, 400), alignment: .topLeading)
                     }
                     .frame(width: width - left, height: height - top).clipped()
+                    .background(StudioLayoutMarker("stage-scale"))
                     .offset(x: left + Self.divider, y: top + Self.divider)
 
                     divider(vertical: true, available: width, fraction: $columns)

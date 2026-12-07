@@ -19,7 +19,7 @@ Mac Studio brings the existing Swift instrument editors into the Mac workspace. 
 2. Arm Pocket and controller separately. Hold different pitches from both and verify that both are felt. Release one while continuing the other. Repeat on the same pitch and with the phone's sustain pedal down.
 3. Stop Pocket, then reconnect it while holding the controller note. Repeat with a controller disconnect and a sustained phone note. Check that a held controller button on reconnection needs a fresh press. Test **Stop both inputs**, Panic, and an unplugged external trackpad. Listen and feel for lingering or replayed notes.
 4. Change native sections, resize the Stage, detach and redock Hand and Gamepad, and open the separate Live Routes window. Confirm that each instrument has a single owner, positions restore after reopening, and the background-play settings work. Record the actual output alongside any on-screen activity.
-5. Test Pocket's receiver losing the network independently of stopping the input on the Mac. A Pocket note expires 30 seconds after its attack or latest retrigger, including a deliberately sustained note. Verify that another pitch attacked later continues until its own release or deadline.
+5. Test Pocket's receiver losing the network independently of stopping the input on the Mac. A Pocket note expires 30 seconds after its attack or latest retrigger, including a deliberately sustained note. A missing sustain-pedal release also expires 30 seconds after the latest pedal-down message on that MIDI channel. Verify that pressing and releasing a new key after the timeout works and that unrelated held keys follow their own deadlines.
 
 ## Remaining migration work
 
