@@ -66,6 +66,10 @@ const settings = {
   airRange:saved.airRange ? airNoteRange(saved.airRange,saved.root) : null,
   airProfiles:normalizeAirProfiles(saved.airProfiles),airMirrors:normalizeAirMirrors(saved.airMirrors),
 };
+const startOnTrackpad=location.hash==='#trackpad';
+// A Trackpad link opens a solo session even when the player's usual layout is Tabletop.
+let resumeTabletop=startOnTrackpad && settings.tabletop.enabled;
+if(resumeTabletop)settings.tabletop.enabled=false;
 const profile=group=>group===1?settings.secondPads:settings;
 const groupOf=part=>part.endsWith('2')?1:0;
 const basePart=part=>part.replace(/2$/,'');
@@ -73,7 +77,10 @@ let drumPatternView;
 const editGroup=()=>settings.tabletop.enabled?settings.tabletop.editGroup:0;
 const editProfile=()=>profile(editGroup());
 const seatPart=(part,group=editGroup())=>part+(group===1?'2':'');
-function save() { try { localStorage.setItem(storageKey,JSON.stringify(settings)); } catch {} }
+function save() {
+  const preferences=resumeTabletop ? {...settings,tabletop:{...settings.tabletop,enabled:true}} : settings;
+  try { localStorage.setItem(storageKey,JSON.stringify(preferences)); } catch {}
+}
 const t = key => translator(settings.lang)(key);
 const engine = new MusicEngine({
   clock:{setTimer:performanceTimers.setTimeout,clearTimer:performanceTimers.clearTimeout},
@@ -92,7 +99,7 @@ const engine = new MusicEngine({
 });
 let mixer,table;
 let soloMode="chords";
-let mode = location.hash==='#trackpad'?'trackpad':'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
+let mode = startOnTrackpad?'trackpad':'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
 let epoch = 0, pendingStart = null, surfacePointer = null, lastFrame = null;
 const held = new Map();
 const latched=[null,null], drumRevision=[0,0];
@@ -792,6 +799,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
       [settings.lang,pads.root,pads.scale,pads.voicing,pads.activeBank,pads.customBanks[currentBank(pads)]]);
   },
   enter() {
+    resumeTabletop=false;
     soloMode=mode;stopSensor();releaseHands();unlatch();unlatch(1);mode='air';syncHelperKeyboard();renderInstrument();renderLanes();
   },
   exit() {
@@ -807,3 +815,4 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   },
 });
 renderText();table.start();
+document.body.dataset.pocketReady='true';

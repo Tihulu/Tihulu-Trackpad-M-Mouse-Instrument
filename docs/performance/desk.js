@@ -3,7 +3,7 @@ import {mountPerformanceStudio} from '../shared/performance-embed.js';
 import {createWindowManager} from './windows.js';
 
 const studios = [
-  {key:'pocket', name:'Pocket Studio', path:'mobile-studio/', kind:['Pads & loops','Padler ve loop'], ready:'#pads .pad', tempo:'tempo',
+  {key:'pocket', name:'Pocket Studio', path:'mobile-studio/', kind:['Pads & loops','Padler ve loop'], ready:'body[data-pocket-ready="true"]', tempo:'tempo',
     devices:'camera; accelerometer; gyroscope; magnetometer; xr-spatial-tracking; clipboard-write'},
   {key:'hand', name:'Hand Studio', path:'camera/', kind:['Camera & gestures','Kamera ve el hareketleri'], ready:'#accompanimentFields select', tempo:'accompanimentBpm', devices:'camera'},
   {key:'gamepad', name:'Gamepad Studio', path:'gamepad-studio/', kind:['Xbox controllers','Xbox kolları'], ready:'#transport #bpm', tempo:'bpm', devices:'gamepad'},
@@ -219,6 +219,10 @@ function makePanel(s) {
   const item = {panel,frame,expand,error,retry,dock,handle,minimize,maximize,resize,adapter:null};
   frames.set(s.key,item);
   const studioUrl = new URL(s.path+'?performance=1',location.href);
+  if (s.key === 'pocket') {
+    studioUrl.searchParams.set('v','trackpad-2');
+    if (view === 'stage') studioUrl.hash='trackpad';
+  }
   function load() {
     item.adapter?.dispose();
     item.adapter=null;
@@ -237,7 +241,9 @@ function makePanel(s) {
           doc.body.dataset.performanceStudio=s.key;
           const css=doc.createElement('link');
           css.rel='stylesheet';
-          css.href=new URL('./embed.css',import.meta.url).href;
+          const embedStyle=new URL('./embed.css',import.meta.url);
+          if (s.key==='pocket') embedStyle.searchParams.set('v','trackpad-2');
+          css.href=embedStyle.href;
           doc.head.append(css);
         }
       }

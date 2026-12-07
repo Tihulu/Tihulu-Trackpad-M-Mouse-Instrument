@@ -117,6 +117,58 @@ async function latchPocket(page) {
   return pocket;
 }
 
+async function playStageTrackpad(page, touch) {
+  const frame = await (await page.locator('iframe[data-studio="pocket"]').elementHandle()).contentFrame();
+  assert.equal(new URL(frame.url()).hash,'#trackpad');
+  assert.equal(await frame.locator('button[data-tab="trackpad"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await frame.locator('#sensor-pane').isVisible(),false);
+  assert.equal(await frame.locator('#table-stage').isVisible(),false);
+  const activations=await readDocumentTokens(page);
+  const surface=frame.locator('#trackpad-surface');
+  await page.click('#window-arrange');
+  await page.click(dock('pocket'));
+  for (const [width,height] of [[1280,720],[768,768],[320,568],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await tick(page);
+    await page.click('#window-arrange');
+    await page.click(dock('pocket'));
+    for (const mode of ['drums','fretless']) {
+      await frame.selectOption('#trackpad-mode',mode);
+      await frame.evaluate(()=>scrollTo(0,0));
+      await tick(page);
+      const fits=await frame.evaluate(()=>['#trackpad-mode','#trackpad-surface'].every(id=>{
+        const r=document.querySelector(id).getBoundingClientRect();
+        return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1;
+      }));
+      const geometry=await frame.evaluate(()=>[innerWidth,innerHeight,document.getElementById('trackpad-surface').getBoundingClientRect().bottom]);
+      assert.ok(fits,geometry.join('/')+' Stage must show both the playing surface and mode selector at '+width+' × '+height+' in '+mode);
+    }
+  }
+  assert.equal(await frame.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-pocket-instrument-v1')).tabletop.enabled),true);
+  await frame.click('#mixer-open');
+  await frame.click('#midi-connect');
+  await frame.selectOption('#route-trackpad-mode','midi');
+  await frame.selectOption('#route-trackpad-channel','1');
+  await frame.selectOption('#route-trackpad-output','window-test');
+  await frame.click('#mixer-close');
+  await surface.scrollIntoViewIfNeeded();
+  const b=await surface.boundingBox();
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:b.x+b.width/2,y:b.y+b.height/2}]});
+  await frame.waitForFunction(()=>windowTestMIDI.held.size===1);
+  await page.locator(dock('piano')).focus();
+  await page.locator(dock('piano')).evaluate(button=>button.click());
+  await tick(page);
+  assert.equal(await frame.evaluate(()=>windowTestMIDI.held.size),1,'Focus keeps a captured Trackpad finger playing');
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await frame.waitForFunction(()=>windowTestMIDI.held.size===0);
+  await page.click(dock('pocket'));
+  await frame.click('button[data-tab="chords"]');
+  await page.click(panel('pocket')+' [data-window-maximize]');
+  assert.equal(await frame.locator('button[data-tab="chords"]').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await readDocumentTokens(page),activations);
+  await page.click(panel('pocket')+' [data-window-maximize]');
+}
+
 async function check(url) {
   assert.ok(url,'Supply the Performance Studio URL');
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
@@ -242,6 +294,9 @@ async function check(url) {
     await page.click(dock('piano'));
     await page.waitForSelector(panel('piano')+'[data-front=true][data-minimized=false]');
     assert.equal(await page.locator('#windows-empty').isVisible(),false);
+    const tabletop=page.frameLocator('iframe[data-studio="pocket"]').locator('#table-toggle');
+    await tabletop.evaluate(button=>button.click());
+    assert.equal(await tabletop.getAttribute('aria-pressed'),'true');
     // The shared stage link and Windows alias open the live desk even over a saved Grid preference.
     for (const view of ['stage','windows']) {
       await page.click('#layout-grid');
@@ -250,22 +305,18 @@ async function check(url) {
       await page.goto(direct.href);
       await page.waitForSelector('body.stage-mode #stage[data-layout=windows]');
       await page.waitForSelector('#studio-count[data-ready=true]');
-      await page.click(dock('pocket'));
-      await page.click(panel('pocket')+' [data-window-maximize]');
-      await page.waitForSelector(panel('pocket')+'[data-maximized=true]');
-      if (view==='stage') {
-        const trackpad=page.frameLocator('iframe[data-studio="pocket"]');
-        await trackpad.locator('button[data-tab="trackpad"]').click();
-        await trackpad.locator('#trackpad-surface').focus();
-        await page.keyboard.down('Space');
-        await trackpad.locator('.trackpad-contact').first().waitFor();
-        await page.keyboard.up('Space');
-        await trackpad.locator('.trackpad-contact').first().waitFor({state:'detached'});
+      if (view==='stage') await playStageTrackpad(page,touch);
+      else {
+        const pocket=page.frameLocator('iframe[data-studio="pocket"]');
+        assert.equal(await pocket.locator('#table-toggle').getAttribute('aria-pressed'),'true','Ordinary window sessions retain Tabletop');
+        await page.click(dock('pocket'));
+        await page.click(panel('pocket')+' [data-window-maximize]');
+        await page.waitForSelector(panel('pocket')+'[data-maximized=true]');
+        await page.click(panel('pocket')+' [data-window-maximize]');
       }
-      await page.click(panel('pocket')+' [data-window-maximize]');
     }
     assert.deepEqual(errors,[]);
-    console.log('Window movement, resizing, stacking, maximize/restore, dock, persistent arrangement, touch, live MIDI while minimized, and global stop passed.');
+    console.log('Window movement, resizing, stacking, maximize/restore, dock, persistent arrangement, touch, live MIDI while minimized, global stop, and the four-studio Trackpad Stage rehearsal passed.');
   } finally {
     await browser.close();
   }
