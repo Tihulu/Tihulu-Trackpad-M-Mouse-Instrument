@@ -429,19 +429,25 @@ public final class HapticTrackpadDriver: @unchecked Sendable {
     }
 
     public func play(_ inputFrame: HapticFrame, masterLevel: Double = 1) throws {
+        _ = try playIfAudible(inputFrame, masterLevel: masterLevel)
+    }
+
+    /// A submitted frame can be valid but silent under this driver's policy.
+    /// Only a successful actuator write produces a receipt for Live Routes.
+    func playIfAudible(_ frame: HapticFrame, masterLevel: Double = 1) throws -> Bool {
         try lifetime.withActive {
             try openLocked()
-            try playLocked(inputFrame, masterLevel: masterLevel)
+            return try playLocked(frame, masterLevel: masterLevel)
         }
     }
 
-    private func playLocked(_ inputFrame: HapticFrame, masterLevel: Double) throws {
+    private func playLocked(_ inputFrame: HapticFrame, masterLevel: Double) throws -> Bool {
         guard let motorPointer, let actuationCreate, let actuationPlay else { throw HapticDriverError.actuatorOpenFailed }
 
         let frame:HapticFrame
         switch HapticActuationAdmission.prepare(inputFrame,masterLevel:masterLevel,safety:safety) {
         case .invalid: throw HapticDriverError.invalidActuationFrame
-        case .silent: return
+        case .silent: return false
         case .frame(let admitted): frame = admitted
         }
         let shape: [String: Any] = [
@@ -460,6 +466,7 @@ public final class HapticTrackpadDriver: @unchecked Sendable {
         defer { Unmanaged<AnyObject>.fromOpaque(actuation).release() }
         let status = actuationPlay(actuation, motorPointer, 0, Float(frame.level), 0)
         guard status == 0 else { throw HapticDriverError.actuationPlaybackFailed(status) }
+        return true
     }
 
     public func startSurfaceMonitoring(

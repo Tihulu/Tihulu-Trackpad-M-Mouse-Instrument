@@ -26,8 +26,24 @@ private final class StudioRouteHeartbeat: @unchecked Sendable {
     }
 }
 
+struct StudioRouteSignal: Equatable {
+    var lastNote: Int?
+    var lastChannel: Int?
+    var lastButton: String?
+    var inputCount = 0
+    var driverAccepted = false
+    var testState = StudioRouteTestState.idle
+}
+
 @MainActor
 final class StudioLiveRoutes: ObservableObject {
+    enum Input {
+        case gamepad, pocket
+        var source: HapticMixSource { self == .gamepad ? .gamepad : .pocketStudio }
+    }
+
+    @Published private(set) var gamepadSignal = StudioRouteSignal()
+    @Published private(set) var pocketSignal = StudioRouteSignal()
     @Published private(set) var pocketArmed = false
     @Published private(set) var gamepadArmed = false
     @Published private(set) var pocketStatus = "Off"
@@ -48,6 +64,9 @@ final class StudioLiveRoutes: ObservableObject {
     private let pads = BuilderGamepadSource()
     private let gamepadBackgroundOwner = UUID()
     private var gamepadButtons = StudioGamepadNotes()
+    private var watchedButtons: Set<SensorSignal> = []
+    private var signals: [HapticMixSource: StudioRouteSignal] = [:]
+    private var lastSignalRefresh = -Double.infinity
     private var pocketNotes = StudioRouteNotes()
     private var mixer: SharedLiveNoteOutput?
     private var leases: [HapticMixSource: HapticMixLease] = [:]
@@ -69,7 +88,8 @@ final class StudioLiveRoutes: ObservableObject {
     }
 
     func refreshGamepads() {
-        gamepads = pads.refresh()
+        let available = pads.refresh()
+        if gamepads != available { gamepads = available }
         if let selectedGamepad, !gamepads.contains(where: { $0.id == selectedGamepad }) {
             if gamepadArmed { stopGamepad("Controller disconnected. Select a controller and arm again.") }
             self.selectedGamepad = nil
@@ -106,17 +126,27 @@ final class StudioLiveRoutes: ObservableObject {
         guard enabled else { stopGamepad("Off"); return }
         guard !gamepadArmed else { return }
         refreshGamepads()
-        guard let id = selectedGamepad, let frame = pads.inspect(choice: id) else {
+        guard let id = selectedGamepad else {
             gamepadStatus = "Select a paired controller."
             return
         }
         do {
-            _ = try begin(.gamepad)
+            let token = try begin(.gamepad)
+            guard let frame = pads.inspect(choice: id) else {
+                stopGamepad("Controller disconnected. Select a controller and arm again.")
+                refreshGamepads()
+                return
+            }
             _ = gamepadButtons.receive(frame)
+            watchedButtons = pads.watchFaceButtons(choice: id) { [weak self] button, pressed in
+                guard let self, self.sources[.gamepad] == token, self.heartbeat.permits,
+                      let bytes = self.gamepadButtons.receive(button: button, pressed: pressed) else { return }
+                self.receiveGamepadNote(bytes)
+            }
             StudioGamepadBackgroundMonitoring.shared.acquire(gamepadBackgroundOwner)
             gamepadArmed = true
             notifyOwner()
-            gamepadStatus = "A · C4, B · D4, X · E4, Y · G4"
+            gamepadStatus = "Listening for A, B, X or Y."
             startPolling()
         } catch {
             stopGamepad(error.localizedDescription)
@@ -139,12 +169,21 @@ final class StudioLiveRoutes: ObservableObject {
         sources[source] = token
         leases[source] = lease
         voices[source] = GamepadHapticVoices()
+        signals[source] = StudioRouteSignal()
+        publishSignal(source)
         return token
     }
 
     private func apply(_ commands: [SensorCommand], from source: HapticMixSource, discardPendingAttacks: Bool = false) {
         guard !commands.isEmpty || discardPendingAttacks, let lease = leases[source], var voice = voices[source] else { return }
         for command in commands {
+            if command.destination.kind == .note, command.value > 0 {
+                let note = command.destination.number
+                signals[source]?.lastNote = note
+                signals[source]?.lastChannel = command.destination.channel + 1
+                signals[source]?.inputCount += 1
+                if source == .gamepad { signals[source]?.lastButton = StudioGamepadNotes.buttonName(for: note) }
+            }
             voice.apply(command)
             if let attack = voice.attackFrame(command) {
                 mixer?.update(lease, frame: attack, level: level(), attack: true)
@@ -157,6 +196,42 @@ final class StudioLiveRoutes: ObservableObject {
     func updateLevel() {
         for (source, lease) in leases {
             mixer?.update(lease, frame: voices[source]?.frame(), level: level(), discardPendingAttacks: true)
+        }
+    }
+
+    func testTrackpad(_ input: Input) {
+        let source = input.source
+        guard let mixer, let lease = leases[source] else { return }
+        signals[source]?.testState = mixer.testTrackpad(lease, level: level())
+        publishSignal(source)
+    }
+
+    private func receiveGamepadNote(_ bytes: [UInt8]) {
+        let velocity = bytes[0] == 0x90 ? Int(bytes[2]) : 0
+        apply([SensorCommand(.init(.note, channel: 0, number: Int(bytes[1])), value: velocity)], from: .gamepad)
+    }
+
+    private func publishSignal(_ source: HapticMixSource) {
+        let signal = signals[source] ?? StudioRouteSignal()
+        if source == .gamepad {
+            if gamepadSignal != signal { gamepadSignal = signal }
+        } else if pocketSignal != signal {
+            pocketSignal = signal
+        }
+    }
+
+    // Input and output keep their own timing. Only repaint when evidence changes,
+    // and at most ten times per second during a performance.
+    private func refreshSignals() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastSignalRefresh >= 0.1 else { return }
+        lastSignalRefresh = now
+        for (source, lease) in leases {
+            if let receipt = mixer?.receipt(for: lease) {
+                signals[source]?.driverAccepted = receipt.performanceAccepted
+                signals[source]?.testState = receipt.testState
+            }
+            publishSignal(source)
         }
     }
 
@@ -199,19 +274,28 @@ final class StudioLiveRoutes: ObservableObject {
                 refreshGamepads()
                 return 100
             }
-            let messages = gamepadButtons.receive(frame)
-            for bytes in messages {
-                let velocity = bytes[0] == 0x90 ? Int(bytes[2]) : 0
-                apply([SensorCommand(.init(.note, channel: 0, number: Int(bytes[1])), value: velocity)], from: .gamepad)
-            }
+            let messages = gamepadButtons.receive(frame, ignoring: watchedButtons)
+            for bytes in messages { receiveGamepadNote(bytes) }
         }
-        return gamepadArmed ? 8 : 100
+        refreshSignals()
+        // An event-driven controller only needs periodic disconnect checks.
+        return gamepadArmed && watchedButtons.count < 4 ? 8 : 100
     }
 
-    private func release(_ source: HapticMixSource) {
+    private func release(_ source: HapticMixSource, failed: Bool) {
         sources.removeValue(forKey: source)
         if let lease = leases.removeValue(forKey: source) { mixer?.release(lease) }
         voices.removeValue(forKey: source)
+        if failed, var signal = signals[source] {
+            // Keep the last received note visible when the sink fails on its
+            // first write, even if the next visual refresh has not run yet.
+            signal.driverAccepted = false
+            signal.testState = .unavailable
+            signals[source] = signal
+        } else {
+            signals.removeValue(forKey: source)
+        }
+        publishSignal(source)
         if leases.isEmpty {
             poll?.cancel()
             poll = nil
@@ -228,15 +312,17 @@ final class StudioLiveRoutes: ObservableObject {
     private func stopPocket(_ status: String) {
         pocket.stop()
         pocketNotes = .init()
-        release(.pocketStudio)
+        release(.pocketStudio, failed: status != "Off")
         if pocketArmed { pocketArmed = false; notifyOwner() }
         pocketStatus = status
     }
 
     private func stopGamepad(_ status: String) {
+        pads.stopWatchingFaceButtons()
+        watchedButtons.removeAll()
         StudioGamepadBackgroundMonitoring.shared.release(gamepadBackgroundOwner)
         gamepadButtons = .init()
-        release(.gamepad)
+        release(.gamepad, failed: status != "Off")
         if gamepadArmed { gamepadArmed = false; notifyOwner() }
         gamepadStatus = status
     }

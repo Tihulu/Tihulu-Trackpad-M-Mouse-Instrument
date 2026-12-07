@@ -19,14 +19,14 @@ struct MacStudioControls: View {
                     Label(text("Live Routes"), systemImage: "point.3.connected.trianglepath.dotted")
                 }
             }
-            Picker(text("Hardware"), selection: $section) {
+            Picker(text("Workspace section"), selection: $section) {
                 ForEach(MacStudioSection.allCases) { item in
                     Text(text(title(for: item))).tag(item)
                 }
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            .accessibilityLabel(text("Hardware"))
+            .accessibilityLabel(text("Workspace section"))
 
             if section == .haptics {
                 Picker(text("Haptic source"), selection: $haptics) {

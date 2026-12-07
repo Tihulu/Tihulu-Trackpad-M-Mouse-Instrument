@@ -44,6 +44,15 @@ enum StudioWindowRecovery {
 @MainActor
 final class StudioNavigation: ObservableObject {
     @Published var selection: StudioMode? = .performance
+    @Published var macSection: MacStudioSection = .surfaces
+    @Published var midiDirection: MIDIRouteDirection = .receive
+    @Published var routeFocus: LiveRouteFocus = .xbox
+    @Published private(set) var motorDiagnosticsRequest = UUID()
+
+    func openMotorDiagnostics() {
+        motorDiagnosticsRequest = UUID()
+        selection = .diagnostics
+    }
 }
 
 @main
@@ -64,34 +73,43 @@ struct NoSpeakerStudioApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
-                Button(macStudioText("Open Mac Studio", language: studioLanguage)) { open(.macStudio) }
+                Button(macStudioText("Performance", language: studioLanguage)) { open(.performance) }
+                Button(macStudioText("Open Stage", language: studioLanguage)) {
+                    navigation.macSection = .stage
+                    open(.macStudio)
+                }
+                Button(macStudioText("Open Mac Studio", language: studioLanguage)) {
+                    navigation.macSection = .surfaces
+                    open(.macStudio)
+                }
                 Button(macStudioText("Open Live Routes", language: studioLanguage)) { open(.liveRoutes) }
                 Divider()
                 Button(macStudioText("Open Live Routes Window", language: studioLanguage)) { openWindow(id: "live-routes") }
                 Button(macStudioText("Open Scale Piano", language: studioLanguage)) { open(.theory) }
-                Button("Open Gamepad Studio") { PerformanceStudioWindow.open(.gamepad) }
-                Button("Open Hand Studio") { PerformanceStudioWindow.open(.camera) }
+                Button(macStudioText("Open Gamepad Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.gamepad) }
+                Button(macStudioText("Open Hand Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.camera) }
                 Divider()
-                Button("Stop Playback") { studio.stopPlayback() }.keyboardShortcut(".", modifiers: .command)
+                Button(macStudioText("Stop Playback", language: studioLanguage)) { studio.stopPlayback() }.keyboardShortcut(".", modifiers: .command)
                 Divider()
-                Button("Fit Window to Screen") { StudioWindowRecovery.fit() }
-                Button("Copy Window Diagnostics") { StudioWindowRecovery.copyDiagnostics() }
+                Button(macStudioText("Fit Window to Screen", language: studioLanguage)) { StudioWindowRecovery.fit() }
+                Button(macStudioText("Copy Window Diagnostics", language: studioLanguage)) { StudioWindowRecovery.copyDiagnostics() }
             }
             CommandGroup(after: .appInfo) {
                 Divider()
-                Button("Panic Stop") { studio.panicStop() }.keyboardShortcut(.escape, modifiers: [])
+                Button(macStudioText("Panic Stop", language: studioLanguage)) { studio.panicStop() }.keyboardShortcut(.escape, modifiers: [])
             }
         }
 
         Window(macStudioText("Live Routes", language: studioLanguage), id: "live-routes") {
             ScrollView {
-                LiveRoutesView(openSetup: { open(.mapping) }, openMIDI: { open(.midi) })
+                LiveRoutesView(openSetup: { open(.mapping) }, openMIDI: { navigation.midiDirection = .receive; open(.midi) }, openDiagnostics: { navigation.openMotorDiagnostics(); openWindow(id: "studio") },
+                               focus: $navigation.routeFocus)
                     .environmentObject(studio)
                     .padding(20)
             }
             .frame(minWidth: 500, minHeight: 380)
             .toolbar {
-                Button("Panic Stop") { studio.panicStop() }
+                Button(macStudioText("Panic Stop", language: studioLanguage)) { studio.panicStop() }
             }
         }
         .defaultSize(width: 640, height: 580)

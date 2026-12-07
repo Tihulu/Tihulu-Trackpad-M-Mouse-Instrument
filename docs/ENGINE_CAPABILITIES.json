@@ -114,6 +114,9 @@
         "studio/Sources/NoSpeakerMac/PocketHapticMIDIInput.swift",
         "studio/Sources/NoSpeakerStudio/StudioLiveRoutes.swift",
         "studio/Sources/NoSpeakerStudio/PerformanceStageView.swift",
+        "studio/Sources/NoSpeakerStudio/PerformanceStartView.swift",
+        "studio/Sources/NoSpeakerStudio/LiveRoutesView.swift",
+        "studio/Sources/NoSpeakerMac/SharedLiveNoteOutput.swift",
         "docs/NATIVE_MAC_STUDIO_PARITY.md"
       ],
       "cli": [],

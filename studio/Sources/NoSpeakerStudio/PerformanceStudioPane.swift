@@ -36,7 +36,7 @@ final class PerformanceStudioDock: NSView {
         background.target = self
         background.action = #selector(changeBackgroundPlayback(_:))
         background.toolTip = "Keep this studio playing while using other panes or apps."
-        let heading = NSTextField(labelWithString: studio == .gamepad ? "Xbox Studio" : "Camera Studio")
+        let heading = NSTextField(labelWithString: studio.title)
         heading.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let bar = NSStackView(views: [heading, NSView(), separate, returnHere])
         bar.orientation = .horizontal
@@ -68,8 +68,8 @@ final class PerformanceStudioDock: NSView {
     required init?(coder: NSCoder) { nil }
     func showDetached(_ detached: Bool) {
         status.stringValue = studio == .camera
-            ? "Camera Studio is in its own window. Use Keep visible there to watch the camera while playing."
-            : "Xbox Studio is in its own window."
+            ? "Hand Studio is in its own window. Use Keep visible there to watch the camera while playing."
+            : "Gamepad Studio is in its own window."
         status.isHidden = !detached
         returnHere.isHidden = !detached
         separate.title = detached ? "Show Studio Window" : "Open in Separate Window"

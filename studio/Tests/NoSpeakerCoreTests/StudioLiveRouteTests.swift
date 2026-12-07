@@ -107,3 +107,18 @@ private func padFrame(_ pressed: Set<SensorSignal>) throws -> GamepadFrame {
     #expect(pad.receive(neutral).isEmpty)
     #expect(pad.receive(b).count == 1)
 }
+
+@Test func xboxPressAndReleaseBetweenPollsStillProducesOneShortNote() throws {
+    var pad = StudioGamepadNotes()
+    let watched: Set<SensorSignal> = [.padA]
+    let neutral = try padFrame([])
+    _ = pad.receive(neutral)
+    #expect(pad.receive(button: .padA, pressed: true) == [0x90, 60, 100])
+    // Polling another button does not fabricate an A release.
+    #expect(pad.receive(try padFrame([.padB]), ignoring: watched) == [[0x90, 62, 100]])
+    #expect(pad.receive(button: .padA, pressed: true) == nil)
+    #expect(pad.receive(button: .padA, pressed: false) == [0x80, 60, 0])
+    #expect(pad.receive(neutral, ignoring: watched) == [[0x80, 62, 0]])
+    #expect(pad.release().isEmpty)
+    #expect([60, 62, 64, 67].compactMap(StudioGamepadNotes.buttonName) == ["A", "B", "X", "Y"])
+}

@@ -11,13 +11,18 @@ public enum HapticOutputCoordinatorError: Error, Equatable {
 public final class HapticOutputCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private let clock: @Sendable () -> Double
-    private let sink: @Sendable (HapticFrame) throws -> Void
+    private let sink: @Sendable (HapticFrame) throws -> Bool
     private var mixer = HapticFrameMixer()
     private var retired = false
 
-    public init(clock: @escaping @Sendable () -> Double = {
+    public convenience init(clock: @escaping @Sendable () -> Double = {
         ProcessInfo.processInfo.systemUptime
     }, sink: @escaping @Sendable (HapticFrame) throws -> Void) {
+        self.init(accepting: { frame in try sink(frame); return true }, clock: clock)
+    }
+
+    public init(accepting sink: @escaping @Sendable (HapticFrame) throws -> Bool,
+                clock: @escaping @Sendable () -> Double) {
         self.clock = clock
         self.sink = sink
     }
@@ -76,13 +81,18 @@ public final class HapticOutputCoordinator: @unchecked Sendable {
     /// Sink failure retires the whole owner rather than retrying indefinitely.
     @discardableResult
     public func tick(sliceMS: Double = 8) throws -> Bool {
+        try !tickReportingSources(sliceMS: sliceMS).isEmpty
+    }
+
+    /// A receipt is produced only after the synchronous sink accepts the mixed frame.
+    public func tickReportingSources(sliceMS: Double) throws -> Set<HapticMixSource> {
         lock.lock()
         defer { lock.unlock() }
-        guard !retired else { return false }
-        guard let frame = mixer.render(now: clock(), sliceMS: sliceMS) else { return false }
+        guard !retired else { return [] }
+        var included: Set<HapticMixSource> = []
+        guard let frame = mixer.render(now: clock(), sliceMS: sliceMS, sources: &included) else { return [] }
         do {
-            try sink(frame)
-            return true
+            return try sink(frame) ? included : []
         } catch {
             retired = true
             mixer.releaseAll()

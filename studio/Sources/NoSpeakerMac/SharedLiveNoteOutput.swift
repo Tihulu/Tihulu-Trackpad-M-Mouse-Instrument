@@ -1,6 +1,14 @@
-#if os(macOS)
 import Foundation
 import NoSpeakerCore
+
+public enum StudioRouteTestState: Equatable, Sendable {
+    case idle, pending, accepted, muted, playing, unavailable
+}
+
+public struct LiveNoteOutputReceipt: Equatable, Sendable {
+    public fileprivate(set) var performanceAccepted = false
+    public fileprivate(set) var testState = StudioRouteTestState.idle
+}
 
 /// Opt-in shared live-note path. One timer, one synchronous sink, one lease per
 /// admitted source. All held-note intents and timer callbacks are queue-confined.
@@ -13,9 +21,19 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
         var frame: HapticFrame?
         var level: Double = 0
         var attacks = HapticAttackBuffer<HapticFrame>()
+        var receipt = LiveNoteOutputReceipt()
+        var testDeadline: Double?
+
+        mutating func finishTest() {
+            testDeadline = nil
+            if receipt.testState == .pending { receipt.testState = .unavailable }
+        }
     }
 
     private let queue = DispatchQueue(label: "com.tihulu.shared-live-notes", qos: .userInitiated)
+    // Match the pitch and velocity of a real A press and keep each write bounded
+    // to the same hardware slice as the performer's notes.
+    private static let testFrame = NoteHapticRenderer.frame(notes: [60], velocity: 100)
     private let coordinator: HapticOutputCoordinator
     private let automaticScheduling: Bool
     private let clock: @Sendable () -> Double
@@ -23,11 +41,15 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var timerGeneration: UInt64 = 0
 
+    #if os(macOS)
     public convenience init(driver: HapticTrackpadDriver) {
-        self.init(coordinator: HapticOutputCoordinator { frame in
-            try driver.play(frame)
-        }, automaticScheduling: true)
+        let coordinator = HapticOutputCoordinator(accepting: { frame in
+            try driver.playIfAudible(frame)
+        }, clock: { ProcessInfo.processInfo.systemUptime })
+        self.init(coordinator: coordinator, automaticScheduling: true)
     }
+
+    #endif
 
     // Deterministic sink injection for Mac integration tests; production uses
     // the same render path with a timer and the real driver.
@@ -65,6 +87,14 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
             let gain = level.isFinite ? min(1, max(0, level)) : 0
             let sounding = gain > 0 && (frame?.level ?? 0) > 0 ? frame : nil
             if discardPendingAttacks || gain == 0 { input.attacks.removeAll() }
+            if input.testDeadline != nil && (gain == 0 || sounding != nil || discardPendingAttacks) {
+                if gain == 0 {
+                    input.receipt.testState = .muted
+                } else if sounding != nil, input.receipt.testState == .pending {
+                    input.receipt.testState = .playing
+                }
+                input.finishTest()
+            }
             if attack, let sounding {
                 input.attacks.offer(sounding,now:clock())
             }
@@ -73,6 +103,35 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
             inputs[lease.source] = input
             if sounding == nil { _ = coordinator.submit(nil, from: lease) }
             reconcileTimer()
+        }
+    }
+
+    public func receipt(for lease: HapticMixLease) -> LiveNoteOutputReceipt? {
+        queue.sync {
+            guard let input = inputs[lease.source], input.lease == lease else { return nil }
+            return input.receipt
+        }
+    }
+
+    /// Audition the same destination and gain, without taking over held notes
+    /// or fabricating a controller/MIDI event. A disconnected lease cannot play.
+    public func testTrackpad(_ lease: HapticMixLease, level: Double) -> StudioRouteTestState {
+        queue.sync {
+            guard var input = inputs[lease.source], input.lease == lease,
+                  input.admitted(), !coordinator.isRetired else { return .unavailable }
+            if input.testDeadline != nil { return input.receipt.testState }
+            if !level.isFinite || level <= 0 {
+                input.receipt.testState = .muted
+            } else if input.frame != nil || !input.attacks.isEmpty {
+                input.receipt.testState = .playing
+            } else {
+                input.level = min(1, level)
+                input.testDeadline = clock() + 0.18
+                input.receipt.testState = .pending
+            }
+            inputs[lease.source] = input
+            reconcileTimer()
+            return input.receipt.testState
         }
     }
 
@@ -105,7 +164,7 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
     }
 
     private func reconcileTimer() {
-        let sounding = inputs.values.contains { $0.frame != nil || !$0.attacks.isEmpty }
+        let sounding = inputs.values.contains { $0.frame != nil || !$0.attacks.isEmpty || $0.testDeadline != nil }
         guard sounding else { stopTimer(); return }
         guard automaticScheduling, timer == nil else { return }
         timerGeneration &+= 1
@@ -123,9 +182,11 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
     private func renderLocked() {
         guard !coordinator.isRetired else { return }
         let now = clock()
+        var testing: Set<HapticMixSource> = []
         for source in Array(inputs.keys) {
             guard var input = inputs[source] else { continue }
             if !input.admitted() {
+                input.finishTest()
                 input.frame=nil
                 input.attacks.removeAll()
                 inputs[source]=input
@@ -135,7 +196,17 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
                 }
                 continue
             }
-            let frame = LiveHapticFrameSelection.select(held:input.frame,attack:input.attacks.take(now:now))
+            var frame = LiveHapticFrameSelection.select(held:input.frame,attack:input.attacks.take(now:now))
+            if let deadline = input.testDeadline {
+                let remainingMS = (deadline - now) * 1_000
+                if remainingMS >= 0.5, frame == nil, var testFrame = Self.testFrame {
+                    testFrame.durationMS = min(testFrame.durationMS, remainingMS)
+                    frame = testFrame
+                    testing.insert(source)
+                } else {
+                    input.finishTest()
+                }
+            }
             inputs[source] = input
             guard coordinator.submit(frame, from:input.lease, masterLevel:input.level) else {
                 failLocked("Invalid or expired shared haptic source.")
@@ -143,7 +214,14 @@ public final class SharedLiveNoteOutput: @unchecked Sendable {
             }
         }
         do {
-            try coordinator.tick(sliceMS: 18)
+            let delivered = try coordinator.tickReportingSources(sliceMS: 18)
+            for source in delivered {
+                if testing.contains(source) {
+                    inputs[source]?.receipt.testState = .accepted
+                } else {
+                    inputs[source]?.receipt.performanceAccepted = true
+                }
+            }
             // A transient pulse is not a new held mixer voice.
             for input in inputs.values where input.frame == nil {
                 _ = coordinator.submit(nil,from:input.lease)
@@ -172,4 +250,3 @@ public enum SharedLiveNoteError: LocalizedError {
         }
     }
 }
-#endif

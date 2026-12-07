@@ -186,7 +186,7 @@ struct ContentView: View {
         self.openRoutesWindow = openRoutesWindow
     }
 
-    @State private var macSection: MacStudioSection = .surfaces
+    private var macSection: MacStudioSection { navigation.macSection }
     @State private var hapticsSource: MacHapticsSource = .midi
     @AppStorage("macStudioLanguage") private var studioLanguage = "en"
 
@@ -251,7 +251,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Button { mode = .performance } label: {
                 HStack(spacing: 8) {
-                    Label("Performance", systemImage: icon(for: .performance))
+                    Label(macStudioText("Performance", language: studioLanguage), systemImage: icon(for: .performance))
                         .font(.headline)
                     Spacer(minLength: 0)
                 }
@@ -270,7 +270,7 @@ struct ContentView: View {
                     let section = StudioMode.navigationSections[index]
                     let items = section.modes.filter { $0 != .performance }
                     if !items.isEmpty {
-                        Section(section.title) {
+                        Section(macStudioText(section.title, language: studioLanguage)) {
                             ForEach(items) { item in
                                 HStack {
                                     Label(macStudioText(item.navigationTitle, language: studioLanguage), systemImage: icon(for: item))
@@ -278,7 +278,7 @@ struct ContentView: View {
                                     Spacer(minLength: 2)
                                     if isSessionActive(item) {
                                         Circle().fill(Color.green).frame(width: 7, height: 7)
-                                            .accessibilityLabel("Session active")
+                                            .accessibilityLabel(macStudioText("Session active", language: studioLanguage))
                                     }
                                 }.tag(item)
                             }
@@ -295,13 +295,11 @@ struct ContentView: View {
                     Text(verbatim: "English").tag("en")
                     Text(verbatim: "T\u{00FC}rk\u{00E7}e").tag("tr")
                 }.pickerStyle(.menu)
-                Picker("Interface", selection: $interfaceDensity) {
-                    ForEach(StudioInterfaceDensity.allCases) { Text($0.rawValue).tag($0) }
+                Picker(macStudioText("Interface", language: studioLanguage), selection: $interfaceDensity) {
+                    ForEach(StudioInterfaceDensity.allCases) { Text(macStudioText($0.rawValue, language: studioLanguage)).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .accessibilityLabel("Interface detail level")
-                Text(interfaceDensity == .basic ? "Simple controls · all tools remain available" : "Detailed controls · same instruments and settings")
-                    .font(.caption2).foregroundStyle(.secondary)
+                .accessibilityLabel(macStudioText("Interface detail level", language: studioLanguage))
                 attribution
             }
             .padding(8)
@@ -336,7 +334,7 @@ struct ContentView: View {
                 }
                 Divider()
                 if mode == .macStudio {
-                    MacStudioControls(section: $macSection, haptics: $hapticsSource, language: studioLanguage,
+                    MacStudioControls(section: $navigation.macSection, haptics: $hapticsSource, language: studioLanguage,
                                       openRoutes: { mode = .liveRoutes })
                     Divider()
                 }
@@ -360,7 +358,10 @@ struct ContentView: View {
                     switch editor {
                     case .performance: PerformanceOverview(
                         open: { mode = $0 },
-                        openStage: { macSection = .stage; mode = .macStudio },
+                        routes: routes,
+                        openHardware: { section in navigation.macSection = section; mode = .macStudio },
+                        openRoute: { focus in navigation.routeFocus = focus; mode = .liveRoutes },
+                        openMIDI: { direction in navigation.midiDirection = direction; mode = .midi },
                         openDevice: { device in setupGamepadStyle = nil; setupDevice = device; mode = .mapping },
                         openKeyboardGuide: { openKeyboardGuide = true; mode = .theory },
                         workspaceName: workspaceName,
@@ -373,7 +374,8 @@ struct ContentView: View {
                                 Button(action: openRoutesWindow) {
                                     Label(macStudioText("Open Live Routes Window", language: studioLanguage), systemImage: "macwindow.badge.plus")
                                 }
-                                LiveRoutesView(openSetup: { mode = .mapping }, openMIDI: { mode = .midi })
+                                LiveRoutesView(openSetup: { mode = .mapping }, openMIDI: { navigation.midiDirection = .receive; mode = .midi },
+                                               openDiagnostics: navigation.openMotorDiagnostics, focus: $navigation.routeFocus)
                             }.padding(20)
                         }
                     case .macStudio:
@@ -391,10 +393,10 @@ struct ContentView: View {
                     case .touchBar: TouchBarModeView(presentation: touchBarPresentation)
                     case .notes: NoteSequencerView(notes: $noteDraft.notes, selectedMIDI: $noteDraft.selectedMIDI, velocity: $noteDraft.velocity, loop: $noteDraft.loop, groove: $noteDraft.groove, output: $noteDraft.output)
                     case .drums: DrumSequencerView(openGamepad: { openGamepad(.controllerDrums) }, active: $drumDraft.active, loop: $drumDraft.loop, groove: $drumDraft.groove, output: $drumDraft.output)
-                    case .midi: MIDIModeView(openTouch: { mode = .touch })
+                    case .midi: MIDIModeView(direction: $navigation.midiDirection, open: { mode = $0 })
                     case .audio: AudioFileModeView()
                     case .speaker: SpeakerModeView()
-                    case .diagnostics: DiagnosticsView()
+                    case .diagnostics: DiagnosticsView(openRoutes: { mode = .liveRoutes }).id(navigation.motorDiagnosticsRequest)
                     case .about: AboutView()
                     }
                 }
@@ -416,6 +418,9 @@ struct ContentView: View {
             mode = .touchBar
         })
         .onChange(of:interfaceDensity) { _ in captureControlsOverride = nil }
+        .onChange(of: macSection) { section in
+            if section == .haptics { navigation.midiDirection = .receive }
+        }
         .onChange(of: mode) { destination in
             if destination != .mapping { setupDevice = nil; setupGamepadStyle = nil }
             if destination != .theory { openKeyboardGuide = false }
@@ -642,19 +647,23 @@ struct ContentView: View {
         showChordStrip = false
         captureControlsOverride = false
         studioLanguage = "en"
+        navigation.routeFocus = .xbox
+        navigation.midiDirection = .receive
         let cases: [(StudioMode, MacStudioSection, String)] = [
+            (.performance, .surfaces, "performance-home"),
+            (.midi, .surfaces, "midi-routing"),
             (.macStudio, .surfaces, "mac-studio-surfaces"),
             (.liveRoutes, .surfaces, "live-routes"),
             (.macStudio, .stage, "performance-stage")
         ]
         for (destination, section, filename) in cases {
             mode = destination
-            macSection = section
+            navigation.macSection = section
             try await Task.sleep(for: .milliseconds(350))
             window.contentView?.layoutSubtreeIfNeeded()
             let issues = StudioLayoutGeometry.issues(window: window, page: String(describing: destination), expectChord: false)
             guard issues.isEmpty else { throw MacStudioWindowAudit.Failure(message: issues.joined(separator: ", ")) }
-            if section == .stage { try await MacStudioWindowAudit.checkStage(window: window) }
+            if section == .stage { try await MacStudioWindowAudit.checkStage(window: window, directory: directory) }
             guard workspaceBlockers.isEmpty, !routes.gamepadArmed, !routes.pocketArmed else {
                 throw MacStudioWindowAudit.Failure(message: "Hardware was armed during inspection")
             }
@@ -804,11 +813,11 @@ struct ContentView: View {
             Button {
                 mode = .performance
             } label: {
-                Label("Performance", systemImage: "music.note.house")
+                Label(macStudioText("Performance", language: studioLanguage), systemImage: "music.note.house")
             }
             .help("Return to the live session overview")
             Spacer(minLength: 4)
-            Button("Stop Playback") { studio.stopPlayback() }
+            Button(macStudioText("Stop Playback", language: studioLanguage)) { studio.stopPlayback() }
                 .background(StudioLayoutMarker("stop"))
                 .keyboardShortcut(".", modifiers: .command)
                 .help("Stop file, voice or sequencer playback; independent live sessions remain active")
@@ -816,7 +825,7 @@ struct ContentView: View {
                 studio.panicStop()
             } label: {
                 HStack(spacing: 7) {
-                    Text("PANIC STOP")
+                    Text(macStudioText("Panic Stop", language: studioLanguage).uppercased(with: Locale(identifier: studioLanguage)))
                     Text("Esc")
                         .font(.caption2.monospaced().weight(.semibold))
                         .padding(.horizontal, 6)
@@ -843,14 +852,16 @@ struct ContentView: View {
                 }
             }.help("Tap repeatedly to set the pattern tempo")
             Spacer(minLength: 4)
-            Slider(value: $studio.masterLevel, in: 0...1) { Text("Master") }.frame(width: 110)
+            Slider(value: $studio.masterLevel, in: 0...1) { Text(macStudioText("Haptic level", language: studioLanguage)) }.frame(width: 110)
                 .help("Haptic level; restart playback or a capture session if its level is not updated live")
             Text("\(Int(studio.masterLevel * 100))%").monospacedDigit().frame(width: 38, alignment: .trailing)
           }
           HStack(spacing: 8) {
               Circle().fill(studio.engineReady ? Color.green : Color.orange).frame(width: 8, height: 8)
               Text(studio.engineStatus).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-              if !studio.engineReady { Button("Reconnect") { studio.reconnect() } }
+              if !studio.engineReady {
+                  Button(macStudioText("Stop sessions and reconnect", language: studioLanguage)) { studio.reconnect() }
+              }
               Spacer()
               Label(studio.pointerCaptured ? "Pointer Captured" : "Pointer Free",
                     systemImage: studio.pointerCaptured ? "lock.fill" : "lock.open")
@@ -966,7 +977,10 @@ private struct PerformanceOverview: View {
     @Environment(\.studioInterfaceDensity) private var interfaceDensity
     @AppStorage("macStudioLanguage") private var studioLanguage = "en"
     let open: (StudioMode) -> Void
-    let openStage: () -> Void
+    @ObservedObject var routes: StudioLiveRoutes
+    let openHardware: (MacStudioSection) -> Void
+    let openRoute: (LiveRouteFocus) -> Void
+    let openMIDI: (MIDIRouteDirection) -> Void
     let openDevice: (BuilderSetupDevice) -> Void
     let openKeyboardGuide: () -> Void
     let workspaceName: String
@@ -980,45 +994,36 @@ private struct PerformanceOverview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(title: "Performance", subtitle: "Choose an instrument, keep other sessions running, and stop each source independently.")
-                GroupBox("Play Setup") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("What will you play with?").font(.headline)
-                        Text("Choose a device. Play Setup guides you through its role, connection and sound.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
-                            setupLaunch("Phone", "Touch notes, drum pads or effects · browser on the same Wi-Fi.", "iphone") { openDevice(.phone) }
-                            setupLaunch("Tablet", "A larger touch surface · browser on the same Wi-Fi.", "ipad") { openDevice(.tablet) }
-                            setupLaunch("Xbox / gamepad", "Melody, drums or a Helper · USB or Bluetooth.", "gamecontroller") { openDevice(.gamepad) }
-                            setupLaunch("LiDAR", "Distance-controlled notes or effects · native depth companion.", "sensor.tag.radiowaves.forward") { openDevice(.lidar) }
-                        }
-                        Text("On this Mac").font(.subheadline.bold()).padding(.top, 4)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 8)], spacing: 8) {
-                            setupLaunch(macStudioText("Performance Stage", language: studioLanguage),
-                                        macStudioText("Play multiple instruments side by side.", language: studioLanguage),
-                                        "rectangle.split.2x2", action: openStage)
-                            launch(macStudioText("Mac Studio", language: studioLanguage),
-                                   macStudioText("Play with the trackpad, Magic Mouse, lid sensor or Touch Bar.", language: studioLanguage), "laptopcomputer", .macStudio)
-                            launch(macStudioText("Live Routes", language: studioLanguage),
-                                   macStudioText("View connections between instruments and outputs.", language: studioLanguage), "point.3.connected.trianglepath.dotted", .liveRoutes)
-                            setupLaunch("Xbox Studio", "Play drums, chords and bass or synth sequences with up to four controllers.", "gamecontroller.fill") { open(.xboxStudio) }
-                            setupLaunch("Camera Studio", "Play notes, chords and expressive Helpers with the Mac camera.", "hand.raised") { open(.cameraStudio) }
-                            launch("Play without a DAW", "Use the Force Touch trackpad as the instrument and sound output.", "hand.tap", .touch)
-                            setupLaunch(macStudioText("Scale Piano", language: studioLanguage),
-                                        macStudioText("Play and tune scales with a MIDI keyboard.", language: studioLanguage), "pianokeys", action: openKeyboardGuide)
-                            launch("Logic / DAW Setup", "Connect a receiving instrument to the MIDI bridge.", "cable.connector", .midi)
-                            launch(StudioMode.theory.navigationTitle, "Choose scales, inspect keys or edit tuning.", "pianokeys", .theory)
-                        }
-                        Text("Stop affects the named session; Panic Stop (Esc) releases all performance output.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(6)
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(text("Performance")).font(.largeTitle.bold())
+                        Text(text("Choose an input to play or route its notes."))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Button { openHardware(.stage) } label: {
+                        Label(text("Open Stage"), systemImage: "rectangle.split.2x2")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help(text("Play multiple instruments side by side."))
                 }
-                GroupBox("Live sessions") {
+
+                PerformanceStartView(language: studioLanguage, open: open, openHardware: openHardware,
+                                     openRoute: openRoute, openDevice: openDevice,
+                                     openKeyboard: openKeyboardGuide, openMIDI: openMIDI)
+                GroupBox(text("Live sessions")) {
                     VStack(spacing: 0) {
-                        if interfaceDensity == .basic {
-                            Text("Active sessions and recovery only. Idle tools remain available in the sidebar or Pro view.")
-                                .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                        if interfaceDensity == .basic && !hasListedSessions {
+                            Text(text("Start a hardware or MIDI input to see its session controls here."))
+                                .font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                         }
+                        session("Xbox / Game Controller", detail: routes.gamepadStatus, symbol: "gamecontroller",
+                                active: routes.gamepadArmed, page: .liveRoutes,
+                                show: { openRoute(.xbox) }, stop: { routes.setGamepadArmed(false) })
+                        session("Pocket Studio", detail: routes.pocketStatus, symbol: "iphone",
+                                active: routes.pocketArmed, page: .liveRoutes,
+                                show: { openRoute(.pocket) }, stop: { routes.setPocketArmed(false) })
                         if let token = keyboard.sessionID {
                             session("USB MIDI keyboard", detail: keyboard.status, symbol: "pianokeys",
                                     active: !keyboard.outputCleanupPending,
@@ -1034,9 +1039,9 @@ private struct PerformanceOverview: View {
                                 active: studio.touchRunning, page: .touch, stop: { studio.stopTouch() })
                         session("MIDI Helper", detail: studio.helperSessionSummary, symbol: "slider.horizontal.3",
                                 active: studio.midiHelperRunning, page: .midiHelper, stop: { studio.stopMIDIHelper() })
-                        session("MIDI / Logic", detail: "Virtual MIDI bridge", symbol: "cable.connector",
+                        session("MIDI routing", detail: "Virtual MIDI bridge", symbol: "cable.connector",
                                 active: studio.midiRunning, recovery: studio.stoppedBridgeAction?.statusLabel,
-                                page: .midi, stop: studio.canRetryStoppedBridgeCleanup ? { studio.retryStoppedBridgeCleanup() } : nil)
+                                page: .midi, stop: bridgeStopAction)
                         session("Trackpad Speaker", detail: "Live system audio", symbol: "speaker.wave.2",
                                 active: studio.systemAudioRunning, page: .speaker, stop: { studio.stopSystemAudio() })
                         session("Touch Bar Output", detail: studio.touchBarOutputStatus, symbol: "pianokeys",
@@ -1072,21 +1077,21 @@ private struct PerformanceOverview: View {
                         }
                     }.padding(6)
                 }
-                GroupBox("Workspace & quick setup") {
+                GroupBox(text("Workspaces")) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(workspaceName).font(.headline)
                             Spacer()
-                            Button("Save Workspace", action: save)
-                            Button("Load Workspace", action: load)
+                            Button(text("Save Workspace"), action: save)
+                            Button(text("Load Workspace"), action: load)
                         }
                         .disabled(!workspaceEditable)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], spacing: 8) {
                             ForEach(QuickWorkspace.allCases) { template in
                                 Button { choose(template) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(template.rawValue).font(.headline)
-                                        Text(template.detail).font(.caption).foregroundStyle(.secondary)
+                                        Text(text(template.rawValue)).font(.headline)
+                                        Text(text(template.detail)).font(.caption).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .padding(8)
                                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
@@ -1094,12 +1099,12 @@ private struct PerformanceOverview: View {
                             }
                         }.disabled(!workspaceEditable)
                         if !workspaceEditable {
-                            Label("Workspace changes unavailable", systemImage: "lock")
+                            Label(text("Workspace changes unavailable"), systemImage: "lock")
                                 .font(.caption.weight(.semibold))
-                            Text("Stop or resolve: " + workspaceBlockers.joined(separator: " · "))
+                            Text(text("Stop or resolve") + " · " + workspaceBlockers.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text("Use Live sessions above or open the corresponding page. Your current drafts are unchanged.")
+                            Text(text("Open the active session to stop it or finish recovery."))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                         if !workspaceMessage.isEmpty {
@@ -1108,77 +1113,58 @@ private struct PerformanceOverview: View {
                         }
                     }.padding(6)
                 }
-                Text("Play & compose").font(.headline)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                    launch("On-screen Chord Pads", "Play and edit the shared chord bank", "pianokeys", .chords)
-                    launch("Trackpad & Magic Mouse", "Play notes, strings, drum pads or chord pads on a physical surface", "hand.point.up.left", .touch)
-                    launch("MIDI Helper", "Bend, vibrato, expression and sustain", "slider.horizontal.3", .midiHelper)
-                    launch("Touch Bar & Tilt", "Custom controls and lid mapping", "pianokeys", .touchBar)
-                    launch("Note Sequencer", "Build a melodic pattern", "music.note.list", .notes)
-                    launch("Drum Sequencer", "Build a rhythmic pattern", "circle.grid.cross", .drums)
-                    launch("Voice", "Render speech on the trackpad", "text.bubble", .voice)
-                    if interfaceDensity == .pro {
-                        launch("Play Setup", "Connect devices and edit their instrument mappings", "point.3.connected.trianglepath.dotted", .mapping)
-                    }
-                }
-                if interfaceDensity == .basic {
-                    Text("Open Play Setup for device connections and assignments. Switch to Pro for expanded controls.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("Instrument Builder supports saved mappings and simulation, with experimental native surface, camera, gamepad and paired Remote inputs. Check device availability and explicitly arm a test before sending MIDI.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }.padding(24)
         }
     }
 
+    private func text(_ key: String) -> String { macStudioText(key, language: studioLanguage) }
+
+    private var hasListedSessions: Bool {
+        routes.gamepadArmed || routes.pocketArmed || keyboard.sessionID != nil || keyboard.inputUnavailable
+            || studio.chordArmed || studio.touchRunning || studio.midiHelperRunning || studio.midiRunning
+            || studio.stoppedBridgeAction != nil || studio.systemAudioRunning || studio.touchBarOutputArmed
+            || studio.touchBarKeyboardSession != nil || studio.liveHingeEnabled || studio.tiltSimulator.armed
+            || studio.patchRunning || studio.builderDeviceRecoveryNotice != nil || studio.groupGamepadsRunning
+            || studio.sequenceRunning || studio.sequenceCleanupPending || studio.customPadOrGroupRecoveryBlocked
+    }
+
+    private var bridgeStopAction: (() -> Void)? {
+        if studio.canRetryStoppedBridgeCleanup { return studio.retryStoppedBridgeCleanup }
+        if studio.midiRunning && studio.midiBridgeStopDependencies.isEmpty { return studio.stopMIDI }
+        return nil
+    }
+
     @ViewBuilder private func session(_ name: String, detail: String, symbol: String, active: Bool,
-                                      recovery: String? = nil, page: StudioMode, stop: (() -> Void)?) -> some View {
+                                      recovery: String? = nil, page: StudioMode, show: (() -> Void)? = nil, stop: (() -> Void)?) -> some View {
         if interfaceDensity.showsSession(active: active, needsAttention: recovery != nil) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).frame(width: 25).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(recovery == nil ? 2 : nil)
+                    Text(text(name)).font(.headline)
+                    Text(text(detail)).font(.caption).foregroundStyle(.secondary).lineLimit(recovery == nil ? 2 : nil)
                 }
                 Spacer()
                 if let recovery {
-                    Label(recovery, systemImage: "exclamationmark.triangle")
+                    Label(text(recovery), systemImage: "exclamationmark.triangle")
                         .font(.caption.weight(.medium)).foregroundStyle(.orange)
                 } else {
-                    Label(active ? "Active" : "Idle", systemImage: active ? "circle.fill" : "circle")
+                    Label(text(active ? "Active" : "Idle"), systemImage: active ? "circle.fill" : "circle")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(active ? Color.green : Color.secondary)
                 }
-                Button("Open") { open(page) }
+                Button(text("Open")) {
+                    if let show { show() } else { open(page) }
+                }
                 if let stop, active || recovery != nil {
-                    Button(recovery == nil ? "Stop" : "Retry Stop", action: stop).tint(.red)
-                        .accessibilityLabel((recovery == nil ? "Stop " : "Retry Stop for ") + name)
+                    Button(text(recovery == nil ? "Stop" : "Retry Stop"), action: stop).tint(.red)
+                        .accessibilityLabel(text(recovery == nil ? "Stop" : "Retry Stop") + " · " + text(name))
                 }
             }.padding(.vertical, 9)
             Divider()
         }
     }
 
-    private func launch(_ name: String, _ detail: String, _ symbol: String, _ page: StudioMode) -> some View {
-        setupLaunch(name, detail, symbol) { open(page) }
-    }
 
-    private func setupLaunch(_ name: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol).font(.title2).frame(width: 28)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.padding(12).frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
-                .contentShape(RoundedRectangle(cornerRadius: 10))
-        }.buttonStyle(.plain)
-    }
 }
 
 private struct PageHeader: View {
@@ -3488,121 +3474,171 @@ private struct PerformanceShortcutRecorder: View {
     }
 }
 
+enum MIDIRouteDirection: String, CaseIterable {
+    case receive = "MIDI to trackpad"
+    case send = "Mac to DAW"
+}
+
 private struct MIDIModeView: View {
     @EnvironmentObject private var studio: StudioController
-    let openTouch: () -> Void
+    @AppStorage("macStudioLanguage") private var language = "en"
+    @Binding var direction: MIDIRouteDirection
+    let open: (StudioMode) -> Void
     @State private var importing = false
+
     private let midiType = UTType(filenameExtension: "mid") ?? .data
+    private let hapticPort = "NoSpeaker Haptic MIDI In"
+    private let touchPort = "NoSpeaker Touch MIDI Out"
 
     var body: some View {
-        let bridgeDependencies = (studio.midiRunning || studio.stoppedBridgeAction == .retryStop)
-            ? studio.midiBridgeStopDependencies : []
         ScrollView {
-        VStack(alignment: .leading, spacing: 22) {
-            PageHeader(
-                title: "MIDI / Logic Pro",
-                subtitle: "Bidirectional MIDI for haptic playback and DAW instrument control."
-            )
-
-            GroupBox("Play Setup") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Enable the MIDI Bridge to expose the virtual ports.")
-                    if let recovery = studio.stoppedBridgeAction {
-                        switch recovery {
-                        case .retryStop:
-                            Label("Bridge stopped · MIDI releases pending", systemImage: "exclamationmark.triangle")
-                            Button("Retry MIDI Bridge Stop") { studio.retryStoppedBridgeCleanup() }
-                                .disabled(!studio.canRetryStoppedBridgeCleanup)
-                        case .reconnect:
-                            Text("MIDI releases are pending. Keep the receiver available and use Reconnect to retry cleanup.")
-                        case .manualReset:
-                            Text("Reset the receiving DAW’s controllers, then quit and reopen Tihulu Instrument.")
-                        }
-                    } else {
-                        HStack {
-                            Button(studio.midiRunning ? "Disable MIDI Bridge" : "Enable MIDI Bridge") {
-                                studio.midiRunning ? studio.stopMIDI() : studio.startMIDI()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!bridgeDependencies.isEmpty)
-                            Label(studio.midiRunning ? "Bridge active" : "Bridge off",
-                                  systemImage: studio.midiRunning ? "checkmark.circle" : "circle")
-                        }
-                    }
-                    if !bridgeDependencies.isEmpty {
-                        Text("Use the session controls above to stop \(bridgeDependencies.formatted(.list(type: .and))) before stopping the bridge.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("2. In your DAW, create a software-instrument track and select NoSpeaker Touch MIDI Out as its input.")
-                    Text("Check the DAW's MIDI activity when you play. Keep the track's MIDI output away from NoSpeaker Haptic MIDI In to avoid feedback.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text("3. In Touch Instrument, choose MIDI Instrument as the active surface output, then press Start Touch Instrument.")
-                    Button("Choose Touch Instrument output", action: openTouch)
-                    Link("Logic add-on setup · Chimera vocals",
-                         destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/84e454ce565ca42ef1e4bf433885d8eef0a7c726/studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md#19-vocal-instruments--chimera-and-openutau")!)
-                    Link("Logic add-on setup · Acid Bass / DW-303",
-                         destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/a8b120231e8d233ed3f444d4a48c0dd1737693d9/studio/docs/GUIDED_HARDWARE_SESSION.md#dw-303-receiver-rehearsal")!)
-                }.padding(6)
-            }
-
-            GroupBox("Live MIDI In → Haptics") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Play incoming MIDI notes on the trackpad", isOn: Binding(
-                        get: { studio.bridgeInputHaptics }, set: { studio.setBridgeInputHaptics($0) }
-                    )).disabled(!studio.midiRunning)
-                    if studio.helperInputHaptics {
-                        Text("MIDI Helper also has local haptics enabled.").font(.caption)
-                    } else if !studio.midiRunning {
-                        Text("Enable the MIDI Bridge to turn on incoming-note haptics.").font(.caption)
-                    }
-                    Text("Virtual input: NoSpeaker Haptic MIDI In")
-                        .font(.headline)
-                    Text("Route a Logic Pro, Ableton Live, hardware keyboard or other MIDI source here to play the trackpad.")
-                        .foregroundStyle(.secondary)
-                    Text("Held keys are refreshed continuously until their matching note-off arrives, matching Touch Instrument behavior. Sustain pedal (CC64) latches released notes until pedal-up. Pitch bend follows the keyboard/DAW bend range when RPN 0,0 is sent. Mod wheel (CC1) adds vibrato; CC7 volume, CC11 expression and channel pressure are also applied.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    IncomingMIDIMonitorView(compact: true)
+            VStack(alignment: .leading, spacing: 16) {
+                PageHeader(title: text("MIDI routing"), subtitle: text("Choose where the notes should go."))
+                Picker(text("Signal direction"), selection: $direction) {
+                    ForEach(MIDIRouteDirection.allCases, id: \.self) { Text(text($0.rawValue)).tag($0) }
                 }
-                .padding(6)
-            }
-
-            GroupBox("Touch Instrument → DAW") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Virtual output: NoSpeaker Touch MIDI Out")
-                        .font(.headline)
-                    Text("Choose this as the MIDI input of a software-instrument track in your DAW.")
-                        .foregroundStyle(.secondary)
-                    Text("Touch Instrument routes each surface independently: melodic fretted notes, continuous-pitch MPE, or GM percussion pads (Kick 36, Snare 38, Closed Hat 42, etc.) on MIDI Channel 10. Select Trackpad, Magic Mouse, or Both and choose Trackpad Haptic / MIDI Instrument / Both for each surface.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Text("For percussion, load a compatible drum kit in Logic Pro and align its note assignments with the GM pad layout. MIDI Channel 10 alone will not turn a piano track into a drum kit.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                .pickerStyle(.segmented)
+                bridge
+                if direction == .receive { receiveControls } else { sendControls }
+                GroupBox(text("MIDI file")) {
+                    HStack {
+                        Text(studio.currentFileName).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button(text("Open MIDI file…")) { importing = true }
+                    }.padding(6)
                 }
-                .padding(6)
             }
-
-            GroupBox("MIDI File") {
-                HStack {
-                    Text(studio.currentFileName)
-                    Spacer()
-                    Button("Open MIDI File…") { importing = true }
-                }
-                .padding(6)
-            }
-
-            Spacer()
-        }
-        .padding(28)
+            .padding(24)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [midiType]) { result in
-            if case .success(let url) = result {
-                studio.playMIDIFile(url)
+            if case .success(let url) = result { studio.playMIDIFile(url) }
+        }
+    }
+
+    private var bridge: some View {
+        let dependencies = (studio.midiRunning || studio.stoppedBridgeAction == .retryStop)
+            ? studio.midiBridgeStopDependencies : []
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                if let recovery = studio.stoppedBridgeAction {
+                    switch recovery {
+                    case .retryStop:
+                        Label(text("Bridge stopped · MIDI releases pending"), systemImage: "exclamationmark.triangle")
+                        Button(text("Retry MIDI Bridge Stop")) { studio.retryStoppedBridgeCleanup() }
+                            .disabled(!studio.canRetryStoppedBridgeCleanup)
+                    case .reconnect:
+                        Text(text("MIDI releases are pending. Keep the receiver available and use Reconnect to retry cleanup."))
+                    case .manualReset:
+                        Text(text("Reset the receiving DAW’s controllers, then quit and reopen Tihulu Instrument."))
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        Button(text(studio.midiRunning ? "Stop MIDI bridge" : direction == .receive ? "Enable MIDI to trackpad" : "Enable touch MIDI output")) {
+                            if studio.midiRunning {
+                                studio.stopMIDI()
+                            } else {
+                                studio.startMIDI()
+                                if direction == .receive && studio.midiRunning { studio.setBridgeInputHaptics(true) }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!dependencies.isEmpty || (!studio.midiRunning && studio.liveRoutes.ownsHaptics))
+                        Label(text(studio.midiRunning ? "Bridge active" : "Bridge off"),
+                              systemImage: studio.midiRunning ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(studio.midiRunning ? Color.green : Color.secondary)
+                    }
+                    if !studio.midiRunning && studio.liveRoutes.ownsHaptics {
+                        Text(text("A Live Routes input is using the trackpad. Stop that input to start the MIDI bridge."))
+                        Button(text("Open Live Routes")) { open(.liveRoutes) }
+                    }
+                }
+                if !dependencies.isEmpty {
+                    Text(text("Stop these sessions before stopping the bridge") + " · " + dependencies.map(text).joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        } label: {
+            Label(text("Touch MIDI bridge"), systemImage: "cable.connector")
+        }
+    }
+
+    private var receiveControls: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 12) {
+                port(hapticPort)
+                Text(text("In your DAW or MIDI router, choose this destination as the output of a MIDI track. Play a held note with a finger resting lightly on the Force Touch trackpad."))
+                Text(text("Only see channels 1–16? Look for the track’s MIDI port or destination setting. The channel picker sets the channel within that port."))
+                    .font(.callout).foregroundStyle(.secondary)
+                Toggle(text("Play incoming notes on the trackpad"), isOn: Binding(
+                    get: { studio.bridgeInputHaptics }, set: { studio.setBridgeInputHaptics($0) }
+                )).disabled(!studio.midiRunning)
+                if studio.helperInputHaptics {
+                    Text(text("MIDI Helper also has local haptics enabled.")).font(.caption)
+                }
+                IncomingMIDIMonitorView(compact: true)
+                Divider()
+                DisclosureGroup(text("Hand Studio or Gamepad Studio as the source")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(text("Enable MIDI output in the studio. In your DAW or MIDI router, select its named output as the source and send the notes to the destination above."))
+                        port(PerformanceStudio.camera.midiName)
+                        port(PerformanceStudio.gamepad.midiName)
+                        Text(text("To keep playing after switching pages, enable Keep playing in background in that studio."))
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                }
+                DisclosureGroup(text("Keyboard input and expression")) {
+                    Text(text("Connect a MIDI keyboard before starting the bridge. It also listens to available external MIDI sources. Held notes end on note-off. CC64 sustains, CC1 adds vibrato, and pitch bend follows RPN 0,0. CC7, CC11 and channel pressure control dynamics."))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        } label: {
+            Label(text("Trackpad destination"), systemImage: "hand.tap")
+        }
+    }
+
+    private var sendControls: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    port(touchPort)
+                    Text(text("Select this MIDI input on a software-instrument track. In Touch Instrument, choose MIDI Instrument or Both for the surface you play, then start it."))
+                    Button(text("Choose touch instrument output")) { open(.touch) }
+                    DisclosureGroup(text("Drums, expression and Logic add-ons")) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(text("Choose a kit on the receiving instrument for GM percussion on channel 10. Match its note assignments to the pads. Melodic and MPE modes use the output selected for each surface."))
+                            Text(text("Send the track to its instrument output. Routing the same notes back to the haptic input can cause feedback."))
+                            Link(text("Chimera vocals setup"), destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/84e454ce565ca42ef1e4bf433885d8eef0a7c726/studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md#19-vocal-instruments--chimera-and-openutau")!)
+                            Link(text("Acid Bass / DW-303 setup"), destination: URL(string: "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/a8b120231e8d233ed3f444d4a48c0dd1737693d9/studio/docs/GUIDED_HARDWARE_SESSION.md#dw-303-receiver-rehearsal")!)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+            } label: {
+                Label(text("Trackpad and Magic Mouse output"), systemImage: "hand.point.up.left")
+            }
+
+            GroupBox(text("Studio instrument outputs")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(text("Enable MIDI inside the studio you play. Select its output as your DAW track’s input. These ports work independently of the touch MIDI bridge."))
+                    studioPort(.camera, page: .cameraStudio)
+                    studioPort(.gamepad, page: .xboxStudio)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
             }
         }
     }
+
+    private func studioPort(_ instrument: PerformanceStudio, page: StudioMode) -> some View {
+        HStack {
+            port(instrument.midiName)
+            Spacer(minLength: 8)
+            Button(text(instrument == .camera ? "Open Hand Studio" : "Open Gamepad Studio")) { open(page) }
+        }
+    }
+
+    private func port(_ name: String) -> some View {
+        Text(verbatim: name).font(.system(.body, design: .monospaced).weight(.semibold)).textSelection(.enabled)
+    }
+
+    private func text(_ key: String) -> String { macStudioText(key, language: language) }
 }
 
 private struct AudioFileModeView: View {
@@ -4468,6 +4504,9 @@ private struct TouchBarNotePad: View {
 }
 
 private struct DiagnosticsView: View {
+    let openRoutes: () -> Void
+    @AppStorage("macStudioLanguage") private var language = "en"
+    private func text(_ key: String) -> String { macStudioText(key, language: language) }
     @EnvironmentObject private var studio: StudioController
     @State private var frequency = 1_000.0
     @State private var captureReport = ""
@@ -4480,6 +4519,30 @@ private struct DiagnosticsView: View {
                     title: "Diagnostics",
                     subtitle: "Inspect the haptic engine and diagnose global performance capture without recording typed content."
                 )
+                GroupBox(text("Haptic motor diagnostics")) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(text("Rest a finger lightly on the Force Touch trackpad, then play a test tone."))
+                        if studio.liveRoutes.ownsHaptics {
+                            Text(text("Stop the active Xbox or Pocket inputs in Live Routes before running a motor test."))
+                            Button(text("Open Live Routes"), action: openRoutes)
+                        }
+                        HStack {
+                            Slider(value: $frequency, in: 98...3_951) { Text(text("Test frequency")) }
+                            Text("\(Int(frequency)) Hz").monospacedDigit().frame(width: 75)
+                            Button(text("Test tone")) { studio.testTone(frequency: frequency) }
+                        }.disabled(studio.liveRoutes.ownsHaptics)
+                        HStack {
+                            Button(text("100 Hz to 4 kHz sweep")) { studio.sweep() }
+                                .disabled(studio.liveRoutes.ownsHaptics)
+                            Button(text("Stop sessions and reconnect")) { studio.reconnect() }
+                        }
+                        Text(text("Reconnect stops playback and live sessions, then reopens the trackpad. Restart the inputs you want to play."))
+                            .font(.callout).foregroundStyle(.secondary)
+                        Text(text("Resonance and loudness vary between trackpads."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(8)
+                }
                 GroupBox("Window layout · recovery") {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("If the title bar overlaps controls or the page is clipped, fit the window to the current screen. This does not start or stop MIDI.")
@@ -4542,22 +4605,7 @@ private struct DiagnosticsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(8)
                 }
-                GroupBox("Haptic motor diagnostics") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Slider(value: $frequency, in: 98...3_951)
-                            Text("\(Int(frequency)) Hz").monospacedDigit().frame(width: 75)
-                            Button("Test Tone") { studio.testTone(frequency: frequency) }
-                        }
-                        HStack {
-                            Button("100 Hz → 4 kHz Sweep") { studio.sweep() }
-                            Button("Reconnect Trackpad") { studio.reconnect() }
-                        }
-                        Text("The motor frequency range follows the original nospeaker measurements. Resonance and loudness vary between trackpads.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(8)
-                }
+
             }
             .padding(28)
         }

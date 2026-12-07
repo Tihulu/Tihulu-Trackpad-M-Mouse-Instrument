@@ -96,6 +96,13 @@ public struct HapticFrameMixer: Sendable {
     /// cannot outlive the earliest active contribution. No catch-up replay.
     /// This is a conservative candidate policy, not calibrated physical audio.
     public mutating func render(now: Double, sliceMS: Double = 18) -> HapticFrame? {
+        var sources: Set<HapticMixSource> = []
+        return render(now: now, sliceMS: sliceMS, sources: &sources)
+    }
+
+    /// Record only sources represented by a selected motor tone.
+    mutating func render(now: Double, sliceMS: Double, sources: inout Set<HapticMixSource>) -> HapticFrame? {
+        sources.removeAll(keepingCapacity: true)
         guard now.isFinite, now >= lastTime, sliceMS.isFinite,
               (0.5...18).contains(sliceMS) else { return nil }
         lastTime = now
@@ -126,7 +133,8 @@ public struct HapticFrameMixer: Sendable {
 
         // Preserve single-source tone shape and effective gain exactly, apart
         // from the slice duration and the already validated safety limits.
-        if audible.count == 1, var frame = audible.first?.frame {
+        if audible.count == 1, let slot = audible.first, var frame = slot.frame {
+            sources.insert(slot.lease.source)
             frame.durationMS = duration
             return frame
         }
@@ -134,27 +142,30 @@ public struct HapticFrameMixer: Sendable {
         // The actual driver normalizes per-frame amplitudes. Convert each
         // source to effective tone weights before combining. Shared exact
         // frequencies use max, not sum, to avoid boosting duplicated notes.
-        let voices: [[WeightedTone]] = audible.compactMap { slot in
+        let voices: [(source: HapticMixSource, tones: [WeightedTone])] = audible.compactMap { slot in
             guard let frame = slot.frame else { return nil }
             let sum = frame.tones.reduce(0.0) { $0 + $1.amplitude }
             guard sum > 0 else { return nil }
-            return frame.tones.map {
+            let tones = frame.tones.map {
                 WeightedTone(hz: $0.frequencyHz, weight: frame.level * $0.amplitude / sum)
             }.sorted {
                 if $0.weight != $1.weight { return $0.weight > $1.weight }
                 return $0.hz < $1.hz
             }
+            return (slot.lease.source, tones)
         }
         // Round-robin tone selection in priority order: each active source
         // gets a chance before one source consumes all six motor voices.
         var selected: [Double] = []
         var weights: [Double: Double] = [:]
         for voiceIndex in 0..<6 {
-            for voice in voices where voiceIndex < voice.count {
-                let tone = voice[voiceIndex]
+            for voice in voices where voiceIndex < voice.tones.count {
+                let tone = voice.tones[voiceIndex]
                 if let old = weights[tone.hz] {
+                    sources.insert(voice.source)
                     weights[tone.hz] = max(old, tone.weight)
                 } else if selected.count < safety.maxTonesPerFrame {
+                    sources.insert(voice.source)
                     selected.append(tone.hz)
                     weights[tone.hz] = tone.weight
                 }

@@ -1,6 +1,6 @@
 # Tihulu Instrument native Mac Studio preview
 
-Mac Studio brings the existing Swift instrument editors into the Mac workspace. Its **Stage** places Hand Studio, Gamepad Studio, Pocket input and the native scale keyboard editor in a single resizable two-by-two layout. Drag the column or row divider to change the proportions. The app remembers both positions and offers **Reset layout**. Live Routes can also open in a separate window and shares the same running controller. Use this inventory to compare the preview with an earlier working build.
+Choose a device in **Play with** on the Mac Studio home screen, then select what you want to play. Choosing a device opens an editor and leaves live inputs alone. **Live Routes** connects Xbox face buttons and the Pocket MIDI receiver to a Force Touch trackpad. It shares one session across the main and detached windows. **Stage** puts Hand Studio, Gamepad Studio, Pocket input and the native scale keyboard in one resizable grid. Focus any pane and return to the grid with its sessions and splitter positions preserved.
 
 | Area | What to keep playable | How to check the candidate |
 | --- | --- | --- |
@@ -12,6 +12,13 @@ Mac Studio brings the existing Swift instrument editors into the Mac workspace. 
 | Hand Studio | Keep camera choice, neutral calibration, tracking, expression and existing MIDI, drum and performance modes. The Mac preview packages the existing camera instrument and hosts it in WebKit. | Compare the same musical preset on the published camera page and in the Mac bundle. Test camera permissions, rotation and overlay alignment with different aspect ratios. Record both revisions. |
 | Scale Piano and composition | Preserve the published Scale Piano and all existing native tuning, scale practice, chord pads, note/drum sequencers, patterns and MIDI export. Native Scales & Tuning and the standalone Scale Piano have distinct feature sets. | Load an existing scale, tuning and sequence. Compare pitch and exported MIDI. Review the standalone key layout, presets, input and outputs before moving any of its controls into Swift. |
 | Workspaces, devices and support | Keep all previous sidebar destinations and stored mode identifiers, Basic/Pro, Play Setup, Performance, Logic routing, diagnostics, capture recovery and Panic. Hand and Gamepad retain their existing dock/detach controls and background-play preferences. | Reopen a workspace saved by the earlier build. Switch between native editors during a held note, change window focus and check the background-play preference for each detached instrument. |
+
+## Read the route while playing
+
+- Select the Xbox or Pocket card to inspect that source. Enabling the input starts its session. A single paired controller is selected automatically. Choosing another card leaves both armed inputs running.
+- **Last input** reports a note-on from the source, including the button when available, MIDI pitch, channel and input count. **Trackpad driver** records whether a non-silent performance frame from this source has reached a successful driver call during the current session. A test pulse has its own result. Neither field measures physical vibration.
+- If a valid note has arrived but you feel nothing, release held notes and use **Test trackpad**. The test uses the current route and master gain. If the engine is occupied, follow the status for the named instrument. A zero master gain mutes both notes and tests. Record whether the Mac trackpad under your finger actually vibrates.
+- **MIDI / Logic** separates outgoing notes for a DAW from incoming notes for the trackpad. Check the port first. A MIDI channel (1 through 16) addresses a part on the chosen connection.
 
 ## Cross-device session
 

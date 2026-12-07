@@ -13,6 +13,8 @@ import NoSpeakerCore
     private var available:[UUID:GCController] = [:]
     private var bound:[SensorSource:GCController] = [:]
     private var eventToken: UUID?
+    private var faceButtonToken: UUID?
+    private var faceButtons: [GCControllerButtonInput] = []
     private var previousQueues: [SensorSource:DispatchQueue] = [:]
     public init() {}
     public func refresh() -> [Choice] {
@@ -82,6 +84,39 @@ import NoSpeakerCore
               GCController.controllers().contains(where: { $0 === controller }),
               let profile = controller.extendedGamepad else { return nil }
         return Self.snapshot(profile)
+    }
+
+    /// Capture short taps between polling snapshots without replacing the profile
+    /// handler used by Instrument Builder or changing the device's delivery queue.
+    /// Any occupied button handler remains the responsibility of the polling path.
+    public func watchFaceButtons(choice: UUID,
+                                 onEdge: @escaping @MainActor @Sendable (SensorSignal, Bool) -> Void) -> Set<SensorSignal> {
+        stopWatchingFaceButtons()
+        guard let profile = available[choice]?.extendedGamepad else { return [] }
+        let token = UUID()
+        faceButtonToken = token
+        let buttons: [(SensorSignal, GCControllerButtonInput)] = [
+            (.padA, profile.buttonA), (.padB, profile.buttonB),
+            (.padX, profile.buttonX), (.padY, profile.buttonY)
+        ]
+        var watching: Set<SensorSignal> = []
+        for (signal, button) in buttons where button.pressedChangedHandler == nil {
+            button.pressedChangedHandler = { [weak self] _, _, pressed in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.faceButtonToken == token else { return }
+                    onEdge(signal, pressed)
+                }
+            }
+            watching.insert(signal)
+            faceButtons.append(button)
+        }
+        return watching
+    }
+
+    public func stopWatchingFaceButtons() {
+        faceButtonToken = nil
+        for button in faceButtons { button.pressedChangedHandler = nil }
+        faceButtons.removeAll()
     }
 
     public func read(_ source:SensorSource) -> GamepadFrame? {

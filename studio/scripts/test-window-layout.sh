@@ -6,7 +6,7 @@ bin="$1"
 evidence="$2"
 mkdir -p "$evidence"
 evidence="$(cd "$evidence" && pwd)"
-rm -f "$evidence/layout.txt" "$evidence/launch.log" "$evidence/mac-studio-surfaces.png" "$evidence/live-routes.png" "$evidence/performance-stage.png"
+rm -f "$evidence/layout.txt" "$evidence/launch.log" "$evidence/performance-home.png" "$evidence/midi-routing.png" "$evidence/mac-studio-surfaces.png" "$evidence/live-routes.png" "$evidence/performance-stage.png" "$evidence/performance-stage-focused.png"
 bundle="$(sh "$(dirname "$0")/make-ui-inspection-bundle.sh" "$bin" --with-stage-assets)"
 root="$(dirname "$bundle")"
 pid=""
@@ -35,7 +35,7 @@ fi
 cat "$evidence/layout.txt"
 grep -Fxq 'LAYOUT_AUDIT scenarios=48 failures=0' "$evidence/layout.txt"
 grep -Fxq 'MAC_STUDIO_NATIVE_VIEWS PASS' "$evidence/layout.txt"
-for preview in mac-studio-surfaces live-routes performance-stage; do
+for preview in performance-home midi-routing mac-studio-surfaces live-routes performance-stage performance-stage-focused; do
     test -s "$evidence/$preview.png"
 done
 ! grep -Eq '(^| )FAIL(:|$)' "$evidence/layout.txt"
