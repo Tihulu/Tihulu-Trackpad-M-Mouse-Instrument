@@ -8,7 +8,7 @@ const {localPage,launchChrome,installMeasurements}=require('./test-gesture-pen-c
 // Only camera pixels and the physical MIDI receiver are simulated. The page
 // receives a real MediaStream and runs its own tracking, stroke and sound code.
 function wristCamera() {
-  const rig=window.wristCamera={x:.625,y:.24,started:null,count:4,period:360,block:false,blocked:0,delivered:0};
+  const rig=window.wristCamera={x:.625,y:.24,started:null,count:4,period:360,block:false,blocked:0,delivered:0,maxTips:0};
   const request=HTMLVideoElement.prototype.requestVideoFrameCallback;
   HTMLVideoElement.prototype.requestVideoFrameCallback=function(callback){
     return request.call(this,(now,metadata)=>{
@@ -24,6 +24,7 @@ function wristCamera() {
       const elapsed=performance.now()-rig.started,phase=elapsed%rig.period;
       let travel=0;
       if(rig.started!==null && elapsed<rig.count*rig.period){
+        rig.maxTips=Math.max(rig.maxTips,document.querySelectorAll('.penTip:not([hidden])').length);
         if(phase<100)travel=phase/100;
         else if(phase<180)travel=1;
         else if(phase<280)travel=1-(phase-180)/100;
@@ -84,17 +85,20 @@ test('short camera wrist strokes reach local audio and channel 10 MIDI in lanes 
       await select('penSurface',surface);
       // Reposition above the intended part, then wait for acquisition to settle.
       await read(`Object.assign(wristCamera,{x:${x},y:${y},started:null})`);
-      await until(`[...document.querySelectorAll('.penTip')].some(el=>!el.hidden && Math.abs(Number(el.dataset.y)-${y})<.055)`);
+      await until(`(()=>{const tips=document.querySelectorAll('.penTip:not([hidden])');
+        return tips.length===1 && Math.abs(Number(tips[0].dataset.x)-${x})<.018 && Math.abs(Number(tips[0].dataset.y)-${y})<.018})()`);
       await pause(450);
       await read(`wristCamera.block=${stall}`);
       if(stall)await until('wristCamera.blocked>0');
       const before=await read('['+decoded+',wristCamera.delivered]');
-      await read('penEvidence.messages.length=0;penEvidence.peak=0;penEvidence.loud=false;wristCamera.started=performance.now()');
+      await read('penEvidence.messages.length=0;penEvidence.peak=0;penEvidence.loud=false;wristCamera.maxTips=0;wristCamera.started=performance.now()');
       await until('performance.now()-wristCamera.started > wristCamera.count*wristCamera.period+250');
-      const {ons,offs,peak,errors,frames,callbacks}=await read(`({
+      const {ons,offs,peak,errors,frames,callbacks,maxTips}=await read(`({
         ons:penEvidence.noteOns().map(m=>m.bytes),offs:penEvidence.messages.filter(m=>(m.bytes[0]&240)===128).map(m=>m.bytes),
-        peak:penEvidence.peak,errors:penEvidence.errors,frames:${decoded},callbacks:wristCamera.delivered})`);
-      assert.deepEqual(ons.map(b=>b.slice(0,2)),Array.from({length:4},()=>[0x99,note]),surface+' downstrokes: '+JSON.stringify(ons));
+        maxTips:wristCamera.maxTips,peak:penEvidence.peak,errors:penEvidence.errors,frames:${decoded},callbacks:wristCamera.delivered})`);
+      const diagnostic=JSON.stringify({ons,frames:frames-before[0],callbacks:callbacks-before[1],maxTips});
+      assert.equal(maxTips,1,surface+' same pen counted twice: '+diagnostic);
+      assert.deepEqual(ons.map(b=>b.slice(0,2)),Array.from({length:4},()=>[0x99,note]),surface+' downstrokes: '+diagnostic);
       assert.deepEqual(offs.map(b=>b.slice(0,2)),Array.from({length:4},()=>[0x89,note]),surface+' releases');
       assert.ok(peak>.001,surface+' local waveform');
       assert.deepEqual(errors,[]);

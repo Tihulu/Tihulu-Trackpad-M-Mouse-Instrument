@@ -229,9 +229,12 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   }
   function next(s) {
     if(run!==s)return;
-    const callback=(now,meta)=>{
+    const callback=(_timestamp,meta)=>{
       if(run!==s)return;
-      try {frame(s,now,meta?.mediaTime??video.currentTime,meta?.presentedFrames,s.videoCallback);next(s);}
+      // Polls and callbacks can interleave. Use the same monotonic observation
+      // clock for the velocity model regardless of how this frame arrived.
+      s.lastCallbackAt=performance.now();
+      try {frame(s,s.lastCallbackAt,meta?.mediaTime??video.currentTime,meta?.presentedFrames,s.videoCallback);next(s);}
       catch {stop("failed");}
     };
     s.frame=s.videoCallback?video.requestVideoFrameCallback(callback):requestAnimationFrame(callback);
@@ -263,17 +266,17 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       session.watch=performanceTimers.setInterval(()=>{
         const now=performance.now(),sinceDelivery=now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt);
         if(run!==session)return;
-        // Some cameras keep decoding even when presentation callbacks pause.
-        // Waiting 350 ms between these frames disarms the stroke detector.
-        const decoded=decodedFrameCount();
-        const decodedSinceDraw=Number.isFinite(session.lastDraw) && decoded!==null && decoded!==session.lastDecoded;
-        if((sinceDelivery>=45 && decodedSinceDraw) || document.hidden || sinceDelivery>350) {
+        // If presentation stalls, follow each fresh decoded frame until callbacks
+        // resume. Polling a frame must not restart the wait for a callback.
+        const sinceCallback=now-(session.lastCallbackAt??session.openedAt);
+        const recover=Number.isFinite(session.lastDraw) && sinceCallback>=45;
+        if(recover || document.hidden || sinceDelivery>350) {
           try {frame(session,now,video.currentTime);} catch {stop("failed");return;}
         }
         if(session.stale || now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt)<session.staleAfter)return;
         kit.clearTips();showAcquisition([]);session.stale=true;
         putCameraText(get("penFrameStatus"),"Waiting for a fresh camera frame");
-      },32);
+      },16);
     } catch(error) {
       if(run===session)stop(error.name==="NotAllowedError"?"denied":error.name==="NotFoundError"?"noCamera":"failed");
     }

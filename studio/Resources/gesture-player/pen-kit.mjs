@@ -103,6 +103,62 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   try { record=JSON.parse(localStorage.getItem(storageKey)); } catch { /* The session can still play and edit. */ }
   const restored=restorePenLayout(record);
   let pieces=restored.zones,selected=pieces[0]?.id??null,editing=false,active=false,sampling=null,drag=null;
+  const stageView = get("penStageView"), stageToggle = get("penStageToggle");
+  const backgroundControls = [];
+  let originalScroll = null, escapedStage = false;
+  function setStageExpanded(expanded) {
+    if (expanded === Boolean(originalScroll)) return;
+    if (expanded) {
+      originalScroll = {left:window.scrollX, top:window.scrollY};
+      // Keep the live video attached while the controls outside the stage leave the tab order.
+      for (let branch = stageView; branch !== document.body; branch = branch.parentElement) {
+        for (const sibling of branch.parentElement.children) {
+          if (sibling === branch || sibling.inert) continue;
+          sibling.inert = true;
+          backgroundControls.push(sibling);
+        }
+      }
+      stageView.setAttribute("role","dialog");
+      stageView.setAttribute("aria-modal","true");
+    } else {
+      for (const sibling of backgroundControls) sibling.inert = false;
+      backgroundControls.length = 0;
+      stageView.removeAttribute("aria-modal");
+      stageView.setAttribute("role","group");
+    }
+    document.documentElement.classList.toggle("penStageExpanded",expanded);
+    stageToggle.setAttribute("aria-expanded",String(expanded));
+    putCameraText(stageToggle,expanded ? "Exit large stage" : "Expand stage");
+    if (!expanded) {
+      window.scrollTo(originalScroll);
+      originalScroll = null;
+    }
+    stageToggle.focus({preventScroll:true});
+  }
+  stageToggle.addEventListener("click",() => setStageExpanded(!originalScroll));
+  window.addEventListener("keydown",event => {
+    if (event.key === "Escape") {
+      // A held Escape must not repeat into the regular screen's Stop all shortcut.
+      if (!event.repeat) escapedStage = Boolean(originalScroll);
+      if (escapedStage) {
+        event.preventDefault();
+        event.stopPropagation();
+        setStageExpanded(false);
+      }
+    }
+    if (event.key !== "Tab" || !originalScroll) return;
+    const controls = Array.from(stageView.querySelectorAll("button:enabled, input:enabled, [tabindex]"))
+      .filter(node => node.tabIndex >= 0 && node.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  },true);
+  function updateStageToggle() {
+    stageToggle.hidden = editing || sampling !== null;
+    if (stageToggle.hidden && originalScroll) setStageExpanded(false);
+  }
   const kitSound=get("penKitSound");
   kitSound.value=Object.hasOwn(kitSounds,record?.voicing) ? record.voicing : "studio";
   const overrides=Object.create(null);
@@ -396,7 +452,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
       guide=null;savedMarker.hidden=true;frozenPixels=null;markOutline=false;markedTip=null;locating=false;zoom=null;tipMarker.hidden=true;
     }
     if (!cursor.hidden) {cursor.style.left=samplePoint.x*100+"%";cursor.style.top=samplePoint.y*100+"%";}
-    scene.dataset.sampling=String(sampling!==null);updateMoveButton();paintPending();
+    scene.dataset.sampling=String(sampling!==null);updateStageToggle();updateMoveButton();paintPending();
     sampleButtons.forEach((button,index)=>button.setAttribute("aria-pressed",String(sampling===index)));
   }
   function cancelSampling() {
@@ -566,7 +622,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   }
   function setEditing(value) {
     if (editing===value) return;
-    finishDrag();cancelSampling();cancelPenMove();editing=value;updateMoveButton();editor.hidden=!value;scene.dataset.editing=String(value);
+    finishDrag();cancelSampling();cancelPenMove();editing=value;updateStageToggle();updateMoveButton();editor.hidden=!value;scene.dataset.editing=String(value);
     get("penPlay").setAttribute("aria-pressed",String(!value));get("penEdit").setAttribute("aria-pressed",String(value));
     describeMode();select(selected);syncSampling();onChange();
   }

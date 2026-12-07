@@ -444,6 +444,39 @@ test('nearby source pixels recover a two-pixel pen rejected by full-room colour 
   assert.deepEqual(run([[170,300]],230).hits,[],'Reacquisition below a pad cannot create a strike');
 });
 
+test('a colour cap and its close-up barrel keep one identity while two neighbouring pens can roll together',()=>{
+  const width=320,height=240,background=new Uint8ClampedArray(width*height*4);
+  for(let i=0;i<background.length;i+=4)background.set([221,221,211,255],i);
+  function cappedFrame(x,y,penCount){
+    const data=background.slice();
+    for(let pen=0;pen<penCount;pen++){
+      const tx=(x+pen*.07)*width,ty=y*height,cap=pen ? pink : cyan;
+      // A narrow pale collar separates the coloured cap from the dark shaft.
+      for(let py=Math.floor(ty-44);py<=Math.ceil(ty+7);py++)for(let px=Math.floor(tx-7);px<=Math.ceil(tx+7);px++){
+        const dx=px+.5-tx,dy=py+.5-ty;
+        const color=dx*dx+dy*dy<=36 ? cap : Math.abs(dx)<2 && dy< -10 && dy> -43 ? black : null;
+        if(color)data.set([...color,255],4*(py*width+px));
+      }
+    }
+    return {data,width,height};
+  }
+  for(const penCount of [1,2]){
+    const tr=createPenTracker({mode:'color',tipEnd:'lower'}),hits=[];
+    for(let time=0,i=0;time<2400;time+=[24,32,20,26][i++%4]){
+      const elapsed=time-865,phase=elapsed%360;
+      const travel=elapsed<0 || elapsed>=1440 ? 0 : Math.max(0,Math.min(1,phase/100,(280-phase)/100));
+      const frame=cappedFrame(time<450 ? .625 : .32,(time<450 ? .24 : .64)+.095*travel,penCount);
+      const result=tr.update(frame,time,zones,box=>cropPenPixels(frame,box));
+      if(elapsed<0)continue;
+      assert.equal(result.pens.filter(Boolean).length,penCount,'physical pen count at '+time+' ms');
+      hits.push(...result.hits);
+    }
+    const playingIds=new Set(hits.map(hit=>hit.pen));
+    assert.equal(playingIds.size,penCount);
+    for(const id of playingIds)assert.deepEqual(hits.filter(h=>h.pen===id).map(h=>h.zoneId),Array(4).fill('left'));
+  }
+});
+
 test('a narrow moving pen can be acquired automatically in native-resolution windows before sampling',()=>{
   const tracker=createPenTracker(),wide=scene();
   const on=(x,t)=>{

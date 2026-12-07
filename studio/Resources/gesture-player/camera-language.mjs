@@ -71,6 +71,8 @@ const turkish = {
   "Start the camera, then sample a colored barrel or cap in the preview.": "Kamerayı aç, ardından önizlemede kalemin renkli gövdesinden veya kapağından örnek al.",
   "Tap the colored barrel or cap. With a keyboard, position the crosshair and press Enter.": "Renkli gövdeye veya kapağa dokun. Klavyede hedefi konumlandırıp Enter’a bas.",
   "Two-pen camera kit": "İki kalemli kamera seti",
+  "Expand stage":"Sahneyi büyüt",
+  "Exit large stage":"Büyük sahneden çık",
   "Kit mode": "Set modu",
   "Play kit": "Seti çal",
   "Move with a pen": "Kalemle taşı",

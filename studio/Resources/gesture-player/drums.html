@@ -19,12 +19,16 @@
 <label>Kit sound<select id="penKitSound"><option value="studio">Studio kit</option><option value="house">House</option><option value="jazz">Jazz trio</option><option value="hand">Hand percussion</option></select></label>
 </div>
 <div id="laneEditor" hidden><fieldset><legend>Lane sounds · left to right</legend><div id="laneAssignments"></div></fieldset></div>
-<div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label></div>
+<div id="penStageView" role="group" aria-label="Air Drums">
+<div class="transport cameraTransport"><button type="button" id="startPenCamera">Start pen camera</button><button type="button" id="stopPenCamera" disabled>Stop camera</button><label class="check"><input id="penMirror" type="checkbox" checked>Mirror preview</label><button type="button" id="penStageToggle" aria-controls="penScene" aria-expanded="false">Expand stage</button></div>
+<div class="penStageBounds">
 <div id="penScene" role="group" data-editing="false" aria-label="Camera kit stage" aria-describedby="penInstructions penSampleStatus">
 <video id="penVideo" muted playsinline autoplay></video>
 <canvas id="penSampleFrame" aria-hidden="true" hidden></canvas>
 <div id="penZones" role="group" aria-label="Drum regions"></div>
 <span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
+</div>
+</div>
 </div>
 <p class="hint" id="penInstructions">Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.</p>
 <div class="kitReadout"><p id="penCameraStatus" role="status">Camera off</p><p id="penFrameStatus" aria-live="off"></p></div><p id="penTrackingStatus" aria-live="off"></p>

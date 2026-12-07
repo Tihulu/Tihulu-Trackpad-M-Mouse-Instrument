@@ -145,3 +145,23 @@ select { max-width:100%; width:100%; }
   .kitChoices { gap:.5rem; }.kitChoices label { flex:1 1 10rem; }
 }
 @media (prefers-reduced-motion:reduce) { .penImpact { display:none; } }
+
+#penStageToggle { margin-inline-start:auto; }
+html.penStageExpanded, html.penStageExpanded body { overflow:hidden; }
+#penStageView[aria-modal=true] {
+  position:fixed; inset:0; height:100vh; height:100dvh; z-index:100;
+  display:grid; grid-template-rows:auto minmax(0,1fr);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:#0d1712;
+}
+#penStageView[aria-modal=true] .cameraTransport {
+  margin:0; padding:.35rem .5rem; gap:.25rem .65rem; border-bottom:1px solid #41584a;
+}
+#penStageView[aria-modal=true] .penStageBounds {
+  container-type:size; display:grid; place-items:center; min-height:0; min-width:0;
+}
+#penStageView[aria-modal=true] #penScene {
+  width:min(100%,calc((100vh - 4rem) * var(--pen-aspect)));
+  width:min(100cqw,calc(100cqh * var(--pen-aspect)));
+  border-radius:0;
+}
