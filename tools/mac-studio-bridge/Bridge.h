@@ -8,6 +8,10 @@ typedef void (^StudioEvent)(NSDictionary *event);
 - (void)stop;
 - (NSDictionary *)devices;
 - (void)pulse:(NSString *)pattern;
+- (void)observePointer:(NSEvent *)event;
+- (void)tone:(NSDictionary *)command;
+- (void)setHapticGain:(double)value;
+- (void)mute;
 @end
 
 @interface StudioMIDI : NSObject
@@ -19,7 +23,7 @@ typedef void (^StudioEvent)(NSDictionary *event);
 @end
 
 @interface StudioStrip : NSView
-@property(nonatomic,copy) NSArray<NSString *> *labels;
+@property(nonatomic,copy) NSArray<NSDictionary *> *items;
 @property(nonatomic,copy) StudioEvent events;
 @property(nonatomic) BOOL capturing;
 - (void)releaseTouches;

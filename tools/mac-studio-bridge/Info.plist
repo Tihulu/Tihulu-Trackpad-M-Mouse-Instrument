@@ -12,4 +12,7 @@
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Connect instruments paired in the original Mac editor.</string>
+<key>NSCameraUsageDescription</key><string>Use the camera when you start camera input in the original Mac editor.</string>
+<key>NSMicrophoneUsageDescription</key><string>Capture audio when you explicitly start an audio input in the original Mac editor.</string>
 </dict></plist>

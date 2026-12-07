@@ -32,13 +32,14 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
     MIDIEndpointRef _source, _selected;
     NSMutableDictionary<NSString *,NSMutableIndexSet *> *_channels;
     StudioWire _parser;
-    NSUInteger _epoch;
+    NSDictionary<NSString *,NSNumber *> *_outputRefs;
+    NSMutableDictionary<NSString *,NSMutableIndexSet *> *_held;
     BOOL _drainPending;
     NSMutableArray<NSArray *> *_inbox;
 }
 - (instancetype)initWithEvents:(StudioEvent)events {
     if (!(self=[super init])) return nil;
-    _emit=[events copy]; _channels=[NSMutableDictionary dictionary]; _inbox=[NSMutableArray array];
+    _emit=[events copy]; _channels=[NSMutableDictionary dictionary]; _inbox=[NSMutableArray array]; _held=[NSMutableDictionary dictionary];
     __weak StudioMIDI *weak=self;
     if (MIDIClientCreateWithBlock(CFSTR("Tihulu Mac Studio"),&_client,^(const MIDINotification *note){
         if (note->messageID==kMIDIMsgSetupChanged || note->messageID==kMIDIMsgObjectAdded || note->messageID==kMIDIMsgObjectRemoved)
@@ -79,13 +80,20 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
     if (_selected && ![[inputs valueForKey:@"id"] containsObject:endpointID(_selected) ?: @""]) {
         [self selectInput:@""]; _emit(@{@"type":@"inputReset"});
     }
-    NSMutableArray *outputs=[listPorts(NO,0) mutableCopy];
+    NSMutableArray *outputs=[NSMutableArray array]; NSMutableDictionary *refs=[NSMutableDictionary dictionary];
+    if (_output) for (ItemCount i=0;i<MIDIGetNumberOfDestinations();i++) {
+        MIDIEndpointRef ep=MIDIGetDestination(i); NSString *uid=endpointID(ep);
+        if (!uid) continue;
+        refs[uid]=@(ep); [outputs addObject:@{@"id":uid,@"name":endpointName(ep) ?: uid}];
+    }
+    _outputRefs=refs;
     if (_source) [outputs insertObject:@{@"id":VirtualSource,@"name":@"Tihulu Mac Studio"} atIndex:0];
     _emit(@{@"type":@"ports",@"inputs":inputs,@"outputs":outputs});
 }
 - (void)selectInput:(NSString *)identifier {
+    if (_selected && [endpointID(_selected) isEqual:identifier]) return;
     MIDIEndpointRef prior;
-    @synchronized(self) { prior=_selected; _selected=0; _parser=(StudioWire){0}; [_inbox removeAllObjects]; _epoch++; }
+    @synchronized(self) { prior=_selected; _selected=0; _parser=(StudioWire){0}; [_inbox removeAllObjects]; }
     if (_input && prior) MIDIPortDisconnectSource(_input,prior);
     if (!identifier.length || !_input) return;
     for (ItemCount i=0;i<MIDIGetNumberOfSources();i++) {
@@ -103,13 +111,12 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
     MIDIPacketList list;
     if (!MIDIPacketListAdd(&list,sizeof(list),MIDIPacketListInit(&list),0,n,bytes)) return;
     if ([identifier isEqual:VirtualSource]) { if (_source) MIDIReceived(_source,&list); return; }
-    for (ItemCount i=0;i<MIDIGetNumberOfDestinations();i++) {
-        MIDIEndpointRef ep=MIDIGetDestination(i);
-        if ([endpointID(ep) isEqual:identifier]) { if (_output) MIDISend(_output,ep,&list); return; }
-    }
+    MIDIEndpointRef ep=[_outputRefs[identifier] unsignedIntValue];
+    if (_output && ep) MIDISend(_output,ep,&list);
 }
 - (void)send:(NSArray *)data to:(NSString *)identifier {
     if (data.count<2 || data.count>3 || !identifier.length) return;
+    if ([identifier isEqual:VirtualSource] ? !_source : !_outputRefs[identifier]) return;
     uint8_t bytes[3];
     for (NSUInteger i=0;i<data.count;i++) {
         NSNumber *v=data[i];
@@ -121,9 +128,20 @@ static NSArray *listPorts(BOOL sources, MIDIEndpointRef own) {
     NSMutableIndexSet *used=_channels[identifier];
     if (!used) _channels[identifier]=used=[NSMutableIndexSet indexSet];
     [used addIndex:bytes[0]&15];
+    uint8_t family=bytes[0]&0xf0;
+    if (family==0x90 || family==0x80) {
+        NSUInteger key=((bytes[0]&15)<<7)|bytes[1];
+        NSMutableIndexSet *held=_held[identifier];
+        if (!held) _held[identifier]=held=[NSMutableIndexSet indexSet];
+        if (family==0x90 && bytes[2]) [held addIndex:key]; else [held removeIndex:key];
+    }
     [self write:bytes length:(unsigned)data.count to:identifier];
 }
 - (void)panic {
+    for (NSString *port in _held) [_held[port] enumerateIndexesUsingBlock:^(NSUInteger key, BOOL *stop){
+        uint8_t off[]={0x80|(key>>7),key&127,0}; [self write:off length:3 to:port];
+    }];
+    [_held removeAllObjects];
     for (NSString *port in _channels) [_channels[port] enumerateIndexesUsingBlock:^(NSUInteger ch, BOOL *stop){
         uint8_t cc[]={0xb0|ch,64,0}; [self write:cc length:3 to:port];
         cc[1]=123; [self write:cc length:3 to:port]; cc[1]=120; [self write:cc length:3 to:port];

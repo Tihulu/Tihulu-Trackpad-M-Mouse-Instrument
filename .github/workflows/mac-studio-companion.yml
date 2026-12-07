@@ -11,7 +11,7 @@ permissions:
 jobs:
   native:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Verify source download and MIDI parser
@@ -19,6 +19,10 @@ jobs:
           python3 tools/mac-studio-bridge/package.py --check
           cc tools/mac-studio-bridge/wire-test.c -Wall -Werror -o "$RUNNER_TEMP/wire-test"
           "$RUNNER_TEMP/wire-test"
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
       - name: Compile and sign the exact downloadable sources
         run: |
           unzip -q docs/mac-studio/Tihulu-Mac-Studio-Companion.zip -d "$RUNNER_TEMP/companion"

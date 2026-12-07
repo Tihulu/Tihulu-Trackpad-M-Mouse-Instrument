@@ -14,6 +14,8 @@ xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -mmacosx-version-min=13.0 -Wall
   -Wno-unused-parameter -Wno-deprecated-declarations -Werror=implicit-function-declaration \
   -framework AppKit -framework WebKit -framework CoreGraphics -framework IOKit -framework CoreMIDI \
   main.m Hardware.m TouchBar.m MIDI.m -o "$app/Contents/MacOS/TihuluMacStudio"
+bash compile-haptics.sh "$app"
+bash build-native-editor.sh "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 echo "Built $PWD/$app"

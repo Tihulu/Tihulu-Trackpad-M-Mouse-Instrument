@@ -8,7 +8,8 @@ here = Path(__file__).resolve().parent
 repo = here.parents[1]
 files = {name: here / name for name in (
     "Build and Open.command", "Info.plist", "Bridge.h", "Hardware.m", "TouchBar.m", "MIDI.m",
-    "MIDIWire.h", "main.m", "wire-test.c", "README.md")}
+    "MIDIWire.h", "main.m", "wire-test.c", "README.md", "NativeEditor.swift", "NativeEditorHost.h", "build-native-editor.sh", "compile-haptics.sh", "HapticMixer.swift")}
+files.update({"NativeCore/"+p.name:p for p in (here/"NativeCore").glob("*.swift")})
 files["LICENSE-AGPL-3.0.txt"] = repo / "docs/mobile-studio/LICENSE.txt"
 files["LICENSE-upstream-MIT.txt"] = repo / "LICENSE"
 archive = repo / "docs/mac-studio/Tihulu-Mac-Studio-Companion.zip"

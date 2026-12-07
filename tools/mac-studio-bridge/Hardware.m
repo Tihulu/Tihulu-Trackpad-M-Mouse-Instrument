@@ -39,6 +39,11 @@ static BOOL soleMouseHID(void) {
     CFRelease(m); return mouse&&!otherPad;
 }
 
+@protocol TihuluRender
+- (void)clear;
+- (void)update:(NSDictionary *)command;
+- (NSDictionary *)frameWithGain:(double)value;
+@end
 @interface StudioHardware()
 - (void)readDevice:(void *)device data:(const void *)data count:(int)count;
 @end
@@ -55,6 +60,17 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     CFTypeRef (*_actuator)(uint64_t);
     MTRegister _register,_unregister;
     MTRun _start,_stop;
+    int (*_motorOpen)(CFTypeRef), (*_motorClose)(CFTypeRef);
+    CFTypeRef (*_makeWave)(CFDictionaryRef,int);
+    int (*_playWave)(CFTypeRef,CFTypeRef,uint32_t,float,float);
+    CFTypeRef _motor;
+    id<TihuluRender> _mixer;
+    BOOL _rendererFailed;
+    double _gain,_lastFrame,_lastLidReceipt;
+    NSMutableDictionary *_observations,*_times;
+    NSString *_clicked;
+    NSNumber *_clickID,*_pressure;
+    BOOL _buttonHeld;
     NSArray *_inventory;
     NSMutableDictionary<NSValue *,NSString *> *_routes;
     NSSet<NSNumber *> *_identities;
@@ -70,12 +86,18 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
 - (instancetype)initWithEvents:(StudioEvent)events {
     if (!(self=[super init])) return nil;
     _emit=[events copy]; _frames=[NSMutableArray array]; _routes=[NSMutableDictionary dictionary];
+    _gain=.35; _observations=[NSMutableDictionary dictionary]; _times=[NSMutableDictionary dictionary];
+    NSString *library=[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"TihuluStudioHaptics.dylib"];
+    if (library && dlopen(library.fileSystemRepresentation,RTLD_LOCAL|RTLD_NOW))
+        _mixer=[NSClassFromString(@"TihuluMacStudioHapticMixer") new];
     _lidQueue=dispatch_queue_create("studio.lid",DISPATCH_QUEUE_SERIAL);
     _framework=dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport",RTLD_LOCAL|RTLD_NOW);
     if (_framework) {
         _list=dlsym(_framework,"MTDeviceCreateList"); _deviceID=dlsym(_framework,"MTDeviceGetDeviceID");
         _builtIn=dlsym(_framework,"MTDeviceIsBuiltIn"); _actuator=dlsym(_framework,"MTActuatorCreateFromDeviceID");
         _register=dlsym(_framework,"MTRegisterContactFrameCallback"); _unregister=dlsym(_framework,"MTUnregisterContactFrameCallback");
+        _motorOpen=dlsym(_framework,"MTActuatorOpen"); _motorClose=dlsym(_framework,"MTActuatorClose");
+        _makeWave=dlsym(_framework,"MTActuationCreateFromDictionary"); _playWave=dlsym(_framework,"MTActuationActuate");
         _start=dlsym(_framework,"MTDeviceStart"); _stop=dlsym(_framework,"MTDeviceStop");
     }
     return self;
@@ -83,7 +105,7 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
 - (NSDictionary *)devices {
     NSArray *values; @synchronized(self) { values=_routes.allValues; }
     return @{@"type":@"devices",@"trackpad":@([values containsObject:@"trackpad"]),@"mouse":@([values containsObject:@"mouse"]),
-             @"haptics":@(_haptics),@"lid":@(_lidOK)};
+             @"haptics":@(_haptics),@"musicalHaptics":@(_motor && _mixer && !_rendererFailed),@"lid":@(_lidOK)};
 }
 - (void)releaseSurfaces {
     NSDictionary *old;
@@ -92,6 +114,10 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
         _unregister(v.pointerValue,touches); _stop(v.pointerValue,0);
         _emit(@{@"type":@"contacts",@"source":old[v],@"contacts":@[]});
     }
+    [self mute];
+    if (_motor) { _motorClose(_motor); CFRelease(_motor); _motor=NULL; }
+    if (_clicked) [self releaseButton];
+    [_observations removeAllObjects]; [_times removeAllObjects]; _buttonHeld=NO;
     _inventory=nil; _identities=nil; _haptics=NO;
 }
 - (void)refresh {
@@ -121,7 +147,11 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     for (NSValue *v in found) {
         if ([found[v] isEqual:@"trackpad"] && _actuator) {
             uint64_t uid=0;
-            if (_deviceID(v.pointerValue,&uid)==0) { CFTypeRef motor=_actuator(uid); if (motor) { _haptics=YES; CFRelease(motor); } }
+            if (_deviceID(v.pointerValue,&uid)==0) { CFTypeRef motor=_actuator(uid); if (motor) {
+                _haptics=YES;
+                if (_mixer && _motorOpen && _motorClose && _makeWave && _playWave && _motorOpen(motor)==0) _motor=motor;
+                else CFRelease(motor);
+            } }
         }
         _register(v.pointerValue,touches); _start(v.pointerValue,0);
     }
@@ -145,13 +175,76 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
             [_frames removeAllObjects];
             for (NSString *kind in _routes.allValues) [_frames addObject:@{@"type":@"contacts",@"source":kind,@"contacts":@[]}];
         }
-        [_frames addObject:@{@"type":@"contacts",@"source":source,@"contacts":contacts}];
+        [_frames addObject:@{@"type":@"contacts",@"source":source,@"contacts":contacts,@"receipt":@(NSProcessInfo.processInfo.systemUptime)}];
     }
+}
+- (void)releaseButton {
+    if (_clicked && _clickID) _emit(@{@"type":@"button",@"source":_clicked,@"id":_clickID,@"down":@NO});
+    _clicked=nil; _clickID=nil; _pressure=nil;
+}
+- (void)forwardFrame:(NSDictionary *)frame {
+    NSString *source=frame[@"source"]; NSArray *points=frame[@"contacts"];
+    _observations[source]=points; _times[source]=frame[@"receipt"] ?: @(NSProcessInfo.processInfo.systemUptime);
+    if (_clicked && [source isEqual:_clicked] && ![[points valueForKey:@"id"] containsObject:_clickID]) [self releaseButton];
+    NSUInteger total=0; for (NSArray *list in _observations.allValues) total+=list.count;
+    if (_clicked && total!=1) [self releaseButton];
+    NSMutableArray *annotated=[NSMutableArray array];
+    for (NSDictionary *p in points) {
+        NSMutableDictionary *v=[p mutableCopy]; BOOL pressed=[source isEqual:_clicked] && [_clickID isEqual:p[@"id"]];
+        v[@"pressed"]=@(pressed);
+        if (pressed && _pressure) v[@"pressure"]=_pressure;
+        [annotated addObject:v];
+    }
+    _emit(@{@"type":@"contacts",@"source":source,@"contacts":annotated});
+}
+- (void)drainFrames { NSArray *batch; @synchronized(self) { batch=[_frames copy]; [_frames removeAllObjects]; }
+    for (NSDictionary *frame in batch) [self forwardFrame:frame];
+}
+- (void)observePointer:(NSEvent *)event {
+    if (!_active) return;
+    BOOL down=event.type==NSEventTypeLeftMouseDown;
+    if (event.type==NSEventTypeLeftMouseUp) { _buttonHeld=NO; [self releaseButton]; return; }
+    if (!down && event.type!=NSEventTypePressure && event.type!=NSEventTypeLeftMouseDragged) return;
+    [self drainFrames];
+    if (down) {
+        if (_buttonHeld) return;
+        _buttonHeld=YES;
+        double now=NSProcessInfo.processInfo.systemUptime;
+        if (event.timestamp>now || now-event.timestamp>=.10) return;
+        NSString *owner=nil; NSNumber *finger=nil;
+        for (NSString *source in _observations) {
+            NSArray *points=_observations[source]; if (!points.count) continue;
+            double seen=[_times[source] doubleValue];
+            if (owner || points.count!=1 || seen>event.timestamp || now-seen>=.35) return;
+            owner=source; finger=points.firstObject[@"id"];
+        }
+        if (!owner) return;
+        _clicked=owner; _clickID=finger;
+    }
+    if (!_clicked || !_clickID) return;
+    if ([_clicked isEqual:@"trackpad"] && event.type==NSEventTypePressure && isfinite(event.pressure))
+        _pressure=@(fmax(0,fmin(1,event.pressure)));
+    NSMutableDictionary *edge=[@{@"type":@"button",@"source":_clicked,@"id":_clickID,@"down":@YES} mutableCopy];
+    if (_pressure) edge[@"pressure"]=_pressure;
+    _emit(edge);
+}
+- (void)tone:(NSDictionary *)cmd { if (_active && _motor && !_rendererFailed) [_mixer update:cmd]; }
+- (void)mute { [_mixer clear]; }
+- (void)setHapticGain:(double)value { if (isfinite(value)) _gain=MAX(0,MIN(1,value)); }
+- (void)renderMotor {
+    if (!_motor || !_mixer || _rendererFailed) return;
+    NSDictionary *render=[_mixer frameWithGain:_gain];
+    if (!render) return;
+    CFTypeRef wave=_makeWave((__bridge CFDictionaryRef)render[@"shape"],0);
+    int result=wave?_playWave(wave,_motor,0,[render[@"level"] floatValue],0):-1;
+    if (wave) CFRelease(wave);
+    if (result) { _rendererFailed=YES; [self mute]; _emit(self.devices);
+        _emit(@{@"type":@"status",@"message":@"The trackpad rejected the haptic frame. Stop and re-enable hardware to retry."}); }
 }
 - (void)pollLid {
     if (!_lid || _lidBusy) return;
     IOHIDDeviceRef device=_lid; CFRetain(device);
-    NSUInteger epoch=_epoch; _lidBusy=YES;
+    NSUInteger epoch=_epoch; _lidBusy=YES; double receipt=NSProcessInfo.processInfo.systemUptime;
     dispatch_async(_lidQueue,^{
         uint8_t bytes[8]={0}; CFIndex length=sizeof(bytes);
         IOReturn rc=IOHIDDeviceGetReport(device,kIOHIDReportTypeFeature,1,bytes,&length);
@@ -161,16 +254,18 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
         dispatch_async(dispatch_get_main_queue(),^{
             if (epoch!=self->_epoch) return;
             self->_lidBusy=NO;
-            if (valid!=self->_lidOK) { self->_lidOK=valid; self->_emit(self.devices); }
-            if (valid && degrees!=self->_lastDegrees) {
-                self->_lastDegrees=degrees; self->_emit(@{@"type":@"lid",@"degrees":@(degrees)});
+            BOOL fresh=valid && NSProcessInfo.processInfo.systemUptime-receipt<.35;
+            if (fresh) self->_lastLidReceipt=receipt;
+            if (fresh!=self->_lidOK) { self->_lidOK=fresh; self->_lastDegrees=-1; self->_emit(self.devices); }
+            if (fresh) {
+                self->_lastDegrees=degrees; self->_emit(@{@"type":@"lid",@"degrees":@(degrees),@"timestamp":@(receipt)});
             }
         });
     });
 }
 - (void)start {
     if (_active) return;
-    _active=YES; _epoch++; _ticks=0; _lastDegrees=-1; _lidBusy=NO; listener=self;
+    _active=YES; _epoch++; _ticks=0; _lastDegrees=-1; _rendererFailed=NO; _lidBusy=NO; listener=self;
     [self refresh]; _lid=findLid();
     if (_lid && IOHIDDeviceOpen(_lid,kIOHIDOptionsTypeNone)!=kIOReturnSuccess) { CFRelease(_lid); _lid=NULL; }
     [self pollLid]; _emit(self.devices);
@@ -179,8 +274,11 @@ static int touches(void *device,const void *data,int count,double timestamp,int 
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 - (void)tick {
-    NSArray *batch; @synchronized(self) { batch=[_frames copy]; [_frames removeAllObjects]; }
-    for (NSDictionary *e in batch) _emit(e);
+    [self drainFrames];
+    double now=NSProcessInfo.processInfo.systemUptime;
+    if (_clicked && now-[_times[_clicked] doubleValue]>=.35) [self releaseButton];
+    if (_lidOK && now-_lastLidReceipt>=.35) { _lidOK=NO; _emit(self.devices); }
+    if (now-_lastFrame>=.015) { _lastFrame=now; [self renderMotor]; }
     if (++_ticks%8==0) [self pollLid];
     if (_ticks%120==0) [self refresh];
 }
