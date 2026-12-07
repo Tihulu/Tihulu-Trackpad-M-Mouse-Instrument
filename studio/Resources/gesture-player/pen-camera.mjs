@@ -175,12 +175,17 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     // repeat mediaTime. Polling fallbacks must independently establish freshness.
     if(fromVideoCallback){
       if(Number.isFinite(presented) && presented===s.presented && !clockMoved && !decodedMoved)return;
-      const alreadyPolled=s.polled && !clockMoved && !decodedMoved && decoded!==null;
+      // The watchdog reads video.currentTime, while the callback reports the frame's
+      // presentation time. Only the decoded counter reliably identifies that same frame.
+      const alreadyPolled=s.polled && !decodedMoved && decoded!==null;
       s.polled=false;s.presented=presented;
       if(alreadyPolled)return;
     } else if(!(decoded!==null ? decodedMoved : clockMoved))return;
     const elapsed=now-s.lastDraw;
-    if(s.stale || elapsed>penReacquireGapMs || (clockMoved && mediaTime<s.mediaTime))resetTracking();
+    const previousClock=fromVideoCallback ? s.callbackTime : s.pollTime;
+    if(s.stale || elapsed>penReacquireGapMs || (Number.isFinite(previousClock) && mediaTime<previousClock))resetTracking();
+    if(fromVideoCallback)s.callbackTime=mediaTime;
+    else s.pollTime=mediaTime;
     if(elapsed>0 && elapsed<=penReacquireGapMs)s.staleAfter=Math.max(260,Math.min(penReacquireGapMs,elapsed*1.65));
     s.lastDraw=now;s.mediaTime=mediaTime;s.lastDecoded=decoded;s.polled=!fromVideoCallback;s.stale=false;
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
@@ -201,7 +206,13 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     const pixels=context.getImageData(0,0,width,height);
     const playing=!kit.editing && kit.sampling==null;
     const result=tracker.update(pixels,now,playing ? kit.zones : [],readArea);
+    const sounded=[];
+    if(playing)for(const event of result.hits) {
+      const sound=kit.soundFor(event.zoneId);
+      if(sound && hit(sound,event.velocity,"pen"))sounded.push(event);
+    }
     kit.renderTips(result.pens,now,tracker.regions);
+    for(const event of sounded)kit.flash(event.zoneId,event.pen);
     const count=result.pens.filter(Boolean).length;
     s.frames++;
     const interval=!s.meterTime || now-s.meterTime>=650;
@@ -215,12 +226,6 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       s.meterCount=count;
     }
     showAcquisition(result.pens);
-    if(!kit.editing){
-      for(const event of playing ? result.hits : []) {
-        const sound=kit.soundFor(event.zoneId);
-        if(sound && hit(sound,event.velocity,"pen")) kit.flash(event.zoneId);
-      }
-    }
   }
   function next(s) {
     if(run!==s)return;
@@ -258,13 +263,17 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       session.watch=performanceTimers.setInterval(()=>{
         const now=performance.now(),sinceDelivery=now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt);
         if(run!==session)return;
-        if(document.hidden || sinceDelivery>350) {
+        // Some cameras keep decoding even when presentation callbacks pause.
+        // Waiting 350 ms between these frames disarms the stroke detector.
+        const decoded=decodedFrameCount();
+        const decodedSinceDraw=Number.isFinite(session.lastDraw) && decoded!==null && decoded!==session.lastDecoded;
+        if((sinceDelivery>=45 && decodedSinceDraw) || document.hidden || sinceDelivery>350) {
           try {frame(session,now,video.currentTime);} catch {stop("failed");return;}
         }
         if(session.stale || now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt)<session.staleAfter)return;
         kit.clearTips();showAcquisition([]);session.stale=true;
         putCameraText(get("penFrameStatus"),"Waiting for a fresh camera frame");
-      },45);
+      },32);
     } catch(error) {
       if(run===session)stop(error.name==="NotAllowedError"?"denied":error.name==="NotFoundError"?"noCamera":"failed");
     }

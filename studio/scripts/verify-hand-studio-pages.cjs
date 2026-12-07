@@ -123,6 +123,7 @@ async function main() {
     await page.goto(origin+prefix+"/");
     await page.locator("#cameraPlayerLink").click();
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
     await verifyPitchCheck(browser,page.url());
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
@@ -190,6 +191,9 @@ async function main() {
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/drums.html");
     await page.locator("#pads .pad").first().waitFor({state:"attached"});
     assert.equal(await page.locator("#pads .pad").count(),8);
+    assert.equal(await page.locator("#penSurface").inputValue(),"lanes");
+    assert.equal(await page.locator("#penZones [data-zone]").count(),4);
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
     await page.locator("#enableSound").click();
     await page.waitForFunction(()=>document.querySelector("#soundStatus").textContent.includes("Sound ready"));
     await page.locator("#stop").click();

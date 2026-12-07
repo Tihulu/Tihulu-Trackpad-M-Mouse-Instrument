@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPenTracker,samplePenColor,samplePenOutline,validPenOutline,samplePenFocus,validPenFocus,cropPenPixels} from '../Resources/gesture-player/pen-tracker.mjs';
+import {createPenTracker,penStrikeTarget,samplePenColor,samplePenOutline,validPenOutline,samplePenFocus,validPenFocus,cropPenPixels} from '../Resources/gesture-player/pen-tracker.mjs';
 
 const black=[35,38,42], cyan=[5,212,210], pink=[232,43,143];
 const zones=[{id:'left',x:.05,y:.6,width:.42,height:.28},{id:'right',x:.53,y:.6,width:.42,height:.28}];
@@ -117,6 +117,70 @@ test('contact needs downward speed, a preceding lift and a crossing inside the z
   assert.deepEqual(feed(.50,.64),[],'gap between zones');
   assert.deepEqual(feed(.42,.65),[],'sideways entrance below strike line');
   feed(.4,.5);assert.equal(feed(.4,.65)[0].zoneId,'left');
+});
+
+test('short wrist rolls stay inside one drum and land once per downstroke at multiple camera rates',()=>{
+  for(const fps of [24,30,60,90]){
+    const tracker=createPenTracker(colors), hits=[];
+    for(let i=0;i<=fps;i++){
+      const time=i*1000/fps;
+      // The entire roll stays below the old top-edge trigger.
+      const y=.75-.036*Math.cos(2*Math.PI*4*time/1000);
+      hits.push(...sample(tracker,[{x:.24,y,marker:cyan}],time).hits.map(h=>h.zoneId));
+    }
+    assert.deepEqual(hits,Array(4).fill('left'),'fps='+fps);
+  }
+});
+
+test('open lanes play at different heights and a diagonal downstroke can land in the neighbouring lane',()=>{
+  const lanes=[{id:'a',x:0,y:0,width:.5,height:1},{id:'b',x:.5,y:0,width:.5,height:1}];
+  const tracker=createPenTracker(colors),hits=[];
+  for(const [time,x,y] of [[0,.42,.35],[25,.44,.355],[50,.51,.40],[75,.54,.47],
+      [100,.55,.50],[130,.59,.45],[165,.67,.40],[200,.68,.45],[245,.68,.52],
+      [300,.68,.51],[340,.68,.52]]){
+    hits.push(...sample(tracker,[{x,y,marker:cyan}],time,lanes).hits);
+  }
+  assert.deepEqual(hits.map(h=>h.zoneId),['b','b']);
+  const idle=createPenTracker(colors);
+  const hover=[.27,.31,.37,.41,.48,.56,.64,.70].flatMap((x,i)=>
+    sample(idle,[{x,y:.71+(i%2)*.008,marker:cyan}],i*33,lanes).hits);
+  assert.deepEqual(hover,[],'sweeping across lanes or holding a pen is silent');
+});
+
+test('aiming uses the same soft fringe as a hit, while gaps between equally near pieces remain neutral',()=>{
+  const tracker=createPenTracker(colors),shortZones=[{id:'snare',x:.2,y:.4,width:.3,height:.3}];
+  assert.equal(penStrikeTarget({x:.54,y:.54},shortZones),'snare');
+  assert.equal(penStrikeTarget({x:.59,y:.54},shortZones),null);
+  assert.equal(penStrikeTarget({x:.50,y:.7},zones),null);
+  assert.equal(penStrikeTarget(null,shortZones),null);
+  sample(tracker,[{x:.54,y:.5,marker:cyan}],0,shortZones);
+  const [r]=sample(tracker,[{x:.54,y:.56,marker:cyan}],40,shortZones).hits;
+  assert.equal(r.zoneId,'snare');
+});
+
+test('a fast pass across two drumheads still reports the first one and softer taps produce lower MIDI velocity',()=>{
+  const heads=[{id:'snare',x:.1,y:.55,width:.8,height:.04},{id:'kick',x:.1,y:.62,width:.8,height:.08}];
+  function down(a,b,dt,layout){
+    const tr=createPenTracker(colors);
+    sample(tr,[{x:.35,y:a,marker:cyan}],0,layout);
+    return sample(tr,[{x:.35,y:b,marker:cyan}],dt,layout).hits;
+  }
+  const [fast]=down(.48,.68,50,heads);
+  assert.equal(fast.zoneId,'snare');
+  const [soft]=down(.67,.71,60,zones);
+  assert.equal(soft.zoneId,'left');
+  assert.ok(soft.velocity<fast.velocity);
+});
+
+test('a short tap near the outgoing rim plays its tom, while a stroke through that rim can reach the snare below',()=>{
+  const kit=[{id:'tom',x:.28,y:.32,width:.22,height:.18},{id:'snare',x:.2,y:.6,width:.25,height:.21}];
+  function play(ys){
+    const tr=createPenTracker(colors);
+    return ys.flatMap((y,i)=>sample(tr,[{x:.34,y,marker:cyan}],i*40,kit).hits.map(h=>h.zoneId));
+  }
+  assert.deepEqual(play([.41,.465,.465,.465,.41]),['tom']);
+  assert.deepEqual(play([.41,.465,.52,.575,.63,.68,.68]),['snare']);
+  assert.deepEqual(play([.41,.465,.41,.465,.41]),['tom','tom']);
 });
 
 test('one downstroke cannot hit two vertically stacked rows; fast and slow thresholds differ',()=>{
