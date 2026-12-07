@@ -201,6 +201,18 @@ test('a spatial drum sounds just above its own rim while the space between neigh
   assert.deepEqual(pulse(second,.74,.53,40),['tom']);
 });
 
+test('a measured stop after positioning rearms the next downstroke without a preliminary lift',()=>{
+  const tracker=createPenTracker(colors);
+  const lane=[{id:'snare',x:0,y:0,width:1,height:1}];
+  const play=(y,t)=>sample(tracker,[{x:.32,y,marker:cyan}],t,lane).hits.map(hit=>hit.zoneId);
+  const attacks=[];
+  for(const [t,y] of [[0,.52],[35,.57],[70,.63],[105,.65]])attacks.push(...play(y,t));
+  assert.deepEqual(attacks,['snare']);
+  for(let t=140;t<=560;t+=35)assert.deepEqual(play(.65,t),[],'holding at the new height stays silent');
+  for(const [t,y] of [[595,.67],[630,.70],[665,.74]])attacks.push(...play(y,t));
+  assert.deepEqual(attacks,['snare','snare']);
+});
+
 test('one downstroke cannot hit two vertically stacked rows; fast and slow thresholds differ',()=>{
   const rows=[{id:'upper',x:.1,y:.5,width:.6,height:.14},{id:'lower',x:.1,y:.62,width:.6,height:.15}];
   function run(sensitivity){
