@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f3ed"><meta name="description" content="Play chords, drums, bass sequences and a motion-controlled theremin on your phone or tablet.">
 <title>Pocket Studio · TIHULU Instruments</title>
-<link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+<link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./trackpad.css">
 </head>
 <body>
 <header class="topbar"><div class="topinner">
@@ -14,7 +14,7 @@
 <main>
 <div class="hero"><div><h1>Pocket Studio<span class="word-dot">.</span></h1><p data-t="intro">Play the built-in sounds on your device or send MIDI to a synth.</p></div>
 <div class="transport"><label class="tempo"><span>BPM</span><input id="tempo" type="number" min="40" max="240" value="110" aria-label="Tempo BPM"></label><button id="audio-start" class="start"><i data-icon="play"></i><span data-t="start">Start audio</span></button><button id="panic" class="panic" title="Release all notes" aria-label="Release all notes"><i data-icon="stop"></i></button></div></div>
-<nav class="tabs" aria-label="Instruments"><button type="button" data-tab="chords" aria-pressed="true"><i data-icon="pads"></i><span data-t="chordPads">Chord pads</span></button><button type="button" data-tab="drums" aria-pressed="false"><i data-icon="drums"></i><span data-t="drumPads">Drum pads</span></button><button type="button" data-tab="air" aria-pressed="false"><i data-icon="wave"></i><span data-t="airTitle">Air instrument</span></button><button type="button" data-tab="helper" aria-pressed="false"><i data-icon="motion"></i><span data-t="helperTitle">MIDI helper</span></button></nav>
+<nav class="tabs" aria-label="Instruments"><button type="button" data-tab="chords" aria-pressed="true"><i data-icon="pads"></i><span data-t="chordPads">Chord pads</span></button><button type="button" data-tab="drums" aria-pressed="false"><i data-icon="drums"></i><span data-t="drumPads">Drum pads</span></button><button type="button" data-tab="trackpad" aria-pressed="false"><i data-icon="trackpad"></i><span data-t="trackpad">Trackpad</span></button><button type="button" data-tab="air" aria-pressed="false"><i data-icon="wave"></i><span data-t="airTitle">Air instrument</span></button><button type="button" data-tab="helper" aria-pressed="false"><i data-icon="motion"></i><span data-t="helperTitle">MIDI helper</span></button></nav>
 <section id="table-stage" hidden aria-labelledby="table-title">
 <div class="table-toolbar"><h2 id="table-title" data-t="tableTitle">Tabletop ensemble</h2><details class="table-layout"><summary data-t="tablePanels">Panels</summary><div id="table-layout"></div></details><button type="button" id="table-setup" class="outline" aria-expanded="false" aria-controls="studio-workspace" data-t="tableSetup">Instrument settings</button></div>
 <p id="table-empty" hidden data-t="tableEmpty">Choose a panel to start playing.</p><div class="table-grid"></div>
@@ -27,6 +27,16 @@
 <div id="keys-pane"><label class="table-setting-label table-bank-select"><span data-t="padGroup">Edit pad set</span><select id="table-bank-group"><option value="0" data-t="padSet1">Chord &amp; drum pads 1</option><option value="1" data-t="padSet2">Chord &amp; drum pads 2</option></select></label><h3 class="table-setting-label" data-t="chordPads">Chord pads</h3><div id="key-controls" class="selectors"><label><span data-t="collection">Collection</span><select id="scale-family"></select></label><label id="scale-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="scale-tradition"></select></label><label><span data-t="root">Root</span><select id="root"></select></label><label><span data-t="scale">Scale</span><select id="scale"></select></label><button id="latch" type="button" aria-pressed="false"><i data-icon="lock"></i><span data-t="latch">Latch</span></button></div>
 <div id="bank-options"><label id="voicing-row"><span data-t="voicing">Voicing</span><select id="voicing"></select></label><button type="button" id="pad-edit" data-t="editPads">Edit pads</button><button type="button" id="drum-edit" data-t="editDrums" hidden>Edit drums</button><button type="button" id="open-pad-library" data-t="padPresets">Pad presets</button><button type="button" id="return-scale" data-t="scalePads" hidden>Use scale pads</button><button type="button" id="chord-direct" aria-pressed="true" data-t="directSound">Chord sound</button></div>
 <div id="pads" class="pad-grid"></div></div>
+<div id="trackpad-pane" hidden>
+<div class="selectors" id="trackpad-controls">
+<label><span data-t="airMode">Playing mode</span><select id="trackpad-mode"><option value="fretted" data-t="fretted">Fretted</option><option value="fretless" data-t="fretless">Fretless</option></select></label>
+<label><span data-t="root">Root</span><select id="trackpad-root"></select></label>
+<label><span data-t="octave">Octave</span><select id="trackpad-octave"></select></label>
+<label><span data-t="scale">Scale</span><select id="trackpad-scale"></select></label>
+</div>
+<div id="trackpad-surface" tabindex="0" aria-labelledby="play-title" aria-describedby="play-guide trackpad-keyboard-guide"></div>
+<p id="trackpad-keyboard-guide" data-t="trackpadKeyboard">Focus the surface, hold Space or Enter and use the arrow keys to change pitch.</p>
+</div>
 <div id="sensor-pane" hidden><h3 class="table-setting-label" data-t="airTitle">Air instrument</h3>
 <div class="sensor-select"><label id="air-mode-row" hidden><span data-t="airMode">Playing mode</span><select id="air-mode"></select></label><label><span data-t="source">Control source</span><select id="source"></select></label>
 <label id="helper-keyboard-row" hidden><span data-t="helperKeyboardMode">MIDI keyboard</span><select id="helper-keyboard-mode" aria-describedby="play-guide"><option value="notes" data-t="helperKeyboardNotes">Play through Helper</option><option value="controls" data-t="helperControlsOnly">Controls only</option></select></label></div>

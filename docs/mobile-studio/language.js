@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export const copy = {
+  trackpad:['Trackpad','Trackpad'],fretted:['Fretted','Perdeli'],fretless:['Fretless','Perdesiz'],
+  trackpadFrettedGuide:['Touch a note and slide across the scale. Hold a second note with another finger.','Bir notaya dokun ve dizinin sesleri arasında kaydır. İkinci bir parmakla başka bir notayı basılı tutabilirsin.'],
+  trackpadFretlessGuide:['Slide right to raise the pitch, or left to lower it. Lift each finger to release its note.','Sesi tizleştirmek için sağa, pesleştirmek için sola kaydır. Parmağını kaldırdığında o parmağın notası biter.'],
+  trackpadKeyboard:['Focus the surface, hold Space or Enter and use the arrow keys to change pitch.','Yüzeye odaklan, Boşluk veya Enter tuşunu basılı tut ve ok tuşlarıyla perdeyi değiştir.'],
   performanceLoop:['Performance loop','Performans loop’u'],padGroup:['Edit pad set','Düzenlenecek pad seti'],padSet1:['Chord & drum pads 1','Akor ve davul padleri 1'],padSet2:['Chord & drum pads 2','Akor ve davul padleri 2'],
   lowestNote:['Lowest note','En pes nota'],highestNote:['Highest note','En tiz nota'],followRoot:['Reset to root range','Karar sesinin aralığına dön'],
   tableEnter:['Tabletop','Masa modu'],tableLeave:['Single instrument','Tek enstrüman'],tableTitle:['Tabletop ensemble','Masa topluluğu'],

@@ -14,6 +14,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
+import {createTrackpad} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -25,6 +26,7 @@ try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { save
 const targets = ['off','pitch','expression','filter','vibrato','sustain'];
 const axes = ['x','y','z'];
 const sequenceParts = ['arp','bass'];
+const trackpadOctaves = [0,1,2,3,4,5,6,7];
 function padProfile(raw={}) {
   const profile={
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
@@ -47,6 +49,12 @@ function padProfile(raw={}) {
 }
 const settings = {
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
+  trackpad:{
+    mode:choices(saved.trackpad?.mode,['fretted','fretless'],'fretted'),
+    root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
+    scale:(getScale(saved.trackpad?.scale) ?? getScale(saved.scale) ?? getScale('major')).id,
+    octave:choices(saved.trackpad?.octave,trackpadOctaves,4),
+  },
   lang:saved.lang==='tr'?'tr':'en',tempo:clamp(Number(saved.tempo)||110,40,240), source:'touch',
   sensitivity:clamp(Number(saved.sensitivity)||1,.25,2),airMode:choices(saved.airMode,['thereminMode','beam'],'thereminMode'),
   facing:choices(saved.facing,['user','environment'],'user'),
@@ -82,7 +90,7 @@ const engine = new MusicEngine({
 });
 let mixer,table;
 let soloMode="chords";
-let mode = 'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
+let mode = location.hash==='#trackpad'?'trackpad':'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
 let epoch = 0, pendingStart = null, surfacePointer = null, lastFrame = null;
 const held = new Map();
 const latched=[null,null], drumRevision=[0,0];
@@ -142,6 +150,61 @@ function perform(callback) {
   const current=epoch;
   unlock().then(ok=>{if(ok && current===epoch) callback();});
 }
+// A finger can slide or lift while the browser is opening its audio context.
+const trackpadContacts = new Map();
+const trackpad = createTrackpad($('#trackpad-surface'),{
+  onStart(owner,pitch,velocity) {
+    const contact={pitch};
+    trackpadContacts.set(owner,contact);
+    perform(()=>{
+      if(trackpadContacts.get(owner)===contact)engine.trackpadOn(owner,contact.pitch,velocity);
+    });
+  },
+  onMove(owner,pitch) {
+    const contact=trackpadContacts.get(owner);
+    if(!contact)return;
+    contact.pitch=pitch;
+    engine.trackpadMove(owner,pitch);
+  },
+  onEnd(owner) {
+    trackpadContacts.delete(owner);
+    engine.trackpadOff(owner);
+  },
+  onReadout(notes) {
+    if(mode==='trackpad'){
+      $('#note-readout').textContent=notes || '—';
+      $('.signal').classList.toggle('hot',trackpadContacts.size>0 || latched.some(i=>i!==null));
+    }
+  },
+});
+function renderTrackpad() {
+  const prefs=settings.trackpad;
+  $('#trackpad-mode').value=prefs.mode;
+  selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[settings.lang][n]);
+  selectOptions($('#trackpad-octave'),trackpadOctaves,prefs.octave,String);
+  const groups=new Map();
+  for(const scale of WORLD_SCALES) {
+    if(!groups.has(scale.group)){
+      const group=document.createElement('optgroup');
+      group.label=groupLabel(scale.group,settings.lang);
+      groups.set(scale.group,group);
+    }
+    groups.get(scale.group).append(new Option(scaleLabel(scale,settings.lang),scale.id));
+  }
+  $('#trackpad-scale').replaceChildren(...groups.values());
+  $('#trackpad-scale').value=prefs.scale;
+  $('#play-guide').textContent=t(prefs.mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
+  trackpad.configure({...prefs,scale:getScale(prefs.scale),lang:settings.lang});
+}
+$('#trackpad-controls').addEventListener('change',()=>{
+  trackpad.release();
+  Object.assign(settings.trackpad,{
+    mode:$('#trackpad-mode').value,root:Number($('#trackpad-root').value),
+    octave:Number($('#trackpad-octave').value),scale:$('#trackpad-scale').value,
+  });
+  save();
+  renderTrackpad();
+});
 function lightPads() {
   for(const el of all('.pad')) {
     const idx=Number(el.dataset.index);
@@ -154,7 +217,7 @@ function lightPads() {
     const index=last?.i??(mode==='chords'?latched[0]:null);
     $('#note-readout').textContent=index==null?'—':mode==='chords'?chord(index).name:settings.drums[index].name||t(settings.drums[index].voice);
   }
-  $('.signal').classList.toggle('hot',held.size>0||latched.some(i=>i!==null)||lastFrame?.active===true);
+  $('.signal').classList.toggle('hot',held.size>0||trackpadContacts.size>0||latched.some(i=>i!==null)||lastFrame?.active===true);
 }
 function lift(owner) {
   if(!held.has(owner)) return;
@@ -462,14 +525,16 @@ function renderInstrument() {
   const chordSettings=mode==='chords'||ensemble;
   $('#helper-keyboard-row').hidden=mode!=='helper'||ensemble;
   $('#helper-keyboard-mode').value=settings.helperKeyboardMode;
-  $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys;
+  const isTrackpad=mode==='trackpad';
+  $('#trackpad-pane').hidden=!isTrackpad;
+  $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys||isTrackpad;
   $('#key-controls').hidden=!chordSettings;$('#bank-options').hidden=!isKeys&&!ensemble;
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
   $('#drum-edit').hidden=mode!=='drums'&&!ensemble;paintDirect();
-  const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad'};
+  const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad',trackpad:'trackpad'};
   $('#return-scale').hidden=!chordSettings||!pads.activeBank;
-  $('#play-title').textContent=pads.loadedBanks[mode]?.name||t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller'})[mode]);
+  $('#play-title').textContent=pads.loadedBanks[mode]?.name||t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller',trackpad:'poly'})[mode]);
   updateOutput();
   $('#note-readout').textContent='—';$('#latch').setAttribute('aria-pressed',String(pads.latch));
   if(isKeys||ensemble) {
@@ -478,10 +543,12 @@ function renderInstrument() {
       $('#play-guide').textContent=t(mode==='drums'?'drumGuide':pads.latch?'latchGuide':'chordGuide');makePads();
     }
   }
-  if(!isKeys) {selectOptions($('#source'),['touch','motion','camera','depth'],settings.source);renderMapping();updateSensorUI();}
+  if(isTrackpad)renderTrackpad();
+  else if(!isKeys) {selectOptions($('#source'),['touch','motion','camera','depth'],settings.source);renderMapping();updateSensorUI();}
   table?.refresh();
 }
 function releaseHands(surfacesOnly=false) {
+  trackpad.release();
   contactEnds.clear();
   drumRevision[0]++;drumRevision[1]++;
   table?.clearHelper();

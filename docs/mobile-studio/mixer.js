@@ -9,6 +9,7 @@ import {translator} from './language.js';
 const STORE = 'tihulu-pocket-mixer-v1';
 const PEER_ID = 'peer-midi';
 const parts = Object.keys(DEFAULT_CHANNELS);
+const accompanimentParts = ['chords','arp','bass'];
 const $ = id => document.getElementById(id);
 
 function options(select, entries, selected) {
@@ -70,7 +71,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   const pitchCheck=mountPitchCheck($('midi-pitch-check'),{
     route:testRoute,language:getLanguage,before:()=>{
       const active=testRoute(), base=engine.routes[testPart];
-      return active && !engine.voices.size && !engine.tuned.voices.size && engine.airAnchor===null &&
+      return active && !engine.voices.size && !engine.trackpadVoices.size && !engine.tuned.voices.size && engine.airAnchor===null &&
         !engine.midi.sustainActive(base.output,base.channel) && !engine.midi.sustainActive(base.output,active.channel);
     }
   });
@@ -80,18 +81,18 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     const wired=testParts.filter(part=>engine.routes[part].mode!=='internal' && engine.routes[part].output);
     if(wired.length && !wired.includes(testPart))testPart=wired[0];
     options(testSelect,(wired.length?wired:testParts).map(part=>[part,tr(part)]),testPart);
-    $('tune-pitched-parts').disabled=Object.keys(defaultMembers).every(part=>engine.routes[part].tuned);
+    $('tune-pitched-parts').disabled=accompanimentParts.every(part=>engine.routes[part].tuned);
     $('tune-setup-status').textContent=tuningNotice?tr(tuningNotice):'';
     pitchCheck.refresh();
   }
   testSelect.onchange=()=>{pitchCheck.stop();testPart=testSelect.value;pitchCheck.refresh();};
   $('tune-pitched-parts').onclick=()=>{
     const next={...engine.routes};
-    for(const part of Object.keys(defaultMembers))next[part]={...next[part],tuned:true,members:next[part].members??defaultMembers[part]};
+    for(const part of accompanimentParts)next[part]={...next[part],tuned:true,members:next[part].members??defaultMembers[part]};
     tuningNotice=validateRoutes(next);
     if(!tuningNotice){
       pitchCheck.stop();
-      for(const part of Object.keys(defaultMembers))engine.setRoute(part,next[part]);
+      for(const part of accompanimentParts)engine.setRoute(part,next[part]);
       tuningNotice='tunedPartsReady';persist();onChange();
     }
     render();

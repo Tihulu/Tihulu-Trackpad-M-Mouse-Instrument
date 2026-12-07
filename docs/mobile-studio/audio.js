@@ -24,7 +24,7 @@ export class SoundEngine {
     this._masterVolume = .72;
     this._starting = null;
     this._voices = new Set();
-    this._players = Array.from({ length: 5 }, () => ({
+    this._players = Array.from({ length: 6 }, () => ({
       kit: 'studio', volume: .8, controls: freshControls(), voices: new Set(), keys: new Map(), sustained: new Set(), hats: new Set()
     }));
   }
@@ -414,6 +414,7 @@ export class SoundEngine {
     const now = this.context.currentTime;
     const sound = Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
     voice.releaseTime = sound.release;
+    voice.sound = sound;
     const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * sound.level;
     const frequency = 440 * Math.pow(2, (note - 69) / 12);
     voice.gain.gain.setValueAtTime(.0001, now);
@@ -437,15 +438,19 @@ export class SoundEngine {
     return true;
   }
 
-  /** One continuous Air voice. Retune the existing oscillators without retriggering the envelope. */
+  /** Retune just this held contact, preserving its attack and other voices. */
+  glideNote(pitch, index, key) {
+    const voice = this._players[index]?.keys.get(key);
+    if (!this.ready || !voice) return;
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
+    voice.pitched.forEach((osc, i) => this._smooth(osc.frequency, hz * voice.sound.waves[i][1]));
+  }
+
   glideAir(pitch, level, index, key) {
     const player = this._players[index];
     if (!this.ready || !player) return;
     if (!player.keys.has(key)) this.noteOn(pitch, 110, index, key, 'air');
-    const voice = player.keys.get(key);
-    if (!voice) return;
-    const hz = 440 * 2 ** ((pitch - 69) / 12);
-    voice.pitched.forEach((osc, i) => this._smooth(osc.frequency, hz * NOTE_VOICES.air.waves[i][1]));
+    this.glideNote(pitch, index, key);
     this.setPlayerVolume(index, level);
   }
 

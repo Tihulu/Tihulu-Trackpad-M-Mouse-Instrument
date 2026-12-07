@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A member channel has one bend value. Reserve it through the entire note,
 // including sustain, so pressing another pad never retunes a sounding voice.
-export const defaultMembers = {chords:'5-9', arp:'11-13', bass:'14-16'};
+export const defaultMembers = {chords:'5-9', arp:'11-13', bass:'14-16', trackpad:'5-9'};
 
 export function parseMembers(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
@@ -42,12 +42,25 @@ export class TunedMidi {
     if(prior)this.end(key,prior);
     const occupied=new Set([...this.voices.values()].filter(v=>v.output===route.output).map(v=>v.channel));
     const channel=parseMembers(route.members)?.find(ch=>!occupied.has(ch));
-    if(!channel){this.notice('memberFull');return;}
+    if(!channel){this.notice('memberFull');return false;}
     const note=Math.round(pitch), voice={part,output:route.output,base:route.channel,channel,note,bend:(pitch-note)/2,released:false};
     const state=this.stateFor(voice.output,voice.base);
     this.write(key,voice,state);
-    if(this.midi.noteOn(voice.output,channel,note,velocity,key)){this.voices.set(key,voice);return;}
+    if(this.midi.noteOn(voice.output,channel,note,velocity,key)){this.voices.set(key,voice);return true;}
     this.midi.releaseOwner(key);
+    return false;
+  }
+  retune(key, pitch, velocity) {
+    const voice = this.voices.get(key);
+    if (!voice || voice.released) return;
+    const reanchor = Math.abs(pitch - voice.note) > 2;
+    if (reanchor) {
+      this.midi.noteOff(voice.output, voice.channel, voice.note, key);
+      voice.note = Math.round(pitch);
+    }
+    voice.bend = (pitch - voice.note) / 2;
+    this.write(key, voice, this.stateFor(voice.output, voice.base));
+    if (reanchor && !this.midi.noteOn(voice.output, voice.channel, voice.note, velocity, key)) this.end(key, voice);
   }
   write(key,v,state) {
     // Receiver pitch-bend sensitivity is set by the musician to ±2 semitones.

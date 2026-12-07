@@ -29,7 +29,7 @@ function setup(t, options = {}) {
   const wire = [], local = [], steps = [], ports = [], input = [];
   const {clock, advance} = fakeClock();
   const audio = {start: async () => true};
-  for (const method of ['setControl','setMaster','stopPlayer','noteOn','noteOff','glideAir','playDrum','panic']) {
+  for (const method of ['setControl','setMaster','stopPlayer','noteOn','noteOff','glideAir','glideNote','playDrum','panic']) {
     audio[method] = (...args) => local.push([method, ...args]);
   }
   const engine = new MusicEngine({audio, clock, onStep: (...data) => steps.push(data),
@@ -267,7 +267,7 @@ test('panic cancels a pending asynchronous audio unlock and exports have distinc
   const start = engine.start();
   engine.panic(); resolve(true);
   assert.equal(await start,false); assert.equal(engine.running,false);
-  assert.deepEqual(DEFAULT_CHANNELS,{chords:1,arp:2,bass:3,drums:10,air:4,helper:1});
+  assert.deepEqual(DEFAULT_CHANNELS,{chords:1,arp:2,bass:3,drums:10,air:4,helper:1,trackpad:1});
   assert.equal(PATTERNS.bass.length,6); assert.equal(PATTERNS.arp.length,6);
 });
 
@@ -551,4 +551,95 @@ test('a USB chord change on a sixteenth sounds the new bass and arp once and pre
   assert.ok(isMessage(wire,[0x81,65,0]));
   engine.panic(); wire.length=0; advance(400);
   assert.deepEqual(wire,[]);
+});
+
+test('Trackpad retunes one local voice at a time and ordinary MIDI shares equal notes until final release', async t => {
+  const notices = [];
+  const {engine, wire, local, route} = setup(t, {onNotice: key => notices.push(key)});
+  await engine.start();
+  route('trackpad');
+  engine.trackpadOn(0, 60.2, 91);
+  engine.trackpadOn(1, 60, 107);
+  const [first, second] = local.filter(([method]) => method === 'noteOn');
+  assert.equal(first[3], 5);
+  assert.notEqual(first[4], second[4]);
+  engine.trackpadMove(0, 60.45);
+  engine.trackpadMove(0, 61.3);
+  assert.deepEqual(local.filter(([method]) => method === 'glideNote'), [
+    ['glideNote', 60.45, 5, first[4]], ['glideNote', 61.3, 5, first[4]],
+  ]);
+  engine.trackpadOff(1);
+  engine.trackpadOff(0);
+  assert.deepEqual(wire, [[0x90,60,91],[0x90,61,91],[0x80,60,0],[0x80,61,0]]);
+  assert.deepEqual(notices, ['roundedWire']);
+  assert.equal(engine.trackpadVoices.size, 0);
+});
+
+test('Trackpad tuning reserves separate channels and sends a bend before each new anchor', async t => {
+  const {engine, wire} = setup(t);
+  await engine.start();
+  assert.ok(engine.setRoute('trackpad', {mode:'midi', output:'peer-midi', tuned:true, members:'5-6'}));
+  engine.trackpadOn('first', 60, 100);
+  engine.trackpadOn('second', 64, 94);
+  wire.length = 0;
+  engine.trackpadMove('second', 64.5);
+  engine.trackpadMove('first', 61);
+  engine.trackpadMove('first', 63.25);
+  assert.deepEqual(wire, [
+    [0xe5,0,80], [0xe4,0,96], [0x84,60,0], [0xe4,0,72], [0x94,63,100],
+  ]);
+  wire.length = 0;
+  engine.trackpadOff('first');
+  assert.deepEqual(wire, [[0x84,63,0],[0xe4,0,64]]);
+  engine.trackpadOff('second');
+  assert.deepEqual(wire.slice(2), [[0x85,64,0],[0xe5,0,64]]);
+});
+
+test('Trackpad route changes and replacement receivers cannot revive stale touches', async t => {
+  const fresh = [];
+  const {engine, wire, local} = setup(t);
+  await engine.start();
+  engine.setRoute('trackpad', {mode:'both', output:'peer-midi', tuned:true, members:'5'});
+  engine.trackpadOn('first', 60.2);
+  engine.setPeerOutput(bytes => fresh.push([...bytes]));
+  assert.ok(isMessage(wire, [0x84,60,0]));
+  assert.equal(engine.tuned.voices.size, 0);
+  engine.trackpadMove('first', 66.1);
+  assert.deepEqual(fresh, []);
+  assert.ok(local.some(([method, pitch]) => method === 'glideNote' && pitch === 66.1));
+  engine.trackpadOff('first');
+  engine.trackpadOn('second', 74);
+  assert.ok(isMessage(fresh, [0x94,74,100]));
+  engine.setRoute('trackpad', {mode:'internal'});
+  assert.ok(isMessage(fresh, [0x84,74,0]));
+  assert.equal(engine.trackpadVoices.size, 0);
+  const count = local.length;
+  engine.trackpadMove('second', 65);
+  assert.equal(local.length, count);
+  engine.trackpadOn('third', 50);
+  engine.panic();
+  assert.equal(engine.trackpadVoices.size, 0);
+});
+
+test('Trackpad suggests unused tuning channels and preserves sustained notes when a pointer ID is reused', async t => {
+  const {engine, wire, route} = setup(t);
+  await engine.start();
+  engine.setRoute('chords', {mode:'midi', output:'peer-midi', tuned:true, members:'5-9'});
+  route('helper', 'trackpad');
+  assert.ok(engine.setRoute('trackpad', {tuned:true}));
+  const [ch1,ch2] = engine.routes.trackpad.members.split(',').map(Number);
+  assert.deepEqual([ch1,ch2], [11,12]);
+  engine.control('helper','sustain',1,'pedal');
+  engine.trackpadOn('same-id', 60);
+  engine.trackpadOff('same-id');
+  engine.trackpadOn('same-id', 63);
+  assert.ok(isMessage(wire, [0x9a,60,100]));
+  assert.ok(isMessage(wire, [0x9b,63,100]));
+  assert.ok(!isMessage(wire, [0x8a,60,0]));
+  engine.releaseControl('helper', 'pedal');
+  assert.ok(isMessage(wire, [0x8a,60,0]));
+  engine.trackpadOff('same-id');
+  assert.ok(isMessage(wire, [0x8b,63,0]));
+  assert.equal(engine.setRoute('trackpad', {members:'9'}), false);
+  assert.equal(engine.routeError, 'memberConflict');
 });
