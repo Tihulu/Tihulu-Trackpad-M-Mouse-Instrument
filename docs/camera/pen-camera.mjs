@@ -1,7 +1,8 @@
-import {performanceTimers} from './performance-timers.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
-import {mountPenKit} from "./pen-kit.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {performanceTimers} from './performance-timers.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
+import {mountPenKit} from "./pen-kit.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -12,7 +13,9 @@ const strings = {
   noCamera:["No camera found. Connect a camera and try again.","Kamera bulunamadı. Kamerayı bağlayıp yeniden dene."],
   failed:["Could not read the camera. Check the selected camera and try again.","Kameradan görüntü alınamadı. Seçili kamerayı kontrol edip yeniden dene."],
   weak:["Tap the center of the barrel or cap.","Gövdenin veya kapağın ortasına dokun."],
-  waiting:["No numbered tip yet. Choose Find missing pen and tap where you see it.","Numaralı uç henüz görünmüyor. Kalemi bul’a bas ve görüntüde kalemin olduğu yere dokun."], one:["Tracking one pen","Bir kalem izleniyor"], two:["Tracking two pens","İki kalem izleniyor"],
+  waiting:["No live tip yet. Hold the shafts in view, then choose Mark both pens.","Henüz canlı uç yok. Kalemlerin gövdesini görüntüde tutup İki kalemi işaretle’ye bas."], one:["Tracking one pen","Bir kalem izleniyor"], two:["Tracking two pens","İki kalem izleniyor"],
+  autoOne:["One automatic tip. If the number follows the room, choose Mark both pens.","Otomatik takipte bir uç var. Numara arka plana kayıyorsa İki kalemi işaretle’ye bas."],
+  autoTwo:["Two automatic tips. If either number follows the room, choose Mark both pens.","Otomatik takipte iki uç var. Bir numara arka plana kayıyorsa İki kalemi işaretle’ye bas."],
   editing:["Editing kit · waiting for a pen","Set düzenleniyor · kalem bekleniyor"],
   editingOne:["Tracking one pen · editing is silent","Bir kalem izleniyor · düzenleme sessiz"],
   editingTwo:["Tracking two pens · editing is silent","İki kalem izleniyor · düzenleme sessiz"],
@@ -27,7 +30,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   const startButton=get("startPenCamera"), stopButton=get("stopPenCamera");
   let saved={};
   try {saved=JSON.parse(localStorage.getItem(preference)) || {};} catch {}
-  mode.value=saved.mode==="color" ? "color" : "shape";
+  mode.value=saved.detectorVersion===2 && ["shape","color","shaft"].includes(saved.mode) ? saved.mode : "shaft";
   sensitivity.value=["soft","normal","firm"].includes(saved.sensitivity) ? saved.sensitivity : "normal";
   facing.value=saved.facing==="environment" ? "environment" : "user";
   const ends={};
@@ -49,15 +52,19 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   for(const dir of ["user","environment"])focusRefs[dir]=[0,1].map(i=>{
     const ref=saved.focusRefs?.[dir]?.[i];return validPenFocus(ref) ? ref : null;
   });
+  const shaftRefs={};
+  for(const dir of ["user","environment"])shaftRefs[dir]=[0,1].map(i=>{
+    const ref=saved.shaftRefs?.[dir]?.[i];return validShaftReference(ref) ? ref : null;
+  });
   function persist() {
-    try {localStorage.setItem(preference,JSON.stringify({mode:mode.value,sensitivity:sensitivity.value,facing:facing.value,colors:profiles,anchors,outlines,focusRefs,ends}));} catch {}
+    try {localStorage.setItem(preference,JSON.stringify({detectorVersion:2,shaftRefs,mode:mode.value,sensitivity:sensitivity.value,facing:facing.value,colors:profiles,anchors,outlines,focusRefs,ends}));} catch {}
   }
   let run=null, cameraText="off", info="";
   let referencePoints=[null,null];
   const tracker=createPenTracker();
   const canvas=document.createElement("canvas");
   let context=null;
-  const kit=mountPenKit({onStrike:(sound,velocity)=>hit(sound,velocity,"kit"),onChange:resetTracking,onSample:sample});
+  const kit=mountPenKit({onStrike:(sound,velocity)=>hit(sound,velocity,"kit"),onChange:resetTracking,onSample:sample,onMark:sampleShaftReference,onApplyMarks:applyMarks,frameAvailable:()=>Boolean(run && !run.stale)});
   function message(id,key) {
     const text=key ? strings[key][cameraLanguage==="tr"?1:0] : "";
     if(get(id).textContent!==text) get(id).textContent=text;
@@ -69,12 +76,15 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       const live=[0,1].filter(i=>pens[i]).map(i=>String(i+1)).join(", ");
       const wanted=missing.map(i=>String(i+1)).join(", ");
       const text=cameraLanguage==="tr"
-        ? (live ? "Canlı uç "+live+" · " : "")+"Kalem "+wanted+" kamera görüntüsünde aranıyor. Serbest ucu kısa süre görünür tut."
-        : (live ? "Live tip "+live+" · " : "")+"Searching the camera for pen "+wanted+". Keep its free tip in view briefly.";
+        ? (live ? "Canlı uç "+live+" · " : "")+"Kalem "+wanted+" aranıyor. Gövdeyi görünür tut veya İki kalemi işaretle ile yerini göster."
+        : (live ? "Live tip "+live+" · " : "")+"Searching for pen "+wanted+". Keep the shaft in view or choose Mark both pens.";
       info="";if(get("penTrackingStatus").textContent!==text)get("penTrackingStatus").textContent=text;
       return;
     }
     const count=pens.filter(Boolean).length;
+    if(!kit.editing && mode.value==="shaft" && count && !referencePoints.some(Boolean)){
+      tracking(count===2 ? "autoTwo" : "autoOne");return;
+    }
     tracking(kit.editing ? (count===2?"editingTwo":count===1?"editingOne":"editing") : (count===2?"two":count===1?"one":"waiting"));
   }
   function resetTracking() {
@@ -84,18 +94,19 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if (run) {kit.clearTips();showAcquisition([]);}
   }
   function settings() {
-    tracker.configure({mode:mode.value,tipEnd:tipEnd.value,sensitivity:sensitivity.value,colors:profiles[facing.value],outlines:outlines[facing.value],focusRefs:focusRefs[facing.value]});
+    tracker.configure({mode:mode.value,tipEnd:tipEnd.value,sensitivity:sensitivity.value,shaftRefs:shaftRefs[facing.value],colors:profiles[facing.value],outlines:outlines[facing.value],focusRefs:focusRefs[facing.value]});
     [get("sampleLeft"),get("sampleRight")].forEach((el,i)=>{
-      const color=profiles[facing.value][i];
-      el.dataset.sampled=String(Boolean(color));
-      el.dataset.method=focusRefs[facing.value][i] ? "closeup" : color ? (outlines[facing.value][i] ? "outline" : "color") : "";
+      const dir=facing.value,isShaft=mode.value==="shaft",shaft=shaftRefs[dir][i];
+      const color=isShaft ? shaft?.rgb : profiles[dir][i];
+      const method=isShaft ? (shaft ? "shaft" : "") : focusRefs[dir][i] ? "closeup" : outlines[dir][i] ? "outline" : color ? "color" : "";
+      el.dataset.sampled=String(Boolean(method));el.dataset.method=method;
       const label=get("penSampleMethod"+i);
-      label.hidden=!color;
-      putCameraText(label,focusRefs[facing.value][i] ? "Close-up saved" : color ? (outlines[facing.value][i] ? "Outline saved" : "Color saved") : "");
+      label.hidden=!method;
+      putCameraText(label,{shaft:"Tip and shaft marked",closeup:"Close-up saved",outline:"Outline saved",color:"Color saved"}[method]??"");
       if(color)el.style.setProperty("--pen-swatch","rgb("+color.join(",")+")");else el.style.removeProperty("--pen-swatch");
     });
-    get("penClearColors").hidden=!profiles[facing.value].some(Boolean);
-    referencePoints=focusRefs[facing.value].map((ref,i)=>ref?.tip ?? anchors[facing.value][i]);
+    get("penClearColors").hidden=!profiles[facing.value].some(Boolean) && !shaftRefs[facing.value].some(Boolean);
+    referencePoints=[0,1].map(i=>mode.value==="shaft" ? shaftRefs[facing.value][i]?.tip ?? null : focusRefs[facing.value][i]?.tip ?? anchors[facing.value][i]);
     kit.setReferences(referencePoints);
     resetTracking();kit.setCameraActive(Boolean(run?.ratio));persist();
   }
@@ -110,6 +121,13 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     outlines[facing.value][index]=outline;focusRefs[facing.value][index]=focus;
     settings();return focus ? "closeup" : outline ? "outline" : "color";
   }
+  function applyMarks(slots,models) {
+    // The guide stages both marks against one raw frame before replacing the active calibration.
+    const dir=facing.value;
+    models.forEach((model,index)=>{shaftRefs[dir][slots[index]]=model;});
+    // Choosing the striking end directly supersedes a saved upper/lower override.
+    ends[dir]="auto";tipEnd.value="auto";mode.value="shaft";settings();
+  }
   function show(key) {
     cameraText=key;message("penCameraStatus",key);
     get("penScene").dataset.streaming=String(Boolean(run?.stream));
@@ -118,7 +136,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     onChange();
   }
   get("penClearColors").addEventListener("click",()=>{
-    kit.cancelSampling();profiles[facing.value]=[null,null];outlines[facing.value]=[null,null];focusRefs[facing.value]=[null,null];anchors[facing.value]=[null,null];settings();
+    kit.cancelSampling();shaftRefs[facing.value]=[null,null];profiles[facing.value]=[null,null];outlines[facing.value]=[null,null];focusRefs[facing.value]=[null,null];anchors[facing.value]=[null,null];settings();
   });
   function stop(key="off") {
     const old=run;run=null;get("penFrameStatus").textContent="";
@@ -142,13 +160,29 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     closeContext.drawImage(video,box.x*video.videoWidth,box.y*video.videoHeight,sw,sh,0,0,w,h);
     return closeContext.getImageData(0,0,w,h);
   }
-  function frame(s,now,mediaTime) {
+  function decodedFrameCount() {
+    const quality=video.getVideoPlaybackQuality?.().totalVideoFrames;
+    if(Number.isFinite(quality) && quality>0)return quality;
+    const count=video.webkitDecodedFrameCount;
+    return Number.isFinite(count) && count>0 ? count : null;
+  }
+  function frame(s,now,mediaTime,presented=null,fromVideoCallback=false) {
     if(run!==s || s.stream?.getVideoTracks()[0]?.muted || video.readyState<2 || !video.videoWidth || !video.videoHeight) return;
-    if(!Number.isFinite(mediaTime) || mediaTime===s.mediaTime)return;
+    const decoded=decodedFrameCount();
+    const clockMoved=Number.isFinite(mediaTime) && mediaTime!==s.mediaTime;
+    const decodedMoved=decoded!==null && decoded!==s.lastDecoded;
+    // requestVideoFrameCallback signals a presented frame even on cameras that
+    // repeat mediaTime. Polling fallbacks must independently establish freshness.
+    if(fromVideoCallback){
+      if(Number.isFinite(presented) && presented===s.presented && !clockMoved && !decodedMoved)return;
+      const alreadyPolled=s.polled && !clockMoved && !decodedMoved && decoded!==null;
+      s.polled=false;s.presented=presented;
+      if(alreadyPolled)return;
+    } else if(!(decoded!==null ? decodedMoved : clockMoved))return;
     const elapsed=now-s.lastDraw;
-    if(elapsed>penReacquireGapMs || mediaTime<s.mediaTime)resetTracking();
+    if(s.stale || elapsed>penReacquireGapMs || (clockMoved && mediaTime<s.mediaTime))resetTracking();
     if(elapsed>0 && elapsed<=penReacquireGapMs)s.staleAfter=Math.max(260,Math.min(penReacquireGapMs,elapsed*1.65));
-    s.lastDraw=now;s.mediaTime=mediaTime;s.stale=false;
+    s.lastDraw=now;s.mediaTime=mediaTime;s.lastDecoded=decoded;s.polled=!fromVideoCallback;s.stale=false;
     const ratio=video.videoWidth/video.videoHeight,scale=Math.min(1,240/Math.max(video.videoWidth,video.videoHeight));
     const width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
     if(canvas.width!==width || canvas.height!==height || s.ratio!==ratio){
@@ -158,6 +192,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       kit.setCameraActive(true);
     }
     if(kit.sampling!==null){
+      putCameraText(get("penFrameStatus"),"Checking the frozen frame");
       s.meterTime=0;s.frames=0;s.meterCount=-1;
       return;
     }
@@ -191,7 +226,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     if(run!==s)return;
     const callback=(now,meta)=>{
       if(run!==s)return;
-      try {frame(s,now,meta?.mediaTime??video.currentTime);next(s);}
+      try {frame(s,now,meta?.mediaTime??video.currentTime,meta?.presentedFrames,s.videoCallback);next(s);}
       catch {stop("failed");}
     };
     s.frame=s.videoCallback?video.requestVideoFrameCallback(callback):requestAnimationFrame(callback);
@@ -213,17 +248,20 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       if(!track)throw Error();
       track.addEventListener("ended",()=>{if(run===session)stop("interrupted");});
       track.addEventListener("mute",()=>{if(run===session){kit.cancelSampling();resetTracking();tracking("waiting");}});
-      video.srcObject=stream;await video.play();
+      video.srcObject=stream;
+      // WebKit may defer decoding an invisible video. Expose the preview before
+      // awaiting playback; marking still requires the first decoded frame.
+      get("penScene").dataset.streaming="true";
+      await video.play();
       if(run!==session)return;
       session.openedAt=performance.now();show("active");next(session);
       session.watch=performanceTimers.setInterval(()=>{
-        const decoded=video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount;
         const now=performance.now(),sinceDelivery=now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt);
-        if ((document.hidden || sinceDelivery>350) && Number.isFinite(decoded) && decoded>session.decoded && run===session) {
-          try { frame(session,performance.now(),video.currentTime); } catch {stop("failed");return;}
+        if(run!==session)return;
+        if(document.hidden || sinceDelivery>350) {
+          try {frame(session,now,video.currentTime);} catch {stop("failed");return;}
         }
-        session.decoded=decoded;
-        if(run!==session || session.stale || performance.now()-session.lastDraw<session.staleAfter)return;
+        if(session.stale || now-(Number.isFinite(session.lastDraw) ? session.lastDraw : session.openedAt)<session.staleAfter)return;
         kit.clearTips();showAcquisition([]);session.stale=true;
         putCameraText(get("penFrameStatus"),"Waiting for a fresh camera frame");
       },45);

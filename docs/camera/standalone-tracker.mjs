@@ -1,6 +1,6 @@
 // The player keeps the displayed camera at its original size. The model consumes
 // a bounded copy with the same aspect ratio; normalized landmarks still match the preview.
-import {createPairedHandDetector} from "./music.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs";
+import {createPairedHandDetector} from "./music.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs";
 
 function newCanvas(width, height) {
   const canvas = document.createElement("canvas");
@@ -24,7 +24,7 @@ function waitForLoad(promise, signal, timeoutMs) {
 }
 
 async function mainThreadTracker(numHands, signal) {
-  const {loadHands} = await import("./hand-tracker.2305f4c24ba9a6526bb619d6c86533d69bc26b30.mjs");
+  const {loadHands} = await import("./hand-tracker.406fb8f3ae86c9b01eaa72845c5f10760cc027d7.mjs");
   if (signal?.aborted) throw new DOMException("Hand tracking cancelled", "AbortError");
   const loading = loadHands({numHands});
   let detector;
