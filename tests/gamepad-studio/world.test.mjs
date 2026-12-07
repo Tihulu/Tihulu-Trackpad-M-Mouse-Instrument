@@ -115,3 +115,133 @@ test('a hidden sampling gap releases held keys while an explicit latch survives 
   perf.button(1,0,false);
   assert.deepEqual(released(),[72,67,62]);
 });
+
+test('Xbox A chord in lower-zone MPE bends each member before attack and sends common controls once',()=>{
+  const {ps,perf,out,freq,midi}=rig();
+  for(const other of ps.slice(1))other.output='internal';
+  ps[0].channel=4;
+  ps[0].worldBank=normalizeBank({midi:'mpe',members:[1,5,6,7,10]});
+  const notes=[60,64.25,67];
+  ps[0].buttons[0]={type:'chord',notes,mode:'hold'};
+  perf.button(0,0,true);
+  assert.deepEqual(freq.map(n=>n.n),notes);
+  for(const [index,note] of notes.entries()) {
+    const member=5+index, b=0xb0+member-1, e=0xe0+member-1;
+    assert.deepEqual(out.slice(8*index,8*(index+1)),[
+      [b,101,0],[b,100,0],[b,6,2],[b,38,0],[b,101,127],[b,100,127],
+      [e,0,index===1?72:64],[0x90+member-1,Math.round(note),100],
+    ]);
+  }
+  out.length=0;
+  perf.control(0,'pitch',.5,'stick');perf.setPedal(0,true);
+  assert.deepEqual(out,[[0xe0,0,96],[0xb0,64,127]]);
+  perf.button(0,0,false);
+  assert.equal(midi.tuning.voices.size,3);
+  assert.deepEqual(out.slice(2),[[0x84,60,0],[0x85,64,0],[0x86,67,0]]);
+  perf.setPedal(0,false);
+  assert.equal(midi.tuning.voices.size,0);
+  assert.deepEqual(out.slice(-4),[[0xb0,64,0],[0xe4,0,64],[0xe5,0,64],[0xe6,0,64]]);
+  out.length=0;perf.sequenceNoteOn(0,52.75,100,'step','bass');
+  assert.deepEqual(out.slice(0,6),[[0xb4,101,0],[0xb4,100,0],[0xb4,6,2],[0xb4,38,0],[0xb4,101,127],[0xb4,100,127]]);
+  assert.deepEqual(out.slice(-2),[[0xe4,0,56],[0x94,53,100]]);
+  perf.sequenceNoteOff(0,52.75,'step');
+  assert.deepEqual(out.slice(-2),[[0x84,53,0],[0xe4,0,64]]);
+});
+
+test('same Xbox pad reattacked under master pedal gets a new MPE member and retains its first tail',()=>{
+  const {ps,perf,out,midi}=rig();
+  for(const other of ps.slice(1))other.output='internal';
+  ps[0].worldBank=normalizeBank({midi:'mpe',members:[5,6]});
+  ps[0].buttons[0]={type:'note',note:64.25,mode:'hold'};
+  perf.setPedal(0,true);perf.button(0,0,true);perf.button(0,0,false);
+  out.length=0;perf.button(0,0,true);
+  assert.deepEqual(out.filter(b=>(b[0]&240)===144),[[0x95,64,100]]);
+  assert.ok(!out.some(b=>(b[0]&15)===4));
+  assert.equal(midi.tuning.voices.size,2);
+  perf.setPedal(0,false);
+  assert.equal(midi.tuning.voices.size,1);
+  assert.deepEqual(out.slice(-2),[[0xb0,64,0],[0xe4,0,64]]);
+  perf.button(0,0,false);
+  assert.deepEqual(out.slice(-2),[[0x85,64,0],[0xe5,0,64]]);
+});
+
+test('melody sends one highest chord tone, preserves harmony and applies helper controls on the same route',()=>{
+  const {ps,perf,out,freq,midi}=rig();
+  ps[0].channel=4;
+  ps[0].worldBank=normalizeBank({midi:'melody'});
+  ps[0].buttons[0]={type:'chord',notes:[67.25,60,64],mode:'hold'};
+  ps[1]=rolePreset('helper',1,{...ps[1],channel:4,helperTarget:0});
+  const activeNotes=()=>out.filter(m=>(m[0]&240)===144);
+  perf.button(0,0,true);
+  assert.deepEqual(activeNotes(),[[0x93,67,100]]);
+  assert.deepEqual(out.slice(-2),[[0xe3,0,72],[0x93,67,100]]);
+  assert.deepEqual(freq.map(n=>n.n),[67.25,60,64]);
+  perf.setPedal(1,true);perf.button(0,0,false);
+  assert.equal(midi.sustainActive('port',4),true);
+  assert.equal(midi.melody.voices.size,1);
+  assert.equal(out.some(b=>b[0]===0xb3 && b[1]===64),false);
+  perf.setPedal(1,false);
+  assert.deepEqual(out.slice(-2),[[0x83,67,0],[0xe3,0,64]]);
+  ps[0].accompaniment={dry:false,source:0};
+  out.length=0;perf.button(0,0,true);assert.deepEqual(activeNotes(),[]);
+  ps[0].accompaniment.dry=true;perf.setDryChord(0);
+  assert.deepEqual(activeNotes(),[[0x93,67,100]]);
+  perf.button(0,0,false);
+});
+
+test('MPE checks channel conflicts and imported mode settings before sending any master controls',()=>{
+  const {ps,perf,out}=rig();
+  ps[1].worldBank=normalizeBank({midi:'mpe',members:[1,5,10,14],voiceMembers:[5,6],mpeChannels:[1,5,10,14]});
+  const saved=sanitizePlayer(JSON.parse(JSON.stringify(ps[1])),1).worldBank;
+  assert.deepEqual(saved.members,[5,14]);assert.deepEqual(saved.voiceMembers,[5,6]);assert.deepEqual(saved.mpeChannels,[5,14]);
+  assert.deepEqual(midiMembers(ps[1],ps),[]);
+  perf.button(1,0,true);perf.control(1,'pitch',.3);
+  assert.deepEqual(out,[]);
+  perf.button(1,0,false);
+  ps[0].midiOutput='separate';
+  assert.deepEqual(midiMembers(ps[1],ps),[5]); // Player 3 reserves member 14.
+  perf.button(1,0,true);assert.deepEqual(out.at(-1),[0x94,60,100]);
+});
+
+test('Xbox loop replay retains fractional member pitch and drum pads stay on percussion channel',()=>{
+  const {ps,perf,out}=rig();
+  for(const other of ps.slice(1))other.output='internal';
+  ps[0].worldBank=normalizeBank({midi:'mpe',members:[5]});
+  const gesture={slot:0,notes:[62.5],velocity:97};
+  perf.replayGesture('take',gesture);
+  assert.deepEqual(out.slice(-2),[[0xe4,0,48],[0x94,63,97]]);
+  perf.releaseLoopGesture('take',gesture);
+  assert.deepEqual(out.slice(-2),[[0x84,63,0],[0xe4,0,64]]);
+  ps[0].output='midi';
+  ps[0].buttons[0]={type:'drum',drum:'kick',note:36,mode:'oneshot'};
+  perf.button(0,0,true);
+  assert.deepEqual(out.at(-1),[0x99,36,100]);
+  perf.stopPlayer(0);
+});
+
+test('MPE reconnect releases physical master sustain and reconfigures the next phrase',()=>{
+  const {midi,out,ports}=rig();
+  midi._refresh();
+  const play=()=>midi.noteOn('port',1,60.25,90,'p0:note',[2],'mpe');
+  assert.equal(play(),true);
+  midi.send('port',[0xb0,64,127]);midi.noteOff('port',1,60.25,'p0:note');
+  ports.get('port').state='disconnected';midi._refresh();
+  assert.equal(midi.tuning.voices.size,0);
+  ports.get('port').state='connected';out.length=0;midi._refresh();
+  assert.ok(out.some(b=>b[0]===0xb0 && b[1]===64 && b[2]===0));
+  assert.ok(out.some(b=>b[0]===0xe1 && b[1]===0 && b[2]===64));
+  out.length=0;assert.equal(play(),true);
+  assert.deepEqual(out[2],[0xb1,6,2]);
+  assert.deepEqual(out.slice(-2),[[0xe1,0,72],[0x91,60,90]]);
+});
+
+test('saved MPE bank on a drum-only role leaves its own route free of master-channel controls',()=>{
+  const {ps,perf,out}=rig();
+  ps[0]=rolePreset('drums',0,{...ps[0],channel:10,output:'midi',worldBank:normalizeBank({midi:'mpe'})});
+  ps[1].worldBank=normalizeBank({midi:'mpe',members:[5]});
+  perf.control(0,'expression',.5);
+  assert.deepEqual(out,[[0xb9,11,64]]);
+  assert.deepEqual(midiMembers(ps[1],ps),[5]);
+  perf.button(1,0,true);
+  assert.deepEqual(out.at(-1),[0x94,60,100]);
+});

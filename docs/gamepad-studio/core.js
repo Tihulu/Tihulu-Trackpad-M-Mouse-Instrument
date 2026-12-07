@@ -1,6 +1,6 @@
 import {normalizeAccompaniment} from './gamepad-accompaniment.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {normalizeBank} from './world-bank.js';
+import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';

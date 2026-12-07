@@ -193,6 +193,64 @@ async function main(url) {
     await page.click('#midi-pitch-check button');
     await page.waitForFunction(ch=>fixture.packets.filter(b=>b[0]===0x80+ch-1 && b[1]===69).length===2,member);
     assert.ok(await page.evaluate(ch=>fixture.packets.some(b=>b[0]===0xe0+ch-1 && Math.abs((b[1]+128*b[2])-(8192+.2*8191))<1),member));
+    // Exercise the real polling/assignment path through the selected Logic port.
+    // A pitch-check probe alone cannot detect a broken pad or rounded chord.
+    const playXbox=async (button,count)=>{
+      await page.evaluate(index=>{fixture.packets.length=0;fixture.controllers[3].buttons[index]=1;},button);
+      await page.waitForFunction(n=>fixture.packets.filter(b=>(b[0]&240)===144 && b[2]>0).length>=n,count);
+      const packets=await page.evaluate(()=>fixture.packets.slice());
+      await page.evaluate(index=>fixture.controllers[3].buttons[index]=0,button);
+      await page.waitForFunction(n=>fixture.packets.filter(b=>(b[0]&240)===128).length>=n,count);
+      return packets;
+    };
+    function wireNotes(packets) {
+      const bends=Array(16).fill(null), notes=[];
+      for(const [status,a,b] of packets) {
+        const channel=status&15;
+        if((status&240)===224)bends[channel]=a+128*b;
+        if((status&240)===144 && b>0)notes.push({channel:channel+1,note:a,bend:bends[channel]});
+      }
+      return notes;
+    }
+    await page.selectOption('#pad-tuning-3','mpe');
+    assert.equal((await config()).players[3].worldBank.midi,'mpe');
+    assert.deepEqual((await config()).players.slice(0,3),afterJam.slice(0,3));
+    assert.equal(await page.locator('#route-channel-3').isDisabled(),true);
+    assert.equal(await page.inputValue('#route-channel-3'),'1');
+    await page.click('#start-button');
+    const pitches=afterJam[3].buttons[2].notes;
+    const bent=pitches.map(n=>8192+Math.round((n-Math.round(n))*4096));
+    const chord=wireNotes(await playXbox(2,3));
+    assert.equal(new Set(chord.map(n=>n.channel)).size,3);
+    assert.deepEqual(chord.map(n=>[n.note,n.bend]),pitches.map((n,i)=>[Math.round(n),bent[i]]));
+    assert.ok(chord.every(n=>n.channel!==1 && n.channel!==10));
+    await page.click('#session-button');await page.click('#logic-jam');
+    await page.selectOption('#logic-channel','1');
+    assert.equal(await page.locator('#apply-logic-jam').isDisabled(),true);
+    assert.match(await page.locator('#logic-channel-table [role=status]').innerText(),/P4/);
+    await page.selectOption('#logic-channel','3');
+    assert.equal(await page.locator('#apply-logic-jam').isEnabled(),true);
+    await page.click('[data-close-modal]');
+    await player(3);await page.click('[data-view="play"]');
+    await page.selectOption('#pad-tuning-3','melody');
+    assert.equal(await page.inputValue('#midi-channel'),String(afterJam[3].channel));
+    const top=pitches.length-1;
+    assert.deepEqual(wireNotes(await playXbox(2,1)),[{channel:afterJam[3].channel,note:Math.round(pitches[top]),bend:bent[top]}]);
+    await page.locator('.pad-card [data-edit-button="0"]').click();
+    await page.selectOption('#mapping-type','note');
+    await page.fill('#mapping-note','69');await page.fill('#mapping-cents','40');
+    await page.selectOption('#mapping-mode','hold');assert.equal(await page.inputValue('#mapping-note'),'69.4');
+    await page.click('#save-mapping');
+    const melody=wireNotes(await playXbox(0,1));
+    assert.deepEqual(melody,[{channel:afterJam[3].channel,note:69,bend:8192+Math.round(.4*4096)}]);
+    await page.reload();
+    assert.equal((await config()).players[3].worldBank.midi,'melody');
+    assert.equal((await config()).players[3].buttons[0].note,69.4);
+    await page.click('#midi-button');
+    await page.click('#session-button');await page.click('#logic-jam');
+    await page.selectOption('#logic-port','virtual-out');await page.click('#apply-logic-jam');
+    assert.equal(await page.inputValue('#pad-tuning-3'),'melody');
+    console.log('PASS: Xbox X chord (channel, note, bend)',chord,'and Xbox A melody',melody);
     assert.deepEqual(errors,[]);
     console.log('PASS: four virtual controllers, isolated held note, audible three-note Rast tuning (Hz)',frequencies,'save/reload, cross-player recall, EN/TR.');
   } finally {await browser.close();}
