@@ -303,8 +303,8 @@ function output(view,pose,extent,tipEnd){
   const otherX=clamp((pose.x+Math.cos(pose.angle)*length)/(view.w-1),0,1);
   const otherY=clamp((pose.y+Math.sin(pose.angle)*length)/(view.h-1),0,1);
   if((tipEnd==='upper' && otherY<y)||(tipEnd==='lower' && otherY>y))
-    return {x:otherX,y:otherY,otherX:x,otherY:y,confidence:pose.confidence};
-  return {x,y,otherX,otherY,confidence:pose.confidence};
+    return {x:otherX,y:otherY,otherX:x,otherY:y,confidence:pose.confidence,...(pose.otherEstimated?{estimated:true}:{})};
+  return {x,y,otherX,otherY,confidence:pose.confidence,...(pose.estimated?{estimated:true}:{})};
 }
 
 // Measure narrow foreground components against recent image history. A moved
@@ -430,7 +430,11 @@ function measuredShafts(view) {
     }
     const first=endScore(sx0,sy0,-1),second=endScore(sx1,sy1,1);
     let tip={x:sx0,y:sy0},other={x:sx1,y:sy1};
-    if(second>first){[tip,other]=[other,tip];angle+=Math.PI;}
+    // Pixel quantization can leave the two ends of a thin, plain stick
+    // indistinguishable. Keep the downward playing end as a stable tie-break
+    // for upright sticks. A cap, taper or visible grip takes precedence.
+    const upright=Math.abs(sy1-sy0)>Math.abs(sx1-sx0)*1.2;
+    if(Math.abs(second-first)<2 && upright ? sy1>sy0 : second>first){[tip,other]=[other,tip];angle+=Math.PI;}
     const activity=active/used;
     out.push({...tip,other,angle,len:high-low,activity,measured:true,confidence:clamp(.62+length/(unit*1.6)+activity*.10,.62,.99),
       score:Math.min(length/unit,.5)*106+Math.min(length/width,23)*1.2+Math.min(1,activity*2)*18});
@@ -502,9 +506,9 @@ function hueOf(red,green,blue){
 // featureless barrel. Associate it with the previous tip, axis and material.
 function followMeasurement(view,slot,proposals,now,model,{color=false,marked=false}={}) {
   const last=slot.pose;
-  if(!last || (!color && now-last.now>280))return null;
+  if(!last)return null;
   const inkHue=color?hueOf(...model.rgb):null;
-  const remote=color && slot.misses>1;
+  const remote=slot.misses>1 && (color || now-last.now>180 && !slot.unproven);
   const limit=Math.min(view.w,view.h)*.22;
   const dt=Math.min(80,now-last.now),px=last.x+last.vx*dt,py=last.y+last.vy*dt;
   let best=null;
@@ -526,6 +530,14 @@ function followMeasurement(view,slot,proposals,now,model,{color=false,marked=fal
     }
     material/=3;
     if(material>43 || (inkHue!==null && hueMatches<2))continue;
+    if(remote && !color){
+      // A moved plain pen can return outside the local search window. A second
+      // similar line which has stayed in the room must not acquire its number.
+      const full=last.fullLen??last.len*model.extent;
+      if(material>24 || Math.abs(cosine)<.84 || p.len<full*.73 || p.len>full*1.32)continue;
+      const pose={x:tip.x,y:tip.y,angle:axis,len:p.len*.60};
+      if(!arrivalEvidence(view,pose,model))continue;
+    }
     const score=distance*.33+material*.38+9*(1-Math.abs(cosine))+Math.abs(p.len/(last.len/.60)-1)*5;
     if(!best || score<best.score){
       best={x:tip.x,y:tip.y,len:marked?last.len:p.len*.60,fullLen:p.len,angle:axis,score,error:0,confidence:p.confidence};
@@ -534,9 +546,87 @@ function followMeasurement(view,slot,proposals,now,model,{color=false,marked=fal
   return best;
 }
 
+// Fit both sides of an established neutral shaft in the current frame, even
+// when a slowly moving pen produces almost no frame difference. Matching a
+// uniform strip alone cannot locate the tip along its longitudinal axis.
+function traceLocalShaft(view,model,prior,now,marked=false){
+  const basis=prior??{x:model.tip.x*(view.w-1),y:model.tip.y*(view.h-1),...vector(model,view)};
+  const elapsed=prior ? now-prior.now : 0;
+  if(elapsed>360)return null;
+  const length=basis.fullLen??basis.len*model.extent;
+  if(length<11)return null;
+  const dt=Math.min(elapsed,65);
+  const cx=basis.x+(basis.vx??0)*dt,cy=basis.y+(basis.vy??0)*dt;
+  const dx=Math.cos(basis.angle),dy=Math.sin(basis.angle);
+  const flank=clamp(model.width*basis.len,2.8,10);
+  const search=Math.min(13,Math.max(5,Math.round(length*.20)));
+  // A strong hand-marked reference keeps its spatial/length constraint as
+  // auto-exposure washes out a thin barrel. Allow such a barrel to lighten
+  // while it continues to exhibit both edges over most of its length.
+  const allowFaded=marked && model.contrast>=40;
+  const sideThreshold=allowFaded?clamp(model.contrast*.11,4.8,12):clamp(model.contrast*.16,5,16);
+  const materialLimit=allowFaded?clamp(model.contrast*.85,28,76):clamp(model.contrast*.6,22,55);
+  function strength(x,y,nx,ny){
+    if(x<flank+1||x>=view.w-flank-1||y<flank+1||y>=view.h-flank-1)return 0;
+    const k=at(view,x,y),l=at(view,x-nx*flank,y-ny*flank),r=at(view,x+nx*flank,y+ny*flank);
+    const dl=view.lum[l]-view.lum[k],dr=view.lum[r]-view.lum[k];
+    if(dl*dr<=0)return 0;
+    const a=Math.min(Math.abs(dl),Math.abs(dr)),b=Math.max(Math.abs(dl),Math.abs(dr));
+    if(a<sideThreshold || a<b*.19)return 0;
+    const difference=(Math.abs(view.red[k]-model.rgb[0])+2*Math.abs(view.green[k]-model.rgb[1])+Math.abs(view.blue[k]-model.rgb[2]))*.25;
+    if(difference>materialLimit)return 0;
+    return Math.min(a,model.contrast*1.25)+5-Math.min(difference,30)*.18;
+  }
+  const samples=[];
+  for(let j=1;j<=8;j++){
+    const t=length*j/10;
+    let best=0,offset=0;
+    for(let n=-search;n<=search;n++){
+      const fit=strength(cx+t*dx-n*dy,cy+t*dy+n*dx,-dy,dx);
+      if(fit<=0)continue;
+      const score=fit-Math.abs(n)*1.10;
+      if(score>best){best=score;offset=n;}
+    }
+    if(best>0)samples.push({t,offset});
+  }
+  if(samples.length<5)return null;
+  const slopes=[];
+  for(const a of samples)for(const b of samples)if(b.t-a.t>=.24*length)slopes.push((b.offset-a.offset)/(b.t-a.t));
+  if(!slopes.length)return null;
+  const slope=median(slopes),shift=median(samples.map(p=>p.offset-p.t*slope));
+  if(Math.abs(slope)>.38 || samples.filter(p=>Math.abs(p.offset-shift-slope*p.t)<2.2).length<5)return null;
+  const angle=basis.angle+Math.atan(slope),ux=Math.cos(angle),uy=Math.sin(angle);
+  const x0=cx-shift*dy,y0=cy+shift*dx;
+  const reach=clamp(Math.round(length*.44),7,28),end=Math.ceil(length)+reach;
+  let start=null,last=null,positive=0,bestRun=null;
+  // A few pale printed pixels can interrupt the silhouette. Require a
+  // contiguous body crossing its middle and independently locate both ends.
+  for(let i=-reach;i<=end+3;i++){
+    const x=x0+i*ux,y=y0+i*uy;
+    const visible=i<=end && [-.8,0,.8].some(n=>strength(x-n*uy,y+n*ux,-uy,ux)>0);
+    if(visible){if(start===null)start=i;last=i;positive++;}
+    if(start===null || i-last<3)continue;
+    const span=last-start+1;
+    if(start<length*.53 && last>length*.53 && span>=length*.50 && positive>=span*.80)
+      bestRun={start,last,span};
+    start=null;positive=0;
+  }
+  if(!bestRun)return null;
+  const {start:low,last:high}=bestRun,observed=high-low;
+  if(observed<length*.52 || observed>length*1.32 || low===-reach || high===end)return null;
+  const deficit=length-observed;
+  const tipClip=deficit>Math.max(5,length*.17) && Math.abs(high-length)+2<Math.abs(low)*.69;
+  const gripClip=deficit>Math.max(5,length*.17) && Math.abs(low)+2<Math.abs(high-length)*.69;
+  if(deficit>Math.max(5,length*.17) && !tipClip && !gripClip)return null;
+  const t=tipClip?high-length:low;
+  return {x:x0+t*ux,y:y0+t*uy,angle,len:basis.len,fullLen:tipClip||gripClip?length:observed,
+    estimated:tipClip,otherEstimated:gripClip,confidence:tipClip||gripClip?.56:.86,score:0,error:0};
+}
+
 function lane(){return {ref:null,auto:null,pose:null,pending:null,misses:0,nextSweep:0};}
 function confirm(slot,pose,now,nearSeed){
   const prev=slot.pose;
+  if(pose.estimated && (!prev || now-slot.lastMeasured>160))return false;
   if(!prev || slot.misses || now-prev.now>220){
     const seed=slot.pending;
     if(!nearSeed && (!seed || now<=seed.now || now-seed.now>620 ||
@@ -547,6 +637,7 @@ function confirm(slot,pose,now,nearSeed){
   const dt=prev?now-prev.now:0;
   const vx=dt>0 && dt<180 && !slot.misses ? clamp((pose.x-prev.x)/dt,-1.7,1.7) : 0;
   const vy=dt>0 && dt<180 && !slot.misses ? clamp((pose.y-prev.y)/dt,-1.7,1.7) : 0;
+  if(!pose.estimated)slot.lastMeasured=now;
   slot.pose={...pose,vx,vy,now};slot.pending=null;slot.misses=0;
   return true;
 }
@@ -565,7 +656,7 @@ export function createShaftVision(){
     const view=normalizedFrame(store,frame);
     if(!view)return result;
     const needsAutomatic=slots.some((slot,i)=>enabled[i] && !references[i]);
-    const moving=needsAutomatic?measuredShafts(view):[];
+    const moving=needsAutomatic || slots.some(slot=>slot.ref && slot.misses)?measuredShafts(view):[];
     const chromatic=references.map(ref=>ref && validShaftReference(ref) &&
       Math.max(...ref.rgb)-Math.min(...ref.rgb)>=24 && hueOf(...ref.rgb)!==null);
     const colored=needsAutomatic || chromatic.some(Boolean)?findColorShafts(view).filter(c=>c.score>=65):[];
@@ -591,14 +682,29 @@ export function createShaftVision(){
       if(!model || !validShaftReference(model))continue;
       const color=Boolean(slot.ink || chromatic[i]);
       let pose=color?followMeasurement(view,slot,colored,now,model,{color:true,marked:Boolean(ref)}):null;
+      if(!pose && !color){
+        const measured=!ref || slot.misses ? followMeasurement(view,slot,moving,now,model,{marked:Boolean(ref)}) : null;
+        const last=slot.pose;
+        const brisk=last && measured && Math.hypot(measured.x-last.x,measured.y-last.y)>Math.max(3.6,last.len*.10);
+        const intact=last && measured && measured.fullLen>(last.fullLen??last.len*model.extent)*.87;
+        const distinctCap=model.strip.slice(0,3).some(ink=>Math.max(...ink)-Math.min(...ink)>55 && delta(ink,model.rgb)>35);
+        if(intact && (brisk || distinctCap))pose=measured;
+        else pose=traceLocalShaft(view,model,last,now,Boolean(ref))??measured;
+      }
       if(!pose && ref && slot.texture)pose=matchInterior(view,ref,slot.texture,slot.pose,now);
-      if(!pose && !ref && !slot.ink)pose=followMeasurement(view,slot,moving,now,model);
       // A confirmed chromatic barrel must still have the matching hue and two
       // measured edges. Soft matching elsewhere would transfer its number to
       // the room when the player takes this pen out of view.
       if(!pose && (ref || !slot.ink))pose=findPose(view,model,slot.pose,now,false);
       if(!pose && ref && (!slot.pose||slot.misses>1) && now>=slot.nextSweep){
         slot.nextSweep=now+110;pose=findPose(view,ref,null,now,true);
+      }
+      if(!color && pose && !pose.fullLen && slot.misses && slot.pose && !slot.texture){
+        // A uniform calibrated strip can match halfway along the barrel after
+        // a gap. Re-establish its actual ends before declaring a new tip.
+        const seed={...pose,fullLen:slot.pose.fullLen??vector(model,view).len*model.extent,
+          vx:0,vy:0,now};
+        pose=traceLocalShaft(view,model,seed,now,Boolean(ref));
       }
       if((ref || !slot.unproven) && pose && slot.pose){
         const jump=Math.hypot(pose.x-slot.pose.x,pose.y-slot.pose.y);
@@ -610,10 +716,16 @@ export function createShaftVision(){
         // One-frame reacquisition at the original hand-marked point is safe:
         // both the spatial annotation and present pixels agree.
         const nearSeed=Boolean(ref && !slot.pose && Math.hypot(pose.x-ref.tip.x*(view.w-1),pose.y-ref.tip.y*(view.h-1))<4);
-        picks.push({i,pose,model,nearSeed});
+        // A wide search by a missing pen must not take the neighbouring
+        // player's shaft away from a continuously observed, confirmed track.
+        const travel=slot.pose ? Math.hypot(pose.x-slot.pose.x,pose.y-slot.pose.y) : Infinity;
+        const nearby=slot.pose && now-slot.pose.now<450 && travel<Math.max(6,pose.len*.35);
+        const continuing=nearby && !slot.misses && !pose.estimated;
+        picks.push({i,pose,model,nearSeed,continuing,nearby:Boolean(nearby || nearSeed)});
       }
     }
-    picks.sort((a,b)=>Number(Boolean(slots[b.i].ref))-Number(Boolean(slots[a.i].ref)) || a.pose.error-b.pose.error);
+    picks.sort((a,b)=>Number(Boolean(slots[b.i].ref))-Number(Boolean(slots[a.i].ref)) ||
+      Number(b.continuing)-Number(a.continuing) || Number(b.nearby)-Number(a.nearby) || a.pose.error-b.pose.error);
     // An unmoving line can be mistaken for a barrel on startup. Relinquish
     // its automatic lane when a separate, clearly moving shaft appears.
     const newMotion=active.filter(c=>!picks.some(p=>overlaps(c,p.pose,view)));
@@ -627,8 +739,9 @@ export function createShaftVision(){
     }
     const taken=[];
     for(const {i,pose,model,nearSeed} of picks){
-      if(taken.some(other=>overlaps(other,pose,view)))continue;
-      taken.push({...pose,len:pose.fullLen??pose.len*model.extent});
+      const segment={...pose,len:pose.fullLen??pose.len*model.extent};
+      if(taken.some(other=>overlaps(other,segment,view)))continue;
+      taken.push(segment);
       if(slots[i].origin && Math.hypot(pose.x-slots[i].origin.x,pose.y-slots[i].origin.y)>4 &&
          active.some(c=>overlaps(c,pose,view)))slots[i].unproven=false;
       if(confirm(slots[i],pose,now,nearSeed)){
@@ -662,4 +775,91 @@ export function createShaftVision(){
     return result;
   }
   return {reset,update};
+}
+
+// Compare the two sides of a neutral shaft under the current exposure. The
+// relative contrasts can agree even when the whole pen becomes much paler.
+function markedTipProfileError(view,ref,pose,base,tipContrast,polarity){
+  const ratios=[];
+  let asymmetry=0,total=0;
+  for(const j of [2,3,4,5,6,7]){
+    const sample=pose.samples[j],i=base+sample.i,center=view.lum[i];
+    const left=(view.lum[base+sample.left]-center)*polarity;
+    const right=(view.lum[base+sample.right]-center)*polarity;
+    if(Math.min(left,right)<clamp(ref.contrast*.16,5,16))continue;
+    if(Math.max(view.red[i],view.green[i],view.blue[i])-Math.min(view.red[i],view.green[i],view.blue[i])>46)continue;
+    const [a,b]=ref.lateral[j];
+    if(Math.min(a,b)<8)continue;
+    const contrast=(left+right)*.5;
+    ratios.push(contrast/((a+b)*.5));
+    total+=contrast;asymmetry+=Math.min(25,Math.abs(left-right)*.3);
+  }
+  if(ratios.length<4)return Infinity;
+  const scale=median(ratios);
+  if(scale<.18 || scale>2.6 || tipContrast<clamp(ref.contrast*scale*.37,5,30))return Infinity;
+  const spread=ratios.reduce((sum,value)=>sum+Math.abs(value-scale),0)/ratios.length;
+  return asymmetry/ratios.length+28*spread+Math.abs(tipContrast-total/ratios.length)*.13-1.6*ratios.length;
+}
+
+// The room overview can reduce a marked pencil to less than one pixel. Read
+// its local camera crop, retaining the free-end transition as well as both
+// sides. A continuous background line or a missing tip cannot pass on shape alone.
+export function createMarkedTipDetail(){
+  const state={};
+  return function measure(frame,ref,tip,barrel){
+    if(!validFrame(frame) || !goodPoint(tip) || !goodPoint(barrel))return null;
+    const view=normalizedFrame(state,frame);
+    if(!view)return null;
+    const cx=tip.x*(view.w-1),cy=tip.y*(view.h-1);
+    const dx=barrel.x*(view.w-1)-cx,dy=barrel.y*(view.h-1)-cy,len=Math.hypot(dx,dy);
+    if(len<9)return null;
+    const angle=Math.atan2(dy,dx),radius=clamp(Math.round(len*.2),5,10);
+    const outer=ref.strip[0],inner=ref.strip[2];
+    const signedEnd=((outer[0]-inner[0])+2*(outer[1]-inner[1])+outer[2]-inner[2])*.25;
+    if(Math.abs(signedEnd)<9)return null;
+    let best=null;
+    const polarity=Math.sign(signedEnd);
+    function fitAround(reach){
+      for(const turn of [0,-.065,.065,-.14,.14]){
+        const pose=penTransform(view,ref,angle+turn,len);
+        const ux=pose.dx/len,uy=pose.dy/len;
+        const offset=d=>Math.round(ux*d)+Math.round(uy*d)*view.w;
+        const farDistance=clamp(len*.09,3,7);
+        const near=offset(clamp(len*.05,2,4)),far=offset(farDistance);
+        const padX=Math.ceil(Math.abs(ux)*farDistance),padY=Math.ceil(Math.abs(uy)*farDistance);
+        const rx=Math.ceil(Math.abs(ux)*reach+Math.abs(uy)*radius),ry=Math.ceil(Math.abs(uy)*reach+Math.abs(ux)*radius);
+        const x0=Math.max(pose.minX,Math.round(cx)-rx,padX),x1=Math.min(pose.maxX,Math.round(cx)+rx,view.w-1-padX);
+        const y0=Math.max(pose.minY,Math.round(cy)-ry,padY),y1=Math.min(pose.maxY,Math.round(cy)+ry,view.h-1-padY);
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+          const lateral=(x-cx)*uy-(y-cy)*ux,along=(x-cx)*ux+(y-cy)*uy;
+          if(Math.abs(lateral)>radius || Math.abs(along)>reach || (reach>radius && Math.abs(along)<=radius))continue;
+          const k=y*view.w+x;
+          const contrast=(view.lum[k-near]+view.lum[k-far]-view.lum[k+near]-view.lum[k+far])*.5*Math.sign(signedEnd);
+          if(contrast<clamp(Math.abs(signedEnd)*.15,6,15))continue;
+          const error=markedTipProfileError(view,ref,pose,k,contrast,Math.sign(signedEnd));
+          if(!(error<=17))continue;
+          // Reject an interior point that resembles a cap under blur: a pencil
+          // must not have two material edges continuing beyond its free end.
+          let continuation=0;
+          const flank=clamp(ref.width*len+2,3,11);
+          for(const back of [Math.max(7,len*.16),Math.max(13,len*.29),Math.max(19,len*.4)]){
+            const bx=x-ux*back,by=y-uy*back;
+            if(bx<flank+2 || by<flank+2 || bx>=view.w-flank-2 || by>=view.h-flank-2)continue;
+            for(let side=-Math.ceil(flank);side<=Math.ceil(flank);side+=2){
+              const mx=bx-uy*side,my=by+ux*side,m=view.lum[at(view,mx,my)];
+              const a=(view.lum[at(view,mx-uy*flank,my+ux*flank)]-m)*polarity;
+              const b=(view.lum[at(view,mx+uy*flank,my-ux*flank)]-m)*polarity;
+              if(Math.min(a,b)>Math.max(5,.24*contrast)){continuation++;break;}
+            }
+          }
+          if(continuation>=2)continue;
+          const score=error+.36*Math.hypot(x-cx,y-cy)+Math.abs(turn)*6-.06*Math.min(contrast,Math.abs(signedEnd));
+          if(!best || score<best.score)best={x,y,angle:pose.angle,len,score,confidence:clamp(1-error/38,.55,.97)};
+        }
+      }
+    }
+    fitAround(radius);
+    if(!best)fitAround(clamp(Math.ceil(len*.91),18,56));
+    return best ? output(view,best,ref.extent,'auto') : null;
+  };
 }

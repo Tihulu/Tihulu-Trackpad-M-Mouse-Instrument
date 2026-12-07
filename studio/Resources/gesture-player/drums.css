@@ -51,7 +51,7 @@ select { max-width:100%; width:100%; }
 #penScene[data-mirror=true] video, #penScene[data-mirror=true] #penSampleFrame { transform:scaleX(-1); }
 #penScene[data-sampling=true], #penScene[data-sampling=true] .penZone { cursor:crosshair; touch-action:none; }
 #penSampleFrame { object-fit:contain; pointer-events:none; }
-#penScene[data-sampling=true] #penZones, #penScene[data-sampling=true] .penTip { visibility:hidden; }
+#penScene[data-sampling=true] #penZones, #penScene[data-sampling=true] :is(.penTip,.penEstimate) { visibility:hidden; }
 #penScene:not([data-streaming=true]) video { visibility:hidden; }
 .penZone {
   --zone-color:#9adac3; --rim:#76aa95; position:absolute; display:grid; place-items:center; margin:0; padding:1px;
@@ -67,8 +67,10 @@ select { max-width:100%; width:100%; }
 #penMoveToggle[aria-pressed=true] { background:#c8ecb6; color:#102515; }
 #penMoveStatus { margin:.4rem 0; }
 .penZone .sizeHandle { position:absolute; right:0; bottom:0; width:clamp(12px,25%,24px); height:clamp(12px,32%,24px); cursor:nwse-resize; background:linear-gradient(135deg,transparent 48%,#f8ffe4 49%,#f8ffe4 60%,transparent 61%,transparent 69%,#f8ffe4 70%,#f8ffe4 82%,transparent 83%); }
-.penTip { position:absolute; z-index:4; pointer-events:none; transform:translate(-50%,-50%); border:2px solid #13211a; border-radius:50%; width:1.35rem; height:1.35rem; text-align:center; line-height:1.14rem; font-size:.78rem; font-weight:bold; color:#112218; background:#9cf7dd; box-shadow:0 0 0 1px white; }
+:is(.penTip,.penEstimate) { position:absolute; z-index:4; pointer-events:none; transform:translate(-50%,-50%); border:2px solid #13211a; border-radius:50%; width:1.35rem; height:1.35rem; text-align:center; line-height:1.14rem; font-size:.78rem; font-weight:bold; color:#112218; background:#9cf7dd; box-shadow:0 0 0 1px white; }
 .secondTip { background:#ffc48d; }
+.penEstimate { border:2px dotted currentColor; color:#9cf7dd; background:#102017a8; box-shadow:none; }
+.penEstimate.secondTip { color:#ffc48d; }
 #zoneEditor, #penSettings { margin-top:1rem; }
 #penSettings { border-top:1px solid #41584a; padding-top:.2rem; }
 #penSettings summary { display:list-item; min-height:44px; padding:.7rem 0; cursor:pointer; }

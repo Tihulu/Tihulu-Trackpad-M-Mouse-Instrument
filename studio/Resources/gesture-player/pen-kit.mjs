@@ -93,6 +93,47 @@ export function createPenMoveGesture() {
   return {update,reset};
 }
 
+// These locations are for the numbered overlays. Only the camera's measured
+// tips are passed to hit testing, kit editing, calibration and aiming.
+export function createPenTagEstimates() {
+  const trails=[[],[]];
+  const maxBlankMs=140,maxShaftMs=210;
+  const inFrame=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1;
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  function clear() { for(const trail of trails)trail.length=0; }
+  function update(pens,time,shaftEstimates=[]) {
+    const estimates=trails.map((trail,i)=>{
+      const pen=pens[i],last=trail.at(-1);
+      if(inFrame(pen)) {
+        if(last && (time<=last.time || time-last.time>=maxShaftMs || distance(last,pen)>.18))trail.length=0;
+        trail.push({x:pen.x,y:pen.y,time});
+        if(trail.length>3)trail.shift();
+        return null;
+      }
+      if(trail.length<2)return null;
+      const age=time-last.time;
+      if(age<0 || age>=maxShaftMs){trail.length=0;return null;}
+      const first=trail[0],dt=last.time-first.time;
+      // Stop a projected tip within 3.5% of the frame, even on a fast swing.
+      const ahead=dt>0 && dt<120 ? Math.min(age,50)/dt : 0;
+      const dx=(last.x-first.x)*ahead,dy=(last.y-first.y)*ahead;
+      const scale=Math.min(1,.035/(Math.hypot(dx,dy)||1));
+      let point={x:last.x+dx*scale,y:last.y+dy*scale};
+      if(!inFrame(point))return null;
+      let lifetime=maxBlankMs;
+      const shaft=shaftEstimates[i];
+      if(inFrame(shaft) && distance(shaft,point)<=.035+.0004*age) {
+        point=shaft;lifetime=maxShaftMs;
+      }
+      if(age>=lifetime || (inFrame(pens[1-i]) && distance(pens[1-i],point)<.045))return null;
+      return {x:point.x,y:point.y,expires:last.time+lifetime};
+    });
+    if(estimates[0] && estimates[1] && distance(estimates[0],estimates[1])<.045)return [null,null];
+    return estimates;
+  }
+  return {clear,update};
+}
+
 export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onMark=()=>null,onApplyMarks=()=>{},frameAvailable=()=>true}={}) {
   const get=id=>document.getElementById(id);
   const scene=get("penScene"), rack=get("penZones"),editor=get("zoneEditor"),choice=get("zoneChoice"),sound=get("zoneSound");
@@ -331,12 +372,37 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const marker=document.createElement("span");marker.id="penPending"+i;marker.className="penPendingTip";
     marker.setAttribute("aria-hidden","true");marker.hidden=true;scene.append(marker);return marker;
   });
+  const tagEstimates=createPenTagEstimates();
+  const estimateNodes=tips.map((tip,i)=>{
+    const node=tip.cloneNode(false);
+    node.id="penEstimate"+i;node.classList.remove("penTip");node.classList.add("penEstimate");
+    node.dataset.state="estimated";node.textContent=String(i+1);scene.append(node);return node;
+  });
+  const expiryTimers=[null,null];
+  function hideEstimate(i) {
+    clearTimeout(expiryTimers[i]);expiryTimers[i]=null;estimateNodes[i].hidden=true;
+  }
+  function clearEstimates() {
+    tagEstimates.clear();estimateNodes.forEach((_node,i)=>hideEstimate(i));
+  }
+  function paintEstimate(i,estimate) {
+    const node=estimateNodes[i];
+    if(!estimate || performance.now()>=estimate.expires){if(!node.hidden)hideEstimate(i);return;}
+    const point=mapPoint(estimate);
+    node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";node.hidden=false;
+    if(Number(node.dataset.expires)===estimate.expires && expiryTimers[i]!==null)return;
+    node.dataset.expires=String(estimate.expires);
+    clearTimeout(expiryTimers[i]);
+    expiryTimers[i]=setTimeout(()=>{
+      hideEstimate(i);paintPending();
+    },Math.max(0,estimate.expires-performance.now()));
+  }
   function paintPending(){
     pendingTips.forEach((marker,i)=>{
       const ref=references[i],last=lastMeasured[i];
       // An old location in the live shaft view can look like a pen stuck to the room.
       // Classic close-up tracking still offers its dashed return marker.
-      marker.hidden=trackMode.value==="shaft" || !active || !ref || Boolean(lastTips[i]) || sampling!==null;
+      marker.hidden=trackMode.value==="shaft" || !active || !ref || Boolean(lastTips[i]) || !estimateNodes[i].hidden || sampling!==null;
       if(marker.hidden)return;
       const p=mapPoint(last || ref);marker.style.left=p.x*100+"%";marker.style.top=p.y*100+"%";
       marker.textContent=cameraText((i+1)+" · searching");
@@ -368,6 +434,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     ring.setAttribute("aria-hidden","true");scene.append(ring);return ring;
   });
   function clearTips() {
+    clearEstimates();
     clearAim();
     for(const ring of impacts){ring.getAnimations?.().forEach(a=>a.cancel());ring.hidden=true;}
     for(const el of searchWindows)el.hidden=true;
@@ -379,10 +446,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const el=document.createElement("span");el.className="penSearchWindow";el.textContent=String(i+1);
     el.hidden=true;el.setAttribute("aria-hidden","true");scene.append(el);return el;
   });
-  function renderTips(pens,time=performance.now(),regions=[]) {
+  function renderTips(pens,time=performance.now(),regions=[],shaftEstimates=[]) {
     lastTips=pens??[];
+    const canEstimate=active && !editing && sampling===null && !document.hidden;
+    if(!canEstimate)tagEstimates.clear();
+    const estimates=canEstimate ? tagEstimates.update(lastTips,time,shaftEstimates) : [];
     for(let i=0;i<tips.length;i++) {
       const node=tips[i],pen=lastTips[i];
+      paintEstimate(i,estimates[i]);
       aimAt(i,active && !editing && sampling===null && pen ? penStrikeTarget(pen,detectorZones) : null);
       if (!active || !pen || !Number.isFinite(pen.x) || !Number.isFinite(pen.y)) {
         node.hidden=true;node.dataset.state=references[i] ? "searching" : "missing";delete node.dataset.x;delete node.dataset.y;continue;
@@ -395,11 +466,12 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     }
     paintPending();
     searchWindows.forEach((el,i)=>{
-      const box=regions[i];el.hidden=!active || Boolean(pens[i]) || !box || sampling!==null;
+      const box=regions[i];el.hidden=!active || Boolean(pens[i]) || !estimateNodes[i].hidden || !box || sampling!==null;
       if(!el.hidden){el.style.left=(mirror.checked ? 1-box.x-box.width : box.x)*100+"%";
         el.style.top=box.y*100+"%";el.style.width=box.width*100+"%";el.style.height=box.height*100+"%";}
     });
     if(active)handlePenMove(lastTips,time);
+    return estimates;
   }
   function flash(id,penId) {
     const node=nodes.get(id);
@@ -742,6 +814,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   }
   scene.dataset.mirror=String(mirror.checked);translate();setCameraActive(false);
   window.addEventListener("tihulu-camera-language",translate);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)clearEstimates();});
   window.addEventListener("pagehide",()=>{finishDrag();cancelSampling();clearTips();});
   return {get zones(){return detectorZones;},get editing(){return editing;},get mirror(){return mirror.checked;},
     get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>pickSound(activePieces.find(piece=>piece.id===id)),
