@@ -99,6 +99,21 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({executablePath:executable,headless:true,args,timeout:15000});
+    // Other instruments on the home page can consume the stable scale-catalog
+    // alias. Follow the public navigation, then audit the camera's own requests
+    // in a fresh context so its imports must all use this release's revision.
+    const homePage = await browser.newPage();
+    await homePage.goto(origin+prefix+"/");
+    const cameraLink = homePage.locator("#cameraPlayerLink");
+    if (await cameraLink.count()) {
+      await cameraLink.click();
+    } else {
+      await homePage.locator('a[href="./studios/"]:not([target])').first().click();
+      await homePage.locator('a[href="../camera/"]').first().click();
+    }
+    const cameraURL = homePage.url();
+    assert.equal(cameraURL,origin+prefix+"/camera/");
+    await homePage.close();
     const context = await browser.newContext({viewport:{width:1280,height:900}});
     const errors = [], policyErrors = [], external = [], vendor = [], firstParty = new Set();
     context.on("request",request=>{
@@ -120,8 +135,7 @@ async function main() {
     page.on("response",response=>{
       if (response.url().includes("/vendor/")) vendor.push({url:response.url(),status:response.status(),type:response.headers()["content-type"]});
     });
-    await page.goto(origin+prefix+"/");
-    await page.locator("#cameraPlayerLink").click();
+    await page.goto(cameraURL);
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
     assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
     await verifyPitchCheck(browser,page.url());
