@@ -3,6 +3,7 @@ import {pitchAtX, vibratoDepth} from '../mobile-studio/trackpad.js';
 import {DEFAULT_DRUMS} from '../mobile-studio/pad-library.js';
 import {calibratedLid,lidNeutralPosition} from './device-controls.js';
 import {clamp, mappedValue} from './settings.js';
+import {lockGesture} from './touchbar-studio.js';
 
 import {assignedDrums, chordAt, contactVelocity, hitPad, isAdmitted, isString, melodyLayout, orientPoint, stringPitch} from './instrument-modes.js';
 export const drumPads=assignedDrums;
@@ -184,12 +185,60 @@ export class Performance {
     const owner='lid:'+source;
     this.lidSwitch.delete(owner);this.locked.delete(owner);this.engine.releaseHelper(owner);
   }
-  slot(index, down, value, source='screen', contact='single', cancelled=false) {
+  slotState(index) {
+    const state=this.slots.get(index), key='bar:slot:'+index;
+    const locked=state?.latched===true || this.locked.has(key);
+    return {active:state?.pedal ?? (locked || Boolean(state?.fingers.size)),locked};
+  }
+  slidePedal(index) {
+    let state=this.slots.get(index);
+    if (!state) {
+      state={fingers:new Map(),latched:false,pedal:false};
+      this.slots.set(index,state);
+    }
+    return state;
+  }
+  updateSlidePedal(index,state) {
+    const key='bar:slot:'+index;
+    const active=state.latched || [...state.fingers.values()].some(f=>f.hold);
+    if (active!==state.pedal) {
+      state.pedal=active;
+      if (active) this.ready(()=>{
+        if (this.slots.get(index)===state && state.pedal) this.engine.setHelper('sustain',1,key);
+      });
+      else this.engine.releaseHelper(key);
+    }
+    if (!state.latched && !state.fingers.size) this.slots.delete(index);
+    this.onSlot?.(index,active,state.latched);
+  }
+  toggleSlotLock(index) {
+    const cfg=this.settings().slots[index];
+    if (cfg?.action!=='sustain' || cfg.release!=='slide') return;
+    const state=this.slidePedal(index);
+    state.latched=!state.latched;
+    this.updateSlidePedal(index,state);
+  }
+  slot(index, down, value, source='screen', contact='single', cancelled=false, point) {
     if (!Number.isInteger(index) || index < 0 || index >= this.settings().slots.length) return;
     const cfg=this.settings().slots[index], key='bar:slot:'+index;
     const finger=source+':'+contact;
     let state=this.slots.get(index);
     if (!down && !state?.fingers.has(finger)) return;
+    if (cfg.action==='sustain' && cfg.release==='slide') {
+      if (down) {
+        state=this.slidePedal(index);
+        if (state.fingers.has(finger)) return;
+        const hold=!state.latched;
+        state.latched=false;
+        state.fingers.set(finger,{hold,start:point?.x,width:point?.width});
+      } else {
+        const touch=state.fingers.get(finger);
+        if (!cancelled && touch.hold && point && lockGesture(touch.start,point.x,point.y,touch.width)) state.latched=true;
+        state.fingers.delete(finger);
+      }
+      this.updateSlidePedal(index,state);
+      return;
+    }
     const first=!state;
     if (first) {
       state={started:false, fingers:new Map()};
@@ -210,14 +259,14 @@ export class Performance {
       if (state.started) this.engine.trackpadOff(key);
       if (cfg.release==='spring' || (continuous && cancelled)) this.engine.releaseHelper(key);
       else if (continuous) update(level);
-      this.onSlot?.(index,false);
+      const locked=this.locked.has(key);
+      this.onSlot?.(index,locked,locked);
       return;
     }
 
     state.fingers.set(finger,level);
     if (first) {
       if (cfg.action==='panic') { this.panic(); return; }
-      this.onSlot?.(index,true);
       if (cfg.action==='note') this.ready(()=>{
         if (this.slots.get(index)!==state) return;
         this.engine.trackpadOn(key,cfg.value,100,0);
@@ -227,6 +276,7 @@ export class Performance {
         if (cfg.release==='keep') this.toggle(key);
         else this.ready(()=>{if (this.slots.get(index)===state) this.engine.setHelper('sustain',1,key);});
       }
+      this.onSlot?.(index,true,this.locked.has(key));
     }
     if (newTouch && cfg.action==='drum') {
       const pad=DEFAULT_DRUMS.find(p=>p.note===cfg.value) || {voice:'snare',note:cfg.value};
@@ -247,8 +297,8 @@ export class Performance {
   panic() {
     this.epoch++;this.starting=null;
     for(const key of [...this.contacts.keys()])this.release(key);
-    for(const index of this.slots.keys())this.onSlot?.(index,false);
     this.slots.clear();this.locked.clear();this.lidSwitch.clear();
+    if (this.onSlot) this.settings().slots?.forEach((_,index)=>this.onSlot(index,false,false));
     this.engine.panic();
   }
 }

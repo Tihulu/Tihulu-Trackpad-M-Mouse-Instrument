@@ -46,8 +46,10 @@ const initialSlots = [
 ];
 export function touchbarSlot(raw, i) {
   const s = object(raw), [label,action,value] = initialSlots[i];
-  return {label:short(s.label,22) || label,action:choice(s.action,slotActions,action),
-    value:integer(s.value,value,0,s.action==='cc'?119:127), release:choice(s.release,['spring','keep'],'spring')};
+  const assigned=choice(s.action,slotActions,action);
+  return {label:short(s.label,22) || label,action:assigned,
+    value:integer(s.value,value,0,assigned==='cc'?119:127),
+    release:assigned==='sustain'?choice(s.release,['slide','spring','keep'],'slide'):choice(s.release,['spring','keep'],'spring')};
 }
 export function setup(raw={}) {
   raw=object(raw);

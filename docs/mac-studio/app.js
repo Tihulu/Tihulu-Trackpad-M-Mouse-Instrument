@@ -18,7 +18,9 @@ const storageKey='tihulu.mac-studio.setup.v1',langKey='tihulu.mac-studio.lang.v1
 function load(key){try{return localStorage.getItem(key);}catch{return null;}}
 let settings;
 try{settings=setup(JSON.parse(load(storageKey)));}catch{settings=setup();}
-let lang=load(langKey)==='tr'?'tr':'en', view='trackpad',helperSource='trackpad';
+const query=new URLSearchParams(location.search);
+const initialDevice=all('[data-device]').find(button=>button.dataset.device===query.get('play'));
+let lang=load(langKey)==='tr'?'tr':'en', view=initialDevice?.dataset.device??'trackpad',helperSource='trackpad';
 const source=()=>view==='mouse'?'mouse':view==='helper'?helperSource:'trackpad';
 const role=()=>view==='helper'?'helper':'instrument';
 const txt=(en,tr)=>lang==='tr'?tr:en;
@@ -32,7 +34,7 @@ const choose=(id,options,value)=>{
 };
 const translations=all('[data-tr]').map(el=>[el,el.textContent]);
 const host=window.webkit?.messageHandlers?.macStudio;
-const useTabLink=!host && new URLSearchParams(location.search).get('hardware')==='link';
+const useTabLink=!host && query.get('hardware')==='link';
 const hardwareMode=Boolean(host)||useTabLink;
 const send=message=>host?.postMessage(message);
 let capture=false,pointerLocked=false,caps={},lidFollowsHardware=true,shownAngle=90,ports={inputs:[],outputs:[]},lastHaptic=0;
@@ -84,12 +86,14 @@ function clearSource(device) {
   pedals?.clear(device);
 }
 function stopScreen(){
+  editors?.releaseSlotInputs();
   surfaces?.stopScroll?.();
   surfaces?.stopForceClick?.();
   for(const key of perform.contacts.keys())if(key.startsWith('screen:'))perform.release(key);
   if(holdActive){engine.releaseHelper('ui:hold');holdActive=false;}
 }
 function panic(){
+  editors?.releaseSlotInputs();
   surfaces?.stopScroll?.();
   surfaces?.stopForceClick?.();
   holdActive=false;for(const src of deviceNames)pedals?.clear(src);touchbarStudio?.panic();perform.panic();sendMotor({type:'panic'});$('helper-hold').setAttribute('aria-pressed','false');
@@ -186,7 +190,7 @@ function receivePorts(next) {
 }
 engine=new MacStudioEngine({getProfiles:()=>settings,nativeSend:host?send:undefined,onPorts:receivePorts,onInput:midiInput,onNotice:notifyEngine});
 perform=new Performance({engine,onVoice:motorVoice,settings:()=>settings,onContact:(c,on)=>{surfaces?.draw(c,on);if(c.role==='helper'){const points=[...perform.contacts.values()].filter(p=>p.source===c.source&&p.role==='helper');pedals?.update(c.source,points,settings[c.source].pedal);}},onHaptic:cue=>haptic(cue),
-  onLid:showAngle,onSlot:(i,down)=>document.querySelector('[data-slot="'+i+'"]')?.classList.toggle('active',down),
+  onLid:showAngle,onSlot:(i,active,locked)=>editors?.paintSlot(i,active,locked),
   onStart:audioState,onError:()=>notify(txt('Audio could not start. Press Start audio.','Ses başlatılamadı. Sesi başlat düğmesine bas.'))});
 pedals=new SurfacePedals((src,down)=>{
   const owner='device-pedal:'+src;
@@ -195,7 +199,7 @@ pedals=new SurfacePedals((src,down)=>{
 });
 surfaces=mountSurfaces({performance:perform,getDevice:()=>({source:source(),role:role(),visible:['trackpad','mouse','helper'].includes(view)}),
   settings:()=>settings,language:()=>lang,isCapturing:()=>capture,save,suppressPointer:()=>capture && (caps.trackpad||caps.mouse)});
-editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
+editors=mountEditors({allowFunctionKeys:!hardwareMode,getSetup:()=>settings,requestSetupFile:host?cmd=>{
   if(caps.setupFiles)send(cmd);
   else notify(txt('Download the current Mac companion to open or save setup files.','Set dosyalarını açmak ve kaydetmek için güncel Mac yardımcısını indir.'));
 }:undefined,replaceSetup:next=>{
@@ -204,7 +208,7 @@ editors=mountEditors({getSetup:()=>settings,requestSetupFile:host?cmd=>{
   save();render();
 },source,role,lang:()=>lang,save,perform,stopSource:clearSource,panic,notify,sendLabels,latestAngle:()=>shownAngle,neutralizeLid:()=>{chooseLidInput('off');showAngle({degrees:lidNeutralAngle(settings.lid),source:'neutral'});}});
 instrumentEditor=mountInstrumentEditor({settings:()=>settings,source,hardwareMode,lang:()=>lang,change:patch=>{clearSource(source());Object.assign(settings[source()],patch);save();renderView();}});
-touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()=>lang,notify,sendLayout:sendLabels,sendState:state=>send({type:'touchbarState',...state}),save,onVoice:motorVoice,applyLid:lid=>{perform.releaseLid('hardware');perform.releaseLid('preview');settings.lid=setup({lid}).lid;save();editors.renderLid();}});
+touchbarStudio=mountTouchBarStudio({engine,perform,getSetup:()=>settings,lang:()=>lang,notify,sendLayout:()=>{editors.syncFunctionKeys();sendLabels();},sendState:state=>send({type:'touchbarState',...state}),save,onVoice:motorVoice,applyLid:lid=>{perform.releaseLid('hardware');perform.releaseLid('preview');settings.lid=setup({lid}).lid;save();editors.renderLid();}});
 const nativeEditor=document.createElement('button');nativeEditor.type='button';nativeEditor.className='secondary';nativeEditor.id='native-device-editor';
 nativeEditor.onclick=()=>{panic();send({type:'openNativeEditor',section:view});};
 $('bridge-download').before(nativeEditor);
@@ -434,7 +438,13 @@ window.addEventListener('macstudio-native',event=>{
   if(m.type==='status'){if(typeof m.message==='string')notify(m.message);return;}
   if(!capture)return;
   if(m.type==='lid'){perform.lid(m.degrees,'hardware',Number.isFinite(m.timestamp)?m.timestamp*1000:performance.now());return;}
-  if(m.type==='touchbar'){if(!touchbarStudio?.nativeEvent(m))perform.slot(m.index,m.down===true,m.value,'hardware',m.owner,m.cancelled===true);return;}
+  if(m.type==='touchbar'){
+    if(!touchbarStudio?.nativeEvent(m)){
+      const point=[m.value,m.y,m.width].every(Number.isFinite)?{x:m.value,y:m.inside===false?-1:m.y,width:m.width}:undefined;
+      perform.slot(m.index,m.down===true,m.value,'hardware',m.owner,m.cancelled===true,point);
+    }
+    return;
+  }
   receiveSurface(m);
 });
 function receiveSurface(m) {

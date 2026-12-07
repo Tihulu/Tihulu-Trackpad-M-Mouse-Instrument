@@ -135,6 +135,13 @@ label.check,.pitch-settings label.check,.field-grid label.check{display:flex;fle
 .editor-head h3{font-size:19px;letter-spacing:-.04em}
 #touchbar-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:5px;background:#101713;border:1px solid #536058;border-radius:9px}
 .touchbar-key{min-width:0;min-height:48px;border:1px solid #586058;border-bottom:3px solid #303d32;background:linear-gradient(#475347,#3c453e);color:#e4eee1;overflow:hidden;text-overflow:ellipsis;border-radius:5px;padding:3px;font-size:12px}
+#tb-custom-slots{container-type:inline-size}
+@container (max-width:580px){#touchbar-strip{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.touchbar-sustain-state{display:block;margin-top:1px;font-size:.85em}
+.touchbar-key[data-sustain=slide]{touch-action:none;user-select:none;-webkit-user-select:none;position:relative}
+.touchbar-key[data-sustain=slide]::after{content:"";position:absolute;bottom:0;right:0;width:36px;height:2px;background:#f0cda8}
+.touchbar-key[data-state=locked] .touchbar-sustain-state{font-weight:750}
+.touchbar-fkey{display:block;font:600 .85em/1.3 system-ui;margin-bottom:2px;opacity:.85}
 .touchbar-key.active,.touchbar-key:active,.touchbar-key[aria-pressed=true]{background:#e4b68c;color:#2d382d}
 .file-control{position:relative;overflow:hidden;cursor:pointer}.file-control:focus-within{outline:3px solid #17689d;outline-offset:2px}.file-control input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .bridge{grid-area:bridge;display:flex;flex-wrap:wrap;align-items:center;gap:10px 9px;min-width:0;background:#e2e4d9;border:1px solid #ccd1c2;border-radius:9px;padding:12px 14px}

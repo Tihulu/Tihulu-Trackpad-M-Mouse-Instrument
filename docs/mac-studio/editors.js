@@ -6,7 +6,7 @@ const bool=(id,v)=>{$(id).checked=v;};
 const on=(id,type,fn)=>$(id).addEventListener(type,fn);
 const showField=(id,show)=>{$(id).closest('label').hidden=!show;};
 const optionText=(id,val)=>Array.from($(id).options).find(o=>o.value===val)?.textContent||val;
-export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle,neutralizeLid,requestSetupFile}) {
+export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perform,stopSource,panic,notify,sendLabels,latestAngle,neutralizeLid,requestSetupFile,allowFunctionKeys}) {
   const txt=(en,tr)=>lang()==='tr'?tr:en;
   let editing=-1;
   const mapKey=()=>role()==='helper'?'helperMappings':'instrumentMappings';
@@ -76,7 +76,12 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
   for(const k of ['low','high'])on('lid-learn-'+k,'click',()=>changeLid(k,Math.round(latestAngle())));
   on('lid-preview','input',e=>{perform.lid(e.target.valueAsNumber,'preview');});
   function slotFields(){
-    const a=$('touchbar-action').value;
+    const a=$('touchbar-action').value, sustain=a==='sustain';
+    const release=$('touchbar-release'), slide=release.querySelector('[value="slide"]');
+    slide.disabled=slide.hidden=!sustain;
+    if (!sustain && release.value==='slide') release.value='spring';
+    release.querySelector('[value="spring"]').textContent=sustain?txt('Hold while pressed','Basılı tut'):txt('Spring back','Merkeze dön');
+    release.querySelector('[value="keep"]').textContent=sustain?txt('Tap to latch','Dokunarak kilitle'):txt('Keep value','Değeri koru');
     showField('touchbar-value',['note','cc','drum'].includes(a));
     $('touchbar-value').max=a==='cc'?119:127;
     showField('touchbar-release',['cc','sustain','pitch'].includes(a));
@@ -87,38 +92,114 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
     for(const [key,v] of Object.entries(slot))field('touchbar-'+key,v);
     slotFields();
   }
+  const strip=$('touchbar-strip'), fnToggle=$('touchbar-fn-enabled');
+  const heldFunctions=new Set(), cancelTouches=[];
+  function releaseFunctionKey(index,cancelled) {
+    if (heldFunctions.delete(index)) perform.slot(index,false,undefined,'function-key',index,cancelled);
+  }
+  function releaseFunctionKeys() {
+    for (const index of heldFunctions) releaseFunctionKey(index,true);
+  }
+  function functionKeysEnabled() {
+    return allowFunctionKeys && fnToggle.checked && !$('panel-touchbar').hidden && !$('tb-custom-slots').hidden;
+  }
+  function syncFunctionKeys() {
+    if (!functionKeysEnabled()) releaseFunctionKeys();
+  }
+  function handleFunctionKey(e) {
+    const name=e.key==='Unidentified' || !e.key ? e.code : e.key;
+    if (!/^F[1-8]$/.test(name)) return;
+    const index=Number(name.slice(1))-1;
+    if (e.type==='keyup') {
+      if (!heldFunctions.has(index)) return;
+      releaseFunctionKey(index,false);
+    } else {
+      if (!functionKeysEnabled() || document.hidden || e.defaultPrevented || e.isComposing ||
+          e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target!==strip && !e.target.closest('.touchbar-key')) return;
+      if (e.repeat && !heldFunctions.has(index)) return;
+      if (!e.repeat && !heldFunctions.has(index)) {
+        heldFunctions.add(index);
+        perform.slot(index,true,1,'function-key',index);
+      }
+    }
+    if (e.cancelable) e.preventDefault();
+  }
+  if (allowFunctionKeys) {
+    $('touchbar-fn-options').hidden=false;
+    fnToggle.checked=false;
+    fnToggle.addEventListener('change',()=>{
+      syncFunctionKeys();
+      renderBar();
+      if (fnToggle.checked) strip.focus({preventScroll:true});
+    });
+    strip.addEventListener('keydown',handleFunctionKey);
+    window.addEventListener('keyup',handleFunctionKey,true);
+    strip.addEventListener('focusout',e=>{if (!strip.contains(e.relatedTarget)) releaseFunctionKeys();});
+  }
+  function releaseSlotInputs() {
+    releaseFunctionKeys();
+    for (const cancel of cancelTouches) cancel();
+  }
   function bindBar(button,i) {
     const active=new Set();
-    const val=e=>{const rect=button.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));};
-    function begin(id,value) {
+    function position(e) {
+      const box=button.getBoundingClientRect();
+      return {x:(e.clientX-box.left)/box.width,y:(e.clientY-box.top)/box.height,width:box.width};
+    }
+    function begin(id,value,point) {
       active.add(id);
-      perform.slot(i,true,value,'screen',id);
+      perform.slot(i,true,value,'screen',id,false,point);
     }
-    function end(id,value,cancelled=false) {
-      if (active.delete(id)) perform.slot(i,false,value,'screen',id,cancelled);
+    function end(id,value,cancelled=false,point) {
+      if (active.delete(id)) perform.slot(i,false,value,'screen',id,cancelled,point);
     }
+    cancelTouches[i]=()=>{for (const id of active) end(id,undefined,true);};
     button.addEventListener('pointerdown',e=>{
       if (e.button!==0) return;
       e.preventDefault();
+      if (functionKeysEnabled() && !strip.contains(document.activeElement)) strip.focus({preventScroll:true});
       try { button.setPointerCapture(e.pointerId); } catch {}
-      begin(e.pointerId,val(e));
+      const at=position(e);begin(e.pointerId,at.x,at);
     });
     button.addEventListener('pointermove',e=>{
-      if (active.has(e.pointerId)) perform.slot(i,true,val(e),'screen',e.pointerId);
+      if (!active.has(e.pointerId)) return;
+      // Panic or reassignment can invalidate a press while the pointer is captured.
+      if (!perform.slots.get(i)?.fingers.has('screen:'+e.pointerId)) {active.delete(e.pointerId);return;}
+      const at=position(e);
+      perform.slot(i,true,at.x,'screen',e.pointerId,false,at);
     });
-    button.addEventListener('pointerup',e=>end(e.pointerId,val(e)));
+    button.addEventListener('pointerup',e=>{const at=position(e);end(e.pointerId,at.x,false,at);});
     for (const event of ['lostpointercapture','pointercancel']) button.addEventListener(event,e=>end(e.pointerId,undefined,true));
-    button.addEventListener('blur',()=>{for (const id of active) end(id,undefined,true);});
+    button.addEventListener('blur',cancelTouches[i]);
     button.onkeydown=e=>{
-      if ([' ','Enter'].includes(e.key)) {e.preventDefault();if (!e.repeat) begin(e.key,.5);}
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      const cfg=getSetup().slots[i];
+      if (e.key.toLowerCase()==='l' && cfg.action==='sustain' && cfg.release==='slide') {
+        e.preventDefault();
+        if (!e.repeat) perform.toggleSlotLock(i);
+      } else if ([' ','Enter'].includes(e.key)) {e.preventDefault();if (!e.repeat) begin(e.key,.5);}
     };
     button.onkeyup=e=>{
       if ([' ','Enter'].includes(e.key)) {e.preventDefault();end(e.key);}
     };
     button.onclick=e=>{if (e.detail===0 && !active.size) {begin('activate',.5);end('activate');}};
   }
+  function paintSlot(i,active,locked=false) {
+    const button=strip.children[i];
+    if (!button) return;
+    button.classList.toggle('active',active || locked);
+    const status=button.querySelector('.touchbar-sustain-state');
+    if (!status) return;
+    button.dataset.state=locked?'locked':active?'held':'idle';
+    button.setAttribute('aria-pressed',String(active || locked));
+    status.textContent=locked?txt('Locked','Kilitli'):active?txt('Held','Basılı'):
+      button.dataset.sustain==='slide'?txt('Lock →','Kilitle →'):button.dataset.sustain==='keep'?txt('Tap','Dokun'):txt('Hold','Basılı tut');
+  }
   function renderBar() {
-    const strip=$('touchbar-strip');
+    const showKeys=allowFunctionKeys && fnToggle.checked;
+    if (showKeys) strip.tabIndex=0;
+    else strip.removeAttribute('tabindex');
     getSetup().slots.forEach((slot,i)=>{
       let button=strip.children[i];
       if (!button) {
@@ -127,13 +208,38 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
         bindBar(button,i);strip.append(button);
       }
       button.textContent=slot.label;
+      const shortcuts=[];
+      if (showKeys) {
+        const shortcut=document.createElement('kbd');
+        shortcut.className='touchbar-fkey';shortcut.textContent='F'+(i+1);
+        button.prepend(shortcut);
+        shortcuts.push(shortcut.textContent);
+      }
+      if (slot.action==='sustain') {
+        button.dataset.sustain=slot.release;
+        const status=document.createElement('span');status.className='touchbar-sustain-state';button.append(status);
+        if (slot.release==='slide') {shortcuts.push('L');button.setAttribute('aria-describedby','touchbar-sustain-hint');}
+        else button.removeAttribute('aria-describedby');
+      } else {
+        delete button.dataset.sustain;delete button.dataset.state;
+        button.removeAttribute('aria-pressed');button.removeAttribute('aria-describedby');
+      }
+      if (shortcuts.length) button.setAttribute('aria-keyshortcuts',shortcuts.join(' '));
+      else button.removeAttribute('aria-keyshortcuts');
+      const state=perform.slotState(i);
+      paintSlot(i,state.active,state.locked);
       button.title=(i+1)+' · '+optionText('touchbar-action',slot.action);
     });
+    $('touchbar-sustain-hint').hidden=!getSetup().slots.some(s=>s.action==='sustain' && s.release==='slide');
     renderSelectedSlot();sendLabels();
   }
-  on('touchbar-slot','change',renderSelectedSlot);on('touchbar-action','change',slotFields);
+  on('touchbar-slot','change',renderSelectedSlot);on('touchbar-action','change',()=>{
+    if ($('touchbar-action').value==='sustain') $('touchbar-release').value='slide';
+    slotFields();
+  });
   on('touchbar-apply','click',()=>{
     const i=slotIndex();
+    releaseFunctionKey(i,true);cancelTouches[i]?.();
     perform.clearSlot(i);
     getSetup().slots[i]=touchbarSlot({label:$('touchbar-label').value,action:$('touchbar-action').value,
       value:$('touchbar-value').valueAsNumber,release:$('touchbar-release').value},i);
@@ -193,5 +299,5 @@ export function mountEditors({getSetup,replaceSetup,source,role,lang,save,perfor
     catch{invalidSetup();}
     finally{e.target.value='';}
   });
-  return {renderProfile,renderLid,renderBar,renderSets,nativeFileResult};
+  return {renderProfile,renderLid,renderBar,renderSets,nativeFileResult,paintSlot,releaseSlotInputs,syncFunctionKeys};
 }

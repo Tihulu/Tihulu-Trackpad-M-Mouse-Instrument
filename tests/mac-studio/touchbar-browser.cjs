@@ -2,9 +2,133 @@
 // Run with docs/ served locally: node touchbar-browser.cjs http://localhost:8000/mac-studio/
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {installProbe,clearPackets}=require('./studio-browser.cjs');
+
+async function functionKeySlots(browser,url) {
+  const page=await browser.newPage({viewport:{width:1260,height:900}});
+  try {
+    const errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await page.addInitScript(installProbe);
+    await page.goto(url);
+    await page.waitForSelector('body[data-studio-ready=true]');
+    await page.click('#start-audio');
+    await page.click('#midi-connect');
+    await page.selectOption('#output-mode','both');
+    await page.selectOption('#midi-port','daw');
+    await page.uncheck('#route-tuned');
+    await page.click('[data-device=touchbar]');
+    const enabled=page.locator('#touchbar-fn-enabled'), strip=page.locator('#touchbar-strip');
+    const first=strip.locator('[data-slot="0"]');
+    const keyboard=page.keyboard;
+    const bytes=()=>page.evaluate(()=>probe.packets.filter(p=>p.port==='daw').map(p=>p.bytes));
+    const noteOns=async()=> (await bytes()).filter(([status,,velocity])=>(status&0xf0)===0x90 && velocity>0);
+    const includes=async packet=>page.waitForFunction(want=>probe.packets.some(p=>
+      p.port==='daw' && p.bytes.join()===want.join()),packet);
+    await page.evaluate(()=>window.addEventListener('keydown',e=>{window.lastKey=e;},true));
+
+    assert.equal(await enabled.isChecked(),false);
+    await first.focus();
+    await keyboard.press('F2');
+    assert.deepEqual(await noteOns(),[]);
+    assert.equal(await page.evaluate(()=>lastKey.defaultPrevented),false);
+    await enabled.check();
+    assert.equal(await strip.evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(await strip.locator('.touchbar-fkey').allTextContents(),['F1','F2','F3','F4','F5','F6','F7','F8']);
+
+    await clearPackets(page);
+    await keyboard.down('F1');await includes([144,60,100]);
+    await page.waitForFunction(()=>probe.peak()>.001);
+    await keyboard.down('F1');await keyboard.down('F2');await includes([144,64,100]);
+    assert.deepEqual(await noteOns(),[[144,60,100],[144,64,100]]);
+    await keyboard.up('F2');await includes([128,64,0]);
+    assert.ok(!(await bytes()).some(b=>b.join()==='128,60,0'));
+    // The pointer and F1 now share the same slot. Releasing the key must retain the pointer's voice.
+    const rect=await first.boundingBox();
+    await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+    await page.mouse.down();await keyboard.up('F1');
+    assert.ok(!(await bytes()).some(b=>b.join()==='128,60,0'));
+    await page.mouse.up();await includes([128,60,0]);
+    await page.waitForFunction(()=>probe.peak()<.0001);
+
+    // Custom sustain starts as a momentary pedal. A rightward drag latches it after release.
+    const sustain=strip.locator('[data-slot="6"]');
+    await sustain.scrollIntoViewIfNeeded();
+    const bounds=await sustain.boundingBox();
+    const left=bounds.x+.14*bounds.width, right=bounds.x+.9*bounds.width, middle=bounds.y+bounds.height/2;
+    const pedalMessages=async()=> (await bytes()).filter(([status,cc])=>status===176 && cc===64).map(b=>b[2]);
+    await clearPackets(page);
+    await page.mouse.move(left,middle);await page.mouse.down();await includes([176,64,127]);
+    await page.mouse.up();await includes([176,64,0]);
+    await clearPackets(page);
+    await page.mouse.down();await includes([176,64,127]);
+    await page.mouse.move(right,middle,{steps:5});await page.mouse.up();
+    assert.deepEqual(await pedalMessages(),[127]);
+    assert.equal(await sustain.getAttribute('data-state'),'locked');
+    assert.equal(await sustain.getAttribute('aria-pressed'),'true');
+    await page.mouse.click(right,middle);await includes([176,64,0]);
+    assert.deepEqual(await pedalMessages(),[127,0]);
+    assert.notEqual(await sustain.getAttribute('data-state'),'locked');
+    // Drop actual DOM pointer capture during a slide, then lift: cancelled input cannot latch.
+    await sustain.evaluate(el=>el.addEventListener('gotpointercapture',e=>{window.pedalPointer=e.pointerId;},{once:true}));
+    await clearPackets(page);await page.mouse.move(left,middle);await page.mouse.down();await includes([176,64,127]);
+    await page.mouse.move(right,middle,{steps:5});
+    await sustain.evaluate(el=>el.releasePointerCapture(window.pedalPointer));
+    await page.mouse.move(right-1,middle);await page.mouse.up();await includes([176,64,0]);
+    await clearPackets(page);await page.mouse.click(left,middle);
+    assert.deepEqual(await pedalMessages(),[127,0]);
+
+    await strip.focus();await clearPackets(page);
+    await keyboard.press('F4');await includes([153,36,100]);
+    await keyboard.down('F7');await includes([176,64,127]);
+    await keyboard.up('F7');await includes([176,64,0]);
+    await keyboard.down('F8');await includes([224,127,127]);
+    await keyboard.up('F8');await includes([224,0,64]);
+
+    await clearPackets(page);
+    await keyboard.press('Shift+F2');
+    assert.equal(await page.evaluate(()=>lastKey.defaultPrevented),false);
+    await page.locator('#touchbar-label').focus();
+    await keyboard.press('F2');
+    assert.deepEqual(await noteOns(),[]);
+    assert.equal(await page.evaluate(()=>lastKey.defaultPrevented),false);
+
+    // A repeat after a forced release must never restart a note before physical keyup.
+    await strip.focus();await keyboard.down('F1');await includes([144,60,100]);
+    await keyboard.press('Escape');await includes([128,60,0]);
+    await clearPackets(page);await keyboard.down('F1');await keyboard.up('F1');
+    assert.deepEqual(await noteOns(),[]);
+    await strip.focus();await keyboard.down('F1');await includes([144,60,100]);
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await includes([128,60,0]);
+    await keyboard.up('F1');
+
+    // Reassign a held key and prove that rearming it uses the saved note.
+    await strip.focus();await clearPackets(page);await keyboard.down('F1');await includes([144,60,100]);
+    await page.locator('#touchbar-value').fill('72');
+    await page.click('#touchbar-apply');await includes([128,60,0]);
+    await keyboard.up('F1');await strip.focus();await clearPackets(page);
+    await keyboard.down('F1');await includes([144,72,100]);
+    await page.click('[data-tb-page=profiles]');await includes([128,72,0]);await keyboard.up('F1');
+    await clearPackets(page);await keyboard.press('F2');
+    assert.deepEqual(await noteOns(),[]);
+    assert.equal(await page.evaluate(()=>lastKey.defaultPrevented),false);
+
+    await page.click('[data-tb-page=slots]');
+    if(!await enabled.isChecked())await enabled.check();
+    await strip.focus();await keyboard.down('F1');await includes([144,72,100]);
+    await page.click('[data-device=trackpad]');await includes([128,72,0]);await keyboard.up('F1');
+    await clearPackets(page);await keyboard.press('F2');
+    assert.deepEqual(await noteOns(),[]);
+    assert.equal(await page.evaluate(()=>lastKey.defaultPrevented),false);
+    assert.deepEqual(errors,[]);
+    console.log('Touch Bar F1–F8 — focused browser shortcuts, independent held notes, shared pointer ownership, remapping, drums, hold/slide-to-lock sustain, cancelled pedal, pitch, PCM and MIDI release passed.');
+  } finally {await page.close();}
+}
+
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined});
   try{
+    await functionKeySlots(browser,process.argv[2]||'http://localhost:8080/mac-studio/');
     const page=await browser.newPage({viewport:{width:1260,height:900}});
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));
     await page.addInitScript(()=>{
@@ -22,13 +146,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.waitForSelector('body[data-studio-ready=true]');
     await page.click('#bridge-connect');await page.click('#start-audio');await page.click('[data-device=touchbar]');
     assert.equal(await page.locator('.touchbar-key').count(),8);
-    await page.click('[data-tb-page=profiles]');
+    assert.equal(await page.locator('#touchbar-fn-options').isVisible(),false);
     await page.selectOption('#output-mode','both');await page.selectOption('#midi-port','one');
     if(await page.isChecked('#route-tuned'))await page.uncheck('#route-tuned');
     const clear=()=>page.evaluate(()=>barProbe.commands.length=0);
     const midi=bytes=>page.waitForFunction(bytes=>barProbe.commands.some(m=>m.type==='midi'&&String(m.bytes)===String(bytes)),bytes);
     const packet=(id,i,down,x,y=.8,width=150,extra={})=>page.evaluate(e=>barProbe.emit(e),{type:'touchbar',owner:id,index:i,down,value:x,y,width,...extra});
     const details=async(s)=>{const d=page.locator('.tb-details').filter({has:page.getByText(s,{exact:true})}).first();if(!await d.evaluate(e=>e.open))await d.locator('summary').click();return d;};
+    // Feed the physical Touch Bar bridge's width/inside/owner fields into the custom slot.
+    await clear();await packet('pedal',6,true,.12,.6,90);await midi([176,64,127]);
+    await packet('pedal',6,true,.9,.6,90);await packet('pedal',6,false,.9,.6,90,{inside:true});
+    assert.equal(await page.evaluate(()=>barProbe.commands.some(m=>m.type==='midi'&&m.bytes.join()==='176,64,0')),false);
+    await packet('unlock',6,true,.5,.6,90);await midi([176,64,0]);await packet('unlock',6,false,.5,.6,90);
+    for(const extra of [{cancelled:true},{inside:false}]) {
+      await clear();await packet('cancel-pedal',6,true,.12,.6,90);await midi([176,64,127]);
+      await packet('cancel-pedal',6,false,.95,.6,90,extra);await midi([176,64,0]);
+    }
+    await page.click('[data-tb-page=profiles]');
     await page.selectOption('#tb-layout','piano');
     assert.equal(await page.locator('[data-zone=keys] .tb-note').count(),8);
     await clear();await packet('finger1',0,true,.04);await midi([144,60,100]);
