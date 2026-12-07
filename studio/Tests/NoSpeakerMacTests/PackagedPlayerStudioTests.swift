@@ -13,7 +13,8 @@ import Testing
     let resources = URL(fileURLWithPath: path, isDirectory: true)
     let server = RemoteLoopbackPageServer(
         handStudioDirectory: resources.appendingPathComponent("gesture-player"),
-        gamepadStudioDirectory: resources.appendingPathComponent("gamepad-studio")
+        gamepadStudioDirectory: resources.appendingPathComponent("gamepad-studio"),
+        publishedDirectory: resources
     )
     defer { server.stop() }
     let root = try await server.startStandalone()
@@ -23,7 +24,12 @@ import Testing
     let bridge = try String(contentsOf: resources.appendingPathComponent("studio-midi.js"), encoding: .utf8)
     let gamepadPort = StudioFixturePort(name: "Tihulu WK Fixture Gamepad")
     let cameraPort = StudioFixturePort(name: "Tihulu WK Fixture Camera")
-    defer { gamepadPort.midi.close(); cameraPort.midi.close() }
+    let pocketPort = StudioFixturePort(name: "Tihulu WK Fixture Pocket")
+    let scalePort = StudioFixturePort(name: "Tihulu WK Fixture Scale")
+    defer {
+        gamepadPort.midi.close(); cameraPort.midi.close()
+        pocketPort.midi.close(); scalePort.midi.close()
+    }
     func makeView(_ route: String, port: StudioFixturePort) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
@@ -37,14 +43,34 @@ import Testing
     }
     let gamepad = makeView("gamepad-studio/index.html", port: gamepadPort)
     let camera = makeView("gesture/index.html", port: cameraPort)
-    defer { gamepad.stopLoading(); camera.stopLoading() }
+    let pocket = makeView("mobile-studio/index.html", port: pocketPort)
+    let scale = makeView("scale-piano/index.html", port: scalePort)
+    defer {
+        gamepad.stopLoading(); camera.stopLoading()
+        pocket.stopLoading(); scale.stopLoading()
+    }
+
+    try await waitForStudio(pocket, "typeof document.getElementById('lang')?.onclick === 'function' && typeof document.getElementById('panic')?.onclick === 'function'")
+    try await waitForStudio(scale, "typeof document.getElementById('lang')?.onclick === 'function' && document.getElementById('tonic')?.options.length === 128")
+    for web in [pocket, scale] {
+        #expect(try await studioBool(web, """
+            (() => {
+                const button = document.getElementById('lang');
+                button.click();
+                const translated = document.documentElement.lang === 'tr';
+                button.click();
+                return translated && document.documentElement.lang === 'en';
+            })()
+            """))
+        #expect(web.cameraCaptureState == .none && web.microphoneCaptureState == .none)
+    }
 
     try await waitForStudio(gamepad, "document.querySelectorAll('[data-select-player]').length === 4")
     try await waitForStudio(camera, "document.getElementById('layout')?.options.length > 1")
 
     // Verify WebKit's reply-bearing JS handler and real CoreMIDI accept messages
     // from both live documents. The separate native observer fixture checks input delivery.
-    for (view, channel, port) in [(gamepad, 1, gamepadPort), (camera, 3, cameraPort)] {
+    for (view, channel, port) in [(gamepad, 1, gamepadPort), (camera, 3, cameraPort), (pocket, 5, pocketPort), (scale, 6, scalePort)] {
         let begin = """
             window.fixtureSent = false;
             navigator.requestMIDIAccess().then(access => {

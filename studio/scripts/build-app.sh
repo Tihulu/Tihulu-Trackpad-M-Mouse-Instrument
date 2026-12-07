@@ -99,8 +99,9 @@ command -v iconutil >/dev/null 2>&1 || {
 echo "==> Rendering and verifying the approved TIHULU vector icon"
 . ./scripts/render-app-icon.sh
 cp -R Resources/gamepad-studio "$RESOURCES/gamepad-studio"
+cp -R Resources/mobile-studio Resources/scale-piano Resources/published-studio-camera "$RESOURCES/"
 mkdir -p "$RESOURCES/shared"
-cp Resources/shared/world-scales.js "$RESOURCES/shared/world-scales.js"
+cp Resources/shared/world-scales.js Resources/shared/performance-embed.js Resources/shared/pitch-check.js "$RESOURCES/shared/"
 cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
 cp Resources/MacStudio-tr.json "$RESOURCES/MacStudio-tr.json"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"

@@ -1,6 +1,34 @@
 # Tihulu Instrument native Mac Studio preview
 
-Choose a device in **Play with** on the Mac Studio home screen, then select what you want to play. Choosing a device opens an editor and leaves live inputs alone. **Live Routes** connects Xbox face buttons and the Pocket MIDI receiver to a Force Touch trackpad. It shares one session across the main and detached windows. **Stage** puts Hand Studio, Gamepad Studio, Pocket input and the native scale keyboard in one resizable grid. Focus any pane and return to the grid with its sessions and splitter positions preserved.
+Play Setup is the default starting screen in the Mac Preview. It opens the four native instrument rooms and the existing trackpad, Magic Mouse, Touch Bar, helper and lid controls. Find custom assignments, pairing and instrument groups in **Connections & mappings**. **Performance** continues to manage saved workspaces, running sessions and Stage. This preview retains the existing instrument identities and preferences.
+
+| Play Setup room | Native performance path | Other controls available |
+| --- | --- | --- |
+| Pocket Studio | Choose a phone or tablet and a note, drum or pedal surface. Open its connection controls to pair the matching Mac-hosted remote. Edit the shared 16-step drum machine locally or receive Pocket MIDI for trackpad haptics. | The full Pocket instrument has its own mixer, trackpad and additional playing surfaces. The paired MIDI receiver and the Mac-hosted controller use different invitations. |
+| Hand Studio | Native Vision tracking offers pinch note, air theremin and wah, input monitoring and its own MIDI output. Change the root, MIDI channel and camera before starting. The position display uses derived coordinates. | Open the full Hand instrument for finger chords, two-pen drums, song presets, built-in instruments and its existing virtual MIDI output. |
+| Gamepad Studio | Choose melody, drum kit or expression/pedals, inspect the controller map, bind a controller and select MIDI, trackpad haptics or input monitoring according to the role. | The full Gamepad instrument retains four-player arrangements, its mixer and sequencers. Live Routes retains its separate four-button trackpad test. |
+| Scale Piano | Play and slide across the native keys, choose classical, jazz or world tuning, and route the manual to built-in sound or MIDI. The physical-keyboard editor remains separate. | The full Scale Piano retains its instrument bank and its published playing modes. |
+
+
+## Play together on the Swift Stage
+
+Open **Play Setup → Open Stage → Swift instruments**. **All four** shows the phone, camera, gamepad and piano in one window. Drag either divider to resize the panels. The button in an instrument header expands it. Choose **All four** to return to the split. **Original Stage** opens the layout with the complete Hand and Gamepad editors. Stage remembers the chosen layout. Existing saved Stage views and split sizes start in Original Stage when first opened in this build.
+
+Use the window button on a Play Setup card, or **Studio → Instrument windows**, for a separate native editor. Opening the same room again brings its existing window forward. Stage and detached windows share their input sessions and Pocket drum pattern. Changing focus releases the Scale Piano keys that were held in that window and keeps its MIDI port available. Closing a detached native input editor while the main workspace is open leaves its session available under **Performance → Live sessions**. Stop a room there or use its own Stop button. **Panic Stop** releases all sessions.
+
+| Swift instrument | Receiving track in a DAW |
+| --- | --- |
+| Hand Studio | Select **TIHULU Native Hand Studio** and the channel chosen in the room. |
+| Gamepad Studio | Select **TIHULU Native Gamepad Studio**. Melody uses channel 4, Drum kit uses channel 10 and Expression & pedals uses the selected channel. |
+| Pocket Studio phone surface | Select **TIHULU Instrument Builder** for its paired notes or controls. The separate Pocket-to-trackpad route receives on **TIHULU Pocket Haptics**. |
+| Scale Piano | Select **Tihulu Scale Piano Out** and receive channels 2 through 9 for independently tuned voices. |
+
+DAW projects that received the earlier Hand or Gamepad quick presets on **TIHULU Instrument Builder** need their track inputs updated to the new names above. Existing Custom mappings keep their Builder port. Start the desired rooms explicitly. Hand, Gamepad and Pocket can send MIDI at the same time. A dedicated port for each input allows two parts to hold the same note and release it independently at the source. Selecting all MIDI inputs in the DAW can combine those parts on the receiving track.
+
+For Xbox-to-trackpad playing, choose **Gamepad Studio → Melody → Controller 1 → Trackpad haptics → Start controller**. Rest a finger on the selected trackpad, then press and release A. **Test trackpad** auditions the output on the same route. The status distinguishes a MIDI input, a successful driver write, and the result of a test pulse. Use the **Master level** control if the output is muted. The same Xbox can be owned by only one of Gamepad Studio and the dedicated Xbox Live Route at a time. The independent Pocket haptic input can share the trackpad with Gamepad Studio.
+
+Custom mappings and Performance Groups still have their own start/stop controls and report when another session owns their inputs. Verify real hardware, latency and DAW behavior on the target Mac.
+
 
 | Area | What to keep playable | How to check the candidate |
 | --- | --- | --- |
@@ -32,6 +60,6 @@ Pocket note velocity drives the attack. The trackpad route handles note on/off, 
 
 ## Remaining migration work
 
-The two cross-device inputs in this preview produce **trackpad haptics**. Xbox controller rumble, an in-app Swift Pocket receiver replacing the browser handoff, and a complete Swift port of all four published instruments still need separate implementation or evidence. The Pocket Stage pane operates the Mac input and the phone plays the part. The Scale Piano pane uses the native keyboard and scale editor. Compare the four original instruments' settings, presets, MIDI behavior and interactions before retiring any existing surface. The new shell and route controls use English first and provide a Turkish option. Translating the inherited editors and testing the Stage with physical devices remain open.
+The two cross-device inputs in this preview produce **trackpad haptics**. Xbox controller rumble, an in-app Swift Pocket receiver replacing the browser handoff, and a complete Swift port of all four published instruments still need separate implementation or evidence. The Pocket Stage pane operates the Mac input and the phone plays the part. The Scale Piano pane includes the native manual and opens the physical-keyboard editor. Compare the four original instruments' settings, presets, MIDI behavior and interactions before retiring any existing surface. The new shell and route controls use English first and provide a Turkish option. Translating the inherited editors and testing the Stage with physical devices remain open.
 
 Source-level compatibility and mocked output tests cover routing and ownership. Physically playable output, latency, supported devices and behavior on transport failure require the device checks above. The broader acceptance ledger also records device- and mode-specific gaps. [Instrument surface inventory](../studio/docs/INSTRUMENT_SURFACE_PARITY_R66.md) · [Mac hardware acceptance](../studio/docs/MAC_HARDWARE_ACCEPTANCE.md) · [Reported performance regressions](REPORTED_PERFORMANCE_REGRESSIONS.md) · [Workspace presets](../studio/docs/WORKSPACE_PRESETS.md)

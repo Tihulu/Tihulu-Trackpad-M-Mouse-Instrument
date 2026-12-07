@@ -187,13 +187,19 @@ private struct LiveRouteControls: View {
     }
 
     private var testReading: String {
-        switch signal.testState {
+        label(signal.testState.messageKey)
+    }
+}
+
+extension StudioRouteTestState {
+    var messageKey: String {
+        switch self {
         case .idle: return ""
-        case .pending: return label("Sending test pulse…")
-        case .accepted: return label("Driver accepted the test pulse.")
-        case .muted: return label("Raise the master level to test.")
-        case .playing: return label("Release the held notes, then test again.")
-        case .unavailable: return label("Test pulse unavailable.")
+        case .pending: return "Sending test pulse…"
+        case .accepted: return "Driver accepted the test pulse."
+        case .muted: return "Raise the master level to test."
+        case .playing: return "Release the held notes, then test again."
+        case .unavailable: return "Test pulse unavailable."
         }
     }
 }

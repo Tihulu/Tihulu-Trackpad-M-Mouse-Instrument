@@ -43,7 +43,11 @@ enum StudioWindowRecovery {
 
 @MainActor
 final class StudioNavigation: ObservableObject {
-    @Published var selection: StudioMode? = .performance
+    @Published var selection: StudioMode? = .mapping
+    @Published var playRoom: PlayStudio?
+    @Published var drumDraft = DrumDraft()
+    @Published var nativeDestination: NativePlayDestinationRequest?
+    let studioWindows = NativePlayStudioWindows()
     @Published var macSection: MacStudioSection = .surfaces
     @Published var midiDirection: MIDIRouteDirection = .receive
     @Published var routeFocus: LiveRouteFocus = .xbox
@@ -73,6 +77,7 @@ struct NoSpeakerStudioApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandMenu("Studio") {
+                Button(macStudioText("Play Setup", language: studioLanguage)) { navigation.nativeDestination = .init(.library); open(.mapping) }
                 Button(macStudioText("Performance", language: studioLanguage)) { open(.performance) }
                 Button(macStudioText("Open Stage", language: studioLanguage)) {
                     navigation.macSection = .stage
@@ -85,7 +90,15 @@ struct NoSpeakerStudioApp: App {
                 Button(macStudioText("Open Live Routes", language: studioLanguage)) { open(.liveRoutes) }
                 Divider()
                 Button(macStudioText("Open Live Routes Window", language: studioLanguage)) { openWindow(id: "live-routes") }
-                Button(macStudioText("Open Scale Piano", language: studioLanguage)) { open(.theory) }
+                Menu(macStudioText("Instrument windows", language: studioLanguage)) {
+                    ForEach(PlayStudio.allCases) { room in
+                        Button(room.rawValue) {
+                            navigation.studioWindows.open(room, studio: studio, navigation: navigation,
+                                                         showMain: { openWindow(id: "studio") })
+                        }
+                    }
+                }
+                Button(macStudioText("Open Scale Piano", language: studioLanguage)) { navigation.nativeDestination = .init(.instrument(.scale)); open(.mapping) }
                 Button(macStudioText("Open Gamepad Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.gamepad) }
                 Button(macStudioText("Open Hand Studio", language: studioLanguage)) { PerformanceStudioWindow.open(.camera) }
                 Divider()

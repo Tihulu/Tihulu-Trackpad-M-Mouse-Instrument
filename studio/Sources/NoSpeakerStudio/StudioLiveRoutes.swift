@@ -7,22 +7,24 @@ import NoSpeakerMac
 
 // The sink runs independently of the main actor. A stalled or sleeping host
 // must not keep replaying the last physical snapshot indefinitely.
-private final class StudioRouteHeartbeat: @unchecked Sendable {
+final class StudioRouteHeartbeat: @unchecked Sendable {
     private let lock = NSLock()
     private var last = ProcessInfo.processInfo.systemUptime
-    private static let maximumPause = 1.0
+    private let maximumPause: Double
+
+    init(maximumPause: Double = 1.0) { self.maximumPause = maximumPause }
 
     func touch() -> Bool {
         lock.lock(); defer { lock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
-        let fresh = now - last <= Self.maximumPause
+        let fresh = now - last <= maximumPause
         if fresh { last = now }
         return fresh
     }
 
     var permits: Bool {
         lock.lock(); defer { lock.unlock() }
-        return ProcessInfo.processInfo.systemUptime - last <= Self.maximumPause
+        return ProcessInfo.processInfo.systemUptime - last <= maximumPause
     }
 }
 

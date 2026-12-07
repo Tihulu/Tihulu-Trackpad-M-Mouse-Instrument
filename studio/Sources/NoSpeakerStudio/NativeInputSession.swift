@@ -1,0 +1,338 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import AVFoundation
+import NoSpeakerCore
+import NoSpeakerMac
+
+/// One native instrument, with its own physical input, persistent MIDI endpoint and cleanup ledger.
+@MainActor
+final class NativeInputSession: ObservableObject {
+    typealias Configuration = StudioController.NativeStudioRun
+    enum TakeEvent { case start(InstrumentPatch), command(SensorCommand), end(interrupted: Bool) }
+
+    let midiPortName: String
+    @Published private(set) var run: Configuration?
+    @Published private(set) var status = "Off"
+    @Published private(set) var lastMessage: String?
+    @Published private(set) var hand: AirHandSample?
+    @Published private(set) var cameraStatus = "Camera off"
+    @Published private(set) var hasPendingCleanup = false
+    @Published private(set) var driverAccepted = false
+    @Published private(set) var testState: StudioRouteTestState = .idle
+    private(set) var sendsMIDI = false
+    var sendsHaptics: Bool { motorLease != nil }
+    var cameraIsRetiring: Bool { retiringCamera.map { !$0.isStopped } ?? false }
+
+    private let midi: ChordMIDIOutput
+    private var sendMIDI: (SensorCommand) -> Bool
+    private let lifecycleChanged: () -> Void
+    private let record: (TakeEvent) -> Void
+    private let level: () -> Double
+    private let clock: () -> Double
+    private var runtime = PhysicalPatchRuntime()
+    private var ledger = PatchOutputLedger()
+    private var token: UUID?
+    private var camera: BuilderCameraSource?
+    private var retiringCamera: BuilderCameraSource?
+    private var cameraOrientation = AirControlOrientation.upright
+    private var mirrorX = false
+    private var gate = AirTrackingGate()
+    private var lastFrame: Double = 0
+    private var hasFrame = false
+    private var gamepad: BuilderGamepadSource?
+    private var motor: SharedLiveNoteOutput?
+    private var motorLease: HapticMixLease?
+    private var voices = GamepadHapticVoices()
+    private var heartbeat: StudioRouteHeartbeat?
+    private var watchdog: Task<Void, Never>?
+    private var sleepObserver: NSObjectProtocol?
+
+    init(midiPortName: String, level: @escaping () -> Double,
+         lifecycleChanged: @escaping () -> Void, record: @escaping (TakeEvent) -> Void = { _ in },
+         clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+        self.midiPortName = midiPortName
+        let output = ChordMIDIOutput(name: midiPortName)
+        self.midi = output
+        self.sendMIDI = output.send
+        self.record = record
+        self.level = level
+        self.lifecycleChanged = lifecycleChanged
+        self.clock = clock
+    }
+
+    func refuse(_ reason: String) {
+        if run == nil { status = reason }
+    }
+
+    private func configure(_ configuration: Configuration, midiEnabled: Bool) throws {
+        try ledger.configure(configuration.patch)
+        try runtime.configure(configuration.patch)
+        token = UUID()
+        sendsMIDI = midiEnabled
+        lastMessage = nil
+        run = configuration
+    }
+
+    func startCamera(_ configuration: Configuration, midiEnabled: Bool, deviceID: String,
+                     orientation: AirControlOrientation, mirrorX: Bool) {
+        guard run == nil, !hasPendingCleanup, !cameraIsRetiring else { return }
+        switch BuilderCameraSource.authorization {
+        case .authorized: break
+        case .notDetermined:
+            status = "Grant camera permission, then start explicitly again."
+            AVCaptureDevice.requestAccess(for: .video) { _ in }
+            return
+        default:
+            status = "Camera permission denied or restricted. Check System Settings."
+            return
+        }
+        do {
+            sendMIDI = midi.send
+            if midiEnabled { try midi.open() }
+            try configure(configuration, midiEnabled: midiEnabled)
+            retiringCamera = nil
+            let source = BuilderCameraSource()
+            camera = source
+            cameraOrientation = orientation
+            self.mirrorX = mirrorX
+            lastFrame = clock()
+            hasFrame = false
+            gate.reset()
+            status = "Camera starting. Move your hand into view."
+            cameraStatus = status
+            source.start(deviceID: deviceID)
+            record(.start(configuration.patch))
+            startWatchdog()
+            lifecycleChanged()
+        } catch { stop(reason: error.localizedDescription) }
+    }
+
+    func startGamepad(_ configuration: Configuration, midiEnabled: Bool,
+                      input: BuilderGamepadSource, choice: UUID,
+                      reserveMotor: (() throws -> SharedLiveNoteOutput)?) {
+        guard run == nil, !hasPendingCleanup else { return }
+        guard input.bind(required: [.gamepad1], choices: [.gamepad1: choice]) else {
+            input.stop()
+            status = "Controller disconnected. Select a controller and arm again."
+            return
+        }
+        do {
+            sendMIDI = midi.send
+            if midiEnabled { try midi.open() }
+            try configure(configuration, midiEnabled: midiEnabled)
+            gamepad = input
+            guard let token else { return }
+            if let reserveMotor {
+                let output = try reserveMotor()
+                let freshness = StudioRouteHeartbeat(maximumPause: PhysicalPatchRuntime.timeout)
+                motor = output
+                heartbeat = freshness
+                motorLease = try output.begin(.gamepad, admitted: { freshness.permits }) { [weak self] message in
+                    Task { @MainActor in
+                        guard let self, self.token == token else { return }
+                        self.stop(reason: message)
+                    }
+                }
+            }
+            StudioGamepadBackgroundMonitoring.shared.acquire(token)
+            // Timestamp the initial snapshot after any slow port acquisition.
+            let receipt = clock()
+            guard let frame = input.read(.gamepad1) else {
+                stop(reason: "Controller disconnected. Select a controller and arm again.")
+                return
+            }
+            status = "Listening for the selected controller."
+            record(.start(configuration.patch))
+            receiveGamepad(frame, receipt: receipt)
+            guard self.token == token else { return }
+            input.beginEventsWithReceipt { [weak self] _, frame, receipt in
+                guard let self, self.token == token else { return }
+                self.receiveGamepad(frame, receipt: receipt)
+            }
+            startWatchdog()
+            lifecycleChanged()
+        } catch {
+            input.stop()
+            stop(reason: error.localizedDescription)
+        }
+    }
+
+    private func startWatchdog() {
+        guard let token else { return }
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
+            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.token == token else { return }
+                self.stop(reason: "Mac is sleeping. Start the instrument again after wake.")
+            }
+        }
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                guard let self, self.token == token else { return }
+                self.tick()
+            }
+        }
+    }
+
+    private func tick() {
+        if let heartbeat, !heartbeat.touch() {
+            stop(reason: "Controller input timed out. Start the instrument again.")
+            return
+        }
+        if let camera {
+            guard BuilderCameraSource.authorization == .authorized else {
+                stop(reason: "Camera permission denied or restricted. Check System Settings.")
+                return
+            }
+            for event in camera.drain() {
+                guard run != nil else { return }
+                switch event {
+                case .frame(let sample, let receipt): receiveHand(sample, receipt: receipt)
+                case .ready: cameraStatus = "Camera running · show configured hands"
+                case .fault(let reason): stop(reason: reason); return
+                default: break // Quick camera presets request a single hand.
+                }
+            }
+            let elapsed = clock() - lastFrame
+            if elapsed >= (hasFrame ? 2 : 8) {
+                stop(reason: "Camera stopped delivering fresh frames. Start the instrument again.")
+                return
+            }
+            if elapsed >= PhysicalPatchRuntime.timeout, hand != nil {
+                gate.reset()
+                hand = nil
+                cameraStatus = "Tracking lost · controls released"
+            }
+        } else if let gamepad {
+            let receipt = clock()
+            receiveGamepad(gamepad.read(.gamepad1), receipt: receipt)
+        }
+        guard run != nil else { return }
+        let releases = runtime.expire(now: clock())
+        deliver(releases)
+        if let motorLease, let receipt = motor?.receipt(for: motorLease) {
+            if driverAccepted != receipt.performanceAccepted { driverAccepted = receipt.performanceAccepted }
+            if testState != receipt.testState { testState = receipt.testState }
+        }
+    }
+
+    func testTrackpad() {
+        guard let motor, let motorLease else { return }
+        testState = motor.testTrackpad(motorLease, level: level())
+    }
+
+    func receiveHand(_ sample: AirHandSample?, receipt: Double) {
+        guard run?.preset.isCamera == true else { return }
+        let now = clock()
+        guard PhysicalPatchRuntime.admitsPhysicalReceipt(receipt, now: now) else {
+            stop(reason: "Camera frames expired. Start the instrument again.")
+            return
+        }
+        lastFrame = receipt
+        hasFrame = true
+        let oriented = sample?.oriented(cameraOrientation, mirrorX: mirrorX)
+        let accepted = gate.accept(oriented, at: receipt, now: now)
+        if hand != accepted { hand = accepted }
+        let label = accepted != nil ? "Hand tracked" : "Waiting for a hand"
+        if cameraStatus != label { cameraStatus = label }
+        let commands = runtime.receiveHand(accepted, hostTime: receipt, now: now)
+        deliver(commands, receipt: receipt)
+    }
+
+    func receiveGamepad(_ frame: GamepadFrame?, receipt: Double) {
+        guard run?.preset.isController == true else { return }
+        if runtime.isRetiredGamepadReceipt(.gamepad1, receipt: receipt) { return }
+        let now = clock()
+        guard PhysicalPatchRuntime.admitsPhysicalReceipt(receipt, now: now) else {
+            stop(reason: "Controller input timed out. Start the instrument again.")
+            return
+        }
+        if frame == nil, gamepad?.isBound(.gamepad1) != true {
+            stop(reason: "Controller disconnected. Select a controller and arm again.")
+            return
+        }
+        let commands = runtime.receiveGamepad(source: .gamepad1, frame: frame, now: now, hostTime: receipt)
+        let next = runtime.isGamepadArmed(.gamepad1) ? "Listening for the selected controller."
+            : "Release all buttons and triggers, then center both sticks."
+        if status != next { status = next }
+        deliver(commands, receipt: receipt)
+    }
+
+    private func deliver(_ commands: [SensorCommand], receipt: Double? = nil) {
+        guard !commands.isEmpty else { return }
+        var fence = receipt.map { PhysicalReceiptSendFence(receipt: $0, maximumAge: PhysicalPatchRuntime.timeout) }
+        let result = PhysicalReceiptCommandBatch.dispatch(commands, fence: &fence, now: clock) { command in
+            guard !sendsMIDI || ledger.deliver(command, send: sendMIDI) else { return false }
+            if let motor, let motorLease {
+                voices.apply(command)
+                if let attack = voices.attackFrame(command) {
+                    motor.update(motorLease, frame: attack, level: level(), attack: true)
+                }
+            }
+            record(.command(command))
+            return true
+        }
+        guard result == .completed else {
+            stop(reason: result == .expired ? "Input expired during delivery. Start the instrument again." : "MIDI delivery failed. Check DAW.")
+            return
+        }
+        if let motor, let motorLease { motor.update(motorLease, frame: voices.frame(), level: level()) }
+        if let last = commands.last { lastMessage = BuilderCommandMonitor.updated([], attempted: [last]).first }
+    }
+
+    func updateLevel() {
+        if let motor, let motorLease {
+            motor.update(motorLease, frame: voices.frame(), level: level(), discardPendingAttacks: true)
+        }
+    }
+
+    func stop(reason: String? = nil) {
+        let previous = token
+        token = nil
+        watchdog?.cancel()
+        watchdog = nil
+        if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
+        sleepObserver = nil
+        gamepad?.stop()
+        gamepad = nil
+        if let previous { StudioGamepadBackgroundMonitoring.shared.release(previous) }
+        if let camera {
+            retiringCamera = camera
+            camera.stop()
+        }
+        camera = nil
+        hand = nil
+        gate.reset()
+        cameraStatus = "Camera off"
+        if let motorLease { motor?.release(motorLease) }
+        motorLease = nil
+        motor = nil
+        driverAccepted = false
+        testState = .idle
+        heartbeat = nil
+        voices = GamepadHapticVoices()
+        if run != nil { record(.end(interrupted: reason != nil)) }
+        run = nil
+        sendsMIDI = false
+        _ = runtime.stop()
+        hasPendingCleanup = !ledger.releaseAll(send: sendMIDI)
+        let ended = reason ?? "Off"
+        status = hasPendingCleanup ? ended + " · MIDI cleanup pending. Retry Stop." : ended
+        lifecycleChanged()
+    }
+
+    #if DEBUG
+    /// Uses the production runtime without opening a MIDI source, creating a listener or acquiring hardware.
+    func startForInspection(_ configuration: Configuration, send: ((SensorCommand) -> Bool)? = nil) throws {
+        guard run == nil, !hasPendingCleanup else { throw WorkspaceArchiveError.invalidPayload }
+        self.sendMIDI = send ?? { _ in true }
+        try configure(configuration, midiEnabled: send != nil)
+        status = "Input monitor"
+        record(.start(configuration.patch))
+        lifecycleChanged()
+    }
+    #endif
+}
+#endif

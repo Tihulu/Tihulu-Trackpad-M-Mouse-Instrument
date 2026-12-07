@@ -6,7 +6,9 @@ bin="$1"
 evidence="$2"
 mkdir -p "$evidence"
 evidence="$(cd "$evidence" && pwd)"
-rm -f "$evidence/layout.txt" "$evidence/launch.log" "$evidence/performance-home.png" "$evidence/midi-routing.png" "$evidence/mac-studio-surfaces.png" "$evidence/live-routes.png" "$evidence/performance-stage.png" "$evidence/performance-stage-focused.png"
+previews=(play-setup studio-pocket studio-hand studio-gamepad studio-scale custom-mappings touch-bar performance-home midi-routing mac-studio-surfaces live-routes performance-stage performance-stage-focused performance-stage-native)
+rm -f "$evidence/layout.txt" "$evidence/launch.log"
+for preview in "${previews[@]}"; do rm -f "$evidence/$preview.png"; done
 bundle="$(sh "$(dirname "$0")/make-ui-inspection-bundle.sh" "$bin" --with-stage-assets)"
 root="$(dirname "$bundle")"
 pid=""
@@ -35,7 +37,8 @@ fi
 cat "$evidence/layout.txt"
 grep -Fxq 'LAYOUT_AUDIT scenarios=48 failures=0' "$evidence/layout.txt"
 grep -Fxq 'MAC_STUDIO_NATIVE_VIEWS PASS' "$evidence/layout.txt"
-for preview in performance-home midi-routing mac-studio-surfaces live-routes performance-stage performance-stage-focused; do
+grep -Fxq 'SWIFT_WINDOWS_AND_CONCURRENT_INPUTS PASS' "$evidence/layout.txt"
+for preview in "${previews[@]}"; do
     test -s "$evidence/$preview.png"
 done
 ! grep -Eq '(^| )FAIL(:|$)' "$evidence/layout.txt"

@@ -28,6 +28,14 @@ import NoSpeakerCore
         available = next
         return result
     }
+    /// Freeze the picker identities for an independent session, without sharing
+    /// bindings or installing a second handler on an already claimed controller.
+    public func independentInput() -> BuilderGamepadSource {
+        let input = BuilderGamepadSource()
+        input.available = available
+        return input
+    }
+
     public func bind(required:Set<SensorSource>,slot1:UUID?,slot2:UUID?) -> Bool {
         var choices: [SensorSource:UUID] = [:]
         choices[.gamepad1] = slot1
