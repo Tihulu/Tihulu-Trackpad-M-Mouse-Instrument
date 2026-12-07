@@ -376,7 +376,7 @@ function initialMembers(p,mode) {
   const bank=normalizeBank(p.worldBank,p.id);
   if(mode==='mpe' && bank.midi!=='mpe') {
     const trial={...p,worldBank:{...bank,midi:mode,members:bank.mpeChannels??mpeMembers}};
-    return midiMembers(trial,players);
+    return midiMembers(trial,players)??trial.worldBank.members;
   }
   if(mode!=='mpe' && bank.midi==='mpe')return bank.voiceMembers??normalizeBank({},p.id).members;
   return bank.members;
@@ -387,7 +387,7 @@ function saveTuning(p,mode,members) {
   if(previous.midi!=='mpe' && mode==='mpe')bank.voiceMembers=previous.members;
   if(previous.midi==='mpe' && mode!=='mpe')bank.mpeChannels=previous.members;
   const trial={...p,worldBank:bank};
-  if(mode==='mpe' && p.output!=='internal' && p.midiOutput && !midiMembers(trial,players).length) {
+  if(mode==='mpe' && playsPitches(trial) && p.output!=='internal' && p.midiOutput && !midiMembers(trial,players).length) {
     render();
     toast(tr('MPE için kanal 1 ve boş nota kanalları gerekir. Bu oyuncuya ayrı bir MIDI portu seç.',
       'MPE needs channel 1 and free voice channels. Choose a separate MIDI port for this player.'));
