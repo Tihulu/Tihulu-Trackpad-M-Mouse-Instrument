@@ -9,6 +9,9 @@ function installFixture() {
     buttons:Array(17).fill(0), axes:[0,0,0,0]
   }));
   Object.defineProperty(navigator, 'getGamepads', {value:() => controllers});
+  const packets=[];
+  const port={id:'virtual-out',type:'output',name:'Logic Pro Virtual In',state:'connected',send:bytes=>packets.push([...bytes])};
+  Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:new Map(),outputs:new Map([[port.id,port]])})});
   const tones = [];
   const meters = [];
   const create = BaseAudioContext.prototype.createOscillator;
@@ -35,7 +38,7 @@ function installFixture() {
     return connect.call(this,to,...rest);
   };
   window.fixture = {
-    tones, controllers,
+    tones, controllers, packets,
     audible:() => meters.some(m => {
       const buffer = new Float32Array(m.fftSize);
       m.getFloatTimeDomainData(buffer);
@@ -174,6 +177,22 @@ async function main(url) {
     assert.deepEqual((await config()).players.map(p=>p.buttons),recalled.map(p=>p.buttons));
     await page.reload(); await page.click('#song-presets');
     assert.equal(await page.locator('#song-choice option').evaluateAll((rows,id)=>rows.some(o=>o.value===id),id),false);
+    await page.click('[data-close-modal]');
+    await page.click('#midi-button');
+    const beforeJam=(await config()).players;
+    await page.click('#session-button');await page.click('#logic-jam');
+    await page.selectOption('#logic-port','virtual-out');await page.click('#apply-logic-jam');
+    const afterJam=(await config()).players;
+    for(let i=0;i<4;i++){
+      assert.deepEqual(afterJam[i].buttons,beforeJam[i].buttons);
+      assert.deepEqual(afterJam[i].worldBank,beforeJam[i].worldBank);
+      assert.equal(afterJam[i].output,'midi');
+    }
+    await page.selectOption('#pitch-check-player','3');
+    const member=afterJam[3].worldBank.members[0];
+    await page.click('#midi-pitch-check button');
+    await page.waitForFunction(ch=>fixture.packets.filter(b=>b[0]===0x80+ch-1 && b[1]===69).length===2,member);
+    assert.ok(await page.evaluate(ch=>fixture.packets.some(b=>b[0]===0xe0+ch-1 && Math.abs((b[1]+128*b[2])-(8192+.2*8191))<1),member));
     assert.deepEqual(errors,[]);
     console.log('PASS: four virtual controllers, isolated held note, audible three-note Rast tuning (Hz)',frequencies,'save/reload, cross-player recall, EN/TR.');
   } finally {await browser.close();}

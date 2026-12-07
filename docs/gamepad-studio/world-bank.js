@@ -18,7 +18,9 @@ export function midiMembers(player,players) {
   for(const p of players){
     if(!p || p.id===player.id || p.midiOutput!==player.midiOutput || p.output==='internal')continue;
     reserved.add(p.channel);
-    if(p.worldBank?.midi==='voices')
+    const playsPitches=p.role==='pads' || Object.values(p.buttons??{}).some(m=>m.type==='note' || m.type==='chord') ||
+      ['arp','bass'].some(part=>p.accompaniment?.[part] && p.accompaniment[part]!=='off');
+    if(playsPitches && p.worldBank?.midi==='voices')
       for(const ch of normalizeBank(p.worldBank,p.id).members)reserved.add(ch);
   }
   return bank.members.filter(c=>!reserved.has(c));

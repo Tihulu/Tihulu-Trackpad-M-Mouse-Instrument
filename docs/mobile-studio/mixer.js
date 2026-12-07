@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {defaultMembers} from './tuned-midi.js';
+import {mountPitchCheck} from '../shared/pitch-check.js';
+import {defaultMembers,parseMembers,validateRoutes} from './tuned-midi.js';
 import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {MidiReceiver} from './receiver.js';
@@ -56,9 +57,49 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
   };
 
   const routeFields = new Map();
+  const testParts=parts.filter(part=>part!=='drums'), testSelect=$('pitch-check-part');
+  let testPart='chords', tuningNotice='';
+  function testRoute() {
+    const route=engine.routes[testPart];
+    if(route.mode==='internal' || !route.output)return null;
+    const port=engine.midi._port(route.output);
+    if(!port)return null;
+    const channel=route.tuned ? parseMembers(route.members)?.[0] : route.channel;
+    return channel?{port,channel,range:2}:null;
+  }
+  const pitchCheck=mountPitchCheck($('midi-pitch-check'),{
+    route:testRoute,language:getLanguage,before:()=>{
+      const active=testRoute(), base=engine.routes[testPart];
+      return active && !engine.voices.size && !engine.tuned.voices.size && engine.airAnchor===null &&
+        !engine.midi.sustainActive(base.output,base.channel) && !engine.midi.sustainActive(base.output,active.channel);
+    }
+  });
+  $('midi-pitch-check').querySelector('button').className='outline';
+  for(const el of $('midi-pitch-check').querySelectorAll('p'))el.className='help';
+  function updatePitchTools() {
+    const wired=testParts.filter(part=>engine.routes[part].mode!=='internal' && engine.routes[part].output);
+    if(wired.length && !wired.includes(testPart))testPart=wired[0];
+    options(testSelect,(wired.length?wired:testParts).map(part=>[part,tr(part)]),testPart);
+    $('tune-pitched-parts').disabled=Object.keys(defaultMembers).every(part=>engine.routes[part].tuned);
+    $('tune-setup-status').textContent=tuningNotice?tr(tuningNotice):'';
+    pitchCheck.refresh();
+  }
+  testSelect.onchange=()=>{pitchCheck.stop();testPart=testSelect.value;pitchCheck.refresh();};
+  $('tune-pitched-parts').onclick=()=>{
+    const next={...engine.routes};
+    for(const part of Object.keys(defaultMembers))next[part]={...next[part],tuned:true,members:next[part].members??defaultMembers[part]};
+    tuningNotice=validateRoutes(next);
+    if(!tuningNotice){
+      pitchCheck.stop();
+      for(const part of Object.keys(defaultMembers))engine.setRoute(part,next[part]);
+      tuningNotice='tunedPartsReady';persist();onChange();
+    }
+    render();
+  };
+  $('mixer').addEventListener('close',()=>pitchCheck.stop());
   function changeRoute(part, change) {
-    engine.setRoute(part,change);
-    renderRoute(part);persist();onChange();
+    pitchCheck.stop();tuningNotice='';engine.setRoute(part,change);
+    renderRoute(part);updatePitchTools();persist();onChange();
   }
   for (const part of parts) {
     const row = document.createElement('div');
@@ -78,7 +119,8 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     }
     row.append(title, fields.mode.label, fields.output.label, fields.channel.label);
     const warning=document.createElement('p');warning.className='route-warning';warning.setAttribute('role','status');
-    const showError=()=>{warning.textContent=engine.routeError?tr(engine.routeError):'';warning.hidden=!engine.routeError;};
+    const showError=()=>{const nearest=Object.hasOwn(defaultMembers,part) && engine.routes[part].mode!=='internal' && !engine.routes[part].tuned;
+      warning.textContent=engine.routeError?tr(engine.routeError):nearest?tr('nearestMode'):'';warning.hidden=!warning.textContent;};
     for(const field of Object.values(fields)) field.select.addEventListener('change',showError);
     if(Object.hasOwn(defaultMembers,part)) {
       const box=document.createElement('div');box.className='route-tuning';
@@ -88,17 +130,16 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
       pool.type='text';pool.id='members-'+part;pool.placeholder=defaultMembers[part];pool.maxLength=48;poolLabel.append(poolTitle,pool);
       box.append(label,poolLabel);row.append(box);
       toggle.onchange=()=>{
-        engine.setRoute(part,{tuned:toggle.checked});renderRoute(part);showError();persist();onChange();
+        changeRoute(part,{tuned:toggle.checked});showError();
       };
       pool.onchange=()=>{
-        engine.setRoute(part,{members:pool.value.trim()});showError();
-        if(!engine.routeError){persist();onChange();}
+        changeRoute(part,{members:pool.value.trim()});showError();
       };
       fields.tuning={box,toggle,caption,poolLabel,poolTitle,pool};
     }
     row.append(warning);warning.hidden=true;
     $('routes').append(row);
-    routeFields.set(part,{...fields,title});
+    routeFields.set(part,{...fields,title,warning});
   }
 
   function renderRoute(part) {
@@ -108,6 +149,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
       const {box,toggle,caption,poolLabel,poolTitle,pool}=f.tuning;
       box.hidden=route.mode==='internal';toggle.checked=Boolean(route.tuned);caption.textContent=tr('tuneOutput');
       poolTitle.textContent=tr('memberList');pool.value=route.members??defaultMembers[part];poolLabel.hidden=!route.tuned;
+      f.warning.textContent=!box.hidden && !route.tuned?tr('nearestMode'):'';f.warning.hidden=!f.warning.textContent;
     }
     for (const [name, key] of [['mode','output'],['output','port'],['channel','channel']]) {
       f[name].caption.textContent = tr(key);
@@ -259,7 +301,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     }
     if (preferredInput && engine.midi.selectedInput !== preferredInput &&
         restoringInput !== preferredInput && ports.inputs.some(p=>p.id===preferredInput)) selectInput(preferredInput,true);
-    drawMidi(); drawPair(); parts.forEach(renderRoute);
+    drawMidi(); drawPair(); parts.forEach(renderRoute);updatePitchTools();
   }
 
   function render() {
@@ -267,7 +309,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     $('mixer-close').setAttribute('aria-label',tr('close'));
     $('volume').value = String(Math.round(volume*100));
     $('vol-value').textContent = $('volume').value + '%';
-    parts.forEach(renderRoute); drawMidi(); drawPair();
+    parts.forEach(renderRoute); drawMidi(); drawPair();updatePitchTools();
   }
   $('volume').oninput = () => {
     volume = Number($('volume').value) / 100;
@@ -283,7 +325,7 @@ export function makeMixer({engine, t, getLanguage, onSignal = () => {}, onChange
     }
   }
   render();
-  return {render,portsChanged,inputEvent,closeReceiver,
+  return {render,portsChanged,inputEvent,closeReceiver,stopPitchCheck:()=>pitchCheck.stop(),
     setRouteMode(part, mode) { changeRoute(part,{mode}); },
     get routes() { return engine.routes; }, get volume() { return volume; }};
 }

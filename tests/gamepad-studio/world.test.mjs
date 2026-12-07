@@ -26,6 +26,19 @@ test('shared Rast pitch degrees derive every note, protect pedals and preserve i
   assert.deepEqual(sanitizePlayer(JSON.parse(JSON.stringify(next)),0).buttons,next.buttons);
   assert.deepEqual(normalizeBank({scale:'missing'},0).midi,'nearest');
 });
+test('fresh players preserve fractional pads; saved nearest and pre-tuning sessions keep their own routing',()=>{
+  const {perf,ps,out}=rig();
+  ps[0].buttons[0]={type:'chord',notes:[60,64.25],mode:'hold'};
+  const play=()=>{
+    out.length=0;perf.button(0,0,true);const attack=[...out];perf.button(0,0,false);return attack;
+  };
+  assert.ok(play().some(b=>b[0]===0xe4 && b[1]===0 && b[2]===72));
+  const {worldBank,...legacy}=ps[0];
+  ps[0]=sanitizePlayer(legacy,0);
+  assert.deepEqual(play().map(b=>b[0]),[0x90,0x90]);
+  ps[0]=sanitizePlayer({...legacy,worldBank:{...worldBank,midi:'nearest'}},0);
+  assert.deepEqual(play().map(b=>b[0]),[0x90,0x90]);
+});
 test('finite pitch sets end at their documented limit; open fifth and fourths remain in the scale',()=>{
   const finite=normalizeBank({scale:'ar.jins-saba',tonic:60,voicing:'note'});
   assert.equal(getScale(finite.scale).octavePeriodic,false);
@@ -37,8 +50,15 @@ test('finite pitch sets end at their documented limit; open fifth and fourths re
 test('same port explicitly protects other active player channels and member pools',()=>{
   const ps=players();ps[0].worldBank=normalizeBank({midi:'voices',members:[2,5,6,7,8,10,16]});
   ps[1].worldBank=normalizeBank({midi:'voices',members:[6,7]},1);ps[2].midiOutput='other';ps[2].worldBank=normalizeBank({midi:'voices',members:[16]},2);
+  assert.deepEqual(midiMembers(ps[0],ps),[5,8]); // P4 reserves CH16 for its own new tuned bank.
+  assert.deepEqual(midiMembers(ps[3],ps),[15]);
+  ps[3].worldBank.midi='nearest';
   assert.deepEqual(midiMembers(ps[0],ps),[5,8,16]);
   assert.equal(midiMembers(ps[3],ps),null);
+  ps[3]=rolePreset('drums',3,{...ps[3],worldBank:{midi:'voices',members:[16]}});
+  assert.deepEqual(midiMembers(ps[0],ps),[5,8,16]); // A drum-only player's unused bank cannot consume a pitched member.
+  ps[3].buttons[0]={type:'note',note:50.2,mode:'hold'};
+  assert.deepEqual(midiMembers(ps[0],ps),[5,8]);
 });
 test('internal and external three-tone chord, scoped bends, release and nearest opt-in semantics',()=>{
   const {perf,ps,out,freq,midi}=rig();

@@ -252,3 +252,5 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 
 .music-pad.source-latched {box-shadow:inset 0 0 0 2px var(--pad)}
 .music-pad.source-latched .pad-dot {background:var(--pad)}
+
+#routing-pitch-check{margin:14px 0;padding:16px}#routing-pitch-check .field{max-width:25rem;margin-bottom:12px}#midi-pitch-check p:empty{display:none}

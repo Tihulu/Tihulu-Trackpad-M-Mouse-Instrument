@@ -97,6 +97,7 @@ export function createPlayer(index = 0) {
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,
     inputChannel: channels[id], midiThru: false,
+    worldBank: normalizeBank({midi:'voices'},id),
     ...(role === 'pads' ? {padPreset: 'notes'} : {}),
     ...mappings(role),
   };

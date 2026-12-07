@@ -403,7 +403,16 @@ async function main(url) {
     // Reserve a synth's member channels and exercise a saved custom pad on real Web Audio.
     await page.click('#panic');
     await page.click('#arp-enabled'); await page.click('#bass-enabled');
-    await page.click('#mixer-open'); await page.check('#tuned-chords');
+    await page.click('#mixer-open');
+    await page.click('#tune-pitched-parts');
+    for(const part of ['chords','arp','bass'])assert.equal(await page.locator('#tuned-'+part).isChecked(),true);
+    await page.selectOption('#pitch-check-part','chords');
+    await page.evaluate(()=>{probe.packets.length=0;});
+    await page.click('#midi-pitch-check button');
+    await page.waitForFunction(()=>probe.packets.filter(b=>b[0]===0x84 && b[1]===69).length===2);
+    const testBends=await page.evaluate(()=>probe.packets.filter(b=>b[0]===0xe4).map(b=>b[1]+128*b[2]));
+    assert.ok(testBends.some(bend=>Math.abs(bend-(8192+.2*8191))<1));
+    assert.equal(testBends.at(-1),8192);
     await page.fill('#members-chords','5-9'); await page.click('#mixer-close');
     await page.selectOption('#scale-family','world');
     await page.selectOption('#scale-tradition','Turkish / Ottoman');

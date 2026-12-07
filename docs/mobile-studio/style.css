@@ -235,3 +235,5 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 .loop-controls button,.loop-controls input{border:1px solid var(--line);border-radius:.35rem;padding:.35rem .55rem;color:inherit;background:transparent;font:inherit}
 .loop-controls button:disabled{opacity:.45}
 .loop-controls output{font-size:.85rem}
+
+#midi-pitch-check{margin:8px 0 16px}#midi-pitch-check p:empty,#tune-setup-status:empty{display:none}

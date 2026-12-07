@@ -484,7 +484,7 @@ function releaseHands(surfacesOnly=false) {
   if(!surfacesOnly || settings.source==='touch')releaseFrame();
 }
 function panic() {
-  epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
+  mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
 const loopView=mountPerformanceLoop($('#performance-loop'),{loop:engine.loop,lang:()=>settings.lang,start:unlock});
