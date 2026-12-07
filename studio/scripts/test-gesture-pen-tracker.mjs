@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {sampleShaftReference} from '../Resources/gesture-player/pen-shaft-vision.mjs';
 import assert from 'node:assert/strict';
 import {createPenTracker,penStrikeTarget,samplePenColor,samplePenOutline,validPenOutline,samplePenFocus,validPenFocus,cropPenPixels} from '../Resources/gesture-player/pen-tracker.mjs';
 
@@ -181,6 +182,23 @@ test('a short tap near the outgoing rim plays its tom, while a stroke through th
   assert.deepEqual(play([.41,.465,.465,.465,.41]),['tom']);
   assert.deepEqual(play([.41,.465,.52,.575,.63,.68,.68]),['snare']);
   assert.deepEqual(play([.41,.465,.41,.465,.41]),['tom','tom']);
+});
+
+test('a spatial drum sounds just above its own rim while the space between neighbouring drums stays silent',()=>{
+  const snare={id:'snare',x:.20,y:.60,width:.25,height:.21,aimAbove:.14};
+  const tom={id:'tom',x:.62,y:.6,width:.25,height:.21,aimAbove:.14};
+  const kit=[snare,tom];
+  const pulse=(tracker,x,y,t)=>sample(tracker,[{x,y,marker:cyan}],t,kit).hits.map(hit=>hit.zoneId);
+  assert.equal(penStrikeTarget({x:.32,y:.49},kit),'snare');
+  assert.equal(penStrikeTarget({x:.74,y:.49},kit),'tom');
+  assert.equal(penStrikeTarget({x:.53,y:.49},kit),null);
+  assert.equal(penStrikeTarget({x:.32,y:.40},kit),null);
+  const upper=createPenTracker(colors);
+  assert.deepEqual(pulse(upper,.32,.48,0),[]);
+  assert.deepEqual(pulse(upper,.32,.53,40),['snare']);
+  const second=createPenTracker(colors);
+  assert.deepEqual(pulse(second,.74,.48,0),[]);
+  assert.deepEqual(pulse(second,.74,.53,40),['tom']);
 });
 
 test('one downstroke cannot hit two vertically stacked rows; fast and slow thresholds differ',()=>{
@@ -598,5 +616,78 @@ test('two glossy dark barrels crossing a patterned background keep their marked 
     }
     const gone=tracker.update(rehearsal(16,false,.92),180);
     assert.deepEqual(gone,{pens:[null,null],hits:[]});
+  }
+});
+
+// Two marked grey shafts filmed at 320 × 240. Their tips move across fractional
+// pixels, and each half swing is sampled at the actual camera frame rate.
+function wristCamera(){
+  const width=320,height=240,wall=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const light=190+Math.round(x/64);wall.set([light,light+1,light,255],4*(y*width+x));
+  }
+  const xs=[92,211],rest=.68,dxs=[-6,6];
+  function render(tips,{side=0,tilt=0}={}){
+    const data=wall.slice();
+    for(const [k,fraction] of tips.entries()){
+      if(fraction===null)continue;
+      const x=xs[k]+side,y=fraction*height,dx=dxs[k]+tilt,dy=-46,len=Math.hypot(dx,dy);
+      for(let j=Math.floor(y+dy-3);j<=Math.ceil(y+2);j++){
+        for(let i=Math.floor(x+Math.min(0,dx)-3);i<=Math.ceil(x+Math.max(0,dx)+3);i++){
+          const along=((i-x)*dx+(j-y)*dy)/len,across=((i-x)*dy-(j-y)*dx)/len;
+          const alpha=Math.max(0,Math.min(1,2.05-Math.abs(across),along+.5,len+.5-along));
+          const index=(i+j*width)*4;
+          for(let c=0;c<3;c++)data[index+c]+=(100+20*k+(c===1?1:0)-data[index+c])*alpha;
+        }
+      }
+    }
+    return {data,width,height};
+  }
+  const pixel=(x,y)=>({x:x/(width-1),y:y/(height-1)}),first=render([rest,rest]);
+  const shaftRefs=xs.map((x,k)=>sampleShaftReference(first,pixel(x,rest*height),pixel(x+dxs[k]/2,rest*height-23)));
+  const camera=createPenTracker({mode:'shaft',shaftRefs});
+  return {rest,sample(tips,ms,options){
+    const frame=render(tips,options);
+    return camera.update(frame,ms,zones,box=>cropPenPixels(frame,box));
+  }};
+}
+
+test('compact single and alternating wrist rolls produce one measured hit per downstroke at 30 and 60 FPS',()=>{
+  for(const fps of [30,60])for(const [hands,rate,travel] of [[1,5,.018],[1,7.5,.022],[1,10,.022],[2,10,.022],[2,15,.022]]){
+    const camera=wristCamera(),num=12,period=hands/rate,hitTimes=[];
+    for(let frame=0;frame<=Math.ceil((num/rate+period+1)*fps);frame++){
+      const time=frame/fps-.4;
+      const ys=[0,1].map(k=>{
+        const local=time-k/rate,cycle=Math.floor((local+1e-9)/period);
+        if(k>=hands || local<0 || cycle*hands+k>=num)return camera.rest;
+        return camera.rest+travel*(1-Math.cos(2*Math.PI*local/period))/2;
+      });
+      const r=camera.sample(ys,(time+.4)*1000);
+      for(const hit of r.hits)hitTimes.push({...hit,time});
+    }
+    const name=hands+' hand(s), '+rate+' hits/s, '+fps+' fps';
+    assert.equal(hitTimes.length,num,name);
+    for(const [i,hit] of hitTimes.entries()){
+      assert.equal(hit.pen,i%hands,name+' pen identity');
+      assert.equal(hit.zoneId,i%hands===0?'left':'right',name+' instrument');
+      const phase=(hit.time-i/rate)/period;
+      assert.ok(phase>=0 && phase<=.65,name+' beat '+i+' occurs on its own downstroke, phase '+phase);
+    }
+  }
+});
+
+test('short tip tremor, sideways travel, rocking about a fixed tip and reappearing are silent',()=>{
+  const camera=wristCamera(),fps=30;
+  for(let i=0;i<168;i++){
+    const theta=2*Math.PI*i/7,wave=(1-Math.cos(theta))/2;
+    const tips=[camera.rest,camera.rest];
+    let side=0,tilt=0;
+    if(i<35)tips[0]+=.007*wave;
+    else if(i<70)side=14*wave;
+    else if(i<105)tilt=15*wave;
+    else if(i<126)tips[0]=null;
+    else tips[0]+=.07;
+    const {hits}=camera.sample(tips,i*1000/fps,{side,tilt});
+    assert.deepEqual(hits,[],'Quiet frame '+i);
   }
 });
