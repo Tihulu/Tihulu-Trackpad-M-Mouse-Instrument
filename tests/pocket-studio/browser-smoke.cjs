@@ -6,13 +6,20 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 function installVirtualDevices() {
-  const packets = [];
-  const output = Object.assign(new EventTarget(), {
-    id: 'test-out', type: 'output', name: 'Test MIDI output', state: 'connected',
-    async open() { return this; }, send(message) { packets.push(Array.from(message)); },
+  const packets = [], helperPackets = [];
+  const makeOutput = (id, name, log) => Object.assign(new EventTarget(), {
+    id, name, type: 'output', state: 'connected',
+    async open() { return this; }, send(message) { log.push(Array.from(message)); },
+  });
+  const output = makeOutput('test-out', 'Test MIDI output', packets);
+  const helperOutput = makeOutput('helper-out', 'Logic Pro Virtual In', helperPackets);
+  const keyboard = Object.assign(new EventTarget(), {
+    id: 'test-keyboard', type: 'input', name: 'Hammer 88 Pro USB MIDI', state: 'connected',
+    async open() { return this; },
   });
   const access = Object.assign(new EventTarget(), {
-    outputs: new Map([[output.id, output]]), inputs: new Map(),
+    outputs: new Map([[output.id, output], [helperOutput.id, helperOutput]]),
+    inputs: new Map([[keyboard.id, keyboard]]),
   });
   let midiRequests = 0;
   Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => { midiRequests++; return access; }});
@@ -34,13 +41,18 @@ function installVirtualDevices() {
     }
     return connect.call(this, destination, ...options);
   };
-  window.probe = {packets, contexts, oscillators, get midiRequests() { return midiRequests; }, hasSound() {
-    return meters.some(meter => {
-      const samples = new Float32Array(meter.fftSize);
-      meter.getFloatTimeDomainData(samples);
-      return samples.some(sample => Math.abs(sample) > 0.0001);
-    });
-  }};
+  window.probe = {
+    packets, helperPackets, contexts, oscillators,
+    sendKey(bytes) { keyboard.onmidimessage({data: Uint8Array.from(bytes)}); },
+    get midiRequests() { return midiRequests; },
+    hasSound() {
+      return meters.some(meter => {
+        const samples = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(samples);
+        return samples.some(sample => Math.abs(sample) > 0.0001);
+      });
+    },
+  };
 }
 
 async function finger(page, pad, id) {
@@ -48,6 +60,72 @@ async function finger(page, pad, id) {
   await element.scrollIntoViewIfNeeded();
   const {x, y, width, height} = await element.boundingBox();
   return {id, x: Math.round(x + width / 2), y: Math.round(y + height / 2)};
+}
+
+async function verifyHelperKeyboard(browser, url) {
+  const context = await browser.newContext({viewport: {width: 900, height: 1000}});
+  try {
+    await context.addInitScript(installVirtualDevices);
+    const page = await context.newPage();
+    const sendKey = (status, note, velocity) =>
+      page.evaluate(bytes => probe.sendKey(bytes), [status, note, velocity]);
+    const clearPackets = () => page.evaluate(() => { probe.packets.length = probe.helperPackets.length = 0; });
+    const helperNotes = () => page.evaluate(() =>
+      probe.helperPackets.filter(([status]) => (status & 0xf0) === 0x90 || (status & 0xf0) === 0x80));
+
+    await page.goto(url);
+    await page.click('#mixer-open');
+    await page.click('#midi-connect');
+    await page.selectOption('#midi-input', {label: 'Hammer 88 Pro USB MIDI'});
+    await page.selectOption('#route-helper-mode', 'midi');
+    await page.selectOption('#route-helper-output', {label: 'Logic Pro Virtual In'});
+    await page.selectOption('#route-helper-channel', '7');
+    await page.click('#mixer-close');
+    await page.click('[data-tab=helper]');
+    assert.equal(await page.inputValue('#helper-keyboard-mode'), 'notes');
+    await page.locator('#audio-start.playing').waitFor();
+    await clearPackets();
+
+    // A key on input channel 3 sounds before the pad is touched. The pad shapes it on output channel 7.
+    await sendKey(0x92, 67, 103);
+    assert.deepEqual(await helperNotes(), [[0x96, 67, 103]]);
+    const surface = page.locator('#surface');
+    await surface.scrollIntoViewIfNeeded();
+    const {x, y, width, height} = await surface.boundingBox();
+    await page.mouse.move(x + .5 * width, y + .5 * height);
+    await page.mouse.down();
+    await page.mouse.move(x + .85 * width, y + .25 * height);
+    await page.waitForFunction(() =>
+      probe.helperPackets.some(([status, , hi]) => status === 0xe6 && hi > 64) &&
+      probe.helperPackets.some(([status, cc, value]) => status === 0xb6 && cc === 11 && value > 64 && value < 127));
+    await sendKey(0x82, 67, 0);
+    await page.mouse.up();
+    assert.deepEqual(await helperNotes(), [[0x96, 67, 103], [0x86, 67, 0]]);
+    assert.deepEqual(await page.evaluate(() => probe.packets), []);
+
+    // In controls-only mode the pad still sends controls, without duplicating keys played directly into Logic.
+    await page.selectOption('#helper-keyboard-mode', 'controls');
+    await clearPackets();
+    await sendKey(0x92, 70, 77);
+    await surface.click({position: {x: width * .75, y: height * .25}});
+    await sendKey(0x82, 70, 0);
+    assert.deepEqual(await helperNotes(), []);
+    assert.ok(await page.evaluate(() => probe.helperPackets.some(([status, , hi]) => status === 0xe6 && hi > 64)));
+
+    await page.selectOption('#helper-keyboard-mode', 'notes');
+    await clearPackets();
+    await sendKey(0x92, 72, 85);
+    await page.click('[data-tab=chords]');
+    assert.deepEqual(await helperNotes(), [[0x96, 72, 85], [0x86, 72, 0]]);
+    await clearPackets();
+    await sendKey(0x82, 72, 0);
+    await sendKey(0x92, 74, 90);
+    await sendKey(0x82, 74, 0);
+    assert.deepEqual(await helperNotes(), []);
+    console.log('Passed USB keyboard notes, pitch bend and expression on the selected Helper destination and channel, controls-only mode, and release on tab change.');
+  } finally {
+    await context.close();
+  }
 }
 
 async function verifyStandaloneAir(browser, url) {
@@ -359,6 +437,7 @@ async function main(url) {
     await page.selectOption('#scale-tradition','Turkish / Ottoman');
     await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
+    await verifyHelperKeyboard(browser, url);
     await verifyPerformanceLoop(browser,url);
     await verifyStandaloneAir(browser, url);
     await verifyPadPresets(browser,url);

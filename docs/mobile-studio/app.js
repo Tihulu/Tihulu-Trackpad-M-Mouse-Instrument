@@ -52,6 +52,7 @@ const settings = {
   facing:choices(saved.facing,['user','environment'],'user'),
   axes:Object.fromEntries(axes.map((axis,i)=>[axis,choices(saved.axes?.[axis],targets,['pitch','expression','filter'][i])])),
   helperMirrors:Object.fromEntries(axes.map(axis=>[axis,saved.helperMirrors?.[axis]===true])),
+  helperKeyboardMode:choices(saved.helperKeyboardMode,['notes','controls'],'notes'),
   airRange:saved.airRange ? airNoteRange(saved.airRange,saved.root) : null,
   airProfiles:normalizeAirProfiles(saved.airProfiles),airMirrors:normalizeAirMirrors(saved.airMirrors),
 };
@@ -73,7 +74,11 @@ const engine = new MusicEngine({
     const indicators = all('#'+basePart(part)+'-steps b');
     for (const [index,el] of indicators.entries()) el.classList.toggle('current',notes.length>0 && index===step%16);
   },
-  onPorts:ports=>mixer?.portsChanged(ports),onInput:event=>mixer?.inputEvent(event),
+  onPorts:ports=>{
+    mixer?.portsChanged(ports);
+    if(mode==='helper' && engine.midi.selectedInput && !engine.running) void unlock();
+  },
+  onInput:event=>mixer?.inputEvent(event),
 });
 let mixer,table;
 let soloMode="chords";
@@ -343,7 +348,8 @@ function updateSensorUI() {
   $('#surface').setAttribute('role',source==='touch'?'button':'img');
   $('#surface').tabIndex=source==='touch'?0:-1;
   if(mode==='air')$('#play-title').textContent=t(airMode()==='beam'?'beam':'theremin');
-  if(mode==='air'||mode==='helper')$('#play-guide').textContent=t(mode==='helper'?'helperGuide':({camera:'cameraPlay',depth:'depthPlay',motion:'tiltPlay',touch:'touchPlay'})[source]);
+  if(mode==='helper')$('#play-guide').textContent=t(settings.helperKeyboardMode==='notes'?'helperGuide':'helperControlsGuide');
+  if(mode==='air')$('#play-guide').textContent=t(({camera:'cameraPlay',depth:'depthPlay',motion:'tiltPlay',touch:'touchPlay'})[source]);
 }
 function mapField(host,labelText,el) {
   const box=document.createElement('div'),label=document.createElement('label'),span=document.createElement('span');
@@ -448,6 +454,8 @@ function renderInstrument() {
   for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(btn.dataset.tab===mode));
   const ensemble=settings.tabletop.enabled;
   const chordSettings=mode==='chords'||ensemble;
+  $('#helper-keyboard-row').hidden=mode!=='helper'||ensemble;
+  $('#helper-keyboard-mode').value=settings.helperKeyboardMode;
   $('#keys-pane').hidden=!isKeys&&!ensemble;$('#sensor-pane').hidden=isKeys;
   $('#key-controls').hidden=!chordSettings;$('#bank-options').hidden=!isKeys&&!ensemble;
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
@@ -500,9 +508,20 @@ $('#tempo').value=settings.tempo;engine.setTempo(settings.tempo);
 $('#tempo').onchange=()=>{settings.tempo=clamp(Math.round(Number($('#tempo').value)||110),40,240);$('#tempo').value=settings.tempo;engine.setTempo(settings.tempo);save();};
 $('#lang').onclick=()=>{releaseHands();settings.lang=settings.lang==='en'?'tr':'en';save();renderText();};
 $('#audio-start').onclick=()=>{void unlock();};$('#panic').onclick=panic;
+function syncHelperKeyboard() {
+  const active=mode==='helper' && !settings.tabletop.enabled;
+  engine.setHelperKeyboardThrough(active && settings.helperKeyboardMode==='notes');
+  if(active) void unlock();
+}
+$('#helper-keyboard-mode').onchange=e=>{
+  settings.helperKeyboardMode=e.target.value;syncHelperKeyboard();save();updateSensorUI();
+};
+$('#midi-input').addEventListener('change',e=>{
+  if(mode==='helper' && e.target.value) void unlock();
+});
 for(const btn of all('[data-tab]'))btn.onclick=()=>{
   if(settings.tabletop.enabled || mode===btn.dataset.tab)return;
-  stopSensor();releaseHands();mode=btn.dataset.tab;renderInstrument();
+  stopSensor();releaseHands();mode=btn.dataset.tab;syncHelperKeyboard();renderInstrument();
 };
 makePadEditor({settings:{get lang(){return settings.lang;},get root(){return editProfile().root;}},t,getPad:chord,
   onSave(i,pad){clearPadHolds(seatPart('chords'));const bank=editablePads();bank[i]=pad;save();renderInstrument();},
@@ -641,10 +660,10 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
       [settings.lang,pads.root,pads.scale,pads.voicing,pads.activeBank,pads.customBanks[currentBank(pads)]]);
   },
   enter() {
-    soloMode=mode;stopSensor();releaseHands();unlatch();unlatch(1);mode='air';renderInstrument();renderLanes();
+    soloMode=mode;stopSensor();releaseHands();unlatch();unlatch(1);mode='air';syncHelperKeyboard();renderInstrument();renderLanes();
   },
   exit() {
-    stopSensor();releaseHands();unlatch();unlatch(1);mode=soloMode;renderInstrument();renderLanes();
+    stopSensor();releaseHands();unlatch();unlatch(1);mode=soloMode;syncHelperKeyboard();renderInstrument();renderLanes();
   },
   releasePart(part,reason) {
     if(part==='air'){

@@ -157,6 +157,84 @@ test('USB notes follow the physical keyboard without looping raw notes and contr
   advance(250); assert.equal(notesFor(wire,0x92).length,count);
 });
 
+test('Helper sends USB keys, pad controls and physical controls on one output channel without a second dry attack', async t => {
+  const {engine, wire, local, route, advance} = setup(t);
+  await engine.start();
+  route('chords','helper','bass');
+  engine.setRoute('helper', {mode:'midi',channel:8});
+  engine.setSequence('bass', {enabled:true,pattern:'root',rate:'1/16'});
+  engine.setHelperKeyboardThrough(true);
+  engine._input([0x92,62,103]);
+  engine._input([0x95,62,71]); // Multiple source channels share the same output pitch.
+  engine.control('helper','pitch',.5);
+  engine._input([0xe2,127,127]);
+  engine._input([0xb2,11,96]);
+  engine._input([0xb2,64,127]);
+  engine.helperTestOn('finger',62);
+  engine._input([0x92,62,0]);
+  engine._input([0x85,62,0]);
+  engine.helperTestOff('finger');
+  engine._input([0xb2,64,0]);
+  assert.deepEqual(wire.filter(([s])=>(s&15)===7), [
+    [0x97,62,103], [0xe7,0,96], [0xe7,127,127], [0xb7,11,96],
+    [0xb7,64,127], [0x87,62,0], [0xb7,64,0],
+  ]);
+  assert.equal(local.some(([type,n,,bus])=>type==='noteOn' && n===62 && bus===0),false);
+  engine._input([0x92,65,87]); advance(210);
+  assert.ok(notesFor(wire,0x92).includes(41));
+  engine._input([0x82,65,0]);
+  engine.setRoute('helper',{mode:'both'});
+  engine._input([0x92,67,93]);
+  assert.deepEqual(notesFor(wire,0x97).filter(n=>n===67),[67]);
+  assert.equal(local.filter(([type,n,,bus])=>type==='noteOn' && n===67 && bus===0).length,1);
+});
+
+test('held USB keys and their pedal follow Helper channel and mode switches, and release on input loss', async t => {
+  const keyboard = {id:'hammer',name:'Hammer',state:'connected'};
+  const access = {inputs:new Map([[keyboard.id,keyboard]]),outputs:new Map()};
+  const {engine,wire,local,route} = setup(t,{requestMIDIAccess:async()=>access});
+  await engine.connectMIDI(); await engine.setInput(keyboard.id); await engine.start();
+  route('helper'); engine.setRoute('helper',{channel:3,mode:'midi'});
+  const send = data => keyboard.onmidimessage({data});
+  send([0x91,65,87]); send([0xb1,64,127]);
+  assert.deepEqual(wire,[]);
+  engine.setHelperKeyboardThrough(true);
+  engine.setHelperKeyboardThrough(true);
+  assert.deepEqual(wire,[[0xb2,64,127],[0x92,65,87]]);
+  assert.ok(local.some(([type,n])=>type==='noteOff' && n===65));
+  wire.length=0;
+  engine.setRoute('helper',{channel:8});
+  assert.deepEqual(wire,[[0x82,65,0],[0xb2,64,0],[0xb7,64,127],[0x97,65,87]]);
+  engine.setHelperKeyboardThrough(false);
+  assert.deepEqual(wire.slice(-2),[[0x87,65,0],[0xb7,64,0]]);
+  assert.ok(local.some(([type,n,v])=>type==='noteOn' && n===65 && v===87));
+  engine.setHelperKeyboardThrough(true);
+  keyboard.state='disconnected'; access.onstatechange({port:keyboard});
+  assert.equal(engine.keys.size,0);
+  assert.equal(engine.controls.size,0);
+  assert.deepEqual(wire.slice(-2),[[0xb7,64,0],[0x87,65,0]]);
+  assert.equal(engine.voices.size,0);
+});
+
+test('a selected IAC bus cannot feed Helper back into itself; a same-name hardware synth can play', async t => {
+  const sent = [];
+  const input = {id:'i',name:'IAC Driver Bus 1',state:'connected'};
+  const output = {id:'o',name:input.name,state:'connected',send:bytes=>sent.push([...bytes])};
+  const access = {inputs:new Map([[input.id,input]]),outputs:new Map([[output.id,output]])};
+  const {engine} = setup(t,{requestMIDIAccess:async()=>access});
+  await engine.connectMIDI(); await engine.setInput(input.id); await engine.start();
+  engine.setRoute('helper',{mode:'midi',output:output.id,channel:5});
+  engine.setHelperKeyboardThrough(true);
+  const play = () => {
+    input.onmidimessage({data:[0x90,61,99]});
+    input.onmidimessage({data:[0xb0,11,76]});
+    input.onmidimessage({data:[0x80,61,0]});
+  };
+  play(); assert.deepEqual(sent,[]);
+  input.name = output.name = 'Hardware Synth';
+  play(); assert.deepEqual(sent,[[0x94,61,99],[0xb4,11,76],[0x84,61,0]]);
+});
+
 test('repeat drums articulate, panic silences and normal playing resumes', async t => {
   const {engine, wire, local, route} = setup(t);
   await engine.start(); route('drums','air','chords','helper');

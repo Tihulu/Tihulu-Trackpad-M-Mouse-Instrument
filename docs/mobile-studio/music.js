@@ -49,6 +49,7 @@ export class MusicEngine {
     this.drumLatched = [new Set(),new Set()];
     this.drumMuted = [false,false];
     this.keys = new Map();
+    this.helperKeyboardThrough = false;
     this.keyOrder = 0;
     this.inputPort = '';
     this.stepOrder = 0;
@@ -121,6 +122,59 @@ export class MusicEngine {
     return this.midi.setInput(id);
   }
 
+  get keyboardPart() { return this.helperKeyboardThrough ? 'helper' : 'chords'; }
+
+  _keyboardLocalOnly() {
+    if (!this.helperKeyboardThrough) return true;
+    // A virtual cable delivers anything sent to its output back to its input.
+    // A hardware synth can legitimately have identically named input and output ports.
+    const input = this.midi.access?.inputs.get(this.midi.selectedInput);
+    const output = this.midi.access?.outputs.get(this.routes.helper.output);
+    if (!input || !output || !input.name || input.name !== output.name) return false;
+    return /\bIAC\b|loopMIDI|loopBE|MIDI Through/i.test([input.name,input.manufacturer,output.manufacturer].join(' '));
+  }
+
+  _releaseKeyboardVoices() {
+    const part = this.keyboardPart;
+    for (const [id, key] of this.keys) {
+      if (!key.fromLoop) this._off(part, 'usb:' + id, key.note);
+    }
+    // Release the old local voices even if another performer still owns sustain.
+    this.audio.releasePrefix?.('["' + part + '","usb:');
+  }
+
+  _routeKeyboardControl(key, claim) {
+    const part = this.keyboardPart, route = this.routes[part];
+    claim.part = part;
+    claim.local = part === 'chords' || internal(route);
+    this._applyLocal(claim.bus, claim.action);
+    if (!this._keyboardLocalOnly() && external(route)) {
+      // MidiManager encodes positive bends with 8191 steps above center.
+      const value = claim.action === 'pitch' && claim.value > 0 ? claim.value * 8192 / 8191 : claim.value;
+      this.midi.control(route.output, route.channel, claim.action, value, key);
+    }
+  }
+
+  _restoreKeyboard() {
+    // Replay the latest physical controls in their original order before any held keys.
+    const controls = [...this.controls].filter(([,claim]) => claim.inputChannel && !claim.fromLoop);
+    for (const [key, claim] of controls.sort((a,b) => a[1].order - b[1].order)) this._routeKeyboardControl(key, claim);
+    for (const [id, key] of this.keys) {
+      if (!key.fromLoop) this._on(this.keyboardPart, 'usb:' + id, key.note, key.velocity, this._keyboardLocalOnly());
+    }
+  }
+
+  setHelperKeyboardThrough(enabled) {
+    enabled = Boolean(enabled);
+    if (this.helperKeyboardThrough === enabled) return;
+    this._releaseKeyboardVoices();
+    for (const [key, claim] of this.controls) {
+      if (claim.inputChannel && !claim.fromLoop) this.midi.releaseOwner(key);
+    }
+    this.helperKeyboardThrough = enabled;
+    this._restoreKeyboard();
+  }
+
   setVolume(value) {
     if (Number.isFinite(value)) this.audio.setMaster(bound(value, 0, 1));
   }
@@ -170,16 +224,22 @@ export class MusicEngine {
     for (const voice of [...this.voices.values()]) {
       if (voice.part === part) this._off(part, voice.owner, voice.note);
     }
-    for (const control of [...this.controls.values()]) {
-      if (control.part === part) this.releaseControl(part, control.owner);
+    for (const [key, control] of [...this.controls]) {
+      if (control.part !== part) continue;
+      if (control.inputChannel && !control.fromLoop) this.midi.releaseOwner(key);
+      else this.releaseControl(part, control.owner);
     }
     if (part === 'drums') this._clearDrums();
-    if (part !== 'helper') {
+    if (part === 'chords' || part === 'helper') {
+      // These parts share a synth bus, but either one can be rerouted on its own.
+      this.audio.releasePrefix?.('["' + part + '",');
+    } else {
       this.audio.stopPlayer(BUS[part]);
       for (const action of Object.keys(NEUTRAL)) this._applyLocal(BUS[part], action);
     }
     this.tuned.clear(part);
     this.routes[part] = next;
+    if (part === this.keyboardPart) this._restoreKeyboard();
     return true;
   }
 
@@ -464,23 +524,24 @@ export class MusicEngine {
         if (!wasDown && value>=.5) this.loop.noteOn(key,{kind:'pedal',usb:channel,value});
         if (wasDown && value<.5) this.loop.noteOff(key);
       }
-      this.controls.set(key, {part: 'chords', owner: 'usb:' + channel, inputChannel: channel, action: controller,
-        bus: BUS.chords, local: true, value, order: ++this.stepOrder});
-      this._applyLocal(BUS.chords, controller);
+      const claim = {owner: 'usb:' + channel, inputChannel: channel, action: controller,
+        bus: BUS.chords, value, order: ++this.stepOrder};
+      this.controls.set(key, claim);
+      this._routeKeyboardControl(key, claim);
       return;
     }
     if (!isPitch(note) || (kind !== 144 && kind !== 128)) return;
     const id = keyOf(channel, note), owner = 'usb:' + id;
     if (kind === 144 && velocity > 0) {
-      if (this.keys.has(id)) this._off('chords', owner, note);
+      if (this.keys.has(id)) this._off(this.keyboardPart, owner, note);
       this.loop.noteOn(owner,{kind:'usb',note,channel,velocity});
       this.drumMuted[0]=false;
-      this.keys.set(id, {note, channel});
+      this.keys.set(id, {note, channel, velocity});
       this.keyOrder = ++this.stepOrder;
-      this._on('chords', owner, note, velocity, true);
+      this._on(this.keyboardPart, owner, note, velocity, this._keyboardLocalOnly());
     } else {
       this.keys.delete(id); this.loop.noteOff(owner);
-      this._off('chords', owner, note);
+      this._off(this.keyboardPart, owner, note);
     }
     this._follow(true);
   }
@@ -491,15 +552,17 @@ export class MusicEngine {
         if (claim.fromLoop || !claim.inputChannel || (channel && channel !== claim.inputChannel)) continue;
         if (claim.action==='sustain') this.loop.noteOff(key);
         this.controls.delete(key);
-        this._applyLocal(claim.bus, claim.action);
+        this.midi.releaseOwner(key);
+        if (claim.local) this._applyLocal(claim.bus, claim.action);
       }
     }
     for (const [id, key] of this.keys) {
       if (key.fromLoop || (channel && key.channel !== channel)) continue;
       this.loop.noteOff('usb:'+id);
-      this._off('chords', 'usb:' + id, key.note);
+      this._off(this.keyboardPart, 'usb:' + id, key.note);
       this.keys.delete(id);
     }
+    if (resetControls) this.audio.releasePrefix?.('["' + this.keyboardPart + '","usb:[' + (channel ? channel + ',' : ''));
     this.drumLatched[0].delete('usb');
     this._follow();
   }
