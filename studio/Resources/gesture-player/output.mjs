@@ -78,15 +78,25 @@ function pitchSet(pitches) {
   return notes;
 }
 
-function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget) {
+export function setTwoSemitoneRange(send,channel) {
+  if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Choose MIDI channel 1–16.");
+  const status = 0xb0 | (channel - 1);
+  for (const [cc,value] of [[101,0],[100,0],[6,2],[38,0],[101,127],[100,127]]) send([status,cc,value]);
+}
+
+function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget, midiTuning) {
   if (port?.state !== "connected" || typeof port.send !== "function" || !port.id)
     throw Error("Choose a connected MIDI destination.");
   if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Choose MIDI channel 1–16.");
   if (!["primary","camera","keyboard"].includes(helperTarget)) throw Error("Choose a valid MIDI helper target.");
 
+  const melody = midiTuning === "melody";
+  if (melody && channel === 10) throw Error("Choose a melodic MIDI channel. Channel 10 is reserved for drums.");
   const main = channel - 1;
   const members = Array.from({length:15}, (_, i) => (main + i + 1) % 16).filter(ch => ch !== 9);
-  const cameraControls = microtonal && helperTarget === "camera";
+  const cameraControls = !melody && microtonal && helperTarget === "camera";
+  const bendRangeChannels = new Set();
+  let selectedRPN = null;
   const voices = new Map(), levels = new Map();
   let destination = port, blocked = false;
   const drums=new Map();
@@ -113,6 +123,19 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
   function send(bytes) {
     if (destination.state !== "connected") throw Error("MIDI destination disconnected.");
     destination.send(bytes);
+  }
+  function deselectBendRange() {
+    if (selectedRPN === null) return;
+    send([0xb0 | selectedRPN,101,127]);
+    send([0xb0 | selectedRPN,100,127]);
+    selectedRPN = null;
+  }
+  function configureBendRange(ch) {
+    if (bendRangeChannels.has(ch)) return;
+    selectedRPN = ch;
+    setTwoSemitoneRange(send,ch+1);
+    selectedRPN = null;
+    bendRangeChannels.add(ch);
   }
   function control(ch, id, value) {
     if (id === "pitch") send([0xe0 | ch, value & 127, value >> 7]);
@@ -145,8 +168,8 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
     voice.bend = value;
   }
   function prepareMember(voice) {
-    if (!microtonal) return;
-    const wheel = cameraControls ? (levels.get("pitch") ?? 8192) : 8192;
+    if (!microtonal && !melody) return;
+    const wheel = cameraControls || melody ? (levels.get("pitch") ?? 8192) : 8192;
     // Leave 50 cents of the receiver's ±2 range for tuning. A common ±150
     // cents of expression preserves intervals even at the two wheel extremes.
     const expression = Math.round((wheel - 8192) * 0.75);
@@ -179,11 +202,15 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
       destination = reconnectedPort;
     }
     // A receiving MPE master may propagate the primary pedal to every member.
-    if (cameraControls) levels.clear();
+    if (melody) {
+      // These two controls are applied in software, never as raw channel events.
+      levels.delete("sustain");
+      levels.delete("pitch");
+    } else if (cameraControls) levels.clear();
     else if (microtonal) {
       try { setControl(main,levels,"sustain",null); } catch {}
     }
-    const masterPedalPending = microtonal && helperTarget === "primary" && levels.has("sustain");
+    const masterPedalPending = !melody && microtonal && helperTarget === "primary" && levels.has("sustain");
     if (!masterPedalPending) {
       for (const [pitch,voice] of voices) {
         try { releaseVoice(pitch,voice); } catch {}
@@ -194,24 +221,36 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
       try { setControl(main,levels,id,null); } catch {}
     }
     try {releaseDrums();} catch {}
-    blocked = Boolean(voices.size || levels.size || drums.size);
+    try {deselectBendRange();} catch {}
+    bendRangeChannels.clear();
+    blocked = Boolean(voices.size || levels.size || drums.size || selectedRPN !== null);
     if (blocked) throw Error("Release pending. Reconnect " + (port.name || "the original MIDI destination") + " and retry.");
   }
 
   function update(pitches, values, {velocities=new Map(),rearticulatePitches=new Set(),owners=new Map(),releaseSources=new Set()}={}) {
     if (blocked) throw Error("Release the previous MIDI notes before playing.");
-    const wanted = pitchSet(pitches);
-    if (!microtonal && [...wanted].some(n => !Number.isInteger(n)))
+    let wanted = pitchSet(pitches);
+    if (melody && wanted.size) {
+      // A generated high arpeggio or score voicing must not steal a played lead.
+      const foreground = pitches.filter(pitch => [...(owners.get(pitch) ?? ["camera"])]
+        .some(source => !backingRank(source) && !source.endsWith(":accompaniment")));
+      wanted = new Set([Math.max(...(foreground.length ? foreground : pitches))]);
+    }
+    if (!voices.size) bendRangeChannels.clear(); // Reinitialize after silence if the DAW preset changed.
+    if (!melody && !microtonal && [...wanted].some(n => !Number.isInteger(n)))
       throw Error("Choose microtonal MIDI to send fractional pitches.");
     const nextLevels = helpers.map((id,i) => values[i] == null ? null : helperLevel(id,values[i],levels.get(id)));
     helpers.forEach((id,i) => {
       const value = nextLevels[i];
-      if (!cameraControls) setControl(main,levels,id,value);
+      if (!cameraControls && !(melody && (id === "sustain" || id === "pitch"))) setControl(main,levels,id,value);
       else if (value == null) levels.delete(id);
       else levels.set(id,value);
     });
 
-    const sustainMembers = microtonal && helperTarget !== "keyboard" && levels.get("sustain") === 127;
+    // In melody mode the last key can stay physically down while the software
+    // pedal is held. End it before replacing its bend with a new note's tuning.
+    const sustainMembers = levels.get("sustain") === 127 &&
+      (melody ? !wanted.size : microtonal && helperTarget !== "keyboard");
     for (const [pitch,voice] of voices) {
       for (const source of releaseSources) voice.sources.delete(source);
       if (!voice.sources.size && !owners.has(pitch)) {releaseVoice(pitch,voice);continue;}
@@ -239,7 +278,7 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
     for (const pitch of wanted) {
       if (voices.has(pitch)) continue;
       const key = Math.round(pitch);
-      let ch = microtonal ? members.find(candidate => !occupied.has(candidate)) : splitHelper ? members[0] : main;
+      let ch = melody ? main : microtonal ? members.find(candidate => !occupied.has(candidate)) : splitHelper ? members[0] : main;
       const backing = onlyBacking(owners.get(pitch));
       // Sustained player notes retain their original bends. A generated-only
       // pulse can release its own member pedal to make room for a new grip.
@@ -251,6 +290,7 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget)
         }
       }
       if (ch === undefined) { if (!backing) waiting++; continue; }
+      if (melody || (microtonal && midiTuning === "poly")) configureBendRange(ch);
       const voice={ch,key,offset:Math.round((pitch-key)*4096),velocity:velocities.get(pitch) ?? 90,
         controls:new Map(),sources:new Set(owners.get(pitch) ?? ["camera"]),lifted:false,keyDown:false};
       voices.set(pitch,voice);
@@ -639,6 +679,9 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
 }
 
 /**
+ * midiTuning "melody" sounds the highest foreground pitch on the selected melodic
+ * channel, with a software sustain gate. Both this option and explicit "poly"
+ * microtonal output set the receiving channels to a ±2-semitone bend range.
  * The primary channel receives helpers by default. In standard tuning, camera notes share that channel
  * unless splitHelper is set. In split mode, notes use the next melodic channel (skipping CH10).
  * With microtonal MIDI, each camera pitch has its own other melodic channel; reserve those channels
@@ -649,7 +692,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
  * returns the number waiting in this frame. Creating an output sends no MIDI.
  * A failed release retains the original port's debt; retry silence/close with its reconnected port.
  */
-export async function createGestureOutput({mode, port, channel=1, microtonal=false, splitHelper=false, helperTarget="primary",
+export async function createGestureOutput({mode, port, channel=1, microtonal=false, midiTuning, splitHelper=false, helperTarget="primary",
   helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardNotes, onKeyboardError, onAudioState, tone="triangle", synth,
   audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
   if (!["midi","synth"].includes(mode)) throw Error("Choose a sound or MIDI destination.");
@@ -658,7 +701,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
   const helpers=controllers == null ? [helper,secondHelper].filter(id => id != null) : [...controllers];
   if (helpers.some(id => !Object.hasOwn(effects,id)) || new Set(helpers).size !== helpers.length)
     throw Error("Choose distinct helper assignments.");
-  if (keyboardInput && (mode !== "midi" || microtonal || splitHelper || helperTarget === "camera"))
+  if (keyboardInput && (mode !== "midi" || microtonal || midiTuning === "melody" || splitHelper || helperTarget === "camera"))
     throw Error("Use the keyboard input with a primary-channel MIDI helper.");
   let closed=false, closing=null, sources=new Map(), controls=helpers.map(()=>null), panicEpoch=0;
   function audioChanged(state) {
@@ -667,7 +710,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     }
     onAudioState?.(state);
   }
-  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
+  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget,midiTuning) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
   const percussion=output;
   if (keyboardInput) {
     const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onNotes:onKeyboardNotes,onError:onKeyboardError});

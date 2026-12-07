@@ -215,6 +215,45 @@ async function rehearse(frame, scenario) {
     restored.getElementById("layout").dispatchEvent(new frame.contentWindow.Event("change"));
     check(restored.getElementById("helper-1-gesture-modulation").value === "auto" &&
       !restored.getElementById("start").disabled, "An incompatible stored mapping left the layout unplayable");
+  } else if (scenario === "melodyRoute") {
+    choose("output","midi");
+    await get("logic").onclick();
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("layout","chordHelper"); choose("channel","4");
+    check(!get("midiTuningBox").hidden && get("midiTuning").value==="poly" &&
+      get("midiTuning").getBoundingClientRect().height>0,"Tuning is missing in Basic view");
+    check(get("route").textContent.includes("MIDI Mono Mode") && get("destination").textContent.includes("notes start on channel 5"),
+      "Separate-channel chord guidance is missing");
+    choose("helperTarget","keyboard");
+    check(get("route").textContent.includes("separate instrument"),"Independent keyboard helper route is unclear");
+    choose("midiTuning","melody");
+    check(get("helperTargetBox").hidden && get("destination").textContent===names[0]+" · channel 4" &&
+      get("route").textContent.includes("highest note"),"Melody still promises separate keyboard control or chord notes");
+    get("cameraLanguage").click();
+    check(get("midiTuning").selectedOptions[0].textContent==="Melodi · tek kanal" &&
+      get("route").textContent.includes("en tiz nota"),"Turkish melody setup is incomplete");
+    get("cameraLanguage").click();
+    choose("channel","10");
+    check(get("start").disabled && get("test").disabled && get("route").textContent.includes("drums"),
+      "Drum channel accepted as a microtonal melody target");
+    choose("channel","4");
+    check(!sent.length,"Changing tuning emitted MIDI");
+    get("test").click();
+    await new Promise(resolve=>win.setTimeout(resolve,350));
+    const notes=sent.splice(0).filter(bytes=>(bytes[0]&240)===144);
+    check(notes.length===1 && notes[0][0]===0x93 && get("receipt").textContent.includes("channel 4"),
+      "Melody test note or receipt sent to the old split channel");
+    choose("layout","multiHelper");
+    check(get("midiTuningBox").hidden && !get("keyboardInputBox").hidden,"Keyboard-only Helper inherited melody mode");
+    choose("layout","chordHelper");choose("midiTuning","poly");
+    check(get("helperTarget").value==="keyboard" && !get("helperTargetBox").hidden,"Melody changed the saved keyboard target");
+    get("test").click();
+    await new Promise(resolve=>win.setTimeout(resolve,350));
+    const chordTest=sent.splice(0).filter(bytes=>(bytes[0]&240)===144);
+    check(chordTest.length===1 && chordTest[0][0]===0x94 && get("receipt").textContent.includes("channel 5"),
+      "Separate-channel test note disagrees with the first available voice channel");
+    choose("midiTuning","melody");
+    check(win.localStorage.getItem("tihulu.handStudio.midiTuning.v1")==="melody","Browser preference was not saved");
   } else if (scenario === "customChords") {
     choose("layout","expressiveChords");
     choose("chordBank","jazz");
@@ -386,6 +425,7 @@ for (const [scenario,title] of [
   ["layout","Hand Studio offers a reachable synth test and camera start on phone, tablet and desktop"],
   ["tuning","Studio collections, finite ranges, comma variants and personal scales reach the camera on a narrow phone"],
   ["tuningDelayed","personal scale import waits for a delayed real file read before replacing the collection"],
+  ["melodyRoute","MIDI tuning routes to the selected melody channel or separate chord channels in Basic view"],
   ["customChords","five finger chords open from the selected progression and retain custom microtonal edits with validation"],
   ["savedHelperMovements","per-hand Helper gesture selectors fit mobile, follow their role on swap and survive a real reload"],
   ["soundSettings","ADSR, filter, delay, compressor and arpeggiator settings are accessible and update the live synth"],

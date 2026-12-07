@@ -326,3 +326,69 @@ test("sequencer channel 10 and microtonal chord owners release independently and
   await out.close(original);
   assert.deepEqual(original.messages,[[0x89,36,0],[0x89,42,0]]);
 });
+
+function noteAndBend(port) {
+  return port.messages.filter(([status]) => (status & 0xf0) !== 0xb0);
+}
+function rangeSetup(port,channel) {
+  return port.messages.filter(([status,cc])=>status===0xb0+channel-1 && [101,100,6,38].includes(cc));
+}
+test("camera melody sends the highest played note and its cents on the selected channel; held notes resume",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:4,midiTuning:"melody",helper:null});
+  out.updateSource("audition:chord",[60.25,{pitch:64.4,velocity:72}]);
+  out.updateSource("accompaniment:arp",[78]);
+  out.updateSource("song:accompaniment",[82]);
+  assert.deepEqual(noteAndBend(port),[[0xe3,102,76],[0x93,64,72]]);
+  out.updateSource("camera",[67.25]);
+  out.releaseSource("camera");
+  assert.deepEqual(noteAndBend(port).slice(-4),[[0x83,67,0],[0xe3,0,64],[0xe3,102,76],[0x93,64,72]]);
+  assert.deepEqual(rangeSetup(port,4),[[0xb3,101,0],[0xb3,100,0],[0xb3,6,2],[0xb3,38,0],[0xb3,101,127],[0xb3,100,127]]);
+  await out.close();
+  assert.deepEqual(noteAndBend(port).slice(-2),[[0x83,64,0],[0xe3,0,64]]);
+  assert.ok(port.messages.every(([status])=>(status&15)===3));
+});
+
+test("single-channel camera bend and pedal stay independent of base tuning across note changes",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,midiTuning:"melody",microtonal:true,
+    helperTarget:"camera",controllers:["sustain","pitch","expression"]});
+  out.updateControls([60.25],{sustain:1,pitch:.5,expression:.75});
+  out.updateControls([],{sustain:1,pitch:1,expression:.75});
+  assert.deepEqual(noteAndBend(port),[[0xe0,0,72],[0x90,60,90],[0xe0,127,119]]);
+  out.updateControls([62.25],{sustain:1,pitch:0,expression:.75});
+  assert.deepEqual(noteAndBend(port).slice(-4),[[0x80,60,0],[0xe0,0,64],[0xe0,0,24],[0x90,62,90]]);
+  out.updateControls([],{sustain:0,pitch:.5,expression:.75});
+  assert.deepEqual(noteAndBend(port).slice(-2),[[0x80,62,0],[0xe0,0,64]]);
+  assert.ok(!port.messages.some(([s,c])=>s===0xb0 && c===64));
+  out.updateControls([65],{sustain:0,pitch:.5,expression:.75});
+  assert.equal(rangeSetup(port,1).length,12);
+  await out.close();
+  assert.ok(port.messages.some(([s,c,v])=>s===0xb0 && c===11 && v===127));
+});
+
+test("explicit poly tuning sets RPN0 ±2 on members used by each phrase, preserving channel 10 and integer-only MIDI",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:8,microtonal:true,midiTuning:"poly",helper:null});
+  out.update([60,64.4,66.65]);
+  for(const ch of [9,11,12]) {
+    assert.equal(rangeSetup(port,ch).length,6);
+    const events=port.messages.filter(([s])=>(s&15)===ch-1);
+    assert.deepEqual(events.slice(-2).map(([s])=>s&0xf0),[0xe0,0x90]);
+  }
+  out.update([60]);out.update([60,64.4]);assert.equal(rangeSetup(port,11).length,6);
+  out.update([]);out.update([60]);assert.equal(rangeSetup(port,9).length,12);
+  out.drumHit({note:36,velocity:84});await out.close();
+  assert.deepEqual(port.messages.filter(([s])=>(s&15)===9),[[0x99,36,84],[0x89,36,0]]);
+  const standardPort=receiver(),standard=await createGestureOutput({mode:"midi",port:standardPort,midiTuning:"poly",helper:null});
+  standard.update([60,64]);assert.deepEqual(standardPort.messages,[[0x90,60,90],[0x90,64,90]]);
+  await standard.close();
+});
+
+test("failure selecting the bend range releases RPN on the original destination after reconnect",async()=>{
+  const port=receiver(),out=await createGestureOutput({mode:"midi",port,channel:2,midiTuning:"melody",helper:null});
+  port.send=function(message){this.messages.push(message);if(message[1]===6){this.state="disconnected";throw Error("disconnected");}};
+  assert.throws(()=>out.update([69.4]),/Release pending/);
+  const reconnected=receiver();
+  await out.close(reconnected);
+  assert.deepEqual(reconnected.messages,[[0xb1,101,127],[0xb1,100,127]]);
+  assert.ok(!port.messages.some(([s])=>(s&0xf0)===0x90));
+  await assert.rejects(createGestureOutput({mode:"midi",port:reconnected,channel:10,midiTuning:"melody"}),/Channel 10/);
+});
