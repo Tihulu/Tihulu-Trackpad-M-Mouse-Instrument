@@ -434,7 +434,7 @@ function render(){
   $('.workspace-nav').setAttribute('aria-label', tr('Stüdyo', 'Studio'));
   $('#guide-button').title = tr('Bağlantı rehberi', 'Connection guide');
   $('#guide-button').innerHTML=icon('help');$('#guide-button').setAttribute('aria-label',tr('Bağlantı rehberi','Connection guide'));
-  $('#instrument-link').textContent=tr('TIHULU Enstrümanı','TIHULU Instrument');
+  $('#instrument-link').textContent=tr('Tüm stüdyolar','All studios');
   $('#source-link').textContent = tr('Kaynak kod', 'Source');
   $('.footer-links').setAttribute('aria-label', tr('Bağlantılar', 'Links'));
   $('#shortcuts-button').textContent=tr('Klavye kısayolları','Keyboard shortcuts');

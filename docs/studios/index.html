@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ef">
+  <meta name="description" content="Choose a Tihulu instrument for your camera, gamepad, touch screen or MIDI keyboard.">
+  <title>Tihulu Studios · Musical instruments</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="font" type="font/woff2" href="./media/bricolage-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="./studio.css">
+  <script src="./studio.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#collection"><span data-tr="Stüdyolara geç">Skip to studios</span></a>
+  <header class="top"><div class="wrap nav">
+    <a href="./" class="brand" aria-label="Tihulu Studios"><i class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></i><strong>Tihulu</strong><span>Studios</span></a>
+    <div class="nav-end">
+      <a class="project" href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument">GitHub <span class="out-arrow" aria-hidden="true"></span></a>
+      <div id="languages" class="languages" role="group" aria-label="Language" hidden>
+        <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+        <button type="button" data-lang="tr" lang="tr" aria-label="Türkçe" aria-pressed="false">TR</button>
+      </div>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="main-title">
+      <div class="hero-copy">
+        <h1 id="main-title"><span data-tr="Müzik">Music</span><br><span data-tr="stüdyoları">studios</span><i>.</i></h1>
+        <p><span data-tr="Kamera, oyun kolu, dokunmatik ekran veya MIDI klavye ile nota, akor ve ritim çal.">Play notes, chords and rhythms with a camera, a gamepad, a touch screen or a MIDI keyboard.</span></p>
+        <div class="hero-actions"><a class="primary" href="#collection"><span data-tr="Stüdyoları keşfet">Explore studios</span><span aria-hidden="true">↓</span></a><a class="quiet" href="../camera/drums.html"><span data-tr="Air Drums’u aç">Open Air Drums</span> <span class="out-arrow" aria-hidden="true"></span></a></div>
+      </div>
+      <img class="hero-photo" src="./media/controller.webp" alt="" width="1300" height="867" fetchpriority="high">
+    </section>
+    <section class="collection" id="collection" aria-labelledby="collection-title">
+      <div class="section-head"><h2 id="collection-title"><span data-tr="Stüdyo koleksiyonu">Studio collection</span></h2>
+        <div class="filters" id="filters" role="group" aria-label="Filter by input" hidden>
+<button type="button" data-filter="all" aria-pressed="true"><span data-tr="Tümü">All</span></button>
+<button type="button" data-filter="camera" aria-pressed="false"><span data-tr="Kamera">Camera</span></button>
+<button type="button" data-filter="gamepad" aria-pressed="false"><span data-tr="Oyun kolu">Gamepad</span></button>
+<button type="button" data-filter="keyboard" aria-pressed="false"><span data-tr="Klavye">Keyboard</span></button>
+<button type="button" data-filter="touch" aria-pressed="false"><span data-tr="Dokunmatik">Touch</span></button>
+        </div>
+      </div>
+      <div class="grid" id="studios">
+        <article class="card" data-inputs="camera touch">
+          <a href="../camera/drums.html" aria-labelledby="drums-title" aria-describedby="drums-info">
+            <div class="screen rose"><img src="./media/drums.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Kamera · Vurmalılar">Camera · Percussion</span></div><div class="card-title"><h3 id="drums-title">Air Drums</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="drums-info"><span data-tr="İki kalemle havaya kısa vuruşlar yaparak dört şeritte ritim çal veya kendi davul setini yerleştir.">Tap the air with two pens to play four drum lanes, or arrange your own kit.</span></p></div>
+          </a>
+        </article>
+        <article class="card" data-inputs="camera">
+          <a href="../camera/" aria-labelledby="hand-title" aria-describedby="hand-info">
+            <div class="screen mint"><img src="./media/hand.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Kamera · El hareketleri">Camera · Gestures</span></div><div class="card-title"><h3 id="hand-title">Hand Studio</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="hand-info"><span data-tr="Parmaklarınla nota ve akor çal. El hareketinle perdeyi, ifadeyi ve sustain’i kontrol et.">Play notes and chords with your fingers. Shape pitch, expression and sustain with a hand gesture.</span></p></div>
+          </a>
+        </article>
+        <article class="card" data-inputs="gamepad">
+          <a href="../gamepad-studio/" aria-labelledby="gamepad-title" aria-describedby="gamepad-info">
+            <div class="screen lilac"><img src="./media/gamepad.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Oyun kolu · Birlikte çal">Gamepad · Group play</span></div><div class="card-title"><h3 id="gamepad-title">Gamepad Studio</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="gamepad-info"><span data-tr="Xbox tuşlarına ve çubuklarına davul, akor ve MIDI kontrolleri ata. Dört kola kadar birlikte çal.">Map drums, chords and MIDI controls to Xbox buttons and sticks. Play with up to four controllers.</span></p></div>
+          </a>
+        </article>
+        <article class="card" data-inputs="keyboard touch">
+          <a href="../scale-piano/" aria-labelledby="scale-title" aria-describedby="scale-info">
+            <div class="screen sage"><img src="./media/scale.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Klavye · Mikrotonal">Keyboard · Microtonal</span></div><div class="card-title"><h3 id="scale-title">Scale Piano</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="scale-info"><span data-tr="Makamları ve caz dizilerini keşfet. Tuşları tek tek akort edip USB MIDI klavyenle çal.">Explore makams and jazz scales. Tune individual keys and play them from a USB MIDI keyboard.</span></p></div>
+          </a>
+        </article>
+        <article class="card" data-inputs="touch keyboard">
+          <a href="../mobile-studio/" aria-labelledby="pocket-title" aria-describedby="pocket-info">
+            <div class="screen peach"><img src="./media/pocket.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Dokunma · Hareket">Touch · Motion</span></div><div class="card-title"><h3 id="pocket-title">Pocket Studio</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="pocket-info"><span data-tr="Akor ve davul padleriyle çal, döngü kaydet veya telefonunu MIDI kontrolcüsü olarak kullan.">Play chord and drum pads, build a loop, or use your phone as an expressive MIDI controller.</span></p></div>
+          </a>
+        </article>
+        <article class="card" data-inputs="">
+          <a href="../" aria-labelledby="concept-title" aria-describedby="concept-info">
+            <div class="screen slate"><img src="./media/concept.webp" loading="lazy" alt="" width="600" height="300"></div>
+            <div class="card-copy"><div class="type"><span data-tr="Etkileşimli önizleme">Interactive preview</span></div><div class="card-title"><h3 id="concept-title">Performance Studio</h3><span class="out-arrow" aria-hidden="true"></span></div>
+            <p id="concept-info"><span data-tr="Mac uygulamasının cihaz kurulumunu ve MIDI yönlendirmesini etkileşimli simülasyonda keşfet.">Explore the Mac app’s device setup and MIDI routing in an interactive simulation.</span></p></div>
+          </a>
+        </article>
+      </div><p id="results" class="sr" role="status"></p>
+    </section>
+  </main>
+  <footer><div class="wrap foot"><span class="signature">Tihulu Instruments</span><a href="https://unsplash.com/photos/akai-midi-keyboard-controller-with-keys-pads-and-knobs--uGWnXdSou4"><span data-tr="Fotoğraf · Alex de Koning">Photo by Alex de Koning</span> <span class="out-arrow" aria-hidden="true"></span></a></div></footer>
+</body>
+</html>
