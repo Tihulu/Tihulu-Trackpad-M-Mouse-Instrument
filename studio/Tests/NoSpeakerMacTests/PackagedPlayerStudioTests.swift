@@ -273,6 +273,11 @@ import Testing
     let cameraURL = try #require(camera.url)
     let drumsURL = cameraURL.deletingLastPathComponent().appendingPathComponent("drums.html")
     camera.load(URLRequest(url: drumsURL))
+    try await waitForStudio(camera, """
+        document.getElementById('penSurface')?.value === 'lanes' &&
+        document.querySelectorAll('#penZones [data-zone]').length === 4
+        """)
+    try await act(camera, "select('penSurface', 'kit');")
     try await waitForStudio(camera, "document.querySelector('[data-zone=snare]') !== null")
     try await act(camera, "select('penKitSound', 'house');")
     #expect(try await studioBool(camera, """
