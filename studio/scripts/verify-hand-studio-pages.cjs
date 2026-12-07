@@ -3,6 +3,55 @@ const fs = require("node:fs"), path = require("node:path"), http = require("node
 const {createHash} = require("node:crypto");
 const {chromium} = require("playwright-core");
 
+async function verifyPitchCheck(browser, url) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(()=>{
+      const sent = [];
+      window.pitchPackets = sent;
+      const port = {id:"logic", name:"Logic Pro Virtual In", state:"connected", send:bytes=>sent.push([...bytes])};
+      const access = Object.assign(new EventTarget(), {outputs:new Map([[port.id,port]]), inputs:new Map()});
+      Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>access});
+    });
+    await page.goto(url);
+    await page.locator("#proView").click();
+    await page.selectOption("#output","midi");
+    await page.locator("#logic").click();
+    await page.waitForFunction(()=>document.querySelector("#port").value==="logic");
+    await page.selectOption("#scaleFamily","World");
+    await page.selectOption("#scaleGroup","Turkish / Ottoman");
+    await page.selectOption("#scale","tr.rast");
+    const test = page.locator("#midiPitchCheck button");
+    assert.deepEqual(await page.evaluate(()=>window.pitchPackets),[]);
+    async function audition(channel) {
+      await page.evaluate(()=>{window.pitchPackets.length=0;});
+      await test.click();
+      await page.waitForFunction(()=>window.pitchPackets.filter(([s])=>(s & 0xf0)===0x80).length===2);
+      const packets=await page.evaluate(()=>window.pitchPackets);
+      assert.ok(packets.every(([s])=>(s & 15)===channel-1), "The audition must stay on the playing channel.");
+      assert.deepEqual(packets.slice(0,6).map(([,cc,value])=>[cc,value]),
+        [[101,0],[100,0],[6,2],[38,0],[101,127],[100,127]], "Set the receiver to ±2 before the first note.");
+      const noteOn=0x90+channel-1, noteOff=0x80+channel-1, bend=0xe0+channel-1;
+      assert.deepEqual(packets.filter(([s])=>(s & 0xf0)!==0xb0),[
+        [bend,0,64],[noteOn,69,92],[noteOff,69,0],
+        [bend,102,76],[noteOn,69,92],[noteOff,69,0],[bend,0,64],
+      ]);
+    }
+    const mode=page.locator("#midiTuning");
+    assert.equal(await mode.inputValue(),"poly");
+    await audition(2);
+    await mode.selectOption("melody");
+    await page.locator("#channel").fill("4");
+    await page.locator("#channel").dispatchEvent("change");
+    await audition(4);
+    await page.locator("#cameraLanguage").click();
+    assert.equal(await test.innerText(),"Logic’te akordu test et");
+    await page.reload();
+    assert.equal(await mode.inputValue(),"melody","An ordinary instrument stays on its selected tuning route after reload.");
+  } finally { await context.close(); }
+}
+
 async function main() {
   const root = path.resolve(process.argv[2] || "");
   assert.ok(process.argv[2] && fs.existsSync(path.join(root,"camera/source.json")), "Pass the staged Pages document root.");
@@ -74,6 +123,7 @@ async function main() {
     await page.goto(origin+prefix+"/");
     await page.locator("#cameraPlayerLink").click();
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
+    await verifyPitchCheck(browser,page.url());
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
