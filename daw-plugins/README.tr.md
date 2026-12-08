@@ -1,6 +1,6 @@
 # Tihulu DAW eklentileri
 
-[English](README.md) · Türkçe
+[English](README.md#guide-english) · Türkçe
 
 DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için altı Audio Unit ve VST3 destekleyen programlar için aynı altı eklentinin VST3 sürümleri bulunur. Linux paketi altı VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
 
