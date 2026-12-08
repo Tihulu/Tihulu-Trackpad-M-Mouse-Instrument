@@ -4,7 +4,7 @@ Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to sh
 
 ![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
-**[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Download for Logic Pro / macOS VST3][mac-plugins] · [Download Linux VST3][linux-plugins]**
+**[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Quick install for Logic Pro / macOS VST3][mac-quick] · [Download Linux VST3][linux-plugins]**
 
 [Web studios](#web-studios) · [Phone to DAW](#play-pocket-studio-from-a-phone-into-your-daw) · [Native Mac app](#native-mac-app) · [DAW plug-ins](#daw-plug-ins) · [Logic setup](#play-the-plug-ins-in-logic-pro) · [REAPER setup](#play-the-vst3-plug-ins-in-reaper) · [Türkçe hızlı başlangıç](#tr-start)
 
@@ -13,7 +13,7 @@ Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to sh
 | Play straight away with the equipment you have | Open the [web catalog][catalog], pick an instrument and enable its built-in sound. |
 | Play phone pads, gestures, gamepad and keys together in a browser | Open [Performance Studio][performance] or go directly to [Stage][stage]. |
 | Play the Mac trackpad or Magic Mouse, or feel notes through a Force Touch trackpad | Install the [standalone Mac app v0.2.3][stable-dmg]. The [Swift Studio preview][native-preview] also includes four instrument rooms and a shared Stage. |
-| Play a tuned instrument and add Touch Bar or pedal expression in Logic Pro | Install the three Audio Units from the [Apple Silicon plug-in ZIP][mac-plugins]. |
+| Play a tuned instrument and add Touch Bar or pedal expression in Logic Pro | Open **Install Tihulu.command** from the [Apple Silicon quick installer][mac-quick]. |
 | Load the same three plug-ins in a VST3 host | Download for [macOS Apple Silicon][mac-plugins] or [Linux x86_64][linux-plugins]. Both ZIPs include installation notes, licenses and matching source. [Release notes and checksums][plugin-release] |
 
 ## Web studios
@@ -59,7 +59,7 @@ The phone can play the pads while a computer on the same Wi-Fi supplies the MIDI
 
 ## DAW plug-ins
 
-**[Apple Silicon AU + VST3 ZIP][mac-plugins] · [Linux x86_64 VST3 ZIP][linux-plugins] · [GitHub prerelease and SHA256SUMS][plugin-release]**
+**[Mac quick installer][mac-quick] · [Apple Silicon manual AU + VST3 ZIP][mac-plugins] · [Linux x86_64 VST3 ZIP][linux-plugins] · [GitHub prerelease and SHA256SUMS][plugin-release]**
 
 The **0.1.0 Preview 1** bundle contains one instrument and two MIDI controllers. Put all three on one track, or use either controller with another synth. The standalone app is optional when playing directly through the plug-ins.
 
@@ -69,13 +69,23 @@ The **0.1.0 Preview 1** bundle contains one instrument and two MIDI controllers.
 | **Tihulu Touch Bar** | MIDI FX before an instrument | **Keys** plays eight notes. On **Controls**, **Ribbon** sends the selected CC or pitch bend, **Hold** sustains while touched and **Latch** toggles sustain. On a Touch Bar Mac, open **Use physical Touch Bar** and keep the editor focused. The on-screen controls also work with a mouse. |
 | **Tihulu Lid Pedal** | MIDI FX before an instrument | Map a compatible MacBook's hinge to expression (CC11), modulation (CC1), filter (CC74), wah (CC4), sustain (CC64) or pitch bend. Choose **Start lid sensor** and calibrate **Closed angle / Open angle**. On the 13-inch M2 MacBook Pro (`Mac14,7`), use **Manual angle** or automate **Position**. This model has a Touch Bar and lacks the continuous hinge-angle sensor. |
 
+### Quick install on an Apple Silicon Mac
+
+1. [Download the quick installer ZIP][mac-quick] and open it in Finder. In the **Tihulu Logic Quick Install** folder, double-click **Install Tihulu.command**. Keep the **Payload** folder beside it for offline installation.
+2. Terminal shows the package check, installation and validation results. The installer checks the release's SHA-256, copies the three Audio Units and three VST3 plug-ins into your user Library, and tests all three Audio Units with Apple's `auval`. Look for **OK** beside each name. Your own macOS account is sufficient.
+3. If Logic Pro is installed and closed, a Finder launch of the installer opens Logic after validation. If Logic is already open, save your session and reopen it. On a software instrument track, select **Tihulu Scale Piano** in **Instrument** and add **Tihulu Touch Bar** or **Tihulu Lid Pedal** in **MIDI FX**.
+
+Running the installer again checks the existing copies. When it replaces a matching Tihulu bundle it saves the previous version in `~/Library/Application Support/Tihulu/DAW Plug-in Installer/Backups`. Audio Unit validation logs are in `~/Library/Logs/Tihulu`. If macOS requests approval to open the downloaded script, follow [Apple's instructions for opening a trusted download](https://support.apple.com/en-us/102445). [Inspect the installer source](installers/macos/Install%20Tihulu.command)
+
+### Manual installation folders
+
 | Host and platform | Copy from the ZIP | Personal plug-in folder |
 | --- | --- | --- |
 | Logic Pro on Apple Silicon, macOS 13+ | The three `.component` bundles in **Components** | `~/Library/Audio/Plug-Ins/Components` |
 | REAPER or another VST3 host on Apple Silicon, macOS 13+ | The three `.vst3` bundles in **VST3** | `~/Library/Audio/Plug-Ins/VST3` |
 | REAPER or another VST3 host on Linux x86_64 | The three `.vst3` bundles in **VST3** from the Linux build (Ubuntu 24.04) | `~/.vst3` |
 
-Quit the DAW, unzip the download and copy the complete bundles. In Finder, press **⌘⇧G** to enter the folder path. Reopen the DAW and rescan if needed. The Mac preview uses ad hoc signatures. Apple's `auval` passed for all three Audio Units. The VST3 tests loaded all three in one host on macOS and Linux. Physical Touch Bar focus in Logic and live lid capture still need hands-on verification with the target Mac. [Plug-in guide and source][plugin-guide] · [Build and validation results][plugin-tests]
+For manual installation, quit the DAW, unzip the manual download and copy the complete bundles. In Finder, press **⌘⇧G** to enter the folder path. Reopen the DAW and rescan if needed. The Mac preview uses ad hoc signatures. Apple's `auval` passed for all three Audio Units. The VST3 tests loaded all three in one host on macOS and Linux. Physical Touch Bar focus in Logic and live lid capture still need hands-on verification with the target Mac. [Plug-in guide and source][plugin-guide] · [Build and validation results][plugin-tests]
 
 ### Play the plug-ins in Logic Pro
 
@@ -93,7 +103,7 @@ Open one track's FX chain. Insert **Tihulu Touch Bar**, **Tihulu Lid Pedal** and
 ## Türkçe hızlı başlangıç
 
 - **Tarayıcıda çalmak için** [stüdyo kataloğunu aç][catalog]. Telefonda pad veya davul için [Pocket Studio][pocket], kamerayla nota ve akor için [Hand Studio][hand], iki kalemle davul için [Air Drums][drums], Xbox için [Gamepad Studio][gamepad], makamları klavyeden çalmak için [Scale Piano][piano] var. Dört ana çalgıyı aynı pencerede kullanmak için [Performance Studio Stage][stage] seç.
-- **Logic Pro için** [Mac eklenti ZIP’ini indir][mac-plugins]. **Components** içindeki üç dosyayı `~/Library/Audio/Plug-Ins/Components` klasörüne kopyala. Bir **Software Instrument** kanalı aç. **Instrument** yuvasına **Tihulu Scale Piano**, üstündeki **MIDI FX** yuvalarına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Bir notayı basılı tutarken Lid Pedal'daki **Position** sürgüsünü oynatınca ses şiddeti değişir.
+- **Logic Pro için** [Mac hızlı kurucusunu indir][mac-quick]. ZIP’i açıp **Install Tihulu.command** dosyasına çift tıkla. Üç eklentinin yanında **OK** göründüğünde kurulum tamamdır. Logic zaten açıksa projeni kaydedip Logic’i yeniden aç. Bir **Software Instrument** kanalı aç. **Instrument** yuvasına **Tihulu Scale Piano**, üstündeki **MIDI FX** yuvalarına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Bir notayı basılı tutarken Lid Pedal'daki **Position** sürgüsünü oynatınca ses şiddeti değişir.
 - **Trackpad titreşimi ve Magic Mouse için** [bağımsız Mac uygulamasını indir][stable-dmg]. DAW’dan trackpad’e nota göndermek için **NoSpeaker Haptic MIDI In**, trackpad’den DAW’daki synth’e nota göndermek için **NoSpeaker Touch MIDI Out** portunu seç. Dört stüdyolu Swift arayüzü [Mac önizlemesinde][native-preview] yer alıyor.
 
 ## Source and licenses
@@ -242,6 +252,7 @@ Original `nospeaker` v1.0, Cody Collier · [MIT license](LICENSE), upstream [os6
 [native-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c1a87c4329a3de7e1c5f445abf67d24c89137a75/docs/NATIVE_MAC_STUDIO_PARITY.md
 [native-pr]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/585
 [plugin-release]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/tag/daw-plugins-v0.1.0-preview.1
+[mac-quick]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/daw-plugins-v0.1.0-preview.1/Tihulu-Logic-Quick-Install-macOS-arm64.zip
 [mac-plugins]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/daw-plugins-v0.1.0-preview.1/Tihulu-DAW-Plugins-macOS-arm64.zip
 [linux-plugins]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/daw-plugins-v0.1.0-preview.1/Tihulu-DAW-Plugins-Linux-x86_64.zip
 [plugin-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/daw-plugins-v0.1.0-preview.1/daw-plugins
