@@ -1,10 +1,108 @@
-# Tihulu Trackpad & M. Mouse Instrument
+# Tihulu Instrument
 
-**Turn a Force Touch trackpad and a Magic Mouse into expressive musical controllers for macOS and Logic Pro.**
+Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to shape a note while your hands are on the keys. Tihulu has six browser instruments, a native Swift app for Mac hardware, and three plug-ins you can save inside a DAW project.
 
-![TIHULU Trackpad & M. Mouse Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
+![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
-A native SwiftUI haptic music workstation with live surface maps, multi-touch MIDI/MPE, a drum-pad controller, Voice, sequencers and optional system-audio-to-trackpad playback. The app name and macOS icon are **Tihulu Trackpad & M. Mouse Instrument**.
+**[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Download for Logic Pro / macOS VST3][mac-plugins] · [Download Linux VST3][linux-plugins]**
+
+[Web studios](#web-studios) · [Phone to DAW](#play-pocket-studio-from-a-phone-into-your-daw) · [Native Mac app](#native-mac-app) · [DAW plug-ins](#daw-plug-ins) · [Logic setup](#play-the-plug-ins-in-logic-pro) · [REAPER setup](#play-the-vst3-plug-ins-in-reaper) · [Türkçe hızlı başlangıç](#tr-start)
+
+| What would you like to do? | Start here |
+| --- | --- |
+| Play straight away with the equipment you have | Open the [web catalog][catalog], pick an instrument and enable its built-in sound. |
+| Play phone pads, gestures, gamepad and keys together in a browser | Open [Performance Studio][performance] or go directly to [Stage][stage]. |
+| Play the Mac trackpad or Magic Mouse, or feel notes through a Force Touch trackpad | Install the [standalone Mac app v0.2.3][stable-dmg]. The [Swift Studio preview][native-preview] also includes four instrument rooms and a shared Stage. |
+| Play a tuned instrument and add Touch Bar or pedal expression in Logic Pro | Install the three Audio Units from the [Apple Silicon plug-in ZIP][mac-plugins]. |
+| Load the same three plug-ins in a VST3 host | Download for [macOS Apple Silicon][mac-plugins] or [Linux x86_64][linux-plugins]. Both ZIPs include installation notes, licenses and matching source. [Release notes and checksums][plugin-release] |
+
+## Web studios
+
+| Open the studio | What you can play | A first thing to try |
+| --- | --- | --- |
+| [Performance Studio][performance] · [Stage view][stage] | Pocket, Hand, Gamepad and Scale Piano share one browser workspace. Use **Grid**, **Windows** or **Focus** to arrange them for a performance. | Open a rhythm part and a melody part. Set the session BPM for the Pocket, Hand and Gamepad accompaniment. Start each part's transport and choose its sound or MIDI output. |
+| [Pocket Studio][pocket] | Phone or tablet chord pads, drums, fretted or fretless trackpad, Y-axis vibrato, air instrument, MIDI Helper, accompaniment and loops. The mixer routes each part separately. | Start audio and tap a pad. Use built-in sound for a phone-only performance, or pair a computer to send the played notes into your DAW. |
+| [Hand Studio][hand] | Play notes by pinching, trigger assigned chords with finger shapes, and map hand movement to expression, pitch or sustain. Basic and Pro views share the instrument. Song presets include editable voicings for *Kimseye Etmem Şikâyet*. | Start the camera, bring an open hand into view, then pinch to play. Hold the gesture and use an enabled helper to shape the sound. |
+| [Drum Pads & Air Drums][drums] | Play an on-screen kit with touch or computer keys, use two coloured pen tips as camera drumsticks, or use a phone motion stick. Route the kit to internal sound, MIDI or both. | Try a pad first. For the camera kit, capture the pen colours and position the lanes or kit before playing. |
+| [Gamepad Studio][gamepad] | Up to four Xbox-compatible controllers can play different parts. Map buttons, sticks or triggers to melodies, chords, drums or continuous MIDI controls. Use the sequencers and mixer for accompaniment. | Connect a controller, press a button and assign a part to its player. A second player can take drums while the first plays chords. |
+| [Scale Piano][piano] | Play the 113-preset catalog on screen, on a computer keyboard or from a USB MIDI keyboard. Choose a tonic and a tuning from the world, jazz or classical collections, including makam presets. Inspect cents and choose how scale lock treats outside notes. | Choose a makam and play with **Instrument only**. For a MIDI instrument, choose **Connect MIDI**, a destination, and **Per-note chords (MPE)** or **Single-channel melody (CH 1)** to match the receiver. |
+
+Performance Studio opens in English on first use. Select Türkçe to switch languages. For simultaneous playing, leave the studio pages open and enable the devices each part uses. Camera modes request camera access on the device doing the tracking. Built-in sound works without a DAW. To use a browser MIDI destination, open the studio in a Web MIDI-capable browser and grant MIDI access. [Browse all six studios][catalog]
+
+### Play Pocket Studio from a phone into your DAW
+
+The phone can play the pads while a computer on the same Wi-Fi supplies the MIDI port. Both devices use [Pocket Studio][pocket].
+
+1. On the **computer**, open **Mixer → Connect MIDI → Pair with a MIDI receiver**. Under **Receiver MIDI output**, select a destination your DAW can receive, such as an enabled macOS IAC bus. Click **Create invite**.
+2. On the **phone**, open the same pairing panel, paste the invite and choose **Reply to invite**. Paste that reply back on the computer and choose **Accept reply**. Keep the receiver page open.
+3. On the phone, open **Mixer → Part outputs**. Set the part to **MIDI** or **Both**, then select **Paired MIDI receiver** under **MIDI port**. In the DAW, monitor a software-instrument track listening to that MIDI port and channel. Tap a pad to play it.
+
+## Native Mac app
+
+**Stable v0.2.3** is a standalone SwiftUI workstation for macOS 13 and later. Play the trackpad and Magic Mouse as independent melodic surfaces or GM drum pads. Send notes to CoreMIDI, feel them on a compatible Force Touch trackpad, or use both outputs. MIDI Helper lets one hand add vibrato, pitch bend, expression or sustain while the other plays a keyboard. The app also includes Voice, note and drum sequencers, and audio-file or system-audio haptic playback. The stable app appears in Finder as **Tihulu Trackpad & M. Mouse Instrument**. [Download the stable DMG][stable-dmg] · [Full stable feature list](#features)
+
+**Swift Studio Preview** adds **Play Setup → Open Stage → Swift instruments → All four**. Pocket, Hand, Gamepad and Scale Piano share a resizable Stage, and each can open in a separate window under **Studio → Instrument windows**. The full editors remain available for their additional presets, mixers and playing modes. Use **Mac controls** for trackpad, Magic Mouse, Touch Bar, MIDI Helper and lid controls. The separate [tested Preview DMG artifact][native-preview] is from revision `c1a87c4`. GitHub sign-in is required for that Actions download. [Preview guide and device routes][native-guide] · [Development branch and progress][native-pr]
+
+| Swift Preview room | Native performance controls | What to select on the receiving DAW track |
+| --- | --- | --- |
+| Pocket Studio | Pair a Mac-hosted phone or tablet surface to play notes, drums or pedals. Edit the shared 16-step drum pattern. This pairing uses the invitation shown by the native app. | **TIHULU Instrument Builder** for the paired surface |
+| Hand Studio | Native camera tracking for pinch notes, theremin or wah, with root, channel and input monitoring. | **TIHULU Native Hand Studio** and the channel selected in the room |
+| Gamepad Studio | Bind a controller to melody, drums or an expression/pedal role. | **TIHULU Native Gamepad Studio**. Melody uses channel 4, drums use channel 10 and pedals use their selected channel. |
+| Scale Piano | Play the native manual with built-in sound or tuned MIDI. Open the physical-keyboard editor for the external keyboard workflow. | **Tihulu Scale Piano Out**, preserving channels 2–9 for independent pitch bends |
+
+### Which MIDI connection do I use for trackpad haptics?
+
+- **Mac trackpad or Magic Mouse → DAW synth.** Enable MIDI output in the standalone Touch Instrument and select **NoSpeaker Touch MIDI Out** as the track input. Load a software instrument and enable input monitoring.
+- **DAW MIDI notes → Mac trackpad.** Enable the standalone app's MIDI/haptic input and send a MIDI track's output to **NoSpeaker Haptic MIDI In**. Choose the port first, then the channel. A MIDI channel picker by itself only sets the channel for the current destination.
+- **Pocket or Xbox → Mac trackpad in the Swift Preview.** Open **Live Routes**. Pocket receives notes on **TIHULU Pocket Haptics** when its input is armed. The controller route has its own enable control and **Test trackpad**. Touch the Force Touch trackpad to check the physical result. [Preview routing and hardware test][native-guide]
+- **Recorded audio → Mac trackpad.** Use the standalone app's **Audio File** or **Trackpad Speaker** mode for recorded audio and system sound. The DAW plug-ins below exchange notes, controllers and instrument audio with their host. [Stable app features](#features)
+
+## DAW plug-ins
+
+**[Apple Silicon AU + VST3 ZIP][mac-plugins] · [Linux x86_64 VST3 ZIP][linux-plugins] · [GitHub prerelease and SHA256SUMS][plugin-release]**
+
+The **0.1.0 Preview 1** bundle contains one instrument and two MIDI controllers. Put all three on one track, or use either controller with another synth. The standalone app is optional when playing directly through the plug-ins.
+
+| Plug-in | DAW slot | Controls |
+| --- | --- | --- |
+| **Tihulu Scale Piano** | Software instrument | A 32-voice synth with 113 scales and tunings, independently tuned notes, tonic, scale lock and an on-screen keyboard. MIDI velocity, expression, sustain and pitch bend shape the sound. **Pitch source → Scale catalogue** tunes ordinary keyboard notes. Choose **Incoming MIDI** when the source already sends tuned notes and per-channel bends. |
+| **Tihulu Touch Bar** | MIDI FX before an instrument | **Keys** plays eight notes. On **Controls**, **Ribbon** sends the selected CC or pitch bend, **Hold** sustains while touched and **Latch** toggles sustain. On a Touch Bar Mac, open **Use physical Touch Bar** and keep the editor focused. The on-screen controls also work with a mouse. |
+| **Tihulu Lid Pedal** | MIDI FX before an instrument | Map a compatible MacBook's hinge to expression (CC11), modulation (CC1), filter (CC74), wah (CC4), sustain (CC64) or pitch bend. Choose **Start lid sensor** and calibrate **Closed angle / Open angle**. On the 13-inch M2 MacBook Pro (`Mac14,7`), use **Manual angle** or automate **Position**. This model has a Touch Bar and lacks the continuous hinge-angle sensor. |
+
+| Host and platform | Copy from the ZIP | Personal plug-in folder |
+| --- | --- | --- |
+| Logic Pro on Apple Silicon, macOS 13+ | The three `.component` bundles in **Components** | `~/Library/Audio/Plug-Ins/Components` |
+| REAPER or another VST3 host on Apple Silicon, macOS 13+ | The three `.vst3` bundles in **VST3** | `~/Library/Audio/Plug-Ins/VST3` |
+| REAPER or another VST3 host on Linux x86_64 | The three `.vst3` bundles in **VST3** from the Linux build (Ubuntu 24.04) | `~/.vst3` |
+
+Quit the DAW, unzip the download and copy the complete bundles. In Finder, press **⌘⇧G** to enter the folder path. Reopen the DAW and rescan if needed. The Mac preview uses ad hoc signatures. Apple's `auval` passed for all three Audio Units. The VST3 tests loaded all three in one host on macOS and Linux. Physical Touch Bar focus in Logic and live lid capture still need hands-on verification with the target Mac. [Plug-in guide and source][plugin-guide] · [Build and validation results][plugin-tests]
+
+### Play the plug-ins in Logic Pro
+
+1. Create a **Software Instrument** track. In its **Instrument** slot choose **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo**. Click the plug-in keyboard. You should hear a note before connecting an external controller.
+2. In a **MIDI FX** slot above the instrument, insert **Tihulu Touch Bar**. Play its on-screen keys or click **Use physical Touch Bar**. On a Mac without the strip, start with the on-screen keys.
+3. In a second **MIDI FX** slot, insert **Tihulu Lid Pedal**. Leave **Controller** on **Expression (CC11)** and set its channel to the notes' channel. Hold a note on a MIDI keyboard, then move **Position**. The held note changes volume. Choose **Sustain (CC64)** to use the pedal for sustain.
+4. To play your own synth, replace Scale Piano in the **Instrument** slot and leave the two MIDI FX in place. Map the selected controller in that synth if required. If a Tihulu entry is missing, open **Logic Pro → Settings → Plug-in Manager** and use **Reset & Rescan Selection**.
+
+### Play the VST3 plug-ins in REAPER
+
+Open one track's FX chain. Insert **Tihulu Touch Bar**, **Tihulu Lid Pedal** and then **Tihulu Scale Piano**. The first two send MIDI downstream and pass incoming audio. Scale Piano produces the audible signal. For an external keyboard, trackpad or Xbox performance, select its MIDI source on the track, arm it, and turn on input monitoring. In another VST3 host, use its MIDI routing to send notes and CCs from the controller plug-in to the instrument. [Controller routing guide][controller-guide]
+
+<a name="tr-start"></a>
+
+## Türkçe hızlı başlangıç
+
+- **Tarayıcıda çalmak için** [stüdyo kataloğunu aç][catalog]. Telefonda pad veya davul için [Pocket Studio][pocket], kamerayla nota ve akor için [Hand Studio][hand], iki kalemle davul için [Air Drums][drums], Xbox için [Gamepad Studio][gamepad], makamları klavyeden çalmak için [Scale Piano][piano] var. Dört ana çalgıyı aynı pencerede kullanmak için [Performance Studio Stage][stage] seç.
+- **Logic Pro için** [Mac eklenti ZIP’ini indir][mac-plugins]. **Components** içindeki üç dosyayı `~/Library/Audio/Plug-Ins/Components` klasörüne kopyala. Bir **Software Instrument** kanalı aç. **Instrument** yuvasına **Tihulu Scale Piano**, üstündeki **MIDI FX** yuvalarına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Bir notayı basılı tutarken Lid Pedal'daki **Position** sürgüsünü oynatınca ses şiddeti değişir.
+- **Trackpad titreşimi ve Magic Mouse için** [bağımsız Mac uygulamasını indir][stable-dmg]. DAW’dan trackpad’e nota göndermek için **NoSpeaker Haptic MIDI In**, trackpad’den DAW’daki synth’e nota göndermek için **NoSpeaker Touch MIDI Out** portunu seç. Dört stüdyolu Swift arayüzü [Mac önizlemesinde][native-preview] yer alıyor.
+
+## Source and licenses
+
+The web instrument pages are served from [the Pages source tree](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/gh-pages/docs). The [catalog repository](https://github.com/Tihulu/Tihulu-Web-Studio) hosts their shared directory. The stable Mac app's build instructions and upstream credit are below. The plug-in release includes the corresponding Tihulu and JUCE sources in each ZIP. See the [plug-in revision's licensing and attribution](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/daw-plugins-v0.1.0-preview.1/LICENSING.md) for the AGPL-3.0-only downstream code and preserved upstream licenses.
+
+## Standalone Mac app reference
+
+The installation commands, feature list, MIDI setup and diagnostics below apply to the stable Mac app.
 
 > Based on [os6/nospeaker](https://github.com/os6/nospeaker) by **Cody Collier** under the MIT license. We retain the original attribution and upstream source. TIHULU additions are downstream work, not an endorsement by the upstream author.
 
@@ -130,3 +228,22 @@ On macOS with Homebrew, `brew install librsvg` enables icon rendering from the s
 ## Upstream credit
 
 Original `nospeaker` v1.0, Cody Collier · [MIT license](LICENSE), upstream [os6/nospeaker](https://github.com/os6/nospeaker). See [studio/ATTRIBUTION.md](studio/ATTRIBUTION.md), [studio/NOTICE](studio/NOTICE) and [studio/LICENSE](studio/LICENSE).
+
+[catalog]: https://tihulu.github.io/Tihulu-Web-Studio/
+[performance]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/
+[stage]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/?view=stage
+[pocket]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/
+[hand]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/camera/
+[drums]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/camera/drums.html
+[gamepad]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/gamepad-studio/
+[piano]: https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/scale-piano/
+[stable-dmg]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/v0.2.3/Tihulu-Trackpad-M-Mouse-Instrument-macOS.dmg
+[native-preview]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47900109229/artifacts/16098914726
+[native-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c1a87c4329a3de7e1c5f445abf67d24c89137a75/docs/NATIVE_MAC_STUDIO_PARITY.md
+[native-pr]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/585
+[plugin-release]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/tag/daw-plugins-v0.1.0-preview.1
+[mac-plugins]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/daw-plugins-v0.1.0-preview.1/Tihulu-DAW-Plugins-macOS-arm64.zip
+[linux-plugins]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/download/daw-plugins-v0.1.0-preview.1/Tihulu-DAW-Plugins-Linux-x86_64.zip
+[plugin-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/daw-plugins-v0.1.0-preview.1/daw-plugins
+[controller-guide]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/daw-plugins-v0.1.0-preview.1/daw-plugins/controllers/README.md
+[plugin-tests]: https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47921718007
