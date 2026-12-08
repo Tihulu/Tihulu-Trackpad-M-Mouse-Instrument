@@ -1,0 +1,138 @@
+name: Tihulu Logic quick install
+
+on:
+  push:
+    branches: [publish/logic-quick-install-preview1]
+    paths:
+      - installers/macos/**
+      - .github/workflows/logic-quick-install.yml
+  pull_request:
+    paths:
+      - installers/macos/**
+      - .github/workflows/logic-quick-install.yml
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: daw-plugins-v0.1.0-preview.1
+  RELEASE_REPO: Tihulu/Tihulu-Trackpad-M-Mouse-Instrument
+  PLUGIN_ARCHIVE: Tihulu-DAW-Plugins-macOS-arm64.zip
+  PLUGIN_SHA256: 69216c09248a5a73c9b2f05bd9da0f83562d368f5037e6832d028f3826cd82c9
+  QUICK_ARCHIVE: Tihulu-Logic-Quick-Install-macOS-arm64.zip
+
+jobs:
+  verify:
+    name: Build and run the downloaded installer on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Package the installer and original plug-in payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/quick-install"
+          folder="$work/Tihulu Logic Quick Install"
+          mkdir -p "$folder/Payload" "$work/output"
+          src="installers/macos/Install Tihulu.command"
+          test -x "$src"
+          /usr/bin/install -m 0755 "$src" "$folder/Install Tihulu.command"
+          url="https://github.com/$RELEASE_REPO/releases/download/$RELEASE_TAG/$PLUGIN_ARCHIVE"
+          /usr/bin/curl --fail --silent --show-error --location --retry 3 "$url" -o "$folder/Payload/$PLUGIN_ARCHIVE"
+          (cd "$folder/Payload" && printf '%s  %s\n' "$PLUGIN_SHA256" "$PLUGIN_ARCHIVE" | /usr/bin/shasum -a 256 -c -)
+          /usr/bin/ditto -c -k --norsrc --keepParent "$folder" "$work/output/$QUICK_ARCHIVE"
+          (cd "$work/output" && /usr/bin/shasum -a 256 "$QUICK_ARCHIVE" > "$QUICK_ARCHIVE.sha256")
+
+      - name: Extract the user-facing ZIP and run its .command
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/quick-install"
+          /usr/bin/ditto -x -k "$work/output/$QUICK_ARCHIVE" "$work/extracted"
+          extracted="$work/extracted/Tihulu Logic Quick Install"
+          test "$(/usr/bin/stat -f '%Lp' "$extracted/Install Tihulu.command")" = 755
+          cmp 'installers/macos/Install Tihulu.command' "$extracted/Install Tihulu.command"
+          /bin/bash installers/macos/tests/verify-install.sh \
+            "$extracted/Install Tihulu.command" "$extracted/Payload/$PLUGIN_ARCHIVE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-logic-quick-install
+          path: ${{ runner.temp }}/quick-install/output/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Add the verified installer to the existing plug-in prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/publish/logic-quick-install-preview1' && github.repository == 'Tihulu/Tihulu-Trackpad-M-Mouse-Instrument'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: publish-tihulu-logic-quick-install-preview1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-logic-quick-install
+          path: verified
+
+      - name: Upload ZIP and checksum, preserving existing assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_REPO="$RELEASE_REPO"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')" = ab22316a25d927df5d377a66260966645b4d4b5a
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets > release.json
+          jq -e '.isDraft == false and .isPrerelease == true' release.json >/dev/null
+          (cd verified && sha256sum -c "$QUICK_ARCHIVE.sha256")
+          mkdir published
+          has_asset() {
+            jq -e --arg name "$1" 'any(.assets[]; .name == $name)' release.json >/dev/null
+          }
+          if has_asset "$QUICK_ARCHIVE"; then
+            gh release download "$RELEASE_TAG" --pattern "$QUICK_ARCHIVE" --dir published
+            # ZIP timestamps can change on a rerun. Only reuse a publication with
+            # the same members, file types, permissions and exact file contents.
+            python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          def manifest(folder):
+              with ZipFile(Path(folder, os.environ['QUICK_ARCHIVE'])) as archive:
+                  entries = archive.infolist()
+                  if len(entries) != len({item.filename for item in entries}):
+                      raise SystemExit("Duplicate entries in quick installer")
+                  return {item.filename: (item.external_attr >> 16,
+                                          hashlib.sha256(archive.read(item)).digest())
+                          for item in entries}
+
+          if manifest('verified') != manifest('published'):
+              raise SystemExit('Existing installer differs from the tested package. Use a new release version.')
+          PY
+          else
+            if has_asset "$QUICK_ARCHIVE.sha256"; then
+              echo "The existing checksum is missing its published archive." >&2
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" "verified/$QUICK_ARCHIVE"
+            cp "verified/$QUICK_ARCHIVE" published/
+          fi
+          (cd published && sha256sum "$QUICK_ARCHIVE") > "verified/$QUICK_ARCHIVE.sha256"
+          if has_asset "$QUICK_ARCHIVE.sha256"; then
+            gh release download "$RELEASE_TAG" --pattern "$QUICK_ARCHIVE.sha256" --dir published
+            cmp "published/$QUICK_ARCHIVE.sha256" "verified/$QUICK_ARCHIVE.sha256"
+          else
+            gh release upload "$RELEASE_TAG" "verified/$QUICK_ARCHIVE.sha256"
+          fi
