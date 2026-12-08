@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
+void checkStudioMidi();
+
 namespace
 {
 constexpr double sampleRate = 48000.0;
@@ -238,6 +240,65 @@ void checkController(Host& host, const juce::String& path, const juce::String& n
               << cc << " and project recall\n";
 }
 
+// The test button plays through the host even when no browser or hardware is attached.
+void checkStudioFX(Host& host, const juce::String& path, const juce::String& title)
+{
+    auto fx = host.open(path, title);
+    auto audio = emptyBlock(*fx);
+    require(fx->getTotalNumInputChannels() == 2 && fx->getTotalNumOutputChannels() == 2,
+            title + " has no stereo pass-through bus");
+    juce::MidiBuffer events;
+    fx->processBlock(audio, events);
+    require(events.isEmpty(), title + " sent unsolicited MIDI at startup");
+
+    const auto on = juce::MidiMessage::noteOn(7, 68, static_cast<juce::uint8>(73));
+    const auto off = juce::MidiMessage::noteOff(7, 68);
+    events.addEvent(on, 53);
+    events.addEvent(off, 420);
+    audio.setSample(0, 153, -0.25f);
+    audio.setSample(1, 16, 0.75f);
+    fx->processBlock(audio, events);
+    require(events.getNumEvents() == 2 && contains(events, on, 53) && contains(events, off, 420),
+            title + " changed incoming MIDI, its channel or its sample position");
+    require(audio.getSample(0, 153) == -0.25f && audio.getSample(1, 16) == 0.75f,
+            title + " changed the track audio");
+
+    auto& testNote = parameter(*fx, "Test note");
+    testNote.setValueNotifyingHost(1.0f);
+    events.clear();
+    fx->processBlock(audio, events);
+    const auto isMiddleC = [](const juce::MidiBuffer& midi, bool pressed) {
+        for (const auto event : midi)
+        {
+            const auto msg = event.getMessage();
+            if ((pressed ? msg.isNoteOn() : msg.isNoteOff())
+                && msg.isForChannel(1) && msg.getNoteNumber() == 60)
+                return true;
+        }
+        return false;
+    };
+    require(isMiddleC(events, true), title + " did not generate middle C on channel 1");
+    events.clear();
+    fx->processBlock(audio, events);
+    require(events.isEmpty(), title + " retriggered a held test note");
+
+    // Capture state during a gesture to catch accidental note replay on reopening.
+    juce::MemoryBlock state;
+    fx->getStateInformation(state);
+    require(state.getSize() > 0, title + " provided no DAW project state");
+    testNote.setValueNotifyingHost(0.0f);
+    fx->processBlock(audio, events);
+    require(isMiddleC(events, false), title + " failed to release the test note");
+    auto recalled = host.open(path, title);
+    recalled->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    events.clear();
+    recalled->processBlock(audio, events);
+    require(!isMiddleC(events, true), title + " replayed a live note on project reload");
+    fx->releaseResources();
+    recalled->releaseResources();
+    std::cout << "PASS " << title << ": VST3 scan, pass-through, silent startup, test note, release and recall\n";
+}
+
 void rehearseThreePlugins(Host& host, const juce::String& pianoPath,
                           const juce::String& touchPath, const juce::String& lidPath)
 {
@@ -290,13 +351,23 @@ int main(int argc, char** argv)
 {
     try
     {
-        require(argc == 7 && juce::String(argv[1]) == "--scale" && juce::String(argv[3]) == "--touch"
-                && juce::String(argv[5]) == "--lid", "Expected --scale BUNDLE --touch BUNDLE --lid BUNDLE");
+        if (argc == 2 && juce::String(argv[1]) == "--test-midi")
+        {
+            checkStudioMidi();
+            return 0;
+        }
+        require(argc == 13 && juce::String(argv[1]) == "--scale" && juce::String(argv[3]) == "--touch"
+                && juce::String(argv[5]) == "--lid" && juce::String(argv[7]) == "--hand"
+                && juce::String(argv[9]) == "--pocket" && juce::String(argv[11]) == "--gamepad",
+                "Expected --scale BUNDLE --touch BUNDLE --lid BUNDLE --hand BUNDLE --pocket BUNDLE --gamepad BUNDLE");
         juce::ScopedJuceInitialiser_GUI messages;
         Host host;
         checkScale(host, argv[2]);
         checkController(host, argv[4], "Tihulu Touch Bar", 1);
         checkController(host, argv[6], "Tihulu Lid Pedal", 11);
+        checkStudioFX(host, argv[8], "Tihulu Hand Studio FX");
+        checkStudioFX(host, argv[10], "Tihulu Pocket Studio FX");
+        checkStudioFX(host, argv[12], "Tihulu Gamepad Studio FX");
         rehearseThreePlugins(host, argv[2], argv[4], argv[6]);
         return 0;
     }
