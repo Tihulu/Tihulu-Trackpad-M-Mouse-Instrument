@@ -39,7 +39,7 @@ verify_files() {
         plist="$dest/Contents/Info.plist"
         executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
         [[ -x "$dest/Contents/MacOS/$executable" ]] || return 1
-        /usr/bin/lipo -verify_arch arm64 "$dest/Contents/MacOS/$executable"
+        /usr/bin/lipo "$dest/Contents/MacOS/$executable" -verify_arch arm64
         /usr/bin/codesign --verify --strict "$dest"
     done
 }
