@@ -1,12 +1,14 @@
 # Tihulu Instrument
 
+**English** | [Türkçe](README.tr.md)
+
 Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to shape a note while your hands are on the keys. Tihulu has six browser instruments, a native Swift app for Mac hardware, and three plug-ins you can save inside a DAW project.
 
 ![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
 **[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Quick install for Logic Pro / macOS VST3][mac-quick] · [Download Linux VST3][linux-plugins]**
 
-[Web studios](#web-studios) · [Phone to DAW](#play-pocket-studio-from-a-phone-into-your-daw) · [Native Mac app](#native-mac-app) · [DAW plug-ins](#daw-plug-ins) · [Logic setup](#play-the-plug-ins-in-logic-pro) · [REAPER setup](#play-the-vst3-plug-ins-in-reaper) · [Türkçe hızlı başlangıç](#tr-start)
+[Web studios](#web-studios) · [Phone to DAW](#play-pocket-studio-from-a-phone-into-your-daw) · [Native Mac app](#native-mac-app) · [DAW plug-ins](#daw-plug-ins) · [Logic setup](#play-the-plug-ins-in-logic-pro) · [REAPER setup](#play-the-vst3-plug-ins-in-reaper) · [Quick start](#quick-start)
 
 | What would you like to do? | Start here |
 | --- | --- |
@@ -99,12 +101,15 @@ For manual installation, quit the DAW, unzip the manual download and copy the co
 Open one track's FX chain. Insert **Tihulu Touch Bar**, **Tihulu Lid Pedal** and then **Tihulu Scale Piano**. The first two send MIDI downstream and pass incoming audio. Scale Piano produces the audible signal. For an external keyboard, trackpad or Xbox performance, select its MIDI source on the track, arm it, and turn on input monitoring. In another VST3 host, use its MIDI routing to send notes and CCs from the controller plug-in to the instrument. [Controller routing guide][controller-guide]
 
 <a name="tr-start"></a>
+<a name="türkçe-hızlı-başlangıç"></a>
 
-## Türkçe hızlı başlangıç
+## Quick start
 
-- **Tarayıcıda çalmak için** [stüdyo kataloğunu aç][catalog]. Telefonda pad veya davul için [Pocket Studio][pocket], kamerayla nota ve akor için [Hand Studio][hand], iki kalemle davul için [Air Drums][drums], Xbox için [Gamepad Studio][gamepad], makamları klavyeden çalmak için [Scale Piano][piano] var. Dört ana çalgıyı aynı pencerede kullanmak için [Performance Studio Stage][stage] seç.
-- **Logic Pro için** [Mac hızlı kurucusunu indir][mac-quick]. ZIP’i açıp **Install Tihulu.command** dosyasına çift tıkla. Üç eklentinin yanında **OK** göründüğünde kurulum tamamdır. Logic zaten açıksa projeni kaydedip Logic’i yeniden aç. Bir **Software Instrument** kanalı aç. **Instrument** yuvasına **Tihulu Scale Piano**, üstündeki **MIDI FX** yuvalarına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Bir notayı basılı tutarken Lid Pedal'daki **Position** sürgüsünü oynatınca ses şiddeti değişir.
-- **Trackpad titreşimi ve Magic Mouse için** [bağımsız Mac uygulamasını indir][stable-dmg]. DAW’dan trackpad’e nota göndermek için **NoSpeaker Haptic MIDI In**, trackpad’den DAW’daki synth’e nota göndermek için **NoSpeaker Touch MIDI Out** portunu seç. Dört stüdyolu Swift arayüzü [Mac önizlemesinde][native-preview] yer alıyor.
+[Türkçe hızlı başlangıç](README.tr.md#tr-start)
+
+- **Play in a browser.** Open the [studio catalog][catalog]. Pick [Pocket Studio][pocket] for phone pads or drums, [Hand Studio][hand] for camera notes and chords, [Air Drums][drums] for two-pen drumming, [Gamepad Studio][gamepad] for Xbox or [Scale Piano][piano] for keyboard scales and makams. To use the four main instruments in one window, open [Performance Studio Stage][stage].
+- **Play in Logic Pro.** [Download the Mac quick installer][mac-quick], unzip it and double-click **Install Tihulu.command**. Look for **OK** beside all three plug-ins. If Logic is already open, save your project and reopen it. On a **Software Instrument** track, put **Tihulu Scale Piano** in the **Instrument** slot and **Tihulu Touch Bar** and **Tihulu Lid Pedal** in the **MIDI FX** slots. Hold a note and move the lid pedal's **Position** slider to change its volume.
+- **Play the trackpad or Magic Mouse.** [Download the standalone Mac app][stable-dmg]. To feel DAW notes on the trackpad, send them to **NoSpeaker Haptic MIDI In**. To play a DAW synth from the trackpad, select **NoSpeaker Touch MIDI Out** as the track input. The [Mac preview][native-preview] includes the four Swift studios.
 
 ## Source and licenses
 
