@@ -4,7 +4,6 @@
 
 Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to shape a note while your hands are on the keys. Tihulu has six browser instruments, a native Swift app for Mac hardware, and three plug-ins you can save inside a DAW project.
 
-![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
 **[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Quick install for Logic Pro / macOS VST3][mac-quick] · [Download Linux VST3][linux-plugins]**
 
