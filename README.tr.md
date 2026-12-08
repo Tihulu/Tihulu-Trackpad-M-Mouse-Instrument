@@ -4,8 +4,6 @@
 
 USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac donanımını kullanmak için Swift ile yazılmış bir uygulama ve DAW projelerine ekleyebileceğin üç eklenti var.
 
-![Tihulu Instrument simgesi](studio/Resources/TihuluTrackpadMouseIcon.svg)
-
 **[Web stüdyolarını aç][catalog] · [Kararlı Mac uygulamasını indir][stable-dmg] · [Logic Pro / macOS VST3 hızlı kurucusunu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
 
 [Web stüdyoları](#web-studios) · [Telefondan DAW’a MIDI](#phone-to-daw) · [Mac uygulaması](#native-mac) · [DAW eklentileri](#daw-plugins) · [Logic Pro kurulumu](#logic-plugins) · [REAPER kurulumu](#reaper-plugins) · [Hızlı başlangıç](#tr-start)
