@@ -21,9 +21,12 @@ class SilentHandler(SimpleHTTPRequestHandler):
 
 
 def run(browser, origin, desktop_only):
-    desktop_context = browser.new_context()
-    phone_context = browser.new_context()
+    # On a loopback-only CI runner Chromium needs permission to enumerate the
+    # local host candidate. Neither studio starts a microphone or camera here.
+    desktop_context = browser.new_context(permissions=["microphone"])
+    phone_context = browser.new_context(permissions=["microphone"])
     storage = {}
+    retired = False
 
     # Stand-in for the native track. The page uses the production bridge, including
     # its real JSON batches and project-backed localStorage API.
@@ -35,6 +38,9 @@ def run(browser, origin, desktop_only):
         route.fulfill(response=response, body=response.text().replace("<head>", "<head>" + scripts))
 
     def event(route):
+        if retired:
+            route.fulfill(status=409, json={})
+            return
         body = route.request.post_data_json
         assert body["client"] == "pocket-test" and body["revision"] == 1
         if "storage" in body:
@@ -118,6 +124,11 @@ def run(browser, origin, desktop_only):
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
     assert desktop.evaluate("Array.from({length:localStorage.length}, (_, i) => localStorage.getItem(localStorage.key(i))).some(v => v.includes('DAW test chord bank'))")
     assert not desktop.locator("#peer-code").input_value()
+    # The host can revoke this lease while the browser editor is still open.
+    # Unloading the document releases the instrument and its hardware contexts.
+    retired = True
+    desktop.wait_for_url("blob:**", timeout=6000)
+    expect(desktop.get_by_role("heading", name="Studio session ended")).to_be_visible()
     assert not errors, json.dumps(errors)
     print(("Played a Pocket FX editor" if desktop_only else "Paired two Pocket Studios") +
           f", received {len(on)} notes with independent bends, checked note-offs and restored the mixer and named preset.")
@@ -143,7 +154,8 @@ if __name__ == "__main__":
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
-                                             args=["--allow-loopback-in-peer-connection",
+                                             args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                                   "--allow-loopback-in-peer-connection",
                                                    "--disable-features=WebRtcHideLocalIpsWithMdns"])
                 run(browser, f"http://127.0.0.1:{server.server_port}", options.desktop_only)
                 browser.close()

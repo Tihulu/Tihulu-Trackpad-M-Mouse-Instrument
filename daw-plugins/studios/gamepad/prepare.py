@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-only
 """Adapt only the bundled editor's factory routes and connect its track port."""
 from pathlib import Path
 import sys

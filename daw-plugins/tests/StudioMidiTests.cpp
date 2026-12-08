@@ -20,7 +20,9 @@ void checkStudioMidi()
         return output;
     };
     const auto check = [](bool condition, const char* reason) { if (!condition) throw std::runtime_error(reason); };
-    check(process().empty(), "Unsolicited MIDI on startup");
+    check(process(true) == Events{{0x90, 60, 96}}, "First test press before the first render block was dropped");
+    check(process(false) == Events{{0x80, 60, 0}}, "Initial test press did not release");
+    check(process().empty(), "Idle processor sent unsolicited MIDI");
     check(!midi.submit(nullptr, 0) && !send({0xf0, 2, 3}) && !send({0x91, 4})
           && !send({0xb0, 128, 3}) && !send({0xc0, 2, 3}), "Invalid MIDI message accepted");
     const Events chord {{0xc3, 12}, {0xb3, 101, 0}, {0xb3, 100, 0}, {0xb3, 6, 2},

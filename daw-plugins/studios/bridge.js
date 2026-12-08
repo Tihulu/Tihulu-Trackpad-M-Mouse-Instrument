@@ -11,12 +11,14 @@
   const maxPending = 512, batchSize = 128;
   const encoder = new TextEncoder();
   const contents = new Map(Object.entries(boot.storage || {}));
-  const packet = fields => ({client: boot.client, revision: boot.revision, ...fields});
+  let sequence = 0;
+  const packet = fields => ({client: boot.client, revision: boot.revision, seq: ++sequence, ...fields});
   let storageVersion = 0, savedVersion = 0;
   let waiting = [], scheduled = [], scheduleTimer;
   let inFlight = false, pumping = false, ended = false, recovering = false;
   let panicPending = false, heartbeatPending = false, storageTimer;
-  let notice = null;
+  let notice = null, interruptedAt = 0;
+  const interruptionLimitMs = 10000;
 
   // Never expose the browser origin's storage. Several DAW projects may have
   // editors at identical loopback origins during the lifetime of the browser.
@@ -132,6 +134,21 @@
       target.dispatchEvent(event); target.onstatechange?.call(target, event);
     }
   }
+  function endSession() {
+    retire();
+    const tr = document.documentElement.lang === 'tr';
+    const title = tr ? 'Stüdyo oturumu sona erdi' : 'Studio session ended';
+    const instruction = tr ? 'Devam etmek için DAW kanalındaki eklentiden düzenleyiciyi yeniden aç.'
+                           : 'To resume, reopen the editor from the plug-in on your DAW track.';
+    // Replacing the active document also releases its camera, audio contexts,
+    // controller polling and WebRTC peers, including pending media requests.
+    // This page is local and can load even when the native server has stopped.
+    const html = `<!doctype html><html lang="${tr ? 'tr' : 'en'}"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+      <style>:root{color-scheme:light dark;font:18px system-ui}body{max-width:36rem;margin:14vh auto;padding:0 24px}h1{font-size:1.7rem}</style>
+      <main><h1>${title}</h1><p>${instruction}</p></main></html>`;
+    location.replace(URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'})));
+  }
   async function flush() {
     if (ended || inFlight) return;
     const sendingVersion = storageVersion;
@@ -150,9 +167,7 @@
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(message), signal:abort.signal});
       if (ended) return;
       if (response.status === 409) {
-        retire();
-        status('This editor session ended. Open the editor again from its DAW track.',
-               'Bu düzenleyici oturumu sona erdi. Düzenleyiciyi DAW kanalından yeniden aç.');
+        endSession();
         return;
       }
       if (!response.ok) throw new Error('Bridge unavailable');
@@ -160,12 +175,15 @@
       if (result.reload) { retire(); location.reload(); return; }
       if (!result.ok) throw new Error('Bridge unavailable');
       savedVersion = sendingVersion;
-      if (recovering) { recovering = false; status(); }
+      if (recovering) { recovering = false; interruptedAt = 0; status(); }
       succeeded = true;
     } catch {
       if (ended) return;
       // A missed reply may follow delivery. Replaying the batch can double notes.
       // Release the host's owned notes before accepting any more performance input.
+      const now = performance.now();
+      if (!recovering) interruptedAt = now;
+      if (now - interruptedAt >= interruptionLimitMs) { endSession(); return; }
       clearUnsent(); panicPending = true; recovering = true;
       status('DAW output interrupted. Reconnecting…', 'DAW çıkışı kesildi. Yeniden bağlanılıyor…');
     } finally {

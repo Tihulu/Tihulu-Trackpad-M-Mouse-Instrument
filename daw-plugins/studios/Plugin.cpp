@@ -20,7 +20,7 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     juce::String client, url;
     int revision = 1;
     juce::uint32 lastSeen = 0;
-    juce::int64 received = 0;
+    juce::int64 received = 0, lastSequence = 0;
     bool expired = false;
     std::unique_ptr<studio::Server> server;
     static bool validStorage(const juce::var& value) {
@@ -33,6 +33,7 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         const juce::ScopedLock lock(mutex);
         midi.invalidate();
         client = juce::Uuid().toString();
+        lastSequence = 0;
         lastSeen = juce::Time::getMillisecondCounter();
         expired = false;
         auto data = studio::object();
@@ -52,36 +53,47 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         const juce::ScopedLock lock(mutex);
         if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
         if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
+        const auto seq = message.getProperty("seq", {});
+        if (!seq.isVoid() && ((!seq.isInt() && !seq.isInt64()) || static_cast<juce::int64>(seq) < 1)) return {400, "{}"};
+        if (!seq.isVoid() && static_cast<juce::int64>(seq) <= lastSequence) return {200, "{\"ok\":true}"};
+        const auto op = message.getProperty("op", {}).toString();
+        if (op.isNotEmpty() && op != "panic" && op != "close") return {400, "{}"};
+        const auto next = message.getProperty("storage", {});
+        if (message.hasProperty("storage") && !validStorage(next)) return {400, "{}"};
+        struct Input { juce::uint8 bytes[3] {}; int length = 0; };
+        std::array<Input, 128> inputs;
+        int count = 0;
+        if (message.hasProperty("midi")) {
+            auto* batch = message["midi"].getArray();
+            if (batch == nullptr || batch->size() > static_cast<int>(inputs.size())) return {400, "{}"};
+            for (const auto& item : *batch) {
+                auto* bytes = item.getArray();
+                if (bytes == nullptr || bytes->size() < 2 || bytes->size() > 3) return {400, "{}"};
+                const int group = static_cast<int>(bytes->getReference(0)) >> 4;
+                if (group < 8 || group > 14 || bytes->size() != (group == 12 || group == 13 ? 2 : 3)) return {400, "{}"};
+                auto& input = inputs[static_cast<size_t>(count++)];
+                input.length = bytes->size();
+                for (int i = 0; i < input.length; ++i) {
+                    const auto& value = bytes->getReference(i);
+                    const int number = static_cast<int>(value);
+                    if (!value.isInt() || number < 0 || number > (i == 0 ? 239 : 127)) return {400, "{}"};
+                    input.bytes[i] = static_cast<juce::uint8>(number);
+                }
+            }
+        }
+        if (!seq.isVoid()) lastSequence = static_cast<juce::int64>(seq);
         lastSeen = juce::Time::getMillisecondCounter();
         expired = false;
-        auto op = message.getProperty("op", {}).toString();
-        if (message.hasProperty("storage")) {
-            auto next = message["storage"];
-            if (!validStorage(next)) return {400, "{}"};
-            storage = std::move(next);
+        if (!next.isVoid()) {
+            storage = next;
             triggerAsyncUpdate();
         }
         if (op == "panic" || op == "close") {
             midi.invalidate();
             if (op == "close") client.clear();
-        } else if (message.hasProperty("midi")) {
-            auto* batch = message["midi"].getArray();
-            if (batch == nullptr || batch->size() > 128) return {400, "{}"};
-            for (const auto& item : *batch) {
-                auto* bytes = item.getArray();
-                if (bytes == nullptr || bytes->size() < 2 || bytes->size() > 3) return {400, "{}"};
-                const int status = static_cast<int>(bytes->getReference(0));
-                const auto group = status >> 4;
-                if (group < 8 || group > 14 || bytes->size() != (group == 12 || group == 13 ? 2 : 3)) return {400, "{}"};
-                juce::uint8 raw[3] {};
-                for (int i = 0; i < bytes->size(); ++i) {
-                    const auto& v = bytes->getReference(i);
-                    int number = static_cast<int>(v);
-                    if (!v.isInt() || number < 0 || number > (i == 0 ? 239 : 127)) return {400, "{}"};
-                    raw[i] = static_cast<juce::uint8>(number);
-                }
-                if (running.load() && midi.submit(raw, bytes->size())) ++received;
-            }
+        } else if (running.load()) {
+            for (int i = 0; i < count; ++i)
+                if (midi.submit(inputs[i].bytes, inputs[i].length)) ++received;
         }
         return {200, "{\"ok\":true}"};
     }

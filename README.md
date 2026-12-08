@@ -2,6 +2,8 @@
 
 **Make music with the devices you already own. Build the instrument you imagine.**
 
+**DAW plug-ins · Eklentiler** — Camera, Pocket phone pairing and Xbox MIDI FX for Logic and VST3 hosts. [English guide](daw-plugins/README.md) · [Türkçe kurulum ve çalma kılavuzu](daw-plugins/README.tr.md)
+
 ![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
 An open-source, local-first musical platform for beginners, performers, composers and developers. Turn touch surfaces into instruments and expressive MIDI controllers; explore new sounds, extend your existing gear and play together. Native macOS is the host. Phones, tablets, game controllers, cameras and motion sensors are part of the expanding experimental platform.

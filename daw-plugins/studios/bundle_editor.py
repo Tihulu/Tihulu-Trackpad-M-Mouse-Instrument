@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-only
 """Build the offline, per-instance studio editors, with the bridge before app startup."""
 import argparse
 from pathlib import Path

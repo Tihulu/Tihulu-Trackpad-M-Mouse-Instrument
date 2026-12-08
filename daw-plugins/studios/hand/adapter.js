@@ -67,7 +67,7 @@
       timer = setTimeout(save, 100);
     }
     for (const event of ['input', 'change', 'click']) document.addEventListener(event, scheduleSave);
-    window.addEventListener('pagehide', save);
+    window.addEventListener('pagehide', save, {capture: true});
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) save();
     });

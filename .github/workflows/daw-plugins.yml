@@ -33,6 +33,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Check the editor bridge and instrument asset references
+        run: |
+          node daw-plugins/studios/test-bridge.mjs
+          python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -49,6 +53,11 @@ jobs:
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
       - name: Build the plug-in bundles and test host
         run: cmake --build build-daw --config Release
+      - name: Play the camera and Xbox editors from the packaged assets
+        if: runner.os == 'Linux'
+        run: |
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/hand/test-camera.py build-daw/tihulu-editor.zip
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/gamepad/test-gamepad.py build-daw/tihulu-editor.zip
       - name: Play the VST3 bundles on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a ctest --test-dir build-daw -C Release --output-on-failure

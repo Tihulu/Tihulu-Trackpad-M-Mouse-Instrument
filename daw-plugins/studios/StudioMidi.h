@@ -17,7 +17,11 @@ public:
             ch.host.fill(0);
             ch.upstream = Channel{}.upstream;
         }
-        invalidate();
+        // A host may render its first block only after the user presses Test
+        // note. There is no stale gesture to cancel on a fresh processor.
+        if (prepared || written.load(std::memory_order_acquire) != consumed.load(std::memory_order_relaxed))
+            invalidate();
+        prepared = true;
     }
 
     // May be called from the host or the serialized editor transport producer.
@@ -103,7 +107,7 @@ private:
     std::array<Event, capacity> queue {};
     std::atomic<std::uint32_t> written {0}, consumed {0}, generation {1};
     std::uint32_t playingGeneration = 1;
-    bool bypassed = false, testWasDown = false, testPlaying = false;
+    bool prepared = false, bypassed = false, testWasDown = false, testPlaying = false;
     juce::MidiBuffer generated;
 
     // Only momentary controls with a defined release value are reset. Incoming

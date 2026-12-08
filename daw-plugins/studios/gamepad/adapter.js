@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-only
 // Loaded only by the plug-in edition. The studio owns its mappings, MIDI tuning,
 // controller polling, preset storage, and the user's explicit Start/Stop gesture.
 window.TihuluGamepadFX = Object.freeze({

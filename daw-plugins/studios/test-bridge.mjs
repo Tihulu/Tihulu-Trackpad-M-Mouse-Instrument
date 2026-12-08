@@ -10,13 +10,13 @@ const win = new EventTarget();
 win.__TihuluBoot = {client:'one', revision:7, storage:{bank:'old'}};
 const browser = {};
 const timers = new Set();
-let reload = false, response;
+let reload = false, retiredPage, response;
 const requests = [], beacons = [];
 const scope = {
   window: win, navigator: browser, URL, AbortController, TextEncoder, DOMException, EventTarget, Event, Blob,
   setTimeout, clearTimeout, queueMicrotask, performance,
-  document: {currentScript:{src:base + 'bridge.js'}, body:null},
-  location: {origin:new URL(base).origin, reload() { reload = true; }},
+  document: {documentElement:{lang:'en'}, currentScript:{src:base + 'bridge.js'}, body:null},
+  location: {origin:new URL(base).origin, reload() { reload = true; }, replace(url) { retiredPage = url; }},
   setInterval(f, ms) { const timer = setInterval(f, ms); timers.add(timer); return timer; },
   clearInterval,
   async fetch(url, options) {
@@ -69,6 +69,14 @@ try {
   await pause(15);
   assert.deepEqual(requests.at(-1).midi,[[0x82,60,0]]);
 
+  const previous = requests.length;
+  for (let i=0; i<512; i++) out.send([0xb3,1,37]);
+  assert.throws(()=>out.send([0x93,64,100]), /queue full/);
+  await pause(15);
+  assert.deepEqual(requests.slice(previous).map(({op,midi})=>[op,midi]), [['panic',[]]]);
+  const sequences = requests.map(r=>r.seq);
+  assert.ok(sequences.every((n,i)=>Number.isSafeInteger(n) && n>0 && (!i || n>sequences[i-1])));
+
   response = async () => ({status:409});
   out.send([0x94,59,80]); await pause(15);
   assert.equal(out.state,'disconnected');
@@ -76,5 +84,25 @@ try {
   win.dispatchEvent(new Event('pagehide'));
   assert.equal(beacons.length,0);
   assert.equal(reload,false);
+  assert.match(retiredPage, /^blob:/);
+  assert.match(await (await fetch(retiredPage)).text(),/Studio session ended/);
+  URL.revokeObjectURL(retiredPage);
+
+  // A removed plug-in cannot answer the next heartbeat with a 409. Let brief
+  // interruptions reconnect, then unload the instrument if the server is gone.
+  let now = 500, tick, stopped;
+  const second = Object.assign(new EventTarget(), {__TihuluBoot:win.__TihuluBoot});
+  const offline = {...scope, window:second, navigator:{}, performance:{now:()=>now},
+    fetch:async()=>{throw Error('Server removed');},
+    location:{...scope.location, replace(url) {stopped=url;}},
+    setInterval(callback) {tick=callback; return 0;}, clearInterval() {}};
+  vm.runInNewContext(source, offline);
+  tick(); await pause(5);
+  assert.equal(stopped,undefined);
+  now += 9000; tick(); await pause(5);
+  assert.equal(stopped,undefined);
+  now += 1001; tick(); await pause(5);
+  assert.match(stopped,/^blob:/);
+  URL.revokeObjectURL(stopped);
   console.log('Bridge batches, microtonal ordering, scheduling, panic, project storage, lost replies and lease revocation passed.');
 } finally { for(const timer of timers) clearInterval(timer); }
