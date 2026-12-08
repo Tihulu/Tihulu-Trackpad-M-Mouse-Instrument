@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {TunedMidi} from './tuned-midi.js';
+import {MelodyMidi} from './melody-midi.js';
+import {TunedMidi} from './tuned-midi.js?v=xbox-tuning-1';
 /** Web MIDI routing with explicit destinations and note/control ownership. */
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, number(value, fallback)));
@@ -18,9 +19,10 @@ export class MidiManager {
     this._notes = new Map(); this._ownerNotes = new Map(); this._controls = new Map();
     this._channels = new Map(); this._pendingSilence = new Map(); this._knownOutputs = new Set();
     this._lastFull = -Infinity;
+    this.melody = new MelodyMidi({send:(id,bytes)=>this._sendMember(id,bytes), remember:(...args)=>this._rememberSilence(...args)});
     this.tuning = new TunedMidi({
       send:(id,bytes)=>this._sendMember(id,bytes), remember:(...args)=>this._rememberSilence(...args),
-      busy:(id,ch)=>[...this._notes.values()].some(n=>n.portId===id && n.channel===ch),
+      busy:(id,ch)=>this.melody.ownsChannel(id,ch) || [...this._notes.values()].some(n=>n.portId===id && n.channel===ch),
       onFull:()=>{if(now()-this._lastFull>1500){this._lastFull=now();this.onStatus('tuning-full','tuning-full');}},
     });
     this._sequence = 0; this.sentCount = 0; this.lastSent = null;
@@ -85,9 +87,9 @@ export class MidiManager {
   }
   sustainActive(outputId, channel) {
     if (!outputId || !this._port(outputId)) return false;
-    return this._pedalsDown.has(destinationKey(outputId, channel, 'sustain'));
+    return this.melody.sustainActive(outputId,channel) || this._pedalsDown.has(destinationKey(outputId, channel, 'sustain'));
   }
-  send(outputId, bytes) {
+  send(outputId, bytes, mode) {
     const data = Array.from(bytes || []);
     if (!data.length || !data.every(Number.isInteger) || data[0] < 0x80 || data[0] > 0xef || data.slice(1).some(value => value < 0 || value > 127)) return false;
     const expected = (data[0] & 0xf0) === 0xc0 || (data[0] & 0xf0) === 0xd0 ? 2 : 3;
@@ -95,6 +97,7 @@ export class MidiManager {
     const port = this._port(outputId);
     if (!port) return false;
     this._channel(port.id, (data[0] & 15) + 1);
+    if(mode==='melody' && this.melody.control(port.id,data))return true;
     const sent = this._sendPort(port, data);
     if(sent)this.tuning.mainMessage(port.id,data);
     return sent;
@@ -105,14 +108,26 @@ export class MidiManager {
     this._channel(port.id,(bytes[0]&15)+1);
     return this._sendPort(port,bytes);
   }
-  noteOn(outputId, channel, note, velocity = 100, owner, members = null) {
+  noteOn(outputId, channel, note, velocity = 100, owner, members = null, mode = null) {
     const port = this._port(outputId);
     if (!port) return false;
-    if(members && Number.isFinite(note) && !Number.isInteger(note) && velocity>0)
-      return this.tuning.noteOn(port.id,channel,note,int(velocity,1,127,100),String(owner),members);
-    channel = int(channel, 1, 16, 1); note = int(note, 0, 127, 60); velocity = int(velocity, 0, 127, 100);
-    owner = String(owner ?? `note:${port.id}:${channel}:${note}`);
+    channel = int(channel, 1, 16, 1);
+    velocity = int(velocity, 0, 127, 100);
     if (!velocity) return this.noteOff(port.id, channel, note, owner);
+    const fractional=Number.isFinite(note) && !Number.isInteger(note);
+    if(mode==='melody' || mode==='mpe' || (members && fractional)) {
+      if(!Number.isFinite(note) || note<0 || note>127)return false;
+      const voiceOwner=String(owner ?? `note:${port.id}:${channel}:${note}`);
+      if(mode==='melody') {
+        if([...this._notes.values()].some(v=>v.portId===port.id && v.channel===channel) ||
+          [...this.tuning.voices.values()].some(v=>v.port===port.id && v.member===channel))return false;
+        return this.melody.noteOn(port.id,channel,note,velocity,voiceOwner);
+      }
+      return this.tuning.noteOn(port.id,channel,note,velocity,voiceOwner,members??[],mode);
+    }
+    note = int(note, 0, 127, 60);
+    owner = String(owner ?? `note:${port.id}:${channel}:${note}`);
+    if(this.melody.ownsChannel(port.id,channel))return false;
     const key = destinationKey(port.id, channel, note);
     let active = this._notes.get(key);
     // Sharing a pitch on the same MIDI channel cannot create independent voices.
@@ -149,9 +164,11 @@ export class MidiManager {
     return true;
   }
   noteOff(outputId, channel, note, owner) {
-    if(this.tuning.noteOff(String(owner)))return true;
-    note = int(note, 0, 127, 60); channel = int(channel, 1, 16, 1);
+    channel = int(channel, 1, 16, 1);
     const portId = outputId || this.outputs[0]?.id || '';
+    const voiceOwner=String(owner ?? `note:${portId}:${channel}:${note}`);
+    if(this.melody.noteOff(voiceOwner) || this.tuning.noteOff(voiceOwner))return true;
+    note = int(note, 0, 127, 60);
     owner = String(owner ?? `note:${portId}:${channel}:${note}`);
     let released = false;
     // Release the original destination even if its player was rerouted meanwhile.
@@ -181,12 +198,12 @@ export class MidiManager {
     if (!bytes) return false;
     const encoded = bytes.join(',');
     if (!force && encoded === control.lastEncoded) return true;
-    if (!this.send(control.portId, bytes)) { this._rememberSilence(control.portId, control.channel, undefined, control.action); return false; }
+    if (!this.send(control.portId, bytes,control.mode)) { this._rememberSilence(control.portId, control.channel, undefined, control.action); return false; }
     this._pendingSilence.get(control.portId)?.controls.delete(`${control.channel}:${control.action}`);
     control.lastEncoded = encoded;
     return true;
   }
-  control(outputId, channel, action, value, owner = 'global') {
+  control(outputId, channel, action, value, owner = 'global', mode = null) {
     if (action === 'panic') { if (value) this.panic(outputId); return true; }
     if (action === 'pitchReset') { action = 'pitch'; value = 0; }
     const port = this._port(outputId);
@@ -200,11 +217,14 @@ export class MidiManager {
     const key = destinationKey(port.id, channel, action);
     if (!this._controls.has(key)) this._controls.set(key, { portId: port.id, channel, action, owners: new Map(), lastEncoded: '' });
     const control = this._controls.get(key);
+    if(control.mode!==mode)control.lastEncoded='';
+    control.mode=mode;
     control.owners.set(String(owner), { value, sequence: ++this._sequence });
     return this._applyControl(control);
   }
   releaseOwner(owner, resetControls = true) {
     owner = String(owner);
+    this.melody.releaseOwner(owner);
     this.tuning.releaseOwner(owner);
     for (const key of [...(this._ownerNotes.get(owner) || [])]) this._releaseNoteOwner(owner, key);
     if (resetControls) for (const [key, control] of [...this._controls]) {
@@ -215,6 +235,7 @@ export class MidiManager {
   }
   releasePrefix(prefix, resetControls = true) {
     prefix = String(prefix);
+    this.melody.releaseWhere(v=>v.owner.startsWith(prefix));
     this.tuning.releaseWhere(v=>v.owner.startsWith(prefix));
     const owners = new Set(this._ownerNotes.keys());
     if (resetControls) for (const control of this._controls.values()) for (const owner of control.owners.keys()) owners.add(owner);
@@ -223,6 +244,7 @@ export class MidiManager {
   stopPlayer(playerKey) { this.releasePrefix(typeof playerKey === 'number' ? `p${playerKey}:` : String(playerKey)); }
   panic(outputId) {
     const target = outputId || null;
+    this.melody.clear(target);
     this.tuning.clear(target);
     for (const [key, active] of [...this._notes]) {
       if (target && active.portId !== target) continue;
@@ -268,8 +290,11 @@ export class MidiManager {
   _refresh(event) {
     const connected = new Set(this.outputs.map(port => port.id));
     for (const id of this._knownOutputs) if (!connected.has(id)) {
+      this.melody.clear(id);
       this.tuning.clear(id);
-      for (const channel of this._channels.get(id) || []) this._pedalsDown.delete(destinationKey(id, channel, 'sustain'));
+      for (const channel of this._channels.get(id) || []) {
+        if(this._pedalsDown.delete(destinationKey(id,channel,'sustain')))this._rememberSilence(id,channel,undefined,'sustain');
+      }
       for (const [key, active] of [...this._notes]) if (active.portId === id) {
         this._rememberSilence(id, active.channel, active.note);
         for (const owner of [...active.owners]) this._releaseNoteOwner(owner, key);

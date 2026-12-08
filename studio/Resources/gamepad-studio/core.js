@@ -1,6 +1,6 @@
 import {normalizeAccompaniment} from './gamepad-accompaniment.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {normalizeBank} from './world-bank.js';
+import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
@@ -97,6 +97,7 @@ export function createPlayer(index = 0) {
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,
     inputChannel: channels[id], midiThru: false,
+    worldBank: normalizeBank({midi:'voices'},id),
     ...(role === 'pads' ? {padPreset: 'notes'} : {}),
     ...mappings(role),
   };

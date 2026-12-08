@@ -1,48 +1,70 @@
-# Tihulu Instrument DAW plug-ins · Preview
+# Tihulu DAW plug-ins
 
-Play a tuned instrument and two independent MIDI controllers inside your DAW. On macOS the bundle contains three Audio Units for Logic Pro and three VST3 plug-ins for hosts such as REAPER. The Linux bundle contains the three VST3 plug-ins.
+<details>
+<summary><strong>Türkçe</strong></summary>
 
-| Plug-in | DAW slot | What to play |
+[English](#guide-english) · [Türkçe bağlantısı](README.tr.md)
+
+DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için altı Audio Unit ve VST3 destekleyen programlar için aynı altı eklentinin VST3 sürümleri bulunur. Linux paketi altı VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
+
+| Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
-| Tihulu Scale Piano | Instrument | Choose a scale or makam, select a tonic and play the on-screen keys or any MIDI input. The synth renders up to 32 voices and tunes each note independently. |
-| Tihulu Touch Bar | MIDI FX before the instrument | Play eight keys from the physical Mac Touch Bar or the editor. Use Hold sustain, Latch sustain or the Position control. |
-| Tihulu Lid Pedal | MIDI FX before the instrument | Move the lid on a Mac with a supported angle sensor, play the on-screen angle simulator, or automate Position. Expression (CC11) is the default output. |
+| **Tihulu Scale Piano** | Instrument | Ekrandaki piyano veya MIDI ile 32 sesli synth’i çal. 113 dizi ve makamdan birini seç ya da gelen mikrotonal MIDI’yi kullan. |
+| **Tihulu Hand Studio FX** | MIDI FX | Kamerayla melodi, parmak akorları ve ifade kontrolleri çal. Akorun her sesini düzenle, repertuvar seç, preset kaydet veya ekrandaki davul padlerine dokun. |
+| **Tihulu Pocket Studio FX** | MIDI FX | Bilgisayardaki Pocket editörünü çal veya telefonunu kablosuz kontrolcü olarak eşleştir. Padleri, akorları, sekansları, hareketi, el kamerasını ve dokunmatik yüzeyi kanala yönlendir. |
+| **Tihulu Gamepad Studio FX** | MIDI FX | Dörde kadar uyumlu oyun kumandasını davul, nota, mikrotonal akor ve MIDI kontrollerine eşle. Her oyuncunun tuşlarını, repertuvarını ve sekansını düzenle. |
+| **Tihulu Touch Bar** | MIDI FX | Sekiz tuşu, sürekli kontrol veren şeridi, basılı tutulan veya kilitlenen sustain’i kullan. Eklenti penceresinde de çalabilirsin. |
+| **Tihulu Lid Pedal** | MIDI FX | Uyumlu Mac’in kapak açısını, elle girdiğin açıyı veya DAW otomasyonunu expression, sustain, pitch bend ya da seçtiğin MIDI kontrolüne çevir. |
 
-## Install on Mac
+## Kurulum
 
-1. Unzip the download and quit your DAW.
-2. For Logic Pro, use Finder → Go → Go to Folder and enter `~/Library/Audio/Plug-Ins/Components`. Copy the three **.component** bundles from **Components** into that folder. Create the folder if needed.
-3. For a VST3 host, copy the three **.vst3** bundles from **VST3** into `~/Library/Audio/Plug-Ins/VST3`. On Linux the user directory is `~/.vst3`.
-4. Open your DAW. If Logic hasn't picked up a component, open **Logic Pro → Settings → Plug-in Manager**, find the Tihulu entries, and use **Reset & Rescan Selection**. Use a build that matches your DAW architecture. These are development builds with ad hoc signatures on macOS.
+**Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.
 
-## First performance in Logic Pro
+Elle kurmak için **Components** içindeki altı `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki altı `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan altı VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
-1. Add a software instrument track. In the **Instrument** slot choose **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo**. Open Scale Piano and click a piano key to check the audio path.
-2. Insert **Tihulu Touch Bar** in a **MIDI FX** slot above that instrument. Start with its on-screen keys. On a Touch Bar Mac, click **Use physical Touch Bar** in the plug-in window and play the keys on the strip. Switch the strip to **Controls** for the continuous ribbon and sustain controls. The ribbon sends the destination selected in **Controller**. The physical layout is contextual: the plug-in window needs focus and the host must expose its Touch Bar responder. The Mac Studio application can also send Touch Bar MIDI to the armed DAW track when the host owns the strip.
-3. Add **Tihulu Lid Pedal** to a second MIDI FX slot before Scale Piano. Keep **Controller** on **Expression (CC11)** and match **Channel** to the notes (both controllers default to 1). Hold a note on the Touch Bar editor or a MIDI keyboard and move **Position** to hear the level change. For hands-free expression, click **Start lid sensor** and gently vary the opening. The editor shows live degrees and pedal percentage when it receives samples.
-4. To hear another synth, replace only the instrument. Choose a MIDI destination the new synth responds to, such as modulation, expression, a MIDI-learned filter or pitch bend. For sustain, select **Sustain (CC64)**.
+## İlk sesi al
 
-The lid reads the supported Apple HID angle report with the editor open. Set **Closed angle** and **Open angle** to the ends of your comfortable playing range and enable **Reverse lid direction** if desired. The more open value must be higher. Physical access depends on the Mac model and the way the DAW hosts the plug-in. A failed read is reported in the editor. The **Manual angle** slider uses the same degree calibration and direction as live input. **Position** supplies a normalized pedal value and is available for DAW automation. Physical capture is explicitly started for each session.
+1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına beş kontrolcüden birini ekle.
+2. **REAPER**. Kanalın FX zincirinde kullanacağın **VST3** kontrolcüyü **VST3i: Tihulu Scale Piano** veya başka bir synth’in önüne koy. Harici bir MIDI klavye de kullanıyorsan kanalda MIDI girişini seç, kaydı hazırla ve giriş dinlemeyi aç. Diğer DAW’larda eklentinin ürettiği notalar, CC ve pitch bend mesajları sonraki enstrümana iletilmeli.
+3. **Hand, Pocket veya Gamepad**. Eklenti penceresinde **Türkçe**’ye tıkla. **Test notasını basılı tut** düğmesine bas. Sonraki enstrümandan C4 duyarsın. Bırak ve **Tarayıcıda aç**’ı seç. Açılan tam stüdyo editöründeki **DAW track** hedefi bu eklentinin bulunduğu kanala gider. **MIDI channel** ise o hedefte kullanılacak MIDI kanal numarasını seçer.
+4. Mac’te **Eklentide aç** ile editörü DAW’ın içinde de açabilirsin. Kamera, kumanda veya telefon bağlantısı bu görünümde kullanılamıyorsa **Tarayıcıda aç**’ı kullan. Aynı eklenti için yeni bir editör açıldığında kontrol yeni pencereye geçer. Çaldığın editörü açık tut. Eklentideki **Durdur** o örneğin çaldığı sesleri bırakır ve editör bağlantısını kapatır.
 
-The 13-inch M2 MacBook Pro (2022, `Mac14,7`) has a Touch Bar. This model does not expose the continuous lid-angle sensor used here. Use **Manual angle**, **Position** automation, or a MIDI expression controller for the pedal on that machine. The project records the [model-specific hardware inventory](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c4ee91aa7df133afc06651a93b78a91aad745038/docs/PRODUCT_ACCEPTANCE.md#L379-L382), and the [upstream compatibility table](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L147-L154) identifies the same limitation. The read-only sensor signature is based on research by Sam Gold (LidAngleSensor, Apache-2.0).
+### El kamerası ve mikrotonal akorlar
 
-## REAPER and other MIDI sources
+**Tihulu Hand Studio FX** editöründe **Play with** menüsünden düzeni seç. **Start camera** ile kamerayı başlatıp tarayıcıya izin ver. Melodi düzeninde açık elini kameraya göster, sonra başparmağınla işaret parmağını birleştirerek çal. Örneğin **Song presets → World → Turkish / Ottoman** altında makamı ve eseri seçip **Load preset**’e tıkla. Birden beşe kadar parmak gösterdiğinde ekrandaki karşılık gelen akor çalar. *Kimseye Etmem Şikâyet* için **Open full score** sahneyi açar. Kamera kapalıyken de buradaki beş akor düğmesini basılı tutarak seslerini deneyebilirsin.
 
-In REAPER open the track FX chain, insert **VST3: Tihulu Touch Bar**, **VST3: Tihulu Lid Pedal**, then **VST3i: Tihulu Scale Piano**. For an external controller, select its MIDI input, arm the track and enable input monitoring. The two controllers also pass incoming notes and audio. Hosts must forward plug-in MIDI output, including controller messages, to the next instrument.
+Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords · automatic channels** seç. Tihulu Scale Piano’da **Pitch source → Incoming MIDI** kullan. Başka bir synth kullanıyorsan gelen nota kanallarını kabul etmesini sağla ve pitch bend aralığını **±2 yarım ses** yap veya RPN ile pitch bend hassasiyeti alımını aç. Böylece aynı akordaki iki nota farklı sent değerleriyle çalabilir. Düzenlediğin akor bankasını **Song presets → Save this setup** ile adlandırarak **My presets** içine kaydet. Hand editörünün üstündeki davul ve kalem kamerası bağlantısından açılan sayfa, GM davul notalarını 10. kanala gönderir.
 
-For a Trackpad, Magic Mouse, Xbox or Pocket Studio performance, enable MIDI output in its Tihulu Studio and select that source as the DAW track input. For example, Gamepad Studio can send to **Tihulu Gamepad Studio Out**. The track can feed the same Scale Piano instance while the Lid Pedal adds expression on its channel. The DAW plug-ins do not need to own those devices. The app's Touch Bar MIDI-only route uses **NoSpeaker Touch MIDI Out**. Its combined trackpad and MIDI output uses **TIHULU Touch Bar**. Choose one performance input for each physical control to avoid doubling events.
+### Telefonu Pocket Studio ile bağla
 
-## Tuning and saved sessions
+1. Bilgisayarı ve telefonu aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç**, ardından **Telefonu eşleştir → Davet oluştur** seç.
+2. Telefonda Pocket Studio’nun web sayfasını aç. **Mikser → MIDI alıcısıyla eşleştir** bölümüne daveti yapıştır ve **Davete yanıt ver**’e dokun. Telefondaki yanıtı bilgisayardaki eşleştirme ekranına yapıştırıp **Yanıtı kabul et**’i seç. [Telefonda Pocket Studio’yu aç](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/)
+3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
+4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
-**Pitch source → Scale catalogue** uses the same 113 presets as the web instrument. Select the tonic and use **Scale lock** to mute out-of-scale keys in chromatic layouts. Dense tunings use consecutive keys for successive degrees. Finite scales stop at the ends of their documented pitch set. Incoming note velocity, per-channel pitch bend, expression and sustain shape the synth.
+### Xbox ve diğer kumandalar
 
-**Pitch source → Incoming MIDI** is for sources that already send tuned notes and pitch bends, including the Mac Scale Piano MIDI output. Preserve their MIDI channels through the DAW so each bend affects the intended notes. The plug-in also honours pitch-bend sensitivity messages. Choose this mode to keep the incoming tuning.
+Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.
 
-Scale selection, tonic, output level and controller settings are stored with the host project. Scale Piano's **All notes off** clears its sounding notes. A controller's **Release** clears its local gestures. Attached hardware and held gestures must be activated again in a new session.
+Birden çok oyuncunun farklı enstrüman veya ifade ayarları kullanması için oyuncuların MIDI kanallarını ve synth’in alıcı kanallarını düzenle. Mikrotonal akorların kullandığı kanallar çakışıyorsa her enstrümanı ayrı DAW kanalı ve synth örneğinde çal. Mac trackpad’inin titreşimini çalmak için bağımsız Mac uygulamasındaki haptik hedefini ayarla. Bu MIDI FX kumandadan gelen performansı DAW enstrümanına gönderir.
 
-## Build and validation
+### Touch Bar ve kapak pedalı
 
-Requirements include CMake 3.22+, a C++17 toolchain and Python 3. On macOS install Xcode Command Line Tools. On Linux see the dependency list in `.github/workflows/daw-plugins.yml`. JUCE 8.0.14 is pinned by revision and archive checksum.
+Logic’te Scale Piano’nun üstündeki iki MIDI FX yuvasına **Tihulu Touch Bar** ve **Tihulu Lid Pedal** ekle. Önce Touch Bar editörünün ekrandaki tuşlarını dene. Fiziksel Touch Bar varsa **Use physical Touch Bar**’a tıkla, eklenti penceresini odakta tut ve şeritte **Keys** veya **Controls** sayfasını kullan. **Hold** basılı tuttuğun sürece sustain uygular. **Latch** sustain’i açıp kapatır. **Controller** şeridin yöneteceği MIDI kontrolünü seçer. DAW fiziksel şeridi kendisi kullanıyorsa Mac uygulamasından kayıt için hazırladığın kanala Touch Bar MIDI gönderebilirsin.
+
+Lid Pedal’da **Expression (CC11)** seç. **Channel** değerini nota kaynağının kanalıyla eşleştir (varsayılan 1). Bir notayı basılı tutup **Position**’ı hareket ettir. Uyumlu Mac’lerde **Start lid sensor** ile sensörü aç ve eklenti penceresini açık tut. **Closed angle** ile en küçük, **Open angle** ile daha büyük rahat açıyı ayarla. **Reverse lid direction** yönü ters çevirir. **Manual angle** aynı kalibrasyonu kullanır. Normalize edilmiş **Position** parametresine DAW otomasyonu yazabilirsin. Fiziksel Touch Bar’lı 13 inç M2 MacBook Pro (2022, `Mac14,7`) bu pedalda elle açı veya otomasyon kullanır. [Donanım kaydı](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c4ee91aa7df133afc06651a93b78a91aad745038/docs/PRODUCT_ACCEPTANCE.md#L379-L382) · [Sam Gold’un LidAngleSensor uyumluluk araştırması](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L147-L154)
+
+## Scale Piano, proje kaydı ve taşınabilir presetler
+
+**Scale catalogue** içinde diziyi ve karar sesini seç. Kromatik düzende dizi dışı tuşları susturmak için **Scale lock**’u aç. Sık aralıklı akortlarda ardışık tuşlar ardışık dereceleri çalar. Sınırlı diziler belgelenen ses aralığının uçlarında durur. Hand Studio’nun otomatik kanalları gibi akortlu MIDI üreten bir kaynaktan çalarken **Incoming MIDI** seç. Synth; tuş şiddetini, pitch bend’i, bend hassasiyetini, expression ve sustain mesajlarını alır. **All notes off** Scale Piano’nun o andaki seslerini bırakır.
+
+DAW projesini kaydettiğinde enstrüman ve kontrolcü ayarları da saklanır. Her Hand, Pocket ve Gamepad FX örneği kendi editörünün verisini tutar. Bir ayarı başka projede kullanmak için eklentinin kendi penceresinde **Preset kaydet…** ile `.tihulu-preset` oluştur. Aynı türdeki başka bir eklentide **Preset yükle…** ile aç. Stüdyoların kendi adlandırılmış presetleri, aranjmanları ve tuş/pad düzenleyicileri de kullanılabilir. Pocket’a bağlanan telefonun kendi seçimleri telefonda saklanır. Projeye döndüğünde cihazlarını yeniden bağla ve kullanacağın kamera, kapak sensörü veya kumanda girişini başlat.
+
+Bağımsız Mac uygulamasının Trackpad, Magic Mouse veya diğer MIDI çıkışlarından çalmak için ilgili Tihulu kaynağını DAW kanalının girişi olarak seç. Gamepad Studio’nun Mac portu **Tihulu Gamepad Studio Out** adındadır. Touch Bar’ın yalnızca MIDI gönderen yolu **NoSpeaker Touch MIDI Out**, trackpad ve MIDI’yi birlikte kullanan yolu ise **TIHULU Touch Bar** olarak görünür. Tek harekette iki nota tetiklenmemesi için her fiziksel kontrole bir giriş yolu seç. MIDI kanal numarası ile çıkış hedefi ayrı ayarlardır.
+
+## Derleme ve doğrulama
+
+CMake 3.22+, Python 3 ve C++17 destekli derleyici gerekir. Mac’te Xcode Command Line Tools kullanılır. Linux sistem bağımlılıkları CI iş akışında listelenir. Derleme, sabitlenen JUCE 8.0.14 arşivini ve kamera çalışma zamanı ile modelini doğrular. Editörler ve kamera modeli derlenen stüdyo eklentilerinin içine paketlenir.
 
 ```sh
 cmake -S daw-plugins -B build-daw -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -51,4 +73,82 @@ ctest --test-dir build-daw -C Release --output-on-failure
 bash daw-plugins/scripts/package.sh build-daw dist-daw
 ```
 
-Use an X server for Linux host validation (for example, run CTest under `xvfb-run -a`). With Steinberg's VST3 SDK validator installed, pass `-DTIHULU_VST3_VALIDATOR=/absolute/path/to/validator` at configure time to run its extended suite on each bundle through CTest. The host test opens the actual VST3 bundles and exercises audio and MIDI. The macOS CI job also registers the Audio Units in its temporary runner account and runs Apple's `auval`. Physical Touch Bar, hinge and DAW-specific UI behaviour require testing on the intended Mac. Archives contain the matching project and JUCE source, build revision and licenses. To build offline, extract both source archives, enter the project source directory, and pass `-DFETCHCONTENT_SOURCE_DIR_JUCE=/absolute/path/to/extracted/JUCE` to CMake.
+Ekransız Linux’ta CTest’i `xvfb-run -a` ile çalıştır. Steinberg doğrulayıcısı varsa CMake’e `-DTIHULU_VST3_VALIDATOR=/tam/yol/validator` ver. Test programı gerçek VST3 paketlerini yükler. macOS CI ayrıca `auval` ve paketlenmiş kurucuyu çalıştırır. Fiziksel kamera, telefon, kumanda, Touch Bar ve kapak kontrolü gerçek donanım ve kullanılan DAW ile denenmelidir.
+
+Çevrimdışı derleme için `-DFETCHCONTENT_SOURCE_DIR_JUCE=/yol/JUCE` ve `-DTIHULU_HAND_VENDOR=/yol/vendor` ver. Vendor dosyaları bir stüdyo eklentisinin içindeki `Contents/Resources/tihulu-editor.zip` arşivinin `camera/vendor/` klasöründe de bulunur. Dağıtım proje ve JUCE kaynak arşivlerini, derleme revizyonunu, lisansları ve eser verisi atıflarını içerir.
+
+</details>
+
+<a name="guide-english"></a>
+
+Play a software instrument on a DAW track with your hands, phone, Xbox controller, Touch Bar or lid pedal. Each Mac build contains six Audio Units for Logic Pro and six VST3s. The Linux build contains the six VST3s. The standalone Mac app and the public studios can also act as MIDI sources.
+
+| Plug-in | Insert in | Performance |
+| --- | --- | --- |
+| **Tihulu Scale Piano** | Instrument | Play a 32-voice synth from the on-screen piano or MIDI. Choose among 113 scales and makams, or follow incoming tuned MIDI. |
+| **Tihulu Hand Studio FX** | MIDI FX | Use a camera to play melody, finger chords and expression. Edit individual chord voices, choose a repertoire bank, save a setup or tap the drum pads. |
+| **Tihulu Pocket Studio FX** | MIDI FX | Play the desktop Pocket editor or pair a phone as a wireless controller. Send pads, chords, sequencer parts, motion, hand-camera and touch controls to the track. |
+| **Tihulu Gamepad Studio FX** | MIDI FX | Map up to four compatible gamepads to drums, notes, tuned chords and MIDI controls. Edit player mappings and use song banks or the sequencer. |
+| **Tihulu Touch Bar** | MIDI FX | Play eight keys, a continuous control ribbon, momentary sustain or latched sustain. The editor has on-screen controls. |
+| **Tihulu Lid Pedal** | MIDI FX | Convert supported lid-angle readings, a manual angle or DAW automation into expression, sustain, pitch bend or another selected control. |
+
+## Install
+
+**Mac.** Quit the DAW, extract the complete macOS ZIP for your architecture and double-click **Install Tihulu.command** inside the extracted folder. Keep the installer alongside **Components**, **VST3** and the checksum manifest. It verifies the package, installs in your user Library and runs Apple's Audio Unit validation. Reopen Logic. If an entry is missing, use **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection**. Preview builds use ad hoc signatures.
+
+For manual installation, copy the six `.component` bundles from **Components** into `~/Library/Audio/Plug-Ins/Components` and the six `.vst3` bundles from **VST3** into `~/Library/Audio/Plug-Ins/VST3`. Create the folders if needed. On Linux copy the six bundles from the Linux ZIP into `~/.vst3` and rescan your host.
+
+## Hear the first note
+
+1. **Logic Pro**. Create a **Software Instrument** track. In its **Instrument** slot, choose **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo**. Open the piano and click a key. Then choose one of the five controllers in a **MIDI FX** slot above it.
+2. **REAPER**. Open the track's FX chain and place the desired Tihulu **VST3** controller before **VST3i: Tihulu Scale Piano** or another synth. When recording an external MIDI keyboard, choose the track input, arm the track and enable input monitoring. Other hosts need to forward plug-in MIDI, including CC and pitch bends, to the receiving instrument.
+3. **Hand, Pocket or Gamepad**. Click **Hold test note** in the native FX panel and hold it. You should hear C4 from the downstream instrument. Release, then click **Open in browser** to open the full editor linked to this particular track. The editor's MIDI destination is **DAW track**. The MIDI **channel** controls which channel the receiving synth listens to.
+4. On macOS, **Open in plug-in** also opens the editor within the DAW. Use **Open in browser** for camera, gamepad and phone pairing when the host's embedded browser has limited hardware support. Opening a new editor for the same instance transfers control to that editor. Keep the playing editor open. **Stop** in the native panel releases that instance's performance and disconnects its editor.
+
+### Hand camera and microtonal chords
+
+Open **Tihulu Hand Studio FX**. Choose a layout in **Play with**, click **Start camera** and grant camera access to the browser. In the melody layout, show an open hand and pinch your thumb and index finger to play. For a tuned finger bank, choose **Song presets → World → Turkish / Ottoman**, select the scale and piece, and click **Load preset**. Show one to five fingers to play the displayed assignments. **Open full score** opens the *Kimseye Etmem Şikâyet* repertoire stage. Hold one of the five on-screen chord buttons there to hear its tuning even with the camera off.
+
+Use **MIDI tuning → Chords · automatic channels** for independent pitch bends. On Tihulu Scale Piano select **Pitch source → Incoming MIDI**. On a third-party synth, accept the incoming note channels and set its pitch-bend range to **±2 semitones** or enable receiving pitch-bend sensitivity via RPN. Preserving channels lets two notes in a chord have different cent offsets. **Song presets → Save this setup** keeps the edited bank in **My presets**. The drum and pen-camera page is accessible from the Hand editor's header and sends GM drums on channel 10.
+
+### Pocket Studio on your phone
+
+1. Put the computer and phone on the same Wi-Fi network. Open **Tihulu Pocket Studio FX → Open in browser** on the computer. Click **Pair phone → Create invite**.
+2. On the phone, open the public Pocket Studio page. Choose **Mixer → Pair with a MIDI receiver**, paste the invitation and tap **Reply to invite**. Copy the reply back to the computer's pairing panel and click **Accept reply**. [Open Pocket Studio on the phone](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/)
+3. In the phone's **Mixer → Part outputs**, set the parts you want to send to **MIDI → Paired MIDI receiver**. On the computer the receiver feeds **DAW track**. Play a pad. For microtonal chords, turn on tuning for the part and use the synth settings above.
+4. Keep both pages and the DAW track active. Enable camera or device-motion access on the phone when using those controls. The pairing uses a direct WebRTC data channel. Networks with client isolation can block it. If the phone can play locally but the DAW stays silent, check the pairing status and the selected output for that specific part. Re-pair after reopening the project.
+
+### Xbox and other gamepads
+
+Pair the controller with the computer over Bluetooth or connect it by USB. Open **Tihulu Gamepad Studio FX → Open in browser**, focus the page and press a button to let the browser discover the controller. Release its controls, select the player card, check its device and click **Start playing**. Open the player's mapping to see which note, pad or controller is assigned to **A**. The MIDI route for a fresh player is **DAW track**. When opening an older saved session, check that player's output and destination. Use its on-screen pads to check the route separately from hardware detection.
+
+To keep several players' instruments or expression controls independent, set their MIDI channels and the receiving instrument's routing accordingly. For simultaneous performances with overlapping microtonal channel allocations, use separate DAW tracks and synth instances. To play the Mac trackpad's haptics, configure that destination in the standalone Tihulu Mac app. The FX plug-in sends its performance to the DAW instrument.
+
+### Touch Bar and lid pedal
+
+In Logic, insert **Tihulu Touch Bar** and **Tihulu Lid Pedal** in two MIDI FX slots above Scale Piano. In Touch Bar, try the on-screen keys. On a Touch Bar Mac click **Use physical Touch Bar**, keep the plug-in window focused and use **Keys** or **Controls** on the strip. **Hold** sustains while pressed and **Latch** toggles sustain. **Controller** sets the ribbon's destination. If the host owns the physical strip, the Mac app can send Touch Bar MIDI to the armed track.
+
+In Lid Pedal, choose **Expression (CC11)**, match the note source's **Channel** (default 1), hold a note and move **Position**. Click **Start lid sensor** on compatible Macs. Keep the editor open and set **Closed angle** and **Open angle** to the lower and higher ends of your comfortable range. **Reverse lid direction** changes the direction. **Manual angle** follows the same calibration, and **Position** supports normalized DAW automation. The 13-inch M2 MacBook Pro (2022, `Mac14,7`) has a physical Touch Bar and uses manual angle or automation for this pedal. [Hardware inventory](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c4ee91aa7df133afc06651a93b78a91aad745038/docs/PRODUCT_ACCEPTANCE.md#L379-L382) · [LidAngleSensor compatibility research by Sam Gold](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L147-L154)
+
+## Scale Piano, recall and portable presets
+
+Choose **Scale catalogue**, select the tuning and tonic, then enable **Scale lock** to mute out-of-scale keys in chromatic layouts. Dense tunings assign successive degrees to consecutive keys. Finite scales stop at the ends of their documented pitch set. Choose **Incoming MIDI** for a controller that already tunes the notes, including Hand Studio's automatic channels. The synth responds to velocity, pitch bend, bend sensitivity, expression and sustain. **All notes off** releases Scale Piano's voices.
+
+Save the DAW project to recall instrument and controller settings. Each Hand, Pocket and Gamepad FX instance owns its editor's saved data. Use **Save preset…** in its native panel to export a `.tihulu-preset` file, then **Load preset…** in another instance of the same plug-in to reuse the setup. The studio's own named presets, arrangements and pad or mapping editors remain available. A phone that plays through Pocket retains its own phone-side selections. Reconnect physical devices and start camera, lid capture or controller input again when resuming.
+
+For the standalone Mac app's Trackpad, Magic Mouse and other MIDI outputs, select the relevant Tihulu source as the armed track input. Gamepad Studio's Mac port is **Tihulu Gamepad Studio Out**. Touch Bar's MIDI-only route uses **NoSpeaker Touch MIDI Out**, and its combined trackpad/MIDI output uses **TIHULU Touch Bar**. Choose one input route for each physical gesture to avoid triggering duplicate notes. A MIDI channel and an output destination are independent controls.
+
+## Build and test
+
+Use CMake 3.22+, Python 3 and a C++17 toolchain. macOS builds use Xcode Command Line Tools. The Linux CI workflow lists system dependencies. The build verifies the pinned JUCE 8.0.14 archive and the camera runtime/model. The editors and the model ship inside the built studio effects.
+
+```sh
+cmake -S daw-plugins -B build-daw -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build-daw --config Release --parallel 3
+ctest --test-dir build-daw -C Release --output-on-failure
+bash daw-plugins/scripts/package.sh build-daw dist-daw
+```
+
+On headless Linux run CTest under `xvfb-run -a`. Configure `-DTIHULU_VST3_VALIDATOR=/absolute/path/to/validator` to include Steinberg's validator when available. The test host loads the VST3s. macOS CI also runs `auval` and checks the packaged installer. Physical camera, phone, controller, Touch Bar and lid interaction depend on the actual hardware and host.
+
+For an offline build, supply `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE` and `-DTIHULU_HAND_VENDOR=/path/to/vendor`. The vendor directory is available inside a studio FX bundle's `Contents/Resources/tihulu-editor.zip`, under `camera/vendor/`. Distributions include the project and JUCE source archives, build revision, licenses and song-data credits.

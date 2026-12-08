@@ -8,7 +8,7 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
     case labels = "instrument-labels.js", liveStyle = "live-window.css", live = "live-window.js"
     case logicJam = "logic-jam.js", midi = "midi.js", pads = "pad-behavior.js", performance = "performance.js"
     case player = "player-display.js", sequence = "sequencer.js", sequenceSettings = "sequence-settings.js"
-    case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js"
+    case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js", melodyMIDI = "melody-midi.js"
     case performanceLoop = "performance-loop.mjs"
     case accompaniment = "gamepad-accompaniment.js", drumPattern = "drum-pattern.mjs", timers = "performance-timers.mjs"
     case songPresets = "song-presets.js"
@@ -22,7 +22,15 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
         let parts = relative.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         guard let name = parts.first, let file = Self(rawValue: String(name)) else { return nil }
         if parts.count == 2 {
+            let tag = parts[1]
+            if tag == "v=xbox-tuning-1" {
+                guard [.core, .performance, .midi, .logicJam, .worldBank, .tunedMIDI, .songPresets].contains(file) else { return nil }
+                self = file
+                return
+            }
             switch file {
+            case .app where tag == "v=performance-language-1":
+                break
             case .app, .style:
                 guard ["v=world-1", "v=seq-1", "v=song-presets-1", "v=song-banks-2"].contains(parts[1]) else { return nil }
             case .songPresets, .worldBank:

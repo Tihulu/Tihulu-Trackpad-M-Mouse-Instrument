@@ -3,23 +3,38 @@ target_compile_features(controller_routing_tests PRIVATE cxx_std_17)
 add_test(NAME controller_routing COMMAND controller_routing_tests)
 
 juce_add_console_app(TihuluPluginHostCheck PRODUCT_NAME "Tihulu Plugin Host Check")
-target_sources(TihuluPluginHostCheck PRIVATE HostCheck.cpp)
+target_sources(TihuluPluginHostCheck PRIVATE HostCheck.cpp StudioMidiTests.cpp)
+add_test(NAME studio_midi COMMAND TihuluPluginHostCheck --test-midi)
 target_compile_features(TihuluPluginHostCheck PRIVATE cxx_std_17)
 target_compile_definitions(TihuluPluginHostCheck PRIVATE
     JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(TihuluPluginHostCheck PRIVATE juce::juce_audio_processors_headless)
-add_dependencies(TihuluPluginHostCheck TihuluScalePiano_VST3 TihuluTouchBar_VST3 TihuluLidPedal_VST3)
+add_dependencies(TihuluPluginHostCheck
+    TihuluScalePiano_VST3 TihuluTouchBar_VST3 TihuluLidPedal_VST3
+    TihuluHandStudioFX_VST3 TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3)
 
 get_target_property(scale_bundle TihuluScalePiano_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(touch_bundle TihuluTouchBar_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(lid_bundle TihuluLidPedal_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(hand_bundle TihuluHandStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(pocket_bundle TihuluPocketStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(gamepad_bundle TihuluGamepadStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 add_test(NAME DAWPluginHostRoundTrip
-    COMMAND TihuluPluginHostCheck --scale "${scale_bundle}" --touch "${touch_bundle}" --lid "${lid_bundle}")
+    COMMAND TihuluPluginHostCheck --scale "${scale_bundle}" --touch "${touch_bundle}" --lid "${lid_bundle}"
+        --hand "${hand_bundle}" --pocket "${pocket_bundle}" --gamepad "${gamepad_bundle}")
 
 set(TIHULU_VST3_VALIDATOR "" CACHE FILEPATH "Path to Steinberg's VST3 validator executable")
 if(TIHULU_VST3_VALIDATOR)
-    foreach(instrument IN ITEMS scale touch lid)
+    foreach(instrument IN ITEMS scale touch lid hand pocket gamepad)
         add_test(NAME vst3_sdk_${instrument}
             COMMAND "${TIHULU_VST3_VALIDATOR}" -e "${${instrument}_bundle}")
     endforeach()
 endif()
+
+add_executable(TihuluStudioBridgeCheck StudioBridgeCheck.cpp)
+target_compile_features(TihuluStudioBridgeCheck PRIVATE cxx_std_17)
+target_compile_definitions(TihuluStudioBridgeCheck PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+target_include_directories(TihuluStudioBridgeCheck PRIVATE "$<TARGET_PROPERTY:TihuluHandStudioFX,INCLUDE_DIRECTORIES>")
+target_link_libraries(TihuluStudioBridgeCheck PRIVATE TihuluHandStudioFX)
+add_dependencies(TihuluStudioBridgeCheck TihuluStudioEditors)
+add_test(NAME studio_http_to_processor COMMAND TihuluStudioBridgeCheck "${editor_archive}")

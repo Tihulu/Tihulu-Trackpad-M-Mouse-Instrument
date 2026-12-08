@@ -1,0 +1,165 @@
+"""Exercise the shipped Pocket mixer and real WebRTC data channel in two browser contexts.
+
+Run with Python Playwright + Chromium. CHROMIUM_PATH optionally selects a system browser.
+The desktop MIDI output is a recording port. No physical MIDI or network peer is needed.
+"""
+import argparse
+import functools
+import json
+import os
+import tempfile
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+class SilentHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def run(browser, origin, desktop_only):
+    # On a loopback-only CI runner Chromium needs permission to enumerate the
+    # local host candidate. Neither studio starts a microphone or camera here.
+    desktop_context = browser.new_context(permissions=["microphone"])
+    phone_context = browser.new_context(permissions=["microphone"])
+    storage = {}
+    retired = False
+
+    # Stand-in for the native track. The page uses the production bridge, including
+    # its real JSON batches and project-backed localStorage API.
+    def load_editor(route):
+        response = route.fetch()
+        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage}).replace("<", "\\u003c")
+        scripts = (f"<script>window.__TihuluBoot={boot}</script>"
+                   '<script src="../bridge.js"></script><script src="../adapter.js"></script>')
+        route.fulfill(response=response, body=response.text().replace("<head>", "<head>" + scripts))
+
+    def event(route):
+        if retired:
+            route.fulfill(status=409, json={})
+            return
+        body = route.request.post_data_json
+        assert body["client"] == "pocket-test" and body["revision"] == 1
+        if "storage" in body:
+            storage.clear()
+            storage.update(body["storage"])
+        if body["midi"]:
+            desktop.evaluate("batch => received.push(...batch)", body["midi"])
+        route.fulfill(json={"ok": True})
+    desktop_context.add_init_script("window.received = []")
+    desktop_context.route("**/mobile-studio/index.html", load_editor)
+    desktop_context.route("**/event", event)
+    desktop = desktop_context.new_page()
+    phone = phone_context.new_page()
+    errors = []
+    for page in (desktop, phone):
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(origin + "/mobile-studio/index.html")
+        page.wait_for_selector('body[data-pocket-ready="true"]')
+
+    desktop.locator("#fx-pair-phone").click()
+    expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
+    expect(desktop.locator("#route-chords-output")).to_have_value("tihulu-daw")
+    expect(desktop.locator("#tuned-chords")).to_be_checked()
+    player = desktop if desktop_only else phone
+    if not desktop_only:
+        desktop.locator("#peer-offer").click()
+        desktop.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.O.')")
+        phone.locator("#mixer-open").click()
+        phone.locator("#pairing > summary").click()
+        phone.locator("#peer-paste").fill(desktop.locator("#peer-code").input_value())
+        phone.locator("#peer-join").click()
+        phone.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.A.')")
+        desktop.locator("#peer-paste").fill(phone.locator("#peer-code").input_value())
+        desktop.locator("#peer-accept").click()
+        expect(desktop.locator("#peer-status")).to_have_text("Receiving MIDI", timeout=20000)
+        phone.locator("#route-chords-mode").select_option("midi")
+        phone.locator("#route-chords-output").select_option("peer-midi")
+        phone.locator("#tuned-chords").check()
+        phone.locator("#mixer-close").click()
+    else:
+        desktop.locator("#mixer-close").click()
+    player.locator("#scale-family").select_option("world")
+    player.locator("#scale-tradition").select_option("Turkish / Ottoman")
+    player.locator("#scale").select_option("tr.hicaz-a")
+    pad = player.locator('[data-chord="0"]:visible').first
+    pad.scroll_into_view_if_needed()
+    pad.hover()
+    player.mouse.down()
+    desktop.wait_for_function("received.filter(([s,,v]) => (s & 240) === 144 && v).length >= 3")
+    packets = desktop.evaluate("received")
+    on = [(s & 15, n) for s, n, v in packets if s & 240 == 144 and v]
+    assert len({ch for ch, _ in on}) == len(on), packets
+    assert any(s & 240 == 224 and (lo, hi) != (0, 64) for s, lo, hi in packets), packets
+    for channel, note in on:
+        messages = [m for m in packets if m[0] & 15 == channel]
+        note_index = next(i for i, m in enumerate(messages) if m[0] & 240 == 144 and m[1] == note)
+        assert any(m[0] & 240 == 224 for m in messages[:note_index]), messages
+
+    # Break the receiver with the phone still holding the chord.
+    if desktop_only:
+        player.mouse.up()
+        desktop.locator("#fx-pair-phone").click()
+    else:
+        desktop.locator("#peer-close").click()
+    desktop.wait_for_function("received.filter(([s]) => (s & 240) === 128).length >= 3")
+    packets = desktop.evaluate("received")
+    released = {(s & 15, n) for s, n, v in packets if s & 240 == 128 or s & 240 == 144 and v == 0}
+    assert set(on) <= released, packets
+    player.mouse.up()
+    desktop.locator("#route-chords-mode").select_option("internal")
+    desktop.locator("#mixer-close").click()
+    desktop.locator("#open-pad-library").click()
+    desktop.locator("#library-name").fill("DAW test chord bank")
+    desktop.locator("#library-save").click()
+    desktop.wait_for_function("Array.from({length:localStorage.length}, (_, i) => localStorage.getItem(localStorage.key(i))).some(v => v.includes('DAW test chord bank'))")
+    desktop.wait_for_timeout(100)
+    assert "DAW test chord bank" in json.dumps(storage)
+    desktop.reload()
+    desktop.locator("#fx-pair-phone").click()
+    expect(desktop.locator("#route-chords-mode")).to_have_value("internal")
+    expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
+    assert desktop.evaluate("Array.from({length:localStorage.length}, (_, i) => localStorage.getItem(localStorage.key(i))).some(v => v.includes('DAW test chord bank'))")
+    assert not desktop.locator("#peer-code").input_value()
+    # The host can revoke this lease while the browser editor is still open.
+    # Unloading the document releases the instrument and its hardware contexts.
+    retired = True
+    desktop.wait_for_url("blob:**", timeout=6000)
+    expect(desktop.get_by_role("heading", name="Studio session ended")).to_be_visible()
+    assert not errors, json.dumps(errors)
+    print(("Played a Pocket FX editor" if desktop_only else "Paired two Pocket Studios") +
+          f", received {len(on)} notes with independent bends, checked note-offs and restored the mixer and named preset.")
+    desktop_context.close()
+    phone_context.close()
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser()
+    args.add_argument("--desktop-only", action="store_true", help="Exercise the local FX editor when WebRTC is unavailable")
+    options = args.parse_args()
+    directory = Path(__file__).resolve().parent
+    resources = directory.parents[2] / "studio/Resources"
+    with tempfile.TemporaryDirectory() as temp:
+        web_root = Path(temp)
+        (web_root / "bridge.js").symlink_to(directory.parent / "bridge.js")
+        (web_root / "adapter.js").symlink_to(directory / "adapter.js")
+        for name, source in (("mobile-studio", "mobile-studio"), ("camera", "gesture-player"), ("shared", "shared")):
+            (web_root / name).symlink_to(resources / source, target_is_directory=True)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SilentHandler, directory=temp))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
+                                             args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                                   "--allow-loopback-in-peer-connection",
+                                                   "--disable-features=WebRtcHideLocalIpsWithMdns"])
+                run(browser, f"http://127.0.0.1:{server.server_port}", options.desktop_only)
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()

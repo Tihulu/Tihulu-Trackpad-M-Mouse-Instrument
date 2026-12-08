@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "StudioServer.h"
+#include "StudioSession.h"
+#include "StudioMidi.h"
+
+namespace {
+class StudioProcessor final : public juce::AudioProcessor, public StudioSession, private juce::AsyncUpdater {
+    static BusesProperties buses() {
+        if (juce::PluginHostType::getPluginLoadedAs() == wrapperType_AudioUnit) return {};
+        return BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
+            .withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    }
+    juce::AudioParameterBool* test;
+    StudioMidi midi;
+    std::atomic<bool> running {false};
+    juce::CriticalSection mutex;
+    juce::var storage = studio::object();
+    juce::String client, url;
+    int revision = 1;
+    juce::uint32 lastSeen = 0;
+    juce::int64 received = 0, lastSequence = 0;
+    bool expired = false;
+    std::unique_ptr<studio::Server> server;
+    static bool validStorage(const juce::var& value) {
+        const auto* obj = value.getDynamicObject();
+        if (obj == nullptr || obj->getProperties().size() > 2048) return false;
+        for (const auto& prop : obj->getProperties()) if (!prop.value.isString()) return false;
+        return studio::json(value).getNumBytesAsUTF8() <= 4 * 1024 * 1024;
+    }
+    juce::var boot() {
+        const juce::ScopedLock lock(mutex);
+        midi.invalidate();
+        client = juce::Uuid().toString();
+        lastSequence = 0;
+        lastSeen = juce::Time::getMillisecondCounter();
+        expired = false;
+        auto data = studio::object();
+        data.getDynamicObject()->setProperty("client", client);
+        data.getDynamicObject()->setProperty("revision", revision);
+        data.getDynamicObject()->setProperty("storage", storage);
+        return data;
+    }
+    void tick() {
+        const juce::ScopedLock lock(mutex);
+        if (client.isNotEmpty() && !expired && juce::Time::getMillisecondCounter() - lastSeen > 8000u) {
+            expired = true;
+            midi.invalidate();
+        }
+    }
+    studio::Reply event(const juce::var& message) {
+        const juce::ScopedLock lock(mutex);
+        if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
+        if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
+        const auto seq = message.getProperty("seq", {});
+        if (!seq.isVoid() && ((!seq.isInt() && !seq.isInt64()) || static_cast<juce::int64>(seq) < 1)) return {400, "{}"};
+        if (!seq.isVoid() && static_cast<juce::int64>(seq) <= lastSequence) return {200, "{\"ok\":true}"};
+        const auto op = message.getProperty("op", {}).toString();
+        if (op.isNotEmpty() && op != "panic" && op != "close") return {400, "{}"};
+        const auto next = message.getProperty("storage", {});
+        if (message.hasProperty("storage") && !validStorage(next)) return {400, "{}"};
+        struct Input { juce::uint8 bytes[3] {}; int length = 0; };
+        std::array<Input, 128> inputs;
+        int count = 0;
+        if (message.hasProperty("midi")) {
+            auto* batch = message["midi"].getArray();
+            if (batch == nullptr || batch->size() > static_cast<int>(inputs.size())) return {400, "{}"};
+            for (const auto& item : *batch) {
+                auto* bytes = item.getArray();
+                if (bytes == nullptr || bytes->size() < 2 || bytes->size() > 3) return {400, "{}"};
+                const int group = static_cast<int>(bytes->getReference(0)) >> 4;
+                if (group < 8 || group > 14 || bytes->size() != (group == 12 || group == 13 ? 2 : 3)) return {400, "{}"};
+                auto& input = inputs[static_cast<size_t>(count++)];
+                input.length = bytes->size();
+                for (int i = 0; i < input.length; ++i) {
+                    const auto& value = bytes->getReference(i);
+                    const int number = static_cast<int>(value);
+                    if (!value.isInt() || number < 0 || number > (i == 0 ? 239 : 127)) return {400, "{}"};
+                    input.bytes[i] = static_cast<juce::uint8>(number);
+                }
+            }
+        }
+        if (!seq.isVoid()) lastSequence = static_cast<juce::int64>(seq);
+        lastSeen = juce::Time::getMillisecondCounter();
+        expired = false;
+        if (!next.isVoid()) {
+            storage = next;
+            triggerAsyncUpdate();
+        }
+        if (op == "panic" || op == "close") {
+            midi.invalidate();
+            if (op == "close") client.clear();
+        } else if (running.load()) {
+            for (int i = 0; i < count; ++i)
+                if (midi.submit(inputs[i].bytes, inputs[i].length)) ++received;
+        }
+        return {200, "{\"ok\":true}"};
+    }
+    juce::String document() {
+        auto doc = studio::object();
+        const juce::ScopedLock lock(mutex);
+        doc.getDynamicObject()->setProperty("version", 1);
+        doc.getDynamicObject()->setProperty("studio", TIHULU_STUDIO_PATH);
+        doc.getDynamicObject()->setProperty("storage", storage);
+        return studio::json(doc);
+    }
+    bool restore(const juce::String& text) {
+        auto data = juce::JSON::parse(text);
+        if (data.getProperty("studio", {}).toString() != TIHULU_STUDIO_PATH || static_cast<int>(data.getProperty("version", 0)) != 1
+            || !validStorage(data["storage"])) return false;
+        const juce::ScopedLock lock(mutex);
+        storage = data["storage"];
+        ++revision;
+        midi.invalidate();
+        return true;
+    }
+    void handleAsyncUpdate() override { updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); }
+public:
+    StudioProcessor() : AudioProcessor(buses()) {
+        addParameter(test = new juce::AudioParameterBool(juce::ParameterID("testNote", 1), "Test note", false));
+    }
+    ~StudioProcessor() override { stopStudio(); cancelPendingUpdate(); }
+    juce::String openStudio() { return openStudioForArchive(studio::resourceArchive()); }
+    juce::String openStudioForArchive(const juce::File& editorArchive) override {
+        if (server) return url;
+        server = std::make_unique<studio::Server>(editorArchive, TIHULU_STUDIO_PATH,
+            [this] { return boot(); }, [this](const juce::var& msg) { return event(msg); }, [this] { tick(); });
+        url = server->start();
+        if (url.isEmpty()) server.reset();
+        return url;
+    }
+    void stopStudio() override {
+        server.reset();
+        const juce::ScopedLock lock(mutex);
+        client.clear();
+        url.clear();
+        midi.invalidate();
+    }
+    juce::String status() {
+        const juce::ScopedLock lock(mutex);
+        if (!server) return "Studio closed";
+        if (client.isEmpty()) return "Waiting for studio editor";
+        if (expired) return "Editor idle";
+        return "Studio connected  ·  " + juce::String(received) + " MIDI";
+    }
+    void setTestNote(bool active) {
+        test->beginChangeGesture();
+        test->setValueNotifyingHost(active ? 1.f : 0.f);
+        test->endChangeGesture();
+    }
+    bool savePreset(const juce::File& file) { return file.replaceWithText(document()); }
+    bool loadPreset(const juce::File& file) {
+        if (file.getSize() > 5 * 1024 * 1024 || !restore(file.loadFileAsString())) return false;
+        triggerAsyncUpdate();
+        return true;
+    }
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return wrapperType == wrapperType_AudioUnit; }
+    bool hasEditor() const override { return true; }
+    juce::AudioProcessorEditor* createEditor() override;
+    double getTailLengthSeconds() const override { return 0.; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    bool isBusesLayoutSupported(const BusesLayout& layout) const override {
+        if (layout.inputBuses.isEmpty() && layout.outputBuses.isEmpty()) return true;
+        return layout.getMainInputChannelSet() == layout.getMainOutputChannelSet()
+            && (layout.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo());
+    }
+    void prepareToPlay(double, int) override { midi.reset(); running.store(true); }
+    void releaseResources() override { running.store(false); midi.invalidate(); }
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
+        midi.process(events, buffer.getNumSamples(), test->get(), false);
+    }
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
+        midi.process(events, buffer.getNumSamples(), false, true);
+    }
+    void getStateInformation(juce::MemoryBlock& block) override {
+        auto s = document(); block.replaceAll(s.toRawUTF8(), s.getNumBytesAsUTF8());
+    }
+    void setStateInformation(const void* bytes, int size) override {
+        if (size > 0 && size <= 5 * 1024 * 1024) restore(juce::String::fromUTF8(static_cast<const char*>(bytes), size));
+    }
+};
+
+#include "StudioEditor.h"
+juce::AudioProcessorEditor* StudioProcessor::createEditor() { return new StudioEditor(*this); }
+}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new StudioProcessor(); }

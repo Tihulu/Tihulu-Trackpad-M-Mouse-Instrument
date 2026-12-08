@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(TihuluDAWPlugins VERSION 0.1.0 LANGUAGES C CXX)
+project(TihuluDAWPlugins VERSION 0.2.0 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -22,6 +22,10 @@ if(APPLE)
 endif()
 
 function(tihulu_plugin target title code)
+    set(studio_web 0)
+    if(APPLE AND target MATCHES "StudioFX$")
+        set(studio_web 1)
+    endif()
     juce_add_plugin(${target}
         COMPANY_NAME "Tihulu"
         BUNDLE_ID "com.tihulu.plugins.${target}"
@@ -34,7 +38,7 @@ function(tihulu_plugin target title code)
         ${ARGN})
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PUBLIC
-        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+        JUCE_WEB_BROWSER=${studio_web} JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(${target} PRIVATE juce::juce_audio_processors)
 endfunction()
 
@@ -62,6 +66,8 @@ endfunction()
 
 tihulu_controller(TihuluTouchBar "Tihulu Touch Bar" TTBr 1)
 tihulu_controller(TihuluLidPedal "Tihulu Lid Pedal" TLid 0)
+
+include(studios/Studios.cmake)
 
 if(BUILD_TESTING)
     tihulu_add_scale_tests()

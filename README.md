@@ -2,6 +2,8 @@
 
 **Make music with the devices you already own. Build the instrument you imagine.**
 
+**DAW plug-ins · Eklentiler** — Camera, Pocket phone pairing and Xbox MIDI FX for Logic and VST3 hosts. [English guide](daw-plugins/README.md) · [Türkçe kurulum ve çalma kılavuzu](daw-plugins/README.tr.md)
+
 ![Tihulu Instrument icon](studio/Resources/TihuluTrackpadMouseIcon.svg)
 
 An open-source, local-first musical platform for beginners, performers, composers and developers. Turn touch surfaces into instruments and expressive MIDI controllers; explore new sounds, extend your existing gear and play together. Native macOS is the host. Phones, tablets, game controllers, cameras and motion sensors are part of the expanding experimental platform.
@@ -37,7 +39,7 @@ The camera can send individually tuned notes with its own pitch bends. The Gamep
 
 | I want to… | Start here |
 | --- | --- |
-| Play Scale Piano, Touch Bar and Lid Pedal inside a DAW | [Install and use the VST3 / Audio Unit plug-in Preview](daw-plugins/README.md) |
+| Play camera, phone and Xbox MIDI FX, Scale Piano, Touch Bar and Lid Pedal in a DAW | Logic AU / REAPER VST3 preview guides · [English](daw-plugins/README.md) · [Türkçe](daw-plugins/README.tr.md) |
 | Play notes, chords or drums with my Mac | [Touch and expressive controls](studio/EXPRESSIVE_CONTROLS.md), [Logic setup](#logic-pro-setup) |
 | Enhance my keyboard or organ without extra controllers | [MIDI Helper](studio/LOGIC_DRUMS_MAGIC_MOUSE.md), [DAW setup](docs/PERFORMANCE_STUDIO_DAW_SETUP.md) |
 | Explore microtonal music | [Tuned MIDI export](docs/TUNED_MIDI_EXPORT.md), [Anatolia MPE candidate](docs/ANATOLIA_MELODIC_MPE.md) |

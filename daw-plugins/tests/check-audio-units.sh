@@ -5,8 +5,8 @@ if [[ "$(uname -s)" != Darwin ]]; then
     echo "Apple's Audio Unit validator requires macOS." >&2
     exit 2
 fi
-if [[ "$#" != 3 ]]; then
-    echo "Usage: check-audio-units.sh Scale.component TouchBar.component Lid.component" >&2
+if [[ "$#" != 6 ]]; then
+    echo "Usage: check-audio-units.sh Scale.component TouchBar.component Lid.component Hand.component Pocket.component Gamepad.component" >&2
     exit 2
 fi
 
@@ -24,11 +24,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-types=(aumu aumi aumi)
-codes=(TScP TTBr TLid)
+types=(aumu aumi aumi aumi aumi aumi)
+codes=(TScP TTBr TLid THnd TPkt TGpd)
 supplied=("$@")
 /usr/bin/auval -a > "$scratch/before"
-for i in 0 1 2; do
+for i in "${!types[@]}"; do
     src=${supplied[$i]}
     test -f "$src/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:type' "$src/Contents/Info.plist" | grep -Fxq "${types[$i]}"
@@ -43,7 +43,7 @@ for i in 0 1 2; do
     staged+=("$dest")
     /usr/bin/ditto "$src" "$dest"
 done
-for i in 0 1 2; do
+for i in "${!types[@]}"; do
     seen=0
     for attempt in {1..30}; do
         /usr/bin/auval -a > "$scratch/available"

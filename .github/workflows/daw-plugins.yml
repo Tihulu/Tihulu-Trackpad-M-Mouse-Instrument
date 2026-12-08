@@ -3,13 +3,15 @@ on:
   pull_request:
     paths:
       - daw-plugins/**
-      - studio/Resources/gesture-player/scale-catalog.mjs
+      - studio/Resources/**
+      - studio/scripts/prepare-hand-landmarker.py
       - .github/workflows/daw-plugins.yml
   push:
     branches: [main]
     paths:
       - daw-plugins/**
-      - studio/Resources/gesture-player/scale-catalog.mjs
+      - studio/Resources/**
+      - studio/scripts/prepare-hand-landmarker.py
       - .github/workflows/daw-plugins.yml
   workflow_dispatch:
 permissions:
@@ -31,15 +33,31 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Check the editor bridge and instrument asset references
+        run: |
+          node daw-plugins/studios/test-bridge.mjs
+          python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libfontconfig-dev libfreetype6-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxrender-dev libxcomposite-dev libgl1-mesa-dev xvfb
+      - name: Exercise the real Pocket WebRTC pairing and microtonal MIDI path
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tihulu-playwright"
+          "$RUNNER_TEMP/tihulu-playwright/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/pocket/test-pairing.py
       - name: Configure the instrument and controllers
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
       - name: Build the plug-in bundles and test host
         run: cmake --build build-daw --config Release
+      - name: Play the camera and Xbox editors from the packaged assets
+        if: runner.os == 'Linux'
+        run: |
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/hand/test-camera.py build-daw/tihulu-editor.zip
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/gamepad/test-gamepad.py build-daw/tihulu-editor.zip
       - name: Play the VST3 bundles on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a ctest --test-dir build-daw -C Release --output-on-failure
@@ -52,9 +70,19 @@ jobs:
           bash daw-plugins/tests/check-audio-units.sh \
             "build-daw/TihuluScalePiano_artefacts/Release/AU/Tihulu Scale Piano.component" \
             "build-daw/TihuluTouchBar_artefacts/Release/AU/Tihulu Touch Bar.component" \
-            "build-daw/TihuluLidPedal_artefacts/Release/AU/Tihulu Lid Pedal.component"
+            "build-daw/TihuluLidPedal_artefacts/Release/AU/Tihulu Lid Pedal.component" \
+            "build-daw/TihuluHandStudioFX_artefacts/Release/AU/Tihulu Hand Studio FX.component" \
+            "build-daw/TihuluPocketStudioFX_artefacts/Release/AU/Tihulu Pocket Studio FX.component" \
+            "build-daw/TihuluGamepadStudioFX_artefacts/Release/AU/Tihulu Gamepad Studio FX.component"
       - name: Package the validated plug-ins
         run: bash daw-plugins/scripts/package.sh build-daw "$RUNNER_TEMP/tihulu-plugins"
+      - name: Verify the Mac double-click installer
+        if: runner.os == 'macOS'
+        run: |
+          archive=$(find "$RUNNER_TEMP/tihulu-plugins" -name '*.zip' -print -quit)
+          ditto -x -k "$archive" "$RUNNER_TEMP/check-tihulu-install"
+          installer=$(find "$RUNNER_TEMP/check-tihulu-install" -name 'Install Tihulu.command' -print -quit)
+          bash "$installer" </dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: Tihulu-DAW-Plugins-${{ runner.os }}-${{ runner.arch }}

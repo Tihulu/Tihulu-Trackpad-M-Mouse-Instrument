@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../studios/StudioSession.h"
+#include <array>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+void require(bool condition, const juce::String& reason)
+{
+    if (!condition) throw std::runtime_error(reason.toStdString());
+}
+
+struct Client
+{
+    juce::URL entry;
+    juce::String base;
+    juce::var boot;
+
+    explicit Client(const juce::String& url) : entry(url)
+    {
+        require(entry.getDomain() == "127.0.0.1" && entry.getPort() > 0, "No loopback editor");
+        base = url.substring(entry.getOrigin().length()).upToLastOccurrenceOf("/camera/", false, false) + "/";
+        const auto page = request("GET", base + "camera/index.html");
+        require(page.contains("boot.js") && page.contains("bridge.js"), "Actual bundled editor lacks its bridge");
+        const auto body = request("GET", base + "boot.js");
+        boot = juce::JSON::parse(body.fromFirstOccurrenceOf("=", false, false).dropLastCharacters(1));
+        require(boot["client"].toString().isNotEmpty(), "Editor bootstrap failed");
+    }
+
+    juce::String request(const juce::String& method, const juce::String& path, const juce::String& body = {}, int expectedCode = 200) const
+    {
+        juce::StreamingSocket socket;
+        require(socket.connect(entry.getDomain(), entry.getPort(), 3000), "Could not contact editor listener");
+        const auto origin = entry.getOrigin();
+        auto message = method + " " + path + " HTTP/1.1\r\nHost: " + entry.getDomain() + ":" + juce::String(entry.getPort())
+                     + "\r\nOrigin: " + origin + "\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: "
+                     + juce::String(static_cast<int>(body.getNumBytesAsUTF8())) + "\r\n\r\n" + body;
+        const auto* ptr = message.toRawUTF8();
+        int size = static_cast<int>(message.getNumBytesAsUTF8());
+        while (size > 0)
+        {
+            const int sent = socket.write(ptr, size);
+            require(sent > 0, "Editor request write failed");
+            ptr += sent;
+            size -= sent;
+        }
+        juce::MemoryOutputStream response;
+        std::array<char, 8192> buffer {};
+        while (socket.waitUntilReady(true, 3000) == 1)
+        {
+            const auto got = socket.read(buffer.data(), static_cast<int>(buffer.size()), false);
+            if (got <= 0) break;
+            response.write(buffer.data(), static_cast<size_t>(got));
+        }
+        const auto text = response.toUTF8();
+        require(text.startsWith("HTTP/1.1 " + juce::String(expectedCode) + " "), "Unexpected editor response " + text.upToFirstOccurrenceOf("\r\n", false, false));
+        return text.fromFirstOccurrenceOf("\r\n\r\n", false, false);
+    }
+
+    juce::var post(const juce::String& fields, int expectedCode = 200) const
+    {
+        auto packet = juce::JSON::parse(fields);
+        packet.getDynamicObject()->setProperty("client", boot["client"]);
+        packet.getDynamicObject()->setProperty("revision", boot["revision"]);
+        return juce::JSON::parse(request("POST", base + "event", juce::JSON::toString(packet, true), expectedCode));
+    }
+};
+
+using Events = std::vector<std::vector<juce::uint8>>;
+Events render(juce::AudioProcessor& fx, bool withHostNote = false)
+{
+    juce::AudioBuffer<float> audio(2, 512);
+    audio.clear();
+    audio.setSample(0, 42, 0.375f);
+    juce::MidiBuffer midi;
+    if (withHostNote) midi.addEvent(juce::MidiMessage::noteOn(13, 76, juce::uint8(100)), 197);
+    fx.processBlock(audio, midi);
+    require(audio.getSample(0, 42) == 0.375f, "HTTP controller changed the DAW audio");
+    Events result;
+    for (const auto e : midi)
+    {
+        require(e.samplePosition == (e.data[0] == 0x9c ? 197 : 0), "MIDI sample position changed");
+        result.emplace_back(e.data, e.data + e.numBytes);
+    }
+    return result;
+}
+
+void run(const juce::File& archive)
+{
+    std::unique_ptr<juce::AudioProcessor> fx(createPluginFilter());
+    fx->prepareToPlay(48000, 512);
+    auto& session = dynamic_cast<StudioSession&>(*fx);
+    Client browser(session.openStudioForArchive(archive));
+    require(render(*fx).empty(), "Opening editor started the instrument");
+    browser.post(R"({"seq":1,"midi":[[145,70,100],[224,255,64]],"storage":{"bad":"value"}})", 400);
+    require(render(*fx).empty(), "A malformed batch partially played");
+    browser.post(R"({"seq":3,"op":"panic"})");
+    browser.post(R"({"seq":2,"midi":[[145,70,100]]})");
+    require(render(*fx).empty(), "A late HTTP request played a note after panic");
+    browser.post(R"({"seq":4,"midi":[[177,101,0],[177,100,0],[177,6,2],[225,64,67],[145,60,95],[226,40,60],[146,67,99]],"storage":{"hand.preset":"Hicaz 7"}})");
+    require(render(*fx, true) == Events{{0xb1,101,0},{0xb1,100,0},{0xb1,6,2},{0xe1,64,67},
+        {0x91,60,95},{0xe2,40,60},{0x92,67,99},{0x9c,76,100}}, "HTTP chord or host input lost tuning or ordering");
+    juce::MemoryBlock state;
+    fx->getStateInformation(state);
+    require(state.getSize() > 0, "No DAW state");
+    std::unique_ptr<juce::AudioProcessor> second(createPluginFilter());
+    second->prepareToPlay(48000, 512);
+    auto& secondSession = dynamic_cast<StudioSession&>(*second);
+    auto secondUrl = secondSession.openStudioForArchive(archive);
+    Client other(secondUrl);
+    require(other.boot["storage"]["hand.preset"].isVoid() && render(*second).empty(), "Independent instances shared notes or presets");
+    second->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    require(static_cast<bool>(other.post(R"({"midi":[]})")["reload"]), "Open editor missed a project recall");
+    Client restored(secondUrl);
+    require(restored.boot["storage"]["hand.preset"].toString() == "Hicaz 7" && render(*second).empty(),
+            "DAW recall lost the preset or replayed a note");
+    browser.post(R"({"op":"close"})");
+    require(render(*fx) == Events{{0x81,60,0},{0xe1,0,64},{0x82,67,0},{0xe2,0,64}},
+            "Closing the browser did not release its notes and center both bends");
+    secondSession.stopStudio();
+    session.stopStudio();
+    second->releaseResources();
+    fx->releaseResources();
+}
+}
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        require(argc == 2, "Pass the packaged editor ZIP");
+        juce::ScopedJuceInitialiser_GUI init;
+        run(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
+        std::cout << "PASS native HTTP editor to processor: microtonal MIDI, track passthrough, project recall, isolation and disconnect\n";
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "FAIL " << e.what() << '\n';
+        return 1;
+    }
+}

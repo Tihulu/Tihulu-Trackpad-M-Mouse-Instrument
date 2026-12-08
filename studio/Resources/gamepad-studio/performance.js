@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {performanceTimers} from './performance-timers.mjs';
-import {midiMembers} from './world-bank.js';
+import {midiMembers,midiMainChannel,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart } from './sequence-settings.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
 const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
@@ -55,8 +55,9 @@ export class Performance {
   canMidi(p) { return p.output !== 'internal' && Boolean(p.midiOutput); }
 
   sendPitch(player, note, velocity, owner) {
-    const members=Number.isInteger(note)?null:midiMembers(player,this.getPlayers());
-    return this.midi.noteOn(player.midiOutput,player.channel,note,velocity,owner,members);
+    const mode=midiTuningMode(player);
+    const members=mode==='mpe' || !Number.isInteger(note)?midiMembers(player,this.getPlayers()):null;
+    return this.midi.noteOn(player.midiOutput,midiMainChannel(player),note,velocity,owner,members,mode);
   }
 
   setSequenceTransport(transport) {
@@ -158,7 +159,7 @@ export class Performance {
       for (const records of [this.active,this.inputNotes]) for (const r of records.values()) {
         if (!r.harmonyOrder) continue;
         const sameBus = r.internal && (r.target ?? r.slot) === slot;
-        const sameChannel = r.midi && this.canMidi(player) && r.output === player.midiOutput && r.channel === player.channel;
+        const sameChannel = r.midi && this.canMidi(player) && r.output === player.midiOutput && r.channel === midiMainChannel(player);
         if (sameBus || sameChannel) for (const pitch of r.notes) dry.add(pitch);
       }
       if (dry.size) {
@@ -166,7 +167,7 @@ export class Performance {
         if (note === undefined) return;
       }
     }
-    const record = {key, slot, note, output:player.midiOutput, channel:player.channel, internal:this.canInternal(player), midi:this.canMidi(player)};
+    const record = {key, slot, note, output:player.midiOutput, channel:midiMainChannel(player), internal:this.canInternal(player), midi:this.canMidi(player)};
     this.sequenceNotes.set(key,record);
     if (record.midi) this.sendPitch(player,note,velocity,key);
     if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
@@ -179,13 +180,14 @@ export class Performance {
       if(record.slot!==slot || !record.harmonyOrder)continue;
       const internal=audible && this.canInternal(player);
       const midi=audible && this.canMidi(player) && Boolean(record.output);
+      const melodyNote=midiTuningMode(player)==='melody'?Math.max(...record.notes):null;
       for(const note of record.notes) {
         const owner=key+':n'+note;
         if(record.internal!==internal) {
           if(internal)this.audio.noteOn(note,record.velocity ?? 92,record.target,owner);
           else this.audio.noteOff(note,record.target,owner);
         }
-        if(record.midi!==midi) {
+        if(record.midi!==midi && (melodyNote===null || melodyNote===note)) {
           if(midi)this.sendPitch(player,note,record.velocity ?? 92,owner);
           else this.midi.noteOff(record.output,record.channel,note,owner);
         }
@@ -348,7 +350,10 @@ export class Performance {
   _startGesture(key,gesture,mode,index) {
     const {slot,notes,velocity,isChord=false,drum}=gesture, p=this.getPlayers()[slot];
     const sourceOnly=!drum && silentSource(p);
-    const record={slot,index,key,mode,notes,velocity,target:this.target(p),output:p.midiOutput,channel:p.channel,
+    const tuningMode=midiTuningMode(p), advanced=tuningMode==='mpe' || tuningMode==='melody';
+    const channel=drum && advanced?10:midiMainChannel(p);
+    const melodyNote=!drum && tuningMode==='melody'?Math.max(...notes):null;
+    const record={slot,index,key,mode,notes,velocity,target:this.target(p),output:p.midiOutput,channel,
       internal:!sourceOnly && this.canInternal(p),midi:!sourceOnly && this.canMidi(p),drum:Boolean(drum),timer:null,
       capture:index!==null && !drum, harmonyOrder:drum ? 0 : ++this.clock,isChord};
     const firstLatch=mode==='toggle' && !this.isPadLatched(slot,index);
@@ -360,11 +365,14 @@ export class Performance {
     }
     if (firstLatch) this.onPadLatch(slot,index,true);
     for (const note of notes) {
-      if (record.midi) this.sendPitch(p,note,velocity,`${key}:n${note}`);
+      if (record.midi && (melodyNote===null || note===melodyNote)) {
+        if(drum)this.midi.noteOn(p.midiOutput,channel,note,velocity,`${key}:n${note}`);
+        else this.sendPitch(p,note,velocity,`${key}:n${note}`);
+      }
       if (record.internal && !drum) this.audio.noteOn(note,velocity,record.target,`${key}:n${note}`);
     }
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
-    if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel:p.channel});
+    if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel});
     if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live');
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
@@ -407,9 +415,12 @@ export class Performance {
     if (!this.running) return;
     const val = action === 'sustain' ? pedalDown(value) : clamp(value, action === 'pitch' ? -1 : 0, 1);
     const target = this.target(p);
-    const route = { slot, target, action, value: val, source, inputSource, order: ++this.clock, internal: this.canInternal(p), midi: this.canMidi(p), output: p.midiOutput, channel: p.channel };
+    const receiver=midiControlTarget(p,this.getPlayers());
+    const channel=midiMainChannel(receiver), midiMode=midiTuningMode(receiver);
+    const sendMidi=this.canMidi(p) && (midiMode!=='mpe' || midiMembers(receiver,this.getPlayers()).length>0);
+    const route = { slot, target, action, value: val, source, inputSource, order: ++this.clock, internal: this.canInternal(p), midi: sendMidi, output: p.midiOutput, channel, midiMode };
     const old = this.controlRoutes.get(owner);
-    if (old && (old.target !== target || old.internal !== route.internal || old.midi !== route.midi || old.output !== route.output || old.channel !== route.channel)) this._releaseControl(owner);
+    if (old && (old.target !== target || old.internal !== route.internal || old.midi !== route.midi || old.output !== route.output || old.channel !== route.channel || old.midiMode !== midiMode)) this._releaseControl(owner);
     if (action==='sustain' && inputSource!=='loop' && val!==Boolean(this.controlRoutes.get(owner)?.value)) {
       if (val) this.looper?.noteOn(owner,{slot,sustain:true});
       else this.looper?.noteOff(owner);
@@ -420,10 +431,10 @@ export class Performance {
       else this.localControls.set(owner, { target, action, value: val, order: route.order });
       this._applyLocal(target, action);
     }
-    if (this.canMidi(p)) this.midi.control(p.midiOutput, p.channel, midiAction, partialPedal ? clamp(value, 0, 1) : val, owner);
+    if (sendMidi) this.midi.control(p.midiOutput, channel, midiAction, partialPedal ? clamp(value, 0, 1) : val, owner,midiMode);
     if (action === 'sustain') this._syncPedals(source);
     else this.onControl(slot, action, val, source);
-    this.onEvent({ slot, kind: 'control', action, value: val, channel: p.channel, midi: this.canMidi(p), internal: this.canInternal(p) });
+    this.onEvent({ slot, kind: 'control', action, value: val, channel, midi: sendMidi, internal: this.canInternal(p) });
     return owner;
   }
   _releaseControl(owner, pendingLocal) {
@@ -463,11 +474,11 @@ export class Performance {
         if (claim.target === target && claim.action === 'sustain' && claim.value) { state.active = true; break; }
       }
     }
-    const watchesMidi = this.canMidi(p);
+    const watchesMidi = this.canMidi(p), channel=midiMainChannel(midiControlTarget(p,this.getPlayers()));
     // A port can disappear while a local pedal stays down. Prefer the actual last
     // delivered CC64 state when the MIDI backend exposes it.
     const delivered = watchesMidi && typeof this.midi.sustainActive === 'function'
-      ? this.midi.sustainActive(p.midiOutput, p.channel) : null;
+      ? this.midi.sustainActive(p.midiOutput, channel) : null;
     if (delivered) state.active = true;
     for (const route of this.controlRoutes.values()) {
       if (route.action !== 'sustain' || !route.value) continue;
@@ -475,7 +486,7 @@ export class Performance {
         if (route.inputSource === 'screen-pedal-hold') state.held = true;
         if (route.inputSource === 'screen-pedal-latch') state.latched = true;
       }
-      if (watchesMidi && delivered === null && route.midi && route.output === p.midiOutput && route.channel === p.channel) state.active = true;
+      if (watchesMidi && delivered === null && route.midi && route.output === p.midiOutput && route.channel === channel) state.active = true;
     }
     return state;
   }
@@ -561,7 +572,7 @@ export class Performance {
     const key = `${slot}:${axis}`;
     // At most one message per quantized MIDI value, even on high-rate gamepads.
     const quantized = mapping.action === 'pitch' ? Math.round(8192 + value * (value < 0 ? 8192 : 8191)) : Math.round(value * 127);
-    const signature = `${mapping.action}:${mapping.mode}:${mapping.invert}:${sensitivity}:${this.target(p)}:${p.output}:${p.midiOutput}:${p.channel}:${quantized}:${centered}`;
+    const signature = `${mapping.action}:${mapping.mode}:${mapping.invert}:${sensitivity}:${this.target(p)}:${p.output}:${p.midiOutput}:${midiMainChannel(midiControlTarget(p,this.getPlayers()))}:${p.worldBank?.midi}:${quantized}:${centered}`;
     if (this.axisLast.get(key) === signature) return;
     this.axisLast.set(key, signature);
     // An analog sustain assignment transmits its full CC64 travel to the DAW. The

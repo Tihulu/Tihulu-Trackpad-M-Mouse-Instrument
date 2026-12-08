@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {sanitizePlayer} from './core.js';
-import {normalizeBank} from './world-bank.js?v=song-banks-2';
+import {sanitizePlayer} from './core.js?v=xbox-tuning-1';
+import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE} from '../camera/song-repertoire.mjs';
 
