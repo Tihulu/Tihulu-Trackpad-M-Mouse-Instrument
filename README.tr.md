@@ -1,8 +1,8 @@
 # Tihulu Instrument
 
-[English](README.md) | **Türkçe**
+[English](README.md#guide-english) | **Türkçe**
 
-USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac donanımını kullanmak için Swift ile yazılmış bir uygulama ve DAW projelerine ekleyebileceğin üç eklenti var.
+USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac donanımını kullanmak için Swift ile yazılmış bir uygulama ve DAW içinde bir yazılım enstrümanı çalmak için kullanabileceğin eklentiler var.
 
 **[Web stüdyolarını aç][catalog] · [Kararlı Mac uygulamasını indir][stable-dmg] · [Logic Pro / macOS VST3 hızlı kurucusunu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
 
@@ -66,6 +66,10 @@ Pad’leri telefondan çalarsın, aynı Wi-Fi ağına bağlı bilgisayar da nota
 <a name="daw-plugins"></a>
 
 ## DAW eklentileri
+
+**Kamera, telefon ve Xbox önizlemesi.** Hand Studio FX, Pocket Studio FX ve Gamepad Studio FX, çaldığın notaları DAW kanalındaki enstrümana MIDI olarak gönderir. Altı eklentilik pakette Scale Piano, Touch Bar ve Lid Pedal da var. [Altı eklentinin Türkçe kılavuzu](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/agents/hand-pocket-gamepad-midi-fx/daw-plugins/README.tr.md) · [Apple Silicon AU ve VST3](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/48073846705/artifacts/16173838191) · [Linux VST3](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/48073846705/artifacts/16174951423)
+
+### 0.1.0 Preview 1 indirmeleri
 
 **[Mac için hızlı kurucu][mac-quick] · [Apple Silicon için elle kurulum paketi (AU ve VST3)][mac-plugins] · [Linux x86_64 için VST3 paketi][linux-plugins] · [GitHub ön sürümü ve SHA256SUMS][plugin-release]**
 
