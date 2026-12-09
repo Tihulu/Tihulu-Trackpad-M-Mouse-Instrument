@@ -107,6 +107,11 @@ void run(const juce::File& archive)
     browser.post(R"({"seq":5,"midi":[[233,37,106],[185,74,95],[185,77,34],[185,102,88],[185,64,127]]})");
     require(render(*fx) == Events{{0xe9,37,106},{0xb9,74,95},{0xb9,77,34},{0xb9,102,88},{0xb9,64,127}},
             "Panel controls lost their value, order or destination channel");
+    browser.post(R"({"seq":6,"midi":[[185,103,54],[185,104,97],[185,116,88]]})");
+    require(render(*fx) == Events{{0xb9,103,54},{0xb9,104,97},{0xb9,116,88}},
+            "String and synth controls did not reach the track");
+    browser.post(R"({"seq":7,"midi":[[185,103,0]]})");
+    require(render(*fx) == Events{{0xb9,103,0}}, "Individual reset changed another control or released a note");
     juce::MemoryBlock state;
     fx->getStateInformation(state);
     require(state.getSize() > 0, "No DAW state");

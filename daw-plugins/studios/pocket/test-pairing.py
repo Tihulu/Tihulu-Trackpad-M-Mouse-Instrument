@@ -42,6 +42,25 @@ def check_midi_panel(player, desktop):
     player.locator("#panel-cc-102").press("End")
     received([0xB0, 102, 127])
 
+    for group, action, number, neighbor, neighbor_number, initial in [
+        ("strings", "bowPressure", 103, "bowPosition", 104, 0),
+        ("winds", "breath", 2, "airNoise", 108, 127),
+        ("synth", "filterLfo", 116, "filterLfoRate", 117, 0),
+    ]:
+        player.locator("#panel-group").select_option(group)
+        knob = player.locator("#panel-" + action)
+        other = player.locator("#panel-" + neighbor)
+        knob.fill("53")
+        received([0xB0, number, 53])
+        other.fill("87")
+        received([0xB0, neighbor_number, 87])
+        desktop.evaluate("received.length = 0")
+        player.locator("#panel-reset-" + action).click()
+        received([0xB0, number, initial])
+        expect(knob).to_have_value(str(initial))
+        expect(other).to_have_value("87")
+        assert desktop.evaluate("received") == [[0xB0, number, initial]]
+
     pedal = player.locator("#panel-sustain")
     pedal.hover()
     player.mouse.down()
