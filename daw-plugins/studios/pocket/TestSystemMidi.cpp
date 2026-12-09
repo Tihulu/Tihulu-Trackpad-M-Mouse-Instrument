@@ -2,6 +2,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../StudioSession.h"
+#include "PocketBluetoothSetup.h"
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -163,6 +164,8 @@ int main(int argc, char** argv) {
         std::thread browser([&] {
             try {
                 Editor editor(address);
+                require(bool(editor.boot["pocketBluetoothSetup"]) == pocketBluetooth::available(),
+                        "System pairing action does not match the host's available Bluetooth setup");
                 const auto devices = editor.system("list");
                 require(bool(devices["ok"]) && devices["inputs"].isArray() && devices["outputs"].isArray(),
                         "System ports did not reach the device picker");

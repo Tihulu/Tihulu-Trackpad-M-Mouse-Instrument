@@ -19,7 +19,9 @@ export async function mountSystemMidi(endpoint) {
     <button class="outline" type="button" id="fx-midi-connect"></button>
     <button class="outline" type="button" id="fx-midi-close"></button>
     <p class="help" role="status" id="fx-midi-status"></p>`;
-  document.getElementById('pairing').before(section);
+  const daw = document.getElementById('daw-pairing');
+  if (daw) (daw.querySelector('#daw-system-midi')?.closest('.daw-block') || daw).append(section);
+  else document.getElementById('pairing').before(section);
   const el = selector => section.querySelector(selector);
   const input = el('#fx-midi-input'), output = el('#fx-midi-output');
   const refresh = el('#fx-midi-refresh'), connect = el('#fx-midi-connect'), close = el('#fx-midi-close');
@@ -29,7 +31,7 @@ export async function mountSystemMidi(endpoint) {
   function selectReceiver() { receiver.select(receiverField.value); }
   receiverField.addEventListener('change', selectReceiver);
   function language() {
-    return words[document.documentElement.dataset.desktopLanguage || document.documentElement.lang] || words.en;
+    return words[document.getElementById('daw-language')?.value || document.documentElement.dataset.desktopLanguage || document.documentElement.lang] || words.en;
   }
   function options(field, list, off) {
     const current = field.value;
@@ -147,6 +149,14 @@ export async function mountSystemMidi(endpoint) {
     if (session) { session.queue.length = 0; session.resetOutput = true; schedule(session, 0); }
   });
   window.addEventListener('pagehide', () => { clearTimeout(timer); receiver.silence(); session = undefined; });
+  document.getElementById('daw-language')?.addEventListener('change', draw);
   new MutationObserver(draw).observe(document.documentElement, {attributes:true, attributeFilter:['lang','data-desktop-language']});
   draw();
+  return {
+    async showDevices() {
+      section.open = true;
+      await list();
+    },
+    openBluetoothSetup: () => request({op:'pairBluetooth'})
+  };
 }

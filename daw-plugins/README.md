@@ -59,11 +59,11 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
-### Pocket Studio ile Bluetooth MIDI
+### Bluetooth MIDI ile Logic veya başka bir DAW’a bağlanma
 
-macOS’ta eklenti penceresindeki **Bluetooth MIDI eşleştir…** düğmesini kullan. Windows veya Linux’ta aygıtı işletim sisteminin MIDI ayarlarında bağla. Eklenti düzenleyicisinde **Mikser → Sistem MIDI / Bluetooth MIDI → Aygıtları yenile** ile giriş ve çıkışı ayrı ayrı seçip **Bağlan**’a bas. Klavyeden gelen notaların bu kanala gitmesi için alıcı çıkışını **DAW track** olarak seç. Harici synth’i çalması gereken her partide **MIDI** modunu ve synth’in adını seç. Diğer partiler DAW kanalında veya dahili seste kalabilir. Aygıtı projeyi yeniden açtığında tekrar bağla.
+Logic’te bir yazılım enstrümanı kanalının MIDI FX yuvasına **Tihulu Pocket Studio FX** ekle ve düzenleyiciden **Bluetooth → Logic / DAW**’ı aç. Aynı eklenti kanalını çalmak için **Hedef çıkış → DAW track** seç. Bir test kanalı seçip **Test notası gönder**’e bas. Pocket, orta Do’yu çalar ve bırakır. Bu kanala yollamak istediğin partileri işaretleyip **Yönlendirmeyi uygula**’ya bas.
 
-Web Bluetooth destekleyen harici tarayıcılarda **Mikser → MIDI alıcısıyla eşleştir → Bluetooth MIDI cihazı bağla** standart BLE MIDI servisini sunan cihazları doğrudan seçer. Wi-Fi telefon eşlemesi ayrı olarak kullanılabilir.
+Başka bir Mac’e Bluetooth ile göndermek için alıcı Mac’te Ses MIDI Ayarları’nın Bluetooth MIDI penceresinde **Advertise (Yayınla)** seç. Gönderen cihazda **Bluetooth MIDI ayarlarını aç** ile Mac’e bağlan. **MIDI çıkışlarını etkinleştir / yenile**’ye bas, sistem çıkışında Mac’i seç ve **Bağlan**’a bas. Mac’in adını **Hedef çıkış** olarak seçip test notasını gönder. Aynı bağlantıyı harici bir BLE MIDI synth’le de kullanabilirsin. macOS’ta sistem düğmesi CoreMIDI’nin Bluetooth MIDI penceresini, Windows’ta Bluetooth ayarlarını, desteklenen Linux masaüstlerinde kurulu Bluetooth yöneticisini açar. Yayın yapan bir Mac veya standart BLE MIDI aygıtı, Web Bluetooth destekleyen harici tarayıcılarda **Bluetooth MIDI aygıtı bul** ile doğrudan da seçilebilir. Wi-Fi üzerinden telefonu eşleştirme seçeneği mikserde ayrıca bulunur.
 
 ### Xbox ve diğer kumandalar
 
@@ -162,11 +162,11 @@ Use **MIDI tuning → Chords · automatic channels** for independent pitch bends
 3. In the phone's **Mixer → Part outputs**, set the parts you want to send to **MIDI → Paired MIDI receiver**. On the computer the receiver feeds **DAW track**. Play a pad. For microtonal chords, turn on tuning for the part and use the synth settings above.
 4. Keep both pages and the DAW track active. Enable camera or device-motion access on the phone when using those controls. The pairing uses a direct WebRTC data channel. Networks with client isolation can block it. If the phone can play locally but the DAW stays silent, check the pairing status and the selected output for that specific part. Re-pair after reopening the project.
 
-### Bluetooth MIDI in Pocket Studio
+### Pair Pocket with Logic or another DAW over Bluetooth MIDI
 
-On macOS, click **Pair Bluetooth MIDI…** in the plug-in window. On Windows or Linux, connect the device in the operating system’s MIDI settings. Open **Mixer → System MIDI / Bluetooth MIDI → Refresh devices**, choose an input, an output or both, and click **Connect**. Select **DAW track** as the receiver output to play the track from a keyboard. For each Pocket part that should play an external synth, choose **MIDI** and its device name under **Part outputs**. Other parts can play the DAW or the internal sounds. Reconnect hardware after reopening a project.
+In Logic, add **Tihulu Pocket Studio FX** to the MIDI FX slot of a software instrument track and open **Bluetooth → Logic / DAW** in its editor. To play that plug-in track, choose **Destination → DAW track**. Pick a test channel and click **Send test note**. Pocket plays middle C and releases it. Select the Pocket parts you want on that track and click **Apply routing**.
 
-In external browsers that support Web Bluetooth, **Mixer → Pair with a MIDI receiver → Connect Bluetooth MIDI device** opens a direct chooser for peripherals advertising the standard BLE MIDI service. Wi-Fi phone pairing remains available independently.
+For wireless MIDI to another Mac, choose **Advertise** in the receiving Mac’s Audio MIDI Setup Bluetooth MIDI window. On the sending computer, choose **Open Bluetooth MIDI setup** and connect to the Mac. Click **Enable / refresh MIDI outputs**, select the Mac as the system output and click **Connect**. Pick that Mac under **Destination** and send the test note. The same flow works with an external BLE MIDI synthesizer. The system button opens CoreMIDI’s Bluetooth MIDI window on macOS, Bluetooth Settings on Windows, or an installed Bluetooth settings application on supported Linux desktops. External browsers supporting Web Bluetooth can use **Find a Bluetooth MIDI device** to choose an advertising Mac or standard BLE MIDI peripheral directly. Wi-Fi phone pairing has its own mixer entry.
 
 ### Xbox and other gamepads
 

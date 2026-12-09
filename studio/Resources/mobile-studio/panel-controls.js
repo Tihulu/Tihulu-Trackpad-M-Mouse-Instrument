@@ -19,13 +19,43 @@ export const panelControls = [
   {action:'chorus', cc:93, group:'effects', initial:0, name:['Chorus send','Chorus miktarı','Chorusanteil']},
   {action:'portamento', cc:65, group:'glide', initial:0, binary:true, wireOnly:true, name:['Portamento','Portamento','Portamento']},
   {action:'glideTime', cc:5, group:'glide', initial:0, wireOnly:true, name:['Glide time','Kayma süresi','Gleitzeit']},
+  // CC2 is the standard Breath Controller. The other family controls use
+  // otherwise undefined CCs; external instruments can assign them via MIDI Learn.
+  ...[
+    ['bowPressure', 103, 'strings', 'Bow pressure', 'Yay basıncı', 'Bogendruck'],
+    ['bowPosition', 104, 'strings', 'Bow position · toward bridge', 'Yay konumu · köprüye doğru', 'Bogenposition · zum Steg'],
+    ['bowNoise', 105, 'strings', 'Bow friction', 'Yay sürtünmesi', 'Bogengeräusch'],
+    ['ensemble', 106, 'strings', 'Ensemble spread', 'Yaylı topluluğu genişliği', 'Ensemble-Streuung'],
+    ['tremolo', 107, 'strings', 'Bow tremolo', 'Yay tremolosu', 'Bogentremolo'],
+    ['breath', 2, 'winds', 'Breath pressure', 'Nefes basıncı', 'Blasdruck'],
+    ['airNoise', 108, 'winds', 'Air noise', 'Nefes sesi', 'Atemgeräusch'],
+    ['embouchure', 109, 'winds', 'Embouchure tension', 'Dudak sıkılığı', 'Ansatzspannung'],
+    ['overblow', 110, 'winds', 'Overblow', 'Üst rejistre üfleme', 'Überblasen'],
+    ['flutter', 111, 'winds', 'Flutter tongue', 'Kurbağa dili', 'Flatterzunge'],
+    ['tongue', 112, 'winds', 'Tongue attack', 'Dil vuruşu', 'Zungenstoß'],
+    ['subOsc', 113, 'synth', 'Sub oscillator', 'Alt osilatör', 'Suboszillator'],
+    ['unison', 114, 'synth', 'Unison detune', 'Unison akort farkı', 'Unison-Verstimmung'],
+    ['filterEnvelope', 115, 'synth', 'Filter envelope amount', 'Filtre zarfı miktarı', 'Filterhüllkurvenstärke'],
+    ['filterLfo', 116, 'synth', 'LFO → filter depth', 'LFO → filtre derinliği', 'LFO → Filtertiefe'],
+    ['filterLfoRate', 117, 'synth', 'Filter LFO rate', 'Filtre LFO hızı', 'Filter-LFO-Rate'],
+    ['pulseMix', 118, 'synth', 'Square oscillator mix', 'Kare dalga miktarı', 'Rechteckanteil'],
+  ].map(([action,cc,group,...name])=>({action,cc,group,name,initial:cc===2?127:0,learn:cc!==2,pitchedOnly:true})),
 ];
 const span = (start,end) => Array.from({length:end-start+1},(_,i)=>start+i);
 // Unassigned and general-purpose controls for MIDI Learn. Bank selection,
 // parameter selectors, channel mode and pedal switches have separate semantics.
-export const assignableCCs = [3,9,...span(14,31),...span(80,83),...span(85,90),...span(102,119)];
+const legacyAssignableCCs = [3,9,...span(14,31),...span(80,83),...span(85,90),...span(102,119)];
+const namedCC = new Map(panelControls.filter(c=>c.cc!==undefined).map(c=>[c.cc,c.action]));
+export const assignableCCs = legacyAssignableCCs.filter(cc=>!namedCC.has(cc));
+// Older saved custom mappings keep their wire values and share ownership
+// with named controls when both address the same destination CC.
+export function canonicalPanelAction(action) {
+  if (typeof action === 'string' && /^cc:\d{1,3}$/.test(action))
+    return namedCC.get(Number(action.slice(3))) ?? action;
+  return action;
+}
 export const controlCC = Object.fromEntries(panelControls.filter(c=>c.cc!==undefined).map(c=>[c.action,c.cc]));
 export const controlRest = Object.fromEntries(panelControls.map(c=>[c.action,c.initial/127]));
 export function customAction(action) {
-  return typeof action === 'string' && assignableCCs.some(cc=>action === 'cc:'+cc);
+  return typeof action === 'string' && legacyAssignableCCs.some(cc=>action === 'cc:'+cc);
 }

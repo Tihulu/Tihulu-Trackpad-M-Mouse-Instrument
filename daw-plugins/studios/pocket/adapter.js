@@ -5,6 +5,20 @@
   if (!fx) return;
 
   const scriptURL = document.currentScript.src;
+  let systemPanel;
+  function getSystemPanel() {
+    if (!systemPanel) {
+      systemPanel = import(new URL('pocket-system-midi.js', scriptURL).href)
+        .then(module => module.mountSystemMidi(new URL('event', scriptURL)));
+    }
+    return systemPanel;
+  }
+  window.TihuluPocketDaw = Object.freeze({
+    refreshSystemDevices: async () => (await getSystemPanel()).showDevices(),
+    ...(window.__TihuluBoot.pocketBluetoothSetup ? {
+      openBluetoothSetup: async () => (await getSystemPanel()).openBluetoothSetup()
+    } : {})
+  });
   const store = 'tihulu-pocket-mixer-v1';
   const parts = ['chords', 'arp', 'bass', 'drums', 'air', 'helper', 'trackpad'];
   let saved, raw;
@@ -29,6 +43,22 @@
     pairButton.className = 'outline';
     pairButton.setAttribute('aria-controls', 'pairing');
     byId('mixer-open').before(pairButton);
+    const dawButton = document.createElement('button');
+    dawButton.id = 'fx-daw-pair';
+    dawButton.type = 'button';
+    dawButton.className = 'outline';
+    dawButton.textContent = 'Bluetooth → Logic / DAW';
+    dawButton.setAttribute('aria-controls', 'daw-pairing');
+    pairButton.before(dawButton);
+    dawButton.onclick = () => {
+      if (!byId('mixer').open) byId('mixer-open').click();
+      const panel = byId('daw-pairing');
+      if (panel) {
+        panel.open = true;
+        panel.querySelector('summary')?.focus();
+        panel.scrollIntoView({block:'nearest'});
+      }
+    };
     const guide = byId('pair-panel').querySelector('[data-mix-t="pairHelp"]');
     const routing = byId('pair-panel').querySelector('[data-mix-t="receiverTip"]');
     guide.removeAttribute('data-mix-t');
@@ -61,8 +91,7 @@
     };
     // The FX endpoint is provided by the host and needs no physical-port permission.
     byId('midi-connect').click();
-    import(new URL('pocket-system-midi.js', scriptURL).href)
-      .then(module => module.mountSystemMidi(new URL('event', scriptURL)));
+    void getSystemPanel();
     byId('panic').addEventListener('click', () => fx.panic());
   }
   function onBodyReady() {

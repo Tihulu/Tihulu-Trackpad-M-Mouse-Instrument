@@ -42,6 +42,25 @@ def check_midi_panel(player, desktop):
     player.locator("#panel-cc-102").press("End")
     received([0xB0, 102, 127])
 
+    for group, action, number, neighbor, neighbor_number, initial in [
+        ("strings", "bowPressure", 103, "bowPosition", 104, 0),
+        ("winds", "breath", 2, "airNoise", 108, 127),
+        ("synth", "filterLfo", 116, "filterLfoRate", 117, 0),
+    ]:
+        player.locator("#panel-group").select_option(group)
+        knob = player.locator("#panel-" + action)
+        other = player.locator("#panel-" + neighbor)
+        knob.fill("53")
+        received([0xB0, number, 53])
+        other.fill("87")
+        received([0xB0, neighbor_number, 87])
+        desktop.evaluate("received.length = 0")
+        player.locator("#panel-reset-" + action).click()
+        received([0xB0, number, initial])
+        expect(knob).to_have_value(str(initial))
+        expect(other).to_have_value("87")
+        assert desktop.evaluate("received") == [[0xB0, number, initial]]
+
     pedal = player.locator("#panel-sustain")
     pedal.hover()
     player.mouse.down()
@@ -74,8 +93,18 @@ def check_midi_panel(player, desktop):
 
 def check_system_midi(page, instrument):
     """Drive the shipped mixer against a recording host-device transport."""
-    page.locator("#mixer-open").click()
-    page.locator("#fx-system-midi summary").click()
+    page.locator("#fx-daw-pair").click()
+    expect(page.locator("#daw-pairing")).to_have_attribute("open", "")
+    page.locator("#daw-system-pair").click()
+    expect(page.locator("#daw-system-pair")).to_be_enabled()
+    assert instrument["setup_requests"] == 1
+    destination = page.locator("#daw-output")
+    channel = page.locator("#daw-channel")
+    destination.select_option("tihulu-daw")
+    channel.select_option("4")
+    page.locator("#daw-test").click()
+    page.wait_for_function("received.some(m => m.join() === '147,60,96') && received.some(m => m.join() === '131,60,0')")
+    page.locator("#daw-system-midi").click()
     input_field, output_field = page.locator("#fx-midi-input"), page.locator("#fx-midi-output")
     input_field.select_option("keys")
     output_field.select_option("synth")
@@ -85,7 +114,14 @@ def check_system_midi(page, instrument):
     instrument["incoming"].append([0x92, 63, 105])
     page.wait_for_function("received.some(m => m.join() === '146,63,105')")
     part = page.locator("#route-chords-output")
-    part.select_option("system-midi:synth")
+    destination.select_option("system-midi:synth")
+    channel.select_option("5")
+    page.locator("#daw-test").click()
+    page.wait_for_function("hardwareSent.some(m => m.join() === '148,60,96') && hardwareSent.some(m => m.join() === '132,60,0')")
+    page.evaluate("hardwareSent.length = 0")
+    page.locator('[data-daw-part="chords"]').check()
+    page.locator("#daw-apply").click()
+    expect(part).to_have_value("system-midi:synth")
     expect(page.locator("#route-bass-output")).to_have_value("tihulu-daw")
     page.locator("#mixer-close").click()
     pad = page.locator('[data-chord="0"]:visible').first
@@ -102,7 +138,7 @@ def check_system_midi(page, instrument):
     part.select_option("tihulu-daw")
     page.locator("#mixer-close").click()
     page.evaluate("received.length=0")
-    print("System MIDI: external input to the DAW, independently routed chord output, note-offs and unplug cleanup.")
+    print("Logic / DAW panel: Bluetooth setup, test-note attacks and releases on DAW and hardware, selective chord routing, keyboard input and unplug cleanup.")
 
 
 def run(browser, origin, desktop_only):
@@ -112,13 +148,13 @@ def run(browser, origin, desktop_only):
     phone_context = browser.new_context(permissions=["microphone"])
     storage = {}
     retired = False
-    instrument = {"incoming": [], "connected": False}
+    instrument = {"incoming": [], "connected": False, "setup_requests": 0}
 
     # Stand-in for the native track. The page uses the production bridge, including
     # its real JSON batches and project-backed localStorage API.
     def load_editor(route):
         response = route.fetch()
-        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage}).replace("<", "\\u003c")
+        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage, "pocketBluetoothSetup": True}).replace("<", "\\u003c")
         scripts = (f"<script>window.__TihuluBoot={boot}</script>"
                    '<script src="../bridge.js"></script><script src="../adapter.js"></script>')
         route.fulfill(response=response, body=response.text().replace("<head>", "<head>" + scripts))
@@ -132,7 +168,10 @@ def run(browser, origin, desktop_only):
         if "systemMidi" in body:
             req = body["systemMidi"]
             op = req["op"]
-            if op == "list":
+            if op == "pairBluetooth":
+                instrument["setup_requests"] += 1
+                route.fulfill(json={"ok": True})
+            elif op == "list":
                 route.fulfill(json={"ok": True, "inputs": [{"id":"keys", "name":"Test keyboard"}],
                                     "outputs": [{"id":"synth", "name":"Test synthesizer"}]})
             elif op == "open":
@@ -169,6 +208,7 @@ def run(browser, origin, desktop_only):
         page.goto(origin + "/mobile-studio/index.html")
         page.wait_for_selector('body[data-pocket-ready="true"]')
 
+    assert phone.evaluate("typeof window.TihuluPocketDaw === 'undefined'")
     check_system_midi(desktop, instrument)
 
     desktop.locator("#fx-pair-phone").click()
