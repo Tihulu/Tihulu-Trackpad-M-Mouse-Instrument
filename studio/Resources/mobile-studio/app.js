@@ -11,6 +11,7 @@ import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
 import {MusicEngine, PATTERNS} from './music.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
+import {mountMidiPanel} from './midi-panel.js';
 import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
@@ -94,11 +95,12 @@ const engine = new MusicEngine({
   },
   onPorts:ports=>{
     mixer?.portsChanged(ports);
+    midiPanel?.refresh();
     if(mode==='helper' && engine.midi.selectedInput && !engine.running) void unlock();
   },
   onInput:event=>mixer?.inputEvent(event),
 });
-let mixer,table;
+let mixer,table,midiPanel;
 let soloMode="chords";
 let mode = startOnTrackpad?'trackpad':'chords', signalKey = 'ready', sensorState = 'stopped', sensorMessage = '';
 let epoch = 0, pendingStart = null, surfacePointer = null, lastFrame = null;
@@ -585,6 +587,7 @@ function renderMapping() {
 }
 const trackpadPart=()=>settings.trackpad.mode==='drums'?'drums':'trackpad';
 function updateOutput() {
+  midiPanel?.refresh();
   const route=engine.routes[mode==='trackpad'?trackpadPart():mode];
   if (route.mode==='internal') $('#deck-right').textContent=t('builtInSound');
   else $('#deck-right').textContent=(route.mode==='both'?t('builtInAndMidi'):'MIDI')+' · CH '+String(route.channel).padStart(2,'0');
@@ -631,6 +634,7 @@ function renderInstrument(languageOnly=false) {
   }
 }
 function releaseHands(surfacesOnly=false) {
+  midiPanel?.releaseGestures();
   trackpad.release();
   contactEnds.clear();
   drumRevision[0]++;drumRevision[1]++;
@@ -640,11 +644,12 @@ function releaseHands(surfacesOnly=false) {
   if(!surfacesOnly || settings.source==='touch')releaseFrame();
 }
 function panic() {
-  mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
+  midiPanel?.reset();mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
 const loopView=mountPerformanceLoop($('#performance-loop'),{loop:engine.loop,lang:()=>displayLanguage,start:unlock});
 function renderText(languageOnly=false){
+  midiPanel?.refresh();
   loopView.render();
   document.documentElement.lang=displayLanguage;
   all('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
@@ -836,5 +841,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
     clearPadHolds(part);
   },
 });
+midiPanel=mountMidiPanel($('#pocket-midi-panel'),{engine,perform,language:()=>displayLanguage,
+  currentPart:()=>mode==='trackpad'?trackpadPart():mode});
 renderText();table.start();
 document.body.dataset.pocketReady='true';

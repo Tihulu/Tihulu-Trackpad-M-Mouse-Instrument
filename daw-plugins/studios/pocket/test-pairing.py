@@ -20,6 +20,58 @@ class SilentHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_midi_panel(player, desktop):
+    panel = player.locator("#pocket-midi-panel")
+    panel.locator("summary").click()
+    player.locator("#panel-part").select_option("chords")
+    expect(player.locator("#panel-route")).to_contain_text("Ch 1")
+
+    def received(packet):
+        desktop.wait_for_function(
+            "expected => received.some(event => event.join() === expected.join())", arg=packet)
+
+    player.locator("#panel-brightness").press("End")
+    received([0xB0, 74, 127])
+    player.locator("#panel-pitch").focus()
+    player.keyboard.down("Home")
+    received([0xE0, 0, 0])
+    player.keyboard.up("Home")
+    received([0xE0, 0, 64])
+    player.locator("#panel-group").select_option("custom")
+    player.locator("#panel-cc").select_option("102")
+    player.locator("#panel-cc-102").press("End")
+    received([0xB0, 102, 127])
+
+    pedal = player.locator("#panel-sustain")
+    pedal.hover()
+    player.mouse.down()
+    received([0xB0, 64, 127])
+    player.mouse.up()
+    received([0xB0, 64, 0])
+    desktop.evaluate("received.length = 0")
+    box = pedal.bounding_box()
+    x, y = box["x"] + 4, box["y"] + box["height"] / 2
+    player.mouse.move(x, y)
+    player.mouse.down()
+    player.mouse.move(x + 50, y)
+    player.mouse.up()
+    expect(player.locator("#panel-state")).to_have_text("Locked")
+    received([0xB0, 64, 127])
+    assert [0xB0, 64, 0] not in desktop.evaluate("received")
+    player.locator("#panel-lock").click()
+    received([0xB0, 64, 0])
+    desktop.evaluate("received.length = 0")
+    pedal.hover()
+    player.mouse.wheel(0, 60)
+    expect(player.locator("#panel-lock")).to_have_attribute("aria-pressed", "true")
+    received([0xB0, 64, 127])
+    pedal.click()
+    received([0xB0, 64, 0])
+    expect(player.locator("#panel-state")).to_have_text("Off")
+    panel.locator("summary").click()
+    desktop.evaluate("received.length = 0")
+
+
 def run(browser, origin, desktop_only):
     # On a loopback-only CI runner Chromium needs permission to enumerate the
     # local host candidate. Neither studio starts a microphone or camera here.
@@ -82,6 +134,7 @@ def run(browser, origin, desktop_only):
         phone.locator("#mixer-close").click()
     else:
         desktop.locator("#mixer-close").click()
+    check_midi_panel(player, desktop)
     player.locator("#scale-family").select_option("world")
     player.locator("#scale-tradition").select_option("Turkish / Ottoman")
     player.locator("#scale").select_option("tr.hicaz-a")

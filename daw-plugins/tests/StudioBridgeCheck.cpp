@@ -102,6 +102,11 @@ void run(const juce::File& archive)
     browser.post(R"({"seq":4,"midi":[[177,101,0],[177,100,0],[177,6,2],[225,64,67],[145,60,95],[226,40,60],[146,67,99]],"storage":{"hand.preset":"Hicaz 7"}})");
     require(render(*fx, true) == Events{{0xb1,101,0},{0xb1,100,0},{0xb1,6,2},{0xe1,64,67},
         {0x91,60,95},{0xe2,40,60},{0x92,67,99},{0x9c,76,100}}, "HTTP chord or host input lost tuning or ordering");
+    // The Pocket panel can play beside a tuned chord on a different MIDI channel.
+    // Exercise both data bytes of pitch bend, a custom CC and a latched pedal.
+    browser.post(R"({"seq":5,"midi":[[233,37,106],[185,74,95],[185,77,34],[185,102,88],[185,64,127]]})");
+    require(render(*fx) == Events{{0xe9,37,106},{0xb9,74,95},{0xb9,77,34},{0xb9,102,88},{0xb9,64,127}},
+            "Panel controls lost their value, order or destination channel");
     juce::MemoryBlock state;
     fx->getStateInformation(state);
     require(state.getSize() > 0, "No DAW state");
@@ -117,8 +122,8 @@ void run(const juce::File& archive)
     require(restored.boot["storage"]["hand.preset"].toString() == "Hicaz 7" && render(*second).empty(),
             "DAW recall lost the preset or replayed a note");
     browser.post(R"({"op":"close"})");
-    require(render(*fx) == Events{{0x81,60,0},{0xe1,0,64},{0x82,67,0},{0xe2,0,64}},
-            "Closing the browser did not release its notes and center both bends");
+    require(render(*fx) == Events{{0x81,60,0},{0xe1,0,64},{0x82,67,0},{0xe2,0,64},{0xb9,64,0},{0xe9,0,64}},
+            "Closing the browser did not release its notes, bends and latched pedal");
     secondSession.stopStudio();
     session.stopStudio();
     second->releaseResources();
