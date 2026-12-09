@@ -45,6 +45,7 @@ jobs:
           node --test studio/scripts/test-song-import.mjs
           node daw-plugins/studios/test-bridge.mjs
           node --test daw-plugins/studios/gamepad/test-mac-controller.mjs
+          node --test daw-plugins/studios/pocket/test-bluetooth.mjs
           python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -79,7 +80,20 @@ jobs:
         run: xvfb-run -a ctest --test-dir build-daw -C Release --output-on-failure
       - name: Play the VST3 bundles on macOS
         if: runner.os == 'macOS'
-        run: ctest --test-dir build-daw -C Release --output-on-failure
+        run: |
+          set +e
+          ctest --test-dir build-daw -C Release --output-on-failure
+          result=$?
+          if [ "$result" -ne 0 ]; then python3 daw-plugins/tests/report-host-crash.py build-daw; fi
+          exit "$result"
+      - name: Preserve native test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-Plugin-Test-Diagnostics-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            build-daw/Testing/Temporary/*.log
+          if-no-files-found: warn
       - name: Validate Audio Units
         if: runner.os == 'macOS'
         run: |

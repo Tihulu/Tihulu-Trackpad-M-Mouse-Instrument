@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPenTracker,cropPenPixels} from '../Resources/gesture-player/pen-tracker.mjs';
 import {sampleShaftReference} from '../Resources/gesture-player/pen-shaft-vision.mjs';
+import {frame as roomFrame,base as roomPens,pos as roomPoint} from './fixtures/pen-camera-room.mjs';
 
 test('a marked two-pixel grey pencil remains measured through slow lateral motion and a pause in a 1440px sensor',()=>{
   const width=1440,height=960,scale=6,y=270;
@@ -183,6 +184,28 @@ test('briefly covering only a thin colored tip does not manufacture a downstroke
     const clipped=n>=9&&n<14?[32,0]:[0,0];
     const {hits}=observe(original,[true,true],false,33,clipped);
     assert.deepEqual(hits,[],'A clipped barrel end is not a new striking end at frame '+n);
+  }
+});
+
+for(const grip of [55,70])test('thin colored free tips remain attached when the hand covers the lower body to '+grip+' px',()=>{
+  const first=roomFrame();
+  const refs=roomPens.map(p=>sampleShaftReference(first.sensor,roomPoint(p.x,p.y),
+    roomPoint(p.x+p.dx*.47,p.y+p.dy*.47)));
+  assert.ok(refs.every(Boolean));
+  const tracker=createPenTracker({mode:'shaft',shaftRefs:refs});
+  const zones=[{id:'left',x:0,y:0,width:.5,height:1},{id:'right',x:.5,y:0,width:.5,height:1}];
+  for(let n=0;n<28;n++){
+    const shift=Math.min(9,Math.max(0,n-12))*.6,dx=[shift,-shift];
+    const {sensor,overview}=roomFrame({grip:n<8?100:grip,dx});
+    const {pens,hits}=tracker.update(overview,n*33,zones,box=>cropPenPixels(sensor,box));
+    assert.deepEqual(hits,[],'Moving the grip and drifting sideways must stay silent at frame '+n);
+    if(n<3)continue;
+    for(let id=0;id<2;id++){
+      assert.ok(pens[id],'Visible free tip '+id+' was lost when only its grip changed at frame '+n);
+      const error=Math.hypot(pens[id].x*(sensor.width-1)-roomPens[id].x-dx[id],
+        pens[id].y*(sensor.height-1)-roomPens[id].y);
+      assert.ok(error<5,'Free tip '+id+' moved '+error.toFixed(1)+' px from its visible end at frame '+n);
+    }
   }
 });
 

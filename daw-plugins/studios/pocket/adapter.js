@@ -59,25 +59,11 @@
         panel.scrollIntoView({block:'nearest'});
       }
     };
-    const guide = byId('pair-panel').querySelector('[data-mix-t="pairHelp"]');
     const routing = byId('pair-panel').querySelector('[data-mix-t="receiverTip"]');
-    guide.removeAttribute('data-mix-t');
     routing.removeAttribute('data-mix-t');
-    const phone = document.createElement('a');
-    phone.href = 'https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/';
-    phone.target = '_blank';
-    phone.rel = 'noopener noreferrer';
     function language() {
       const tr = document.documentElement.lang === 'tr';
       pairButton.textContent = tr ? 'Telefonu eşleştir' : 'Pair phone';
-      phone.textContent = tr ? 'Pocket Studio’yu' : 'Pocket Studio';
-      guide.replaceChildren(
-        tr ? 'Telefonunu ve bilgisayarını aynı Wi-Fi ağına bağla. Burada “Davet oluştur”a tıkla. Telefonda '
-           : 'Connect both devices to the same Wi-Fi. Click “Create invite” here. On the phone, open ',
-        phone,
-        tr ? ' aç, Mikser → MIDI alıcısıyla eşleştir bölümünde daveti yapıştır ve “Davete yanıt ver”e dokun. Yanıtı buraya yapıştırıp “Yanıtı kabul et”e tıkla.'
-           : ', then Mixer → Pair with a MIDI receiver. Paste the invite and tap “Reply to invite”. Paste the reply here and click “Accept reply”.'
-      );
       routing.textContent = tr
         ? 'Telefonda Mikser → Parti çıkışları bölümünde çalacağın her parti için MIDI ve “Eşleşen MIDI alıcısı”nı seç. Mikrotonal akorlar için akort seçeneğini aç ve synth’in pitch bend aralığını ±2 yarım ses yap. Bu pencereyi ve telefondaki stüdyoyu açık tut.'
         : 'On the phone, open Mixer → Part outputs. Set each part you want to send to MIDI and “Paired MIDI receiver”. For microtonal chords, enable tuning and set your synth’s pitch-bend range to ±2 semitones. Keep this window and the phone studio open.';

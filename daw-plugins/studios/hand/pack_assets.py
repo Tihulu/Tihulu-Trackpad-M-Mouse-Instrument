@@ -35,7 +35,7 @@ class DocumentLinks(HTMLParser):
 def verify_tree(root):
     root = root.resolve()
     for file in root.rglob("*"):
-        if "vendor" in file.relative_to(root).parts:
+        if file.relative_to(root).parts[:2] == ("camera", "vendor"):
             continue  # The pinned preparer verifies runtime-generated WASM paths by digest.
         if file.suffix in (".js", ".mjs"):
             paths = JS_PATH.findall(file.read_text(encoding='utf-8'))
@@ -76,8 +76,11 @@ def pack(root, vendor):
     for source, target in (("gesture-player", "camera"), ("published-studio-camera", "camera"),
                            ("mobile-studio", "mobile-studio"), ("gamepad-studio", "gamepad-studio"),
                            ("shared", "shared")):
+        # MediaPipe is prepared and digest-checked separately. Pocket's offline
+        # QR codecs and their license files are ordinary required editor assets.
+        ignored = ("vendor", ".DS_Store") if target == "camera" else (".DS_Store",)
         shutil.copytree(RESOURCES / source, root / target, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("vendor", ".DS_Store"))
+                        ignore=shutil.ignore_patterns(*ignored))
     # This published shim normally points to /gesture on the Mac helper. Both
     # implementations share the same directory inside the plug-in.
     camera = root / "camera"

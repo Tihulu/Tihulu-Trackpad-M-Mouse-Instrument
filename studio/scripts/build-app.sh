@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 command -v swift >/dev/null 2>&1 || { echo "Swift is required. Install Xcode or Apple Command Line Tools." >&2; exit 1; }
 command -v codesign >/dev/null 2>&1 || { echo "codesign is required." >&2; exit 1; }
 
+python3 scripts/sync-midi-panel.py --check
+
 BUILD_SHA="${NOSPEAKER_STUDIO_BUILD_SHA:-unknown}"
 BUILD_CHANNEL="${TIHULU_BUILD_CHANNEL:-stable}"
 case "$BUILD_CHANNEL" in
@@ -127,7 +129,7 @@ if [ -d "$hand_source/vendor" ]; then
 else
     python3 scripts/prepare-hand-landmarker.py --from-player-zip "$vendor_archive" --output "$hand_dest/vendor"
 fi
-for asset in index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs pen-tracker.mjs pen-shaft-vision.mjs pen-color-shafts.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs chord-note-editor.mjs camera-language.mjs camera-presets.mjs song-repertoire.mjs song-workspace.mjs song-player.mjs song-library.mjs kimseye-score.mjs kimseye-arrangement.mjs SONG_DATA_LICENSE.md; do
+for asset in midi-panel.js midi-panel.css panel-template.js panel-presets.js panel-controls.js instrument-profiles.js note-range.js index.html style.css player.mjs output.mjs music.mjs scale-catalog.mjs practice-scales.mjs legend.mjs expressive-helpers.mjs keyboard-bridge.mjs hand-tracker.mjs standalone-tracker.mjs paired-hands-worker.js drums.html drums.css drums.mjs drum-player.mjs pen-tracker.mjs pen-shaft-vision.mjs pen-color-shafts.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs chord-note-editor.mjs camera-language.mjs camera-presets.mjs song-repertoire.mjs song-workspace.mjs song-player.mjs song-library.mjs kimseye-score.mjs kimseye-arrangement.mjs SONG_DATA_LICENSE.md; do
     cp "$hand_source/$asset" "$hand_dest/$asset"
 done
 python3 scripts/prepare-hand-landmarker.py --verify --output "$hand_dest/vendor"
@@ -157,7 +159,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>Connect your paired phone or tablet to the instrument on your private network and receive its musical controls.</string>
     <key>NSBluetoothAlwaysUsageDescription</key><string>Connect a Bluetooth MIDI instrument or DAW when you open Pocket Studio pairing.</string>
-    <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio or an Air Instrument. Hand motion is processed on this Mac without recording or uploading video.</string>
+    <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio, an Air Instrument, or a pairing QR scan. Camera frames are processed on this Mac without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
     <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>
 </dict>

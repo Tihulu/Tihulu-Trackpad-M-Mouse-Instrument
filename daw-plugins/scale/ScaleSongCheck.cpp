@@ -6,6 +6,9 @@
 #include "../studios/SongSourceLinks.h"
 #include <iostream>
 #include <stdexcept>
+#if JUCE_LINUX
+#include "../tests/X11TestEnvironment.h"
+#endif
 
 namespace {
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
@@ -208,7 +211,13 @@ void run(const juce::File& archive) {
 }
 }
 int main(int argc, char** argv) {
-    juce::ScopedJuceInitialiser_GUI juce;
-    try { require(argc == 2, "Pass the song importer ZIP"); run(juce::File(argv[1])); runEditor(); return 0; }
+    try {
+        #if JUCE_LINUX
+        tihulu::test::X11TestEnvironment x11;
+        #endif
+        juce::ScopedJuceInitialiser_GUI juce;
+        require(argc == 2, "Pass the song importer ZIP");
+        run(juce::File(argv[1])); runEditor(); return 0;
+    }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

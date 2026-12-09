@@ -36,6 +36,7 @@ private struct NativeInputControls: View {
     @AppStorage("TIHULU.gamepad.output.v1") private var padOutput = StudioNoteDestination.midi
     @AppStorage("TIHULU.gamepad.drumVibration.v1") private var drumVibration = false
     @State private var attempted = false
+    @State private var panelExpanded = false
     private var camera: Bool { room == .hand }
     private var active: StudioController.NativeStudioRun? { session.run }
     private var selected: StudioInstrumentPreset {
@@ -187,6 +188,7 @@ private struct NativeInputControls: View {
                 }
                 if session.sendsHaptics { hapticDiagnostics }
                 if camera { handSurface }
+                midiPanel
             }
             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -243,12 +245,38 @@ private struct NativeInputControls: View {
                 if camera { handSurface } else if let patch {
                     GamepadPatchMapPreview(patch:patch)
                 }
+                midiPanel
                 HStack {
                     Button(t("Open full instrument")) { PerformanceStudioWindow.open(camera ? .camera : .gamepad) }
                     Button(t("Custom mappings"),action:edit)
                     if !camera { Button(t("Open Xbox Live Route"),action:hapticRoute) }
                 }
             }.padding(16)
+        }
+    }
+
+    private var midiPanel: some View {
+        DisclosureGroup(t("MIDI panel"), isExpanded: $panelExpanded) {
+            if panelExpanded, let frozen = session.panelSession {
+                NativeMIDIPanel(studio: camera ? "camera" : "gamepad", snapshot: {
+                    guard session.panelSession == frozen, let run = session.run else { return nil }
+                    let routes = session.panelChannels.map { channel in
+                        NativeMIDIPanel.route(id: "channel-\(channel + 1)",
+                            label: t(run.preset.rawValue) + " · " + t("Channel") + " \(channel + 1)",
+                            channel: channel + 1, mode: session.sendsMIDI ? "midi" : "internal", available: true,
+                            range: session.panelNoteRange, rangeAvailable: session.panelRangeAvailable)
+                    }
+                    return ["routes": routes, "port": session.midiPortName, "language": language,
+                            "storageKey": "tihulu-native-" + (camera ? "camera" : "gamepad") + "-panel",
+                            "profile": NativeStudioMIDIBridge.pocketInstrumentContext]
+                }, control: { command, owner, release in
+                    session.sendPanel(command, owner: owner, session: frozen, release: release)
+                }, setRange: { range in session.setPanelRange(range, session: frozen) },
+                release: { owner in session.releasePanel(owner, session: frozen) })
+                    .id(frozen.uuidString + "/" + language).frame(height: isTile ? 360 : 440).padding(.top, 6)
+            } else if panelExpanded {
+                Text(t("Start the instrument to use its MIDI panel.")).font(.caption).padding(.top, 6)
+            }
         }
     }
 

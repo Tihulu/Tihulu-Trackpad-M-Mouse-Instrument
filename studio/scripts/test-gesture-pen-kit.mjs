@@ -138,11 +138,25 @@ test("tag continuity uses confirmed observations and a fixed expiry, with a boun
   assert.equal(blank.expires,175);
   assert.deepEqual(tags.update([],175),[null,null]);
   assert.deepEqual(tags.update([],190,[point(.9,.7)]),[null,null],"A far shaft cannot claim this number");
-  const [shaft]=tags.update([],200,[point(.47,.51)]);
-  assert.deepEqual(shaft,{x:.47,y:.51,expires:245});
-  assert.deepEqual(tags.update([],245,[point(.48,.51)]),[null,null],"Repeated partial observations never extend the lock");
-  tags.update([point(.47,.51)],250);tags.clear();
-  assert.deepEqual(tags.update([],255,[point(.47,.51)]),[null,null]);
+  assert.deepEqual(tags.update([],200,[point(.52,.5)]),[null,null],"A partial shaft cannot move the number 10% or extend its expired blank-frame lifetime");
+  const [shaft]=tags.update([],205,[point(.44,.51)]);
+  assert.deepEqual(shaft,{x:.44,y:.51,expires:245});
+  assert.deepEqual(tags.update([],225,[point(.45,.51)]),[{x:.45,y:.51,expires:245},null],"Nearby shaft evidence keeps the same original expiry");
+  assert.deepEqual(tags.update([],245,[point(.45,.51)]),[null,null],"Repeated partial observations never extend the lock");
+  tags.update([point(.44,.51)],250);tags.clear();
+  assert.deepEqual(tags.update([],255,[point(.44,.51)]),[null,null]);
+});
+
+test("an implausible partial shaft cannot bypass the numbered overlay displacement bound",()=>{
+  const tags=createPenTagEstimates();
+  tags.update([{x:.4,y:.4}],0);
+  tags.update([{x:.42,y:.4}],30);
+  const [duringGap]=tags.update([],100,[{x:.52,y:.4}]);
+  assert.ok(duringGap && Math.hypot(duringGap.x-.42,duringGap.y-.4)<=.035+1e-9);
+  assert.equal(duringGap.expires,170,"Rejected shaft evidence keeps the shorter blank-frame expiry");
+  assert.deepEqual(tags.update([],200,[{x:.52,y:.4}]),[null,null]);
+  assert.deepEqual(tags.update([],205,[{x:.45,y:.4}]),[{x:.45,y:.4,expires:240},null]);
+  assert.deepEqual(tags.update([],240,[{x:.44,y:.4}]),[null,null]);
 });
 
 test("an uncertain number never crosses the edge or shadows a nearby measured pen",()=>{

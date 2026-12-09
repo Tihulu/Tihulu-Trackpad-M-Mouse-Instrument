@@ -25,9 +25,13 @@ final class NativeInputSession: ObservableObject {
     @Published private(set) var hasPendingCleanup = false
     @Published private(set) var driverAccepted = false
     @Published private(set) var testState: StudioRouteTestState = .idle
+    @Published private(set) var panelNoteRange: MIDIPanelNoteRange?
     private(set) var sendsMIDI = false
     var sendsHaptics: Bool { motorLease != nil }
     var cameraIsRetiring: Bool { retiringCamera.map { !$0.isStopped } ?? false }
+    var panelSession: UUID? { token }
+    var panelChannels: [Int] { Array(Set(run?.patch.routes.map(\.destination.channel) ?? [])).sorted() }
+    var panelRangeAvailable: Bool { run?.preset != .drums }
 
     private let midi: ChordMIDIOutput
     private var sendMIDI: (SensorCommand) -> Bool
@@ -37,6 +41,10 @@ final class NativeInputSession: ObservableObject {
     private let clock: () -> Double
     private var runtime = PhysicalPatchRuntime()
     private var ledger = PatchOutputLedger()
+    private var panelControls = MIDIPanelControlState()
+    private var panelLedger = MIDIPanelOutputLedger()
+    private let preferences: UserDefaults?
+    private var rangeKey: String { "TihuluInstrument.NativeMIDIPanelRange." + midiPortName }
     private var token: UUID?
     private var camera: BuilderCameraSource?
     private var retiringCamera: BuilderCameraSource?
@@ -62,7 +70,7 @@ final class NativeInputSession: ObservableObject {
 
     init(midiPortName: String, level: @escaping () -> Double,
          lifecycleChanged: @escaping () -> Void, record: @escaping (TakeEvent) -> Void = { _ in },
-         clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+         clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }, preferences: UserDefaults? = .standard) {
         self.midiPortName = midiPortName
         let output = ChordMIDIOutput(name: midiPortName)
         self.midi = output
@@ -71,6 +79,10 @@ final class NativeInputSession: ObservableObject {
         self.level = level
         self.lifecycleChanged = lifecycleChanged
         self.clock = clock
+        self.preferences = preferences
+        if let data = preferences?.data(forKey: "TihuluInstrument.NativeMIDIPanelRange." + midiPortName) {
+            panelNoteRange = try? JSONDecoder().decode(MIDIPanelNoteRange.self, from: data)
+        }
     }
 
     func refuse(_ reason: String) {
@@ -81,6 +93,12 @@ final class NativeInputSession: ObservableObject {
         try ledger.configure(configuration.patch)
         try runtime.configure(configuration.patch)
         token = UUID()
+        panelControls = MIDIPanelControlState()
+        for route in configuration.patch.routes where route.destination.kind != .note {
+            let neutral = route.response?.releaseValue(for: route.destination)
+                ?? ContinuousResponse.defaultRelease(route.destination)
+            _ = panelControls.receive(.init(route.destination, value: neutral))
+        }
         sendsMIDI = midiEnabled
         lastMessage = nil
         run = configuration
@@ -340,11 +358,20 @@ final class NativeInputSession: ObservableObject {
         deliver(commands, receipt: receipt)
     }
 
-    private func deliver(_ commands: [SensorCommand], receipt: Double? = nil) {
+    private func deliver(_ commands: [SensorCommand], receipt: Double? = nil, fromPanel: Bool = false) {
         guard !commands.isEmpty else { return }
         var fence = receipt.map { PhysicalReceiptSendFence(receipt: $0, maximumAge: PhysicalPatchRuntime.timeout) }
-        let result = PhysicalReceiptCommandBatch.dispatch(commands, fence: &fence, now: clock) { command in
-            guard !sendsMIDI || ledger.deliver(command, send: sendMIDI) else { return false }
+        let result = PhysicalReceiptCommandBatch.dispatch(commands, fence: &fence, now: clock) { received in
+            if received.destination.kind == .note, received.value > 0,
+               panelRangeAvailable, let range = panelNoteRange,
+               !range.contains(Double(received.destination.number)) { return true }
+            guard let command = fromPanel ? received : panelControls.receive(received) else { return true }
+            if sendsMIDI {
+                let delivered = fromPanel
+                    ? panelLedger.deliver(command, neutral: panelNeutral(command.destination), send: sendMIDI)
+                    : ledger.deliver(command, send: sendMIDI)
+                guard delivered else { return false }
+            }
             if let motor, let motorLease {
                 voices.apply(command)
                 if let attack = voices.attackFrame(command) {
@@ -384,6 +411,50 @@ final class NativeInputSession: ObservableObject {
         return milliseconds == 0 ? nil : (strong, weak, milliseconds)
     }
 
+    private func panelNeutral(_ destination: SensorDestination) -> Int {
+        if let route = run?.patch.routes.first(where: { $0.destination == destination }) {
+            return route.response?.releaseValue(for: destination) ?? ContinuousResponse.defaultRelease(destination)
+        }
+        return MIDIPanelControlState.rest(destination)
+    }
+
+    @discardableResult
+    func sendPanel(_ command: SensorCommand, owner: UUID, session: UUID, release: Bool = false) -> Bool {
+        guard token == session, run != nil, sendsMIDI,
+              panelChannels.contains(command.destination.channel), MIDIPanelControlState.admits(command) else { return false }
+        if let output = panelControls.receive(command, owner: owner, release: release) {
+            deliver([output], fromPanel: true)
+        }
+        return token == session && run != nil
+    }
+
+    func releasePanel(_ owner: UUID, session: UUID) {
+        guard token == session, run != nil else { return }
+        deliver(panelControls.release(owner), fromPanel: true)
+    }
+
+    @discardableResult
+    func setPanelRange(_ range: MIDIPanelNoteRange?, session: UUID) -> Bool {
+        guard token == session, let configuration = run, panelRangeAvailable else { return false }
+        if range == panelNoteRange { return true }
+        // Retire old notes and re-arm the same frozen mapping. Camera/gamepad
+        // gestures must regain their normal neutral gate after the explicit edit.
+        let heldPedals = panelControls.current.filter { $0.destination.kind == .sustain && $0.value >= 64 }
+        deliver(heldPedals.map { .init($0.destination, value: 0) }, fromPanel: true)
+        guard token == session, run != nil else { return false }
+        deliver(runtime.stop())
+        guard token == session, run != nil else { return false }
+        deliver(heldPedals.map { .init($0.destination, value: panelControls.value($0.destination)) }, fromPanel: true)
+        guard token == session, run != nil else { return false }
+        do { try runtime.configure(configuration.patch) }
+        catch { stop(reason: error.localizedDescription); return false }
+        gate.reset(); hand = nil
+        panelNoteRange = range
+        if let range, let data = try? JSONEncoder().encode(range) { preferences?.set(data, forKey: rangeKey) }
+        else { preferences?.removeObject(forKey: rangeKey) }
+        return true
+    }
+
     func updateLevel() {
         if let motor, let motorLease {
             motor.update(motorLease, frame: voices.frame(), level: level(), discardPendingAttacks: true)
@@ -421,7 +492,10 @@ final class NativeInputSession: ObservableObject {
         run = nil
         sendsMIDI = false
         _ = runtime.stop()
-        hasPendingCleanup = !ledger.releaseAll(send: sendMIDI)
+        let physicalClean = ledger.releaseAll(send: sendMIDI)
+        let panelClean = panelLedger.releaseAll(send: sendMIDI)
+        panelControls = MIDIPanelControlState()
+        hasPendingCleanup = !physicalClean || !panelClean
         let ended = reason ?? "Off"
         status = hasPendingCleanup ? ended + " · MIDI cleanup pending. Retry Stop." : ended
         lifecycleChanged()

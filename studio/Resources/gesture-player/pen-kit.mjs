@@ -176,7 +176,10 @@ export function createPenTagEstimates() {
       if(!inFrame(point))return null;
       let lifetime=maxBlankMs;
       const shaft=shaftEstimates[i];
-      if(inFrame(shaft) && distance(shaft,point)<=.035+.0004*age) {
+      // Partial shafts can suggest a different endpoint after an occlusion.
+      // They may extend a nearby display estimate, never move its number past
+      // the same 3.5% bound used for the measured-travel projection above.
+      if(inFrame(shaft) && distance(shaft,last)<=.035+1e-9 && distance(shaft,point)<=.035+.0004*age) {
         point=shaft;lifetime=maxShaftMs;
       }
       if(age>=lifetime || (inFrame(pens[1-i]) && distance(pens[1-i],point)<.045))return null;

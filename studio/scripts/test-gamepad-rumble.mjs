@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {ControllerRumble, effect} from '../Resources/gamepad-studio/rumble.mjs';
+import {ControllerRumble, effect, findRumblePad} from '../Resources/gamepad-studio/rumble.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, actual + ' vs ' + expected);
 
@@ -28,7 +28,7 @@ test('quiet kicks, snares and bass retain their own motor balance at the selecte
   assert.deepEqual(effect('drum',36,500,8),effect('drum',36,127,1));
 });
 
-test('legacy pulse-only actuators receive MIDI return dynamics once, preserving silence and manual test intensity', () => {
+test('legacy pulse-only actuators receive MIDI return dynamics once and an explicit full-intensity manual test', async () => {
   const calls = [];
   const pad = {connected:true,hapticActuators:[{pulse:(strength,duration) => calls.push({strength,duration})}]};
   const receiver = new ControllerRumble(() => pad, {enabled:true,listen:true,gain:.5}, {setTimeout:()=>1,clearTimeout(){}});
@@ -42,15 +42,50 @@ test('legacy pulse-only actuators receive MIDI return dynamics once, preserving 
     receiver.flush();
     assert.equal(calls.length,count);
   }
-  receiver.testSelected();
-  receiver.flush();
-  assert.equal(calls.at(-1).duration,76);
-  near(calls.at(-1).strength,.5 * 100 / 127);
-  receiver.update({...receiver.config,gain:1});
-  receiver.testSelected();
-  receiver.flush();
-  assert.equal(calls.at(-1).duration,106);
-  near(calls.at(-1).strength,100 / 127);
+  await receiver.testSelected();
+  assert.equal(calls.at(-1).duration,550);
+  near(calls.at(-1).strength,.5);
+  receiver.update({...receiver.config,enabled:false,gain:1});
+  await receiver.testSelected();
+  assert.equal(calls.at(-1).duration,550);
+  near(calls.at(-1).strength,1);
+});
+
+test('rumble follows the assigned physical controller across sparse live-window snapshots', () => {
+  const state={index:3,id:'assigned'};
+  const unsupported={...state,connected:true};
+  const supported={...state,connected:true,hapticActuators:[{pulse(){}}]};
+  const wrongIdentity={index:3,id:'replacement',connected:true,vibrationActuator:{playEffect(){}}};
+  const snapshot=pads=>({navigator:{getGamepads:()=>pads}});
+  assert.equal(findRumblePad(state,[snapshot([wrongIdentity]),snapshot([null,unsupported]),snapshot([supported])]),supported);
+  assert.equal(findRumblePad(state,[snapshot([wrongIdentity]),snapshot([unsupported])]),unsupported);
+  assert.equal(findRumblePad(state,[snapshot([{...supported,connected:false}])]),null);
+});
+
+for (const action of ['disconnect','stop']) test(action+' cancels a late motor fallback without resuming released vibration', async () => {
+  let resolveEffect, resets=0, fallback=0, otherHits=0;
+  const motor={effects:['dual-rumble'],playEffect:()=>new Promise(resolve=>{resolveEffect=resolve;}),
+    pulse:()=>{fallback++;return true;},reset:()=>{resets++;}};
+  const other={pulse:()=>{otherHits++;return true;},reset(){}};
+  const pads=[{connected:true,vibrationActuator:motor},{connected:true,hapticActuators:[other]}];
+  const reports=[];
+  const receiver=new ControllerRumble(slot=>pads[slot],{enabled:true,slots:[true,true]},
+    {setTimeout:()=>1,clearTimeout(){}},(...args)=>reports.push(args));
+  receiver.hit('drum',36,80,0);receiver.hit('drum',38,80,1);receiver.flush();
+  assert.equal(otherHits,1);
+  receiver.hit('drum',36,90,0);
+  if(action==='disconnect')receiver.disconnect(0);else receiver.stop();
+  assert.equal(receiver.pending.has(0),false);
+  assert.equal(resets,1);
+  resolveEffect('not-supported');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fallback,0);
+  assert.deepEqual(reports,[]);
+  if(action==='disconnect') {
+    assert.equal(receiver.motors.get(1),other);
+    receiver.hit('drum',38,90,1);receiver.flush();
+    assert.equal(otherHits,2);
+  } else assert.equal(receiver.motors.size,0);
 });
 
 

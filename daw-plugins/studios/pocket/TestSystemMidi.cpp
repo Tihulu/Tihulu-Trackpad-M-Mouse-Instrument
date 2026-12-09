@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../StudioSession.h"
 #include "PocketBluetoothSetup.h"
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -84,13 +85,20 @@ struct Synth : juce::MidiInputCallback {
         const juce::ScopedLock guard(lock);
         heard.add(juce::var(juce::Array<juce::var>{int(data[0]), int(data[1]), int(data[2])}));
     }
-    bool has(const char* value) {
+    bool has(const char* value, const std::function<void()>& keepAlive = {}) {
         const auto message = juce::JSON::parse(value);
-        for (int attempt = 0; attempt < 150; ++attempt) {
+        const auto deadline = juce::Time::getMillisecondCounterHiRes() + 1500.0;
+        auto nextHeartbeat = juce::Time::getMillisecondCounterHiRes();
+        for (;;) {
             { const juce::ScopedLock guard(lock); if (heard.contains(message)) return true; }
+            const auto now = juce::Time::getMillisecondCounterHiRes();
+            if (now >= deadline) return false;
+            if (keepAlive && now >= nextHeartbeat) {
+                keepAlive();
+                nextHeartbeat = juce::Time::getMillisecondCounterHiRes() + 250.0;
+            }
             juce::Thread::sleep(10);
         }
-        return false;
     }
 };
 
@@ -127,7 +135,10 @@ void coreMidi(Editor& editor, juce::AudioProcessor& plugin, VirtualDevices& endp
     const auto token = editor.system("open",{}, {},input,output)["token"].toString();
     require(token.isNotEmpty(), "Could not open both selected CoreMIDI endpoints");
     editor.system("exchange",token,juce::JSON::parse("[[145,68,88],[237,128,64]]"),{},{},400);
-    require(!synth.has("[145,68,88]"), "Malformed batch partially played on the synth");
+    // Keep the same live lease as the browser while observing the rejected batch.
+    // On a busy runner, 150 separate sleeps can otherwise outlast its 8 s lease.
+    require(!synth.has("[145,68,88]", [&] { editor.system("exchange",token); }),
+            "Malformed batch partially played on the synth");
     const auto batch = juce::JSON::parse("[[145,68,91],[177,64,127],[225,33,73]]");
     editor.system("exchange",token,batch);
     require(synth.has("[145,68,91]") && synth.has("[177,64,127]") && synth.has("[225,33,73]"),

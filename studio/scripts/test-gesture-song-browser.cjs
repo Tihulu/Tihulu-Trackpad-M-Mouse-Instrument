@@ -364,7 +364,7 @@ for (const [scenario,title] of Object.entries({
   const {root, directory} = gestureFixture("tihulu-song-browser-");
   try {
     const resources=path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css|html|md)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const task=({library:repertoire,stage:repertoireStage,tempo:factoryTempo})[scenario]??rehearse;
@@ -466,7 +466,7 @@ test("cancelled note auditions cannot stop a newer song or replace its held-note
   const {root, directory} = gestureFixture("tihulu-song-cancel-");
   try {
     const resources=path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     const markup=fs.readFileSync(path.join(resources,"index.html"),"utf8")
       .replace('<script type="module" src="./player.mjs"></script>',"");

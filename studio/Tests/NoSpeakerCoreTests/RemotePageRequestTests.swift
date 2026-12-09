@@ -106,6 +106,11 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
                  "/mobile-studio/instrument-profiles.js", "/mobile-studio/paired-panel.html", "/mobile-studio/paired-panel.js",
                  "/mobile-studio/midi-panel.js", "/mobile-studio/panel-controls.js",
                  "/mobile-studio/bluetooth-midi.mjs", "/mobile-studio/daw-pairing.js",
+                 "/mobile-studio/pairing-panel.js", "/mobile-studio/pairing-qr.js",
+                 "/mobile-studio/vendor/fflate-0.8.2.mjs", "/mobile-studio/vendor/qrcode-2.0.4.mjs",
+                 "/mobile-studio/vendor/jsqr-1.4.0.mjs", "/mobile-studio/vendor/fflate-LICENSE.txt",
+                 "/mobile-studio/vendor/qrcode-LICENSE.txt", "/mobile-studio/vendor/jsqr-LICENSE.txt",
+                 "/mobile-studio/vendor/README.md",
                  "/scale-piano/index.html", "/scale-piano/samples/kanun-53.flac", "/shared/pitch-check.js", "/camera/source.json"] {
         let asset = try #require(PublishedStudioAsset(requestPath: path))
         #expect(request(path, standalone: true) == .published(asset))

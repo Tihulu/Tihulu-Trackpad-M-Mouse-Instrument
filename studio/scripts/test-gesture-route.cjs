@@ -437,7 +437,7 @@ for (const [scenario,title] of [
   let server, browser, timer;
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css|html)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+

@@ -16,6 +16,12 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 | **Tihulu MIDI Helper** | MIDI FX | Harici MIDI klavyeyle çalarken dokunmatik yüzeyden ifade, pitch bend veya sustain gönder. |
 | **Tihulu Vocal Haptics** | Instrument | Yazdığın veya dikte ettiğin heceleri seslendir. Söz, nota veya ikisini birlikte Force Touch trackpad’e yönlendir. |
 
+## Pocket telefonu QR ile eşleştirme
+
+Pocket Studio FX içinde **Telefonu eşleştir** bölümünü aç. DAW kanalını veya etkin MIDI alıcısı çıkışını seçip **Davet oluştur** düğmesine bas. Davetin QR kodunu telefonla tara ve **Yanıt QR’ı oluştur** seçeneğine dokun. Bilgisayarda aynı alıcı penceresinde **QR tara** düğmesine basıp telefonun yanıtını kameraya göster. Kamera yoksa **QR görseli oku** ile ekran görüntüsü kullan; **Kodla eşleştir** bölümünde önceki davet/yanıt kodları da çalışır. İki pencereyi açık tut ve telefonda çalacağın partiler için **Eşleşen MIDI alıcısı** çıkışını seç.
+
+QR kodları cihazda üretilip okunur. Bluetooth için uygulamanın sağladığı sistem eşleştirme düğmesini kullan, MIDI çıkışlarını yenile ve seçtiğin hedefe test notası gönder. Tarayıcı doğrudan Bluetooth erişimi sunmuyorsa QR ile Wi-Fi eşleştirmesi kullanılabilir.
+
 ## Kurulum
 
 **Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.

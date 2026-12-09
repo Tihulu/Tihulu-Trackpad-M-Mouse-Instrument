@@ -1,6 +1,7 @@
-import {normalizeAccompaniment} from './gamepad-accompaniment.js?v=drum-kits-1';
+import {normalizeAccompaniment} from './gamepad-accompaniment.js';
+import {normalizeNoteRange} from '../mobile-studio/note-range.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
+import {normalizeBank} from './world-bank.js';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
@@ -226,6 +227,7 @@ export function sanitizePlayer(raw, index = 0) {
   }));
   return {
     id: defaults.id, name: text(source.name, defaults.name, 32) || defaults.name, role,
+    noteRange:normalizeNoteRange(source.noteRange) ?? null,
     ...(role === 'pads' ? {padPreset} : {}),
     ...(source.chordPadLatch===true ? {chordPadLatch:true} : {}),
     ...(source.accompaniment ? {accompaniment:normalizeAccompaniment(source.accompaniment,index)} : {}),

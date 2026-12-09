@@ -105,10 +105,15 @@ class LocalCameraLAN(unittest.TestCase):
         package = runpy.run_path(str(STUDIO / "scripts/package-hand-studio.py"))
         names = set(package["GESTURE_ASSETS"])
         source = (STUDIO / "Sources/NoSpeakerCore/RemotePageRequest.swift").read_text()
-        native = set(re.findall(r'case \w+ = "([^\"]+)"', source))
+        # Swift permits several raw-value cases in one declaration. Read every
+        # assignment while keeping the package/native inventory equality exact.
+        declarations = re.findall(r'\bcase\s+(?:\w+\s*=\s*"[^\"]+"\s*,\s*)*\w+\s*=\s*"[^\"]+"', source)
+        native = {name for declaration in declarations
+                  for name in re.findall(r'=\s*"([^\"]+)"', declaration)}
         self.assertEqual(names, {name for name in native if not name.startswith("vendor/")})
         build = (STUDIO / "scripts/build-app.sh").read_text()
-        asset_loop = re.search(r"for asset in (index\.html .*?); do", build)
+        asset_loop = re.search(
+            r'for asset in ([^;]+);\s*do\s*cp "\$hand_source/\$asset" "\$hand_dest/\$asset"\s*done', build)
         self.assertIsNotNone(asset_loop)
         self.assertEqual(names, set(asset_loop.group(1).split()))
         player = STUDIO / "Resources/gesture-player"
