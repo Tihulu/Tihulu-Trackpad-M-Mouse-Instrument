@@ -110,9 +110,9 @@ body[data-workspace=song] .performance > #playingTip { display:none; }
 @media(max-width:760px){.workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:.8rem 0}.stage{max-height:51svh}header{padding-block:.65rem}}
 @media(max-width:410px){header a{font-size:.76rem}.stage{max-height:40svh}.transport button{font-size:.87rem}.transport .check{font-size:.8rem}.pair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
 
-/* On short phones the camera controls precede the preview, even when the
-   navigation or current output wraps to a second line. */
-@media (max-width: 500px) and (max-height: 650px) {
+/* Keep camera actions before the preview on short phones and desktops, even
+   when navigation wraps or the shared MIDI panel occupies its summary row. */
+@media (max-width: 500px) and (max-height: 650px), (min-width: 761px) and (max-height: 850px) {
   body:not([data-workspace="song"]) .performance { display: flex; flex-direction: column; }
   .performance > :is(.outputStrip, #synthReceipt, #audioPanel, .transport) { order: -1; }
 }

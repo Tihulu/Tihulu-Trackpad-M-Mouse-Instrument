@@ -11,8 +11,11 @@ struct PocketSwiftStudioView: View {
     let back: () -> Void
     let edit: (BuilderSetupDevice) -> Void
     let fullInstrument: () -> Void
+    let fullMIDIPanel: () -> Void
     let openDrumEditor: () -> Void
     @State private var tab = Tab.remote
+    @State private var showsDAW = false
+    @AppStorage("TIHULU.pocket.daw.language.v1") private var dawLanguage = ""
     @AppStorage("TIHULU.pocket.source.v1") private var source = SensorSource.phone
     @AppStorage("TIHULU.pocket.role.v1") private var role = PlaySetupMobileRole.notes
     @State private var prepared: InstrumentPatch?
@@ -21,7 +24,7 @@ struct PocketSwiftStudioView: View {
     @State private var separate = false
 
     private enum Tab: String, CaseIterable {
-        case remote = "Phone surface", drums = "Drum machine", haptics = "Trackpad haptics"
+        case remote = "Phone surface", drums = "Drum machine", haptics = "Trackpad haptics", midiPanel = "MIDI panel"
     }
     private var snapshot: StudioController.NativeStudioRun? {
         guard let active = studio.nativeStudioRun, active.preset.mobile != nil else { return nil }
@@ -41,10 +44,26 @@ struct PocketSwiftStudioView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:13) {
                 StudioRoomHeading(room:.pocket,language:language,goBack:back)
+                DisclosureGroup(isExpanded:$showsDAW) {
+                    PocketDAWPanel(route:studio.pocketDAW,language:language,languageOverride:$dawLanguage)
+                } label: { Text(pocketDAWText("Bluetooth MIDI pairing with Logic / DAW",language:dawLanguage.isEmpty ? language : dawLanguage)) }
                 if isTile { tabPicker.pickerStyle(.menu) }
                 else { tabPicker.pickerStyle(.segmented) }
                 switch tab {
                 case .drums: PocketDrumSequencerView(draft:$drumDraft,openFullEditor:openDrumEditor)
+                case .midiPanel:
+                    if let session = studio.pocketPanelSession, let run = snapshot, let player = run.preset.mobile {
+                        let channels = Set(run.patch.routes.filter { $0.source == player.source }.map { $0.destination.channel })
+                        ForEach(channels.sorted(), id: \.self) { channel in
+                            let port = studio.remotePlayerMIDIPlan?.port(for: .init(.sustain, channel: channel))?.rawValue ?? "TIHULU Instrument Builder"
+                            PocketPairedMIDIPanel(studio: studio, session: session, channel: channel,
+                                                 part: player.role == .drums ? "drums" : "helper", port: port, language: language)
+                                .id(session.uuidString + "-" + String(channel) + "-" + language)
+                                .frame(minHeight: 360)
+                        }
+                    } else {
+                        Button(t("Open MIDI panel"), action: fullMIDIPanel).buttonStyle(.borderedProminent)
+                    }
                 case .haptics:
                     PocketHapticRoutePanel(routes:studio.liveRoutes)
                 case .remote:
@@ -100,7 +119,10 @@ struct PocketSwiftStudioView: View {
     }
 
     private var tabPicker: some View {
-        Picker(t("Pocket instrument"), selection: $tab) {
+        Picker(t("Pocket instrument"), selection: Binding(get: { tab }, set: { choice in
+            if choice == .midiPanel && studio.pocketPanelSession == nil { fullMIDIPanel() }
+            else { tab = choice }
+        })) {
             ForEach(Tab.allCases, id: \.self) { Text(t($0.rawValue)).tag($0) }
         }
     }

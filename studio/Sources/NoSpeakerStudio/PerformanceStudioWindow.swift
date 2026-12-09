@@ -36,6 +36,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     private weak var dock: PerformanceStudioDock?
     private var isDetached = false
     private var hasStarted = false
+    private var wantsPocketMIDIPanel = false
     private(set) var keepsPlayingInBackground: Bool
     private weak var backgroundButton: NSButton?
     private var backgroundActivity: NSObjectProtocol?
@@ -103,6 +104,29 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         if !controller.hasStarted || tuning != nil { controller.load(tuning: tuning) }
     }
 
+    static func openPocketMIDIPanel() {
+        let controller = session(for: .pocket)
+        controller.wantsPocketMIDIPanel = true
+        open(.pocket)
+        controller.revealPocketMIDIPanel()
+    }
+
+    private func revealPocketMIDIPanel(finishedLoading: Bool = false) {
+        guard wantsPocketMIDIPanel, let web = view, activeDocument, finishedLoading || !web.isLoading else { return }
+        let script = """
+            const panel = document.getElementById('pocket-midi-panel');
+            if (!panel) return false;
+            panel.open = true;
+            panel.scrollIntoView({block:'start'});
+            panel.querySelector('summary')?.focus({preventScroll:true});
+            return true;
+            """
+        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self, weak web] result in
+            guard let self, view === web, case .success(let value) = result, value as? Bool == true else { return }
+            wantsPocketMIDIPanel = false
+        }
+    }
+
     static func closeAll() {
         for controller in Array(windows.values) {
             controller.dock = nil
@@ -122,7 +146,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     private init(studio: PerformanceStudio) {
         self.studio = studio
         keepsPlayingInBackground = UserDefaults.standard.bool(forKey: studio.backgroundKey)
-        midi = NativeStudioMIDIBridge(outputName: studio.midiName)
+        midi = NativeStudioMIDIBridge(outputName: studio.midiName, pocketSystemOutputs: studio == .pocket)
         preferences = StudioWebPreferences(studio: studio.rawValue)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 740),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -278,6 +302,9 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluMIDI")
         scripts.addUserScript(WKUserScript(source: adapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluStudioWindow")
+        if studio == .pocket {
+            scripts.addScriptMessageHandler(self,contentWorld:.page,name:"tihuluPocketPairing")
+        }
         if studio == .gamepad {
             scripts.addUserScript(WKUserScript(source: StudioGamepadInput.pageAdapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -291,6 +318,9 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         }
         midi.onPortsChanged = { [weak self] ports in
             self?.emit("window.TihuluStudioMIDI?.setPorts(ports)", arguments: ["ports": ports])
+        }
+        midi.onOutputsChanged = { [weak self] ports in
+            self?.emit("window.TihuluStudioMIDI?.setOutputs(ports)", arguments:["ports":ports])
         }
         web.load(URLRequest(url: entry))
     }
@@ -316,7 +346,10 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         guard isIssuedByCurrentPage(message.webView, message.frameInfo) else {
             replyHandler(nil, "The studio session has ended."); return
         }
-        if message.name == "tihuluStudioWindow", studio == .camera,
+        if message.name == "tihuluPocketPairing", studio == .pocket, message.body as? String == "open" {
+            PocketBluetoothSetup.open()
+            replyHandler(true,nil)
+        } else if message.name == "tihuluStudioWindow", studio == .camera,
            (message.body as? String) == "cameraCanContinue" {
             replyHandler(keepsPlayingInBackground || (isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden), nil)
         } else if message.name == "tihuluStudioWindow", studio == .gamepad {
@@ -375,7 +408,9 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView === view, activeDocument, studio == .gamepad else { return }
+        guard webView === view, activeDocument else { return }
+        if studio == .pocket { revealPocketMIDIPanel(finishedLoading: true); return }
+        guard studio == .gamepad else { return }
         let input = StudioGamepadInput(web: webView)
         gamepads?.stop()
         gamepads = input
@@ -451,13 +486,13 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         activeDocument = false
         updateBackgroundActivity()
         gamepads?.stop(); gamepads = nil
-        midi.onReceive = nil; midi.onPortsChanged = nil; midi.close()
+        midi.onReceive = nil; midi.onPortsChanged = nil; midi.onOutputsChanged = nil; midi.close()
         guard let web = view else { return }
         view = nil
         web.stopLoading()
         web.navigationDelegate = nil; web.uiDelegate = nil
         let controller = web.configuration.userContentController
-        for name in ["tihuluMIDI", "tihuluStudioWindow", StudioWebPreferences.handlerName] {
+        for name in ["tihuluMIDI", "tihuluStudioWindow", "tihuluPocketPairing", StudioWebPreferences.handlerName] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
         web.removeFromSuperview()

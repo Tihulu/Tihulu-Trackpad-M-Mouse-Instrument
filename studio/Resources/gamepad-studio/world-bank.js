@@ -2,23 +2,55 @@
 import {WORLD_SCALES, getScale, degreePitch, scaleLabel, groupLabel} from '../shared/world-scales.js';
 
 const defaultMembers=[[5,6,7],[8,9,11],[12,13,14],[15,16,1]];
+export const mpeMembers=Object.freeze([2,3,4,5,6,7,8,9,11,12,13,14,15,16]);
 const voicings=['note','fifth','fourths','thirds'];
 const tr=(lang,en,turkish)=>lang==='tr'?turkish:en;
 const escape = s=>String(s).replace(/[&<>"']/g, chr=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[chr]);
 export const formatPitch=n=>String(Number(n.toFixed(4)));
+function validMembers(members,lowerZone=false) {
+  return [...new Set(members.filter(n=>Number.isInteger(n) && n>=(lowerZone?2:1) && n<=16 && n!==10))];
+}
 export function normalizeBank(value={},slot=0) {
+  const midi=['voices','mpe','melody'].includes(value?.midi)?value.midi:'nearest';
+  const defaults=midi==='mpe'?mpeMembers:defaultMembers[slot]??defaultMembers[0];
   return {scale:getScale(value?.scale)?.id??'classical.Major',tonic:Number.isInteger(value?.tonic)&&value.tonic>=0&&value.tonic<=127?value.tonic:60,
-    voicing:voicings.includes(value?.voicing)?value.voicing:'thirds', midi:value?.midi==='voices'?'voices':'nearest',
-    members:Array.isArray(value?.members)?[...new Set(value.members.filter(n=>Number.isInteger(n)&&n>=1&&n<=16&&n!==10))]:[...defaultMembers[slot]]};
+    voicing:voicings.includes(value?.voicing)?value.voicing:'thirds', midi,
+    ...(Array.isArray(value?.mpeChannels)?{mpeChannels:validMembers(value.mpeChannels,true)}:{}),
+    ...(Array.isArray(value?.voiceMembers)?{voiceMembers:validMembers(value.voiceMembers)}:{}),
+    members:Array.isArray(value?.members)?validMembers(value.members,midi==='mpe'):[...defaults]};
+}
+export function playsPitches(player) {
+  return player.role==='pads' || Object.values(player.buttons??{}).some(m=>m.type==='note'||m.type==='chord') ||
+    ['arp','bass'].some(part=>player.accompaniment?.[part] && player.accompaniment[part]!=='off');
+}
+export function midiTuningMode(player) {
+  const mode=player.worldBank?.midi;
+  // Role changes preserve pad settings. An inactive pad bank must not move a
+  // drum-only or control-only player's output to the MPE master.
+  return (mode==='mpe' || mode==='melody') && !playsPitches(player)?'nearest':mode;
+}
+export const midiMainChannel=player=>midiTuningMode(player)==='mpe'?1:player.channel;
+export function midiControlTarget(player,players) {
+  if(player.role==='helper') {
+    const target=players[player.helperTarget];
+    if(target && target!==player && target.midiOutput===player.midiOutput && target.output!=='internal' &&
+      (player.channel===midiMainChannel(target) || player.channel===target.channel))return target;
+  }
+  return player;
 }
 export function midiMembers(player,players) {
   const bank=normalizeBank(player.worldBank,player.id);
-  if(bank.midi==='nearest')return null;
-  const reserved=new Set([10,player.channel]);
+  if(!['voices','mpe'].includes(midiTuningMode(player)))return null;
+  const reserved=new Set([10,midiMainChannel(player)]);
   for(const p of players){
     if(!p || p.id===player.id || p.midiOutput!==player.midiOutput || p.output==='internal')continue;
-    reserved.add(p.channel);
-    if(p.worldBank?.midi==='voices')
+    if(bank.midi==='mpe' && !playsPitches(p) && midiControlTarget(p,players).id===player.id)continue;
+    const main=midiMainChannel(p);
+    // A lower-zone master is shared by the entire instrument. Two independent
+    // players cannot use it as separate instruments on the same output.
+    if(bank.midi==='mpe' && main===1)return [];
+    reserved.add(main);
+    if(playsPitches(p) && ['voices','mpe'].includes(p.worldBank?.midi))
       for(const ch of normalizeBank(p.worldBank,p.id).members)reserved.add(ch);
   }
   return bank.members.filter(c=>!reserved.has(c));
@@ -83,6 +115,15 @@ export function selectedScale(id,value) {
 function voiceOptions(lang,selected){
   return entries([['note',tr(lang,'Single note','Tek nota')],['fifth',tr(lang,'Open fifth','Açık beşli')],['fourths',tr(lang,'Stacked fourths','Dörtlü yığını')],['thirds',tr(lang,'Stacked scale thirds','Dizi içi üçlüler')]],selected);
 }
+export function midiTuningOptions(lang) {
+  const say=(en,turkish)=>tr(lang,en,turkish);
+  return [
+    ['melody',say('Melody · one channel','Melodi · tek kanal')],
+    ['mpe',say('Chords · Logic MIDI Mono / MPE','Akorlar · Logic MIDI Mono / MPE')],
+    ['voices',say('Separate channels for tuned voices','Komalı sesler ayrı kanallarda')],
+    ['nearest',say('Nearest semitone · 12-TET','En yakın yarım ses · 12-TET')]
+  ];
+}
 export function renderWorld(player,lang,noteName) {
   const bank=normalizeBank(player.worldBank,player.id), say=(a,b)=>tr(lang,a,b);
   const field=(name,control)=>'<label><span>'+name+'</span>'+control+'</label>';
@@ -93,9 +134,9 @@ export function renderWorld(player,lang,noteName) {
     '<p class="field-help" id="world-preview"></p><button class="button subtle" id="apply-world-bank">'+say('Assign to A–RT','A–RT tuşlarına ata')+'</button>'+
     '<p class="field-help">'+say('Applying a scale bank keeps your pedal and helper assignments.','Bankayı uyguladığında pedal ve yardımcı atamaları korunur.')+'</p>'+
     '<details class="world-midi"><summary>'+say('External MIDI tuning','Harici MIDI akordu')+'</summary><div class="world-fields">'+
-    field('MIDI','<select id="world-midi">'+entries([['voices',say('Per-note pitch bend','Nota başına perde bükme')],['nearest',say('Single channel · nearest 12-TET','Tek kanal · en yakın 12-TET')]],bank.midi)+'</select>')+
-    field(say('Reserved voice channels','Ayrılan ses kanalları'),'<input id="world-members" type="text" inputmode="text" value="'+bank.members.join(', ')+'">')+
-    '</div><button class="button subtle" id="save-world-midi">'+say('Save MIDI tuning','MIDI akordunu kaydet')+'</button><p class="field-help">'+say('Route the main and voice channels to the same sound with ±2-semitone bend range. Reserve these voice channels exclusively on this MIDI port. Channel 10 and other active player routes are excluded.','Ana kanalı ve ses kanallarını ±2 yarım ses bükme aralığıyla aynı sese yönlendir. Bu ses kanallarını MIDI portunda yalnızca bu enstrümana ayır. Kanal 10 ve etkin diğer oyuncuların kanalları dışarıda tutulur.')+'</p></details></details>';
+    field('MIDI','<select id="world-midi">'+entries(midiTuningOptions(lang),bank.midi)+'</select>')+
+    field(say('Reserved voice channels','Ayrılan ses kanalları'),'<input id="world-members" type="text" inputmode="text" '+(['voices','mpe'].includes(bank.midi)?'':'disabled')+' value="'+bank.members.join(', ')+'">')+
+    '</div><button class="button subtle" id="save-world-midi">'+say('Save MIDI tuning','MIDI akordunu kaydet')+'</button><p class="field-help">'+say('Voice channels are used in the multi-channel modes. On a shared MIDI port, reserve separate channels for each instrument. Channel 10 is for drums.','Çok kanallı modlar ses kanallarını kullanır. Aynı MIDI portunu paylaşan enstrümanların her birine ayrı kanallar ayır. Kanal 10 davullar içindir.')+'</p></details></details>';
 }
 export function renderDegreePicker(bank,lang,noteName,isChord,open=false) {
   const s=getScale(bank.scale),say=(a,b)=>tr(lang,a,b);

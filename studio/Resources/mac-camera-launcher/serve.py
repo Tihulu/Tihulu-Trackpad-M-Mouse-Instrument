@@ -123,6 +123,8 @@ def main():
         parser.error("Choose a port between 0 and 65535.")
     required_files = (
         "gesture/index.html", "gesture/player.mjs", "gesture/style.css",
+        "gesture/midi-panel.js", "gesture/midi-panel.css", "gesture/panel-template.js",
+        "gesture/panel-presets.js", "gesture/panel-controls.js", "gesture/instrument-profiles.js", "gesture/note-range.js",
         "gesture/standalone-tracker.mjs", "gesture/paired-hands-worker.js",
         "gesture/music.mjs", "gesture/scale-catalog.mjs", "gesture/practice-scales.mjs",
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
