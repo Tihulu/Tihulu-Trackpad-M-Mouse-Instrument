@@ -16,6 +16,7 @@ async function check(url) {
       await route.continue();
     });
     await page.goto(url,{waitUntil:'domcontentloaded'});
+    await page.locator('#layout-grid').click();
     const studio=key=>page.frameLocator('iframe[data-studio="'+key+'"]');
     const gamepad=studio('gamepad'), pocket=studio('pocket'), hand=studio('hand');
     const tempo=(frame,id)=>frame.locator(id).inputValue();
@@ -74,6 +75,7 @@ async function check(url) {
     assert.equal(await tempo(hand,'#songTempo'),'83');
 
     await setManual(pocket,'#tempo',118);
+    await pocket.locator('[data-tab="chords"]').click();
     await pocket.locator('#open-pad-library').click();
     await pocket.locator('#library-name').fill('My chords');
     await pocket.locator('#library-save').click();

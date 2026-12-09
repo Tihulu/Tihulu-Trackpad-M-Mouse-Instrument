@@ -1,4 +1,4 @@
-import {attachRumble} from './rumble.mjs';
+import {attachRumble,findRumblePad} from './rumble.mjs?v=rumble-test-2';
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';
@@ -168,10 +168,7 @@ const midi=new MidiManager({
   },
   onMessage:handleMidiInput
 });
-const rumble=attachRumble(slot=>{
-  const index=input.slots[slot]?.index;
-  return index == null ? null : navigator.getGamepads?.()[index];
-});
+const rumble=attachRumble(slot=>findRumblePad(input.slots[slot],[sequenceClockWindow,window]));
 const performanceEngine=new Performance({audio,midi,onRhythm:(...event)=>rumble.engine.hit(...event),getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual,onPedal:pedalVisual,onPadLatch:paintPadLatch});
 let sequenceClockWindow=null;
 let accompanimentEditor=null;
