@@ -2,6 +2,7 @@
 #include "ScalePanelEditor.h"
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 #if JUCE_LINUX
 #include "../tests/X11TestEnvironment.h"
 #endif
@@ -24,6 +25,31 @@ float raw(juce::AudioProcessor& processor, const char* id) {
 void set(juce::AudioProcessor& processor, const char* id, float value) {
     auto& p = parameter(processor,id); p.setValueNotifyingHost(p.convertTo0to1(value));
 }
+class ParameterGestureTrace final : private juce::AudioProcessorParameter::Listener {
+public:
+    explicit ParameterGestureTrace(juce::RangedAudioParameter& p) : parameter(p) { parameter.addListener(this); }
+    ~ParameterGestureTrace() override { parameter.removeListener(this); }
+    void clear() { events.clear(); }
+    bool completedAt(float expected) const {
+        bool active = false, changed = false;
+        float last = 0;
+        for (const auto& event : events) {
+            if (event.kind == begin) { if (active) return false; active = true; }
+            else if (event.kind == end) { if (!active) return false; active = false; }
+            else { if (!active) return false; changed = true; last = event.value; }
+        }
+        return changed && !active && !events.empty() && events.back().kind == end && last == expected;
+    }
+private:
+    enum Kind { begin, value, end };
+    struct Event { Kind kind; float value; };
+    juce::RangedAudioParameter& parameter;
+    std::vector<Event> events;
+    void parameterValueChanged(int, float normalized) override {
+        events.push_back({value, parameter.convertFrom0to1(normalized)});
+    }
+    void parameterGestureChanged(int, bool starting) override { events.push_back({starting ? begin : end, 0}); }
+};
 template<class T> T* find(juce::Component& parent, const juce::String& name = {}) {
     if (auto* match = dynamic_cast<T*>(&parent); match && (name.isEmpty() || match->getName() == name)) return match;
     for (auto* child : parent.getChildren()) if (auto* result = find<T>(*child,name)) return result;
@@ -62,6 +88,7 @@ int main() {
         check(pitch && pedal,"Shared native performance controls missing");
         check(pitch->getWantsKeyboardFocus(),"Pitch control is not keyboard focusable");
         check(raw(*processor,"panelSpring") == 1 && raw(*processor,"panelPitch") == 0,"Spring bend must be the default");
+        ParameterGestureTrace pitchTrace(parameter(*processor,"panelPitch"));
 
         // A release outside the control must centre the complete 14-bit bend.
         pitch->mouseDown(mouse(*pitch,15,true));
@@ -69,10 +96,28 @@ int main() {
         check(raw(*processor,"panelPitch") != 0,"Pointer drag did not bend pitch");
         pitch->mouseUp(mouse(*pitch,pitch->getWidth() + 70.0f));
         check(raw(*processor,"panelPitch") == 0,"Outside pointer release left spring pitch bent");
+        check(pitchTrace.completedAt(0),"Spring pointer return was outside the host automation gesture");
+        // A musician can release a played note while still holding the bend.
+        pitchTrace.clear();
+        pitch->mouseDown(mouse(*pitch,15,true));
+        pitch->mouseDrag(mouse(*pitch,pitch->getWidth() * 0.75f,true));
+        const auto heldPitch = raw(*processor,"panelPitch");
+        pitch->keyPressed(juce::KeyPress('a')); pitch->keyStateChanged(false);
+        check(raw(*processor,"panelPitch") == heldPitch && heldPitch != 0,
+              "An unrelated key release interrupted a held pointer bend");
+        pitch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        const auto adjustedPitch = raw(*processor,"panelPitch");
+        pitch->keyStateChanged(false);
+        check(raw(*processor,"panelPitch") == adjustedPitch && adjustedPitch != 0,
+              "A pitch key release interrupted a held pointer bend");
+        pitch->mouseUp(mouse(*pitch,pitch->getWidth() + 70.0f));
+        check(pitchTrace.completedAt(0),"Combined pointer/key bend unbalanced the host automation gesture");
+        pitchTrace.clear();
         check(pitch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)),"Pitch arrow key was not handled");
         check(raw(*processor,"panelPitch") != 0,"Keyboard pitch did not move");
         pitch->keyStateChanged(false);
         check(raw(*processor,"panelPitch") == 0,"Keyboard release left spring pitch bent");
+        check(pitchTrace.completedAt(0),"Spring keyboard return was outside the host automation gesture");
         juce::MouseWheelDetails wheel{}; wheel.deltaY = 0.4f;
         pitch->setValue(4096,juce::sendNotificationSync);
         pitch->focusLost(juce::Component::focusChangedDirectly);
@@ -82,6 +127,12 @@ int main() {
         pitch->mouseUp(mouse(*pitch,50)); pitch->keyStateChanged(false);
         pitch->focusLost(juce::Component::focusChangedDirectly);
         check(raw(*processor,"panelPitch") == -4096,"Keep mode lost its held position");
+        pitchTrace.clear();
+        pitch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        const auto keptKeyboardPitch = raw(*processor,"panelPitch");
+        pitch->keyStateChanged(false);
+        check(raw(*processor,"panelPitch") == keptKeyboardPitch && pitchTrace.completedAt(keptKeyboardPitch),
+              "Keep keyboard input lost its value or host gesture completion");
 
         pedal->mouseDown(mouse(*pedal,15,true)); check(pedal->getToggleState(),"Pointer sustain did not hold");
         pedal->mouseUp(mouse(*pedal,15)); check(!pedal->getToggleState(),"Momentary sustain did not release");
@@ -119,6 +170,13 @@ int main() {
         processor->getStateInformation(state); recalled->setStateInformation(state.getData(),static_cast<int>(state.getSize()));
         check(raw(*recalled,"panelSpring") == 0 && raw(*recalled,"panelPitch") == 5000,"Project recall lost explicit keep pitch");
         editor->setVisible(true); set(*processor,"panelSpring",1); pitch->setValue(0,juce::sendNotificationSync);
+        pitchTrace.clear();
+        pitch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        editor->setVisible(false);
+        check(raw(*processor,"panelPitch") == 0 && pitchTrace.completedAt(0),
+              "Hiding the editor retained a keyboard bend or host gesture");
+        editor->setVisible(true);
+        pitchTrace.clear();
         pitch->mouseWheelMove(mouse(*pitch,40),wheel);
         check(raw(*processor,"panelPitch") != 0,"Wheel pitch did not move");
         bool wheelReturned = false;
@@ -128,7 +186,13 @@ int main() {
         });
         juce::MessageManager::getInstance()->runDispatchLoop();
         check(wheelReturned,"Wheel spring did not return after input ended");
-        editor.reset(); recalled->releaseResources(); processor->releaseResources();
+        check(pitchTrace.completedAt(0),"Spring wheel return was outside the host automation gesture");
+        pitchTrace.clear();
+        pitch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        editor.reset();
+        check(raw(*processor,"panelPitch") == 0 && pitchTrace.completedAt(0),
+              "Closing the editor retained a keyboard bend or host gesture");
+        recalled->releaseResources(); processor->releaseResources();
         std::cout << checks << " native editor spring/keep, sustain, lifecycle and project-state checks pass\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << "FAIL " << error.what() << '\n'; return 1; }
