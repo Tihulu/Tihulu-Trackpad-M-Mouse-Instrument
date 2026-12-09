@@ -55,10 +55,11 @@ jobs:
       - name: Install WebKit engine
         if: matrix.browser == 'webkit'
         run: python -m playwright install --with-deps webkit
-      - name: Check Gamepad drum presets and MIDI
+      - name: Check Gamepad drum presets, MIDI and vibration
         if: matrix.browser == 'chromium'
         run: |
           node --test tests/gamepad-studio/*.test.mjs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
+          CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/rumble-browser.py --root docs
       - name: Verify offline UI
         run: python tools/verify-pages-ui.py
