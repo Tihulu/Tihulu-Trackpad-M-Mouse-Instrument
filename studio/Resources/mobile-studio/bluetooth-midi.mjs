@@ -91,7 +91,7 @@ export class BluetoothMidi {
     const device=this.device;
     this.io?.removeEventListener('characteristicvaluechanged',this.notify);
     device?.removeEventListener('gattserverdisconnected',this.disconnected);
-    this.device=null;this.io=null;this.writing=false;this.queue=[];
+    this.device=null;this.io=null;this.writing=false;this.queue=[];this.currentWrite=undefined;
     if(device?.gatt.connected)device.gatt.disconnect();
     if(device)this.onClose();
   }

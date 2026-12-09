@@ -77,3 +77,8 @@ target_include_directories(TihuluPocketSystemMidiCheck PRIVATE "$<TARGET_PROPERT
 target_link_libraries(TihuluPocketSystemMidiCheck PRIVATE TihuluPocketStudioFX)
 add_dependencies(TihuluPocketSystemMidiCheck TihuluStudioEditors)
 add_test(NAME pocket_system_midi COMMAND TihuluPocketSystemMidiCheck "${editor_archive}")
+find_program(TIHULU_NODE node)
+if(TIHULU_NODE)
+    add_test(NAME pocket_bluetooth_disconnect COMMAND "${TIHULU_NODE}"
+        --test "${CMAKE_CURRENT_SOURCE_DIR}/../studios/pocket/test-bluetooth.mjs")
+endif()

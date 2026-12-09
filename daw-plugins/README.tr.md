@@ -22,6 +22,8 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 Elle kurmak için **Components** içindeki dokuz `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki dokuz `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan dokuz VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
+**Windows x64.** Pocket ve Gamepad paketindeki iki `.vst3` klasörünü `C:\Program Files\Common Files\VST3` içine kopyala. DAW’da VST3 taramasını çalıştır. Bluetooth MIDI cihazını Windows’ta eşleştir, ardından Pocket’ın mikserinden girişini veya çıkışını seç.
+
 ## İlk sesi al
 
 1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına istediğin kontrolcüyü ekle.

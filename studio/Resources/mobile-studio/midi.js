@@ -40,6 +40,8 @@ export class MidiManager {
     if (this.bluetoothPort) {
       this.panic(this.bluetoothPort.id);
       // The next chosen BLE peripheral may have a different identity.
+      for (const channel of this._channels.get(this.bluetoothPort.id) || [])
+        this._pedalsDown.delete(destinationKey(this.bluetoothPort.id, channel, 'sustain'));
       this._channels.delete(this.bluetoothPort.id);
       this._pendingSilence.delete(this.bluetoothPort.id);
     }

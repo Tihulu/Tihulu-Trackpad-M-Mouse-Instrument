@@ -124,6 +124,12 @@ jobs:
             if (!(Test-Path "$bundle/Contents/Resources/tihulu-editor.zip")) { throw "Missing $kind editor" }
             Copy-Item -Recurse $bundle "$env:RUNNER_TEMP/studio-pair"
           }
+          $pair = "$env:RUNNER_TEMP/studio-pair"
+          Copy-Item 'daw-plugins/README.md','daw-plugins/README.tr.md','LICENSE','LICENSE-MIT','LICENSING.md' $pair
+          Copy-Item -Recurse 'studio/Resources/gesture-player/licenses' "$pair/Third-Party"
+          Copy-Item 'studio/Resources/gesture-player/SONG_DATA_LICENSE.md' "$pair/Third-Party"
+          git rev-parse HEAD | Set-Content "$pair/BUILD.txt"
+          git archive --format=zip --prefix=Tihulu-Plugin-Source/ -o "$pair/Tihulu-Plugin-Source.zip" HEAD daw-plugins .github/workflows/daw-plugins.yml LICENSE LICENSE-MIT LICENSING.md studio/Resources/gesture-player studio/Resources/mobile-studio studio/Resources/gamepad-studio studio/Resources/shared studio/Resources/published-studio-camera studio/scripts/prepare-hand-landmarker.py studio/Package.swift studio/Sources studio/Tests
           Compress-Archive "$env:RUNNER_TEMP/studio-pair/*" "$env:RUNNER_TEMP/Tihulu-Studio-VST3-Windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:

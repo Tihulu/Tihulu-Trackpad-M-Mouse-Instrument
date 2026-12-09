@@ -25,6 +25,8 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 Elle kurmak için **Components** içindeki dokuz `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki dokuz `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan dokuz VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
+**Windows x64.** Pocket ve Gamepad paketindeki iki `.vst3` klasörünü `C:\Program Files\Common Files\VST3` içine kopyala. DAW’da VST3 taramasını çalıştır. Bluetooth MIDI cihazını Windows’ta eşleştir, ardından Pocket’ın mikserinden girişini veya çıkışını seç.
+
 ## İlk sesi al
 
 1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına istediğin kontrolcüyü ekle.
@@ -125,6 +127,8 @@ Play a software instrument on a DAW track with your hands, phone, Xbox controlle
 **Mac.** Quit the DAW, extract the complete macOS ZIP for your architecture and double-click **Install Tihulu.command** inside the extracted folder. Keep the installer alongside **Components**, **VST3** and the checksum manifest. It verifies the package, installs in your user Library and runs Apple's Audio Unit validation. Reopen Logic. If an entry is missing, use **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection**. Preview builds use ad hoc signatures.
 
 For manual installation, copy the nine `.component` bundles from **Components** into `~/Library/Audio/Plug-Ins/Components` and the nine `.vst3` bundles from **VST3** into `~/Library/Audio/Plug-Ins/VST3`. Create the folders if needed. On Linux copy the nine bundles from the Linux ZIP into `~/.vst3` and rescan your host.
+
+**Windows x64.** Copy the two `.vst3` folders from the Pocket and Gamepad package into `C:\Program Files\Common Files\VST3` and rescan VST3 in the host. Pair a Bluetooth MIDI device in Windows settings, then select its input or output in the Pocket mixer.
 
 ## Hear the first note
 

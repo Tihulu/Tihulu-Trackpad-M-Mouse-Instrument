@@ -4,6 +4,7 @@
 #include "../StudioSession.h"
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 void require(bool ok, const char* message) {
@@ -21,15 +22,31 @@ struct Editor {
         require(boot["client"].toString().isNotEmpty(), "Missing editor lease");
     }
     juce::String request(const juce::String& url, const juce::String& data, int expected = 200) const {
-        int status = 0;
-        auto options = juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-            .withConnectionTimeoutMs(3000).withStatusCode(&status)
-            .withExtraHeaders("Origin: " + origin + "\r\nContent-Type: application/json\r\n");
-        auto address = juce::URL(url);
-        if (data.isNotEmpty()) address = address.withPOSTData(data);
-        auto stream = address.createInputStream(options);
-        if (status != expected) throw std::runtime_error("Unexpected loopback HTTP status " + std::to_string(status) + " (expected " + std::to_string(expected) + ") on " + url.fromLastOccurrenceOf("/", false, false).toStdString());
-        return stream ? stream->readEntireStreamAsString() : juce::String{};
+        const juce::URL address(url);
+        juce::StreamingSocket socket;
+        require(socket.connect(address.getDomain(),address.getPort(),3000),"Could not reach loopback listener");
+        const auto method = data.isEmpty() ? "GET " : "POST ";
+        auto request = method + url.substring(origin.length()) + " HTTP/1.1\r\nHost: " + origin.fromFirstOccurrenceOf("://",false,false)
+            + "\r\nOrigin: " + origin + "\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: "
+            + juce::String(static_cast<int>(data.getNumBytesAsUTF8())) + "\r\n\r\n" + data;
+        auto* bytes = request.toRawUTF8();
+        size_t remaining = request.getNumBytesAsUTF8();
+        while (remaining) {
+            const int sent = socket.write(bytes,static_cast<int>(remaining));
+            require(sent > 0,"Loopback request write failed");
+            bytes += sent; remaining -= static_cast<size_t>(sent);
+        }
+        juce::MemoryOutputStream body;
+        std::array<char,4096> chunk;
+        while (socket.waitUntilReady(true,3500) == 1) {
+            const int n = socket.read(chunk.data(),static_cast<int>(chunk.size()),false);
+            if (n <= 0) break;
+            body.write(chunk.data(),static_cast<size_t>(n));
+        }
+        const auto response = body.toUTF8();
+        if (!response.startsWith("HTTP/1.1 " + juce::String(expected) + " "))
+            throw std::runtime_error(("Unexpected loopback response: " + response.upToFirstOccurrenceOf("\r\n",false,false)).toStdString());
+        return response.fromFirstOccurrenceOf("\r\n\r\n",false,false);
     }
     juce::var post(juce::var fields, int expected = 200) const {
         fields.getDynamicObject()->setProperty("client", boot["client"]);
@@ -68,13 +85,20 @@ struct Synth : juce::MidiInputCallback {
     }
 };
 
-void coreMidi(Editor& editor, juce::AudioProcessor& plugin) {
+struct VirtualDevices {
     Synth synth;
-    const auto suffix = juce::Uuid().toString().substring(0,8);
-    auto keyboard = juce::MidiOutput::createNewDevice("Tihulu Test Keys " + suffix);
-    auto speaker = juce::MidiInput::createNewDevice("Tihulu Test Synth " + suffix, &synth);
-    require(keyboard && speaker, "CoreMIDI could not create virtual source and destination");
-    speaker->start();
+    juce::String suffix = juce::Uuid().toString().substring(0,8);
+    std::unique_ptr<juce::MidiOutput> keyboard = juce::MidiOutput::createNewDevice("Tihulu Test Keys " + suffix);
+    std::unique_ptr<juce::MidiInput> speaker = juce::MidiInput::createNewDevice("Tihulu Test Synth " + suffix, &synth);
+    VirtualDevices() {
+        require(keyboard && speaker, "CoreMIDI could not create virtual source and destination");
+        speaker->start();
+    }
+};
+
+void coreMidi(Editor& editor, juce::AudioProcessor& plugin, VirtualDevices& endpoints) {
+    auto& synth = endpoints.synth;
+    const auto& suffix = endpoints.suffix;
     juce::String input, output;
     const auto find = [&] (const juce::var& list, const juce::String& name) {
         if (const auto* devices = list.getArray()) for (const auto& device : *devices)
@@ -92,15 +116,13 @@ void coreMidi(Editor& editor, juce::AudioProcessor& plugin) {
     require(token.isNotEmpty(), "Could not open both selected CoreMIDI endpoints");
     editor.system("exchange",token,juce::JSON::parse("[[145,68,88],[237,128,64]]"),{},{},400);
     require(!synth.has("[145,68,88]"), "Malformed batch partially played on the synth");
-    keyboard->sendMessageNow(juce::MidiMessage::noteOn(3,63,juce::uint8(105)));
     const auto batch = juce::JSON::parse("[[145,68,91],[177,64,127],[225,33,73]]");
     editor.system("exchange",token,batch);
     require(synth.has("[145,68,91]") && synth.has("[177,64,127]") && synth.has("[225,33,73]"),
             "Pocket part note, pedal or bend did not arrive on the selected CoreMIDI destination");
+    endpoints.keyboard->sendMessageNow(juce::MidiMessage::noteOn(3,63,juce::uint8(105)));
     bool sawKeyboard = false;
     for (int retry = 0; retry < 150 && !sawKeyboard; ++retry) {
-        // A poll can already have drained the first event in the outgoing exchange.
-        if (retry == 0) keyboard->sendMessageNow(juce::MidiMessage::noteOn(3,63,juce::uint8(105)));
         auto incoming = editor.system("exchange",token)["messages"];
         if (const auto* messages = incoming.getArray()) for (const auto& bytes : *messages)
             if (bytes == juce::JSON::parse("[146,63,105]")) sawKeyboard = true;
@@ -121,7 +143,6 @@ void coreMidi(Editor& editor, juce::AudioProcessor& plugin) {
     require(synth.has("[129,68,0]") && synth.has("[177,64,0]") && synth.has("[225,0,64]"),
             "Disconnect left a held note, sustain or pitch bend on the external synth");
     editor.system("exchange",token,batch,{},{},409);
-    speaker->stop();
     std::cout << "CoreMIDI virtual keyboard -> Pocket -> DAW and Pocket -> virtual synth, including disconnect release.\n";
 }
 #endif
@@ -134,15 +155,28 @@ int main(int argc, char** argv) {
         std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
         plugin->prepareToPlay(48000,128);
         auto& session = dynamic_cast<StudioSession&>(*plugin);
-        Editor editor(session.openStudioForArchive(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1])));
-        const auto devices = editor.system("list");
-        require(bool(devices["ok"]) && devices["inputs"].isArray() && devices["outputs"].isArray(),
-                "System ports did not reach the device picker");
-        editor.system("open",{},{},{},{},400);
-        editor.system("exchange","unknown",{},{},{},409);
+        const auto address = session.openStudioForArchive(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
        #if JUCE_MAC
-        coreMidi(editor,*plugin);
+        VirtualDevices endpoints;
        #endif
+        std::exception_ptr failure;
+        std::thread browser([&] {
+            try {
+                Editor editor(address);
+                const auto devices = editor.system("list");
+                require(bool(devices["ok"]) && devices["inputs"].isArray() && devices["outputs"].isArray(),
+                        "System ports did not reach the device picker");
+                editor.system("open",{},{},{},{},400);
+                editor.system("exchange","unknown",{},{},{},409);
+               #if JUCE_MAC
+                coreMidi(editor,*plugin,endpoints);
+               #endif
+            } catch (...) { failure = std::current_exception(); }
+            juce::MessageManager::getInstance()->stopDispatchLoop();
+        });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        browser.join();
+        if (failure) std::rethrow_exception(failure);
         session.stopStudio();
         plugin->releaseResources();
         std::cout << "PASS Pocket system MIDI editor and session checks\n";

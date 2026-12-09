@@ -157,7 +157,9 @@ private:
     void motor(const juce::var& msg) {
         if (!active) return;
         const juce::var index = msg.getProperty("index",{}), serial = msg.getProperty("request",{});
-        if (!index.isInt() || !serial.isInt() || int(index) < 0 || int(index) >= int(slots.size())) return;
+        // WebKit can bridge integral JavaScript numbers as NSNumber doubles.
+        if (!inRange(index,0,double(slots.size() - 1)) || double(index) != std::trunc(double(index))
+            || !inRange(serial,1,2147483647) || double(serial) != std::trunc(double(serial))) return;
         auto& slot = slots[size_t(int(index))];
         bool ok = false;
         if (slot.controller != nil && slot.identity == msg["identity"].toString()
@@ -168,7 +170,7 @@ private:
                 ok = slot.drive(double(msg["strong"]),double(msg["weak"]),double(msg["duration"]));
         }
         auto receipt = new juce::DynamicObject;
-        receipt->setProperty("request",serial);
+        receipt->setProperty("request",int(serial));
         receipt->setProperty("ok",ok);
         emitEventIfBrowserIsVisible("tihuluMotorReply",juce::var(receipt));
     }

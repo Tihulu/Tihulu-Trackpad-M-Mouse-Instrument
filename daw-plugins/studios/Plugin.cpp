@@ -12,6 +12,7 @@
 #endif
 #if TIHULU_POCKET_NATIVE_MIDI
 #include "pocket/PocketSystemMidi.h"
+#include "pocket/PocketDeviceRequests.h"
 #if JUCE_MAC
 #include <juce_audio_utils/juce_audio_utils.h>
 #endif
@@ -31,6 +32,7 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
    #endif
 #if TIHULU_POCKET_NATIVE_MIDI
     PocketSystemMidi systemMidi;
+    PocketDeviceRequests deviceRequests;
 #endif
     std::atomic<bool> running {false};
     juce::CriticalSection mutex;
@@ -83,6 +85,14 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         }
     }
     studio::Reply event(const juce::var& message) {
+#if TIHULU_POCKET_NATIVE_MIDI
+        if (message.hasProperty("systemMidi") && !juce::MessageManager::existsAndIsCurrentThread()) {
+            const auto request = message["systemMidi"];
+            const auto op = request["op"].toString();
+            if (op == "list" || op == "open" || (op == "exchange" && bool(request["check"])))
+                return deviceRequests.run([this, message] { return event(message); });
+        }
+#endif
         const juce::ScopedLock lock(mutex);
         if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
         if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
@@ -204,6 +214,9 @@ public:
     }
     void stopStudio() override {
         server.reset();
+#if TIHULU_POCKET_NATIVE_MIDI
+        deviceRequests.cancel();
+#endif
         const juce::ScopedLock lock(mutex);
         client.clear();
         url.clear();
