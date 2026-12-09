@@ -154,6 +154,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>Connect your paired phone or tablet to the instrument on your private network and receive its musical controls.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Connect a Bluetooth MIDI instrument or DAW when you open Pocket Studio pairing.</string>
     <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio or an Air Instrument. Hand motion is processed on this Mac without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
     <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>

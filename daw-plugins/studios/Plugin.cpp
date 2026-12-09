@@ -13,9 +13,7 @@
 #if TIHULU_POCKET_NATIVE_MIDI
 #include "pocket/PocketSystemMidi.h"
 #include "pocket/PocketDeviceRequests.h"
-#if JUCE_MAC
-#include <juce_audio_utils/juce_audio_utils.h>
-#endif
+#include "pocket/PocketBluetoothSetup.h"
 #endif
 
 namespace {
@@ -66,6 +64,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         data.getDynamicObject()->setProperty("client", client);
         data.getDynamicObject()->setProperty("revision", revision);
         data.getDynamicObject()->setProperty("storage", storage);
+#if TIHULU_POCKET_NATIVE_MIDI
+        data.getDynamicObject()->setProperty("pocketBluetoothSetup", pocketBluetooth::available());
+#endif
        #if TIHULU_GAMEPAD_RUMBLE
         data.getDynamicObject()->setProperty("gamepadRumble", true);
        #endif
@@ -89,7 +90,7 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         if (message.hasProperty("systemMidi") && !juce::MessageManager::existsAndIsCurrentThread()) {
             const auto request = message["systemMidi"];
             const auto op = request["op"].toString();
-            if (op == "list" || op == "open" || (op == "exchange" && bool(request["check"])))
+            if (op == "list" || op == "open" || op == "pairBluetooth" || (op == "exchange" && bool(request["check"])))
                 return deviceRequests.run([this, message] { return event(message); });
         }
 #endif
@@ -97,7 +98,12 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
         if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
 #if TIHULU_POCKET_NATIVE_MIDI
-        if (message.hasProperty("systemMidi")) return systemMidi.handle(message["systemMidi"]);
+        if (message.hasProperty("systemMidi")) {
+            const auto request = message["systemMidi"];
+            if (request["op"].toString() == "pairBluetooth")
+                return {200, pocketBluetooth::open() ? "{\"ok\":true}" : "{\"ok\":false}"};
+            return systemMidi.handle(request);
+        }
 #endif
         const auto seq = message.getProperty("seq", {});
         if (!seq.isVoid() && ((!seq.isInt() && !seq.isInt64()) || static_cast<juce::int64>(seq) < 1)) return {400, "{}"};

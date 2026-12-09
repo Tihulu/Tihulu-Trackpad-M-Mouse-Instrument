@@ -94,12 +94,14 @@ def run(page, origin):
     page.evaluate("pad.buttons[0]={pressed:false,value:0}")
     wait_for(lambda: midi[-1][:2] == [0x89,36], "Local drum release missing")
     before = len(midi)
-    for bytes_in, expected_strength in (([0x99,36,32],32),([0x91,41,113],113)):
+    for bytes_in, expected_strength in (([0x99,36,1],1),([0x99,36,32],32),([0x91,41,1],1),([0x91,41,113],113),([0x99,36,127],127)):
         returned.append(bytes_in)
         page.wait_for_function("motorCalls.length>=2")
         calls = page.evaluate("motorCalls.splice(0)")
         assert [m["index"] for m in calls] == [0,2], calls
-        assert all(m["type"] == "dual-rumble" and abs(m["strongMagnitude"] - .8*expected_strength/127)<.001 for m in calls), calls
+        expected = .8 * (.20 + .80 * expected_strength / 127)
+        assert all(m["type"] == "dual-rumble" and abs(m["strongMagnitude"] - expected) < .001 for m in calls), calls
+        assert all(abs(m["weakMagnitude"] - .28 * expected) < .001 for m in calls), calls
     assert len(midi) == before, "DAW return echoed into the track"
     page.click("#start-button")
     wait_for(lambda: subscriptions[-1] == [0,0], "Stopped studio stayed subscribed")

@@ -9,6 +9,8 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/air-mapping.js",
         "mobile-studio/app.js",
         "mobile-studio/audio.js",
+        "mobile-studio/bluetooth-midi.mjs",
+        "mobile-studio/daw-pairing.js",
         "mobile-studio/drum-pattern.mjs",
         "mobile-studio/fonts/barlow-OFL.txt",
         "mobile-studio/fonts/barlow-condensed.ttf",

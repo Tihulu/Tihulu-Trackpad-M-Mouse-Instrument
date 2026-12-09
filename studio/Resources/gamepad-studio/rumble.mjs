@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const STORE = 'tihulu.gamepad.rumble.v1';
+const MIN_HIT_LEVEL = .20;
 export function settings(raw = {}) {
   const ch = (value, fallback) => Number.isInteger(value) && value >= 1 && value <= 16 ? value : fallback;
   return { enabled:raw.enabled === true, shared:raw.shared === true,
@@ -10,7 +11,11 @@ export function settings(raw = {}) {
 
 export function effect(part, note, velocity, gain) {
   if (!['drum','bass'].includes(part) || !Number.isFinite(velocity) || velocity <= 0) return null;
-  const level = Math.min(127,velocity) / 127 * gain;
+  const normalizedVelocity = Math.min(127,velocity) / 127;
+  return motorPulse(part,note,gain * (MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity));
+}
+
+function motorPulse(part,note,level) {
   if (!level) return null;
   const deep = part === 'bass' || [35,36,41,43,45].includes(note);
   return { duration:part === 'bass' ? 100 : deep ? 76 : 42,
@@ -37,9 +42,13 @@ export class ControllerRumble {
     this.motors.clear();
   }
   hit(part,note,velocity,slot) {
-    if (!this.config.enabled) return;
-    const pulse=effect(part,note,velocity,this.config.gain);
-    if (!pulse) return;
+    this.queue(effect(part,note,velocity,this.config.gain),slot);
+  }
+  testSelected() {
+    this.queue(motorPulse('drum',36,this.config.gain * 100 / 127),null);
+  }
+  queue(pulse,slot) {
+    if (!this.config.enabled || !pulse) return;
     // External MIDI has no physical source and always uses the selected recipients.
     const targets=this.config.shared || slot == null ? this.config.slots : [0,1,2,3].map(i=>i===slot);
     targets.forEach((on,i)=>{
@@ -111,7 +120,7 @@ export function attachRumble(getPad) {
     engine.update(config);
     try { localStorage.setItem(STORE,JSON.stringify(engine.config)); } catch {}
   };
-  panel.querySelector('button').onclick=()=>engine.hit('drum',36,100,null);
+  panel.querySelector('button').onclick=()=>engine.testSelected();
   window.addEventListener('pagehide',()=>engine.stop());
   return {engine,render};
 }

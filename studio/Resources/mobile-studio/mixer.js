@@ -1,3 +1,4 @@
+import {mountDawPairing} from './daw-pairing.js';
 import {BluetoothMidi,BLE_ID} from './bluetooth-midi.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {mountPitchCheck} from '../shared/pitch-check.js';
@@ -43,26 +44,19 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let restoringInput = '', midiError = '', busyMidi = false, pairMessage = '', busyPair = false, operation = 0;
   const receiver = new MidiReceiver(id => engine.midi.access?.outputs.get(id));
   const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
-  let bleName='', bleState='idle', bleBusy=false;
+  let bleName='', bleState='idle', bleBusy=false, bleWritable=false;
+  let daw;
   const ble=new BluetoothMidi({bluetooth:navigator.bluetooth,
     onOpen(name,write) {
-      bleName=name; bleState='connected';
+      bleName=name; bleState='connected'; bleWritable=write;
       if(write)engine.midi.setBluetoothPort({id:BLE_ID,name:'BLE · '+name,state:'connected',send:bytes=>ble.send(bytes)});
+      if(write)daw?.selectBle(BLE_ID);
       drawBluetooth();
     },onClose() {
-      bleReceiver.silence(); engine.midi.setBluetoothPort(null); bleState='idle'; bleName=''; drawBluetooth();
+      bleReceiver.silence(); engine.midi.setBluetoothPort(null); bleState='idle'; bleName=''; bleWritable=false; drawBluetooth();
     },onData:bytes=>bleReceiver.receive(bytes)});
   function drawBluetooth() {
-    const language=document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en';
-    const words=({
-      tr:['Bluetooth MIDI cihazı bağla','Bağlantıyı kes','Standart BLE MIDI hizmeti sunan bir cihaz seç. Gelen notalar seçili alıcı çıkışına gider.','Web Bluetooth bu tarayıcıda kullanılamıyor. Sistem Bluetooth MIDI bağlantısını veya Wi-Fi eşlemesini kullan.','Bağlantı kurulamadı.','Cihaz aranıyor…'],
-      de:['Bluetooth-MIDI-Gerät verbinden','Verbindung trennen','Ein Gerät mit BLE-MIDI-Dienst wählen. Eingehende Noten gehen an den gewählten Empfängerausgang.','Web Bluetooth ist hier nicht verfügbar. Bluetooth-MIDI über das System oder WLAN-Kopplung verwenden.','Verbindung fehlgeschlagen.','Gerät wird gesucht …'],
-      en:['Connect Bluetooth MIDI device','Disconnect','Choose a device advertising BLE MIDI. Incoming notes go to the selected receiver output.','Web Bluetooth is unavailable here. Use system Bluetooth MIDI or Wi-Fi pairing.','Connection failed.','Looking for a device…']
-    })[language] || [];
-    $('ble-connect').textContent=words[0]; $('ble-close').textContent=words[1];
-    $('ble-connect').disabled=!navigator.bluetooth || bleBusy || !!bleName;
-    $('ble-close').disabled=!bleName && !bleBusy;
-    $('ble-status').textContent=!navigator.bluetooth ? words[3] : bleBusy ? words[5] : bleState==='failed' ? words[4] : [bleName,words[2]].filter(Boolean).join(' · ');
+    daw?.refresh();
   }
   $('ble-connect').onclick=async()=>{
     bleBusy=true;drawBluetooth();
@@ -71,6 +65,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   async function closeBluetooth() {
     if (!bleName) {ble.close(); return;}
+    daw?.releaseTest();
     bleBusy=true; drawBluetooth();
     bleReceiver.silence();
     // Removing the port releases the mixer's owned notes while GATT is writable.
@@ -325,6 +320,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   $('trackpad-output-port').onchange=event=>changeRoute(trackpadPart(),{output:event.target.value});
 
   function drawMidi() {
+    daw?.refresh();
     renderTrackpadOutput();
     $('midi-connect').disabled = busyMidi;
     const status = midiError || (engine.midi.ready ?
@@ -394,6 +390,24 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       $('midi-note').textContent = tr('lastKey') + ' ' + event.note + ' · ' + tr('channel') + ' ' + event.channel;
     }
   }
+  daw=mountDawPairing($('daw-pairing'),{midi:engine.midi,parts,language:getLanguage || (()=>'en'),connectMidi,
+    bluetooth:()=>({name:bleName,writable:bleWritable,busy:bleBusy,supported:!!navigator.bluetooth,failed:bleState==='failed'}),
+    routeParts(chosen,output) {
+      const proposed={...engine.routes};
+      for(const part of chosen)proposed[part]={...proposed[part],output,mode:proposed[part].mode==='internal'?'both':proposed[part].mode};
+      const issue=validateRoutes(proposed);
+      if(issue)return tr(issue);
+      // Release stored voices and preserve each selected part's existing channel and tuning.
+      pitchCheck.stop();
+      for(const part of chosen)engine.setRoute(part,proposed[part]);
+      render();persist();onChange();return '';
+    }});
+  const openDaw=()=>{
+    if(location.hash!=='#daw-pairing')return;
+    if(!$('mixer').open)$('mixer-open').click();
+    $('daw-pairing').open=true;$('daw-pairing').scrollIntoView({block:'start'});
+  };
+  window.addEventListener('hashchange',openDaw);openDaw();
   render();
   return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,stopPitchCheck:()=>pitchCheck.stop(),
     setRouteMode(part, mode) { changeRoute(part,{mode}); },

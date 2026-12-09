@@ -27,6 +27,7 @@ let package = Package(
             dependencies: ["NoSpeakerCore"],
             linkerSettings: [
                 .linkedFramework("AVFoundation", .when(platforms: [.macOS])),
+                .linkedFramework("CoreAudioKit", .when(platforms: [.macOS])),
                 .linkedFramework("CoreMIDI", .when(platforms: [.macOS])),
                 .linkedFramework("GameController", .when(platforms: [.macOS])),
                 .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
