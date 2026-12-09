@@ -6,7 +6,7 @@ const KITS = {
   electronic: { pitch: .91, decay: 1.22, noise: .82, tone: 1.16 },
   lofi: { pitch: .86, decay: .75, noise: 1.15, tone: .85 }
 };
-const freshControls = () => ({ pitch: 0, modulation: 0, expression: 1, volume: 1, brightness: .82, reverb: .08, sustain: false });
+const freshControls = () => ({ resonance: 0, pan: 64/127, attack: 64/127, decay: 64/127, release: 64/127, vibratoRate: 64/127, vibratoDepth: 0, chorus: 0, pitch: 0, modulation: 0, expression: 1, volume: 1, brightness: .82, reverb: .08, sustain: false });
 const NOTE_VOICES = {
   air: {attack:.018, decay:.24, level:.29, sustain:.94, release:.075, waves:[['sine',1,1],['sine',2,.10]]},
   keys: {attack:.012, decay:.24, level:.24, sustain:.62, release:.2, waves:[['triangle',1,1],['sine',2,.18]]},
@@ -91,10 +91,22 @@ export class SoundEngine {
       player.reverb.buffer = impulse;
       player.input.connect(player.filter);
       player.filter.connect(player.dry);
-      player.dry.connect(this._masterInput);
+      player.pan = ctx.createStereoPanner?.();
+      const output = player.pan || this._masterInput;
+      if (player.pan) player.pan.connect(this._masterInput);
+      player.dry.connect(output);
       player.filter.connect(player.reverb);
       player.reverb.connect(player.wet);
-      player.wet.connect(this._masterInput);
+      player.wet.connect(output);
+      if (ctx.createDelay) {
+        const delay = ctx.createDelay(.05);
+        delay.delayTime.value = .018;
+        const motion = ctx.createOscillator(), depth = ctx.createGain();
+        motion.frequency.value = .8; depth.gain.value = .003;
+        motion.connect(depth); depth.connect(delay.delayTime); motion.start();
+        player.chorus = ctx.createGain();
+        player.filter.connect(delay); delay.connect(player.chorus); player.chorus.connect(output);
+      }
       player.lfo = ctx.createOscillator();
       player.lfo.type = 'sine';
       player.lfo.frequency.value = 5.2;
@@ -127,7 +139,11 @@ export class SoundEngine {
     this._smooth(player.wet.gain, level * c.reverb * .6, immediate);
     const kitCutoff = player.kit === 'lofi' ? 7200 : 16000;
     this._smooth(player.filter.frequency, 180 * Math.pow(kitCutoff / 180, c.brightness), immediate);
-    this._smooth(player.vibrato.gain, c.modulation * 45, immediate);
+    this._smooth(player.filter.Q, .5 + c.resonance * 12, immediate);
+    this._smooth(player.pan?.pan, clamp((c.pan * 127 - 64) / (c.pan < 64/127 ? 64 : 63), -1, 1), immediate);
+    this._smooth(player.chorus?.gain, level * c.chorus * .55, immediate);
+    this._smooth(player.lfo.frequency, 5.2 * 2 ** (3 * (c.vibratoRate - 64/127)), immediate);
+    this._smooth(player.vibrato.gain, Math.max(c.modulation, c.vibratoDepth) * 45, immediate);
   }
 
   setMaster(value) {
@@ -155,7 +171,7 @@ export class SoundEngine {
     if (action === 'sustain') {
       player.controls.sustain = Boolean(value);
       if (!value) {
-        for (const voice of [...player.sustained]) this._release(voice, .18);
+        for (const voice of [...player.sustained]) this._release(voice, voice.releaseTime);
         player.sustained.clear();
       }
       return;
@@ -166,6 +182,8 @@ export class SoundEngine {
         if (voice.kind !== 'note') continue;
         for (const osc of voice.pitched) this._smooth(osc.detune, player.controls.pitch * 200);
       }
+    } else if (action === 'release') {
+      for (const voice of player.voices) if (voice.sound) voice.releaseTime = voice.sound.release * 2 ** (6 * (player.controls.release - 64/127));
     } else this._updateBus(player);
   }
 
@@ -413,19 +431,22 @@ export class SoundEngine {
     player.keys.set(key, voice);
     const now = this.context.currentTime;
     const sound = Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
-    voice.releaseTime = sound.release;
+    const controls = player.controls;
+    const attack = sound.attack * 2 ** (8 * (controls.attack - 64/127));
+    const decayEnd = attack + (sound.decay - sound.attack) * 2 ** (6 * (controls.decay - 64/127));
+    voice.releaseTime = sound.release * 2 ** (6 * (controls.release - 64/127));
     voice.sound = sound;
     const level = Math.pow(clamp(velocity, 0, 127) / 127, 1.25) * sound.level;
     const frequency = 440 * Math.pow(2, (note - 69) / 12);
     voice.gain.gain.setValueAtTime(.0001, now);
-    voice.gain.gain.linearRampToValueAtTime(level, now + sound.attack);
-    voice.gain.gain.exponentialRampToValueAtTime(Math.max(.0001, level * sound.sustain), now + sound.decay);
+    voice.gain.gain.linearRampToValueAtTime(level, now + attack);
+    voice.gain.gain.exponentialRampToValueAtTime(Math.max(.0001, level * sound.sustain), now + decayEnd);
     let destination = voice.gain;
     if (sound.filter) {
       const filter = this.context.createBiquadFilter(), envelope = sound.filter;
       filter.type = 'lowpass'; filter.Q.value = envelope.q;
       filter.frequency.setValueAtTime(clamp(frequency * envelope.open, envelope.min, envelope.max), now);
-      filter.frequency.exponentialRampToValueAtTime(clamp(frequency * envelope.close, envelope.min, envelope.max), now + sound.decay);
+      filter.frequency.exponentialRampToValueAtTime(clamp(frequency * envelope.close, envelope.min, envelope.max), now + decayEnd);
       filter.connect(voice.gain); voice.nodes.push(filter); destination = filter;
     }
     for (const [type, multiplier, amplitude] of sound.waves) {

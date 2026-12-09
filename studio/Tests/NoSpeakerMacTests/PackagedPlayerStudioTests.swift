@@ -90,6 +90,9 @@ import Testing
         #expect(port.sent == [[144 + channel, 60, 92], [128 + channel, 60, 0]])
     }
 
+    #expect(try await studioBool(pocket, "Boolean(document.getElementById('pocket-midi-panel') && document.getElementById('panel-sustain'))"))
+    try await verifyPackagedPairedMIDIPanel(root: root, store: store)
+
     let changePreset = """
         (name) => {
             const menu = document.getElementById('pad-preset');
@@ -312,6 +315,46 @@ import Testing
         """))
 }
 
+
+@MainActor private func verifyPackagedPairedMIDIPanel(root: URL, store: WKWebsiteDataStore) async throws {
+    let sink = PairedPanelFixture()
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = store
+    config.userContentController.addScriptMessageHandler(sink, contentWorld: .page, name: "pocketPanel")
+    let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 720, height: 480), configuration: config)
+    defer { view.stopLoading() }
+    view.load(URLRequest(url: root.appendingPathComponent("mobile-studio/paired-panel.html")))
+    try await waitForStudio(view, "document.getElementById('panel-route')?.textContent.includes('Fixture Phone') === true")
+    #expect(try await studioBool(view, """
+        (() => {
+            const cutoff = document.getElementById('panel-brightness');
+            cutoff.value = '43';
+            cutoff.dispatchEvent(new Event('input'));
+            const pedal = document.getElementById('panel-sustain');
+            pedal.dispatchEvent(new WheelEvent('wheel', {deltaY:40, cancelable:true}));
+            const lock = document.getElementById('panel-lock');
+            const latched = lock.getAttribute('aria-pressed') === 'true';
+            lock.click();
+            return latched && lock.getAttribute('aria-pressed') === 'false';
+        })()
+        """))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while sink.sent.count < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sink.sent == [[0xb4,74,43], [0xb4,64,127], [0xb4,64,0]])
+}
+
+@MainActor private final class PairedPanelFixture: NSObject, WKScriptMessageHandlerWithReply {
+    var sent: [[Int]] = []
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        if message.body as? String == "route" {
+            replyHandler(["channel": 5, "part": "helper", "port": "Fixture Phone", "language": "en"], nil)
+        } else if let bytes = message.body as? [Int] {
+            sent.append(bytes)
+            replyHandler(true, nil)
+        } else { replyHandler(nil, "Invalid panel fixture request.") }
+    }
+}
 
 @MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
     let midi: NativeStudioMIDIBridge

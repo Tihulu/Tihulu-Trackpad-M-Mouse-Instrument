@@ -1087,6 +1087,29 @@ final class StudioController: ObservableObject {
         groupGamepadStatus = closed ? "Group MIDI ports closed." : "Group close refused or disposal failed; retry cleanup."
     }
 
+    private var pocketPanelGestures = PocketPanelGestures()
+
+    var pocketPanelSession: UUID? {
+        guard patchRunning, patchMIDIEnabled, nativeStudioRun?.preset.mobile != nil else { return nil }
+        return patchNativeToken
+    }
+
+    func sendPocketPanel(_ command: SensorCommand, owner: UUID, session: UUID) {
+        guard pocketPanelSession == session, let run = nativeStudioRun, let source = run.preset.mobile?.source,
+              run.patch.routes.contains(where: { $0.source == source && $0.destination.channel == command.destination.channel }),
+              command.destination.isValid else { return }
+        switch command.destination.kind {
+        case .controlChange:
+            guard HelperCCPolicy.permits(command.destination.number), (0...127).contains(command.value) else { return }
+        case .pitchBend: guard (0...16383).contains(command.value) else { return }
+        case .sustain: guard command.value == 0 || command.value == 127 else { return }
+        case .note: return
+        }
+        if let output = pocketPanelGestures.receive(command, owner: owner) {
+            recordPatchCommands([output], fromPocketPanel: true)
+        }
+    }
+
     private let patchMIDI = ChordMIDIOutput(name: "TIHULU Instrument Builder")
     private let remotePlayerMIDI = RemotePlayerMIDIOutputs()
     private(set) var remotePlayerMIDIPlan: RemotePlayerMIDIPlan?
@@ -2726,7 +2749,7 @@ final class StudioController: ObservableObject {
     }
 
     private func recordPatchCommands(_ commands: [SensorCommand],receipt:Double? = nil,
-                                     maximumAge:Double = PhysicalPatchRuntime.timeout) {
+                                     maximumAge:Double = PhysicalPatchRuntime.timeout, fromPocketPanel:Bool = false) {
         guard !commands.isEmpty else { return }
         var attempted: [SensorCommand] = []
         var hapticAttack = false
@@ -2739,7 +2762,12 @@ final class StudioController: ObservableObject {
         }
         var fence=receipt.map { PhysicalReceiptSendFence(receipt:$0,maximumAge:maximumAge) }
         let outcome=PhysicalReceiptCommandBatch.dispatch(commands,fence:&fence,
-            now:{ ProcessInfo.processInfo.systemUptime }) { command in
+            now:{ ProcessInfo.processInfo.systemUptime }) { received in
+            let command: SensorCommand
+            if !fromPocketPanel && pocketPanelSession != nil && (received.destination.kind == .sustain || received.destination.kind == .pitchBend) {
+                guard let forwarded = pocketPanelGestures.receive(received) else { return true }
+                command = forwarded
+            } else { command = received }
             attempted.append(command)
             var keyboardHandled = false
             if let session = patchKeyboardGamepadSession {
@@ -2843,6 +2871,7 @@ final class StudioController: ObservableObject {
         let result=BuilderStopSequence.run(invalidate:{
             // Fence publication before any wire cleanup.
             patchRunning = false
+            pocketPanelGestures = PocketPanelGestures()
             patchNativeToken = nil
             patchWatchdog?.cancel()
             patchWatchdog = nil
