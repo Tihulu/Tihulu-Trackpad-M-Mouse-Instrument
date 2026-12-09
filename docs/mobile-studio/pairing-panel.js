@@ -60,7 +60,7 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     <button type="button" class="outline" id="peer-image" data-qr-t="image"></button>
     <input id="peer-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
   </div>
-  <div id="peer-invite" class="pair-invite" hidden><p data-qr-t="received"></p><button type="button" id="peer-reply" data-qr-t="reply"></button></div>
+  <div id="peer-invite" class="pair-invite" hidden><p data-qr-t="received"></p><button type="button" class="outline" id="peer-reply" data-qr-t="reply"></button></div>
   <div id="peer-scanner" class="pair-scanner" hidden>
     <video id="peer-video" autoplay muted playsinline></video>
     <button type="button" class="outline" id="peer-scan-stop" data-qr-t="stop"></button>
