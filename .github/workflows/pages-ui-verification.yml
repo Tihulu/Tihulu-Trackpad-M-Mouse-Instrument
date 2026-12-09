@@ -77,7 +77,7 @@ jobs:
       - name: Check Gamepad drum presets, MIDI and vibration
         if: matrix.browser == 'chromium'
         run: |
-          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs
+          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs tests/shared/*.test.mjs
           python tools/refresh-pocket-assets.py --check
           python tools/refresh-panel-app-assets.py --check
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs

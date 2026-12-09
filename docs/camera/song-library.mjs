@@ -1,8 +1,8 @@
-import {SONG_REPERTOIRE} from "./song-repertoire.mjs";
-import {studioScales} from "./scale-catalog.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.mjs";
-import {kimseyeScore} from "./kimseye-score.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {studioScales} from "./scale-catalog.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {kimseyeScore} from "./kimseye-score.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
 
 export const songID = "kimseye-etmem-sikayet";
 const scoreBpm = SONG_REPERTOIRE.find(song => song.id === songID).bpm;

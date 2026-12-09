@@ -1,10 +1,10 @@
-import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.mjs";
-import {studioScales} from "./scale-catalog.mjs";
-import {createSongTransport} from "./song-player.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
+import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {studioScales} from "./scale-catalog.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {createSongTransport} from "./song-player.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
-  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.mjs";
+  tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
 
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const rounded = value => Number(value.toFixed(2));

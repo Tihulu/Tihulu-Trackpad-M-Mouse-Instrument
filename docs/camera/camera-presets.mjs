@@ -1,11 +1,11 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
-import {matchesSongSearch} from "./song-search.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {matchesSongSearch} from "./song-search.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.mjs";
+import {studioScales} from "./scale-catalog.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
