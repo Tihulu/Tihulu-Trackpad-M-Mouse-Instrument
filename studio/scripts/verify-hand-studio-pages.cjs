@@ -105,13 +105,20 @@ async function main() {
     const homePage = await browser.newPage();
     await homePage.goto(origin+prefix+"/");
     const cameraLink = homePage.locator("#cameraPlayerLink");
+    let cameraURL;
     if (await cameraLink.count()) {
       await cameraLink.click();
+      cameraURL = homePage.url();
+    } else if (await homePage.locator('iframe[data-studio="hand"]').count()) {
+      const frame = homePage.frameLocator('iframe[data-studio="hand"]');
+      await frame.locator('#scale').waitFor({state:"attached"});
+      const embedded = await homePage.locator('iframe[data-studio="hand"]').getAttribute('src');
+      cameraURL = new URL('.',embedded).href;
     } else {
       await homePage.locator('a[href="./studios/"]:not([target])').first().click();
       await homePage.locator('a[href="../camera/"]').first().click();
+      cameraURL = homePage.url();
     }
-    const cameraURL = homePage.url();
     assert.equal(cameraURL,origin+prefix+"/camera/");
     await homePage.close();
     const context = await browser.newContext({viewport:{width:1280,height:900}});
@@ -137,7 +144,7 @@ async function main() {
     });
     await page.goto(cameraURL);
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
-    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"https://tihulu.github.io/Tihulu-Web-Studio/");
     await verifyPitchCheck(browser,page.url());
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
@@ -207,7 +214,7 @@ async function main() {
     assert.equal(await page.locator("#pads .pad").count(),8);
     assert.equal(await page.locator("#penSurface").inputValue(),"lanes");
     assert.equal(await page.locator("#penZones [data-zone]").count(),4);
-    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"https://tihulu.github.io/Tihulu-Web-Studio/");
     await page.locator("#enableSound").click();
     await page.waitForFunction(()=>document.querySelector("#soundStatus").textContent.includes("Sound ready"));
     await page.locator("#stop").click();
