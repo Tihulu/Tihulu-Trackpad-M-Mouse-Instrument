@@ -2,6 +2,7 @@ import {PerformanceLoop} from './performance-loop.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
 import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
+import { panelControls, controlRest, customAction } from './panel-controls.js';
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
@@ -18,9 +19,9 @@ const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 
 const SEQUENCE_PART = ['arp','arp','bass','bass'];
 const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
 const touchPrefix = seat => seat === 1 ? 'touch2:' : 'touch:';
-const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
+const CONTROL = {...Object.fromEntries(panelControls.map(({action})=>[action,action])), pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
 const AIR_EFFECTS = ['filter', 'vibrato', 'sustain'];
-const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
+const NEUTRAL = {...controlRest, pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
 const bound = (value, min, max) => Math.max(min, Math.min(max, value));
 const isPitch = n => Number.isFinite(n) && n >= 0 && n <= 127;
 const owns = (object, key) => Object.hasOwn(object, key);
@@ -497,9 +498,10 @@ export class MusicEngine {
   }
 
   control(part, target, value, owner = 'touch', fromLoop = false, neutral) {
-    if (!this.running || !owns(this.routes, part) || !owns(CONTROL, target) || !Number.isFinite(value)) return;
-    const action = CONTROL[target], route = this.routes[part], bus = BUS[part];
+    if (!this.running || !owns(this.routes, part) || (!owns(CONTROL, target) && !customAction(target)) || !Number.isFinite(value)) return;
+    const action = CONTROL[target] ?? target, route = this.routes[part], bus = BUS[part];
     const key = keyOf('control', part, owner, action);
+    neutral ??= NEUTRAL[action] ?? 0;
     const normalized = bound(value, action === 'pitch' ? -1 : 0, 1);
     if (!fromLoop && action==='sustain') {
       const wasDown=(this.controls.get(key)?.value ?? 0)>=.5;
@@ -510,6 +512,7 @@ export class MusicEngine {
     if (internal(route)) this._applyLocal(bus, action);
     if (external(route)) {
       this.midi.control(route.output, route.channel, action, normalized, key, neutral);
+      if(part==='air' && owner==='panel-'+action) this._writeAirControl(action);
       this.tuned.update();
     }
   }
@@ -539,6 +542,7 @@ export class MusicEngine {
       this.controls.delete(key);
       if (claim.action==='sustain' && !claim.fromLoop) this.loop.noteOff(key);
       this.midi.releaseOwner(key);
+      if(part==='air' && owner==='panel-'+claim.action) this._writeAirControl(claim.action);
       if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
     }
     this.tuned.update();
@@ -574,9 +578,22 @@ export class MusicEngine {
       const base = Math.round(pitch - 2 * bend);
       this.airAnchor = bound(base, Math.max(0, Math.ceil(pitch - 2)), Math.min(127, Math.floor(pitch + 2)));
     }
-    this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
-    this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+    this.airGlide = (pitch - this.airAnchor) / 2;
+    this.airLevel = level;
+    this._writeAirControl('pitch');
+    this._writeAirControl('expression');
     if (begin) this.midi.noteOn(route.output, route.channel, this.airAnchor, 106, 'air:key');
+  }
+
+  _writeAirControl(action) {
+    if (this.airAnchor === null || (action !== 'pitch' && action !== 'expression')) return;
+    const route = this.routes.air;
+    const panel = this.controls.get(keyOf('control','air','panel-'+action,action));
+    if (action === 'pitch') {
+      this.midi.control(route.output,route.channel,action,bound(this.airGlide + (panel?.value ?? 0),-1,1),'air:bend');
+    } else {
+      this.midi.control(route.output,route.channel,action,this.airLevel * (panel?.value ?? 1),'air:level');
+    }
   }
 
   airOff() {
