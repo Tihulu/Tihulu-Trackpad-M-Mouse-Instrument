@@ -120,6 +120,7 @@ public final class NativeStudioMIDIBridge {
     private func pocketInputKey(_ id: String) -> String { session.uuidString + "/" + id }
     private static var retiredPorts: [MIDIPortRef] = []
     private let name: String
+    private let tracksPocketPrograms: Bool
     private let session = UUID()
     private let route: StudioMIDIRoute
     private var inputs: [String: Input] = [:]
@@ -128,8 +129,9 @@ public final class NativeStudioMIDIBridge {
     public var onReceive: ((String,[UInt8]) -> Void)?
     public var onPortsChanged: (([[String:String]]) -> Void)?
 
-    public init(outputName: String) {
+    public init(outputName: String, tracksPocketPrograms: Bool = false) {
         name = outputName
+        self.tracksPocketPrograms = tracksPocketPrograms
         if let existing = Self.routes[outputName] { route = existing }
         else {
             let output = ChordMIDIOutput(name:outputName)
@@ -226,7 +228,7 @@ public final class NativeStudioMIDIBridge {
             throw Failure.unavailable
         }
         inputs[id] = Input(source:source,port:port,inbox:inbox,wake:wake)
-        if systemDestinations != nil { Self.pocketPrograms.select(pocketInputKey(id)) }
+        if tracksPocketPrograms { Self.pocketPrograms.select(pocketInputKey(id)) }
     }
     nonisolated private static func makePort(_ client: MIDIClientRef, _ port: inout MIDIPortRef,
                                               _ inbox: StudioMIDIInbox, _ wake: DispatchSourceUserDataAdd) -> OSStatus {
@@ -259,7 +261,7 @@ public final class NativeStudioMIDIBridge {
             var bytes = [status,UInt8((word >> 8) & 255)]
             if ![0xc0,0xd0].contains(status & 0xf0) { bytes.append(UInt8(word & 255)) }
             if Self.isChannelVoice(bytes) {
-                if systemDestinations != nil { Self.pocketPrograms.receive(bytes,from:pocketInputKey(id)) }
+                if tracksPocketPrograms { Self.pocketPrograms.receive(bytes,from:pocketInputKey(id)) }
                 onReceive?(id,bytes)
             }
         }
