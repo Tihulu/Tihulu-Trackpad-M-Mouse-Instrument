@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument MIDI panel</title><link rel="stylesheet" href="./midi-panel.css">
+<style>
+:root{font:13px system-ui,sans-serif;color:#23342f;background:#f7f7f0;color-scheme:light}
+body{margin:0;padding:8px}main{max-width:100%}.pocket-midi-panel{margin:0}
+#native-status{margin:8px 0;font-size:12px;color:#8a3525}select,button,input{font:inherit}
+</style></head>
+<body><main id="native-panel"></main><p id="native-status" role="status" aria-live="polite"></p>
+<script type="module" src="./native-panel.js"></script></body></html>

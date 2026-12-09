@@ -6,6 +6,7 @@ import { panelControls, controlRest, customAction, canonicalPanelAction } from '
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
+import {normalizeNoteRange, noteInRange, sameNoteRange} from './note-range.js';
 
 export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
 export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1, trackpad: 1});
@@ -31,10 +32,13 @@ const external = route => route.mode !== 'internal' && Boolean(route.output);
 
 /** Touch, USB and optical/gyro input share one clock and independently routed buses. */
 export class MusicEngine {
-  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, onMidiContext = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
+  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, onMidiContext = () => {}, onNoteRangeChange = () => {}, noteRanges = {}, audio, requestMIDIAccess, clock = {}} = {}) {
     this.audio = audio ?? new SoundEngine();
     this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
       [part, {mode: 'internal', channel, output: ''}]));
+    this.noteRanges = Object.fromEntries(Object.keys(DEFAULT_CHANNELS).filter(part => part !== 'drums').map(part =>
+      [part, normalizeNoteRange(noteRanges?.[part]) ?? null]));
+    this.onNoteRangeChange = onNoteRangeChange;
     this.notice=onNotice;
     this.routeError='';
     this.running = false;
@@ -111,6 +115,29 @@ export class MusicEngine {
   }
 
   ports() { return {inputs: this.midi.inputs, outputs: this.midi.outputs}; }
+  getNoteRange(part) {
+    const range = owns(this.noteRanges, part) ? this.noteRanges[part] : null;
+    return range ? {...range} : null;
+  }
+  setNoteRange(part, value) {
+    const range = normalizeNoteRange(value);
+    if (!owns(this.noteRanges, part) || range === undefined) return false;
+    if (sameNoteRange(this.noteRanges[part], range)) return true;
+    // Release captured destinations before changing the filter. A later
+    // note-off still belongs to the original note even if it is now excluded.
+    if (part === 'air') this.airOff();
+    if (part === 'trackpad') for (const owner of [...this.trackpadVoices.keys()]) this.trackpadOff(owner);
+    for (const voice of [...this.voices.values()]) {
+      if (voice.part === part) this._off(part, voice.owner, voice.note);
+    }
+    this.tuned.clear(part);
+    // Dispose this part's local pedal tails without resetting another part's
+    // controls on the shared chords/helper bus or sending channel-wide panic.
+    this.audio.releasePrefix?.(part === 'air' ? 'air:local' : '["' + part + '",');
+    this.noteRanges[part] = range;
+    this.onNoteRangeChange(part, this.getNoteRange(part));
+    return true;
+  }
   async connectMIDI() {
     if (!await this.midi.connect()) throw Object.assign(new Error(this.midi.state), {code: this.midi.state});
     return this.ports();
@@ -265,7 +292,7 @@ export class MusicEngine {
   }
 
   _on(part, owner, note, velocity, localOnly = false) {
-    if (!this.running || !isPitch(note)) return;
+    if (!this.running || !noteInRange(note, this.noteRanges[part])) return;
     const key = keyOf(part, owner, note);
     if (this.voices.has(key)) return;
     const route = this.routes[part], bus = BUS[part];
@@ -351,6 +378,7 @@ export class MusicEngine {
   trackpadOn(owner, pitch, velocity = 100, depth = 0, route = this.routes.trackpad) {
     if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
     this.trackpadOff(owner);
+    if (!noteInRange(pitch, this.noteRanges.trackpad)) return false;
     // A platform can reuse a pointer ID while its previous note is sustained.
     const key = keyOf('trackpad', ++this.stepOrder);
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
@@ -384,6 +412,7 @@ export class MusicEngine {
   trackpadMove(owner, pitch, depth = 0) {
     const voice = this.trackpadVoices.get(owner);
     if (!voice || !isPitch(pitch)) return;
+    if (!noteInRange(pitch, this.noteRanges.trackpad)) { this.trackpadOff(owner); return; }
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
     if (pitch === voice.pitch && depth === voice.depth) return;
     if (voice.local) {
@@ -555,6 +584,7 @@ export class MusicEngine {
     if (!this.running || !Number.isFinite(pitch) || !Number.isFinite(level)) return;
     if (level <= 0) { this.airOff(); return; }
     pitch = bound(pitch, 0, 127); level = bound(level, 0, 1);
+    if (!noteInRange(pitch, this.noteRanges.air)) { this.airOff(); return; }
     const route = this.routes.air;
     const wired = external(route) && this.midi.outputs.some(port => port.id === route.output);
     for (const target of AIR_EFFECTS) {

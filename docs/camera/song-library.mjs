@@ -1,9 +1,11 @@
-import {studioScales} from "./scale-catalog.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {kimseyeScore} from "./kimseye-score.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {studioScales} from "./scale-catalog.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {kimseyeScore} from "./kimseye-score.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 
 export const songID = "kimseye-etmem-sikayet";
+const scoreBpm = SONG_REPERTOIRE.find(song => song.id === songID).bpm;
 export const songTitle = "Kimseye Etmem Şikâyet — Nihavend / Curcuna";
 export const songStyles = {
   traditional:"Traditional / Makam",
@@ -57,7 +59,7 @@ export function createSongDraft() {
     }))]))
   ]));
   return {format:"com.tihulu.instrument.song",version:1,songId:songID,style:"traditional",tuning:"score53",
-    tempo:102,meter:"closed",melodicDoubling:false,graceTicks:12,centAdjustments:Array(12).fill(0),banks};
+    tempo:scoreBpm,meter:"closed",melodicDoubling:false,graceTicks:12,centAdjustments:Array(12).fill(0),banks};
 }
 
 function finite(value,minimum,maximum,message) {
@@ -71,7 +73,7 @@ export function normalizeSongDraft(input) {
       !Object.hasOwn(songStyles,input.style) || !Object.hasOwn(songTunings,input.tuning) ||
       !Object.hasOwn(songMeters,input.meter) || typeof input.melodicDoubling !== "boolean")
     throw new RangeError("Choose a valid Tihulu song preset.");
-  finite(input.tempo,30,180,"Set tempo between 30 and 180 quarter notes per minute.");
+  finite(input.tempo,30,240,"Set tempo between 30 and 240 quarter notes per minute.");
   if (!Number.isInteger(input.graceTicks) || input.graceTicks < 1 || input.graceTicks > 24)
     throw new RangeError("Set ornaments between 1 and 24 ticks.");
   if (!Array.isArray(input.centAdjustments) || input.centAdjustments.length !== 12)
@@ -180,8 +182,8 @@ export function compileSong(input) {
 
 // Original pad exercise: each of the five finger assignments sounds for one bar.
 // The listed piece is a reference; only the published Kimseye score has a transcription.
-export function compileRepertoireBank(item, assignments, tempo=90) {
-  if (!Array.isArray(assignments) || assignments.length!==5 || !Number.isFinite(tempo) || tempo<30 || tempo>180)
+export function compileRepertoireBank(item, assignments, tempo=item.bpm ?? 90) {
+  if (!Array.isArray(assignments) || assignments.length!==5 || !Number.isFinite(tempo) || tempo<30 || tempo>240)
     throw Error("Invalid repertoire bank.");
   const bank=assignments.map(normalizeChordSlot);
   const meterText=String(item.meter??"").match(/\b(\d{1,2})\/(2|4|8|16)\b/);

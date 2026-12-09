@@ -1,18 +1,21 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {performanceTimers} from './performance-timers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createSongWorkspace} from "./song-workspace.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {createMidiPanel,mountMidiPanel} from './midi-panel.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {normalizeNoteRange} from './note-range.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {mountCameraAccompaniment} from './camera-accompaniment.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {performanceTimers} from './performance-timers.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
+import {createSongWorkspace} from "./song-workspace.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+  helperGestureOptions} from "./expressive-helpers.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -618,7 +621,10 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
-let pitchCheck=null;
+let pitchCheck=null,midiPanel=null;
+const panelRangeKey='tihulu-hand-panel-note-range-v1';
+let panelNoteRange=null;
+try{panelNoteRange=normalizeNoteRange(JSON.parse(localStorage.getItem(panelRangeKey))) ?? null;}catch{}
 let cameraAccompaniment=null, songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
@@ -627,7 +633,9 @@ try { if (localStorage.getItem(midiTuningKey)==="melody") ui.midiTuning.value="m
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
 const nextMelodicChannel = ch => (ch % 16 + 1) === 10 ? 11 : ch % 16 + 1;
 const selectedPort = () => midi?.outputs.get(ui.port.value);
-const logicName = "Logic Pro Virtual In";
+const nativeMIDI = Boolean(window.TihuluStudioMIDI);
+const logicName = nativeMIDI ? "Tihulu Hand Studio Out" : "Logic Pro Virtual In";
+if (nativeMIDI) ui.logic.textContent = "Use Hand Studio MIDI Out";
 const isLogic = port => port?.name?.trim().toLowerCase() === logicName.toLowerCase();
 const isHaptics = port => port?.name?.trim().toLowerCase() === "nospeaker haptic midi in";
 const helperRoles = () => roles().filter(role=>role==="helper").length;
@@ -685,6 +693,7 @@ function initHandRows(){
   renderHands(empty);
 }
 function refreshForm() {
+  midiPanel?.refresh();
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   if (ui.midiPitchCheck) {
     ui.midiPitchCheck.hidden=locked || !midiMode || isHaptics(selectedPort());
@@ -781,7 +790,7 @@ function refreshForm() {
   if(!midiMode)return;
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
-  else if(!validPort)route="Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
+  else if(!validPort)route=nativeMIDI?"Choose Use Hand Studio MIDI Out, then select Tihulu Hand Studio Out on your receiving track.":"Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
   else if(drumConflict)route="Channel 10 is reserved for drums. Choose another melody channel.";
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
   else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
@@ -922,7 +931,7 @@ async function findPorts(preferLogic){
       const matches=outputs.filter(isLogic);
       if(matches.length===1){ui.port.value=matches[0].id;msg="";}
       else msg=matches.length?"Several destinations have this name. Choose one from the list.":
-        "In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
+        nativeMIDI?"Reopen Hand Studio and scan for its MIDI output again.":"In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
     }
     putCameraText(ui.receipt,msg);refreshForm();
   }catch{if(id===midiRequest)putCameraText(ui.receipt,"MIDI access unavailable. Check this site’s MIDI permission.");}
@@ -930,7 +939,7 @@ async function findPorts(preferLogic){
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
   const keyboardSource=Symbol(),midiTuning=pitchedMIDITuning();
-  return {midiTuning,mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
+  return {noteRange:panelNoteRange,midiTuning,mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:null,
     controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && onlyHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
@@ -1011,6 +1020,7 @@ function neutral(run){
 async function stopAll(msg="Stopped. Start again when ready.",error=false){
   pitchCheck?.stop();
   if(closing)return;
+  midiPanel?.reset();
   closing=true;midiRequest++;const run=session,test=testRun,song=songRun;session=null;testRun=null;songRun=null;
   if(run){
     acquiring=false;run.trackListeners?.abort();run.trackerAbort.abort();
@@ -1291,6 +1301,10 @@ async function start(){
 }
 ui.start.onclick=()=>void start();
 window.addEventListener("pagehide",()=>void stopAll("Page closed."));
+function pauseHiddenCamera() {
+  if (session || testRun || songRun) void stopAll("Camera paused. Start again when ready.");
+}
+window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
 document.addEventListener("freeze",()=>void stopAll("Page suspended. Start again when ready."));
 changeSettings();
 restoreFingerBank();
@@ -1438,8 +1452,18 @@ function validatedInstrumentSetup(raw) {
   return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
 }
 
+function applyFactoryTempo(bpm) {
+  cameraAccompaniment.setTempo(bpm);
+  window.dispatchEvent(new CustomEvent("tihulu-song-tempo",{detail:{bpm}}));
+}
+
+async function performFactoryPiece(item) {
+  await songWorkspace.openPiece(item);
+  applyFactoryTempo(item.bpm);
+}
+
 async function loadPerformancePreset(request) {
-  if (request.kind==="perform") return songWorkspace.openPiece(request.item);
+  if (request.kind==="perform") return performFactoryPiece(request.item);
   if (request.kind==="song" || request.kind==="repertoire") {
     await songWorkspace.loadPreset(request);cameraAccompaniment.restore(request.liveAccompaniment);return;
   }
@@ -1474,6 +1498,7 @@ async function loadPerformancePreset(request) {
   try {localStorage.setItem(laneRegisterKey,String(laneOffset));} catch {}
   cameraAccompaniment.restore(setup.liveAccompaniment);
   changeSettings({target:ui.layout});showTuning();
+  if (request.kind==="factory") applyFactoryTempo(request.item.bpm);
 }
 
 mountCameraLanguage(ui.cameraLanguage);
@@ -1507,4 +1532,30 @@ if (ui.midiPitchCheck) {
 }
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
 
-repertoireStage=mountRepertoireStage(ui,item=>songWorkspace.openPiece(item));
+repertoireStage=mountRepertoireStage(ui,performFactoryPiece);
+
+// One shared controller surface follows the same gesture output as camera, score and accompaniment.
+const panelRoot=createMidiPanel();document.querySelector('.workspace').before(panelRoot);
+let panelRoute;
+const panelOutput=()=> (session || testRun || songRun)?.output;
+const panelLocalControls=new Set(['pitch','sustain','expression','volume','modulation','brightness','resonance','attack','decay','release','vibratoDepth','vibratoRate','portamento','glideTime']);
+midiPanel=mountMidiPanel(panelRoot,{
+  storageKey:'tihulu-hand-panel',language:()=>document.documentElement.lang==='de'?'de':cameraLanguage,currentPart:()=> 'hand',
+  targetLabels:{hand:['Hand instrument','El enstrümanı','Hand-Instrument']},
+  engine:{get routes(){const next={mode:ui.output.value==='midi'?'midi':'internal',output:ui.port.value,channel:Number(ui.channel.value),tuning:pitchedMIDITuning(),helperTarget:mixedMIDITarget()};if(JSON.stringify(next)!==JSON.stringify(panelRoute))panelRoute=next;return {hand:panelRoute};},
+    ports:()=>({outputs:midi?[...midi.outputs.values()].filter(p=>p.state==='connected'):[]}),
+    control:(_,action,value,owner)=>panelOutput()?.panelControl(action,value,owner),
+    releaseControl:(_,owner)=>{try{panelOutput()?.releasePanelControl(owner);}catch(problem){putCameraText(ui.receipt,problem.message);}}},
+  perform:async callback=>{try{
+    const output=await acquireSongOutput();
+    if(output.audioState && output.audioState!=='running')await output.resumeAudio();
+    if(!output.audioState || output.audioState==='running')callback();
+  }catch(problem){putCameraText(ui.receipt,problem.message);}},
+  getNoteRange:()=>panelNoteRange,
+  setNoteRange:(_,range)=>{const next=normalizeNoteRange(range);if(next===undefined)return false;panelOutput()?.setNoteRange(next);panelNoteRange=next;try{localStorage.setItem(panelRangeKey,JSON.stringify(next));}catch{}return true;},
+  canControl:(_,spec)=>ui.output.value==='midi'?Boolean(selectedPort()?.state==='connected'):panelLocalControls.has(spec.action),
+  getProfile:route=>selectInstrumentProfile(profilesFromHost(window.TihuluFX?.getHostContext?.()),route.channel),
+});
+window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
+window.addEventListener('tihulu-camera-language',()=>midiPanel.refresh());
+new MutationObserver(()=>midiPanel.refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});

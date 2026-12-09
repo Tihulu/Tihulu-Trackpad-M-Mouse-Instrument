@@ -1,4 +1,6 @@
-import {attachRumble} from './rumble.mjs';
+import {createMidiPanel,mountMidiPanel} from '../mobile-studio/midi-panel.js';
+import {profilesFromHost,selectInstrumentProfile,ProgramProfiles} from '../mobile-studio/instrument-profiles.js';
+import {attachRumble,findRumblePad} from './rumble.mjs?v=rumble-max-2';
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';
@@ -6,8 +8,8 @@ import {performanceTimers} from './performance-timers.mjs';
 import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer} from './gamepad-accompaniment.js?v=drum-kits-1';
 import {drumsAtStep} from './drum-pattern.mjs?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {openSongPresets} from './song-presets.js?v=drum-kits-1';
-import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,selectedScale,scaleFields,formatPitch,midiMembers,midiMainChannel,mpeMembers,playsPitches,midiTuningOptions} from './world-bank.js?v=xbox-tuning-1';
+import {openSongPresets} from './song-presets.js?v=song-tempos-1';
+import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,selectedScale,scaleFields,formatPitch,midiMembers,midiMainChannel,mpeMembers,playsPitches,midiTuningOptions,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import {getScale,scaleLabel} from '../shared/world-scales.js';
 import { createGamepadPolling } from './gamepad-polling.js';
 import { logicJamChannels } from './logic-jam.js?v=xbox-tuning-1';
@@ -68,6 +70,8 @@ let players = Array.from({length:4}, (_,i) => createPlayer(i));
 let connected = Array(4).fill(null), axisValues = Array.from({length:4},()=>({}));
 let axisOutputs = Array.from({length:4},()=>({}));
 let controls = Array.from({length:4},()=>({pitch:0,modulation:0,expression:1,brightness:.82,reverb:.08,volume:1,sustain:false}));
+let midiPanel=null;
+const panelPrograms=new ProgramProfiles();
 let midiReady = false, inputId = '', inputTarget = 2, inputChannel = 0, storageGood = true;
 let playbackGeneration = 0, startTask = null;
 let toastTimer, learn = false, modalKind = '', editor = null, pointerKeys = new Map(), keyboardKeys = new Map(), eventLog = [], eventLogTimes = new Map();
@@ -153,7 +157,7 @@ const audio=new SoundEngine();
 const midi=new MidiManager({
   onChange(info){
     midiReady=info?.ready??true;
-    if(inputId&&!midi.inputs.some(port=>port.id===inputId)){clearIncoming();inputId='';}
+    if(inputId&&!midi.inputs.some(port=>port.id===inputId)){clearIncoming();inputId='';panelPrograms.clear();}
     // Missing ports remain explicitly selected; reconnecting must never silently select another instrument.
     if(midiReady){for(const p of players) if(!p.midiOutput&&midi.outputs.length===1)p.midiOutput=midi.outputs[0].id;}
     performanceEngine.refreshPedals();
@@ -168,10 +172,7 @@ const midi=new MidiManager({
   },
   onMessage:handleMidiInput
 });
-const rumble=attachRumble(slot=>{
-  const index=input.slots[slot]?.index;
-  return index == null ? null : navigator.getGamepads?.()[index];
-});
+const rumble=attachRumble(slot=>findRumblePad(input.slots[slot],[sequenceClockWindow,window]));
 const performanceEngine=new Performance({audio,midi,onRhythm:(...event)=>rumble.engine.hit(...event),getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual,onPedal:pedalVisual,onPadLatch:paintPadLatch});
 let sequenceClockWindow=null;
 let accompanimentEditor=null;
@@ -435,6 +436,7 @@ function syncSequences() {
   }
 }
 function render(){
+  midiPanel?.refresh();
   rumble.render(document.documentElement.dataset.desktopLanguage || lang);
   syncSequences();
   document.documentElement.lang=lang;document.documentElement.style.setProperty('--accent',COLORS[selected]);
@@ -807,8 +809,8 @@ async function startPlaying(fromLiveWindow=false){
   })();
   try{return await task.promise;}finally{if(startTask===task){startTask=null;updateRunning();}}
 }
-function stopPlaying(message=false){rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));for(const output of $$('[data-axis-output]'))output.textContent='—';updateRunning();renderTransport();updateSequenceStatus(selected);if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
-function panic(){rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
+function stopPlaying(message=false){midiPanel?.reset();rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));for(const output of $$('[data-axis-output]'))output.textContent='—';updateRunning();renderTransport();updateSequenceStatus(selected);if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
+function panic(){midiPanel?.reset();rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
 function stopMetronome(){metronome=false;beat=-1;sequencer.setMetronome(false);}
 function startMetronome(){sequencer.setMetronome(true);}
 async function connectMidi(){
@@ -940,6 +942,7 @@ function recordEvent(e){
 function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`${tr('NOTA','NOTE')} ${e.notes.map(formatPitch).join('+')} · ${tr('ŞİDDET','VEL')} ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · ${tr('KAN','CH')} ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
 function clearIncoming(){performanceEngine.clearInputNotes();performanceEngine.resetDrumSource(inputTarget);performanceEngine.releaseLocalOwner('midi-input:');}
 function handleMidiInput(message){
+  if(panelPrograms.receive(message)){midiPanel?.refresh();}
   if(!performanceEngine.running || rumble.engine.receive(message.data))return;const [status,a,b=0]=message.data;const kind=status&240,ch=(status&15)+1;
   if(inputChannel&&ch!==inputChannel)return;const key=`input:${ch}:${a}`;
   if(kind===144&&b>0){performanceEngine.inputNote(inputTarget,a,b,key);pulsePlayer(inputTarget);}
@@ -1234,12 +1237,14 @@ document.addEventListener('click',async e=>{
     modalKind = 'song-presets';
     openSongPresets({
       player: players[slot], lang, storage: profileStorage, showModal, escapeHTML, options, mappingName,
-      apply(next, name) {
+      apply(next, name, songBpm) {
         releaseController(slot);
         players[slot] = withPlayerDisplay(next, lang, players[slot]);
         audio.setKit(slot, next.kit);
         primeTriggerRests(slot);
+        if (Number.isFinite(songBpm)) bpm=songBpm;
         save(); closeModal(); render();
+        if (Number.isFinite(songBpm)) window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm}}));
         toast(tr('Yüklendi', 'Loaded') + ' · ' + name + ' · P' + (slot + 1));
       }
     });
@@ -1464,7 +1469,7 @@ document.addEventListener('change',async e=>{
       for(const input of $$('#bpm,#sequence-tempo'))input.value=String(bpm);
       save();break;
     }
-    case 'input-select':clearIncoming();inputId=el.value;if(!await midi.setInput(inputId)){inputId=midi.selectedInput;render();toast(tr('Seçilen MIDI girişi açılamadı.','The selected MIDI input could not be opened.'));}break;
+    case 'input-select':clearIncoming();panelPrograms.clear(el.value);midiPanel?.refresh();inputId=el.value;if(!await midi.setInput(inputId)){inputId=midi.selectedInput;render();toast(tr('Seçilen MIDI girişi açılamadı.','The selected MIDI input could not be opened.'));}break;
     case 'input-target':clearIncoming();inputTarget=Number(el.value);break;
     case 'input-channel':clearIncoming();inputChannel=Number(el.value);break;
     case 'import-input':await importSession(el.files[0]);el.value='';break;
@@ -1649,5 +1654,30 @@ liveWindow = createLiveWindow({
   onToggle:()=>performanceEngine.running||startTask ? stopPlaying(true) : startPlaying(true),
   onPanic:panic
 });
+const panelRoutes={};
+function refreshPanelRoutes() {
+  for(const p of players) {
+    const receiver=midiControlTarget(p,players);
+    const next={mode:p.output,output:p.midiOutput,channel:midiMainChannel(receiver),target:p.helperTarget,role:p.role,tuning:midiTuningMode(receiver)};
+    if(JSON.stringify(panelRoutes['player'+p.id])!==JSON.stringify(next))panelRoutes['player'+p.id]=next;
+  }
+  return panelRoutes;
+}
+const panelRoot=createMidiPanel();$('#loop-panel').after(panelRoot);
+midiPanel=mountMidiPanel(panelRoot,{
+  storageKey:'tihulu-gamepad-panel',language:()=>document.documentElement.lang==='de'?'de':lang,currentPart:()=> 'player'+selected,
+  targetLabels:Object.fromEntries(players.map(p=>['player'+p.id,[`Player ${p.id+1}`,`Oyuncu ${p.id+1}`,`Spieler ${p.id+1}`]])),
+  engine:{get routes(){return refreshPanelRoutes();},ports:()=>({outputs:midi.outputs}),
+    control:(part,action,value,owner)=>performanceEngine.control(Number(part.slice(6)),action,value,owner,'midi-panel'),
+    releaseControl:(part,owner)=>performanceEngine.releasePanelControl(Number(part.slice(6)),owner)},
+  perform:async callback=>{if(await startPlaying())callback();},
+  getNoteRange:part=>players[Number(part.slice(6))]?.noteRange ?? null,
+  setNoteRange:(part,range)=>{const ok=performanceEngine.setNoteRange(Number(part.slice(6)),range);if(ok)save();return ok;},
+  canSetNoteRange:part=>players[Number(part.slice(6))]?.role!=='drums',
+  canControl:(part,spec)=>{const p=players[Number(part.slice(6))];return p.output!=='internal' && midi.outputs.some(o=>o.id===p.midiOutput) || p.output!=='midi' && !spec.wireOnly && !(p.role==='drums' && (spec.pitchedOnly || ['pitch','modulation','attack','decay','release','vibratoRate','vibratoDepth','sustain'].includes(spec.action)));},
+  getProfile:route=>selectInstrumentProfile(window.TihuluFX?.getHostContext?.() ? profilesFromHost(window.TihuluFX.getHostContext()) : panelPrograms.snapshot(),route.channel),
+});
+window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
+new MutationObserver(()=>midiPanel.refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 render();gamepadPolling.start();
 if(!navigator.getGamepads)toast(tr('Bu tarayıcı kol girişini sunmuyor. Ekrandaki pad’ler ve klavye çalışır.','This browser does not expose gamepads. On-screen pads and keyboard remain available.'));

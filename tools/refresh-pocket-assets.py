@@ -11,7 +11,7 @@ DOCS = Path(__file__).resolve().parents[1] / "docs"
 STUDIO = DOCS / "mobile-studio"
 ENTRY = STUDIO / "app.js"
 HTML = STUDIO / "index.html"
-STYLES = ("style.css", "trackpad.css")
+STYLES = ("midi-panel.css", "style.css", "trackpad.css")
 # Includes multiline imports, side-effect imports and re-exports. The camera
 # tracker is loaded separately from camera/source.json using a revisioned name.
 IMPORT = re.compile(

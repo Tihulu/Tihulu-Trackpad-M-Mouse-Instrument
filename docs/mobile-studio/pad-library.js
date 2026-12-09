@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {getScale} from '../shared/world-scales.js';
-import {SONG_REPERTOIRE} from '../camera/song-repertoire.mjs';
 import {validPad, voicings} from './pad-bank.js';
 import {DRUM_NOTES} from './music.js';
 
 export const PAD_COUNT = 16;
-export {SONG_REPERTOIRE};
+export {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
 const presetPrefix = 'tihulu-pocket-pad-library-v1:';
 const cleanName = text => typeof text === 'string' ? text.trim().slice(0,80) : '';
 

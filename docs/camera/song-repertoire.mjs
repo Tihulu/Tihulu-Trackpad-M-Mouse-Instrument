@@ -2,7 +2,7 @@
 // Sources identify the repertoire. The voicings and playing tips are original;
 // the short public-domain comparison themes have numbered playing cues.
 // MIDI 60 is C4. cents is a signed deviation from the individual MIDI note.
-import {studioScales, scaleAliases} from "./scale-catalog.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {studioScales, scaleAliases} from "./scale-catalog.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 
 const concert = midi => ({midi, cents: 0});
 
@@ -26,9 +26,14 @@ function bank(tune, voicings) {
   return voicings.map(([label, ...midis]) => ({label, notes: midis.map(tune)}));
 }
 
+// Quarter notes per minute. Recording and score references are documented in SONG_DATA_LICENSE.md.
+// Original response exercises keep the studio practice tempo when their source gives no fixed pulse.
+const practiceTempo = 90;
+
 const originalSongs = [
   {
     id: "kimseye-etmem-sikayet", category: "turkish", title: "Kimseye Etmem Şikâyet",
+    bpm: 102, tempoKind: "score",
     root: "G", tonicMidi: 55, scaleId: "tr.nihavend-song53", meter: "Curcuna · 10/8",
     source: {label: "Üsküdar Mûsiki Cemiyeti · 7241", url: "https://www.uskudarmusikicemiyeti.com/sozlu-eser/kimseye-etmem-sikayet-aglarim-ben-halime-kemani-serkis-efendi-nihavend/"},
     description: {
@@ -42,6 +47,7 @@ const originalSongs = [
   },
   {
     id: "yine-bir-gulnihal", category: "turkish", title: "Yine Bir Gülnihâl",
+    bpm: 150, tempoKind: "score",
     root: "G", tonicMidi: 55, scaleId: "tr.rast", meter: "Semâî · 3/4",
     source: {label: "Üsküdar Mûsiki Cemiyeti · 11439", url: "https://www.uskudarmusikicemiyeti.com/wp-content/uploads/2024/04/yinebirgl-nihalaldbugnlm_dedeefendi_pksc.pdf"},
     description: {
@@ -55,6 +61,7 @@ const originalSongs = [
   },
   {
     id: "bir-sevda-geldi-basima", category: "turkish", title: "Bir Sevdâ Geldi Başıma",
+    bpm: 152, tempoKind: "recording",
     root: "A", tonicMidi: 57, scaleId: "tr.hicaz-a", meter: "Yürük Aksak · 9/8",
     source: {label: "Üsküdar Mûsiki Cemiyeti · 2250", url: "https://www.uskudarmusikicemiyeti.com/wp-content/uploads/2024/04/birsevdageldibamaelimvarmyoriime_dedeefendi_keke_9psu.pdf"},
     description: {
@@ -68,6 +75,7 @@ const originalSongs = [
   },
   {
     id: "uskudara-gider-iken", category: "turkish", title: "Üsküdar’a Gider İken (Kâtibim)",
+    bpm: 84, tempoKind: "score",
     root: "G", tonicMidi: 55, scaleId: "tr.nihavend", meter: "Nîm Sofyan · 2/4",
     source: {label: "Nota Arşivleri · TRT 10888", url: "https://www.notaarsivleri.com/NotaMuzik/uskudara_gideriken_aldi_da_bir_yagmur.pdf"},
     description: {
@@ -80,6 +88,7 @@ const originalSongs = [
   },
   {
     id: "auld-lang-syne", category: "world", title: "Auld Lang Syne",
+    bpm: 72, tempoKind: "score",
     root: "F", tonicMidi: 53, scaleId: "classical.Major Pentatonic", meter: "4/4",
     source: {label: "IMSLP · 70 Scottish Songs (1905)", url: "https://imslp.org/wiki/Auld_lang_syne_(Folk_Songs,_Scottish)"},
     description: {
@@ -93,6 +102,7 @@ const originalSongs = [
   },
   {
     id: "greensleeves", category: "world", title: "Greensleeves",
+    bpm: 120, tempoKind: "score",
     root: "A", tonicMidi: 57, scaleId: "classical.Natural Minor", meter: "6/8",
     source: {label: "Trinity College Dublin · MS 408 (IMSLP)", url: "https://imslp.org/wiki/William_Ballet%27s_Lute_Book,_IRL-Dtc_MS_408_(Ballet,_William)"},
     description: {
@@ -106,6 +116,7 @@ const originalSongs = [
   },
   {
     id: "la-bamba", category: "world", title: "La Bamba",
+    bpm: 170, tempoKind: "recording",
     root: "C", tonicMidi: 60, scaleId: "classical.Major", meter: "6/8",
     source: {label: "Smithsonian Folkways · Son Jarocho", url: "https://folkways.si.edu/fandango-son-jarocho-community-tradition-improvisation/music/tools-for-teaching/smithsonian"},
     description: {
@@ -119,6 +130,7 @@ const originalSongs = [
   },
   {
     id: "st-james-infirmary", category: "jazz", title: "St. James Infirmary Blues",
+    bpm: 60, tempoKind: "recording",
     root: "D", tonicMidi: 50, scaleId: "jazz.bluesMinor", meter: "4/4",
     source: {label: "eNovativePiano · St. James Infirmary Blues", url: "https://enovativepiano.com/storage/lesson_attachments/St._James_Infirmary_Blues_Leadsheet_1581172860.pdf"},
     description: {
@@ -132,6 +144,7 @@ const originalSongs = [
   },
   {
     id: "when-the-saints", category: "jazz", title: "When the Saints Go Marching In",
+    bpm: 212, tempoKind: "recording",
     root: "C", tonicMidi: 60, scaleId: "jazz.bluesMajor", meter: "4/4",
     source: {label: "Library of Congress · Ricky Riccardi", url: "https://www.loc.gov/static/programs/national-recording-preservation-board/documents/When-the-Saint-Go-Marching-In_Riccardi.pdf"},
     description: {
@@ -169,6 +182,7 @@ function comparisonBank(scaleId, scale) {
     id: "tuning-" + scaleId, category: historical ? "world" : "experimental", kind: "arrangement",
     tradition: scale.group, scaleId, title: theme + " · " + scale.label,
     titleTR: (historical ? "Neşeye Övgü" : theme) + " · " + scale.label,
+    bpm: historical ? 160 : 84, tempoKind: "score",
     root: "C", tonicMidi: 60, meter: historical ? "4/4" : "3/4", source,
     ...(historical ? {practicePhrase: [
       [3,1], [3,1], [4,1], [5,1], [5,1], [4,1], [3,1], [2,1],
@@ -184,7 +198,7 @@ function comparisonBank(scaleId, scale) {
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const originalTraditions = {"auld-lang-syne": "Scotland", greensleeves: "England", "la-bamba": "Mexico"};
 
-function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR, practicePhrase}) {
+function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR, practicePhrase, bpm = practiceTempo, tempoKind = "arrangement"}) {
   const scale = studioScales[scaleId];
   const chords = degrees.map(degreeOrChord => {
     const degrees = Array.isArray(degreeOrChord) ? degreeOrChord : [degreeOrChord];
@@ -202,7 +216,7 @@ function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, e
   return {
     id: "repertoire-" + scaleId, title, titleTR, tonicMidi, root: pitchNames[tonicMidi % 12], scaleId,
     category: scaleId.startsWith("tr.") ? "turkish" : scaleId.startsWith("jazz.") ? "jazz" : "world",
-    tradition: scale.group, kind, meter, source, description: {en, tr}, chords,
+    tradition: scale.group, kind, meter, bpm, tempoKind, source, description: {en, tr}, chords,
     ...(practicePhrase ? {practicePhrase} : {})
   };
 }
@@ -210,20 +224,20 @@ function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, e
 // The pitch durations in these individual SymbTr scores informed the choice of
 // response notes. Each bank places the final first, followed by original responses.
 const ottomanScores = [
-  ["ussak", "Gamzedeyim Devâ Bulmam", "Sofyan · 4/4", 57, [3,2,4,5], "ussak--sarki--sofyan--gamzedeyim_deva--tatyos_efendi"],
-  ["huseyni", "Çeçen Kızı", "Nîm Sofyan · 2/4", 57, [4,3,2,6], "huseyni--oyunhavasi--nimsofyan--cecen_kizi--tanburi_cemil_bey"],
-  ["buselik", "Edâ ile", "Aksak · 9/8", 57, [2,4,3,1], "buselik--sarki--aksak--eda_ile--dede_efendi"],
-  ["hicazkar", "Hicazkâr Saz Semâisi · Tanbûrî Cemil Bey", "Aksak Semâî · 10/8", 55, [5,4,3,2], "hicazkar--sazsemaisi--aksaksemai----tanburi_cemil_bey"],
-  ["sedaraban", "Şedaraban Saz Semâisi · Tanbûrî Cemil Bey", "Aksak Semâî · 10/8", 50, [3,4,2,1], "sedaraban--sazsemaisi--aksaksemai----tanburi_cemil_bey"],
-  ["suzidil", "Sûzidil Peşrevi · Tanbûrî Ali Efendi", "Devr-i Kebîr", 52, [4,3,6,4], "suzidil--pesrev--devrikebir----tanburi_ali_efendi"],
-  ["suzinak", "Sûzinak Peşrevi · Tatyos Efendi", "Çenber", 55, [4,3,5,2], "suzinak--pesrev--cenber----tatyos_efendi"],
-  ["segah-a", "Olmaz İlâç Sîne-i Sad Pâreme", "Curcuna · 10/8", 59, [2,5,1,3], "segah--sarki--curcuna--olmaz_ilac--haci_arif_bey"],
-  ["kurdilihicazkar", "Kürdîlihicazkâr Peşrevi · Tanbûrî Cemil Bey", "Muhammes", 55, [4,6,3,2], "kurdilihicazkar--pesrev--muhammes----tanburi_cemil_bey"],
-  ["saba", "Nigâh-ı Mestine · Hacı Ârif Bey", "Devr-i Hindî · 7/8", 57, [2,6,4,5], "saba--sarki--devrihindi--nigah-i_mestine--haci_arif_bey"]
+  ["ussak", "Gamzedeyim Devâ Bulmam", "Sofyan · 4/4", 57, [3,2,4,5], "ussak--sarki--sofyan--gamzedeyim_deva--tatyos_efendi", 80],
+  ["huseyni", "Çeçen Kızı", "Nîm Sofyan · 2/4", 57, [4,3,2,6], "huseyni--oyunhavasi--nimsofyan--cecen_kizi--tanburi_cemil_bey", 96],
+  ["buselik", "Edâ ile", "Aksak · 9/8", 57, [2,4,3,1], "buselik--sarki--aksak--eda_ile--dede_efendi", 60],
+  ["hicazkar", "Hicazkâr Saz Semâisi · Tanbûrî Cemil Bey", "Aksak Semâî · 10/8", 55, [5,4,3,2], "hicazkar--sazsemaisi--aksaksemai----tanburi_cemil_bey", 80],
+  ["sedaraban", "Şedaraban Saz Semâisi · Tanbûrî Cemil Bey", "Aksak Semâî · 10/8", 50, [3,4,2,1], "sedaraban--sazsemaisi--aksaksemai----tanburi_cemil_bey", 66],
+  ["suzidil", "Sûzidil Peşrevi · Tanbûrî Ali Efendi", "Devr-i Kebîr", 52, [4,3,6,4], "suzidil--pesrev--devrikebir----tanburi_ali_efendi", 72],
+  ["suzinak", "Sûzinak Peşrevi · Tatyos Efendi", "Çenber", 55, [4,3,5,2], "suzinak--pesrev--cenber----tatyos_efendi", 72],
+  ["segah-a", "Olmaz İlâç Sîne-i Sad Pâreme", "Curcuna · 10/8", 59, [2,5,1,3], "segah--sarki--curcuna--olmaz_ilac--haci_arif_bey", 102],
+  ["kurdilihicazkar", "Kürdîlihicazkâr Peşrevi · Tanbûrî Cemil Bey", "Muhammes", 55, [4,6,3,2], "kurdilihicazkar--pesrev--muhammes----tanburi_cemil_bey", 72],
+  ["saba", "Nigâh-ı Mestine · Hacı Ârif Bey", "Devr-i Hindî · 7/8", 57, [2,6,4,5], "saba--sarki--devrihindi--nigah-i_mestine--haci_arif_bey", 54]
 ];
-const ottoman = ottomanScores.map(([id,title,meter,tonicMidi,[a,b,c,d],slug]) =>
+const ottoman = ottomanScores.map(([id,title,meter,tonicMidi,[a,b,c,d],slug,bpm]) =>
   degreePreset({
-    scaleId: "tr." + id, title, meter, tonicMidi, degrees: [0,a,b,c,[0,d]],
+    scaleId: "tr." + id, title, meter, tonicMidi, bpm, tempoKind: "score", degrees: [0,a,b,c,[0,d]],
     source: {label: "SymbTr · " + title, url: "https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/" + slug + ".txt"},
     en: "Use pad 1 for the final. Pads 2–4 answer on pitches prominent in the score. Pad 5 adds a response above the final. This accompaniment uses the studio tonic and tuning.",
     tr: "Birinci padde karar ver. 2–4. padlerle eserin notasında öne çıkan perdelere cevap ver. Beşinci padde karar sesiyle birlikte bir perde daha duyulur. Eşlik stüdyodaki karar perdesine ve akorda taşınmıştır."
@@ -244,6 +258,7 @@ const ottomanVariants = [
   const label = studioScales[scaleId].label.split(" · ").slice(1).join(" · ");
   return degreePreset({
     scaleId, title: base.title + " · " + label, meter: base.meter, tonicMidi: base.tonicMidi, degrees, source: base.source,
+    bpm: base.bpm, tempoKind: base.tempoKind,
     en: "An alternate tuning of this accompaniment. Play the five pads slowly, compare their individual pitches, and return to pad 1.",
     tr: "Eserin eşliği için alternatif akort. Beş padi yavaşça çal, her sesin perdesini karşılaştır ve birinci padde karara dön."
   });
@@ -305,6 +320,7 @@ const byzantine = [
   ["fourth","Anoixo to stoma mou",64,"https://heiup.uni-heidelberg.de/catalog/view/1240/2120/110373#page=25",[0,1,2,3,[0,3]]]
 ].map(([id,title,tonicMidi,sourcePage,degrees]) => degreePreset({
   scaleId: "byz." + id, title, tonicMidi, degrees,
+  ...(id === "grave" ? {bpm: 72, tempoKind: "score"} : {}),
   source: {
     label: id === "fourth" ? "Heidelberg University Publishing · Ode I, fourth mode" : "St Anthony’s Monastery · " + title,
     url: typeof sourcePage === "number" ? apolytikia + "#page=" + sourcePage : sourcePage
@@ -327,7 +343,7 @@ const worldExamples = [
     tr: "Buka bir susla başlar. Ardından 2 4 3 | 1 2 3 4 sırasıyla çal. Birinci pad pes 6 sesidir. Bu düzenleme katalogdaki sléndro çalgı akordunu kullanır."
   },
   {
-    scaleId: "asia.koto-m0420", title: "Sakura Sakura", tonicMidi: 62, degrees: [1,2,3,4,5], meter: "4/4",
+    scaleId: "asia.koto-m0420", title: "Sakura Sakura", bpm: 64, tempoKind: "score", tonicMidi: 62, degrees: [1,2,3,4,5], meter: "4/4",
     practicePhrase: [[1,1], [1,1], [2,2], [1,1], [1,1], [2,2]],
     source: {label: "National Museum of Ethnology, Japan · P01708B01", url: "https://htq-fs.minpaku.ac.jp/trackInfo/P01708B01"},
     en: "Play the opening 1 1 2 | 1 1 2. Five measured koto pitches supply A, B, C, E, F in this transposition. The museum recording documents a separate performance.",
@@ -364,7 +380,7 @@ const worldExamples = [
     tr: "Panflütle cevap verirken kaynak kaydı dinle. İlk üç padi bir çalgıcı, son ikisini diğeri çalsın. Kısa motiflerle karşılıklı cevap verin. Perdeler katalogdaki Bolivya panflütü örneğinden gelir."
   },
   {
-    scaleId: "americas.brazil-m0154", title: "Caboré · Sebastião Biano", tonicMidi: 60, degrees: [0,1,2,3,5],
+    scaleId: "americas.brazil-m0154", title: "Caboré · Sebastião Biano", bpm: 147, tempoKind: "recording", tonicMidi: 60, degrees: [0,1,2,3,5],
     source: {label: "Instituto Memória Musical Brasileira · Banda de Pífanos de Caruaru", url: "https://immub.org/album/banda-de-pifanos-de-caruaru"},
     en: "Practice a pífano reply using pads 1 2 3 | 5 3 1. Listen to Caboré for the ensemble phrasing. This original response uses a separate measured flute from the catalogue.",
     tr: "1 2 3 | 5 3 1 padleriyle pífano için bir cevap çalış. Topluluğun cümlelerini Caboré kaydından dinle. Bu özgün cevap, katalogda ölçülmüş ayrı bir flütün perdelerini kullanır."
@@ -372,16 +388,16 @@ const worldExamples = [
 ].map(degreePreset);
 
 const jazzSources = {
-  soWhat: ["So What", "City University London · Kind of Blue analysis", "https://openaccess.city.ac.uk/id/eprint/8397/3/Playing_outside_-_excursions_from_the_tonality_in_jazz_improvisation_-_vol1.pdf#page=125"],
-  bags: ["Bags’ Groove", "Milt Jackson · lead sheet", "https://effendi.me/jazz/all/Bags_Groove_C.pdf"],
-  train: ["Take the “A” Train", "Billy Strayhorn · lead sheet", "https://www.swiss-jazz.ch/standards-jazz/TakeThTrain.pdf"],
-  inner: ["Inner Urge", "Arthur White · Joe Henderson analysis", "https://youthjazz.us/wp-content/uploads/2019/02/umi-uncg-1618.pdf#page=33"],
-  tunisia: ["A Night in Tunisia", "Chopin University of Music · lead sheet", "https://chopin.edu.pl/uploaded_files/1713564210_1713521803a-night-in-tunisia.pdf"],
-  nica: ["Nica’s Dream", "University of New Hampshire · lead sheet", "https://cola.unh.edu/sites/default/files/media/2025-08/2025-jazz-lead-sheets.pdf#page=3"],
-  caravan: ["Caravan", "Juan Tizol & Duke Ellington · changes", "https://nielsdalgaard.com/jazz-standards/caravan/"],
-  juju: ["JuJu", "Wayne Shorter · lead sheet", "https://www.swiss-jazz.ch/standards-jazz/Ju-Ju.pdf"],
-  misbehavin: ["Ain’t Misbehavin’", "Fats Waller & Harry Brooks · changes", "https://nielsdalgaard.com/jazz-standards/aint-misbehavin/"],
-  saints: ["When the Saints Go Marching In", originalSongs[8].source.label, originalSongs[8].source.url]
+  soWhat: ["So What", "City University London · Kind of Blue analysis", "https://openaccess.city.ac.uk/id/eprint/8397/3/Playing_outside_-_excursions_from_the_tonality_in_jazz_improvisation_-_vol1.pdf#page=125", 139, "recording"],
+  bags: ["Bags’ Groove", "Milt Jackson · lead sheet", "https://effendi.me/jazz/all/Bags_Groove_C.pdf", 175, "recording"],
+  train: ["Take the “A” Train", "Billy Strayhorn · lead sheet", "https://www.swiss-jazz.ch/standards-jazz/TakeThTrain.pdf", 169, "recording"],
+  inner: ["Inner Urge", "Arthur White · Joe Henderson analysis", "https://youthjazz.us/wp-content/uploads/2019/02/umi-uncg-1618.pdf#page=33", 230, "score"],
+  tunisia: ["A Night in Tunisia", "Chopin University of Music · lead sheet", "https://chopin.edu.pl/uploaded_files/1713564210_1713521803a-night-in-tunisia.pdf", 178, "recording"],
+  nica: ["Nica’s Dream", "University of New Hampshire · lead sheet", "https://cola.unh.edu/sites/default/files/media/2025-08/2025-jazz-lead-sheets.pdf#page=3", 194, "recording"],
+  caravan: ["Caravan", "Juan Tizol & Duke Ellington · changes", "https://nielsdalgaard.com/jazz-standards/caravan/", 115, "recording"],
+  juju: ["JuJu", "Wayne Shorter · lead sheet", "https://www.swiss-jazz.ch/standards-jazz/Ju-Ju.pdf", 178, "recording"],
+  misbehavin: ["Ain’t Misbehavin’", "Fats Waller & Harry Brooks · changes", "https://nielsdalgaard.com/jazz-standards/aint-misbehavin/", 82, "recording"],
+  saints: ["When the Saints Go Marching In", originalSongs[8].source.label, originalSongs[8].source.url, originalSongs[8].bpm, originalSongs[8].tempoKind]
 };
 
 // Several tunes offer two ways to colour the same chord. Name the choice in
@@ -429,20 +445,20 @@ const jazzExamples = [
   ["bebopDorian","soWhat",50,"Dm7",[[0,2,5,7],2,3,4,[0,4,6]],
     "Add a chromatic passing tone to the D Dorian section. Pads 2–3–4 play F–F♯–G over Dm7.", "Re Doryen bölümüne kromatik geçiş sesi ekle. Re minör7 üzerinde 2–3–4 padleriyle Fa–Fa♯–Sol çal."]
 ].map(([id,work,tonicMidi,chord,degrees,en,tr]) => {
-  const [name,label,url] = jazzSources[work];
+  const [name,label,url,bpm,tempoKind] = jazzSources[work];
   const baseTitle = name + " · " + chord;
   const modes = jazzModeNames[id];
   return degreePreset({
     scaleId: "jazz." + id, title: modes ? baseTitle + " · " + modes[0] : baseTitle,
     titleTR: modes && baseTitle + " · " + modes[1], tonicMidi,
-    meter: work === "juju" ? "3/4" : "4/4", degrees, en, tr, source: {label,url}
+    meter: work === "juju" ? "3/4" : "4/4", bpm, tempoKind, degrees, en, tr, source: {label,url}
   });
 });
 
 const katibimOpening = {
   ...degreePreset({
     scaleId: "tr.nihavend", title: "Kâtibim · vocal opening", titleTR: "Kâtibim · sözlü giriş", tonicMidi: 55,
-    kind: "song", meter: "Nîm Sofyan · 2/4", degrees: [0,4,5,6,3],
+    kind: "song", meter: "Nîm Sofyan · 2/4", bpm: originalSongs[3].bpm, tempoKind: originalSongs[3].tempoKind, degrees: [0,4,5,6,3],
     practicePhrase: [[1,.75], [2,.25], [2,.5], [2,.5], [3,.25], [2,.25], [3,.25], [4,.25], [2,.5], [2,.5]],
     source: {label: "TRT 10888 · Üsküdar’a Gider İken", url: originalSongs[3].source.url},
     en: "Start the sung line on G: 1 2 2 2 | 3 2 3 4 2 2. Pad 5 is C for the next phrase. Follow the linked notation for durations.",
@@ -505,58 +521,58 @@ const popularVoicings = {
 };
 
 const popularSongs = [
-  {id:"radiohead-creep", artist:"Radiohead", title:"Creep", tonic:55, mode:"Major",
+  {id:"radiohead-creep", bpm:92, artist:"Radiohead", title:"Creep", tonic:55, mode:"Major",
     pads:["G","B","C","Cm","G5"], phrase:[1,2,3,4],
     en:"Hold each chord for a bar. Listen to the third fall from E to E-flat as C turns to C minor. Pad 5 gives you an open G.",
     tr:"Her akoru bir ölçü tut. Do majörden Do minöre geçerken Mi sesinin Mi bemole inişini dinle. Beşinci pad açık Sol beşlisini verir.",
     source:["GrooveSheet","https://www.groovesheet.net/explore/creep-radiohead-efb23b07/chords"]},
-  {id:"cranberries-zombie", artist:"The Cranberries", title:"Zombie", tonic:52, mode:"Natural Minor",
+  {id:"cranberries-zombie", bpm:83, artist:"The Cranberries", title:"Zombie", tonic:52, mode:"Natural Minor",
     pads:["Em","C","G","D","D/F♯"], phrase:[1,2,3,4],
     en:"Play the four-bar loop on pads 1–4. For a descending bass line back to E, substitute pad 5 for pad 4.",
     tr:"Dört ölçülük döngüyü 1–4. padlerle çal. Mi’ye dönerken basta Sol–Fa diyez–Mi inişi için 4 yerine 5’i kullan.",
     source:["Open Guitar Chords","https://openguitarchords.com/songs/zombie-chords"]},
-  {id:"kavinsky-nightcall", artist:"Kavinsky", title:"Nightcall", tonic:57, mode:"Natural Minor",
+  {id:"kavinsky-nightcall", bpm:91, artist:"Kavinsky", title:"Nightcall", tonic:57, mode:"Natural Minor",
     pads:["Am","G/B","F","Dm","Em"], phrase:[1,2,3,4],
     en:"Arpeggiate pads 1–4 for the verse. The B bass of pad 2 rises out of A while the upper voices move down.",
     tr:"Kıta eşliği için 1–4. padleri arpejle çal. İkinci padde bas La’dan Si’ye çıkarken üst sesler iner.",
     source:["GuitarTabs · Nightcall","https://www.guitartabs.cc/tabs/k/kavinsky/nightcall_tab_ver_3.html"]},
-  {id:"kavinsky-pacific-coast-highway", artist:"Kavinsky", title:"Pacific Coast Highway", tonic:48, mode:"Natural Minor",
+  {id:"kavinsky-pacific-coast-highway", bpm:120, artist:"Kavinsky", title:"Pacific Coast Highway", tonic:48, mode:"Natural Minor",
     pads:["A♭","Cm","Fm","B♭","Cm/E♭"], phrase:[1,2,1,3],
     en:"For this synth accompaniment study, cycle 1–2–1–3 over a steady kick. Use pad 5 to bring E-flat into the bass of C minor.",
     tr:"Bu synth eşlik alıştırmasında sabit bir kick üzerinde 1–2–1–3 çal. Do minörün basına Mi bemol getirmek için 5’i kullan.",
     source:["Chordify","https://chordify.net/chords/kavinsky-songs/pacific-coast-highway-chords"]},
-  {id:"daft-punk-within", artist:"Daft Punk", title:"Within", tonic:58, mode:"Natural Minor",
+  {id:"daft-punk-within", bpm:110, artist:"Daft Punk", title:"Within", tonic:58, mode:"Natural Minor",
     pads:["B♭m","G♭add9","E♭m","A♭","E♭sus2"], phrase:[1,2,3,4],
     en:"Follow the chorus harmony on pads 1–4. Alternate 5 and 3 to hear the suspended second resolve into the minor third.",
     tr:"Nakaratın eşliğini 1–4. padlerle çal. 5’ten 3’e geçerken ikinci derecenin minör üçlüye çözülmesini dinle.",
     source:["Chords and Tabs · Within","https://www.chords-and-tabs.net/song/name/daft-punk-within"]},
-  {id:"daft-punk-giorgio-by-moroder", artist:"Daft Punk", title:"Giorgio by Moroder", tonic:57, mode:"Natural Minor",
+  {id:"daft-punk-giorgio-by-moroder", bpm:113, artist:"Daft Punk", title:"Giorgio by Moroder", tonic:57, mode:"Natural Minor",
     pads:["Am","Em","F","G","Am/E"], phrase:[1,2,1,2,3,4,2,2],
     en:"Start the synth section by alternating A minor and E minor. Move to F and G, then hold E minor before restarting the exercise.",
     tr:"Synth bölümüne La minör ve Mi minörü değiştirerek gir. Fa ve Sol’e geç, ardından döngüye dönmeden Mi minörü tut.",
     source:["VChords","https://vchords.com/en/chords/daft-punk/giorgio-by-moroder-22941"]},
-  {id:"daft-punk-veridis-quo", artist:"Daft Punk", title:"Veridis Quo", tonic:57, mode:"Natural Minor",
+  {id:"daft-punk-veridis-quo", bpm:107, artist:"Daft Punk", title:"Veridis Quo", tonic:57, mode:"Natural Minor",
     pads:["Dm","G","Am","F","E"], phrase:[1,2,3,4],
     en:"Play the repeating four-chord synth accompaniment. Try short arpeggios on 1 and 2 and sustained chords on 3 and 4.",
     tr:"Tekrarlanan dört akorlu synth eşliğini çal. 1 ve 2’de kısa arpejler, 3 ve 4’te uzun akorlar dene.",
     source:["Chordlines","https://www.chordlines.com/daft-punk/veridis-quo"]},
-  {id:"a-ha-take-on-me", artist:"a-ha", title:"Take On Me", tonic:57, mode:"Major",
+  {id:"a-ha-take-on-me", bpm:169, artist:"a-ha", title:"Take On Me", tonic:57, mode:"Major",
     pads:["A","C♯m7/G♯","F♯m7","D","E"], phrase:[1,2,3,4],
     en:"Use pads 1–4 for a chorus exercise. The first three bass notes descend A, G-sharp, F-sharp.",
     tr:"Nakarat alıştırmasında 1–4. padleri kullan. İlk üç bas sesi La, Sol diyez, Fa diyez olarak iner.",
     source:["MuseScore","https://musescore.com/news/features/a-has-take-on-me-chords-and-the-riff-furuholmen-wrote-at-15/"]},
-  {id:"depeche-mode-enjoy-the-silence", artist:"Depeche Mode", title:"Enjoy the Silence", tonic:48, mode:"Natural Minor",
+  {id:"depeche-mode-enjoy-the-silence", bpm:113, artist:"Depeche Mode", title:"Enjoy the Silence", tonic:48, mode:"Natural Minor",
     pads:["Fm","A♭","Cm","B♭","Cm/E♭"], phrase:[1,2,3,4],
     en:"Play the chorus changes on 1–4. For the repeat, switch pad 3 to pad 5 to lift the bass under C minor.",
     tr:"Nakarat akorlarını 1–4 ile çal. Tekrarda Do minörün basını yükseltmek için 3 yerine 5’i kullan.",
     source:["Pro Guitar Chords","https://www.proguitarchords.com/enjoy-the-silence-chords-and-lyrics-depeche-mode/"]},
-  {id:"daft-punk-get-lucky", artist:"Daft Punk", title:"Get Lucky", tonic:59, mode:"Dorian",
+  {id:"daft-punk-get-lucky", bpm:116, artist:"Daft Punk", title:"Get Lucky", tonic:59, mode:"Dorian",
     pads:["Bm7","D","F♯m7","E","E/G♯"], phrase:[1,2,3,4],
     en:"Cycle 1–4 and play short offbeat chords over the bass. Pad 5 is an alternate E chord with G-sharp in the bass.",
     tr:"1–4 döngüsünde basın üzerine kısa akorlarla ters vuruşlar çal. Beşinci pad basta Sol diyez bulunan Mi majör akorudur.",
     source:["RSL Awards · Bass Grade 5","https://cloud.rslawards.com/file/download/bass-grade-five-2018-sample.pdf"]}
-].map(({id,artist,title,tonic,mode,pads,phrase,en,tr,source}) => ({
-  id, title: title + " · " + artist, category: "popular", tradition: "Rock / synth / electronic",
+].map(({id,bpm,artist,title,tonic,mode,pads,phrase,en,tr,source}) => ({
+  id, bpm, tempoKind: "recording", title: title + " · " + artist, category: "popular", tradition: "Rock / synth / electronic",
   kind: "song", tonicMidi: tonic, root: pitchNames[tonic % 12], scaleId: "classical." + mode, meter: "4/4",
   source: {label: source[0], url: source[1]}, description: {en,tr},
   chords: bank(concert, pads.map(label => [label, ...popularVoicings[label]])),
@@ -571,6 +587,15 @@ export const SONG_REPERTOIRE = [
   ...worldExamples.map(entry=>({...entry,country:exampleCountries[entry.scaleId]})),
   ...jazzExamples, ...microtonalJazz, ...comparisonBanks, ...popularSongs
 ];
+
+const tempoLabels = {
+  en: {recording: "Recording tempo", score: "Score tempo", arrangement: "Practice tempo"},
+  tr: {recording: "Kayıt temposu", score: "Nota temposu", arrangement: "Çalışma temposu"}
+};
+
+export function songTempoLabel(song, lang = "en") {
+  return (tempoLabels[lang] ?? tempoLabels.en)[song.tempoKind] + " · " + song.bpm + " BPM";
+}
 
 export function repertoireForScale(scaleId) {
   const canonicalId = scaleAliases[scaleId] ?? scaleId;
