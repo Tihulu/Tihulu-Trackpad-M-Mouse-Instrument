@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ControllerRumble, effect, findRumblePad} from '../../docs/gamepad-studio/rumble.mjs';
+test('soft drum and bass hits start above 20% of the slider and remain expressive up to full velocity',()=>{
+  const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} versus ${expected}`);
+  for (const [part,note,lowMotor,highMotor] of [['drum',36,1,.28],['drum',38,.24,1],['bass',40,1,.28]]) {
+    for (const gain of [.25,.8,1]) {
+      for (const [velocity,level] of [[1,.206299213],[64,.603149606],[127,1],[128,1]]) {
+        const pulse=effect(part,note,velocity,gain);
+        close(pulse.strongMagnitude,gain*level*lowMotor);
+        close(pulse.weakMagnitude,gain*level*highMotor);
+      }
+    }
+    assert.equal(effect(part,note,0,1),null);
+    assert.equal(effect(part,note,1,0),null);
+  }
+});
 test('velocity, motor balance, four-way routing and terminal Logic return',()=>{
   const calls=[], timers={setTimeout:()=>42,clearTimeout(){}};
   const getPad=slot=>({connected:true,vibrationActuator:{playEffect:(type,params)=>calls.push({slot,type,...params})}});

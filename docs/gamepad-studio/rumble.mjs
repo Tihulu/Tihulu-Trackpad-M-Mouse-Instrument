@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const STORE = 'tihulu.gamepad.rumble.v1';
+// Positive drum and bass hits start at 20% of the chosen intensity and rise to 100%.
+const MIN_HIT_LEVEL = .20;
 export function settings(raw = {}) {
   const ch = (value, fallback) => Number.isInteger(value) && value >= 1 && value <= 16 ? value : fallback;
   return { enabled:raw.enabled === true, shared:raw.shared === true,
@@ -10,7 +12,8 @@ export function settings(raw = {}) {
 
 export function effect(part, note, velocity, gain) {
   if (!['drum','bass'].includes(part) || !Number.isFinite(velocity) || velocity <= 0) return null;
-  const level = Math.min(127,velocity) / 127 * gain;
+  const normalizedVelocity = Math.min(127,velocity) / 127;
+  const level = gain * (MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity);
   if (!level) return null;
   const deep = part === 'bass' || [35,36,41,43,45].includes(note);
   return { duration:part === 'bass' ? 100 : deep ? 76 : 42,
