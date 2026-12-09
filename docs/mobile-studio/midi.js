@@ -3,8 +3,9 @@
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, number(value, fallback)));
 const int = (value, min, max, fallback = min) => Math.round(clamp(value, min, max, fallback));
-const CONTROL_CC = Object.freeze({ modulation: 1, volume: 7, pan: 10, expression: 11, sustain: 64, brightness: 74, reverb: 91, chorus: 93 });
-const RESET = Object.freeze({ pitch: 0, modulation: 0, expression: 1, volume: 1, pan: 0.5, sustain: 0, brightness: 0.82, reverb: 0.08, chorus: 0 });
+import {controlCC,controlRest} from './panel-controls.js';
+const CONTROL_CC = Object.freeze({ ...controlCC, modulation: 1, volume: 7, pan: 10, expression: 11, sustain: 64, brightness: 74, reverb: 91, chorus: 93 });
+const RESET = Object.freeze({ ...controlRest, pitch: 0, modulation: 0, expression: 1, volume: 1, pan: 0.5, sustain: 0, brightness: 0.82, reverb: 0.08, chorus: 0 });
 const destinationKey = (port, channel, value) => JSON.stringify([port, channel, value]);
 const now = () => globalThis.performance?.now?.() || Date.now();
 
