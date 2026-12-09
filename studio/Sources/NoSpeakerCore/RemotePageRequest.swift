@@ -26,15 +26,15 @@ public enum RemotePageRequest: Equatable, Sendable {
             if fields[1].hasPrefix("/gesture/"),
                let file = HandStudioAsset(rawValue: String(fields[1].dropFirst("/gesture/".count))) {
                 asset = .gesture(file)
-            } else if gamepadStudio && fields[1] == "/shared/world-scales.js" {
+            } else if fields[1] == "/shared/world-scales.js" {
                 asset = .studioWorldScales
-            } else if gamepadStudio && ["/camera/song-repertoire.mjs", "/camera/song-repertoire.mjs?v=song-tempos-1"].contains(fields[1]) {
+            } else if ["/camera/song-repertoire.mjs", "/camera/song-repertoire.mjs?v=song-tempos-1"].contains(fields[1]) {
                 asset = .gesture(.songRepertoire)
-            } else if gamepadStudio && fields[1] == "/camera/scale-catalog.mjs" {
+            } else if fields[1] == "/camera/scale-catalog.mjs" {
                 asset = .gesture(.scaleCatalog)
             } else if gamepadStudio, let file = GamepadStudioAsset(requestPath: fields[1]) {
                 asset = .gamepad(file)
-            } else if gamepadStudio, let file = PublishedStudioAsset(requestPath: fields[1]) {
+            } else if let file = PublishedStudioAsset(requestPath: fields[1]), gamepadStudio || file.isSharedSongAsset {
                 asset = .published(file)
             } else { return .rejected }
         }
@@ -61,6 +61,9 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case tracker = "hand-tracker.mjs"
     case playerTracker = "standalone-tracker.mjs"
     case pairedWorker = "paired-hands-worker.js"
+    case midiPanel = "midi-panel.js", midiPanelStyle = "midi-panel.css"
+    case panelTemplate = "panel-template.js", panelPresets = "panel-presets.js"
+    case panelControls = "panel-controls.js", instrumentProfiles = "instrument-profiles.js", noteRange = "note-range.js"
     case music = "music.mjs"
     case scaleCatalog = "scale-catalog.mjs"
     case practiceScales = "practice-scales.mjs"
@@ -99,6 +102,10 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case scalarBinary = "vendor/wasm/vision_wasm_nosimd_internal.wasm"
     case model = "vendor/hand_landmarker.task"
 
+    public var isMidiPanelAsset: Bool {
+        [.midiPanel, .midiPanelStyle, .panelTemplate, .panelPresets, .panelControls, .instrumentProfiles, .noteRange].contains(self)
+    }
+
     public var isPenDrumAsset: Bool {
         switch self {
         case .penTracker, .penShaftVision, .penColorShafts, .penKit, .penCamera, .drumMidi: return true
@@ -124,7 +131,7 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     public var contentType: String {
         switch self {
         case .index, .drumsPage: return "text/html; charset=utf-8"
-        case .style, .drumsStyle: return "text/css; charset=utf-8"
+        case .style, .drumsStyle, .midiPanelStyle: return "text/css; charset=utf-8"
         case .songDataLicense: return "text/plain; charset=utf-8"
         case .simdBinary, .scalarBinary: return "application/wasm"
         case .model: return "application/octet-stream"

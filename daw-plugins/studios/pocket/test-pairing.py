@@ -20,9 +20,43 @@ class SilentHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_trackpad_guides(page):
+    page.locator('[data-tab="trackpad"]').click()
+    guide = page.locator("#play-guide")
+    for mode, instruction in [
+        ("fretted", "Touch a note and slide across the scale."),
+        ("fretless", "Slide right to raise the pitch, or left to lower it."),
+        ("drums", "Tap with several fingers to play the kit."),
+    ]:
+        page.locator("#trackpad-mode").select_option(mode)
+        expect(guide).to_contain_text(instruction)
+
+    page.locator("#trackpad-mode").select_option("fretted")
+    page.locator("#trackpad-vibrato").uncheck()
+    expect(guide).not_to_contain_text("Slide up from where you touched")
+    page.locator("#lang").click()
+    expect(guide).to_contain_text("Bir notaya dokun ve dizinin sesleri arasında kaydır.")
+    page.locator("#trackpad-vibrato").check()
+    expect(guide).to_contain_text("Vibratoyu artırmak için")
+    page.locator("#lang").click()
+
+    page.locator('[data-tab="chords"]').click()
+    chord_guide = guide.inner_text()
+    panel = page.locator("#pocket-midi-panel")
+    panel.locator(":scope > summary").click()
+    page.locator("#panel-part").select_option("trackpad")
+    page.locator("#panel-lowest").select_option("48")
+    expect(page.locator("#trackpad-note-low")).to_have_value("48")
+    expect(guide).to_have_text(chord_guide)
+    page.locator("#panel-reset-range").click()
+    page.locator("#panel-part").select_option("auto")
+    panel.locator(":scope > summary").click()
+    print("Trackpad guides follow fretted, fretless, drums, vibrato and language; shared-panel ranges preserve the active chord guide.")
+
+
 def check_midi_panel(player, desktop):
     panel = player.locator("#pocket-midi-panel")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     player.locator("#panel-part").select_option("chords")
     expect(player.locator("#panel-route")).to_contain_text("Ch 1")
 
@@ -88,7 +122,7 @@ def check_midi_panel(player, desktop):
     pedal.click()
     received([0xB0, 64, 0])
     expect(player.locator("#panel-state")).to_have_text("Off")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     desktop.evaluate("received.length = 0")
 
 
@@ -147,7 +181,7 @@ def check_host_profile(player, desktop, host_context):
     # This fixture feeds that same response shape through the shipped bridge and,
     # for the phone case, the actual ordered WebRTC metadata channel.
     panel = player.locator("#pocket-midi-panel")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     group = player.locator("#panel-group")
     group.select_option("follow")
     expect(player.locator("#panel-tapeWow")).to_be_visible()
@@ -175,7 +209,7 @@ def check_host_profile(player, desktop, host_context):
     expect(player.locator("#panel-pitch")).to_be_visible()
     assert desktop.evaluate("received") == []
     group.select_option("play")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
 
 
 def run(browser, origin, desktop_only):
@@ -251,6 +285,7 @@ def run(browser, origin, desktop_only):
             raise AssertionError(f"Pocket startup failed with browser errors {errors}") from error
 
     assert phone.evaluate("typeof window.TihuluPocketDaw === 'undefined'")
+    check_trackpad_guides(desktop)
     check_system_midi(desktop, instrument)
 
     desktop.locator("#fx-pair-phone").click()
@@ -261,13 +296,17 @@ def run(browser, origin, desktop_only):
     if not desktop_only:
         desktop.locator("#peer-offer").click()
         desktop.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.O.')")
+        # Decode the production invite and reply QR images inside each editor.
+        # This also exercises the camera-free fallback used by embedded hosts.
+        expect(desktop.locator("#peer-qr-card")).to_be_visible()
+        invite_png = desktop.locator("#peer-qr").screenshot()
         phone.locator("#mixer-open").click()
         phone.locator("#pairing > summary").click()
-        phone.locator("#peer-paste").fill(desktop.locator("#peer-code").input_value())
-        phone.locator("#peer-join").click()
+        phone.locator("#peer-image-file").set_input_files({"name":"invite.png", "mimeType":"image/png", "buffer":invite_png})
         phone.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.A.')")
-        desktop.locator("#peer-paste").fill(phone.locator("#peer-code").input_value())
-        desktop.locator("#peer-accept").click()
+        expect(phone.locator("#peer-qr-card")).to_be_visible()
+        reply_png = phone.locator("#peer-qr").screenshot()
+        desktop.locator("#peer-image-file").set_input_files({"name":"reply.png", "mimeType":"image/png", "buffer":reply_png})
         expect(desktop.locator("#peer-status")).to_have_text("Receiving MIDI", timeout=20000)
         phone.locator("#route-chords-mode").select_option("midi")
         phone.locator("#route-chords-output").select_option("peer-midi")
@@ -278,7 +317,7 @@ def run(browser, origin, desktop_only):
     check_midi_panel(player, desktop)
     check_host_profile(player, desktop, host_context)
     player.locator("#scale-family").select_option("world")
-    player.locator("#scale-tradition").select_option("Turkish / Ottoman")
+    player.locator("#scale-tradition").select_option("Turkish / Anatolian")
     player.locator("#scale").select_option("tr.hicaz-a")
     pad = player.locator('[data-chord="0"]:visible').first
     pad.scroll_into_view_if_needed()

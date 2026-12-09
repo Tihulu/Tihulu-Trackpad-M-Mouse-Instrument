@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import http.client
 import importlib.util
 from pathlib import Path
+import posixpath
 import re
 import runpy
 import socket
@@ -88,6 +89,8 @@ class LocalCameraLAN(unittest.TestCase):
             self.assertTrue(all(result[0] == 200 and result[2] == page.read_bytes() for result in responses))
             headers = dict(responses[0][1])
             self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+            self.assertIn("connect-src 'self' https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com;",
+                          headers["Content-Security-Policy"])
             self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
             self.assertEqual(request("/Camera-Root.cer")[2], self.root.read_bytes())
             self.assertEqual(request("/server.key")[0], 404)
@@ -102,27 +105,37 @@ class LocalCameraLAN(unittest.TestCase):
         package = runpy.run_path(str(STUDIO / "scripts/package-hand-studio.py"))
         names = set(package["GESTURE_ASSETS"])
         source = (STUDIO / "Sources/NoSpeakerCore/RemotePageRequest.swift").read_text()
-        native = set(re.findall(r'case \w+ = "([^\"]+)"', source))
+        # Swift permits several raw-value cases in one declaration. Read every
+        # assignment while keeping the package/native inventory equality exact.
+        declarations = re.findall(r'\bcase\s+(?:\w+\s*=\s*"[^\"]+"\s*,\s*)*\w+\s*=\s*"[^\"]+"', source)
+        native = {name for declaration in declarations
+                  for name in re.findall(r'=\s*"([^\"]+)"', declaration)}
         self.assertEqual(names, {name for name in native if not name.startswith("vendor/")})
         build = (STUDIO / "scripts/build-app.sh").read_text()
-        asset_loop = re.search(r"for asset in (index\.html .*?); do", build)
+        asset_loop = re.search(
+            r'for asset in ([^;]+);\s*do\s*cp "\$hand_source/\$asset" "\$hand_dest/\$asset"\s*done', build)
         self.assertIsNotNone(asset_loop)
         self.assertEqual(names, set(asset_loop.group(1).split()))
         player = STUDIO / "Resources/gesture-player"
-        for name in names:
-            if not name.endswith(".mjs"):
+        shared = set(package["SHARED_SONG_ASSETS"])
+        package_files = {"gesture/" + name: player / name for name in names}
+        package_files.update({"shared/" + name: STUDIO / "Resources/shared" / name for name in shared})
+        package_files["camera/scale-catalog.mjs"] = player / "scale-catalog.mjs"
+        for name, file in package_files.items():
+            if not name.endswith((".mjs", ".js")):
                 continue
-            module = (player / name).read_text()
-            for imported in re.findall(r'''(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\./[^"']+)["']''', module):
-                relative = (Path(name).parent / imported).as_posix()
-                self.assertTrue(relative in names or relative.startswith("vendor/"), (name, imported))
+            module = file.read_text()
+            for imported in re.findall(r'''(?:\bfrom\s+|\bimport\s*(?:\(\s*)?|\bnew\s+URL\(\s*)["'](\.{1,2}/[^"']+)["']''', module):
+                relative = posixpath.normpath((Path(name).parent / imported).as_posix())
+                self.assertTrue(relative in package_files or relative.startswith("gesture/vendor/"), (name, imported))
 
         with tempfile.TemporaryDirectory() as scratch:
             directory = Path(scratch)
             (directory / "serve.py").write_bytes((LAUNCHER / "serve.py").read_bytes())
-            (directory / "gesture").mkdir()
-            for name in names:
-                (directory / "gesture" / name).write_bytes((player / name).read_bytes())
+            for name, source in package_files.items():
+                file = directory / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(source.read_bytes())
             (directory / "gesture/README.md").write_text("This is not a public asset.")
             local = load("serve", directory)
             server = local.PlayerServer(("127.0.0.1", 0), local.Player)
@@ -140,12 +153,14 @@ class LocalCameraLAN(unittest.TestCase):
                     connection.close()
 
             try:
-                for name in names:
-                    status, content_type, body = request("/gesture/" + name)
+                for name, source in package_files.items():
+                    status, content_type, body = request("/" + name)
                     self.assertEqual(status, 200, name)
-                    self.assertEqual(body, (player / name).read_bytes(), name)
-                    if name.endswith(".mjs"):
+                    self.assertEqual(body, source.read_bytes(), name)
+                    if name.endswith((".mjs", ".js")):
                         self.assertEqual(content_type, "text/javascript; charset=utf-8", name)
+                for path in ("/shared/song-import.mjs?proxy=1", "/shared/private.mjs", "/camera/../serve.py"):
+                    self.assertEqual(request(path)[0], 404)
                 status, content_type, body = request("/gesture/SONG_DATA_LICENSE.md")
                 self.assertEqual(status, 200)
                 self.assertEqual(content_type, "text/plain; charset=utf-8")

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "MacGamepadView.h"
+#include "../SongSourceLinks.h"
 #import <GameController/GameController.h>
 #import <CoreHaptics/CoreHaptics.h>
 #include <array>
@@ -68,7 +69,7 @@ struct Slot {
 class MacGamepadView final : public juce::WebBrowserComponent, private juce::Timer {
 public:
     MacGamepadView(const juce::String& url, const Options& options)
-        : WebBrowserComponent(options.withNativeIntegrationEnabled()
+        : WebBrowserComponent(studio::songSourceLinkOptions(options, url, [this] { return active; })
             .withEventListener("tihuluMotorRequest",[this](juce::var msg) { motor(msg); })
             .withUserScript("if(window===window.top && location.href===" + juce::JSON::toString(url, true)
                             + ") window.tihuluEmbeddedGamepad=true;")), allowed(url) {

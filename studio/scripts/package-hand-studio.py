@@ -11,6 +11,7 @@ STUDIO = Path(__file__).resolve().parents[1]
 PLAYER = STUDIO / "Resources" / "gesture-player"
 LAUNCHER = STUDIO / "Resources" / "mac-camera-launcher"
 GESTURE_ASSETS = (
+    "midi-panel.js", "midi-panel.css", "panel-template.js", "panel-presets.js", "panel-controls.js", "instrument-profiles.js", "note-range.js",
     "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
     "music.mjs", "scale-catalog.mjs", "practice-scales.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
     "drums.html", "drums.css", "drums.mjs", "drum-player.mjs",
@@ -18,6 +19,7 @@ GESTURE_ASSETS = (
     "camera-language.mjs", "camera-presets.mjs", "song-repertoire.mjs", "chord-note-editor.mjs", "song-workspace.mjs", "song-player.mjs", "song-library.mjs",
     "kimseye-score.mjs", "kimseye-arrangement.mjs", "SONG_DATA_LICENSE.md",
 )
+SHARED_SONG_ASSETS = ("song-import.mjs", "song-import-core.mjs", "song-import.css", "song-search.mjs", "world-scales.js")
 NOTICES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
 
 
@@ -38,6 +40,7 @@ def replace_once(text, original, replacement):
 
 
 def archive_contents(vendor):
+    runpy.run_path(str(STUDIO / "scripts" / "sync-midi-panel.py"))["sync"](check=True)
     dependencies = runpy.run_path(str(STUDIO / "scripts" / "prepare-hand-landmarker.py"))
     dependencies["verify"](vendor)
     vendor_names = (*dependencies["FILES"], "hand_landmarker.task", "NOTICE-MediaPipe.txt", "LICENSE-MediaPipe.txt")
@@ -52,6 +55,8 @@ def archive_contents(vendor):
     }
     files.update({"Player/" + name: STUDIO / name for name in NOTICES})
     files.update({"Player/gesture/" + name: PLAYER / name for name in GESTURE_ASSETS})
+    files.update({"Player/shared/" + name: STUDIO / "Resources/shared" / name for name in SHARED_SONG_ASSETS})
+    files["Player/camera/scale-catalog.mjs"] = PLAYER / "scale-catalog.mjs"
     files.update({"Player/gesture/vendor/" + name: vendor / name for name in vendor_names})
     contents = {name: path.read_bytes() for name, path in files.items()}
     contents["Player/LICENSING.md"] = contents["Player/LICENSING.md"].replace(

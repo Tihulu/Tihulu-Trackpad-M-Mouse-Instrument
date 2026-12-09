@@ -1,7 +1,8 @@
+const {gestureFixture} = require('./gesture-fixture.cjs');
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const {execFileSync}=require("node:child_process");
-const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const fs=require("node:fs"),path=require("node:path");
 const {pathToFileURL}=require("node:url");
 
 async function repertoire(frame) {
@@ -20,9 +21,15 @@ async function repertoire(frame) {
   check(get("songPanel").hidden && !get("songWorkspace").getBoundingClientRect().height,"Basic opened the score workspace");
   click("openPresets");
   check(get("presetDialog").open && !get("presetGroup").value && !get("presetChoice").options.length && get("songWorkspace").hidden,"First visit exposed an unrelated song");
+  get("presetSearch").value="GULNIHAL";get("presetSearch").dispatchEvent(new win.Event("input"));
+  check(get("presetChoice").length===1 && get("presetChoice").value==="yine-bir-gulnihal" && get("scale").value==="classical.Major",
+    "ASCII search must find the accented song without loading its makam");
+  get("presetSearch").value="no-matching-piece-9021";get("presetSearch").dispatchEvent(new win.Event("input"));
+  check(!get("presetChoice").length && get("loadPreset").hidden && get("presetResults").textContent.includes("No matching"),"Empty search retained a loadable stale result");
+  get("presetSearch").value="";get("presetSearch").dispatchEvent(new win.Event("input"));
   choose("presetGroup","world");
   check(!get("presetChoice").options.length,"World must wait for a tradition");
-  choose("presetTradition","Turkish / Ottoman");
+  choose("presetTradition","Turkish / Anatolian");
   check(!get("presetScaleFilterBox").hidden && !get("presetScaleFilter").value,"Optional makam filter omitted its All scales choice");
   choose("presetScaleFilter","tr.nihavend-song53");
   check([...get("presetChoice").options].some(item=>item.value==="kimseye-etmem-sikayet") &&
@@ -37,7 +44,7 @@ async function repertoire(frame) {
     "Language switch changed chord tuning, scale or camera text");
   await reload();
   check(doc.documentElement.lang==="tr" && get("openPresets").textContent==="Şarkı presetleri","Turkish choice was not restored");
-  click("openPresets"); choose("presetGroup","world"); choose("presetTradition","Turkish / Ottoman"); choose("presetChoice","kimseye-etmem-sikayet");
+  click("openPresets"); choose("presetGroup","world"); choose("presetTradition","Turkish / Anatolian"); choose("presetChoice","kimseye-etmem-sikayet");
   const factory=await import(new URL("./song-repertoire.mjs",doc.baseURI));
   const song=factory.SONG_REPERTOIRE.find(item=>item.id==="kimseye-etmem-sikayet");
   check(get("presetDescription").textContent.includes(song.description.tr),"Factory bank's Turkish description was not used");
@@ -54,7 +61,7 @@ async function repertoire(frame) {
   click("openPresets");check(get("presetChoice").length===2,"Named banks did not survive reload");
   await load(savedID);
   check(get("finger3-octave").value==="-1" && get("finger3-voice-2-cents").value.startsWith("-5.66") && get("scale").value==="tr.nihavend-song53","Named bank lost register, makam or per-voice tuning");
-  click("openPresets");choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
+  click("openPresets");choose("presetGroup","world");choose("presetTradition","Turkish / Anatolian");choose("presetChoice","kimseye-etmem-sikayet");
   click("songWorkspace");await tick();choose("songStyle","western");choose("song-chord-octave","-1");choose("songMode","chords");
   click("openPresets");get("presetName").value="My full score";click("savePreset");
   const scoredID=get("presetChoice").value;click("closePresets");await reload();
@@ -113,7 +120,11 @@ async function repertoireStage(frame) {
   const press=button=>button.dispatchEvent(new win.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
   const lift=button=>button.dispatchEvent(new win.KeyboardEvent("keyup",{key:"Enter",bubbles:true}));
   click("openStage");check(!get("repertoireStage").hidden && get("stageBrowser").open && get("songPanel").hidden,"Stage picker unavailable in Basic");
-  choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");choose("stageScale","tr.rast");
+  get("stageSearch").value="GULNIHAL";get("stageSearch").dispatchEvent(new win.Event("input"));
+  check(get("stagePiece").length===1 && get("stagePiece").value==="yine-bir-gulnihal" && get("songPanel").hidden,
+    "Stage search lost the accented title or started performance before Load");
+  get("stageSearch").value="";get("stageSearch").dispatchEvent(new win.Event("input"));
+  choose("stageCollection","world");choose("stageTradition","Turkish / Anatolian");choose("stageScale","tr.rast");
   choose("stagePiece","yine-bir-gulnihal");click("performPiece");await settle();
   check(!get("songPanel").hidden && !get("stageBrowser").open && get("scale").value==="tr.rast" && get("root").value==="55" &&
     get("songPieceTitle").textContent.includes("Gülnihâl") && get("songStyle").closest("label").hidden,"Stage opened unrelated score controls");
@@ -166,7 +177,7 @@ async function rehearse(frame,scenario) {
   }
   const originalScale=get("scale").value;
   get("proView").click();
-  get("openPresets").click();choose("presetGroup","world");choose("presetTradition","Turkish / Ottoman");choose("presetChoice","kimseye-etmem-sikayet");
+  get("openPresets").click();choose("presetGroup","world");choose("presetTradition","Turkish / Anatolian");choose("presetChoice","kimseye-etmem-sikayet");
   get("songWorkspace").click(); await settle();
   check(!get("songPanel").hidden && get("songStyle").options.length===3,"Song preset or three styles unavailable");
   check(get("songTempo").value==="102" && get("songFingerBank").children.length===5 &&
@@ -350,10 +361,10 @@ for (const [scenario,title] of Object.entries({
   seekReleaseDebt:"song section seeking recovers a failed release through the visible MIDI retry control",
   auditionReleaseDebt:"song audition lift recovers a failed MIDI release without retaining an inaudible ownership debt"
 })) test(title,()=>{
-  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-browser-"));
+  const {root, directory} = gestureFixture("tihulu-song-browser-");
   try {
     const resources=path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css|html|md)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const task=({library:repertoire,stage:repertoireStage,tempo:factoryTempo})[scenario]??rehearse;
@@ -370,7 +381,7 @@ for (const [scenario,title] of Object.entries({
     if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
     const dom=execFileSync(binary,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
     assert.equal(dom.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass");
-  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });
 
 async function cancelledAudition(createSongWorkspace,createGestureOutput) {
@@ -452,10 +463,10 @@ async function cancelledAudition(createSongWorkspace,createGestureOutput) {
 }
 
 test("cancelled note auditions cannot stop a newer song or replace its held-note output after late rejection or success",()=>{
-  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-song-cancel-"));
+  const {root, directory} = gestureFixture("tihulu-song-cancel-");
   try {
     const resources=path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     const markup=fs.readFileSync(path.join(resources,"index.html"),"utf8")
       .replace('<script type="module" src="./player.mjs"></script>',"");
@@ -474,5 +485,5 @@ test("cancelled note auditions cannot stop a newer song or replace its held-note
     if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
     const dom=execFileSync(binary,args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000});
     assert.equal(dom.match(/<body[^>]* data-result="([^"]+)"/)?.[1],"pass");
-  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });

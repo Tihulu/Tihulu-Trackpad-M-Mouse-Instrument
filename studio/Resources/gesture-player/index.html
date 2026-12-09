@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hand Studio · Tihulu Instrument</title>
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./midi-panel.css">
 <script type="module" src="./player.mjs"></script>
 </head>
 <body data-view="basic">
@@ -19,12 +20,14 @@
 </div>
 <dialog id="presetDialog" aria-labelledby="presetHeading">
 <div class="presetHeading"><h2 id="presetHeading">Song presets</h2><button id="closePresets" type="button" aria-label="Close song presets">Close</button></div>
-<label>Collection<select id="presetGroup"><option value="">Choose a collection</option><option value="mine">My presets</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
+<label>Search songs<input id="presetSearch" type="search" autocomplete="off" placeholder="Title, artist or makam"></label><div id="presetImport"></div>
+<label>Collection<select id="presetGroup"><option value="">Choose a collection</option><option value="all">All songs</option><option value="mine">My presets</option><option value="imported">Imported songs</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
 <label id="presetTraditionBox" hidden>Tradition<select id="presetTradition"></select></label>
 <label id="presetScaleFilterBox" hidden>Scale or makam<select id="presetScaleFilter"></select></label>
 <label id="presetChoiceBox">Song or chord bank<select id="presetChoice"></select></label>
-<p id="presetDescription"></p><ol id="presetVoices" aria-label="Finger assignments"></ol>
+<p id="presetResults" role="status" aria-live="polite"></p><p id="presetDescription"></p><ol id="presetVoices" aria-label="Finger assignments"></ol>
 <a id="presetSource" hidden target="_blank" rel="noopener"></a>
+<a id="presetTempoSource" hidden target="_blank" rel="noopener"></a>
 <div class="presetActions"><button type="button" class="primary" id="loadPreset">Load preset</button><button id="songWorkspace" type="button" hidden>Open full score</button><button type="button" id="deletePreset" hidden>Delete…</button><button type="button" id="confirmDeletePreset" hidden>Confirm deletion</button></div>
 <div class="savePresetBox"><h3>Save this setup</h3><label>Preset name<input type="text" maxlength="80" id="presetName" autocomplete="off" placeholder="Song or set name"></label>
 <div class="presetActions"><button type="button" id="savePreset">Save new preset</button><button type="button" id="updatePreset" hidden>Update loaded preset</button></div></div>
@@ -34,15 +37,16 @@
 <h2 id="stageHeading">Repertoire stage</h2>
 <details id="stageBrowser" open><summary>Choose repertoire</summary>
 <div class="songSetup stagePicker">
-<label>Collection<select id="stageCollection"><option value="">Choose a collection</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
+<label>Search songs<input id="stageSearch" type="search" autocomplete="off" placeholder="Title, artist or makam"></label>
+<label>Collection<select id="stageCollection"><option value="">Choose a collection</option><option value="all">All songs</option><option value="imported">Imported songs</option><option value="world">World</option><option value="jazz">Jazz</option><option value="popular">Rock / synth / electronic</option><option value="experimental">Experimental</option></select></label>
 <label id="stageTraditionBox" hidden>Country or tradition<select id="stageTradition"></select></label>
 <label id="stageJazzBox" hidden>Jazz style<select id="stageJazzStyle"><option value="">All jazz</option><option value="microtonal-jazz">Microtonal jazz</option></select></label>
 <label id="stageScaleBox" hidden>Scale or makam<select id="stageScale"></select></label>
 <label id="stagePieceBox" hidden>Piece or practice bank<select id="stagePiece"></select></label>
 </div>
-<button id="performPiece" type="button" hidden>Open on stage</button><p id="stageNotice" role="status" hidden></p></details>
+<p id="stageResults" role="status" aria-live="polite"></p><button id="performPiece" type="button" hidden>Open on stage</button><p id="stageNotice" role="status" hidden></p></details>
 <section id="songPanel" class="songPanel" aria-label="Song performance" hidden>
-<div class="songHeading"><div><h2 id="songPieceTitle">Kimseye Etmem Şikâyet</h2><p id="songPieceDetails">Nihavend · Curcuna 10/8 · Rast G · Neva D</p></div><a id="songSource" href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Score &amp; credits</a></div>
+<div class="songHeading"><div><h2 id="songPieceTitle">Kimseye Etmem Şikâyet</h2><p id="songPieceDetails">Nihavend · Curcuna 10/8 · Rast G · Neva D</p></div><div class="songSources"><a id="songSource" href="./SONG_DATA_LICENSE.md" target="_blank" rel="noopener">Score &amp; credits</a><a id="songTempoSource" hidden target="_blank" rel="noopener"></a></div></div>
 <div class="songTransport"><button id="songPlay" type="button" class="primary">Play song</button><button id="songPause" type="button" disabled>Pause</button><button id="songStop" type="button">Stop &amp; release</button><button id="songCamera" type="button" hidden>Start camera</button><button id="songPanic" type="button">Panic</button></div>
 <div class="songSetup">
 <label>Performance<select id="songMode"><option value="listen">Listen · melody &amp; accompaniment</option><option value="melody">Play melody · automatic accompaniment</option><option value="chords">Play finger chords · automatic melody</option><option value="both">Play melody &amp; chords · two hands</option><option value="melodyOnly">Melody only</option></select></label>

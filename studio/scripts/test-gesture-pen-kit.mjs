@@ -1,6 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createPenTagEstimates,createPenMoveGesture,defaultPenLayout,fitPenZone,rawPenZones,restorePenLayout} from "../Resources/gesture-player/pen-kit.mjs";
+import {createPenTagEstimates,createPenMoveGesture,defaultPenLayout,fitPenZone,rawPenZones,restorePenLayout,arrangePenLayout,swapPenPositions,validatePenPreset} from "../Resources/gesture-player/pen-kit.mjs";
+
+test("layout presets preserve stable identities and sound edits for both starter and large custom kits",()=>{
+  const starter=defaultPenLayout().map(zone=>zone.id==="snare"?{...zone,sound:"cowbell"}:zone);
+  for(const zones of [starter,Array.from({length:32},(_unused,i)=>({...starter[i%7],id:"custom-"+i}))]) {
+    const before=JSON.stringify(zones);
+    for(const layout of ["standard","compact","left","grid"]) {
+      const arranged=arrangePenLayout(zones,layout);
+      assert.deepEqual(arranged.map(({id,sound})=>({id,sound})),zones.map(({id,sound})=>({id,sound})));
+      for(const zone of arranged)assert.deepEqual(fitPenZone(zone),zone);
+      assert.equal(new Set(arranged.map(zone=>[zone.x,zone.y].join(","))).size,zones.length);
+    }
+    assert.equal(JSON.stringify(zones),before,"Arranging cannot mutate an undo snapshot");
+  }
+});
+
+test("swapping complete positions never exchanges drum identities or sound assignments",()=>{
+  const zones=defaultPenLayout(),a=zones[0],b=zones[4];
+  const swapped=swapPenPositions(zones,a.id,b.id);
+  assert.equal(swapped[0].sound,a.sound);assert.equal(swapped[4].sound,b.sound);
+  for(const key of ["x","y","width","height"]) {assert.equal(swapped[0][key],b[key]);assert.equal(swapped[4][key],a[key]);}
+  assert.deepEqual(swapPenPositions(swapped,a.id,b.id),zones);
+  assert.deepEqual(swapPenPositions(zones,"missing",b.id),zones);
+});
+
+test("portable kit import rejects duplicate, malformed and oversized piece collections before replacement",()=>{
+  const zones=defaultPenLayout(),file=kit=>({format:"tihulu-air-drums",version:1,kit});
+  assert.deepEqual(validatePenPreset(file({version:1,zones})).zones,zones);
+  assert.deepEqual(validatePenPreset(file({version:1,zones:[]})).zones,[]);
+  for(const bad of [[zones[0],zones[0]],zones.map(zone=>({...zone,sound:"retired"})),
+    [{...zones[0],x:NaN}],Array.from({length:33},(_item,i)=>({...zones[0],id:"piece"+i}))])
+    assert.throws(()=>validatePenPreset(file({version:1,zones:bad})));
+  assert.throws(()=>validatePenPreset({format:"unrelated",version:1,kit:{version:1,zones}}));
+});
 
 test("the pen kit retains separately positioned copies of a sound, including an intentionally empty kit",()=>{
   const rack=[{id:"snare-left",sound:"snare",x:.1,y:.4,width:.2,height:.14},
@@ -105,11 +138,25 @@ test("tag continuity uses confirmed observations and a fixed expiry, with a boun
   assert.equal(blank.expires,175);
   assert.deepEqual(tags.update([],175),[null,null]);
   assert.deepEqual(tags.update([],190,[point(.9,.7)]),[null,null],"A far shaft cannot claim this number");
-  const [shaft]=tags.update([],200,[point(.47,.51)]);
-  assert.deepEqual(shaft,{x:.47,y:.51,expires:245});
-  assert.deepEqual(tags.update([],245,[point(.48,.51)]),[null,null],"Repeated partial observations never extend the lock");
-  tags.update([point(.47,.51)],250);tags.clear();
-  assert.deepEqual(tags.update([],255,[point(.47,.51)]),[null,null]);
+  assert.deepEqual(tags.update([],200,[point(.52,.5)]),[null,null],"A partial shaft cannot move the number 10% or extend its expired blank-frame lifetime");
+  const [shaft]=tags.update([],205,[point(.44,.51)]);
+  assert.deepEqual(shaft,{x:.44,y:.51,expires:245});
+  assert.deepEqual(tags.update([],225,[point(.45,.51)]),[{x:.45,y:.51,expires:245},null],"Nearby shaft evidence keeps the same original expiry");
+  assert.deepEqual(tags.update([],245,[point(.45,.51)]),[null,null],"Repeated partial observations never extend the lock");
+  tags.update([point(.44,.51)],250);tags.clear();
+  assert.deepEqual(tags.update([],255,[point(.44,.51)]),[null,null]);
+});
+
+test("an implausible partial shaft cannot bypass the numbered overlay displacement bound",()=>{
+  const tags=createPenTagEstimates();
+  tags.update([{x:.4,y:.4}],0);
+  tags.update([{x:.42,y:.4}],30);
+  const [duringGap]=tags.update([],100,[{x:.52,y:.4}]);
+  assert.ok(duringGap && Math.hypot(duringGap.x-.42,duringGap.y-.4)<=.035+1e-9);
+  assert.equal(duringGap.expires,170,"Rejected shaft evidence keeps the shorter blank-frame expiry");
+  assert.deepEqual(tags.update([],200,[{x:.52,y:.4}]),[null,null]);
+  assert.deepEqual(tags.update([],205,[{x:.45,y:.4}]),[{x:.45,y:.4,expires:240},null]);
+  assert.deepEqual(tags.update([],240,[{x:.44,y:.4}]),[null,null]);
 });
 
 test("an uncertain number never crosses the edge or shadows a nearby measured pen",()=>{

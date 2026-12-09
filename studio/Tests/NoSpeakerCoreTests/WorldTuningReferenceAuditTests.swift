@@ -5,7 +5,30 @@ import Testing
 // Independent reference fixtures, transcribed from the sources identified in
 // docs/WORLD_TUNING_AUDIT.md. Do not generate these values from the catalog.
 private let auditedGridPositions: [Int: [String: [Int]]] = [
+    // Grifsas (2016), Table 1, p.10; Hajibeyov example 161; Scherbaum score notation.
+    12: [
+        "gr.armoniko-minore": [0,2,3,5,7,8,11],
+        "gr.diatoniko-minore": [0,2,3,5,7,8,10],
+        "gr.kartziyar": [0,2,3,5,6,9,10],
+        "gr.kiourdi": [0,2,3,5,7,9,10],
+        "gr.niavent": [0,2,3,6,7,8,11],
+        "gr.ousak": [0,1,3,5,7,8,10],
+        "gr.poimeniko-minore": [0,2,3,6,7,9,10],
+        "gr.sambah": [0,2,3,4,7,8,10],
+        "gr.hitzaz": [0,1,4,5,7,8,10],
+        "gr.hitzazkiar": [0,1,4,5,7,8,11],
+        "gr.houzam": [0,3,4,5,7,9,11],
+        "gr.matzore": [0,2,4,5,7,9,11],
+        "gr.peiraiotikos": [0,1,4,6,7,8,11],
+        "gr.rast-ascending": [0,2,4,5,7,9,11],
+        "gr.rast-descending": [0,2,4,5,7,9,10],
+        "gr.segiah": [0,3,4,5,7,8,11],
+        "gr.tabahaniotikos": [0,2,4,5,7,8,11],
+        "az.bayati-shiraz": [0,2,3,5,7,8,9,11],
+        "ge.score-diatonic": [0,2,4,5,7,9,11]
+    ],
     53: [
+        "az.ayriliq-symbtr53": [0,9,13,17,22,31,35,44,48],
         "tr.rast": [0,9,17,22,31,40,48],
         "tr.ussak": [0,8,13,22,31,35,44],
         "tr.ussak-lower1": [0,7,13,22,31,35,44],

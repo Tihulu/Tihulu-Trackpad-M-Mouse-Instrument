@@ -6,6 +6,7 @@
 #endif
 #include "StudioServer.h"
 #include "StudioSession.h"
+#include "SongSourceLinks.h"
 #include "StudioMidi.h"
 #if TIHULU_GAMEPAD_RUMBLE
 #include "gamepad/HostRumble.h"

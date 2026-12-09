@@ -9,7 +9,9 @@ import NoSpeakerMac
 @MainActor
 private final class ScaleStudioTone {
     private var engine: AVAudioEngine?
-    private var voices: [Int: (AVAudioPlayerNode, AVAudioUnitVarispeed)] = [:]
+    private var voices: [Int: (AVAudioPlayerNode, AVAudioUnitVarispeed, AVAudioMixerNode)] = [:]
+    private var rates: [Int: Float] = [:]
+    private var bend = 0.0, volume: Float = 1, expression: Float = 1, pan: Float = 0
     private let sampleRate = 48_000.0
 
     func play(_ channel: Int, _ frequency: Double) throws {
@@ -19,16 +21,18 @@ private final class ScaleStudioTone {
         if engine == nil {
             let new = AVAudioEngine()
             for member in NativeScaleStudioPlayer.channels {
-                let node = AVAudioPlayerNode(), speed = AVAudioUnitVarispeed()
+                let node = AVAudioPlayerNode(), speed = AVAudioUnitVarispeed(), mix = AVAudioMixerNode()
                 new.attach(node)
                 new.attach(speed)
+                new.attach(mix)
                 new.connect(node, to: speed, format: format)
-                new.connect(speed, to: new.mainMixerNode, format: format)
-                voices[member] = (node, speed)
+                new.connect(speed, to: mix, format: format)
+                new.connect(mix, to: new.mainMixerNode, format: nil)
+                voices[member] = (node, speed, mix)
             }
             engine = new
         }
-        guard let engine, let (node, speed) = voices[channel] else { throw CocoaError(.featureUnsupported) }
+        guard let engine, let (node, speed, mix) = voices[channel] else { throw CocoaError(.featureUnsupported) }
         if !engine.isRunning { try engine.start() }
         node.stop()
         // Loop a complete wave cycle and correct the fractional sample period
@@ -42,13 +46,34 @@ private final class ScaleStudioTone {
             let overtone = frequency * 2 < sampleRate / 2 ? 0.025 * sin(2 * phase) : 0
             samples[index] = Float(0.095 * sin(phase) + overtone)
         }
-        speed.rate = Float(frequency * Double(count) / sampleRate)
+        rates[channel] = Float(frequency * Double(count) / sampleRate)
+        speed.rate = (rates[channel] ?? 1) * Float(pow(2, bend / 12))
+        mix.outputVolume = volume * expression
+        mix.pan = pan
         node.scheduleBuffer(buffer, at: nil, options: .loops)
         node.play()
     }
 
     func mute(_ channel: Int) { voices[channel]?.0.stop() }
     func suspend() { for voice in voices.values { voice.0.stop() }; engine?.pause() }
+    func control(_ command: SensorCommand) {
+        if command.destination.kind == .pitchBend {
+            let offset = command.value - 8192
+            bend = 2 * Double(offset) / Double(offset < 0 ? 8192 : 8191)
+        } else if command.destination.kind == .controlChange {
+            switch command.destination.number {
+            case 7: volume = Float(command.value) / 127
+            case 11: expression = Float(command.value) / 127
+            case 10: pan = command.value < 64 ? Float(command.value - 64) / 64 : Float(command.value - 64) / 63
+            default: return
+            }
+        } else { return }
+        for (channel, (_, speed, mix)) in voices {
+            speed.rate = (rates[channel] ?? 1) * Float(pow(2, bend / 12))
+            mix.outputVolume = volume * expression
+            mix.pan = pan
+        }
+    }
 }
 
 enum ScaleStudioOutput: String, CaseIterable {
@@ -76,6 +101,8 @@ final class NativeScaleStudioPlayer: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var connected = false
     @Published private(set) var owner: UUID?
+    @Published private(set) var panelSession = UUID()
+    @Published private(set) var panelNoteRange: MIDIPanelNoteRange?
     private var gestures: Set<UUID> = []
     private var pressed: [UUID: Int] = [:]
     private var voices: [Int: Voice] = [:]
@@ -83,31 +110,43 @@ final class NativeScaleStudioPlayer: ObservableObject {
     private let localPlay: (Int, Double) throws -> Void
     private let localMute: (Int) -> Void
     private let localSuspend: () -> Void
+    private let localControl: (SensorCommand) -> Void
     private let openPort: () throws -> Void
     private let send: ([UInt8]) -> Bool
     private let closePort: () -> Void
+    private var panelControls = MIDIPanelControlState()
+    private let preferences: UserDefaults?
+    private static let rangeKey = "TIHULU.scaleManual.noteRange.v1"
 
     convenience init() {
         let tone = ScaleStudioTone()
         let midi = NativeStudioMIDIBridge(outputName: Self.portName)
         self.init(localPlay: tone.play, localMute: tone.mute, localSuspend: tone.suspend,
-                  openPort: midi.openOutputOnly, send: midi.sendOutput, closePort: midi.close)
+                  openPort: midi.openOutputOnly, send: midi.sendOutput, closePort: midi.close,
+                  localControl: tone.control, preferences: .standard)
     }
 
     init(localPlay: @escaping (Int, Double) throws -> Void, localMute: @escaping (Int) -> Void,
          localSuspend: @escaping () -> Void, openPort: @escaping () throws -> Void,
-         send: @escaping ([UInt8]) -> Bool, closePort: @escaping () -> Void) {
+         send: @escaping ([UInt8]) -> Bool, closePort: @escaping () -> Void,
+         localControl: @escaping (SensorCommand) -> Void = { _ in }, preferences: UserDefaults? = nil) {
         self.localPlay = localPlay
         self.localMute = localMute
         self.localSuspend = localSuspend
         self.openPort = openPort
         self.send = send
         self.closePort = closePort
+        self.localControl = localControl
+        self.preferences = preferences
+        if let data = preferences?.data(forKey: Self.rangeKey) {
+            panelNoteRange = try? JSONDecoder().decode(MIDIPanelNoteRange.self, from: data)
+        }
     }
 
     private func claim(_ view: UUID) -> Bool {
         guard owner != view else { return true }
-        guard gestures.isEmpty, voices.isEmpty else { return false }
+        guard gestures.isEmpty, voices.isEmpty, !panelControls.hasPanelClaims else { return false }
+        _ = panelControls.receive(.init(.init(.sustain), value: 0))
         sustain = false
         owner = view
         return true
@@ -130,7 +169,12 @@ final class NativeScaleStudioPlayer: ObservableObject {
         for (number, value): (UInt8, UInt8) in [(101, 0), (100, 0), (6, 2), (38, 0), (101, 127), (100, 127)] {
             if !send([cc, number, value]) { return false }
         }
-        return send([UInt8(0xe0 | channel), UInt8(pitch.bend & 127), UInt8(pitch.bend >> 7)])
+        let bend = combinedBend(pitch)
+        guard send([UInt8(0xe0 | channel), UInt8(bend & 127), UInt8(bend >> 7)]) else { return false }
+        for command in panelControls.current where command.destination.kind == .controlChange {
+            if !send([UInt8(0xb0 | channel), UInt8(command.destination.number), UInt8(command.value)]) { return false }
+        }
+        return true
     }
 
     func begin(_ view: UUID, gesture id: UUID, pitch: ScalePianoKeys.Pitch?, output: ScaleStudioOutput) {
@@ -142,7 +186,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
     func move(_ view: UUID, gesture id: UUID, pitch: ScalePianoKeys.Pitch?, output: ScaleStudioOutput) {
         guard owner == view, gestures.contains(id) else { return }
         let previous = pressed[id].flatMap { voices[$0]?.pitch }
-        guard previous != pitch, lift(id), let pitch else { return }
+        guard previous != pitch, lift(id), let pitch, accepts(pitch) else { return }
         var available = Self.channels.first { voices[$0] == nil }
         if available == nil {
             // A pedal tail can yield to a new attack; a finger still holding its key cannot.
@@ -182,8 +226,13 @@ final class NativeScaleStudioPlayer: ObservableObject {
 
     func setSustain(_ enabled: Bool, owner view: UUID) {
         guard claim(view) else { return }
-        sustain = enabled
-        if !enabled {
+        _ = panelControls.receive(.init(.init(.sustain), value: enabled ? 127 : 0))
+        updateSustain()
+    }
+
+    private func updateSustain() {
+        sustain = panelControls.value(.init(.sustain)) >= 64
+        if !sustain {
             for channel in Self.channels where voices[channel] != nil && !pressed.values.contains(channel) {
                 if !releaseVoice(channel) { return }
             }
@@ -205,15 +254,104 @@ final class NativeScaleStudioPlayer: ObservableObject {
             if !releaseVoice(channel) { break }
         }
         localSuspend()
-        sustain = false
+        _ = panelControls.receive(.init(.init(.sustain), value: 0))
+        sustain = panelControls.value(.init(.sustain)) >= 64
     }
 
     func stopAll() {
         releaseKeys()
+        panelControls = MIDIPanelControlState()
+        resetLocalControls()
+        sustain = false
         if connected { closePort() }
         connected = false
         owner = nil
         error = nil
+        panelSession = UUID()
+    }
+
+    func accepts(_ pitch: ScalePianoKeys.Pitch) -> Bool {
+        panelNoteRange?.contains(Double(pitch.anchor) + pitch.cents / 100) ?? true
+    }
+
+    func panelAvailable(for view: UUID) -> Bool {
+        owner == nil || owner == view || (gestures.isEmpty && voices.isEmpty && !panelControls.hasPanelClaims)
+    }
+
+    private func combinedBend(_ pitch: ScalePianoKeys.Pitch?) -> Int {
+        // Each member keeps its own tuning. Wheel return adds zero to that
+        // member's original bend, rather than centering the whole chord.
+        max(0, min(16383, (pitch?.bend ?? 8192) + panelControls.value(.init(.pitchBend)) - 8192))
+    }
+
+    private static func localControlAvailable(_ destination: SensorDestination) -> Bool {
+        destination.kind == .pitchBend || destination.kind == .sustain ||
+            destination.kind == .controlChange && [7,10,11].contains(destination.number)
+    }
+
+    @discardableResult
+    func sendPanel(_ command: SensorCommand, owner panel: UUID, view: UUID, session: UUID,
+                   output: ScaleStudioOutput, release: Bool = false) -> Bool {
+        guard panelSession == session, command.destination.channel == 0,
+              MIDIPanelControlState.admits(command),
+              output.sendsMIDI || Self.localControlAvailable(command.destination) else { return false }
+        if release { guard owner == view else { return false } }
+        else {
+            guard claim(view) else { return false }
+            if output.sendsMIDI && !connect(view) { return false }
+        }
+        guard let changed = panelControls.receive(command, owner: panel, release: release) else { return true }
+        return applyPanel(changed, output: output)
+    }
+
+    func releasePanel(_ panel: UUID, view: UUID, session: UUID, output: ScaleStudioOutput) {
+        guard panelSession == session, owner == view else { return }
+        for command in panelControls.release(panel) {
+            if !applyPanel(command, output: output) { break }
+        }
+    }
+
+    private func applyPanel(_ command: SensorCommand, output: ScaleStudioOutput) -> Bool {
+        if command.destination.kind == .sustain {
+            // Hold member-note lifetimes locally. Sending a channel pedal as
+            // well would let released notes follow a reused member's tuning.
+            let session = panelSession
+            updateSustain()
+            return panelSession == session
+        }
+        if output.playsSound { localControl(command) }
+        if output.sendsMIDI && connected {
+            for channel in Self.channels {
+                let bytes: [UInt8]
+                if command.destination.kind == .pitchBend {
+                    let bend = combinedBend(voices[channel]?.pitch)
+                    bytes = [UInt8(0xe0 | channel), UInt8(bend & 127), UInt8(bend >> 7)]
+                } else {
+                    bytes = [UInt8(0xb0 | channel), UInt8(command.destination.number), UInt8(command.value)]
+                }
+                guard send(bytes) else { failedMIDI(); return false }
+            }
+        }
+        return true
+    }
+
+    @discardableResult
+    func setPanelRange(_ range: MIDIPanelNoteRange?, view: UUID, session: UUID) -> Bool {
+        guard panelSession == session, claim(view) else { return false }
+        if panelNoteRange == range { return true }
+        releaseKeys()
+        guard panelSession == session, owner == view else { return false }
+        panelNoteRange = range
+        if let range, let data = try? JSONEncoder().encode(range) { preferences?.set(data, forKey: Self.rangeKey) }
+        else { preferences?.removeObject(forKey: Self.rangeKey) }
+        return true
+    }
+
+    private func resetLocalControls() {
+        for target in [SensorDestination(.pitchBend), .init(.controlChange, number: 7),
+                       .init(.controlChange, number: 10), .init(.controlChange, number: 11)] {
+            localControl(.init(target, value: MIDIPanelControlState.rest(target)))
+        }
     }
 
     private func publish() {
@@ -247,6 +385,9 @@ final class NativeScaleStudioPlayer: ObservableObject {
         pressed.removeAll()
         voices.removeAll()
         sustain = false
+        panelControls = MIDIPanelControlState()
+        resetLocalControls()
+        panelSession = UUID()
         publish()
         error = "MIDI delivery failed. Reconnect Scale Piano and check the receiving instrument."
     }

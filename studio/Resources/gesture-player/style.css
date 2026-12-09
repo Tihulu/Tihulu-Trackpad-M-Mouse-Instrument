@@ -110,9 +110,9 @@ body[data-workspace=song] .performance > #playingTip { display:none; }
 @media(max-width:760px){.workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:.8rem 0}.stage{max-height:51svh}header{padding-block:.65rem}}
 @media(max-width:410px){header a{font-size:.76rem}.stage{max-height:40svh}.transport button{font-size:.87rem}.transport .check{font-size:.8rem}.pair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
 
-/* On short phones the camera controls precede the preview, even when the
-   navigation or current output wraps to a second line. */
-@media (max-width: 500px) and (max-height: 650px) {
+/* Keep camera actions before the preview on short phones and desktops, even
+   when navigation wraps or the shared MIDI panel occupies its summary row. */
+@media (max-width: 500px) and (max-height: 650px), (min-width: 761px) and (max-height: 850px) {
   body:not([data-workspace="song"]) .performance { display: flex; flex-direction: column; }
   .performance > :is(.outputStrip, #synthReceipt, #audioPanel, .transport) { order: -1; }
 }
@@ -300,6 +300,11 @@ body[data-view=basic] .helperGroup > label:has(input[type=range]) { display:none
 #presetVoices li { padding:.3rem .5rem; border-radius:5px; background:#2d4136; font-size:.84rem; counter-increment:finger; }
 #presetVoices li::before { content:counter(finger) " · "; color:#abbdb2; }
 #presetName { width:100%; min-height:44px; border:1px solid #57655f; border-radius:7px; padding:.55rem .7rem; margin-top:.4rem; background:#25312c; color:inherit; }
+#presetSearch,#stageSearch { display:block; width:100%; min-width:0; min-height:44px; border:1px solid #57655f; border-radius:7px; padding:.55rem .7rem; margin-top:.4rem; background:#25312c; color:inherit; }
+.stagePicker label:has(#stageSearch) { grid-column:1/-1; }
+#presetResults:empty,#stageResults:empty { display:none; }
+#presetTempoSource { display:block; }
+.songSources { display:grid; gap:.4rem; }
 .savePresetBox { margin-top:1rem; padding-top:1rem; border-top:1px solid #45584c; }
 #presetNotice:empty,#presetVoices:empty { display:none; }
 #presetNotice[data-error=true] { color:#ffca9d; }

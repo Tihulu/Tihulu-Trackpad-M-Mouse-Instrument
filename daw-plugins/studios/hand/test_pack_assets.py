@@ -38,6 +38,19 @@ class TestEditorAssets(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "poll.js"):
             verify_tree(self.root)
 
+    def test_pocket_qr_codec_is_a_required_local_dependency(self):
+        self.write("mobile-studio/pairing-qr.js", "const codec = () => import('./vendor/qr.mjs');")
+        self.write("mobile-studio/vendor/qr.mjs", "export default {}")
+        verify_tree(self.root)
+        (self.root / "mobile-studio/vendor/qr.mjs").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "vendor/qr.mjs"):
+            verify_tree(self.root)
+
+    def test_pocket_vendor_dependencies_are_checked(self):
+        self.write("mobile-studio/vendor/qr.mjs", "import './missing.mjs';")
+        with self.assertRaisesRegex(FileNotFoundError, "missing.mjs"):
+            verify_tree(self.root)
+
     def test_absolute_url_loses_instance_token(self):
         self.write("camera/drums.html", '<a href="/camera/index.html">Hand</a>')
         with self.assertRaisesRegex(ValueError, "per-instance URL"):

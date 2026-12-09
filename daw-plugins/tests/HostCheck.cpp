@@ -28,15 +28,18 @@ public:
 
     std::unique_ptr<Instance> open(const juce::String& path, const juce::String& expectedName)
     {
+        std::cout << "OPEN " << expectedName << std::endl;
         const auto file = juce::File::getCurrentWorkingDirectory().getChildFile(path);
         require(file.exists(), "Cannot find VST3: " + file.getFullPathName());
         juce::OwnedArray<juce::PluginDescription> types;
         formats.getFormat(0)->findAllTypesForFile(types, file.getFullPathName());
+        std::cout << "SCANNED " << expectedName << std::endl;
         require(types.size() == 1, "Expected one VST3 class in " + file.getFileName());
         const auto& type = *types.getFirst();
         require(type.name == expectedName, "Unexpected scanned class: " + type.name);
         juce::String error;
         auto instance = formats.createPluginInstance(type, sampleRate, blockSize, error);
+        std::cout << "CREATED " << expectedName << std::endl;
         require(instance != nullptr, "Could not instantiate " + expectedName + ": " + error);
         instance->setRateAndBufferSizeDetails(sampleRate, blockSize);
         instance->prepareToPlay(sampleRate, blockSize);
@@ -404,11 +407,20 @@ void rehearseThreePlugins(Host& host, const juce::String& pianoPath,
 
 int main(int argc, char** argv)
 {
+    // Keep the last host operation in CI logs even when a native loader aborts.
+    std::cout << std::unitbuf;
     try
     {
         if (argc == 2 && juce::String(argv[1]) == "--test-midi")
         {
             checkStudioMidi();
+            return 0;
+        }
+        if (argc == 3 && juce::String(argv[1]) == "--scale-only")
+        {
+            juce::ScopedJuceInitialiser_GUI messages;
+            Host host;
+            checkScale(host, argv[2]);
             return 0;
         }
         if (argc == 5 && juce::String(argv[1]) == "--pocket" && juce::String(argv[3]) == "--gamepad")

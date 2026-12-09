@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {createMidiPanel,mountMidiPanel} from '../mobile-studio/midi-panel.js';
+import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
+import {ProgramProfiles,profilesFromHost,selectInstrumentProfile} from '../mobile-studio/instrument-profiles.js';
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
 import {PianoEngine, PIANO_PRESETS, parseMIDI} from './engine.js';
+import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
+import {matchesSongSearch} from '../shared/song-search.mjs';
+import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
 const $ = id => document.getElementById(id);
 const strings = {
@@ -36,20 +42,30 @@ const strings = {
   anchor:['Anchor','Referans'],catalogue:['Catalogue','Katalog'],outside:['Outside the scale','Dizi dışında'],saved:['Tuning applied.','Akort uygulandı.'],
   reset:['Key settings restored.','Tuş ayarları geri yüklendi.'],limits:['Enter a tuning within ±1200 cents and MIDI notes 0–127.','±1200 sent ve MIDI 0–127 aralığında bir akort gir.'],
   prev:['Previous octave','Önceki oktav'],next:['Next octave','Sonraki oktav'],notSaved:['Local storage unavailable. Edits apply to this session.','Yerel kayıt açılamadı. Düzenlemeler bu oturum için geçerli.'],
+  songLibrary:['Song presets','Şarkı presetleri'],searchSongs:['Search songs','Şarkı ara'],close:['Close','Kapat'],
+  collection:['Collection','Koleksiyon'],allSongs:['All songs','Tüm eserler'],importedSongs:['Imported songs','İçe aktarılan eserler'],
+  popular:['Rock / synth / electronic','Rock / synth / elektronik'],experimental:['Experimental','Deneysel'],
+  allScales:['All scales','Tüm diziler'],songChoice:['Song or chord bank','Şarkı veya akor bankası'],
+  chooseSong:['Choose a song','Bir eser seç'],loadSong:['Load song','Eseri yükle'],clearSong:['Close song pads','Eser padlerini kapat'],
+  songPadHelp:['Hold a chord pad to play its individual note tunings.','Her notanın kendi akorduyla çalması için akor padini basılı tut.'],
+  songPads:['Song chord pads','Eserin akor padleri'],results:['results','sonuç'],noSongs:['No matching songs.','Eşleşen eser bulunamadı.'],
+  tempoSource:['Tempo source','Tempo kaynağı'],
 };
 const storeKey='tihulu-scale-piano-v1';
 let saved;
 try {saved=JSON.parse(localStorage.getItem(storeKey)) || {};} catch {saved={};}
-const state={lang:saved.lang==='tr'?'tr':'en',scale:getScale(saved.scale)?.id || 'tr.rast',
+const state={noteRange:normalizeNoteRange(saved.noteRange) ?? null,lang:saved.lang==='tr'?'tr':'en',scale:getScale(saved.scale)?.id || 'tr.rast',
   tonic:isKey(saved.tonic)?saved.tonic:55,octave:Number.isInteger(saved.octave)?Math.max(-1,Math.min(9,saved.octave)):3,
   lock:saved.lock!==false, mode:['internal','both','midi'].includes(saved.mode)?saved.mode:'internal',
   midiTuning:saved.midiTuning==='melody'?'melody':'poly',
   preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
   inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
+  songId:typeof saved.songId==='string'?saved.songId:'',
   profiles:Object.create(null)};
 for(const [key,v] of Object.entries(saved.profiles ?? {})) {
   const [id,num]=key.split('@');if(getScale(id) && isKey(Number(num)))state.profiles[key]=cleanEdits(v);
 }
+let midiPanel=null;const panelPrograms=new ProgramProfiles();
 let displayLanguage=state.lang;
 const say=(en,tr)=>displayLanguage==='tr'?tr:en;
 const t=id=>say(...strings[id]);
@@ -61,6 +77,9 @@ const codes=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','Key
 let map=keyboardMap(getScale(state.scale),state.tonic), editing=false,selected=state.tonic;
 let access=null,currentInput=null,openingInput=0,requesting=null;
 const keyOwners=new Map(), localPresses=new Map();
+const songPresses=new Map();
+const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
+let activeSong=songs().find(song=>song.id===state.songId) || null, songAudition=0;
 const short=window.matchMedia('(max-width:480px)');
 const statusTR = {
   'Audio could not start.':'Ses başlatılamadı.',
@@ -87,7 +106,7 @@ function options(el,pairs,value) {
   el.value=String(value);
 }
 function abortNotes(){
-  pitchCheck.stop();localPresses.clear();keyOwners.clear();engine.panic();
+  midiPanel?.reset();pitchCheck.stop();localPresses.clear();keyOwners.clear();songPresses.clear();engine.panic();
 }
 function applyRoute(){
   abortNotes();
@@ -96,6 +115,7 @@ function applyRoute(){
   paintRoute();
 }
 function paintRoute(){
+  midiPanel?.refresh();
   $('tuningField').hidden=state.mode==='internal';$('midiTuning').value=state.midiTuning;
   $('mode').value=state.mode;$('connect').textContent=t(access?'refresh':'connect');
   let text=access?'':t('port');
@@ -118,11 +138,12 @@ function paintScale(){
   $('mapHint').textContent=(hint+' '+t(state.lock?'lockOn':'lockOff')).trim();
 }
 function buildKeys(){
-  const start=base(),end=Math.min(127,start+(short.matches?12:24));
+  const start=state.noteRange?.low ?? base(),end=state.noteRange?.high ?? Math.min(127,start+(short.matches?12:24));
   const keys=Array.from({length:end-start+1},(_,i)=>i+start);
   const black=n=>[1,3,6,8,10].includes(n%12);
   const whiteCount=keys.filter(n=>!black(n)).length,unit=100/whiteCount;
   let white=0;
+  $('keys').style.minWidth=state.noteRange ? Math.max(360,whiteCount*30)+'px' : '';
   $('keys').replaceChildren(...keys.map(k=>{
     const b=document.createElement('button'), dark=black(k);
     b.type='button';b.className='key '+(dark?'black':'white');b.dataset.note=String(k);
@@ -135,12 +156,12 @@ function buildKeys(){
     return b;
   }));
   $('octRange').textContent=name(start)+' – '+name(end);
-  $('octDown').disabled=state.octave<=-1;$('octUp').disabled=state.octave>=9;
+  $('octDown').disabled=Boolean(state.noteRange)||state.octave<=-1;$('octUp').disabled=Boolean(state.noteRange)||state.octave>=9;
   decorateKeys();paintPerformance();
 }
 function decorateKeys(){
   for(const b of $('keys').children){
-    const k=Number(b.dataset.note),v=noteData(k);
+    const k=Number(b.dataset.note),v={...noteData(k)};v.enabled &&= noteInRange(v.pitch,state.noteRange);
     b.classList.toggle('muted',!v.enabled);b.classList.toggle('outside',!v.member);
     b.classList.toggle('selected',editing&&k===selected);
     b.setAttribute('aria-disabled',String(!editing&&!v.enabled));
@@ -149,6 +170,9 @@ function decorateKeys(){
 }
 function paintPerformance(){
   const notes=new Set(keyOwners.values());
+  for(const press of songPresses.values())for(const owner of press.voices){
+    const voice=engine.held.get(owner);if(voice)notes.add(voice.note);
+  }
   for(const b of $('keys').children){
     const down=notes.has(Number(b.dataset.note));b.classList.toggle('active',down);b.setAttribute('aria-pressed',String(down));
   }
@@ -159,6 +183,10 @@ function paintPerformance(){
     const v=engine.controls[n];$(n).value=v;$(n+'Val').textContent=n==='pitch'?engine.wheelSemitones.toFixed(2):v;
   }
   $('sustain').checked=engine.controls.sustain>=64;
+  for(const button of $('songPads').children) {
+    const active=[...songPresses.values()].some(press=>press.index===Number(button.dataset.songChord)&&press.voices.some(owner=>engine.held.has(owner)));
+    button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
+  }
 }
 function selectKey(k){selected=k;$('editKey').value=k;paintEditor();}
 function paintEditor(preserveDraft=false){
@@ -176,10 +204,119 @@ function edit(changes){
   editKey(map,selected,state.profiles[key] ??= {keys:{},degrees:{}},$('scope').value,changes);save();paintEditor();
 }
 function newMap(id,tonic=state.tonic){
-  abortNotes();state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
+  abortNotes();activeSong=null;state.songId='';state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
   if(!map.scale.octavePeriodic)state.octave=Math.floor(tonic/12)-1;
-  save();paintScale();buildKeys();paintEditor();
+  save();paintScale();buildKeys();paintEditor();paintSong();
 }
+
+const songTitle=song=>displayLanguage==='tr' && song.titleTR?song.titleTR:song.title;
+function songDetails(song) {
+  return [scaleLabel(getScale(song.scaleId),displayLanguage),song.root || name(song.tonicMidi),song.meter,
+    Number.isFinite(song.bpm)?songTempoLabel(song,displayLanguage):''].filter(Boolean).join(' · ');
+}
+function songSource(element,song,tempo=false) {
+  const source=tempo?song?.tempoSource:song?.source;
+  element.hidden=!source?.url;
+  if(source?.url){element.href=new URL(source.url,new URL('../camera/',import.meta.url)).href;element.textContent=(tempo?t('tempoSource')+' · ':'')+source.label;}
+  else{element.removeAttribute('href');element.textContent='';}
+}
+function paintSong() {
+  $('songPerformance').hidden=!activeSong;
+  $('songPads').replaceChildren();
+  if(!activeSong)return;
+  $('loadedSongTitle').textContent=songTitle(activeSong);
+  $('loadedSongDetails').textContent=songDetails(activeSong);
+  songSource($('loadedSongSource'),activeSong);
+  songSource($('loadedSongTempoSource'),activeSong,true);
+  $('songPads').setAttribute('aria-label',t('songPads'));
+  for(const [index,chord] of activeSong.chords.entries()) {
+    const button=document.createElement('button');
+    button.type='button';button.dataset.songChord=String(index);button.setAttribute('aria-pressed','false');
+    const label=document.createElement('strong'),notes=document.createElement('small');
+    label.textContent=chord.label;
+    notes.textContent=chord.notes.map(note=>name(note.midi)+(note.cents?' '+signed(note.cents):'')).join(' · ');
+    button.append(label,notes);$('songPads').append(button);
+  }
+  paintPerformance();
+}
+function pressSong(owner,index) {
+  const chord=activeSong?.chords[index];
+  if(!chord || songPresses.has(owner))return;
+  pitchCheck.stop();
+  const press={index,voices:[]};songPresses.set(owner,press);
+  for(const [voice,note] of chord.notes.entries()) {
+    const id=owner+':'+voice;
+    if(engine.noteOn(id,note.midi+note.cents/100,96))press.voices.push(id);
+  }
+  paintPerformance();
+}
+function liftSong(owner) {
+  const press=songPresses.get(owner);if(!press)return;
+  songPresses.delete(owner);
+  for(const id of press.voices)engine.noteOff(id);
+  paintPerformance();
+}
+function loadSong(song) {
+  editing=false;
+  newMap(song.scaleId,song.tonicMidi);
+  activeSong=song;state.songId=song.id;
+  state.octave=Math.max(-1,Math.min(9,Math.floor(song.tonicMidi/12)-1));
+  save();buildKeys();paintSong();$('songLibrary').close();
+  if(Number.isFinite(song.bpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm:song.bpm}}));
+}
+function previewSong() {
+  const song=songs().find(item=>item.id===$('songChoice').value);
+  $('loadSong').disabled=!song;
+  $('songPreview').textContent=song?[songDetails(song),song.description?.[displayLanguage] || song.description?.en].filter(Boolean).join(' · '):'';
+  $('songVoices').replaceChildren(...(song?.chords || []).map(chord=>{
+    const item=document.createElement('li');item.textContent=chord.label;return item;
+  }));
+  songSource($('songSource'),song);
+  songSource($('songTempoSource'),song,true);
+}
+function listSongs(preferred=$('songChoice').value) {
+  const collection=$('songCollection').value;
+  let list=songs().filter(song=>collection==='all' || (collection==='imported'?song.origin==='imported':
+    collection==='world'?['world','turkish'].includes(song.category):song.category===collection));
+  const ids=[...new Set(list.map(song=>song.scaleId))];
+  options($('songScale'),[['',t('allScales')],...ids.map(id=>[id,scaleLabel(getScale(id),displayLanguage)])],$('songScale').value);
+  list=list.filter(song=>(!$('songScale').value || song.scaleId===$('songScale').value) && matchesSongSearch(song,$('songSearch').value));
+  options($('songChoice'),[['',t('chooseSong')],...list.map(song=>[song.id,songTitle(song)])],list.some(song=>song.id===preferred)?preferred:'');
+  $('songResults').textContent=list.length?list.length+' '+t('results'):t('noSongs');
+  previewSong();
+}
+function songLibraryLanguage() {
+  songImporter.refresh();
+  const collection=$('songCollection').value || 'all';
+  options($('songCollection'),[['all',t('allSongs')],['imported',t('importedSongs')],
+    ...['world','jazz','popular','experimental'].map(id=>[id,t(id)])],collection);
+  listSongs();paintSong();
+}
+$('openSongs').onclick=()=>{listSongs(activeSong?.id);$('songLibrary').showModal();$('songSearch').focus();};
+$('closeSongs').onclick=()=>$('songLibrary').close();
+$('songSearch').oninput=()=>listSongs();
+$('songCollection').onchange=()=>{$('songScale').value='';listSongs();};
+$('songScale').onchange=()=>listSongs();$('songChoice').onchange=previewSong;
+$('loadSong').onclick=()=>{const song=songs().find(item=>item.id===$('songChoice').value);if(song)loadSong(song);};
+$('clearSong').onclick=()=>{
+  for(const owner of songPresses.keys())liftSong(owner);
+  engine.releaseSource('song:');activeSong=null;state.songId='';save();paintSong();
+};
+const songImporter=mountSongImport($('songImport'),{language:()=>displayLanguage,onImported(song){
+  $('songCollection').value='imported';$('songScale').value='';$('songSearch').value='';listSongs(song.id);
+}});
+window.addEventListener('tihulu-song-import-changed',()=>{if($('songLibrary').open)listSongs();});
+$('songPads').addEventListener('pointerdown',event=>{
+  const button=event.target.closest('[data-song-chord]');if(!button || event.button!==0)return;
+  event.preventDefault();$('songPads').setPointerCapture(event.pointerId);
+  pressSong('song:ptr:'+event.pointerId,Number(button.dataset.songChord));
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('songPads').addEventListener(type,event=>liftSong('song:ptr:'+event.pointerId));
+$('songPads').addEventListener('click',event=>{
+  const button=event.target.closest('[data-song-chord]');if(!button || event.detail!==0)return;
+  const owner='song:audition:'+ ++songAudition;pressSong(owner,Number(button.dataset.songChord));
+  setTimeout(()=>liftSong(owner),300);
+});
 function press(owner,k,vel=96){
   if(!isKey(k))return;
   if(editing){selectKey(k);return;}
@@ -194,6 +331,7 @@ function lift(owner){
 function releaseManual(){
   for(const owner of localPresses.keys())lift(owner);
   localPresses.clear();
+  for(const owner of songPresses.keys())liftSong(owner);
 }
 $('keys').addEventListener('pointerdown',e=>{
   const b=e.target.closest('.key');if(!b||e.button!==0)return;
@@ -212,13 +350,20 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])$('keys').a
 function keyDown(e) {
   if(e.key==='Escape'){abortNotes();return;}
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('input,select,textarea'))return;
+  const chord=e.target.closest('[data-song-chord]');
+  if(chord && ['Enter','Space'].includes(e.code)) {
+    e.preventDefault();pressSong('song:kbd:'+e.code,Number(chord.dataset.songChord));return;
+  }
   const b=e.target.closest('#keys .key'),i=codes.indexOf(e.code);
-  const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:base()+i;
+  const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:(state.noteRange?.low ?? base())+i;
   if(k===null||!isKey(k))return;
   e.preventDefault();const owner='kbd:'+e.code;localPresses.set(owner,k);press(owner,k);
 }
 document.addEventListener('keydown',keyDown);
-document.addEventListener('keyup',e=>{const owner='kbd:'+e.code;if(localPresses.delete(owner)){e.preventDefault();lift(owner);}});
+document.addEventListener('keyup',e=>{
+  const owner='kbd:'+e.code;if(localPresses.delete(owner)){e.preventDefault();lift(owner);}
+  const chordOwner='song:kbd:'+e.code;if(songPresses.has(chordOwner)){e.preventDefault();liftSong(chordOwner);}
+});
 releaseOnStudioBlur(releaseManual);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseManual();});
 document.addEventListener('freeze',abortNotes);window.addEventListener('pagehide',abortNotes);
@@ -250,17 +395,19 @@ $('mode').onchange=e=>{state.mode=e.target.value;applyRoute();if(state.mode!=='m
 $('midiTuning').onchange=e=>{state.midiTuning=e.target.value;applyRoute();save();};
 
 function onMIDI(e){
+  if(panelPrograms.receive({data:Array.from(e.data),inputId:currentInput?.id ?? ''}))midiPanel?.refresh();
   const m=parseMIDI(e.data);if(!m||!currentInput)return;
   const source='input:'+currentInput.id,prefix=source+':'+m.channel+':',owner=prefix+m.note;
   if(m.type==='noteon' && editing){selectKey(m.note);return;}
   if(m.type==='noteon' || m.type==='control')pitchCheck.stop();
   engine.handleMIDI(e.data,{source,mapNote:k=>noteData(k).pitch});
-  if(m.type==='noteon' && noteData(m.note).enabled)keyOwners.set(owner,m.note);
+  if(m.type==='noteon' && noteData(m.note).enabled && noteInRange(noteData(m.note).pitch,state.noteRange))keyOwners.set(owner,m.note);
   else if(m.type==='noteoff')keyOwners.delete(owner);
   else if(m.type==='panic')for(const key of keyOwners.keys())if(key.startsWith(prefix))keyOwners.delete(key);
   paintPerformance();
 }
 function detachInput(){
+  panelPrograms.clear();midiPanel?.refresh();
   if(!currentInput)return;
   currentInput.onmidimessage=null;
   const prefix='input:'+currentInput.id+':';engine.releaseSource(prefix);
@@ -312,9 +459,35 @@ function language(){
   if($('input').options.length)$('input').options[0].text=t('noIn');
   if($('output').options.length)$('output').options[0].text=t('noOut');
   paintRoute();
+  songLibraryLanguage();
 }
 $('lang').onclick=()=>{state.lang=displayLanguage=displayLanguage==='en'?'tr':'en';releaseManual();save();language();};
 window.addEventListener('tihulu-performance-language',({detail})=>{
   if((detail==='en'||detail==='tr') && detail!==displayLanguage){displayLanguage=detail;language();}
 });
-engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});buildKeys();language();void refreshPorts();
+engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});engine.setNoteRange(state.noteRange);buildKeys();language();void refreshPorts();
+const panelRoot=createMidiPanel();document.querySelector('.console').after(panelRoot);
+let panelRoute;
+const localControls=new Set(['pitch','sustain','expression','volume','modulation','vibratoRate','vibratoDepth','pan','brightness','resonance','attack','decay','release']);
+midiPanel=mountMidiPanel(panelRoot,{
+  storageKey:'tihulu-scale-panel',language:()=>document.documentElement.lang==='de'?'de':displayLanguage,currentPart:()=> 'keyboard',
+  targetLabels:{keyboard:['Keyboard','Klavye','Klaviatur']},
+  engine:{get routes(){const next={mode:engine.mode,output:engine.output?.id ?? '',channel:1,tuning:engine.midiTuning,preset:engine.preset};if(JSON.stringify(next)!==JSON.stringify(panelRoute))panelRoute=next;return {keyboard:panelRoute};},
+    ports:()=>({outputs:access?[...access.outputs.values()].filter(p=>p.state!=='disconnected'):[]}),
+    control:(_,action,value,owner)=>engine.control(action,action==='pitch'?value:Math.round(value*127),owner),
+    releaseControl:(_,owner)=>engine.releaseControl(owner)},
+  perform:async callback=>{pitchCheck.stop();if(await engine.startAudio())callback();},
+  getNoteRange:()=>state.noteRange,
+  setNoteRange:(_,range)=>{
+    if(!engine.setNoteRange(range))return false;
+    state.noteRange=range;
+    for(const [owner,key] of keyOwners)if(!noteInRange(noteData(key).pitch,range)){
+      keyOwners.delete(owner);localPresses.delete(owner);
+    }
+    buildKeys();save();return true;
+  },
+  canControl:(_,spec)=>engine.mode!=='internal' && Boolean(engine.output) || engine.mode!=='midi' && localControls.has(spec.action) && !(engine.preset==='kanun-sampled' && ['brightness','resonance','attack','decay','release'].includes(spec.action)),
+  getProfile:route=>selectInstrumentProfile(window.TihuluFX?.getHostContext?.()?profilesFromHost(window.TihuluFX.getHostContext()):panelPrograms.snapshot(),route.channel),
+});
+window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
+new MutationObserver(()=>midiPanel.refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});

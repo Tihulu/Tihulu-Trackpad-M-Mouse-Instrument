@@ -36,6 +36,18 @@ function(tihulu_plugin target title code)
         COPY_PLUGIN_AFTER_BUILD FALSE
         NEEDS_MIDI_INPUT TRUE
         ${ARGN})
+    # JUCE's C/CXX visibility settings do not cover .mm files when OBJCXX
+    # is enabled. Keep its private C++ data tables local to each bundle;
+    # otherwise dyld can coalesce a var table with a JUCE-based host and
+    # return the host's static emptyString to the plug-in's deallocator.
+    set_target_properties(${target} PROPERTIES
+        C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+        OBJCXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN TRUE)
+    foreach(format IN LISTS plugin_formats)
+        set_target_properties(${target}_${format} PROPERTIES
+            C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+            OBJCXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN TRUE)
+    endforeach()
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PUBLIC
         JUCE_WEB_BROWSER=${studio_web} JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)

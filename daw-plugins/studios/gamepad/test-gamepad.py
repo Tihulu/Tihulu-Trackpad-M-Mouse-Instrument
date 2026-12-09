@@ -101,7 +101,17 @@ def run(page, origin):
         assert [m["index"] for m in calls] == [0,2], calls
         expected = .8 * (.20 + .80 * expected_strength / 127)
         assert all(m["type"] == "dual-rumble" and abs(m["strongMagnitude"] - expected) < .001 for m in calls), calls
-        assert all(abs(m["weakMagnitude"] - .28 * expected) < .001 for m in calls), calls
+        assert all(abs(m["weakMagnitude"] - .472 * expected) < .001 for m in calls), calls
+        expected_duration = 124 if bytes_in[0] == 0x91 else 94
+        assert all(m["duration"] == expected_duration for m in calls), calls
+    page.locator('#rumble [name="gain"]').fill("1")
+    for bytes_in, strong, weak, duration in (([0x99,36,127],1,.6,106),([0x99,38,127],.6,1,59),([0x91,41,127],1,.6,140)):
+        returned.append(bytes_in)
+        page.wait_for_function("motorCalls.length>=2")
+        calls = page.evaluate("motorCalls.splice(0)")
+        assert [m["index"] for m in calls] == [0,2], calls
+        assert all(abs(m["strongMagnitude"] - strong) < .001 and abs(m["weakMagnitude"] - weak) < .001
+                   and m["duration"] == duration for m in calls), calls
     assert len(midi) == before, "DAW return echoed into the track"
     page.click("#start-button")
     wait_for(lambda: subscriptions[-1] == [0,0], "Stopped studio stayed subscribed")
@@ -112,6 +122,7 @@ def run(page, origin):
     wait_for(lambda: session_key in project and json.loads(project[session_key])["players"][0]["output"] == "internal",
              "Edited player not saved to the project")
     page.reload()
+    expect(page.locator('#rumble [name="gain"]')).to_have_value("1")
     expect(page.locator('button[data-output="internal"].active')).to_have_count(1)
     players = json.loads(project[session_key])["players"]
     assert all(p["midiOutput"] == "tihulu-daw" for p in players)

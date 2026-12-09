@@ -1,9 +1,9 @@
+const {gestureFixture, gestureFixtureFiles} = require('./gesture-fixture.cjs');
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {spawn} = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
-const os = require("node:os");
 const path = require("node:path");
 
 async function rehearse(frame, scenario) {
@@ -55,7 +55,7 @@ async function rehearse(frame, scenario) {
     }
     check(catalogueIDs.size >= 107 && ["jazz.dorian", "classical.Major", "tr.ussak-lower2", "ar.rast"]
       .every(id => catalogueIDs.has(id)), "Studio choices missing");
-    choose("scaleFamily", "World"); choose("scaleGroup", "Turkish / Ottoman"); choose("scale", "tr.ussak-lower2");
+    choose("scaleFamily", "World"); choose("scaleGroup", "Turkish / Anatolian"); choose("scale", "tr.ussak-lower2");
     check(get("scaleCommas").textContent.includes("0 · 6 · 13") && get("scaleCents").textContent.includes("135.85") &&
       get("scaleSource").textContent.includes("Panteli"), "Uşşak comma variant or source lost");
     choose("scaleGroup", "Levant / Arabic"); choose("scale", "ar.jins-sikah");
@@ -218,7 +218,7 @@ async function rehearse(frame, scenario) {
   } else if (scenario === "melodyRoute") {
     choose("output","midi");
     await get("logic").onclick();
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     choose("layout","chordHelper"); choose("channel","4");
     check(!get("midiTuningBox").hidden && get("midiTuning").value==="poly" &&
       get("midiTuning").getBoundingClientRect().height>0,"Tuning is missing in Basic view");
@@ -287,7 +287,7 @@ async function rehearse(frame, scenario) {
     choose("finger1-notes","0, 3.8, 7.02");
     choose("finger2-mode","degrees");
     choose("finger2-notes","1, 2, 4");
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian");
     choose("scale","tr.ussak-lower2");
     check(get("fingerSlot1").value==="custom" && get("finger1-name").value==="My microtonal chord" &&
       !get("chordEditStatus").textContent, "Changing makam discarded the edited finger assignments");
@@ -372,7 +372,7 @@ async function rehearse(frame, scenario) {
     check(get("destination").innerText.includes("Choose a MIDI destination"),"Missing destination is unexplained");
     await get("logic").onclick();
     check(get("destination").innerText===names[0]+" · channel 1","Selected Logic route is missing");
-    choose("port",names[1]); choose("channel","9"); choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("port",names[1]); choose("channel","9"); choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     check(get("destination").innerText===names[1]+" · trackpad vibration · notes start on channel 11",
       "Haptic function or first microtonal note channel is misleading");
     choose("layout","twoHelpers"); choose("layout","chord");
@@ -386,7 +386,7 @@ async function rehearse(frame, scenario) {
     choose("channel","9");
     choose("layout","chordHelper");
     check(!get("helperTargetBox") || get("helperTargetBox").hidden,"Standard MIDI exposed a per-note target");
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.rast");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.rast");
     check(get("helperTargetBox") && !get("helperTargetBox").hidden && get("channelLabel").innerText==="Primary channel",
       "Microtonal MIDI is missing its target or primary channel");
     if (scenario === "cameraHelper") {
@@ -433,11 +433,11 @@ for (const [scenario,title] of [
   ["cameraHelper","mixed microtonal MIDI defaults to camera notes and explains pitch range only for pitch bend"],
   ["keyboardHelper","keyboard target follows the primary channel across swap, Helper-only, synth and MIDI"]
 ]) test(title, async () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-first-sound-"));
+  const {root, directory} = gestureFixture("tihulu-first-sound-");
   let server, browser, timer;
   try {
     const resources = path.join(__dirname,"../Resources/gesture-player");
-    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html)$/.test(name)))
+    for (const name of fs.readdirSync(resources).filter(name=>/\.(?:m?js|css|html)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
     const driver = 'const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+
@@ -453,7 +453,7 @@ for (const [scenario,title] of [
     // Require an explicit receipt from the completed rehearsal, as audio does.
     let finish, fail, phase="Loading route fixture", diagnostic="";
     const completion=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});
-    const files=new Map(fs.readdirSync(directory).map(name=>["/"+name,path.join(directory,name)]));
+    const files=gestureFixtureFiles(root);
     server=http.createServer((request,response)=>{
       if(request.method==="POST" && ["/result","/progress"].includes(request.url)) {
         let body="";
@@ -468,7 +468,7 @@ for (const [scenario,title] of [
       }
       const source=files.get(request.url);
       if(!source) {response.writeHead(404);response.end();return;}
-      const type=source.endsWith(".css")?"text/css":source.endsWith(".mjs")?"text/javascript":"text/html";
+      const type=source.endsWith(".css")?"text/css":/\.(?:mjs|js)$/.test(source)?"text/javascript":"text/html";
       response.setHeader("Content-Type",type+"; charset=utf-8");
       response.end(fs.readFileSync(source));
     });
@@ -476,7 +476,7 @@ for (const [scenario,title] of [
     const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking",
       "--autoplay-policy=no-user-gesture-required","--window-size=1400,1200","--force-device-scale-factor=1",
       "--virtual-time-budget=4000","--user-data-dir="+path.join(directory,"profile"),
-      "http://127.0.0.1:"+server.address().port+"/fixture.html"];
+      "http://127.0.0.1:"+server.address().port+"/gesture/fixture.html"];
     if (process.getuid?.()===0 || process.env.CHROME_NO_SANDBOX==="1") args.unshift("--no-sandbox");
     browser=spawn(exe,args,{stdio:["ignore","ignore","pipe"]});
     browser.stderr.setEncoding("utf8");
@@ -494,6 +494,6 @@ for (const [scenario,title] of [
       browser.kill();await exited;
     }
     if(server) await new Promise(resolve=>server.close(resolve));
-    fs.rmSync(directory,{recursive:true,force:true});
+    fs.rmSync(root,{recursive:true,force:true});
   }
 });

@@ -8,7 +8,8 @@ import {PAD_COUNT,chordBank,drumBank,scaleFamily} from './pad-library.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
-import {MusicEngine, PATTERNS} from './music.js';
+import {MusicEngine, PATTERNS, DEFAULT_CHANNELS} from './music.js';
+import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
 import {mountMidiPanel} from './midi-panel.js';
@@ -17,7 +18,7 @@ import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
 import {createTabletop,seatAxes,surfacePoint,tablePreferences} from './tabletop.js';
-import {createTrackpad} from './trackpad.js';
+import {createTrackpad, trackpadDefaultRange} from './trackpad.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -50,6 +51,11 @@ function padProfile(raw={}) {
   }
   return profile;
 }
+const savedNoteRanges = Object.fromEntries(Object.keys(DEFAULT_CHANNELS).filter(part=>part!=='drums').map(part=>
+  [part,normalizeNoteRange(saved.noteRanges?.[part]) ?? null]));
+// The existing Air range is the same musical setting as its MIDI-panel range.
+// Keep saved Air setups while allowing an explicit null to restore the default.
+savedNoteRanges.air = normalizeNoteRange(Object.hasOwn(saved.noteRanges || {},'air') ? saved.noteRanges.air : saved.airRange) ?? null;
 const settings = {
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
   trackpad:{
@@ -65,7 +71,7 @@ const settings = {
   axes:Object.fromEntries(axes.map((axis,i)=>[axis,choices(saved.axes?.[axis],targets,['pitch','expression','filter'][i])])),
   helperMirrors:Object.fromEntries(axes.map(axis=>[axis,saved.helperMirrors?.[axis]===true])),
   helperKeyboardMode:choices(saved.helperKeyboardMode,['notes','controls'],'notes'),
-  airRange:saved.airRange ? airNoteRange(saved.airRange,saved.root) : null,
+  noteRanges:savedNoteRanges, airRange:savedNoteRanges.air,
   airProfiles:normalizeAirProfiles(saved.airProfiles),airMirrors:normalizeAirMirrors(saved.airMirrors),
 };
 const startOnTrackpad=location.hash==='#trackpad';
@@ -92,6 +98,17 @@ function receiverInstrumentProfiles(output) {
   return host && output===host.outputId?profilesFromHost(host.getHostContext?.()):programProfiles.snapshot();
 }
 const engine = new MusicEngine({
+  noteRanges:settings.noteRanges,
+  onNoteRangeChange(part, range) {
+    settings.noteRanges[part]=range;
+    if(part==='trackpad')renderTrackpad();
+    if(part==='air') {
+      settings.airRange=range;
+      if(mode==='air')renderMapping();
+      if(lastFrame && mode==='air')handleFrame(lastFrame);
+    }
+    save();midiPanel?.refresh();
+  },
   clock:{setTimer:performanceTimers.setTimeout,clearTimer:performanceTimers.clearTimeout},
   onNotice:key=>{if(signalKey!==key)signal(key);},
   onStep(part,step,notes) {
@@ -205,6 +222,21 @@ const trackpad = createTrackpad($('#trackpad-surface'),{
     }
   },
 });
+for(const [key,title] of [['low','lowestNote'],['high','highestNote']]) {
+  const field=document.createElement('label'),caption=document.createElement('span'),select=document.createElement('select');
+  field.className='trackpad-range-field';caption.dataset.t=title;select.id='trackpad-note-'+key;
+  field.append(caption,select);
+  $('#trackpad-controls').insertBefore(field,$('.trackpad-vibrato-field'));
+}
+const trackpadRangeReset=document.createElement('button');
+trackpadRangeReset.type='button';trackpadRangeReset.id='trackpad-range-reset';trackpadRangeReset.dataset.t='followRoot';
+trackpadRangeReset.onclick=()=>engine.setNoteRange('trackpad',null);
+$('#trackpad-controls').append(trackpadRangeReset);
+function defaultPanelNoteRange(part) {
+  if(part==='trackpad')return trackpadDefaultRange(settings.trackpad);
+  if(part==='air')return airNoteRange(null,settings.root);
+  return {low:0,high:127};
+}
 function renderTrackpad(languageOnly=false) {
   const prefs=settings.trackpad;
   const drums=prefs.mode==='drums';
@@ -214,6 +246,14 @@ function renderTrackpad(languageOnly=false) {
   $('#trackpad-kits').hidden=$('#trackpad-edit-drums').hidden=!drums;
   selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[displayLanguage][n]);
   selectOptions($('#trackpad-octave'),trackpadOctaves,prefs.octave,String);
+  const explicitRange=engine.getNoteRange('trackpad'),range=explicitRange ?? trackpadDefaultRange(prefs);
+  for(const [key,title] of [['low','lowestNote'],['high','highestNote']]) {
+    const select=$('#trackpad-note-'+key),field=select.closest('label');
+    field.hidden=drums;field.querySelector('span').textContent=t(title);
+    selectOptions(select,Array.from({length:128},(_,n)=>n),range[key],n=>pitchName(n,displayLanguage,true)+' · '+n);
+  }
+  trackpadRangeReset.hidden=drums;trackpadRangeReset.disabled=!explicitRange;trackpadRangeReset.textContent=t('followRoot');
+  $('#trackpad-octave').disabled=Boolean(explicitRange && getScale(prefs.scale)?.octavePeriodic);
   const groups=new Map();
   for(const scale of WORLD_SCALES) {
     if(!groups.has(scale.group)){
@@ -226,15 +266,15 @@ function renderTrackpad(languageOnly=false) {
   $('#trackpad-scale').replaceChildren(...groups.values());
   $('#trackpad-scale').value=prefs.scale;
   updateTrackpadGuide();
-  $('#deck-label').textContent=t(drums?'perc':'poly');
+  if(mode==='trackpad')$('#deck-label').textContent=t(drums?'perc':'poly');
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
-  else trackpad.configure({...prefs,drums:settings.drums,scale:getScale(prefs.scale),lang:displayLanguage});
+  else trackpad.configure({...prefs,noteRange:explicitRange,drums:settings.drums,scale:getScale(prefs.scale),lang:displayLanguage});
   mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {
-  const {mode,vibrato}=settings.trackpad, drums=mode==='drums';
-  const guide=t(drums?'drumGuide':mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
-  $('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
+  const {mode:trackpadMode,vibrato}=settings.trackpad, drums=trackpadMode==='drums';
+  const guide=t(drums?'drumGuide':trackpadMode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
+  if(mode==='trackpad')$('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
   $('#trackpad-keyboard-guide').textContent=t(drums?'trackpadDrumKeys':vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
 }
 // Browsers may only synthesize a checkbox click for the first finger. Let a
@@ -265,6 +305,11 @@ vibratoLabel.addEventListener('click',event=>{
   }
 },true);
 $('#trackpad-controls').addEventListener('change',event=>{
+  if(event.target.id==='trackpad-note-low' || event.target.id==='trackpad-note-high') {
+    const range=engine.getNoteRange('trackpad') ?? trackpadDefaultRange(settings.trackpad),n=Number(event.target.value);
+    engine.setNoteRange('trackpad',event.target.id.endsWith('-low') ? {low:n,high:Math.max(n,range.high)} : {low:Math.min(n,range.low),high:n});
+    return;
+  }
   if(event.target.id==='trackpad-vibrato'){
     settings.trackpad.vibrato=event.target.checked;
     trackpad.setVibrato(settings.trackpad.vibrato);
@@ -280,6 +325,7 @@ $('#trackpad-controls').addEventListener('change',event=>{
   save();
   renderTrackpad();
   updateOutput();
+  midiPanel?.refresh();
 });
 function lightPads() {
   for(const el of all('.pad')) {
@@ -568,14 +614,13 @@ function renderMapping() {
       selectOptions(select,Array.from({length:128},(_,n)=>n),range[key],n=>pitchName(n,displayLanguage,true)+' · '+n);
       select.onchange=()=>{
         const n=Number(select.value);
-        settings.airRange=key==='low'?{low:n,high:Math.max(n,range.high)}:{low:Math.min(n,range.low),high:n};
-        save();renderMapping();if(lastFrame)handleFrame(lastFrame);
+        engine.setNoteRange('air',key==='low'?{low:n,high:Math.max(n,range.high)}:{low:Math.min(n,range.low),high:n});
       };
       mapField(host,t(title),select);
     }
     const reset=document.createElement('button');reset.type='button';reset.id='air-range-reset';
     reset.textContent=t('followRoot');reset.disabled=!settings.airRange;
-    reset.onclick=()=>{settings.airRange=null;save();renderMapping();if(lastFrame)handleFrame(lastFrame);};
+    reset.onclick=()=>engine.setNoteRange('air',null);
     host.append(reset);
   }
   if(settings.source==='camera'){
@@ -859,7 +904,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   },
 });
 midiPanel=mountMidiPanel($('#pocket-midi-panel'),{engine,perform,language:()=>displayLanguage,
-  currentPart:()=>mode==='trackpad'?trackpadPart():mode,getProfile:route=>mixer.profileFor(route)});
+  currentPart:()=>mode==='trackpad'?trackpadPart():mode,getProfile:route=>mixer.profileFor(route),getDefaultNoteRange:defaultPanelNoteRange});
 window.addEventListener('tihulu-host-context',instrumentProfilesChanged);
 renderText();table.start();
 document.body.dataset.pocketReady='true';

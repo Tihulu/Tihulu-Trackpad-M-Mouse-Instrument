@@ -2,6 +2,7 @@
 #include "ScaleEngine.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -101,5 +102,158 @@ int main() {
     check(engine.activeVoices() == 0, "all sound off silences its channel");
     engine.reset();
     check(engine.activeVoices() == 0, "Panic");
-    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership and rendered frequencies pass\n";
+
+    const double songPitch = 58.0 - 5.66037735849056 / 100.0;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, songPitch);
+    check(std::abs(frequency(engine) - 440 * std::exp2((songPitch - 69) / 12)) < 0.01,
+          "song pad rounded its independent cents or remapped through the keyboard scale");
+    engine.reset();
+    engine.noteOn(0, 60, 100, incoming);
+    engine.noteOn(Engine::keyboardLane, 62, 100, incoming);
+    auto hostAndEditor = engine;
+    Engine padA, padB;
+    padA.prepare(48000); padB.prepare(48000);
+    const double pitchA = 60.23125, pitchB = 59.84624877;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    engine.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    padA.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    padB.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    auto together = render(engine, 4096), hostPart = render(hostAndEditor, 4096);
+    auto partA = render(padA, 4096), partB = render(padB, 4096);
+    for (size_t i = 0; i < together.size(); ++i)
+        check(std::abs(together[i] - (hostPart[i] + partA[i] + partB[i])) < 1e-6,
+              "overlapping chord owners did not retain both independently tuned pitches");
+    check(engine.activeVoices() == 4, "pads collided with a host or editor key");
+    const auto hostKeys = engine.heldHostKeys();
+    check(hostKeys[0] == 0 && hostKeys[1] == (std::uint32_t{1} << 28) && hostKeys[2] == 0 && hostKeys[3] == 0,
+          "pad voice IDs leaked into the host keyboard display");
+    engine.silenceLane(Engine::firstPadLane);
+    check(engine.activeVoices() == 3 && engine.heldHostKeys() == hostKeys,
+          "retriggering one pad cut another pad or DAW key");
+    engine.controller(Engine::firstPadLane + 1, 123, 0);
+    render(engine, 48000);
+    check(engine.activeVoices() == 2 && engine.heldHostKeys() == hostKeys,
+          "releasing song pads cut a host or editor note");
+    engine.silenceLane(Engine::keyboardLane);
+    check(engine.activeVoices() == 1, "closing the editor cut a DAW-owned note after a song");
+    engine.reset();
+    for (const double invalid : {-0.01, 127.01, std::numeric_limits<double>::quiet_NaN(),
+                                 std::numeric_limits<double>::infinity()})
+        engine.noteOnPitch(Engine::firstPadLane, 0, 96, invalid);
+    engine.noteOnPitch(-1, 0, 96, 60);
+    engine.noteOnPitch(Engine::laneCount, 0, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 128, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 128, 60);
+    check(engine.activeVoices() == 0, "invalid song pitch, voice or lane was admitted");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 96, 0);
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 1, 96, 127);
+    check(engine.activeVoices() == 2, "valid boundary pitches or the fifth pad lane were rejected");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 0, 0);
+    engine.noteOff(Engine::firstPadLane + Engine::padCount - 1, 1);
+    render(engine, 48000);
+    check(engine.activeVoices() == 0, "zero velocity or explicit pad note-off retained a sounding voice");
+    PanelSettings songPanel;
+    songPanel.pitch = 4096;
+    engine.setPanel(songPanel);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    check(std::abs(frequency(engine) - 440 * std::exp2((pitchA + 2.0 * 4096 / 8191.0 - 69) / 12)) < 0.02,
+          "song pad lost its exact cents when the MIDI panel bent it");
+    engine.setPanelSustain(true);
+    engine.noteOff(Engine::firstPadLane, 0);
+    render(engine, 48000);
+    check(engine.activeVoices() == 1, "panel sustain did not hold an exact-pitch song pad");
+    engine.setPanelSustain(false);
+    render(engine, 48000);
+    check(engine.activeVoices() == 0, "panel sustain release did not retire a song-pad lane");
+    songPanel.low = 70; songPanel.high = 80; engine.setPanel(songPanel);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    check(engine.activeVoices() == 0, "song pad bypassed the panel's sounding-note bounds");
+    engine.setPanel(PanelSettings{});
+    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership, exact song-pad pitches and rendered frequencies pass\n";
+    // A global panel bend is a separate layer over every host channel's tuning.
+    PanelSettings panel;
+    panel.pitch = 4096;
+    engine.prepare(48000); engine.setPanel(panel);
+    engine.noteOn(3,61,100,hicaz);
+    engine.wheel(3,10240);
+    const auto hostOffset = (10240 - 8192) / 8191.0 * 2.0;
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset + 2.0 * 4096 / 8191.0 - 69) / 12.0)) < 0.02,
+          "panel bend must layer over microtonal pitch and host bend");
+    panel.pitch = 0; engine.setPanel(panel);
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset - 69) / 12.0)) < 0.02,
+          "spring return must preserve host microtonal bend");
+    panel.pitch = -8192; engine.setPanel(panel);
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset - 2 - 69) / 12.0)) < 0.02,
+          "full negative panel bend must retain all host tuning");
+    engine.reset(); panel = PanelSettings{}; engine.setPanel(panel);
+
+    // Independent pedal owners combine with OR. Releasing either cannot cut
+    // the other owner's tail, and both released must retire the note.
+    engine.noteOn(0,69,100,incoming); engine.controller(0,64,127); engine.setPanelSustain(true);
+    engine.noteOff(0,69); engine.setPanelSustain(false); render(engine,48000);
+    check(engine.activeVoices()==1,"panel pedal release stole host pedal");
+    engine.controller(0,64,0); render(engine,48000);
+    check(engine.activeVoices()==0,"combined pedal ownership did not release");
+    engine.noteOn(0,69,100,incoming); engine.setPanelSustain(true); engine.controller(0,64,127);
+    engine.noteOff(0,69); engine.controller(0,64,0); render(engine,48000);
+    check(engine.activeVoices()==1,"host pedal release stole panel pedal");
+    engine.controller(0,121,0); render(engine,4800);
+    check(engine.activeVoices()==1,"host reset controllers stole panel sustain");
+    engine.setPanelSustain(false); render(engine,48000);
+    check(engine.activeVoices()==0,"panel pedal left a stuck tail");
+
+    // Bounds apply to the sounding fractional pitch. Changing them releases
+    // existing out-of-range voices even when either pedal is held.
+    panel.low=61;panel.high=61;engine.setPanel(panel);
+    engine.noteOn(0,61,100,hicaz);check(engine.activeVoices()==0,"fractional pitch was rounded into range");
+    panel.high=62;engine.setPanel(panel);
+    engine.noteOn(0,61,100,hicaz);check(engine.activeVoices()==1,"bounded microtonal note was lost");
+    engine.controller(0,64,127);engine.setPanelSustain(true);
+    panel.low=70;panel.high=80;engine.setPanel(panel);render(engine,48000);
+    check(engine.activeVoices()==0,"range edit left an out-of-range sustained voice");
+    engine.noteOff(0,61);engine.noteOn(0,60,100,incoming);
+    check(engine.activeVoices()==0,"new out-of-range note was admitted");
+    panel.low=80;panel.high=70;engine.setPanel(panel);engine.noteOn(0,75,100,incoming);
+    check(engine.activeVoices()==0,"crossed host-automated bounds widened the range");
+
+    // Every native knob has an audible implementation. Vibrato rate needs a
+    // nonzero depth; release is measured after note-off and pan in stereo.
+    const std::array<int,11> audible {1,7,11,10,74,71,73,75,72,76,77};
+    for (const int cc : audible) {
+        Engine dry,wet,restored;dry.prepare(48000);wet.prepare(48000);restored.prepare(48000);
+        PanelSettings neutral,changed;
+        if(cc==76) neutral.cc[77]=changed.cc[77]=75;
+        changed=neutral;changed.cc[static_cast<size_t>(cc)]=cc==7||cc==11?35:cc==74?25:127;
+        dry.setPanel(neutral);wet.setPanel(changed);
+        restored.setPanel(changed);restored.setPanel(neutral);
+        for(auto* voice : {&dry,&wet,&restored}) voice->noteOn(0,69,100,incoming);
+        if(cc==72) {
+            for(auto* voice : {&dry,&wet,&restored}) {render(*voice,2000);voice->noteOff(0,69);}
+        }
+        std::vector<float> a(12000),ar(12000),b(12000),br(12000),c(12000),cr(12000);
+        dry.render(a.data(),ar.data(),12000);wet.render(b.data(),br.data(),12000);restored.render(c.data(),cr.data(),12000);
+        double difference=0;
+        for(size_t i=0;i<a.size();++i) difference+=std::abs(a[i]-b[i])+std::abs(ar[i]-br[i]);
+        check(difference>0.001,"native panel knob did not change audible output");
+        check(a==c && ar==cr,"individual native panel default did not restore dry waveform");
+    }
+    Engine monoCenter,monoRight;
+    monoCenter.prepare(48000);monoRight.prepare(48000);
+    panel=PanelSettings{};panel.cc[10]=127;monoRight.setPanel(panel);
+    monoCenter.noteOn(0,69,100,incoming);monoRight.noteOn(0,69,100,incoming);
+    check(render(monoCenter,4800)==render(monoRight,4800),"pan must not mute a mono host bus");
+
+    for(const double rate : {1000.0,8000.0,48000.0,192000.0}) {
+        Engine extreme;extreme.prepare(rate);
+        panel=PanelSettings{};panel.cc[74]=1;panel.cc[71]=127;extreme.setPanel(panel);
+        for(int note=95;note<127;++note)extreme.noteOn(0,note,127,incoming);
+        const auto result=render(extreme,4800);
+        check(std::all_of(result.begin(),result.end(),[](float sample){return std::isfinite(sample)&&std::abs(sample)<1000;}),
+              "filter coefficients produced an unstable voice");
+    }
+    Engine longRelease;longRelease.prepare(48000);panel=PanelSettings{};panel.cc[72]=127;longRelease.setPanel(panel);
+    longRelease.noteOn(0,69,100,incoming);render(longRelease,1000);longRelease.noteOff(0,69);render(longRelease,48000);
+    check(longRelease.activeVoices()==1,"long release was truncated at the legacy tail");
+    render(longRelease,21*48000);check(longRelease.activeVoices()==0,"maximum release did not retire within advertised tail");
+    std::cout << "Scale Piano tuning, all 12 panel controls, layered microtones, pedal ownership, note bounds, mono/stereo and release tails pass\n";
 }
