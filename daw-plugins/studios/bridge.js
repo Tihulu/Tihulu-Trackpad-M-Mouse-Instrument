@@ -19,6 +19,28 @@
   let panicPending = false, heartbeatPending = false, storageTimer;
   let notice = null, interruptedAt = 0;
   const interruptionLimitMs = 10000;
+  function readHostContext(value) {
+    const programs = [], channels = new Set();
+    const byte = value => Number.isInteger(value) && value >= 0 && value <= 127;
+    if (Array.isArray(value?.programs)) for (const program of value.programs.slice(0, 16)) {
+      if (!program || !Number.isInteger(program.channel) || program.channel < 1 || program.channel > 16 ||
+          channels.has(program.channel) || !byte(program.program) ||
+          (program.bankMSB != null && !byte(program.bankMSB)) ||
+          (program.bankLSB != null && !byte(program.bankLSB))) continue;
+      channels.add(program.channel);
+      programs.push(Object.freeze({channel:program.channel, program:program.program,
+        bankMSB:program.bankMSB ?? null, bankLSB:program.bankLSB ?? null}));
+    }
+    return Object.freeze({trackName:typeof value?.trackName === 'string' ? value.trackName.slice(0, 160) : '',
+      programs:Object.freeze(programs)});
+  }
+  let hostContext = readHostContext(boot.hostContext);
+  function updateHostContext(value) {
+    const next = readHostContext(value);
+    if (JSON.stringify(next) === JSON.stringify(hostContext)) return;
+    hostContext = next;
+    window.dispatchEvent(new CustomEvent('tihulu-host-context', {detail:hostContext}));
+  }
 
   // Never expose the browser origin's storage. Several DAW projects may have
   // editors at identical loopback origins during the lifetime of the browser.
@@ -137,7 +159,8 @@
     poll();
   }
   window.TihuluFX = Object.freeze(boot.gamepadRumble
-    ? {outputId, outputName, panic, attachRumbleReturn} : {outputId, outputName, panic});
+    ? {outputId, outputName, panic, attachRumbleReturn, getHostContext:() => hostContext}
+    : {outputId, outputName, panic, getHostContext:() => hostContext});
 
   function queuePump() {
     if (pumping || inFlight || ended) return;
@@ -146,6 +169,7 @@
   }
   function retire() {
     ended = true;
+    updateHostContext(null);
     clearUnsent(); clearInterval(heartbeat); clearTimeout(storageTimer); clearTimeout(rumbleTimer);
     port.state = 'disconnected'; port.connection = 'closed';
     for (const target of [port, access]) {
@@ -201,6 +225,7 @@
         if (!message.op && channels && performance.now() - sentAt <= 150 && lastChannels === getRumbleChannels()?.join(','))
           for (const note of result.rumbleNotes || []) receiveRumble(note);
       }
+      if (Object.hasOwn(result, 'hostContext')) updateHostContext(result.hostContext);
       savedVersion = sendingVersion;
       if (recovering) { recovering = false; interruptedAt = 0; status(); }
       succeeded = true;
@@ -212,6 +237,7 @@
       if (!recovering) interruptedAt = now;
       if (now - interruptedAt >= interruptionLimitMs) { endSession(); return; }
       clearUnsent(); panicPending = true; recovering = true;
+      updateHostContext(null);
       status('DAW output interrupted. Reconnecting…', 'DAW çıkışı kesildi. Yeniden bağlanılıyor…');
     } finally {
       clearTimeout(timeout); inFlight = false;

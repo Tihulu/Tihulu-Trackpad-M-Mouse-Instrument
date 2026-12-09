@@ -18,6 +18,7 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/fonts/dm-sans.ttf",
         "mobile-studio/icons.js",
         "mobile-studio/index.html",
+        "mobile-studio/instrument-profiles.js",
         "mobile-studio/language.js",
         "mobile-studio/mark.svg",
         "mobile-studio/midi-panel.js",

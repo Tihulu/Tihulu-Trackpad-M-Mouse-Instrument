@@ -72,6 +72,10 @@ struct PocketPairedMIDIPanel: NSViewRepresentable {
                   panel.studio.pocketPanelSession == panel.session else {
                 replyHandler(nil, "The paired session has ended."); return
             }
+            if message.body as? String == "profile" {
+                replyHandler(NativeStudioMIDIBridge.pocketInstrumentContext, nil)
+                return
+            }
             if message.body as? String == "route" {
                 replyHandler(["channel": panel.channel + 1, "part": panel.part, "port": panel.port,
                               "language": panel.language], nil)

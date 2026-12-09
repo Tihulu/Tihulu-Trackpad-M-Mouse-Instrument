@@ -139,8 +139,53 @@ void run(const juce::File& archive)
 {
     std::unique_ptr<juce::AudioProcessor> fx(createPluginFilter());
     fx->prepareToPlay(48000, 512);
+    juce::AudioProcessor::TrackProperties track;
+    track.name = "Vintage Mellotron";
+    fx->updateTrackProperties(track);
     auto& session = dynamic_cast<StudioSession&>(*fx);
     Client browser(session.openStudioForArchive(archive));
+    require(browser.boot["hostContext"]["trackName"].toString() == "Vintage Mellotron",
+            "AU/VST3 track context did not reach the editor bootstrap");
+    require(browser.boot["hostContext"]["programs"].size() == 0, "An unopened instrument program was invented");
+    track.name = "Solo Flute";
+    fx->updateTrackProperties(track);
+    require(browser.post(R"({"midi":[]})")["hostContext"]["trackName"].toString() == "Solo Flute",
+            "The editor heartbeat missed the changed track context");
+    track.name.reset();
+    fx->updateTrackProperties(track);
+    require(browser.post(R"({"midi":[]})")["hostContext"]["trackName"].toString() == "Solo Flute",
+            "A partial host property update cleared its track name");
+
+    const auto hostInput = [&fx](const Events& input) {
+        juce::MidiBuffer hostMidi;
+        for (const auto& bytes : input) hostMidi.addEvent(bytes.data(), static_cast<int>(bytes.size()), 91);
+        juce::AudioBuffer<float> audio(2, 512);
+        audio.clear();
+        fx->processBlock(audio, hostMidi);
+        Events output;
+        for (const auto event : hostMidi) {
+            require(event.samplePosition == 91, "Host program observation changed MIDI timing");
+            output.emplace_back(event.data, event.data + event.numBytes);
+        }
+        require(output == input, "Host program observation changed MIDI messages");
+    };
+    hostInput({{0xc2,73}, {0xcf,127}});
+    auto programs = browser.post(R"({"midi":[]})")["hostContext"]["programs"];
+    require(programs.size() == 2 && static_cast<int>(programs[0]["channel"]) == 3
+            && static_cast<int>(programs[0]["program"]) == 73 && programs[0]["bankMSB"].isVoid()
+            && static_cast<int>(programs[1]["channel"]) == 16 && static_cast<int>(programs[1]["program"]) == 127,
+            "Program context lost its MIDI channel or invented an unknown bank");
+    hostInput({{0xb2,0,5}, {0xb2,32,2}});
+    programs = browser.post(R"({"midi":[]})")["hostContext"]["programs"];
+    require(programs[0]["bankMSB"].isVoid(), "Bank selection applied before its program change");
+    hostInput({{0xc2,74}});
+    programs = browser.post(R"({"midi":[]})")["hostContext"]["programs"];
+    require(static_cast<int>(programs[0]["program"]) == 74 && static_cast<int>(programs[0]["bankMSB"]) == 5
+            && static_cast<int>(programs[0]["bankLSB"]) == 2, "Program context lost its applied bank");
+    track.name = "";
+    fx->updateTrackProperties(track);
+    require(browser.post(R"({"midi":[]})")["hostContext"]["trackName"].toString().isEmpty(),
+            "The editor retained a removed host track name");
     require(render(*fx).empty(), "Opening editor started the instrument");
     browser.post(R"({"seq":1,"midi":[[145,70,100],[224,255,64]],"storage":{"bad":"value"}})", 400);
     require(render(*fx).empty(), "A malformed batch partially played");
@@ -169,12 +214,18 @@ void run(const juce::File& archive)
     auto secondUrl = secondSession.openStudioForArchive(archive);
     Client other(secondUrl);
     require(other.boot["storage"]["hand.preset"].isVoid() && render(*second).empty(), "Independent instances shared notes or presets");
+    require(other.boot["hostContext"]["programs"].size() == 0
+            && other.boot["hostContext"]["trackName"].toString().isEmpty(), "Independent instances shared host metadata");
     second->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     require(static_cast<bool>(other.post(R"({"midi":[]})")["reload"]), "Open editor missed a project recall");
     Client restored(secondUrl);
     require(restored.boot["storage"]["hand.preset"].toString() == "Hicaz 7" && render(*second).empty(),
             "DAW recall lost the preset or replayed a note");
-    browser.post(R"({"op":"close"})");
+    fx->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    Client recalled(session.openStudioForArchive(archive));
+    require(recalled.boot["hostContext"]["programs"].size() == 0, "A recalled preset retained a previous host program");
+    // The browser's previous lease was revoked by recall, so the new lease owns cleanup.
+    recalled.post(R"({"op":"close"})");
     require(render(*fx) == Events{{0x81,60,0},{0xe1,0,64},{0x82,67,0},{0xe2,0,64},{0xb9,64,0},{0xe9,0,64}},
             "Closing the browser did not release its notes, bends and latched pedal");
     secondSession.stopStudio();

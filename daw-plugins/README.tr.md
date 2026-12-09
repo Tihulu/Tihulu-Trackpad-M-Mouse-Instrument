@@ -64,6 +64,12 @@ Başka bir Mac’e Bluetooth ile göndermek için alıcı Mac’te Ses MIDI Ayar
 
 Eşleştirme paneli bağımsız web sayfasında, Performance Stage'de, Electron Pocket pencerelerinde ve eski Mac uygulamasının tam ve kompakt Pocket görünümlerinde de bulunur. Kompakt Mac görünümündeki yerel test notası **TIHULU Instrument Builder** girişini kullanır. Logic'te bu girişi seçebilir veya Pocket'tan bağlı bir harici MIDI hedefine gönderebilirsin. Eşleştirme kontrollerinde **English**, **Türkçe** ve **Deutsch** seçenekleri vardır.
 
+### Enstrüman setini DAW’dan izle
+
+**MIDI paneli → Kontroller → DAW enstrümanını izle** seç. Eklenti, DAW’ın paylaştığı kanal adından Mellotron, yaylı, flüt, bakır üflemeli, piyano, telli veya synth setini önerir. Örneğin “Vintage Mellotron” adını alan kanalda Mellotron düğmeleri gelir. Kaynağı panelde **DAW kanal adından** olarak görürsün. DAW MIDI Program Change gönderiyorsa seçili MIDI kanalının General MIDI ailesi de kullanılabilir.
+
+Bu mod eşlenmiş telefonda açıkken bilgisayarın seçtiği set telefona da gelir. DAW tanınan bir ad veya program paylaşmıyorsa bilgisayarda **Mikser → MIDI alıcısıyla eşleştir → Alıcının enstrüman seti** bölümünden seti seç. Telefonun **Kontroller** menüsünden doğrudan bir aile seçerek kendi panelini sabitleyebilirsin. Harici enstrümanın düğmelerini **MIDI Learn** ile eşleştir. **↶** ilgili kontrolü panelde yazan başlangıç değerine döndürür. Dahili Mellotron kontrolleri sentezlenmiş bant flütü, yaylı ve koro katmanları üretir.
+
 ### Xbox ve diğer kumandalar
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.

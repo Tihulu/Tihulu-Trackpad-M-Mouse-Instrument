@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { mountMidiPanel } from './midi-panel.js';
 import { MidiManager } from './midi.js';
+import { profilesFromHost, selectInstrumentProfile } from './instrument-profiles.js';
 
 async function openPairedPanel() {
   const host = window.webkit?.messageHandlers?.pocketPanel;
@@ -25,7 +26,21 @@ async function openPairedPanel() {
     control: (_, action, value, owner) => midi.control(destination.output, destination.channel, action, value, owner),
     releaseControl: (_, owner) => midi.releaseOwner(owner),
   };
-  const controls = mountMidiPanel(panel, {engine, perform:fn=>fn(), language:()=>session.language, currentPart:()=>session.part});
+  let profiles = null, reading = false, closed = false;
+  const controls = mountMidiPanel(panel, {engine, perform:fn=>fn(), language:()=>session.language,
+    currentPart:()=>session.part, getProfile:route=>selectInstrumentProfile(profiles,route.channel)});
+  async function refreshProfile() {
+    if (reading || closed) return;
+    reading = true;
+    try {
+      const context = await host.postMessage('profile');
+      if (!closed) profiles = profilesFromHost(context);
+    } catch { profiles = null; }
+    finally { reading = false; if (!closed) controls.refresh(); }
+  }
+  const profileTimer = setInterval(refreshProfile,750);
+  void refreshProfile();
+  window.addEventListener('pagehide',()=>{closed=true;clearInterval(profileTimer);profiles=null;});
   panel.querySelector('#panel-part').closest('label').hidden = true;
   window.addEventListener('blur', controls.releaseGestures);
   window.addEventListener('pagehide', controls.releaseGestures);

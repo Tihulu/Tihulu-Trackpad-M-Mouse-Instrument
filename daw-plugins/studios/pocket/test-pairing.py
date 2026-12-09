@@ -43,6 +43,7 @@ def check_midi_panel(player, desktop):
     received([0xB0, 102, 127])
 
     for group, action, number, neighbor, neighbor_number, initial in [
+        ("mellotron", "tapeWow", 17, "tapeNoise", 19, 0),
         ("strings", "bowPressure", 103, "bowPosition", 104, 0),
         ("winds", "breath", 2, "airNoise", 108, 127),
         ("synth", "filterLfo", 116, "filterLfoRate", 117, 0),
@@ -141,6 +142,42 @@ def check_system_midi(page, instrument):
     print("Logic / DAW panel: Bluetooth setup, test-note attacks and releases on DAW and hardware, selective chord routing, keyboard input and unplug cleanup.")
 
 
+def check_host_profile(player, desktop, host_context):
+    # Native StudioBridgeCheck proves the AU/VST3 callback and MIDI input source.
+    # This fixture feeds that same response shape through the shipped bridge and,
+    # for the phone case, the actual ordered WebRTC metadata channel.
+    panel = player.locator("#pocket-midi-panel")
+    panel.locator("summary").click()
+    group = player.locator("#panel-group")
+    group.select_option("follow")
+    expect(player.locator("#panel-tapeWow")).to_be_visible()
+    expect(player.locator("#panel-profile-status")).to_contain_text("Vintage Mellotron")
+    assert desktop.evaluate("received") == []
+
+    host_context["trackName"] = "Solo Flute"
+    expect(player.locator("#panel-breath")).to_be_visible()
+    expect(player.locator("#panel-profile-status")).to_contain_text("Solo Flute")
+    group.select_option("synth")
+    host_context["trackName"] = "Vintage Electric Piano"
+    desktop.wait_for_function("TihuluFX.getHostContext().trackName === 'Vintage Electric Piano'")
+    expect(player.locator("#panel-subOsc")).to_be_visible()
+    expect(player.locator("#panel-profile-status")).to_be_hidden()
+    group.select_option("follow")
+    expect(player.locator("#panel-tineMix")).to_be_visible()
+
+    host_context["trackName"] = "Track 1"
+    expect(player.locator("#panel-pitch")).to_be_visible()
+    expect(player.locator("#panel-tineMix")).to_have_count(0)
+    host_context["programs"] = [{"channel": 1, "program": 73, "bankMSB": 0, "bankLSB": 0}]
+    expect(player.locator("#panel-breath")).to_be_visible()
+    expect(player.locator("#panel-profile-status")).to_contain_text("General MIDI")
+    host_context["programs"] = []
+    expect(player.locator("#panel-pitch")).to_be_visible()
+    assert desktop.evaluate("received") == []
+    group.select_option("play")
+    panel.locator("summary").click()
+
+
 def run(browser, origin, desktop_only):
     # On a loopback-only CI runner Chromium needs permission to enumerate the
     # local host candidate. Neither studio starts a microphone or camera here.
@@ -149,12 +186,14 @@ def run(browser, origin, desktop_only):
     storage = {}
     retired = False
     instrument = {"incoming": [], "connected": False, "setup_requests": 0}
+    host_context = {"trackName": "Vintage Mellotron", "programs": []}
 
     # Stand-in for the native track. The page uses the production bridge, including
     # its real JSON batches and project-backed localStorage API.
     def load_editor(route):
         response = route.fetch()
-        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage, "pocketBluetoothSetup": True}).replace("<", "\\u003c")
+        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage, "pocketBluetoothSetup": True,
+                           "hostContext": host_context}).replace("<", "\\u003c")
         scripts = (f"<script>window.__TihuluBoot={boot}</script>"
                    '<script src="../bridge.js"></script><script src="../adapter.js"></script>')
         route.fulfill(response=response, body=response.text().replace("<head>", "<head>" + scripts))
@@ -196,7 +235,7 @@ def run(browser, origin, desktop_only):
             storage.update(body["storage"])
         if body["midi"]:
             desktop.evaluate("batch => received.push(...batch)", body["midi"])
-        route.fulfill(json={"ok": True})
+        route.fulfill(json={"ok": True, "hostContext": host_context})
     desktop_context.add_init_script("window.received = []; window.hardwareSent = []")
     desktop_context.route("**/mobile-studio/index.html", load_editor)
     desktop_context.route("**/event", event)
@@ -206,7 +245,10 @@ def run(browser, origin, desktop_only):
     for page in (desktop, phone):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/mobile-studio/index.html")
-        page.wait_for_selector('body[data-pocket-ready="true"]')
+        try:
+            page.wait_for_selector('body[data-pocket-ready="true"]')
+        except Exception as error:
+            raise AssertionError(f"Pocket startup failed with browser errors {errors}") from error
 
     assert phone.evaluate("typeof window.TihuluPocketDaw === 'undefined'")
     check_system_midi(desktop, instrument)
@@ -234,6 +276,7 @@ def run(browser, origin, desktop_only):
     else:
         desktop.locator("#mixer-close").click()
     check_midi_panel(player, desktop)
+    check_host_profile(player, desktop, host_context)
     player.locator("#scale-family").select_option("world")
     player.locator("#scale-tradition").select_option("Turkish / Ottoman")
     player.locator("#scale").select_option("tr.hicaz-a")

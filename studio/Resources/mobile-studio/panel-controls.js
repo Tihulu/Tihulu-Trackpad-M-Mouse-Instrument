@@ -20,8 +20,27 @@ export const panelControls = [
   {action:'portamento', cc:65, group:'glide', initial:0, binary:true, wireOnly:true, name:['Portamento','Portamento','Portamento']},
   {action:'glideTime', cc:5, group:'glide', initial:0, wireOnly:true, name:['Glide time','Kayma süresi','Gleitzeit']},
   // CC2 is the standard Breath Controller. The other family controls use
-  // otherwise undefined CCs; external instruments can assign them via MIDI Learn.
+  // general-purpose or undefined CCs, assigned by MIDI Learn on external patches.
+  // The tape voices are synthesized textures without recorded sample content.
   ...[
+    ['tapeFlute', 14, 'mellotron', 'Tape flute', 'Bant flütü', 'Bandflöte'],
+    ['tapeStrings', 15, 'mellotron', 'Tape strings', 'Bant yaylıları', 'Bandstreicher'],
+    ['tapeChoir', 16, 'mellotron', 'Tape choir', 'Bant korosu', 'Bandchor'],
+    ['tapeWow', 17, 'mellotron', 'Tape wow · slow drift', 'Bant dalgalanması · yavaş', 'Bandschwankung · langsam'],
+    ['tapeFlutter', 18, 'mellotron', 'Tape flutter · fast drift', 'Bant titreşimi · hızlı', 'Bandflattern · schnell'],
+    ['tapeNoise', 19, 'mellotron', 'Tape hiss', 'Bant hışırtısı', 'Bandrauschen'],
+    ['tineMix', 20, 'keys', 'Electric piano tines', 'Elektrikli piyano tınısı', 'E-Piano-Zungen'],
+    ['bellTone', 21, 'keys', 'Bell harmonics', 'Çan armonikleri', 'Glockenobertöne'],
+    ['hammerNoise', 22, 'keys', 'Hammer attack', 'Çekiç vuruşu', 'Hammeranschlag'],
+    ['keyBody', 23, 'keys', 'Soundboard body', 'Rezonans gövdesi', 'Resonanzboden'],
+    ['pluckHarmonics', 24, 'plucked', 'Pluck harmonics', 'Tel çekme armonikleri', 'Zupfobertöne'],
+    ['pickNoise', 25, 'plucked', 'Pick attack', 'Pena vuruşu', 'Plektrumanschlag'],
+    ['pluckDamping', 26, 'plucked', 'String damping', 'Tel sönümleme', 'Saitendämpfung'],
+    ['stringResonance', 27, 'plucked', 'Sympathetic resonance', 'Sempatik rezonans', 'Saitenresonanz'],
+    ['brassBody', 28, 'brass', 'Brass harmonics', 'Bakır üflemeli armonikleri', 'Blechbläserobertöne'],
+    ['brassMute', 29, 'brass', 'Mute', 'Sürdin', 'Dämpfer'],
+    ['brassGrowl', 30, 'brass', 'Growl', 'Hırıltı', 'Growl'],
+    ['lipAttack', 31, 'brass', 'Lip scoop attack', 'Dudakla kayarak giriş', 'Ansatz-Glissando'],
     ['bowPressure', 103, 'strings', 'Bow pressure', 'Yay basıncı', 'Bogendruck'],
     ['bowPosition', 104, 'strings', 'Bow position · toward bridge', 'Yay konumu · köprüye doğru', 'Bogenposition · zum Steg'],
     ['bowNoise', 105, 'strings', 'Bow friction', 'Yay sürtünmesi', 'Bogengeräusch'],

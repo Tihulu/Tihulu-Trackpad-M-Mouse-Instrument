@@ -65,6 +65,12 @@ Logic’te bir yazılım enstrümanı kanalının MIDI FX yuvasına **Tihulu Poc
 
 Başka bir Mac’e Bluetooth ile göndermek için alıcı Mac’te Ses MIDI Ayarları’nın Bluetooth MIDI penceresinde **Advertise (Yayınla)** seç. Gönderen cihazda **Bluetooth MIDI ayarlarını aç** ile Mac’e bağlan. **MIDI çıkışlarını etkinleştir / yenile**’ye bas, sistem çıkışında Mac’i seç ve **Bağlan**’a bas. Mac’in adını **Hedef çıkış** olarak seçip test notasını gönder. Aynı bağlantıyı harici bir BLE MIDI synth’le de kullanabilirsin. macOS’ta sistem düğmesi CoreMIDI’nin Bluetooth MIDI penceresini, Windows’ta Bluetooth ayarlarını, desteklenen Linux masaüstlerinde kurulu Bluetooth yöneticisini açar. Yayın yapan bir Mac veya standart BLE MIDI aygıtı, Web Bluetooth destekleyen harici tarayıcılarda **Bluetooth MIDI aygıtı bul** ile doğrudan da seçilebilir. Wi-Fi üzerinden telefonu eşleştirme seçeneği mikserde ayrıca bulunur.
 
+### Enstrüman setini DAW’dan izle
+
+**MIDI paneli → Kontroller → DAW enstrümanını izle** seç. Eklenti, DAW’ın paylaştığı kanal adından Mellotron, yaylı, flüt, bakır üflemeli, piyano, telli veya synth setini önerir. Örneğin “Vintage Mellotron” adını alan kanalda Mellotron düğmeleri gelir. Kaynağı panelde **DAW kanal adından** olarak görürsün. DAW MIDI Program Change gönderiyorsa seçili MIDI kanalının General MIDI ailesi de kullanılabilir.
+
+Bu mod eşlenmiş telefonda açıkken bilgisayarın seçtiği set telefona da gelir. DAW tanınan bir ad veya program paylaşmıyorsa bilgisayarda **Mikser → MIDI alıcısıyla eşleştir → Alıcının enstrüman seti** bölümünden seti seç. Telefonun **Kontroller** menüsünden doğrudan bir aile seçerek kendi panelini sabitleyebilirsin. Harici enstrümanın düğmelerini **MIDI Learn** ile eşleştir. **↶** ilgili kontrolü panelde yazan başlangıç değerine döndürür. Dahili Mellotron kontrolleri sentezlenmiş bant flütü, yaylı ve koro katmanları üretir.
+
 ### Xbox ve diğer kumandalar
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.
@@ -169,6 +175,12 @@ In Logic, add **Tihulu Pocket Studio FX** to the MIDI FX slot of a software inst
 For wireless MIDI to another Mac, choose **Advertise** in the receiving Mac’s Audio MIDI Setup Bluetooth MIDI window. On the sending computer, choose **Open Bluetooth MIDI setup** and connect to the Mac. Click **Enable / refresh MIDI outputs**, select the Mac as the system output and click **Connect**. Pick that Mac under **Destination** and send the test note. The same flow works with an external BLE MIDI synthesizer. The system button opens CoreMIDI’s Bluetooth MIDI window on macOS, Bluetooth Settings on Windows, or an installed Bluetooth settings application on supported Linux desktops. External browsers supporting Web Bluetooth can use **Find a Bluetooth MIDI device** to choose an advertising Mac or standard BLE MIDI peripheral directly. Wi-Fi phone pairing has its own mixer entry.
 
 The pairing panel is also available in the standalone web page, Performance Stage, Electron Pocket windows, and the original Mac application's full and compact Pocket rooms. In the compact Mac room, the local test note uses **TIHULU Instrument Builder**. Select that input in Logic, or choose a connected external MIDI destination in Pocket. The pairing controls offer **English**, **Türkçe**, and **Deutsch**.
+
+### Follow the DAW instrument set
+
+Select **MIDI panel → Controls → Follow DAW instrument**. The plug-in uses the track name supplied by the DAW to suggest Mellotron, strings, winds, brass, keys, plucked strings or synth controls. A host track named “Vintage Mellotron”, for example, opens the Mellotron controls with **From host track name** displayed as its source. Incoming MIDI Program Change can also supply the selected MIDI channel’s General MIDI family.
+
+A paired phone follows the computer’s set while this mode is selected on the phone. When the DAW supplies an unrecognized name or no program, choose **Mixer → Pair with a MIDI receiver → Receiver instrument set** on the computer. Choose a family directly in the phone’s **Controls** menu to keep that panel selected. Assign the external instrument’s controls using **MIDI Learn**. **↶** returns one control to the starting value shown in the panel. The built-in Mellotron controls create synthesized tape flute, string and choir layers.
 
 ### Xbox and other gamepads
 

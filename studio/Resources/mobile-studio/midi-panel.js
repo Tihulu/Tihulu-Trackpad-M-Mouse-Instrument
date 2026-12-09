@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {panelControls,assignableCCs} from './panel-controls.js';
+import {instrumentFamilies} from './instrument-profiles.js';
 
 const labels = {
+  ...instrumentFamilies,
+  follow:['Follow DAW instrument','DAW enstrümanını izle','DAW-Instrument folgen'],
+  waiting:['Waiting for an instrument set. In Mixer, select a MIDI return input or choose the receiver’s set.',
+    'Enstrüman seti bekleniyor. Mikserden MIDI dönüş girişini veya alıcının setini seç.',
+    'Warte auf ein Instrument. Im Mixer den MIDI-Rückkanal oder das Empfänger-Set wählen.'],
+  hostSource:['From host track name','DAW kanal adından','Aus dem DAW-Spurnamen'],
+  programSource:['From MIDI program · General MIDI','MIDI programından · General MIDI','Aus MIDI-Programm · General MIDI'],
+  manualSource:['Receiver’s selected set','Alıcının seçtiği set','Vom Empfänger gewähltes Set'],
+  tapeGuide:['Built-in Mellotron controls create synthesized tape textures.','Dahili Mellotron kontrolleri sentezlenmiş bant dokuları üretir.','Die internen Mellotron-Regler erzeugen synthetische Bandklänge.'],
   title:['MIDI panel','MIDI paneli','MIDI-Panel'],
   target:['Instrument','Enstrüman','Instrument'], auto:['Follow instrument','Çalınan enstrümanı izle','Aktivem Instrument folgen'],
   group:['Controls','Kontroller','Regler'], play:['Performance','İcra','Spielhilfen'], tone:['Filter','Filtre','Filter'],
@@ -28,18 +38,21 @@ const labels = {
   air:['Air instrument','Hava enstrümanı','Luftinstrument'], helper:['MIDI helper','MIDI yardımcısı','MIDI-Helfer'],
   arp:['Arpeggiator','Arpejatör','Arpeggiator'], bass:['Bass','Bas','Bass'],
 };
-const groups = ['play','strings','winds','synth','tone','mix','envelope','vibrato','effects','glide','custom'];
-const instrumentGroups = new Set(['strings','winds','synth']);
+const groups = ['follow','play',...Object.keys(instrumentFamilies),'tone','mix','envelope','vibrato','effects','glide','custom'];
+const instrumentGroups = new Set(Object.keys(instrumentFamilies));
+const STORE = 'tihulu-pocket-panel-selection-v1';
 const performanceExtras = new Set(['brightness','resonance','expression','vibratoDepth','reverb']);
 const tonal = new Set(['pitch','modulation','attack','decay','release','vibratoRate','vibratoDepth','sustain']);
 
-export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
+export function mountMidiPanel(root,{engine,perform,language,currentPart,getProfile=()=>null}) {
   const find = id => root.querySelector('#panel-'+id);
   const pedal = find('sustain'), lock = find('lock'), parts = find('part'), sections = find('group');
   const controls = find('controls'), pedalReset = find('reset-sustain');
-  let group = 'play', target = 'auto', part, route, signature, languageIndex;
+  let selection = 'play', group = 'play', target = 'auto', part, route, signature, profileSignature, languageIndex;
+  try { const saved=localStorage.getItem(STORE);if(groups.includes(saved))selection=saved; } catch {}
+  let bankVersion=0;
   let pointer = null, originX = 0, wheelDistance = 0, keyboard = false, locked = false;
-  let cc = 16;
+  let cc = assignableCCs[0];
   const values = new Map(), pending = new Map(), destinations = new Map();
   const key = (part,action)=>part+'/'+action;
   const tr = id=>labels[id][languageIndex];
@@ -47,10 +60,10 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
   const canPlay = spec=>wire() || (route.mode!=='midi' && !spec.wireOnly &&
     !(part==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
   function send(action, value) {
-    const destination = part, intendedRoute = route, id = key(part,action), token = {};
+    const destination = part, intendedRoute = route, id = key(part,action), token = {}, version=bankVersion;
     pending.set(id,token);
     perform(()=>{
-      if(pending.get(id)!==token || engine.routes[destination]!==intendedRoute || part!==destination) return;
+      if(pending.get(id)!==token || engine.routes[destination]!==intendedRoute || part!==destination || (action!=='sustain' && version!==bankVersion)) return;
       pending.delete(id);
       engine.control(destination,action,value,'panel-'+action);
     });
@@ -204,6 +217,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     row.append(label,output,rotary?makeDial(input,apply):input,reset); controls.append(row);
   }
   function drawControls() {
+    bankVersion++;
     controls.replaceChildren();
     if(group==='custom') {
       const field=document.createElement('label'), title=document.createElement('span'), select=document.createElement('select');
@@ -218,7 +232,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     const learnGroup=panelControls.some(spec=>spec.group===group && spec.learn);
     const wireGroup=['glide','vibrato','custom'].includes(group);
     find('wire-note').hidden=!(wireGroup || learnGroup);
-    find('wire-note').textContent=learnGroup?tr('dialGuide')+' '+tr('learnGuide'):tr('wire')+' · '+(group==='vibrato'?'CC78':group==='glide'?'CC5 / CC65':'MIDI Learn');
+    find('wire-note').textContent=learnGroup?tr('dialGuide')+' '+(group==='mellotron' && route.mode!=='midi'?tr('tapeGuide')+' ':'')+tr('learnGuide'):tr('wire')+' · '+(group==='vibrato'?'CC78':group==='glide'?'CC5 / CC65':'MIDI Learn');
   }
   function refresh(force=false) {
     const selected=target==='auto'?currentPart():target;
@@ -227,7 +241,9 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     const nextLang=lang==='de'?2:lang==='tr'?1:0;
     const port=engine.ports().outputs.find(p=>p.id===nextRoute.output);
     const nextSignature=JSON.stringify([selected,nextRoute,port?.id,port?.name]);
-    const redraw = force || signature!==nextSignature || languageIndex!==nextLang;
+    const profile=getProfile(nextRoute);
+    const nextProfileSignature=JSON.stringify(selection==='follow'?profile:null);
+    const redraw = force || signature!==nextSignature || languageIndex!==nextLang || profileSignature!==nextProfileSignature;
     if(part && (selected!==part || nextSignature!==signature)) {
       releaseGestures();
       for(const id of pending.keys()) if(id.startsWith(part+'/')) pending.delete(id);
@@ -245,10 +261,15 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     }
     destinations.set(selected,{route:nextRoute,available:Boolean(port)});
     if(!redraw) return;
-    part=selected; route=nextRoute; signature=nextSignature; languageIndex=nextLang;
+    part=selected; route=nextRoute; signature=nextSignature; languageIndex=nextLang; profileSignature=nextProfileSignature;
+    group=selection==='follow'?(profile?.family??'play'):selection;
     for(const element of root.querySelectorAll('[data-panel-label]')) element.textContent=tr(element.dataset.panelLabel);
     options(parts,['auto',...Object.keys(engine.routes)],target);
-    options(sections,groups,group);
+    options(sections,groups,selection);
+    const profileStatus=find('profile-status');
+    profileStatus.hidden=selection!=='follow';
+    const source=({ 'host-track':'hostSource', 'midi-program':'programSource', manual:'manualSource' })[profile?.source];
+    profileStatus.textContent=profile?tr(group)+(profile.source==='manual'?'':' · '+profile.name)+' · '+tr(source):tr('waiting');
     const output=route.mode==='internal'?tr('internal'):(route.mode==='both'?tr('both'):'MIDI')+' · '+(port?port.name+' · '+tr('channel')+' '+route.channel:tr('missing'));
     find('route').textContent=tr(part)+' · '+output;
     pedal.disabled=lock.disabled=pedalReset.disabled=!canPlay({action:'sustain'});
@@ -256,7 +277,11 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     updatePedal(); drawControls();
   }
   parts.onchange=()=>{target=parts.value; refresh(true);};
-  sections.onchange=()=>{releasePitch(); group=sections.value; drawControls();};
+  sections.onchange=()=>{
+    releasePitch();selection=sections.value;
+    try { localStorage.setItem(STORE,selection); } catch {}
+    refresh(true);
+  };
   root.addEventListener('toggle',()=>{ if(!root.open) releaseGestures(); });
   function reset() {releaseGestures(); pending.clear(); values.clear(); refresh(true);}
   const reveal=()=>{if(location.hash==='#midi-panel') root.open=true;};
