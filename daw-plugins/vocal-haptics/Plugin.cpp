@@ -135,6 +135,14 @@ public:
             renderTo(std::clamp(event.samplePosition, offset, length));
             performance.midi(event.data, event.numBytes);
             observeAttack();
+            // The worker also keeps a short attack for notes that end within a block.
+            // A controller change on that voice must apply to the pending impulse.
+            if (event.numBytes >= 3 && (event.data[0] & 0xf0) == 0xb0 &&
+                (event.data[0] & 15) == performance.expressionChannel() &&
+                (event.data[1] == 11 || event.data[1] == 121)) {
+                motor.clear();
+                if (hit) hit = performance.cue().pack();
+            }
             // Panic received after an attack in the same block cancels its pending impulse.
             if (event.numBytes && (event.data[0] == 0xff ||
                 (event.numBytes >= 3 && (event.data[0] & 0xf0) == 0xb0 &&

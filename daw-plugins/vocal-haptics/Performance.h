@@ -51,20 +51,21 @@ class Performance {
 public:
     void prepare(double newRate) {
         rate = std::isfinite(newRate) && newRate >= 8000 ? std::min(newRate, 768000.0) : 48000.0;
-        singer.reset(rate);
         stop();
     }
     void stop() {
         keys = {};
         pedals = {};
         bends = {};
+        expression.fill(127);
+        expressionOwner = -1;
         activeKey = -1;
         serial = 0;
         preview = false;
         sounding = false;
         cursor = -1;
         remaining = elapsed = 0;
-        singer.stop();
+        singer.reset(rate);
     }
     void configure(Mode nextMode, int nextChannel, int syllableMs) {
         if (mode != nextMode || channel != nextChannel) stop();
@@ -115,7 +116,9 @@ public:
             bends[size_t(ch)] = (int(data[1]) + 128 * int(data[2]) - 8192) / 4096.0;
             if (activeKey >= 0 && activeKey / 128 == ch) singer.pitch(pitch());
         } else if (command == 0xb0) {
-            if (data[1] == 64) {
+            if (data[1] == 11) {
+                expression[size_t(ch)] = data[2];
+            } else if (data[1] == 64) {
                 pedals[size_t(ch)] = data[2] >= 64;
                 if (!pedals[size_t(ch)]) clearReleased(ch);
             } else if (data[1] == 120 || data[1] == 123) {
@@ -125,13 +128,14 @@ public:
             } else if (data[1] == 121) {
                 pedals[size_t(ch)] = false;
                 bends[size_t(ch)] = 0;
+                expression[size_t(ch)] = 127;
                 clearReleased(ch);
                 if (activeKey >= 0 && activeKey / 128 == ch) singer.pitch(pitch());
             }
         }
     }
     float sample() {
-        const float output = singer.sample();
+        const float output = singer.sample() * (currentExpression() / 127.0f);
         if (sounding) {
             if (elapsed < step) ++elapsed;
             if (remaining > 0 && --remaining == 0) {
@@ -145,11 +149,12 @@ public:
         if (!sounding) return {};
         const bool vocal = cursor >= 0 && mode != Mode::notes;
         const Syllable s = vocal ? phrase.syllables[size_t(cursor)] : Syllable{};
-        const unsigned velocity = activeKey < 0 ? 96u : keys[size_t(activeKey)].velocity;
+        const unsigned velocity = (sourceVelocity() * currentExpression() + 63u) / 127u;
         return {pitch(), velocity, vocal ? unsigned(s.vowel) : 9u,
                 vocal ? unsigned(s.accent) : 0u, vocal ? unsigned(s.attack) : 0u,
                 elapsed < int(rate * 0.045)};
     }
+    int expressionChannel() const { return expressionOwner; }
     unsigned attacks() const { return onsetCount; }
     int syllable() const { return sounding ? cursor : -1; }
 private:
@@ -157,6 +162,9 @@ private:
     std::array<Key, 16 * 128> keys {};
     std::array<bool, 16> pedals {};
     std::array<double, 16> bends {};
+    std::array<std::uint8_t, 16> expression {};
+    // Retain channel ownership through the audible release tail.
+    int expressionOwner = -1;
     Phrase phrase {};
     voice::Singer singer;
     Mode mode = Mode::together;
@@ -165,16 +173,18 @@ private:
     double rate = 48000;
     bool sounding = false, preview = false;
 
+    unsigned currentExpression() const { return expressionOwner < 0 ? 127u : expression[size_t(expressionOwner)]; }
+    unsigned sourceVelocity() const { return preview || activeKey < 0 ? 96u : keys[size_t(activeKey)].velocity; }
     double pitch() const {
-        if (activeKey >= 0) return (activeKey % 128) + bends[size_t(activeKey / 128)];
+        if (!preview && activeKey >= 0) return (activeKey % 128) + bends[size_t(activeKey / 128)];
         if (cursor < 0) return 55;
         const auto& s = phrase.syllables[size_t(cursor)];
         return 55.0 + (int(s.vowel) % 4) + (s.accent >= 96 ? 1 : 0);
     }
     void articulate() {
         const auto s = cursor < 0 ? Syllable{} : phrase.syllables[size_t(cursor)];
-        const float velocity = activeKey < 0 ? 0.75f : keys[size_t(activeKey)].velocity / 127.0f;
-        singer.start(s, pitch(), velocity);
+        expressionOwner = preview || activeKey < 0 ? -1 : activeKey / 128;
+        singer.start(s, pitch(), sourceVelocity() / 127.0f);
         elapsed = 0;
         remaining = cursor < 0 ? 0 : step;
         sounding = true;
@@ -186,8 +196,11 @@ private:
         activeKey = -1;
         for (size_t i = 0; i < keys.size(); ++i)
             if (keys[i].order > newest) { newest = keys[i].order; activeKey = int(i); }
-        if (activeKey >= 0) singer.pitch(pitch());
-        else if (!preview) { sounding = false; singer.stop(); }
+        if (preview) return;
+        if (activeKey >= 0) {
+            expressionOwner = activeKey / 128;
+            singer.pitch(pitch());
+        } else { sounding = false; singer.stop(); }
     }
     void clearReleased(int ch) {
         for (int i = ch * 128; i < (ch + 1) * 128; ++i)

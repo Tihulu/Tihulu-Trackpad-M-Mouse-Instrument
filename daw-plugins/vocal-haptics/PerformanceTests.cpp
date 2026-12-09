@@ -11,7 +11,61 @@ static void midi(Performance& p, int a, int b, int c) {
     const std::uint8_t d[] = {std::uint8_t(a),std::uint8_t(b),std::uint8_t(c)};
     p.midi(d, 3);
 }
+static void expressionControlsHeldVoice() {
+    Performance controlled, reference;
+    for (auto* p : {&controlled, &reference}) {
+        p->prepare(48000);
+        p->setPhrase(tihulu::voice::makePhrase(u8"merhaba"));
+        p->configure(Mode::together, 0, 100);
+        midi(*p, 0x91, 62, 127);
+    }
+    const auto firstAttack = controlled.attacks();
+    const auto compare = [&](unsigned expression) {
+        double baseEnergy = 0;
+        for (int i = 0; i < 128; ++i) {
+            const auto v = reference.sample();
+            const auto scaled = controlled.sample();
+            check(std::abs(scaled - v * (expression / 127.0f)) < 1e-6f,
+                  "CC11 must scale each audio sample without restarting the vowel");
+            baseEnergy += v*v;
+        }
+        check(baseEnergy > 1e-6, "expression reference voice was silent");
+        check(controlled.cue().velocity == expression, "CC11 tactile level");
+        const auto expected = Frame::from(reference.cue()).level * expression / 127.0;
+        check(std::abs(Frame::from(controlled.cue()).level - expected) < 1e-8, "physical frame level");
+    };
+    compare(127);
+    midi(controlled, 0xb0, 11, 0); compare(127);
+    midi(controlled, 0xb1, 11, 64); compare(64);
+    midi(controlled, 0xb1, 11, 0); compare(0);
+    midi(controlled, 0xb0, 121, 0); compare(0);
+    midi(controlled, 0xb1, 121, 0); compare(127);
+    midi(controlled, 0xb1, 11, 23); compare(23);
+    midi(controlled, 0xb1, 11, 127); compare(127);
+    check(controlled.attacks() == firstAttack, "expression changes retriggered the syllable");
+
+    midi(controlled, 0xb1, 11, 24);
+    midi(controlled, 0x90, 64, 127);
+    check(controlled.cue().velocity == 127, "channel switch inherited another channel's CC11");
+    midi(controlled, 0x80, 64, 0);
+    check(controlled.cue().velocity == 24, "fallback to held note lost expression ownership");
+    midi(controlled, 0xb1, 64, 127);
+    midi(controlled, 0x81, 62, 0);
+    midi(controlled, 0xb1, 11, 0);
+    check(controlled.cue().pack() == 0, "expression did not silence a pedal-held voice");
+    midi(controlled, 0xb1, 64, 0);
+    for (int i=0; i<128; ++i) check(controlled.sample() == 0, "note release unmuted an expression-zero tail");
+
+    midi(controlled, 0x91, 62, 127);
+    controlled.playText();
+    check(controlled.expressionChannel() == -1 && controlled.cue().velocity == 96,
+          "manual text preview inherited a MIDI channel mute");
+    controlled.stop();
+    midi(controlled, 0x91, 62, 127);
+    check(controlled.cue().velocity == 127, "stop retained a channel controller from the prior session");
+}
 int main() {
+    expressionControlsHeldVoice();
     Performance p;
     p.prepare(48000);
     p.setPhrase(tihulu::voice::makePhrase(u8"su ela"));

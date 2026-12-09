@@ -327,6 +327,15 @@ void rehearseTouchAndVoice(Host& host, const juce::String& surfacePath,
                         [](float sample) { return std::abs(sample) < 1.0e-6f; }),
             "Vocal synth sounded before the incoming MIDI note");
     require(peak(voiceAudio) > 0.001f, "Keyboard through Touch and Helper did not sound");
+    auto expression = [&](int channel, int value) {
+        auto controller = oneMessage(juce::MidiMessage::controllerEvent(channel, 11, value), 47);
+        through(controller);
+        render(*voice, 12, controller);
+        return peak(render(*voice, 2));
+    };
+    require(expression(3, 0) > 0.001f, "An unrelated channel muted the held vocal note");
+    require(expression(4, 0) < 1.0e-5f, "Helper expression could not mute the held vocal note");
+    require(expression(4, 127) > 0.001f, "Restoring expression did not recover the same held note");
     events = oneMessage(off, 59);
     through(events);
     require(contains(events, off, 59), "Keyboard release did not reach Vocal Haptics");

@@ -363,11 +363,15 @@ private:
         panic.setButtonText(tr("Release all", "Tümünü bırak"));
         const juce::StringArray local {utf("Kapalı"), utf("Modülasyon (CC1)"), utf("İfade (CC11)"),
                                       "Filtre (CC74)", "Wah (CC4)", "Sustain (CC64)", utf("Perde bükme")};
+        const int chosenControl = control.getSelectedId();
         for (int i = 0; i < controls.size(); ++i) control.changeItemText(i+1, turkish ? local[i] : controls[i]);
+        control.setSelectedId(chosenControl, juce::dontSendNotification);
        #if JUCE_MAC
+        const int chosenInput = native.getSelectedId();
         native.changeItemText(1, tr("Pointer / click-drag", "İşaretçi / tıkla-sürükle"));
         native.changeItemText(2, tr("Trackpad finger contacts", "Trackpad parmak temasları"));
         native.changeItemText(3, tr("Magic Mouse swipe", "Magic Mouse kaydırma"));
+        native.setSelectedId(chosenInput, juce::dontSendNotification);
        #endif
         repaint(); pad.repaint();
     }
