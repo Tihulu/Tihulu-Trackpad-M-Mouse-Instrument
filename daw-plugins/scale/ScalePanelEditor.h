@@ -10,21 +10,79 @@ namespace tihulu::scale {
 class PanelSlider final : public juce::Slider, private juce::Timer {
 public:
     std::function<bool()> spring;
-    void returnSpring() { if (spring && spring()) setValue(0, juce::sendNotificationSync); }
-    void mouseUp(const juce::MouseEvent& event) override { Slider::mouseUp(event); returnSpring(); }
+    void returnSpring() {
+        stopTimer();
+        if (spring && spring() && getValue() != 0) {
+            if (gestureActive) setValue(0, juce::sendNotificationSync);
+            else {
+                // Wheel timeout/focus loss can happen after JUCE has closed its
+                // drag. The centre value still needs a complete host gesture.
+                ScopedDragNotification gesture(*this);
+                setValue(0, juce::sendNotificationSync);
+            }
+        }
+        keyboardGesture.reset();
+        pitchKeysActive = false;
+    }
+    void mouseDown(const juce::MouseEvent& event) override {
+        stopTimer();
+        keyboardGesture.reset();
+        pitchKeysActive = false;
+        pointerActive = true;
+        Slider::mouseDown(event);
+        if (!gestureActive) pointerActive = false;
+    }
+    void mouseUp(const juce::MouseEvent& event) override {
+        // APVTS ends the host gesture inside Slider::mouseUp. Include the spring
+        // return before that boundary so Touch automation records the centre.
+        returnSpring();
+        Slider::mouseUp(event);
+        pointerActive = false;
+    }
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override {
+        if (pointerActive) return;
+        keyboardGesture.reset();
+        pitchKeysActive = false;
         Slider::mouseWheelMove(event, wheel);
-        if (spring && spring()) startTimer(160);
+        if (spring && spring() && (wheel.deltaX != 0 || wheel.deltaY != 0)) startTimer(160);
+    }
+    bool keyPressed(const juce::KeyPress& key) override {
+        if (!spring || key.getModifiers().isAnyModifierKeyDown() || !isPitchKey(key.getKeyCode()))
+            return Slider::keyPressed(key);
+        stopTimer();
+        // JUCE's keyboard step does not create its own drag notification. Hold
+        // one until key-up, or reuse the pointer's existing gesture if dragging.
+        if (!gestureActive) keyboardGesture = std::make_unique<ScopedDragNotification>(*this);
+        pitchKeysActive = true;
+        return Slider::keyPressed(key);
     }
     bool keyStateChanged(bool down) override {
         const bool handled = Slider::keyStateChanged(down);
-        if (!down) returnSpring();
+        if (!down && pitchKeysActive && !anyPitchKeyDown()) {
+            pitchKeysActive = false;
+            if (!pointerActive) returnSpring();
+            return true;
+        }
         return handled;
     }
     void focusLost(FocusChangeType cause) override { Slider::focusLost(cause); returnSpring(); }
 private:
+    bool gestureActive = false, pointerActive = false, pitchKeysActive = false;
+    std::unique_ptr<ScopedDragNotification> keyboardGesture;
+    static bool isPitchKey(int code) {
+        return code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey
+            || code == juce::KeyPress::upKey || code == juce::KeyPress::downKey;
+    }
+    static bool anyPitchKeyDown() {
+        for (auto code : {juce::KeyPress::leftKey, juce::KeyPress::rightKey,
+                          juce::KeyPress::upKey, juce::KeyPress::downKey})
+            if (juce::KeyPress::isKeyCurrentlyDown(code)) return true;
+        return false;
+    }
+    void startedDragging() override { gestureActive = true; Slider::startedDragging(); }
+    void stoppedDragging() override { gestureActive = false; Slider::stoppedDragging(); }
     void timerCallback() override {
-        if (isMouseButtonDown()) return;
+        if (pointerActive || isMouseButtonDown()) return;
         stopTimer(); returnSpring();
     }
 };
@@ -179,8 +237,7 @@ public:
         refreshPresets(); refresh(); startTimerHz(12);
     }
     ~ScaleMidiPanel() override {
-        stopTimer(); sustain.store(false, std::memory_order_relaxed);
-        if (raw("panelSpring") >= 0.5f) set("panelPitch", 0);
+        stopTimer(); releaseGestures();
     }
     void releaseGestures() { pedal.release(); sliders.front()->returnSpring(); }
     void resized() override {
