@@ -12,6 +12,10 @@ on:
       - docs/scale-piano/app.js
       - 'docs/mobile-studio/**'
       - 'tests/pocket-studio/**'
+      - 'tests/instrument-panels/**'
+      - 'docs/scale-piano/**'
+      - tools/refresh-panel-app-assets.py
+      - tools/refresh-pocket-assets.py
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
       - .github/workflows/pages-ui-verification.yml
@@ -19,6 +23,10 @@ on:
     paths:
       - 'docs/mobile-studio/**'
       - 'tests/pocket-studio/**'
+      - 'tests/instrument-panels/**'
+      - 'docs/scale-piano/**'
+      - tools/refresh-panel-app-assets.py
+      - tools/refresh-pocket-assets.py
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - .github/workflows/pages-ui-verification.yml
@@ -58,7 +66,9 @@ jobs:
       - name: Check Gamepad drum presets, MIDI and vibration
         if: matrix.browser == 'chromium'
         run: |
-          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs
+          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs
+          python tools/refresh-pocket-assets.py --check
+          python tools/refresh-panel-app-assets.py --check
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/rumble-browser.py --root docs
       - name: Verify song tempos in the ensemble and stage
@@ -72,5 +82,8 @@ jobs:
           export CHROME_BIN="$(command -v google-chrome || command -v chromium || python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           node tests/performance-studio/song-tempo-browser.cjs http://127.0.0.1:8765/
           node tests/performance-studio/song-tempo-browser.cjs 'http://127.0.0.1:8765/?view=stage'
+          node tests/pocket-studio/panel-presets-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/pocket-studio/note-range-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/instrument-panels/ui-browser.cjs http://127.0.0.1:8765/
       - name: Verify offline UI
         run: python tools/verify-pages-ui.py

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // CHROME_BIN=... node tests/pocket-studio/note-range-browser.cjs http://localhost:8000/mobile-studio/
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function check(url) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});

@@ -1,8 +1,8 @@
-import {panelControls,assignableCCs,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
-import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
-import {createDrumSynth} from './drums.mjs';
-import {performanceTimers} from './performance-timers.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.mjs";
+import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.js';
+import {normalizeNoteRange,noteInRange} from './note-range.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.js';
+import {createDrumSynth} from './drums.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
+import {performanceTimers} from './performance-timers.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},

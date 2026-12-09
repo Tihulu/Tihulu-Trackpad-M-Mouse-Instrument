@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 function devices(){
   window.packets=[];
@@ -92,7 +92,7 @@ async function run(base){
     for(const host of ['gamepad-studio','scale-piano','camera']){
       const context=await browser.newContext({viewport:{width:1280,height:1000}});await context.addInitScript(devices);
       const page=await context.newPage();page.setDefaultTimeout(7000);
-      const errors=[];page.on('pageerror',err=>errors.push(err.message));
+      const errors=[];page.on('pageerror',err=>{errors.push(err.message);console.error(host+': '+err.message);});
       if(host==='camera')await canonicalCamera(page);
       await page.goto(base+host+'/');await openPanel(page);
       if(host==='gamepad-studio'){

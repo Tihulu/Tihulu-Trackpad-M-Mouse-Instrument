@@ -2,7 +2,7 @@
 // Real Pocket UI, real MIDI ownership and persistence. No fake panel implementation.
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function check(url) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
