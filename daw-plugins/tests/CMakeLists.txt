@@ -86,6 +86,8 @@ add_test(NAME pocket_system_midi COMMAND TihuluPocketSystemMidiCheck "${editor_a
 set_tests_properties(pocket_system_midi PROPERTIES TIMEOUT 45)
 find_program(TIHULU_NODE node)
 if(TIHULU_NODE)
+    add_test(NAME studio_song_source_links COMMAND "${TIHULU_NODE}"
+        --test "${CMAKE_CURRENT_SOURCE_DIR}/../studios/test-song-source-links.mjs")
     add_test(NAME pocket_bluetooth_disconnect COMMAND "${TIHULU_NODE}"
         --test "${CMAKE_CURRENT_SOURCE_DIR}/../studios/pocket/test-bluetooth.mjs")
 endif()

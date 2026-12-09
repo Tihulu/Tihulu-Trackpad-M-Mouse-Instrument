@@ -74,7 +74,7 @@ def play(browser, server):
     def open_score_preset():
         page.locator("#openPresets").click()
         page.select_option("#presetGroup", "world")
-        page.select_option("#presetTradition", "Turkish / Ottoman")
+        page.select_option("#presetTradition", "Turkish / Anatolian")
         page.select_option("#presetScaleFilter", "tr.nihavend-song53")
 
     open_score_preset()

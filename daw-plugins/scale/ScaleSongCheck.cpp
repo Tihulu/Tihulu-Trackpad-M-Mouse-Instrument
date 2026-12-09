@@ -3,6 +3,7 @@
 #include "SongLibrary.h"
 #include "SongCatalogue.h"
 #include "../studios/StudioSession.h"
+#include "../studios/SongSourceLinks.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -124,6 +125,26 @@ void runEditor() {
     std::cout << "PASS native Scale editor: search, Load and held-pad controls\n";
 }
 void run(const juce::File& archive) {
+    int opened = 0;
+    auto request = juce::var(new juce::DynamicObject());
+    request.getDynamicObject()->setProperty("token", "current-view");
+    const auto source = [&](const char* url, bool expected) {
+        request.getDynamicObject()->setProperty("url", url);
+        require(studio::songSourceRequest(request, "current-view", true, [&](const juce::String&) { ++opened; }) == expected,
+                "Embedded song-source URL policy changed");
+    };
+    source("https://github.com/Tihulu/Tihulu-Web-Studio/issues/new?title=Song", true);
+    source("https://akorlar.com/zombie", true);
+    source("https://tabs.ultimate-guitar.com/tab/123", true);
+    source("https://songbpm.com/@the-cranberries/zombie", true);
+    for (const char* url : {"http://akorlar.com/", "file:///tmp/song", "javascript:alert(1)",
+            "https://user:secret@akorlar.com/", "https://akorlar.com:8443/", "https://127.0.0.1/",
+            "https://[::1]/", "https://device.local/", "https://app.internal/", "https://-bad.com/"}) source(url, false);
+    request.getDynamicObject()->setProperty("url", "https://akorlar.com/zombie");
+    const auto open = [&](const juce::String&) { ++opened; };
+    require(!studio::songSourceRequest(request, "retired-view", true, open)
+        && !studio::songSourceRequest(request, "current-view", false, open) && opened == 4,
+        "A stale or inactive embedded document could open a source link");
     std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
     auto& songs = dynamic_cast<ScaleSongSession&>(*plugin);
     const auto all = songs.songBanks();

@@ -278,7 +278,7 @@ def run(browser, origin, desktop_only):
     check_midi_panel(player, desktop)
     check_host_profile(player, desktop, host_context)
     player.locator("#scale-family").select_option("world")
-    player.locator("#scale-tradition").select_option("Turkish / Ottoman")
+    player.locator("#scale-tradition").select_option("Turkish / Anatolian")
     player.locator("#scale").select_option("tr.hicaz-a")
     pad = player.locator('[data-chord="0"]:visible').first
     pad.scroll_into_view_if_needed()

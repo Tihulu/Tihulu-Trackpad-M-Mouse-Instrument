@@ -167,7 +167,7 @@ private:
                #if defined(TIHULU_NATIVE_GAMEPAD_VIEW)
                 web = tihulu::makeMacGamepadView(address);
                #else
-                web = std::make_unique<juce::WebBrowserComponent>();
+                web = std::make_unique<studio::EmbeddedStudioView>(address);
                #endif
                 addAndMakeVisible(*web);
                 setSize(juce::jmax(840, getWidth()), juce::jmax(720, getHeight()));
