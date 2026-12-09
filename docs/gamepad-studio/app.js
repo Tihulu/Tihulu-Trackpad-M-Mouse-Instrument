@@ -6,7 +6,7 @@ import {performanceTimers} from './performance-timers.mjs';
 import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer} from './gamepad-accompaniment.js?v=drum-kits-1';
 import {drumsAtStep} from './drum-pattern.mjs?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {openSongPresets} from './song-presets.js?v=drum-kits-1';
+import {openSongPresets} from './song-presets.js?v=song-tempos-1';
 import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,selectedScale,scaleFields,formatPitch,midiMembers,midiMainChannel,mpeMembers,playsPitches,midiTuningOptions} from './world-bank.js?v=xbox-tuning-1';
 import {getScale,scaleLabel} from '../shared/world-scales.js';
 import { createGamepadPolling } from './gamepad-polling.js';
@@ -1234,12 +1234,14 @@ document.addEventListener('click',async e=>{
     modalKind = 'song-presets';
     openSongPresets({
       player: players[slot], lang, storage: profileStorage, showModal, escapeHTML, options, mappingName,
-      apply(next, name) {
+      apply(next, name, songBpm) {
         releaseController(slot);
         players[slot] = withPlayerDisplay(next, lang, players[slot]);
         audio.setKit(slot, next.kit);
         primeTriggerRests(slot);
+        if (Number.isFinite(songBpm)) bpm=songBpm;
         save(); closeModal(); render();
+        if (Number.isFinite(songBpm)) window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm}}));
         toast(tr('Yüklendi', 'Loaded') + ' · ' + name + ' · P' + (slot + 1));
       }
     });

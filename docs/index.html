@@ -9,7 +9,7 @@
   <link rel="icon" href="./mobile-studio/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="./studios/media/bricolage-latin.woff2" crossorigin>
   <link rel="stylesheet" href="./performance/desk.css?v=8bb79cd861e9">
-  <script type="module" src="./performance/desk.js?v=1c3abc8a17a2"></script>
+  <script type="module" src="./performance/desk.js?v=4faa4e9066dc"></script>
 </head>
 <body>
   <a class="skip" href="#workspace" data-tr="Çalışma alanına geç">Skip to workspace</a>
@@ -70,7 +70,7 @@
     <div class="dialog-body">
       <form id="tempo-form">
         <label for="session-bpm" data-tr="Eşlik temposu">Accompaniment tempo</label>
-        <p data-tr="Pocket Studio, Hand Studio eşliği ve Gamepad Studio için aynı BPM’i ayarla. Her birini kendi çalma düğmesiyle başlatırsın.">Set the BPM for Pocket Studio, Hand Studio accompaniment and Gamepad Studio. Each starts on its own play control.</p>
+        <p data-tr="Hazır bir parça yüklediğinde Pocket, Hand ve Gamepad Studio o parçanın temposuna geçer. Buradan üçü için farklı bir BPM seçebilirsin.">Loading a built-in song sets the tempo in Pocket, Hand and Gamepad Studio. You can choose a different BPM for all three here.</p>
         <div class="tempo-row"><div class="tempo-number"><input id="session-bpm" type="number" min="40" max="240" step="1" required value="110"><span>BPM</span></div><button type="submit" id="apply-tempo" data-tr="Üçüne uygula">Apply to all three</button></div>
         <p id="tempo-status" role="status"></p>
       </form>
