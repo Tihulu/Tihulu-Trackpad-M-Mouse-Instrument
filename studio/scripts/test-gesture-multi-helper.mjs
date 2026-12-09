@@ -218,6 +218,19 @@ test("unchecked controls pass physical pedal and wheel exactly; hand loss leaves
   assert.deepEqual(p.sent,[[129,63,0],[177,64,0],[225,0,64]]);
 });
 
+test("panel adoption transfers keyboard control cleanup exactly once while preserving other forwarded controls", async () => {
+  const p=port(), k=new Keyboard();
+  const out=await createGestureOutput({mode:"midi",port:p,channel:2,keyboardInput:k,controllers:[]});
+  k.midi(145,63,90);k.midi(177,64,88);k.midi(225,23,77);k.midi(177,1,42);
+  out.panelControl("sustain",1,"pedal");out.panelControl("pitch",.75,"wheel");
+  out.releasePanelControl("pedal");out.releasePanelControl("wheel");
+  assert.deepEqual(p.sent.filter(bytes=>bytes[0]===177&&bytes[1]===64).at(-1),[177,64,88]);
+  p.sent=[];await out.close();
+  assert.equal(p.sent.length,4,"bridge and panel must not duplicate the same control release");
+  for(const expected of [[129,63,0],[177,64,0],[225,0,64],[177,1,0]])
+    assert.equal(p.sent.filter(bytes=>JSON.stringify(bytes)===JSON.stringify(expected)).length,1);
+});
+
 test("passthrough sustain cleanup retries on the same output without repeating successful physical wheel cleanup", async () => {
   const p=port(), k=new Keyboard();
   const out=await createGestureOutput({mode:"midi",port:p,keyboardInput:k,controllers:[]});

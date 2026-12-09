@@ -47,6 +47,161 @@ test("changing selected drum or sensitivity cannot inherit an armed stroke", () 
   assert.throws(() => gesture.configure(0), /sensitivity/);
 });
 
+const arm = gesture => {
+  gesture.sample(motion(0), 0);
+  assert.equal(gesture.sample(motion(0), 70).state, "ready");
+};
+
+test("flow response follows measured rebounds without holding still between strikes", () => {
+  const gesture = new AirDrumGesture();
+  arm(gesture);
+  const hits=[];
+  for (let beat=0;beat<12;beat++) {
+    const time=80+beat*100;
+    const strike=gesture.sample(motion(12),time);
+    if(strike.state==="hit") hits.push(time);
+    assert.equal(strike.phase,"strike");
+    assert.equal(gesture.sample(motion(4),time+16).state,"waiting");
+    assert.equal(gesture.sample(motion(-5),time+32).state,"waiting");
+    const rebound=gesture.sample(motion(-8),time+48);
+    assert.equal(rebound.state,"waiting"); // The lift is silent.
+    assert.equal(rebound.phase,"rebound");
+    gesture.sample(motion(-3.5),time+64);
+    gesture.sample(motion(4),time+80);
+  }
+  assert.equal(hits.length,12);
+  assert.ok(hits.slice(1).every((time,i)=>time-hits[i]===100));
+});
+
+test("sensor cadence and rotated grips preserve one hit per complete stroke", () => {
+  for(const [hz,period] of [[30,200],[60,100],[100,125],[120,100]]) {
+    for(const direction of [[1,0,0],[0,-1,0],[.6,0,.8]]) {
+      const gesture=new AirDrumGesture();arm(gesture);
+      const times=[];
+      // Seven sampled cycles include a rising threshold before each next peak.
+      for(let i=0;i<=Math.floor(6*period*hz/1000);i++) {
+        const time=i*1000/hz;
+        const magnitude=12*Math.cos(2*Math.PI*time/period);
+        const [x,y,z]=direction.map(axis=>axis*magnitude);
+        if(gesture.sample({x,y,z},80+time).state==="hit") times.push(time);
+      }
+      assert.equal(times.length,7,`${hz} Hz / ${period} ms / ${direction}`);
+      assert.ok(times.slice(1).every((time,i)=>time-times[i]>=75));
+    }
+  }
+});
+
+test("a rebound, decaying bounce and sustained force do not double a strike", () => {
+  const traces=[
+    [[12,80],[20,96],[19,140],[10,230],[20,350]],
+    [[18,80],[-14,112],[-10,128],[-5,160],[-2,200]],
+    [[18,80],[-12,112],[-6,128],[4,160],[7,180],[-4,210],[-3,226],[5,260]],
+  ];
+  for(const trace of traces) {
+    const gesture=new AirDrumGesture();arm(gesture);
+    assert.equal(trace.filter(([x,time])=>gesture.sample(motion(x),time).state==="hit").length,1);
+  }
+});
+
+test("one corrupt reverse sample and duplicate timestamps cannot arm a return", () => {
+  for(const duplicate of [false,true]) {
+    const gesture=new AirDrumGesture();arm(gesture);
+    assert.equal(gesture.sample(motion(12),80).state,"hit");
+    assert.equal(gesture.sample(motion(-16),128).state,"waiting");
+    if(duplicate) assert.equal(gesture.sample(motion(-16),128).state,"waiting");
+    assert.equal(gesture.sample(motion(12),180).state,"waiting");
+  }
+  const gesture=new AirDrumGesture();arm(gesture);
+  assert.equal(gesture.sample(motion(12),70).state,"ready");
+  assert.equal(gesture.sample(motion(12),80).state,"hit");
+});
+
+test("a too-early shake crossing is consumed and cannot become a delayed hit", () => {
+  const gesture=new AirDrumGesture();arm(gesture);
+  assert.equal(gesture.sample(motion(14),80).state,"hit");
+  gesture.sample(motion(-8),96);
+  gesture.sample(motion(-9),112);
+  assert.equal(gesture.sample(motion(16),128).state,"waiting");
+  assert.equal(gesture.sample(motion(18),176).state,"waiting");
+  assert.equal(gesture.sample(motion(20),240).state,"waiting");
+});
+
+test("sideways shaking invalidates a prepared return instead of choosing a new axis", () => {
+  const gesture=new AirDrumGesture();arm(gesture);
+  gesture.sample(motion(14),80);
+  gesture.sample(motion(-6),112);
+  gesture.sample(motion(-8),128);
+  assert.equal(gesture.sample({x:1,y:15,z:0},160).state,"waiting");
+  assert.equal(gesture.sample(motion(14),180).state,"waiting");
+  gesture.sample(motion(0),200);
+  gesture.sample(motion(0),270);
+  assert.equal(gesture.sample({x:0,y:14,z:0},280).state,"hit");
+});
+
+test("rebound evidence expires and an idle grip requires a fresh quiet baseline", () => {
+  const gesture=new AirDrumGesture();arm(gesture);
+  gesture.sample(motion(14),80);
+  gesture.sample(motion(-6),112);
+  gesture.sample(motion(-8),128);
+  gesture.sample(motion(4),240);
+  assert.equal(gesture.sample(motion(14),320).state,"waiting");
+  gesture.sample(motion(4),500);
+  const idle=gesture.sample(motion(-12),740);
+  assert.equal(idle.phase,"arming");
+  gesture.sample(motion(-12),760);
+  assert.equal(gesture.sample(motion(14),800).state,"waiting");
+});
+
+test("invalid, backwards and stale samples discard even a confirmed rebound", () => {
+  for(const interrupt of [
+    gesture=>gesture.sample(motion(NaN),144),
+    gesture=>gesture.sample(motion(-8),120),
+    gesture=>gesture.sample(motion(-8),600),
+    gesture=>gesture.reset(),
+  ]) {
+    const gesture=new AirDrumGesture();arm(gesture);
+    gesture.sample(motion(14),80);
+    gesture.sample(motion(-6),112);
+    gesture.sample(motion(-8),128);
+    interrupt(gesture);
+    assert.notEqual(gesture.sample(motion(14),650).state,"hit");
+    gesture.sample(motion(0),670);
+    gesture.sample(motion(0),740);
+    assert.equal(gesture.sample(motion(14),750).state,"hit");
+  }
+});
+
+test("quiet response retains isolated-hit rearming and configuration is atomic", () => {
+  const gesture=new AirDrumGesture(8,{response:"quiet"});arm(gesture);
+  gesture.sample(motion(14),80);
+  gesture.sample(motion(-6),112);
+  gesture.sample(motion(-8),128);
+  assert.equal(gesture.sample(motion(14),180).state,"waiting");
+  gesture.sample(motion(0),200);
+  assert.equal(gesture.sample(motion(0),270).state,"ready");
+  assert.equal(gesture.sample(motion(14),280).state,"hit");
+  gesture.configure(6);
+  assert.equal(gesture.response,"quiet");
+  assert.throws(()=>gesture.configure(11,{response:"unsupported"}),/response/);
+  assert.equal(gesture.threshold,6);
+  gesture.configure(8,{response:"rebound"});
+  assert.equal(gesture.response,"rebound");
+  assert.equal(gesture.sample(motion(14),300).state,"waiting");
+});
+
+test("flow preserves sensitivity and expressive velocity after an accent", () => {
+  for(const threshold of [6,8,11]) {
+    const gesture=new AirDrumGesture(threshold);arm(gesture);
+    const accent=gesture.sample(motion(36),80);
+    gesture.sample(motion(-12),112);
+    gesture.sample(motion(-10),128);
+    const ghost=gesture.sample(motion(threshold+.1),180);
+    assert.equal(ghost.state,"hit");
+    assert.ok(ghost.velocity<accent.velocity);
+    assert.ok(ghost.velocity>=.45 && ghost.velocity<=1);
+  }
+});
+
 function audio() {
   const sources = [], connections = [];
   const parameter = () => ({value:0, setValueAtTime(value){this.value=value;}, exponentialRampToValueAtTime(){}});
