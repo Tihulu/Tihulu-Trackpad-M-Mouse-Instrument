@@ -416,6 +416,13 @@ int main(int argc, char** argv)
             checkStudioMidi();
             return 0;
         }
+        if (argc == 3 && juce::String(argv[1]) == "--scale-only")
+        {
+            juce::ScopedJuceInitialiser_GUI messages;
+            Host host;
+            checkScale(host, argv[2]);
+            return 0;
+        }
         if (argc == 5 && juce::String(argv[1]) == "--pocket" && juce::String(argv[3]) == "--gamepad")
         {
             juce::ScopedJuceInitialiser_GUI messages;

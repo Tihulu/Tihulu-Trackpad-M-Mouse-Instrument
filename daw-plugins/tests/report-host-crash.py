@@ -20,7 +20,13 @@ with output.open("w") as log:
         log.write("\nFAILED TEST " + test["name"] + "\n")
         log.flush()
         try:
-            subprocess.run(["lldb", "--batch", "-o", "run", "-o", "thread backtrace all", "--", *test["command"]],
+            # Batch mode skips ordinary -o commands when the inferior crashes.
+            # Stop before malloc's abort where possible, and use -k for any
+            # other crash so the caller frames and loaded images are retained.
+            subprocess.run(["lldb", "--batch", "-o", "breakpoint set --name malloc_error_break",
+                            "-o", "run", "-o", "thread backtrace all", "-o", "image list", "-o", "register read",
+                            "-k", "thread backtrace all", "-k", "image list", "-k", "register read",
+                            "--", *test["command"]],
                            cwd=build, stdout=log, stderr=subprocess.STDOUT, timeout=180, check=False)
         except subprocess.TimeoutExpired:
             log.write("Native diagnostic exceeded its 180 second deadline.\n")

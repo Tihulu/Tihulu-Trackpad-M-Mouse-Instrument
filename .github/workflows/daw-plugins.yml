@@ -63,6 +63,18 @@ jobs:
           "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/pocket/test-pairing.py
       - name: Configure the instrument and controllers
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Verify the Scale VST host and song editor before the remaining bundles
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S daw-plugins -B build-daw -DTIHULU_HOST_CHECK_SCALE_ONLY=ON
+          cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluScaleSongCheck
+          python3 daw-plugins/tests/report-scale-symbols.py build-daw
+          set +e
+          ctest --test-dir build-daw -C Release --output-on-failure -R '^(ScaleHostRoundTrip|scale_song_library)$'
+          result=$?
+          if [ "$result" -ne 0 ]; then python3 daw-plugins/tests/report-host-crash.py build-daw; fi
+          cmake -S daw-plugins -B build-daw -DTIHULU_HOST_CHECK_SCALE_ONLY=OFF || exit $?
+          exit "$result"
       - name: Verify native Pocket MIDI and Gamepad editor cleanup
         if: runner.os == 'macOS'
         run: |

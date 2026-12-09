@@ -77,6 +77,7 @@ void runEditor() {
         juce::TextButton *load = nullptr, *pad = nullptr;
         std::exception_ptr failure;
         int step = 0;
+        double deadline = 0;
         Check() {
             plugin->prepareToPlay(48000, 512);
             editor.reset(plugin->createEditorAndMakeActive());
@@ -88,34 +89,58 @@ void runEditor() {
             load = control<juce::TextButton>(*editor, "Load song");
             pad = control<juce::TextButton>(*editor, "Song chord pad 1");
             require(search && choice && load && pad, "Native song controls are missing");
-            search->setText("ZOMBIE");
             startTimer(60);
+        }
+        void advance() { ++step; deadline = juce::Time::getMillisecondCounterHiRes() + 3000; }
+        bool ready(bool condition, const char* message) {
+            if (condition) return true;
+            const bool expired = juce::Time::getMillisecondCounterHiRes() >= deadline;
+            if (expired)
+                std::cerr << "Native song UI phase " << step << ": search=" << search->getText()
+                          << ", choices=" << choice->getNumItems() << ", selected=" << choice->getText()
+                          << ", loaded=" << songs.loadedSongID() << '\n';
+            require(!expired, message);
+            return false;
+        }
+        bool filtered(const char* title) const {
+            return choice->getNumItems() == 1
+                && tihulu::scale::songSearch(choice->getItemText(0)).contains(title);
         }
         void timerCallback() override {
             try {
-                switch (step++) {
+                switch (step) {
                     case 0:
-                        require(choice->getNumItems() == 1, "Native search did not filter Zombie");
+                        // Enter text after the native event loop starts. Text
+                        // changes and triggerClick are queued JUCE events; a
+                        // timer tick does not promise that either has run yet.
+                        search->setText("ZOMBIE");
+                        advance();
+                        break;
+                    case 1:
+                        if (!ready(filtered("zombie"), "Native search did not filter Zombie")) return;
                         choice->setSelectedItemIndex(0, juce::sendNotificationSync);
                         require(load->isEnabled(), "Native Load stayed disabled after selection");
                         load->triggerClick();
+                        advance();
                         break;
-                    case 1:
-                        require(songs.loadedSongID() == "cranberries-zombie", "Native Load did not select Zombie");
+                    case 2:
+                        if (!ready(songs.loadedSongID() == "cranberries-zombie", "Native Load did not select Zombie")) return;
                         require(pad->isEnabled() && render(*plugin) < 1e-8f, "Loading from native controls replayed a note");
                         pad->setState(juce::Button::buttonDown);
                         require(render(*plugin, 5) > .001f, "Holding the native chord pad produced no audio");
                         pad->setState(juce::Button::buttonNormal);
                         require(render(*plugin, 100) < 1e-5f, "Releasing the native chord pad left a voice");
                         search->setText("GULNIHAL");
+                        advance();
                         break;
-                    case 2:
-                        require(choice->getNumItems() == 1, "Native accent-insensitive search lost Gulnihal");
+                    case 3:
+                        if (!ready(filtered("gulnihal"), "Native accent-insensitive search lost Gulnihal")) return;
                         choice->setSelectedItemIndex(0, juce::sendNotificationSync);
                         load->triggerClick();
+                        advance();
                         break;
                     default:
-                        require(songs.loadedSongID() == "yine-bir-gulnihal", "Native Load lost the makam bank");
+                        if (!ready(songs.loadedSongID() == "yine-bir-gulnihal", "Native Load lost the makam bank")) return;
                         stopTimer(); juce::MessageManager::getInstance()->stopDispatchLoop();
                 }
             } catch (...) {

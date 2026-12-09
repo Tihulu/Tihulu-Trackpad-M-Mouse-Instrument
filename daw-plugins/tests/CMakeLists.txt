@@ -9,7 +9,13 @@ target_compile_features(TihuluPluginHostCheck PRIVATE cxx_std_17)
 target_compile_definitions(TihuluPluginHostCheck PRIVATE
     JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(TihuluPluginHostCheck PRIVATE juce::juce_audio_processors_headless)
-if(WIN32)
+set_target_properties(TihuluPluginHostCheck PROPERTIES
+    C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+    OBJCXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN TRUE)
+option(TIHULU_HOST_CHECK_SCALE_ONLY "Build the Scale host diagnostic before the remaining bundles" OFF)
+if(TIHULU_HOST_CHECK_SCALE_ONLY)
+    add_dependencies(TihuluPluginHostCheck TihuluScalePiano_VST3)
+elseif(WIN32)
     add_dependencies(TihuluPluginHostCheck TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3)
 else()
     add_dependencies(TihuluPluginHostCheck
@@ -27,6 +33,8 @@ get_target_property(gamepad_bundle TihuluGamepadStudioFX_VST3 JUCE_PLUGIN_ARTEFA
 get_target_property(surface_bundle TihuluTouchInstrument_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(helper_bundle TihuluTouchHelper_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(vocal_bundle TihuluVocalHaptics_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+add_test(NAME ScaleHostRoundTrip COMMAND TihuluPluginHostCheck --scale-only "${scale_bundle}")
+set_tests_properties(ScaleHostRoundTrip PROPERTIES TIMEOUT 30)
 add_test(NAME StudioPairHostRoundTrip
     COMMAND TihuluPluginHostCheck --pocket "${pocket_bundle}" --gamepad "${gamepad_bundle}")
 add_test(NAME TouchHelperVocalHostRoundTrip
