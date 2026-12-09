@@ -255,7 +255,6 @@ export function createGamepadPolling({onFrame, onGap=()=>{}, onStatus=()=>{}, is
   function start() {
     if(running)return;
     running=true;frozen=false;mainFocused=Boolean(main.document.hasFocus?.() ?? true);
-    listen(main,'tihulu-gamepad-frame',poll,offMain);
     listen(main.document,'visibilitychange',reconcile,offMain);
     listen(main,'focus',()=>{mainFocused=true;reconcile();},offMain);
     listen(main,'blur',()=>{mainFocused=false;reconcile();},offMain);

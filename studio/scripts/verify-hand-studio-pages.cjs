@@ -63,17 +63,38 @@ async function main() {
   }
   const versions = manifest.versionedAssets;
   assert.ok(versions && Object.keys(versions).length>0,"Missing revisioned player assets.");
-  const cohort = new Set(Object.values(versions));
+  const immutable = name=>/\.[0-9a-f]{40}\.(?:mjs|js|css)$/.test(name);
+  const cohort = new Set();
+  function verifyEntry(entry,revision) {
+    assert.match(revision,/^[0-9a-f]{40}$/);
+    const pending=[entry],seen=new Set();
+    while(pending.length) {
+      const name=pending.pop();
+      if(seen.has(name))continue;
+      seen.add(name);
+      assert.ok(manifest.files[name],"Unmanifested entry dependency: "+name);
+      const body=fs.readFileSync(path.join(root,"camera",name),"utf8");
+      for(const match of body.matchAll(/(["'])(\.\/[^"'\r\n]+)\1/g)) {
+        const target=match[2].slice(2);
+        if(target.startsWith("vendor/") || !/\.(?:mjs|js|css)$/.test(target))continue;
+        assert.ok(target.endsWith("."+revision+path.extname(target)),entry+" crosses source generations: "+target);
+        cohort.add(target);pending.push(target);
+      }
+    }
+  }
+  verifyEntry("index.html",manifest.sourceRevision);
+  verifyEntry("drums.html",manifest.airDrumsSourceRevision ?? manifest.upstreamSourceRevision ?? manifest.sourceRevision);
   for (const [alias,versioned] of Object.entries(versions)) {
     const extension=path.extname(alias);
-    assert.equal(versioned,alias.slice(0,-extension.length)+"."+manifest.sourceRevision+extension,alias);
+    assert.ok(immutable(versioned),alias+" needs an immutable source revision");
+    assert.equal(versioned.replace(/\.[0-9a-f]{40}(?=\.(?:mjs|js|css)$)/,""),alias);
     assert.ok(!versioned.startsWith("vendor/") && manifest.files[alias] && manifest.files[versioned],versioned);
     const body=fs.readFileSync(path.join(root,"camera",versioned),"utf8");
     assert.equal(body,fs.readFileSync(path.join(root,"camera",alias),"utf8"),alias);
     for (const match of body.matchAll(/(["'])(\.\/[^"'\r\n]+)\1/g)) {
       const target=match[2].slice(2);
       if (!target.startsWith("vendor/") && /\.(?:mjs|js|css)$/.test(target))
-        assert.ok(cohort.has(target),versioned+" imports an unversioned or missing dependency: "+target);
+        assert.ok(immutable(target) && manifest.files[target],versioned+" imports an unversioned or missing dependency: "+target);
     }
   }
   const types = {".html":"text/html", ".css":"text/css", ".mjs":"text/javascript", ".js":"text/javascript",
@@ -233,7 +254,7 @@ async function main() {
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(policyErrors,[]);
-    console.log(JSON.stringify({result:"PASS",sourceRevision:manifest.sourceRevision,scales,running,vendor,
+    console.log(JSON.stringify({result:"PASS",sourceRevision:manifest.sourceRevision,airDrumsSourceRevision:manifest.airDrumsSourceRevision,scales,running,vendor,
       versionedAssets:[...firstParty].sort(),songStop:"Song stopped. · Ready · position retained",
       widths:[320,390,768,1280],navigation:"Home → camera → song → drums → camera"},null,2));
   } finally {

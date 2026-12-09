@@ -68,6 +68,8 @@ jobs:
           python3 ../tools/test_entrypoint_modes.py
           python3 scripts/test_render_app_icon.py
       - name: Remote browser lifecycle tests
+        # Camera fixtures verify frame continuity; run browsers serially so
+        # concurrent renderer startup cannot consume their real frame budget.
         run: node --test --test-concurrency=1 scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs
       - name: Verify shared Gamepad drum presets
         run: |

@@ -24,6 +24,42 @@ Audit 25 November 2026; candidate base #161 c35bb0556c00cae8be943c5adf5d474f0a6c
 - Do not install over stable, merge, or release. Do not change safety deadlines, physical polyphony, or CI checks merely to obtain green.
 - New group routing/assistant: test fixed port identity on rename, cross-group CC ownership, note/Helper layer, MPE independent ports, no-send setup, cleanup debt and safe panic. Do not imply GarageBand parity.
 
+## Air Drums numbered tips leave the pens (9 December 2026)
+
+The owner reports that Air Drums is still poor after the `e85cb240` update and
+specifically identifies numbered tips 1 and 2 detaching or moving elsewhere.
+Keep this physical-camera acceptance issue open. Earlier idealized pixel and
+browser tests did not cover the demonstrated failure cases below.
+
+Reproductions against that baseline show a missing colored pen's number moving
+to an unchanged same-ink shaft in the room after one to three frames, including
+the previously saved color and shape modes. Another fixture shows a native
+detail crop overriding an accurate measured colored endpoint and placing the
+number up to about twelve sensor pixels down the barrel. Covering more of the
+grip drops thin colored pens even when their free tips remain visible. A partial
+shaft suggestion could also bypass the dotted overlay's normal travel bound.
+The saved shape mode also discarded the continuously visible, calibrated second
+pen when the first pen returned. Alternating room-wide exposure changes could
+make an unchanged lookalike satisfy the marked/automatic arrival check.
+
+Candidate changes retain established identities, require arrival evidence before
+relocation, constrain conflicting colored crop refinements, allow a bounded
+visible-tip measurement with a shorter grip, and bound partial-shaft overlays.
+Calibrated resting pens are protected from automatic scene recovery; arrival
+evidence subtracts the median whole-frame brightness change. A real canvas
+camera regression checks decoded frames against the actual numbered-tip DOM in
+both saved classic modes, including more than 400 ms of loss and both identities
+after return. Both modes fail the original baseline and pass the candidate.
+Negative regressions cover unchanged room objects, complete removal, covered
+tips, stale observations and unintended strikes; positive cases cover the real
+pen returning during continued flicker, holding still, moving between drums and
+existing rapid rolls. Publication can update the Air Drums dependency graph
+independently, retaining the already-published Hand Studio MIDI-panel graph and
+recording both immutable source revisions in the camera manifest.
+These are controlled pixel/browser observations. Real pens, lighting, camera
+exposure, grip changes and the actual user's saved setup still require a replay
+on the user's device before the reported symptom can be closed.
+
 ## Mac touch backlog and multiple helpers
 
 The R109 rehearsal recorded two touch stops. A Time Profiler take included a

@@ -1,12 +1,13 @@
+import {controlCC,controlRest,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {MelodyMidi} from './melody-midi.js';
-import {TunedMidi} from './tuned-midi.js?v=xbox-tuning-1';
+import {TunedMidi} from './tuned-midi.js';
 /** Web MIDI routing with explicit destinations and note/control ownership. */
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, number(value, fallback)));
 const int = (value, min, max, fallback = min) => Math.round(clamp(value, min, max, fallback));
-const CONTROL_CC = Object.freeze({ modulation: 1, volume: 7, pan: 10, expression: 11, sustain: 64, brightness: 74, reverb: 91, chorus: 93 });
-const RESET = Object.freeze({ pitch: 0, modulation: 0, expression: 1, volume: 1, pan: 0.5, sustain: 0, brightness: 0.82, reverb: 0.08, chorus: 0 });
+const CONTROL_CC = Object.freeze({ ...controlCC, modulation: 1, volume: 7, pan: 10, expression: 11, sustain: 64, brightness: 74, reverb: 91, chorus: 93 });
+const RESET = Object.freeze({ ...controlRest, pitch: 0, modulation: 0, expression: 1, volume: 1, pan: 0.5, sustain: 0, brightness: 0.82, reverb: 0.08, chorus: 0 });
 const destinationKey = (port, channel, value) => JSON.stringify([port, channel, value]);
 const now = () => globalThis.performance?.now?.() || Date.now();
 
@@ -204,6 +205,7 @@ export class MidiManager {
     return true;
   }
   control(outputId, channel, action, value, owner = 'global', mode = null) {
+    action=canonicalPanelAction(action);
     if (action === 'panic') { if (value) this.panic(outputId); return true; }
     if (action === 'pitchReset') { action = 'pitch'; value = 0; }
     const port = this._port(outputId);

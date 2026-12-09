@@ -190,7 +190,7 @@ for (const [scenario,title] of Object.entries({
   let server, browser, timer;
   try{
     const source=path.join(__dirname,"../Resources/gesture-player");
-    for(const name of fs.readdirSync(source))if(/\.(html|css|mjs)$/.test(name))
+    for(const name of fs.readdirSync(source))if(/\.(html|css|m?js)$/.test(name))
       fs.copyFileSync(path.join(source,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export async function loadPlayerTracker(){return {detect(){return {landmarks:[]};},close(){}};}");
     const driver='const report=value=>fetch("/result",{method:"POST",body:JSON.stringify(value)});'+
@@ -218,7 +218,7 @@ for (const [scenario,title] of Object.entries({
       }
       const source=files.get(request.url);
       if(!source){response.writeHead(404);response.end();return;}
-      response.setHeader("Content-Type",source.endsWith(".css")?"text/css":source.endsWith(".mjs")?"text/javascript":"text/html");
+      response.setHeader("Content-Type",source.endsWith(".css")?"text/css":/\.m?js$/.test(source)?"text/javascript":"text/html");
       response.end(fs.readFileSync(source));
     });
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});

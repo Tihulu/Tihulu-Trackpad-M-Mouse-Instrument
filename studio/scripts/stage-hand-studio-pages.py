@@ -22,6 +22,26 @@ POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
           "style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; "
           "worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
 VERSIONED_SUFFIXES = {".mjs", ".js", ".css"}
+LOCAL_ASSET = re.compile(r'''(["'])(\./[^"'\r\n]+)\1''')
+
+
+def entry_assets(files, entry):
+    """Follow this entry's literal first-party code and stylesheet dependencies."""
+    pending = [entry]
+    selected = {}
+    while pending:
+        name = pending.pop()
+        if name in selected:
+            continue
+        body = files[name]
+        selected[name] = body
+        for _, url in LOCAL_ASSET.findall(body.decode("utf-8")):
+            target = url[2:]
+            if not target.startswith("vendor/") and Path(target).suffix in VERSIONED_SUFFIXES:
+                if target not in files:
+                    raise ValueError("Missing camera dependency: " + name + " -> " + target)
+                pending.append(target)
+    return selected
 
 
 def versioned_assets(files, revision):
@@ -75,7 +95,7 @@ def public_html(body, revision, drums=False):
     return text.replace("</body>", footer + "</body>", 1).encode("utf-8")
 
 
-def stage(ref, vendor, site_root):
+def stage(ref, vendor, site_root, drums_only=False):
     revision = subprocess.check_output(["git", "rev-parse", "--verify", ref + "^{commit}"],
                                        cwd=REPO, text=True).strip()
     source = subprocess.check_output(["git", "archive", revision, *SOURCE_PATHS], cwd=REPO)
@@ -103,15 +123,34 @@ def stage(ref, vendor, site_root):
         files["drums.html"] = public_html(files["drums.html"], revision, drums=True)
         files["pages.css"] = (".publicInfo{max-width:1240px;margin:auto;padding:0 clamp(15px,4vw,60px) 24px;"
                               "color:#bdcdc3;font-size:.85rem;line-height:1.55}.publicInfo a{white-space:nowrap}\n").encode()
+        if drums_only:
+            files = entry_assets(files, "drums.html")
         files, versions = versioned_assets(files, revision)
-        manifest = {"sourceRevision":revision, "sourceURL":SOURCE_URL + "/tree/" + revision,
-                    "versionedAssets":versions,
-                    "files":{name:hashlib.sha256(body).hexdigest() for name, body in sorted(files.items())}}
+        digests = {name:hashlib.sha256(body).hexdigest() for name, body in sorted(files.items())}
+        if drums_only:
+            camera = site_root / "camera"
+            manifest = json.loads((camera / "source.json").read_text())
+            # A Hand-only publication can have a newer, independent module graph.
+            # Keep its entry and dependencies while updating the Air Drums graph.
+            for name, digest in manifest["files"].items():
+                if re.search(r"\.[0-9a-f]{40}\.(?:mjs|js|css)$", name):
+                    if hashlib.sha256((camera / name).read_bytes()).hexdigest() != digest:
+                        raise ValueError("An immutable camera asset changed: " + name)
+            manifest.update({"airDrumsSourceRevision":revision,
+                             "airDrumsSourceURL":SOURCE_URL + "/tree/" + revision,
+                             "versionedAssets":{**manifest["versionedAssets"], **versions},
+                             "files":{**manifest["files"], **digests}})
+        else:
+            manifest = {"sourceRevision":revision, "sourceURL":SOURCE_URL + "/tree/" + revision,
+                        "airDrumsSourceRevision":revision, "airDrumsSourceURL":SOURCE_URL + "/tree/" + revision,
+                        "versionedAssets":versions, "files":digests}
         files["source.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     camera = site_root / "camera"
     # Older revisioned modules remain available to tabs opened before this publish.
     for name, body in files.items():
         destination = camera / name
+        if re.search(r"\.[0-9a-f]{40}\.(?:mjs|js|css)$", name) and destination.exists() and destination.read_bytes() != body:
+            raise ValueError("Refusing to overwrite an existing camera generation: " + name)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(body)
     (site_root / ".nojekyll").touch()
@@ -130,7 +169,8 @@ def stage(ref, vendor, site_root):
             if count != 1:
                 raise ValueError("Could not add the camera link to the current Pages home.")
             home.write_text(text, encoding="utf-8")
-    print(json.dumps({"sourceRevision":revision, "cameraDirectory":str(camera), "files":len(files)}, indent=2))
+    print(json.dumps({"sourceRevision":revision, "cameraDirectory":str(camera), "files":len(files),
+                      "preservedHandEntry":drums_only}, indent=2))
 
 
 def main():
@@ -138,8 +178,9 @@ def main():
     parser.add_argument("--ref", required=True, help="Committed source revision to publish.")
     parser.add_argument("--vendor", required=True, type=Path, help="Verified local model and MediaPipe runtime.")
     parser.add_argument("--site-root", required=True, type=Path, help="Existing gh-pages/docs checkout directory.")
+    parser.add_argument("--drums-only", action="store_true", help="Update Air Drums while retaining the existing Hand entry and immutable graph.")
     args = parser.parse_args()
-    stage(args.ref, args.vendor, args.site_root)
+    stage(args.ref, args.vendor, args.site_root, args.drums_only)
 
 
 if __name__ == "__main__":

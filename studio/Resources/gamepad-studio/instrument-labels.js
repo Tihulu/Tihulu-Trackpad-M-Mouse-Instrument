@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { AXES, BUTTONS, DRUMS } from './core.js?v=drum-kits-1';
+import { AXES, BUTTONS, DRUMS } from './core.js';
 
 const drumsTr = {
   kick: 'Bas davul', snare: 'Trampet', closedhat: 'Kapalı hi-hat', openhat: 'Açık hi-hat',

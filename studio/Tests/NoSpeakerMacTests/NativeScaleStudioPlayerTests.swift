@@ -10,12 +10,83 @@ private final class ManualTestOutput {
     var closes = 0
     var localNotes = [Double]()
     var bytes = [[UInt8]]()
+    var localControls: [SensorCommand] = []
     var failOn: UInt8?
     lazy var player = NativeScaleStudioPlayer(localPlay: { _, frequency in self.localNotes.append(frequency) }, localMute: { _ in },
         localSuspend: {}, openPort: { self.opens += 1 }, send: { value in
             self.bytes.append(value)
             return self.failOn != value.first
-        }, closePort: { self.closes += 1 })
+        }, closePort: { self.closes += 1 }, localControl: { self.localControls.append($0) })
+}
+
+@MainActor
+@Test func nativeScalePanelUsesExistingToneAndCannotEditAnotherManualOrAnEndedSession() throws {
+    let fixture = ManualTestOutput(), view = UUID(), other = UUID(), owner = UUID()
+    let player = fixture.player, frozen = fixture.player.panelSession
+    let map = try #require(PhysicalKeyboardScaleMap.standardLock(intervals: [0,4,7], root: 60))
+    let pitch = try #require(ScalePianoKeys.pitch(60, map: map, locked: true))
+    player.releasePanel(owner, view: view, session: frozen, output: .midi)
+    #expect(fixture.opens == 0 && fixture.bytes.isEmpty)
+    player.begin(view, gesture: UUID(), pitch: pitch, output: .sound)
+    let volume = SensorCommand(.init(.controlChange, number: 7), value: 72)
+    #expect(player.sendPanel(volume, owner: owner, view: view, session: frozen, output: .sound))
+    #expect(fixture.localNotes == [pitch.frequency] && fixture.localControls.last == volume)
+    #expect(fixture.bytes.isEmpty && fixture.opens == 0)
+    #expect(!player.sendPanel(.init(.init(.controlChange, number: 74), value: 24), owner: owner, view: view, session: frozen, output: .sound))
+    #expect(!player.sendPanel(volume, owner: UUID(), view: other, session: frozen, output: .sound))
+    player.leave(view)
+    #expect(!player.sendPanel(volume, owner: owner, view: view, session: frozen, output: .midi))
+    #expect(fixture.opens == 0)
+}
+
+@MainActor
+@Test func nativeScalePanelSpringRestoresEachMicrotonalMemberAndSustainLayers() throws {
+    let fixture = ManualTestOutput(), view = UUID(), owner = UUID(), left = UUID(), right = UUID()
+    let player = fixture.player, frozen = fixture.player.panelSession
+    let tuning = try #require(MicrotonalKeyboardTuning(degrees: [0,150,700], rootMIDI: 60))
+    let map = try #require(PhysicalKeyboardScaleMap(tuning: tuning, inputRoot: 60, layout: .allKeys))
+    let c = try #require(ScalePianoKeys.pitch(60, map: map, locked: true))
+    let quarter = try #require(ScalePianoKeys.pitch(61, map: map, locked: true))
+    player.begin(view, gesture: left, pitch: c, output: .both)
+    player.begin(view, gesture: right, pitch: quarter, output: .both)
+    #expect(player.sendPanel(.init(.init(.pitchBend), value: 12000), owner: owner, view: view, session: frozen, output: .both))
+    #expect(player.sendPanel(.init(.init(.pitchBend), value: 8192), owner: owner, view: view, session: frozen, output: .both, release: true))
+    let restored = fixture.bytes.suffix(8)
+    #expect(restored.contains([0xe1,UInt8(c.bend & 127),UInt8(c.bend >> 7)]))
+    #expect(restored.contains([0xe2,UInt8(quarter.bend & 127),UInt8(quarter.bend >> 7)]))
+    #expect(fixture.localNotes.count == 2)
+    player.setSustain(true, owner: view)
+    #expect(player.sendPanel(.init(.init(.sustain), value: 127), owner: owner, view: view, session: frozen, output: .both))
+    player.end(view, gesture: left)
+    player.end(view, gesture: right)
+    player.setSustain(false, owner: view)
+    #expect(player.soundingKeys == [60,61])
+    player.releasePanel(owner, view: view, session: frozen, output: .both)
+    #expect(!player.sustain && player.soundingKeys.isEmpty)
+    #expect(!fixture.bytes.contains { $0[0] & 0xf0 == 0xb0 && $0[1] == 64 })
+    player.leave(view)
+}
+
+@MainActor
+@Test func nativeScaleBoundsRetireHeldKeysAndCompareExactFractionalPitch() throws {
+    let fixture = ManualTestOutput(), view = UUID(), gesture = UUID(), player = fixture.player
+    let frozen = player.panelSession
+    let tuning = try #require(MicrotonalKeyboardTuning(degrees: [0,150,700], rootMIDI: 60))
+    let map = try #require(PhysicalKeyboardScaleMap(tuning: tuning, inputRoot: 60, layout: .allKeys))
+    let c = try #require(ScalePianoKeys.pitch(60, map: map, locked: true))
+    let quarter = try #require(ScalePianoKeys.pitch(61, map: map, locked: true))
+    player.begin(view, gesture: gesture, pitch: quarter, output: .midi)
+    let range = try #require(MIDIPanelNoteRange(low: 60, high: 61))
+    #expect(player.setPanelRange(range, view: view, session: frozen))
+    #expect(player.soundingKeys.isEmpty && fixture.bytes.contains([0x81, quarter.anchor, 0]))
+    #expect(player.accepts(c) && !player.accepts(quarter))
+    player.move(view, gesture: gesture, pitch: c, output: .midi)
+    #expect(player.current == nil)
+    player.begin(view, gesture: UUID(), pitch: quarter, output: .midi)
+    #expect(player.current == nil)
+    player.begin(view, gesture: UUID(), pitch: c, output: .midi)
+    #expect(player.current == c)
+    player.leave(view)
 }
 
 @MainActor

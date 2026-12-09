@@ -12,7 +12,8 @@ const resources = fileURLToPath(new URL('../Resources/',import.meta.url));
 const root = mkdtempSync(join(tmpdir(),'tihulu-gamepad-kits-'));
 process.on('exit',()=>rmSync(root,{recursive:true,force:true}));
 writeFileSync(join(root,'package.json'),JSON.stringify({type:'module'}));
-for(const folder of ['gamepad-studio','shared'])
+// Core settings share note-range validation with the MIDI panel resources.
+for(const folder of ['gamepad-studio','shared','mobile-studio'])
   cpSync(join(resources,folder),join(root,folder),{recursive:true});
 mkdirSync(join(root,'camera'));
 cpSync(join(resources,'gesture-player/scale-catalog.mjs'),join(root,'camera/scale-catalog.mjs'));
