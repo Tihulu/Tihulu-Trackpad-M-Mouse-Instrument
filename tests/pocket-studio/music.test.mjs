@@ -753,3 +753,25 @@ test('air expression multiplies and pitch combines with continuous note glides w
   engine.releaseControl('air','panel-pitch');
   assert.deepEqual(wire.at(-1),[0xe3,0,80]);
 });
+
+test('resetting a family macro preserves a legacy CC claim, other macros and held member notes', async t => {
+  const {engine,wire,route}=setup(t);
+  await engine.start(); route('chords');
+  engine.setRoute('chords',{tuned:true,members:'5-7'});
+  engine.control('chords','cc:103',32/127,'axis');
+  engine.control('chords','bowPressure',96/127,'panel-bowPressure');
+  engine.control('chords','bowPosition',72/127,'panel-bowPosition');
+  engine.control('chords','sustain',1,'pedal');
+  engine.chordOn('pad',[60.25,63.75]);
+  engine.chordOff('pad');
+  wire.length=0;
+  engine.releaseControl('chords','panel-bowPressure');
+  assert.deepEqual(wire,[[0xb0,103,32],[0xb4,103,32],[0xb5,103,32]]);
+  assert.equal(engine.tuned.voices.size,2);
+  engine.releaseControl('chords','axis');
+  assert.deepEqual(wire.slice(3),[[0xb0,103,0],[0xb4,103,0],[0xb5,103,0]]);
+  wire.length=0;
+  engine.chordOn('extra',[67.25]);
+  assert.ok(isMessage(wire,[0xb6,104,72]));
+  assert.equal(wire.some(bytes=>bytes[1]===103),false);
+});
