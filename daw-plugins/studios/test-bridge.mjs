@@ -7,13 +7,14 @@ import {setTimeout as pause} from 'node:timers/promises';
 const source = readFileSync(new URL('./bridge.js', import.meta.url), 'utf8');
 const base = 'http://127.0.0.1:10666/editor/';
 const win = new EventTarget();
-win.__TihuluBoot = {client:'one', revision:7, storage:{bank:'old'}};
+win.__TihuluBoot = {client:'one', revision:7, storage:{bank:'old'},
+  hostContext:{trackName:'Vintage Mellotron', programs:[]}};
 const browser = {};
 const timers = new Set();
 let reload = false, retiredPage, response;
 const requests = [], beacons = [];
 const scope = {
-  window: win, navigator: browser, URL, AbortController, TextEncoder, DOMException, EventTarget, Event, Blob,
+  window: win, navigator: browser, URL, AbortController, TextEncoder, DOMException, EventTarget, Event, CustomEvent, Blob,
   setTimeout, clearTimeout, queueMicrotask, performance,
   document: {documentElement:{lang:'en'}, currentScript:{src:base + 'bridge.js'}, body:null},
   location: {origin:new URL(base).origin, reload() { reload = true; }, replace(url) { retiredPage = url; }},
@@ -37,6 +38,7 @@ try {
   assert.equal(out.name, 'DAW track');
   assert.equal(access.inputs.size, 0);
   assert.equal(win.localStorage.getItem('bank'), 'old');
+  assert.equal(win.TihuluFX.getHostContext().trackName, 'Vintage Mellotron');
   win.localStorage.setItem('bank', 'Hicaz');
   for (let i=0; i<150; i++) out.send([0xb0, 1, i % 128]);
   await pause(40);
@@ -47,6 +49,18 @@ try {
   assert.throws(()=>out.send([0x97,128,5]), /channel voice/);
   assert.throws(()=>win.localStorage.setItem('bank','a'.repeat(4*1024*1024)), /storage limit/);
   assert.equal(win.localStorage.getItem('bank'), 'Hicaz');
+
+  const contexts = [];
+  win.addEventListener('tihulu-host-context', event => contexts.push(event.detail));
+  response = async () => ({ok:true, status:200, json:async () => ({ok:true,
+    hostContext:{trackName:'Solo Flute', programs:[{channel:3, program:73, bankMSB:null, bankLSB:null}]}})});
+  out.send([0xb2,2,97]); await pause(15);
+  assert.equal(win.TihuluFX.getHostContext().trackName, 'Solo Flute');
+  assert.equal(win.TihuluFX.getHostContext().programs[0].program, 73);
+  assert.deepEqual(requests.at(-1).midi, [[0xb2,2,97]]);
+  out.send([0xb2,2,98]); await pause(15);
+  assert.equal(contexts.length, 1);
+  response = undefined;
 
   const when = performance.now()+30;
   out.send([0xe4,31,55],when); out.send([0x94,65,100],when);
@@ -62,6 +76,8 @@ try {
   out.send([0x92,60,80]);
   await pause(20);
   assert.throws(()=>out.send([0x92,65,70]),/unavailable/);
+  assert.equal(win.TihuluFX.getHostContext().trackName, '');
+  assert.equal(win.TihuluFX.getHostContext().programs.length, 0);
   await pause(1050);
   assert.equal(requests.at(-1).op,'panic');
   assert.equal(requests.flatMap(r=>r.midi).filter(([s,k])=>s===0x92&&k===60).length,1);
