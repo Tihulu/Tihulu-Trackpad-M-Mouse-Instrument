@@ -5,7 +5,7 @@
 
 [English](#guide-english) · [Türkçe bağlantısı](README.tr.md)
 
-DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için altı Audio Unit ve VST3 destekleyen programlar için aynı altı eklentinin VST3 sürümleri bulunur. Linux paketi altı VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
+DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad veya Magic Mouse’la, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için dokuz Audio Unit ve VST3 destekleyen programlar için aynı dokuz eklentinin VST3 sürümleri bulunur. Linux paketi dokuz VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
 
 | Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
@@ -15,19 +15,32 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Ba
 | **Tihulu Gamepad Studio FX** | MIDI FX | Dörde kadar uyumlu oyun kumandasını davul, nota, mikrotonal akor ve MIDI kontrollerine eşle. Her oyuncunun tuşlarını, repertuvarını ve sekansını düzenle. |
 | **Tihulu Touch Bar** | MIDI FX | Sekiz tuşu, sürekli kontrol veren şeridi, basılı tutulan veya kilitlenen sustain’i kullan. Eklenti penceresinde de çalabilirsin. |
 | **Tihulu Lid Pedal** | MIDI FX | Uyumlu Mac’in kapak açısını, elle girdiğin açıyı veya DAW otomasyonunu expression, sustain, pitch bend ya da seçtiğin MIDI kontrolüne çevir. |
+| **Tihulu Touch Instrument** | MIDI FX | Trackpad veya Magic Mouse ile eklentideki yüzeyden nota gönder. |
+| **Tihulu MIDI Helper** | MIDI FX | Harici MIDI klavyeyle çalarken dokunmatik yüzeyden ifade, pitch bend veya sustain gönder. |
+| **Tihulu Vocal Haptics** | Instrument | Yazdığın veya dikte ettiğin heceleri seslendir. Söz, nota veya ikisini birlikte Force Touch trackpad’e yönlendir. |
 
 ## Kurulum
 
 **Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.
 
-Elle kurmak için **Components** içindeki altı `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki altı `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan altı VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
+Elle kurmak için **Components** içindeki dokuz `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki dokuz `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan dokuz VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
 ## İlk sesi al
 
-1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına beş kontrolcüden birini ekle.
+1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına istediğin kontrolcüyü ekle.
 2. **REAPER**. Kanalın FX zincirinde kullanacağın **VST3** kontrolcüyü **VST3i: Tihulu Scale Piano** veya başka bir synth’in önüne koy. Harici bir MIDI klavye de kullanıyorsan kanalda MIDI girişini seç, kaydı hazırla ve giriş dinlemeyi aç. Diğer DAW’larda eklentinin ürettiği notalar, CC ve pitch bend mesajları sonraki enstrümana iletilmeli.
 3. **Hand, Pocket veya Gamepad**. Eklenti penceresinde **Türkçe**’ye tıkla. **Test notasını basılı tut** düğmesine bas. Sonraki enstrümandan C4 duyarsın. Bırak ve **Tarayıcıda aç**’ı seç. Açılan tam stüdyo editöründeki **DAW track** hedefi bu eklentinin bulunduğu kanala gider. **MIDI channel** ise o hedefte kullanılacak MIDI kanal numarasını seçer.
 4. Mac’te **Eklentide aç** ile editörü DAW’ın içinde de açabilirsin. Kamera, kumanda veya telefon bağlantısı bu görünümde kullanılamıyorsa **Tarayıcıda aç**’ı kullan. Aynı eklenti için yeni bir editör açıldığında kontrol yeni pencereye geçer. Çaldığın editörü açık tut. Eklentideki **Durdur** o örneğin çaldığı sesleri bırakır ve editör bağlantısını kapatır.
+
+### Trackpad, Magic Mouse ve klavyeyle ilk titreşim
+
+1. Logic’te bir **Software Instrument** kanalı aç. **Instrument → AU Instruments → Tihulu → Tihulu Vocal Haptics → Stereo** seç. Üstündeki **MIDI FX → Tihulu** menüsünden **Tihulu Touch Instrument** ekle.
+2. Touch Instrument’ın çalma alanında soldaki bölmeye basılı tut. Varsayılan başlangıç notası MIDI 60’tır (orta Do). Başka bir bölmeye sürüklediğinde perde değişir. Mac’te parmak konumlarını doğrudan kullanmak için **Trackpad parmak temasları** seçeneğini aç ve işaretçiyi alanın üzerinde tut. Magic Mouse için **Magic Mouse kaydırma** seç. Fareyi oynatmadan yüzeyinde parmağını kaydır. Yatay hareket, bulunduğun yerden daha tiz veya daha pes notaya gider. Tıklayıp sürüklemek için **İşaretçi / tıkla-sürükle** seç.
+3. Vocal Haptics’te dili **Türkçe** yap. **Titreşim kaynağı → Söz + Nota** ve **Force Touch’ı etkinleştir** seç. “Merhaba” yazılıyken tek bir notayı basılı tut. Hece göstergesi ilerlerken temel perde sabit kalır. Yeni bir nota çaldığında titreşimin perdesi değişir. Hece hızını **Hece süresi** ile ayarla. Uyumlu bir Mac trackpad’i gerekir. Magic Mouse burada çalma ve kontrol yüzeyidir.
+4. USB MIDI klavyeyle çalarken aynı kanalın **MIDI FX** yuvasına **Tihulu MIDI Helper** ekle. Klavyeden notayı tut, Helper’da klavyenin MIDI kanalını seç. Varsayılan dikey hareket expression (CC11) gönderir. Modülasyon, filtre, wah, sustain ve pitch bend de seçilebilir. Ekrandaki sustain düğmelerinden biri basılı tuttuğun sürece, diğeri ikinci tıklamana kadar çalışır. İlgili kontrolü destekleyen bir synth kullan. Vocal Haptics, nota perdesi için kanalın pitch bend’ini ve süre için sustain’i izler.
+5. Düz metin için **Dikte alanına git** düğmesine basıp Mac’inde ayarladığın dikte kısayolunu kullan veya yazıyı yapıştır. **Metni kopyala** ile yazıyı başka bir uygulamaya alabilirsin. **Söz → Metni çal** ile klavyeye basmadan cümleyi sentetik hecelerle dinle ve hisset. **Nota** modunda sözler devreye girmez. Yalnızca titreşimi denemek için **Şarkı sesini duy** seçeneğini kapat.
+
+Metin ve çalma ayarları DAW projesiyle kaydedilir. Alan 4096 karakter saklar, seslendirme ilk 128 heceyi kullanır. CHIMERA tarzı ses yerleşik bir formant sentezidir. Linux VST3 sürümünde ses ve hece göstergesi kullanılabilir. Fiziksel titreşim Mac’te, eklentide etkinleştirildiğinde çalışır.
 
 ### El kamerası ve mikrotonal akorlar
 
@@ -81,7 +94,7 @@ Ekransız Linux’ta CTest’i `xvfb-run -a` ile çalıştır. Steinberg doğrul
 
 <a name="guide-english"></a>
 
-Play a software instrument on a DAW track with your hands, phone, Xbox controller, Touch Bar or lid pedal. Each Mac build contains six Audio Units for Logic Pro and six VST3s. The Linux build contains the six VST3s. The standalone Mac app and the public studios can also act as MIDI sources.
+Play a software instrument on a DAW track with your hands, phone, Xbox controller, trackpad, Magic Mouse, Touch Bar or lid pedal. Each Mac build contains nine Audio Units for Logic Pro and nine VST3s. The Linux build contains the nine VST3s. The standalone Mac app and the public studios can also act as MIDI sources.
 
 | Plug-in | Insert in | Performance |
 | --- | --- | --- |
@@ -91,19 +104,32 @@ Play a software instrument on a DAW track with your hands, phone, Xbox controlle
 | **Tihulu Gamepad Studio FX** | MIDI FX | Map up to four compatible gamepads to drums, notes, tuned chords and MIDI controls. Edit player mappings and use song banks or the sequencer. |
 | **Tihulu Touch Bar** | MIDI FX | Play eight keys, a continuous control ribbon, momentary sustain or latched sustain. The editor has on-screen controls. |
 | **Tihulu Lid Pedal** | MIDI FX | Convert supported lid-angle readings, a manual angle or DAW automation into expression, sustain, pitch bend or another selected control. |
+| **Tihulu Touch Instrument** | MIDI FX | Send notes from the playing surface with a trackpad or Magic Mouse. |
+| **Tihulu MIDI Helper** | MIDI FX | Add expression, pitch bend or sustain from the surface while playing a MIDI keyboard. |
+| **Tihulu Vocal Haptics** | Instrument | Play synthetic syllables from typed or dictated text. Route words, notes or both to a compatible Force Touch trackpad. |
 
 ## Install
 
 **Mac.** Quit the DAW, extract the complete macOS ZIP for your architecture and double-click **Install Tihulu.command** inside the extracted folder. Keep the installer alongside **Components**, **VST3** and the checksum manifest. It verifies the package, installs in your user Library and runs Apple's Audio Unit validation. Reopen Logic. If an entry is missing, use **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection**. Preview builds use ad hoc signatures.
 
-For manual installation, copy the six `.component` bundles from **Components** into `~/Library/Audio/Plug-Ins/Components` and the six `.vst3` bundles from **VST3** into `~/Library/Audio/Plug-Ins/VST3`. Create the folders if needed. On Linux copy the six bundles from the Linux ZIP into `~/.vst3` and rescan your host.
+For manual installation, copy the nine `.component` bundles from **Components** into `~/Library/Audio/Plug-Ins/Components` and the nine `.vst3` bundles from **VST3** into `~/Library/Audio/Plug-Ins/VST3`. Create the folders if needed. On Linux copy the nine bundles from the Linux ZIP into `~/.vst3` and rescan your host.
 
 ## Hear the first note
 
-1. **Logic Pro**. Create a **Software Instrument** track. In its **Instrument** slot, choose **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo**. Open the piano and click a key. Then choose one of the five controllers in a **MIDI FX** slot above it.
+1. **Logic Pro**. Create a **Software Instrument** track. In its **Instrument** slot, choose **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo**. Open the piano and click a key. Then choose a controller in a **MIDI FX** slot above it.
 2. **REAPER**. Open the track's FX chain and place the desired Tihulu **VST3** controller before **VST3i: Tihulu Scale Piano** or another synth. When recording an external MIDI keyboard, choose the track input, arm the track and enable input monitoring. Other hosts need to forward plug-in MIDI, including CC and pitch bends, to the receiving instrument.
 3. **Hand, Pocket or Gamepad**. Click **Hold test note** in the native FX panel and hold it. You should hear C4 from the downstream instrument. Release, then click **Open in browser** to open the full editor linked to this particular track. The editor's MIDI destination is **DAW track**. The MIDI **channel** controls which channel the receiving synth listens to.
 4. On macOS, **Open in plug-in** also opens the editor within the DAW. Use **Open in browser** for camera, gamepad and phone pairing when the host's embedded browser has limited hardware support. Opening a new editor for the same instance transfers control to that editor. Keep the playing editor open. **Stop** in the native panel releases that instance's performance and disconnects its editor.
+
+### First vibration with a trackpad, Magic Mouse or keyboard
+
+1. Create a **Software Instrument** track in Logic. Select **Instrument → AU Instruments → Tihulu → Tihulu Vocal Haptics → Stereo**. Above it, insert **MIDI FX → Tihulu → Tihulu Touch Instrument**.
+2. Hold the leftmost zone on the Touch Instrument pad for middle C (MIDI 60). Drag across the zones to change pitch. On macOS select **Trackpad finger contacts** and keep the pointer over the pad to play from physical finger positions. On a Magic Mouse select **Magic Mouse swipe** and slide a finger along its top while the pointer is over the pad. Horizontal swipes move up or down from the current note. Select **Pointer / click-drag** to play by clicking instead.
+3. In Vocal Haptics select **Taptic source → Words + Notes**, then **Arm Force Touch**. Hold one note with the default “Merhaba” in the text field. The carrier keeps its pitch across changing syllables. Play a different note to change it. Adjust **Syllable length** to hear and feel the movement more slowly. A compatible Force Touch trackpad provides vibration. The Magic Mouse serves as a controller.
+4. To play from a USB MIDI keyboard, insert **Tihulu MIDI Helper** in a MIDI FX slot. Match its output channel to the keyboard. Hold a keyboard note and move vertically on the Helper pad for expression (CC11). Other choices include modulation, filter, wah, sustain and pitch bend. **Hold sustain** acts while pressed. **Lock sustain** stays on until clicked again. Use a receiving synth that responds to the selected control. The Vocal Haptics instrument follows channel pitch bend and sustain.
+5. For dictation, click **Focus for Dictation** in Vocal Haptics and use your configured macOS Dictation shortcut, or type or paste lyrics. **Copy text** copies the transcript. Select **Words → Play text** to hear and feel the syllables without a MIDI keyboard. **Notes** follows the notes alone. Turn off **Audible voice** to feel the result in silence.
+
+The project recalls your text and musical settings. The field stores up to 4096 characters and renders the first 128 syllables. The built-in formant synthesizer creates a CHIMERA-style vocal timbre. The Linux VST3 offers audio and the syllable monitor. Physical output requires an explicitly armed, compatible macOS trackpad.
 
 ### Hand camera and microtonal chords
 

@@ -5,6 +5,9 @@ on:
       - daw-plugins/**
       - studio/Resources/**
       - studio/scripts/prepare-hand-landmarker.py
+      - studio/Package.swift
+      - studio/Sources/NoSpeakerCore/**
+      - studio/Sources/NoSpeakerMac/**
       - .github/workflows/daw-plugins.yml
   push:
     branches: [main]
@@ -12,6 +15,9 @@ on:
       - daw-plugins/**
       - studio/Resources/**
       - studio/scripts/prepare-hand-landmarker.py
+      - studio/Package.swift
+      - studio/Sources/NoSpeakerCore/**
+      - studio/Sources/NoSpeakerMac/**
       - .github/workflows/daw-plugins.yml
   workflow_dispatch:
 permissions:
@@ -73,7 +79,10 @@ jobs:
             "build-daw/TihuluLidPedal_artefacts/Release/AU/Tihulu Lid Pedal.component" \
             "build-daw/TihuluHandStudioFX_artefacts/Release/AU/Tihulu Hand Studio FX.component" \
             "build-daw/TihuluPocketStudioFX_artefacts/Release/AU/Tihulu Pocket Studio FX.component" \
-            "build-daw/TihuluGamepadStudioFX_artefacts/Release/AU/Tihulu Gamepad Studio FX.component"
+            "build-daw/TihuluGamepadStudioFX_artefacts/Release/AU/Tihulu Gamepad Studio FX.component" \
+            "build-daw/TihuluTouchInstrument_artefacts/Release/AU/Tihulu Touch Instrument.component" \
+            "build-daw/TihuluTouchHelper_artefacts/Release/AU/Tihulu MIDI Helper.component" \
+            "build-daw/TihuluVocalHaptics_artefacts/Release/AU/Tihulu Vocal Haptics.component"
       - name: Package the validated plug-ins
         run: bash daw-plugins/scripts/package.sh build-daw "$RUNNER_TEMP/tihulu-plugins"
       - name: Verify the Mac double-click installer

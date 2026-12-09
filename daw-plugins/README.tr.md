@@ -2,7 +2,7 @@
 
 [English](README.md#guide-english) · Türkçe
 
-DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için altı Audio Unit ve VST3 destekleyen programlar için aynı altı eklentinin VST3 sürümleri bulunur. Linux paketi altı VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
+DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad veya Magic Mouse’la, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için dokuz Audio Unit ve VST3 destekleyen programlar için aynı dokuz eklentinin VST3 sürümleri bulunur. Linux paketi dokuz VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
 
 | Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
@@ -12,19 +12,32 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, Touch Ba
 | **Tihulu Gamepad Studio FX** | MIDI FX | Dörde kadar uyumlu oyun kumandasını davul, nota, mikrotonal akor ve MIDI kontrollerine eşle. Her oyuncunun tuşlarını, repertuvarını ve sekansını düzenle. |
 | **Tihulu Touch Bar** | MIDI FX | Sekiz tuşu, sürekli kontrol veren şeridi, basılı tutulan veya kilitlenen sustain’i kullan. Eklenti penceresinde de çalabilirsin. |
 | **Tihulu Lid Pedal** | MIDI FX | Uyumlu Mac’in kapak açısını, elle girdiğin açıyı veya DAW otomasyonunu expression, sustain, pitch bend ya da seçtiğin MIDI kontrolüne çevir. |
+| **Tihulu Touch Instrument** | MIDI FX | Trackpad veya Magic Mouse ile eklentideki yüzeyden nota gönder. |
+| **Tihulu MIDI Helper** | MIDI FX | Harici MIDI klavyeyle çalarken dokunmatik yüzeyden ifade, pitch bend veya sustain gönder. |
+| **Tihulu Vocal Haptics** | Instrument | Yazdığın veya dikte ettiğin heceleri seslendir. Söz, nota veya ikisini birlikte Force Touch trackpad’e yönlendir. |
 
 ## Kurulum
 
 **Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.
 
-Elle kurmak için **Components** içindeki altı `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki altı `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan altı VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
+Elle kurmak için **Components** içindeki dokuz `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki dokuz `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan dokuz VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
 ## İlk sesi al
 
-1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına beş kontrolcüden birini ekle.
+1. **Logic Pro**. Bir **Software Instrument** kanalı oluştur. **Instrument** yuvasında **AU Instruments → Tihulu → Tihulu Scale Piano → Stereo** seç. Piyano penceresinde bir tuşa tıklayıp sesi kontrol et. Ardından enstrümanın üstündeki **MIDI FX** yuvasına istediğin kontrolcüyü ekle.
 2. **REAPER**. Kanalın FX zincirinde kullanacağın **VST3** kontrolcüyü **VST3i: Tihulu Scale Piano** veya başka bir synth’in önüne koy. Harici bir MIDI klavye de kullanıyorsan kanalda MIDI girişini seç, kaydı hazırla ve giriş dinlemeyi aç. Diğer DAW’larda eklentinin ürettiği notalar, CC ve pitch bend mesajları sonraki enstrümana iletilmeli.
 3. **Hand, Pocket veya Gamepad**. Eklenti penceresinde **Türkçe**’ye tıkla. **Test notasını basılı tut** düğmesine bas. Sonraki enstrümandan C4 duyarsın. Bırak ve **Tarayıcıda aç**’ı seç. Açılan tam stüdyo editöründeki **DAW track** hedefi bu eklentinin bulunduğu kanala gider. **MIDI channel** ise o hedefte kullanılacak MIDI kanal numarasını seçer.
 4. Mac’te **Eklentide aç** ile editörü DAW’ın içinde de açabilirsin. Kamera, kumanda veya telefon bağlantısı bu görünümde kullanılamıyorsa **Tarayıcıda aç**’ı kullan. Aynı eklenti için yeni bir editör açıldığında kontrol yeni pencereye geçer. Çaldığın editörü açık tut. Eklentideki **Durdur** o örneğin çaldığı sesleri bırakır ve editör bağlantısını kapatır.
+
+### Trackpad, Magic Mouse ve klavyeyle ilk titreşim
+
+1. Logic’te bir **Software Instrument** kanalı aç. **Instrument → AU Instruments → Tihulu → Tihulu Vocal Haptics → Stereo** seç. Üstündeki **MIDI FX → Tihulu** menüsünden **Tihulu Touch Instrument** ekle.
+2. Touch Instrument’ın çalma alanında soldaki bölmeye basılı tut. Varsayılan başlangıç notası MIDI 60’tır (orta Do). Başka bir bölmeye sürüklediğinde perde değişir. Mac’te parmak konumlarını doğrudan kullanmak için **Trackpad parmak temasları** seçeneğini aç ve işaretçiyi alanın üzerinde tut. Magic Mouse için **Magic Mouse kaydırma** seç. Fareyi oynatmadan yüzeyinde parmağını kaydır. Yatay hareket, bulunduğun yerden daha tiz veya daha pes notaya gider. Tıklayıp sürüklemek için **İşaretçi / tıkla-sürükle** seç.
+3. Vocal Haptics’te dili **Türkçe** yap. **Titreşim kaynağı → Söz + Nota** ve **Force Touch’ı etkinleştir** seç. “Merhaba” yazılıyken tek bir notayı basılı tut. Hece göstergesi ilerlerken temel perde sabit kalır. Yeni bir nota çaldığında titreşimin perdesi değişir. Hece hızını **Hece süresi** ile ayarla. Uyumlu bir Mac trackpad’i gerekir. Magic Mouse burada çalma ve kontrol yüzeyidir.
+4. USB MIDI klavyeyle çalarken aynı kanalın **MIDI FX** yuvasına **Tihulu MIDI Helper** ekle. Klavyeden notayı tut, Helper’da klavyenin MIDI kanalını seç. Varsayılan dikey hareket expression (CC11) gönderir. Modülasyon, filtre, wah, sustain ve pitch bend de seçilebilir. Ekrandaki sustain düğmelerinden biri basılı tuttuğun sürece, diğeri ikinci tıklamana kadar çalışır. İlgili kontrolü destekleyen bir synth kullan. Vocal Haptics, nota perdesi için kanalın pitch bend’ini ve süre için sustain’i izler.
+5. Düz metin için **Dikte alanına git** düğmesine basıp Mac’inde ayarladığın dikte kısayolunu kullan veya yazıyı yapıştır. **Metni kopyala** ile yazıyı başka bir uygulamaya alabilirsin. **Söz → Metni çal** ile klavyeye basmadan cümleyi sentetik hecelerle dinle ve hisset. **Nota** modunda sözler devreye girmez. Yalnızca titreşimi denemek için **Şarkı sesini duy** seçeneğini kapat.
+
+Metin ve çalma ayarları DAW projesiyle kaydedilir. Alan 4096 karakter saklar, seslendirme ilk 128 heceyi kullanır. CHIMERA tarzı ses yerleşik bir formant sentezidir. Linux VST3 sürümünde ses ve hece göstergesi kullanılabilir. Fiziksel titreşim Mac’te, eklentide etkinleştirildiğinde çalışır.
 
 ### El kamerası ve mikrotonal akorlar
 
