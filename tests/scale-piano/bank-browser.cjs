@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// node tests/scale-piano/bank-browser.cjs URL [STAGE_URL]
+const assert = require('node:assert/strict');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const legacy = ['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled',
+  'kanun','ney','tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass'];
+const storeKey = 'tihulu-scale-piano-v1';
+
+function midiFixture() {
+  window.soundBankMessages = [];
+  const output = {id:'bank-test',name:'External instrument',type:'output',state:'connected',
+    send:bytes=>soundBankMessages.push([...bytes])};
+  Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:new Map(),outputs:new Map([[output.id,output]])})});
+}
+
+async function checkChoices(page,catalog,lang='en',group='all') {
+  const expected=catalog.presets.filter(p=>group==='all'||p.group===group);
+  const options=await page.locator('#preset option').evaluateAll(nodes=>nodes.map(n=>({id:n.value,name:n.textContent})));
+  assert.equal(options.length,expected.length);
+  assert.deepEqual(options.map(x=>x.id).sort(),expected.map(p=>p.id).sort());
+  for(const option of options)assert.equal(option.name,expected.find(p=>p.id===option.id).name[lang],option.id+' label');
+}
+
+async function run(url,stageURL) {
+  assert.ok(url,'Pass the Scale Piano URL');
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || process.env.PEN_CHROME_BIN,
+    args:process.getuid?.()===0?['--no-sandbox']:[]});
+  try {
+    let context=await browser.newContext({viewport:{width:1280,height:900}});
+    await context.addInitScript(midiFixture);
+    let page=await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url);await page.waitForSelector('#preset option',{state:'attached'});
+    const catalog=await page.evaluate(async()=>{
+      const response=await fetch('./sound-bank.json');
+      if(!response.ok)throw Error('Sound catalogue HTTP '+response.status);
+      return response.json();
+    });
+    assert.equal(catalog.presets.length,50);assert.equal(catalog.groups.length,10);
+    assert.deepEqual(catalog.presets.slice(0,15).map(p=>p.id),legacy,'existing sound IDs and order remain stable');
+    assert.equal(await page.locator('#soundBank option').count(),11);
+    assert.equal(await page.inputValue('#preset'),'grand-piano');
+    await checkChoices(page,catalog);
+
+    // Every visible choice resolves to its stable saved ID and correct acoustic description.
+    for(const preset of catalog.presets) {
+      await page.selectOption('#preset',preset.id);
+      assert.equal(await page.inputValue('#preset'),preset.id);
+      if(preset.id!=='grand-piano')assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).preset,storeKey),preset.id);
+      assert.match(await page.innerText('#soundInfo'),preset.kind==='sample'?/Recorded instrument/:/Instrument model/);
+      assert.match(await page.innerText('#soundInfo'),preset.kind==='sample'||preset.naturalDecay>0?/Naturally fades/:/Sustains while/);
+    }
+    for(const group of catalog.groups) {
+      await page.selectOption('#soundBank',group.id);
+      await checkChoices(page,catalog,'en',group.id);
+      const selected=await page.inputValue('#preset');
+      assert.ok(catalog.presets.some(p=>p.id===selected && p.group===group.id),
+        'bank selects a playable member: '+group.id);
+    }
+
+    await page.selectOption('#soundBank','turkish');await page.selectOption('#preset','oud');
+    await page.selectOption('#soundBank','all');assert.equal(await page.inputValue('#preset'),'oud','showing all keeps the selected sound');
+    await page.selectOption('#soundBank','turkish');assert.equal(await page.inputValue('#preset'),'oud','same-family filter keeps the sound');
+    await page.click('#lang');await checkChoices(page,catalog,'tr','turkish');
+    assert.equal(await page.locator('#soundLibrary').getAttribute('aria-label'),'Dahili ses');
+    await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
+    assert.equal(await page.inputValue('#soundBank'),'turkish');assert.equal(await page.inputValue('#preset'),'oud');
+    assert.equal(await page.locator('html').getAttribute('lang'),'tr');
+    await page.click('#lang');await page.selectOption('#soundBank','all');
+
+    // A built-in sound must never pretend to select an external instrument patch.
+    await page.click('#connect');await page.selectOption('#output','bank-test');
+    await page.selectOption('#mode','midi');
+    assert.equal(await page.isDisabled('#preset'),true);assert.equal(await page.isDisabled('#soundBank'),true);
+    assert.match(await page.innerText('#soundInfo'),/MIDI instrument supplies the sound/);
+    await page.selectOption('#mode','both');assert.equal(await page.isDisabled('#preset'),false);
+    await page.evaluate(()=>soundBankMessages.length=0);
+    await page.selectOption('#preset','drawbar-organ');await page.selectOption('#preset','kanun-sampled');
+    assert.match(await page.innerText('#soundInfo'),/Choose the MIDI destination/);
+    assert.equal(await page.evaluate(()=>soundBankMessages.some(([s,c])=>(s&240)===192||((s&240)===176&&(c===0||c===32)))),false,
+      'local sound changes do not emit Program Change or Bank Select');
+    await page.selectOption('#mode','internal');
+
+    for(const width of [320,390,480,768,1280]) {
+      await page.setViewportSize({width,height:900});
+      const sizes=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,
+        controls:['soundBank','preset'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,width:r.width};})}));
+      assert.ok(sizes.overflow<=1,'no page overflow at '+width);
+      for(const size of sizes.controls)assert.ok(size.height>=44&&size.width>=110&&size.left>=0&&size.right<=width+1,'usable sound selector at '+width+' '+JSON.stringify(size));
+    }
+    // Existing saved sounds survive the new grouping. Inconsistent/obsolete filters recover.
+    for(const preset of legacy) {
+      await page.evaluate(({key,preset})=>localStorage.setItem(key,JSON.stringify({preset,soundBank:'mallets'})),{key:storeKey,preset});
+      await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
+      assert.equal(await page.inputValue('#preset'),preset,'saved '+preset);
+      assert.equal(await page.inputValue('#soundBank'),'all');
+    }
+    await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({preset:'removed-voice',soundBank:'unknown-bank'})),storeKey);
+    await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
+    assert.equal(await page.inputValue('#preset'),'grand-piano');assert.equal(await page.inputValue('#soundBank'),'all');
+
+    if(stageURL) {
+      // Retire the many restored document/audio contexts before mounting four
+      // instruments together. Keep the actual saved state across this boundary.
+      const storageState=await context.storageState();await context.close();
+      context=await browser.newContext({storageState,viewport:{width:1440,height:1000}});
+      await context.addInitScript(midiFixture);page=await context.newPage();
+      page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(stageURL);
+      const element=await page.waitForSelector('iframe[data-studio="piano"]',{state:'attached'});
+      const frame=await element.contentFrame();await frame.waitForSelector('#preset option',{state:'attached'});
+      await checkChoices(frame,catalog);
+      await frame.selectOption('#soundBank','mallets');
+      const selected=catalog.presets.filter(p=>p.group==='mallets').at(-1).id;
+      await frame.selectOption('#preset',selected);
+      assert.equal(await frame.inputValue('#preset'),selected,'Stage uses the same sound bank');
+      await page.reload();
+      const reloaded=await (await page.waitForSelector('iframe[data-studio="piano"]',{state:'attached'})).contentFrame();
+      await reloaded.waitForSelector('#preset option',{state:'attached'});
+      assert.equal(await reloaded.inputValue('#preset'),selected,'Stage restores the stable selected sound');
+    }
+    assert.deepEqual(errors,[],'no application exceptions');
+    console.log('Scale sound banks passed: 50 named sounds, 10 filters, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
+    await context.close();
+  } finally {await browser.close();}
+}
+run(process.argv[2],process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});

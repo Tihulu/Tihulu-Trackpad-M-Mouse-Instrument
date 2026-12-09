@@ -14,6 +14,8 @@ on:
       - 'tests/pocket-studio/**'
       - 'tests/instrument-panels/**'
       - 'docs/scale-piano/**'
+      - 'tests/scale-piano/**'
+      - tools/generate-scale-sounds-web.py
       - tools/refresh-panel-app-assets.py
       - tools/refresh-pocket-assets.py
       - 'tests/performance-studio/**'
@@ -25,6 +27,8 @@ on:
       - 'tests/pocket-studio/**'
       - 'tests/instrument-panels/**'
       - 'docs/scale-piano/**'
+      - 'tests/scale-piano/**'
+      - tools/generate-scale-sounds-web.py
       - tools/refresh-panel-app-assets.py
       - tools/refresh-pocket-assets.py
       - 'docs/gamepad-studio/**'
@@ -77,6 +81,7 @@ jobs:
           node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs
           python tools/refresh-pocket-assets.py --check
           python tools/refresh-panel-app-assets.py --check
+          python tools/generate-scale-sounds-web.py --check
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/rumble-browser.py --root docs
       - name: Verify song tempos in the ensemble and stage
@@ -95,6 +100,10 @@ jobs:
           node tests/pocket-studio/native-panel-browser.cjs http://127.0.0.1:8765/mobile-studio/native-panel.html
           node tests/pocket-studio/note-range-browser.cjs http://127.0.0.1:8765/mobile-studio/
           node tests/instrument-panels/ui-browser.cjs http://127.0.0.1:8765/
+          node tests/scale-piano/sound-browser.cjs http://127.0.0.1:8765/scale-piano/
+          node tests/scale-piano/audio-audit-browser.cjs http://127.0.0.1:8765/scale-piano/
+          node tests/scale-piano/ui-browser.cjs http://127.0.0.1:8765/scale-piano/
+          node tests/scale-piano/bank-browser.cjs http://127.0.0.1:8765/scale-piano/ 'http://127.0.0.1:8765/?view=stage'
       - name: Verify spring pitch bend with real pointer gestures
         run: |
           python -m http.server 8766 --bind 127.0.0.1 --directory docs > "$RUNNER_TEMP/pitch-spring-server.log" 2>&1 &

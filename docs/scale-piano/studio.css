@@ -126,11 +126,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   margin:.35rem 0 0;
 }
 
-.sound {
-  min-width:234px;
+.sound-library {
+  width:min(50%,480px);
+  flex-shrink:0;
+  display:grid;
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  gap:9px 12px;
 }
 
-.sound>span,label>span:first-child {
+.sound-library label {
+  min-width:0;
+}
+
+.sound-library .detail {
+  grid-column:1/-1;
+  margin:0;
+}
+
+.sound-library select {
+  min-height:44px;
+}
+
+select:disabled {
+  cursor:default;
+  opacity:.65;
+}
+
+label>span:first-child {
   display:block;
   font-size:.78rem;
   font-weight:660;
@@ -543,9 +565,9 @@ footer a {
     margin:16px 0;
     align-items:flex-start;
   }
-  .sound {
-    min-width:0;
-    width:38%;
+  .sound-library {
+    width:46%;
+    grid-template-columns:1fr;
   }
   .settings {
     grid-template-columns:1fr;
@@ -589,18 +611,10 @@ footer a {
   .intro p {
     margin-top:1px;
   }
-  .sound {
-    display:flex;
+  .sound-library {
     width:100%;
-    align-items:center;
-    gap:9px;
-  }
-  .sound>span {
-    margin:0;
-  }
-  .sound select {
-    min-height:34px;
-    padding:4px 9px;
+    grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+    gap:8px;
   }
   .keys {
     min-width:0;

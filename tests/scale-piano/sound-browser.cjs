@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node tests/scale-piano/sound-browser.cjs http://localhost:8000/scale-piano/
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 async function check(url){
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
   try{
@@ -32,6 +32,25 @@ async function check(url){
         const [a,b,c]=scores.slice(best-1,best+2);
         return sr/(best+.5*(a-c)/(a-2*b+c));
       }
+      function fundamental(data,start,end,expected){
+        // A real multi-string pluck has strong, independently moving partials.
+        // Whole-wave autocorrelation biases its fundamental estimate. Measure
+        // the actual F0 peak through a Hann window; retain the same cents gate.
+        const first=Math.floor(start*sr),length=Math.floor((end-start)*sr),scores=[];
+        for(let cents=-65;cents<=65;cents++){
+          const coefficient=2*Math.cos(2*Math.PI*expected*2**(cents/1200)/sr);
+          let previous=0,before=0;
+          for(let i=0;i<length;i++){
+            const value=data[first+i]*(.5-.5*Math.cos(2*Math.PI*i/(length-1)))+coefficient*previous-before;
+            before=previous;previous=value;
+          }
+          scores.push(Math.log(Math.max(1e-30,previous**2+before**2-coefficient*previous*before)));
+        }
+        let best=0;for(let i=1;i<scores.length;i++)if(scores[i]>scores[best])best=i;
+        const [a,b,c]=scores.slice(Math.max(0,best-1),best+2);
+        const offset=best>0&&best<scores.length-1?.5*(a-c)/(a-2*b+c):0;
+        return expected*2**((-65+best+offset)/1200);
+      }
       const measured=[];
       for (const id of ['grand-piano','kanun-sampled']){
         const ctx=offline(1.5), error=[];
@@ -45,7 +64,8 @@ async function check(url){
         await atPedal;engine.handleMIDI([0xb4,64,127]);engine.noteOff('test');await ctx.resume();
         await atMute;engine.handleMIDI([0xb4,11,0]);engine.handleMIDI([0xb4,64,0]);await ctx.resume();
         const data=(await rendering).getChannelData(0), f=440*2**(.25/12), target=f*2**(2/12);
-        measured.push({id,notes:[pitch(data,.09,.18,f),pitch(data,.305,.37,target)],expected:[f,target],
+        const estimate=id==='kanun-sampled'?fundamental:pitch;
+        measured.push({id,notes:[estimate(data,.09,.18,f),estimate(data,.305,.37,target)],expected:[f,target],
           held:rms(data,.402,.45),quiet:rms(data,1.32,1.45),error});
       }
       const ctx=offline(.7);
@@ -59,11 +79,14 @@ async function check(url){
       const localPattern=delayed.synth.live.size;
       delayed.panic();
       const timbres=[];
+      // Measure every bell/bar mode as well as ordinary harmonics. Integer-only
+      // bins cannot distinguish instruments whose overtones are noninteger.
+      const ratios=[...new Set([1,2,3,4,5,6,7,...PIANO_PRESETS.filter(p=>p.kind==='inharmonic').flatMap(p=>p.ratios)])].sort((a,b)=>a-b);
       for(const item of PIANO_PRESETS.filter(p=>p.id!=='kanun-sampled')){
         const c=offline(.50),e=new PianoEngine({createContext:()=>c});e.configure({preset:item.id});e.noteOn('test',69,110);
         const data=(await c.startRendering()).getChannelData(0);
         const spectrum=[];
-        for(let h=1;h<=7;h++){
+        for(const h of ratios){
           let re=0,im=0;
           for(let i=.15*sr;i<.35*sr;i++){const phase=2*Math.PI*440*h*i/sr;re+=data[i]*Math.cos(phase);im+=data[i]*Math.sin(phase);}
           spectrum.push(Math.hypot(re,im));
