@@ -37,7 +37,14 @@ export class MidiManager {
     return this.access ? Array.from(this.access.inputs.values()).filter(port => port.state !== 'disconnected').map(port => ({ id: port.id, name: port.name || 'MIDI input', manufacturer: port.manufacturer || '', state: port.state, connection: port.connection })) : [];
   }
   setBluetoothPort(port) {
-    if (this.bluetoothPort) this.panic(this.bluetoothPort.id);
+    if (this.bluetoothPort) {
+      this.panic(this.bluetoothPort.id);
+      // The next chosen BLE peripheral may have a different identity.
+      for (const channel of this._channels.get(this.bluetoothPort.id) || [])
+        this._pedalsDown.delete(destinationKey(this.bluetoothPort.id, channel, 'sustain'));
+      this._channels.delete(this.bluetoothPort.id);
+      this._pendingSilence.delete(this.bluetoothPort.id);
+    }
     this.bluetoothPort=port; this._refresh();
   }
   setPeerOutput(sender) {
@@ -247,7 +254,7 @@ export class MidiManager {
       if (target && portId !== target) continue;
       // A paired receiver may share its bus with another performer. Its
       // explicitly released notes and controller owners above are sufficient.
-      if (portId === this._peer?.id) continue;
+      if (portId === this._peer?.id || portId === this.bluetoothPort?.id) continue;
       for (const channel of channels) {
         const status = 0xb0 | (channel - 1);
         const ok = this.send(portId, [status, 64, 0]);

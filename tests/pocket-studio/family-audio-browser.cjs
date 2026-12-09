@@ -12,6 +12,7 @@ async function run(url) {
       const {SoundEngine} = await import('./audio.js');
       const {panelControls,assignableCCs,customAction,canonicalPanelAction} = await import('./panel-controls.js');
       const specs = panelControls.filter(c=>c.pitchedOnly);
+      const onset = new Set(['tongue','hammerNoise','pickNoise','lipAttack']);
       const sr = 24000;
       // Send two copies of the same patch to opposite channels. Only the right
       // channel receives each edit, so the stereo render measures the actual
@@ -43,11 +44,11 @@ async function run(url) {
         else at(0,begin);
         at(.18,()=>{
           audio.setControl(1,spec.action,spec.initial===0?.95:0);
-          if (spec.action==='tongue') startNotes(spec);
+          if (onset.has(spec.action)) startNotes(spec);
         });
         at(.59,()=>{
           audio.setControl(1,spec.action,spec.initial/127);
-          if (spec.action==='tongue') startNotes(spec);
+          if (onset.has(spec.action)) startNotes(spec);
           if (spec.action==='filterLfoRate') for (const bus of [0,1]) audio.setControl(bus,'filterLfo',0);
         });
         at(1.03,()=>{
@@ -75,12 +76,12 @@ async function run(url) {
         rows.push({action,cc,learn,legacy:customAction('cc:'+cc),canonical:canonicalPanelAction('cc:'+cc),
           assignable:assignableCCs.includes(cc),voices:audio.activeVoiceCount,
           before:difference(original,edited,start+.08,start+.15),
-          changed:difference(original,edited,start+.192,start+(spec.action==='tongue'?.215:.58)),
+          changed:difference(original,edited,start+.192,start+(onset.has(spec.action)?.225:.58)),
           reset:difference(original,edited,start+.87,start+1)});
       }
       return rows;
     });
-    assert.equal(results.length,17);
+    assert.equal(results.length,35);
     assert.equal(new Set(results.map(r=>r.cc)).size,results.length);
     for (const row of results) {
       const detail=JSON.stringify(row);
@@ -93,7 +94,7 @@ async function run(url) {
       assert.ok(row.changed > .0001,detail);
       assert.ok(row.reset < .00003,detail);
     }
-    console.log('PASS 17 family controls alter rendered audio; independent resets recover the original held or rearticulated sound.');
+    console.log('PASS 35 family controls alter rendered audio; independent resets recover the original held or rearticulated sound.');
   } finally { await browser.close(); }
 }
 run(process.argv[2] || 'http://localhost:8000/mobile-studio/').catch(error=>{console.error(error);process.exitCode=1;});

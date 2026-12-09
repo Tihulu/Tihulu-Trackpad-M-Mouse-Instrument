@@ -60,7 +60,8 @@ export class BluetoothMidi {
   send(bytes) {
     if(!this.io)throw Error('Disconnected');
     if(this.queue.length>=256){this.close();throw Error('Bluetooth MIDI queue full');}
-    this.queue.push(encodeMidi(bytes)); this.drain();
+    this.queue.push(encodeMidi(bytes));
+    if(!this.writing)this.currentWrite=this.drain();
   }
   async drain() {
     if(this.writing)return;
@@ -75,12 +76,22 @@ export class BluetoothMidi {
     } catch { if(generation===this.generation)this.close(); }
     finally {if(generation===this.generation)this.writing=false;}
   }
+  async finishAndClose() {
+    const generation=this.generation;
+    let timer;
+    try {
+      await Promise.race([this.currentWrite, new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
+    } finally {
+      clearTimeout(timer);
+      if(generation===this.generation)this.close();
+    }
+  }
   close() {
     this.generation++;
     const device=this.device;
     this.io?.removeEventListener('characteristicvaluechanged',this.notify);
     device?.removeEventListener('gattserverdisconnected',this.disconnected);
-    this.device=null;this.io=null;this.writing=false;this.queue=[];
+    this.device=null;this.io=null;this.writing=false;this.queue=[];this.currentWrite=undefined;
     if(device?.gatt.connected)device.gatt.disconnect();
     if(device)this.onClose();
   }
