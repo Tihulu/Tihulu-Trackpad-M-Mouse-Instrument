@@ -3,7 +3,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../StudioSession.h"
 #include "PocketBluetoothSetup.h"
+#include <chrono>
+#include <condition_variable>
 #include <iostream>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 
@@ -76,21 +79,25 @@ struct Editor {
 
 #if JUCE_MAC
 struct Synth : juce::MidiInputCallback {
-    juce::CriticalSection lock;
+    std::mutex lock;
+    std::condition_variable received;
     juce::Array<juce::var> heard;
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& msg) override {
         const auto* data = msg.getRawData();
         if (msg.getRawDataSize() != 3 || data[0] >= 0xf0) return;
-        const juce::ScopedLock guard(lock);
-        heard.add(juce::var(juce::Array<juce::var>{int(data[0]), int(data[1]), int(data[2])}));
+        {
+            const std::lock_guard<std::mutex> guard(lock);
+            heard.add(juce::var(juce::Array<juce::var>{int(data[0]), int(data[1]), int(data[2])}));
+        }
+        received.notify_all();
     }
     bool has(const char* value) {
         const auto message = juce::JSON::parse(value);
-        for (int attempt = 0; attempt < 150; ++attempt) {
-            { const juce::ScopedLock guard(lock); if (heard.contains(message)) return true; }
-            juce::Thread::sleep(10);
-        }
-        return false;
+        // Keep the intended silence window independent of scheduler coalescing:
+        // 150 short sleeps can stretch beyond the host's eight-second idle lease.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+        std::unique_lock<std::mutex> guard(lock);
+        return received.wait_until(guard, deadline, [&] { return heard.contains(message); });
     }
 };
 
