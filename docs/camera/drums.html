@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Drum Pads &amp; Air Drums · Tihulu Instrument</title>
-<link rel="stylesheet" href="./drums.e7f90f21d69e4a672673994698177cc4c0c5325c.css">
-<script type="module" src="./drum-player.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs"></script>
+<link rel="stylesheet" href="./drums.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.css">
+<script type="module" src="./drum-player.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="./pages.e7f90f21d69e4a672673994698177cc4c0c5325c.css">
+<link rel="stylesheet" href="./pages.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.css">
 </head>
 <body>
 <header><span>Tihulu Instrument</span><a href="./">Hand Studio</a><a href="https://tihulu.github.io/Tihulu-Web-Studio/">Tihulu Studios</a><button type="button" id="cameraLanguage" lang="tr" aria-label="Türkçeye geç">Türkçe</button></header>
 <main>
 <h1>Drum Pads &amp; Air Drums</h1>
+<p class="studioIntro">Play with two pens, a phone or the pads. Shape a kit around your reach and keep your own setups.</p>
 <div class="transport soundTransport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button><p id="soundStatus" role="status">This device · percussion</p></div>
+<div class="performanceStrip" aria-label="Drum performance"><output id="lastDrumHit" aria-live="off">No hits yet</output><meter id="drumVelocity" min="0" max="127" value="0" aria-label="Last hit velocity"></meter><output id="drumHitCount" aria-live="off">0</output><span>hits</span><button id="resetDrumStats" type="button">Clear count</button></div>
 <section id="penKit" aria-labelledby="penHeading">
 <div class="penHeading"><h2 id="penHeading">Two-pen camera kit</h2>
 <div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
@@ -32,6 +34,7 @@
 <span id="penTip0" class="penTip firstTip" aria-hidden="true" hidden>1</span><span id="penTip1" class="penTip secondTip" aria-hidden="true" hidden>2</span>
 </div>
 </div>
+<div class="penLiveMonitor" aria-label="Live pen tracking"><output id="penLive0" aria-live="off" data-state="missing">1 · Camera off</output><output id="penLive1" aria-live="off" data-state="missing">2 · Camera off</output></div>
 </div>
 <p class="hint" id="penInstructions">Aim left or right to choose a lane. Tap down at any height and lift slightly to play again.</p>
 <div class="kitReadout"><p id="penCameraStatus" role="status">Camera off</p><p id="penFrameStatus" aria-live="off"></p></div><p id="penTrackingStatus" aria-live="off"></p>
@@ -47,6 +50,11 @@
 <button id="penMoveToggle" type="button" aria-pressed="false" aria-describedby="penMoveStatus" disabled>Move with a pen</button>
 <p id="penMoveStatus" class="hint" role="status" hidden></p>
 </div>
+<div id="kitEditTools" hidden>
+<div class="transport historyControls"><button id="undoKit" type="button" disabled>Undo edit</button><button id="redoKit" type="button" disabled>Redo edit</button></div>
+<div class="layoutControls"><label>Arrange pieces<select id="penLayoutPreset"><option value="standard">Standard kit</option><option value="compact">Compact reach</option><option value="left">Left-handed kit</option><option value="grid">Practice grid</option></select></label><button id="applyPenLayout" type="button">Apply layout</button></div>
+<p class="hint">Layouts move your pieces and preserve their sounds. Undo restores the previous arrangement.</p>
+</div>
 <div id="zoneEditor" hidden>
 <div class="settings"><label>Selected piece<select id="zoneChoice"></select></label><label>Drum sound<select id="zoneSound"></select></label></div>
 <div class="zonePosition">
@@ -55,9 +63,16 @@
 <label>Width (%)<input type="number" id="zoneWidth" min="4" max="100" step=".1" inputmode="decimal"></label>
 <label>Height (%)<input type="number" id="zoneHeight" min="4" max="100" step=".1" inputmode="decimal"></label>
 </div>
+<div class="zoneMixer"><label>Piece level<input id="zoneLevel" type="range" min="0" max="150" value="100" step="1"><output id="zoneLevelValue">100%</output></label><label class="check"><input id="zoneMute" type="checkbox">Mute this piece</label></div>
+<div class="layoutControls"><label>Swap position with<select id="swapZone"><option value="">Choose another piece</option></select></label><button id="swapPositions" type="button">Swap positions</button><button id="resetZone" type="button">Reset this position</button></div>
 <div class="transport"><button id="addZone" type="button">Add piece</button><button id="removeZone" type="button">Remove selected piece</button></div>
 <p class="hint" id="penSaveStatus">Your kit layout is saved in this browser.</p>
 </div>
+<details id="penPresetLibrary"><summary>My kits &amp; files</summary>
+<div class="settings"><label>Kit name<input id="penKitName" type="text" maxlength="80" autocomplete="off" placeholder="My drum kit"></label><label>Saved kits<select id="savedPenKit"><option value="">Choose a saved kit</option></select></label></div>
+<div class="transport"><button id="savePenKit" type="button">Save kit</button><button id="loadPenKit" type="button" disabled>Load kit</button><button id="deletePenKit" type="button" disabled>Delete saved kit</button><button id="exportPenKit" type="button">Export kit</button><label class="fileImport">Import kit<input id="importPenKit" type="file" accept=".json,application/json"></label></div>
+<p id="penPresetStatus" class="hint" role="status">Keep up to 24 kits on this device, or export one to another app.</p>
+</details>
 <details id="penSettings"><summary>Tracking &amp; calibration</summary>
 <div class="settings"><label>Tracking method<select id="penTrackMode"><option value="shaft">Shaft tracking</option><option value="shape">Classic · shape and color</option><option value="color">Sampled pens · color or outline</option></select></label>
 <label>Tracked end<select id="penTipEnd"><option value="auto">Auto · free end</option><option value="upper">Upper end</option><option value="lower">Lower end</option></select></label>
@@ -71,6 +86,10 @@
 <div class="settings"><label>Play through<select id="drumOutput"><option value="synth">This device · synth</option><option value="midi">MIDI output</option><option value="both">This device and MIDI</option></select></label>
 <label id="drumPortRow">MIDI destination<select id="drumPort"><option value="">Choose a destination</option></select></label></div>
 <button id="scanDrumMIDI" type="button">Find MIDI destinations</button><p id="drumMidiStatus" role="status"></p>
+<details id="drumDynamics"><summary>Feel &amp; dynamics</summary><div class="settings">
+<label>Velocity response<select id="drumCurve"><option value="natural">Natural</option><option value="soft">Light touch</option><option value="hard">Wide dynamics</option><option value="fixed">Fixed strength</option></select></label>
+<label>Fixed velocity<input id="drumFixedVelocity" type="range" min="1" max="127" value="100" disabled><output id="drumFixedValue">100</output></label>
+</div><p class="hint">Velocity response affects sound and MIDI together. Tracking sensitivity controls which movements count as strikes.</p></details>
 </section>
 <section aria-labelledby="padHeading"><h2 id="padHeading">Drum pads</h2>
 <div id="pads" aria-label="Drum pads"></div>
@@ -82,12 +101,13 @@
 <div class="settings">
 <label for="strikePad">Strike sound<select id="strikePad"></select></label>
 <label for="sensitivity">Sensitivity<select id="sensitivity"><option value="6">Gentle movement</option><option value="8" selected>Standard</option><option value="11">Firm movement</option></select></label>
+<label>Phone response<select id="motionResponse"><option value="rebound">Flow · lift and strike</option><option value="quiet">Separate hits · hold still</option></select></label>
 </div>
 <div class="transport"><button id="startMotion" type="button">Enable air stick</button><button id="stopMotion" type="button" disabled>Stop air stick</button></div>
 <p id="motionStatus" role="status">Motion off</p>
 <p class="hint">Keep a secure grip and use small movements. Motion needs fresh sensor readings.</p>
 </section>
 </main>
-<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/e7f90f21d69e4a672673994698177cc4c0c5325c/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/e7f90f21d69e4a672673994698177cc4c0c5325c">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
+<footer class="publicInfo"><p>Camera processing and sound run on this device. <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/7b8beb28b55fde99c1f0ce516369e905b24fbc9d/docs/HAND_STUDIO.md">Help</a> · <a href="https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/tree/7b8beb28b55fde99c1f0ce516369e905b24fbc9d">Source code</a> · <a href="./LICENSING.md">Licenses</a></p></footer>
 </body>
 </html>

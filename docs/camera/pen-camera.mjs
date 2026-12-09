@@ -1,8 +1,8 @@
-import {performanceTimers} from './performance-timers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {mountPenKit} from "./pen-kit.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {performanceTimers} from './performance-timers.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {mountPenKit} from "./pen-kit.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {
@@ -64,7 +64,7 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
   const tracker=createPenTracker();
   const canvas=document.createElement("canvas");
   let context=null;
-  const kit=mountPenKit({onStrike:(sound,velocity)=>hit(sound,velocity,"kit"),onChange:resetTracking,onSample:sample,onMark:sampleShaftReference,onApplyMarks:applyMarks,frameAvailable:()=>Boolean(run && !run.stale)});
+  const kit=mountPenKit({onStrike:(sound,velocity,gain=1)=>hit(sound,velocity,"kit",gain),onChange:resetTracking,onSample:sample,onMark:sampleShaftReference,onApplyMarks:applyMarks,frameAvailable:()=>Boolean(run && !run.stale)});
   function message(id,key) {
     const text=key ? strings[key][cameraLanguage==="tr"?1:0] : "";
     if(get(id).textContent!==text) get(id).textContent=text;
@@ -212,18 +212,23 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
       s.meterTime=0;s.frames=0;s.meterCount=-1;
       return;
     }
+    const trackingStarted=performance.now();
     context??=canvas.getContext("2d",{willReadFrequently:true});
     context.drawImage(video,0,0,width,height);
     const pixels=context.getImageData(0,0,width,height);
     const playing=!kit.editing && kit.sampling==null;
     const result=tracker.update(pixels,now,playing ? kit.zones : [],readArea);
+    const trackingMs=performance.now()-trackingStarted;
+    s.trackingMs=s.trackingMs===undefined ? trackingMs : s.trackingMs*.8+trackingMs*.2;
     const sounded=[];
     if(playing)for(const event of result.hits) {
       const sound=kit.soundFor(event.zoneId);
-      if(sound && hit(sound,event.velocity,"pen"))sounded.push(event);
+      const gain=kit.gainFor?.(event.zoneId)??1;
+      if(sound && gain>0 && hit(sound,event.velocity,"pen",gain))
+        sounded.push({...event,velocity:Math.min(1,event.velocity*gain)});
     }
     const estimates=kit.renderTips(result.pens,now,tracker.regions,result.estimates);
-    for(const event of sounded)kit.flash(event.zoneId,event.pen);
+    for(const event of sounded)kit.flash(event.zoneId,event.pen,event.velocity);
     const count=result.pens.filter(Boolean).length;
     s.frames++;
     const interval=!s.meterTime || now-s.meterTime>=650;
@@ -233,7 +238,13 @@ export function mountPenCamera({activateSound,hit,release,onChange}) {
     }
     if(interval || s.meterCount!==count){
       const suffix=cameraLanguage==="tr" ? "uç" : "tips";
-      get("penFrameStatus").textContent=video.videoWidth+" × "+video.videoHeight+(s.fps ? " · "+s.fps+" fps" : "")+" · "+count+"/2 "+suffix;
+      const processing=cameraLanguage==="tr" ? "ms takip" : "ms tracking";
+      const meter=get("penFrameStatus");
+      meter.textContent=video.videoWidth+" × "+video.videoHeight+(s.fps ? " · "+s.fps+" fps" : "")+
+        " · "+Math.round(s.trackingMs)+" "+processing+" · "+count+"/2 "+suffix;
+      meter.dataset.trackingMs=s.trackingMs.toFixed(1);
+      meter.dataset.fps=String(s.fps||0);
+      meter.dataset.slow=String(Boolean(s.fps && s.fps<20));
       s.meterCount=count;
     }
     showAcquisition(result.pens,estimates);

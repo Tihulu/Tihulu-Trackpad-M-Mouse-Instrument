@@ -146,8 +146,9 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             env = {**os.environ, "PLAYWRIGHT_MODULE": str(driver / "package")}
             if executable:
                 env["CHROME_BIN"] = executable
-            for script in ["ensemble-browser.cjs", "window-browser.cjs"]:
-                subprocess.run([str(driver / "node"), str(root.parent / "tests/performance-studio" / script),
+            for script in ["performance-studio/ensemble-browser.cjs", "performance-studio/window-browser.cjs",
+                           "pocket-studio/daw-pairing-browser.cjs"]:
+                subprocess.run([str(driver / "node"), str(root.parent / "tests" / script),
                                 f"http://127.0.0.1:{server.server_port}/"], env=env, check=True)
         print(f"PASS {engine}: four live panels, persistent layouts, tempo, language, mobile and independent recovery")
     server.shutdown()

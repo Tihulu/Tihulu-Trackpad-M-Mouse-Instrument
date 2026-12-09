@@ -1,6 +1,6 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {studioScales} from "./scale-catalog.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.6988026f47b1aeedae467cd255123ca601edc907.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.6988026f47b1aeedae467cd255123ca601edc907.mjs";
+import {studioScales} from "./scale-catalog.6988026f47b1aeedae467cd255123ca601edc907.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";
@@ -91,7 +91,7 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.updatePreset.hidden=!loadedID || !store?.list().some(item=>item.id===loadedID);
     ui.presetDescription.textContent=!item ? (mine ? cameraText("Your named song and instrument setups will appear here.") : "")
       : mine ? cameraText(item.setup.kind==="repertoire" ? cameraText("Saved repertoire bank and performance settings.") : item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
-      : item.meter+" · "+(item.description[cameraLanguage] || item.description.en);
+      : item.meter+" · "+songTempoLabel(item,cameraLanguage)+" · "+(item.description[cameraLanguage] || item.description.en);
     const chords=item?.chords || item?.setup?.assignments || [];
     ui.presetVoices.replaceChildren(...chords.map((chord,index)=>{
       const li=document.createElement("li"); li.textContent=chord.label || chord.name || "Chord "+(index+1); return li;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -170,7 +170,7 @@ class Candidates {
     if(this.width===w && this.height===h)return;
     this.width=w;this.height=h;
     this.mask=new Uint8Array(w*h);this.colourMask=new Uint8Array(w*h);this.saturated=new Uint8Array(w*h);this.warm=new Uint8Array(w*h);this.grey=new Uint8Array(w*h);
-    this.faintMotion=new Uint8Array(w*h);this.motion=new Uint8Array(w*h);this.hasHistory=false;
+    this.faintMotion=new Uint8Array(w*h);this.motion=new Uint8Array(w*h);this.hasHistory=false;this.hasOutlineHistory=false;
     this.integral=new Uint32Array((w+1)*(h+1));this.queue=new Int32Array(w*h);
   }
   prepareOutline(frame) {
@@ -179,15 +179,21 @@ class Candidates {
     this.faintMotion.fill(0);
     if(this.outlineRGB?.length!==n*4)this.outlineRGB=new Uint8Array(n*4);
     const rgba=this.outlineRGB,src=frame.data;
+    let movingArea=0;
     for(let y=0;y<h;y++){
       const row=Math.floor((y+.5)*frame.height/h)*frame.width;
       for(let x=0;x<w;x++){
         const offset=4*(row+Math.floor((x+.5)*frame.width/w)),i=y*w+x,p=i*4;
         const r=src[offset],g=src[offset+1],b=src[offset+2];
-        rgba[p]=r;rgba[p+1]=g;rgba[p+2]=b;rgba[p+3]=(77*r+150*g+29*b)>>8;
+        const light=(77*r+150*g+29*b)>>8;
+        this.faintMotion[i]=this.hasOutlineHistory && Math.abs(light-rgba[p+3])>=5 ? 1 : 0;
+        movingArea+=this.faintMotion[i];
+        rgba[p]=r;rgba[p+1]=g;rgba[p+2]=b;rgba[p+3]=light;
         this.warm[i]=r>45 && r>g*1.09 && g>b*1.03 && r-b>14 ? 1 : 0;
       }
     }
+    if(movingArea>n*.45)this.faintMotion.fill(0);
+    this.hasOutlineHistory=true;
   }
   outlines(model,tipEnd) {
     const {width:w,height:h,outlineRGB:rgb,mask}=this;
@@ -372,14 +378,17 @@ class Candidates {
         const i=y*w+x,sx=Math.min(frame.width-1,Math.floor((x+.5)*frame.width/w));
         const p=(sy*frame.width+sx)*4,r=data[p],g=data[p+1],b=data[p+2];mask[i]=0;
         this.warm[i]=r>45 && r>g*1.09 && g>b*1.03 && r-b>14 ? 1 : 0;
+        // A saved color identifies material, not the physical object. Keep
+        // arrival evidence in color mode too, so a missing pen cannot hand its
+        // number to a same-colored object that has been in the room all along.
+        const luminance=(77*r+150*g+29*b)>>8;
+        const change=this.hasHistory ? Math.abs(luminance-grey[i]) : 0;
+        this.motion[i]=change>=20 ? 1 : 0;this.faintMotion[i]=change>=5 ? 1 : 0;movingArea+=this.faintMotion[i];
+        grey[i]=luminance;
         if(shape) {
           this.colourMask[i]=data[p+3]>=128?shaftColour(r,g,b):0;
           const peak=Math.max(r,g,b),chroma=peak-Math.min(r,g,b);
           this.saturated[i]=chroma>35 && chroma>peak*.45 ? 1 : 0;
-          const luminance=(77*r+150*g+29*b)>>8;
-          const change=this.hasHistory ? Math.abs(luminance-grey[i]) : 0;
-          this.motion[i]=change>=20 ? 1 : 0;this.faintMotion[i]=change>=5 ? 1 : 0;movingArea+=this.faintMotion[i];
-          grey[i]=luminance;
           rowSum+=grey[i];integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+rowSum;
           if(data[p+3]>=128 && grey[i]<160 && Math.max(r,g,b)-Math.min(r,g,b)<65)mask[i]=3;
         } else if(data[p+3]>=128) {
@@ -400,9 +409,9 @@ class Candidates {
       }
     }
     this.hasHistory=true;
+    if(movingArea>mask.length*.45){this.motion.fill(0);this.faintMotion.fill(0);}
     if(!shape)return;
     // Exposure changes across the frame must not turn room edges into moving pens.
-    if(movingArea>mask.length*.45)this.faintMotion.fill(0);
     // A shaft must be darker than a neighbourhood wider than the shaft itself.
     const radius=Math.max(4,Math.round(Math.min(w,h)*.052));
     for(let y=0;y<h;y++){
@@ -428,7 +437,7 @@ class Candidates {
         sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;
         if(autoColors)saturatedPixels+=this.saturated[i];
         if(outline)movingPixels+=this.faintMotion[i];
-        else if(shape || autoColors)movingPixels+=this.motion[i];
+        else movingPixels+=this.motion[i];
         for(let ny=Math.max(0,y-1);ny<=Math.min(h-1,y+1);ny++){
           for(let nx=Math.max(0,x-1);nx<=Math.min(w-1,x+1);nx++){
             const next=ny*w+nx;
@@ -548,7 +557,7 @@ function sameShaft(a,b) {
 }
 
 function track() {
-  return {point:null,shaftEnd:null,upper:null,band:0,time:-Infinity,born:null,moved:false,vx:0,vy:0,missed:false,strokeStart:null,history:[],lastHit:-Infinity,deepest:null};
+  return {point:null,shaftEnd:null,upper:null,band:0,time:-Infinity,born:null,moved:false,guided:false,vx:0,vy:0,missed:false,strokeStart:null,history:[],lastHit:-Infinity,deepest:null};
 }
 function predicted(track,now) {
   const t=clamp((now-track.time)/1000,0,.09);
@@ -599,6 +608,10 @@ function choose(candidates,tracks,now,anchors) {
     if(t.band && c.band && Math.min(Math.abs(t.band-c.band),7-Math.abs(t.band-c.band))>1)return -Infinity;
     c=trackedEnd(c,t);
     const elapsed=(now-t.time)/1000,d=distance(predictions[id],c);
+    // Let an established pen rest, but require newly observed material before
+    // relocating its identity. Proximity to an extrapolated path alone is not
+    // evidence that an unmoving room object is the missing stick.
+    if(distance(t.point,c)>.065 && c.activity<.10 && !c.guide)return -Infinity;
     // A stroke reverses near its apex. Prediction decides ambiguous identities;
     // distance from the last observed tip also admits a physically close reversal.
     const sameColor=c.group!==3 || (c.band && c.band===t.band);
@@ -972,7 +985,7 @@ export function createPenTracker(options={}) {
     tipTemplates=[null,null];
     searchers.forEach(search=>search.reset());autoRefs=[null,null];tiles=[];tileIndex=0;nextSweep=0;
     foundAt=[null,null];regions=[null,null];anchors=[null,null];tracks=[track(),track()];lastTime=-Infinity;lastPens=[null,null];
-    frameWidth=0;frameHeight=0;detector.hasHistory=false;
+    frameWidth=0;frameHeight=0;detector.hasHistory=false;detector.hasOutlineHistory=false;
   }
   function configure(input={}) {
     if(['shaft','shape','color'].includes(input.mode))mode=input.mode;
@@ -988,7 +1001,7 @@ export function createPenTracker(options={}) {
     const ref=shaftRefs[id],last=detailHistory[id];
     if(!readArea || !ref || wide?.estimated || tipEnd!=='auto')return null;
     const baseLength=Math.hypot((ref.barrel.x-ref.tip.x)*frame.width,(ref.barrel.y-ref.tip.y)*frame.height);
-    if(ref.width*baseLength>3.5 || Math.max(...ref.rgb)-Math.min(...ref.rgb)>40)return null;
+    if(ref.width*baseLength>3.5)return null;
     if(last && now-last.time>210 && !wide)return null;
     const previous=last && now-last.time<=210 ? last : null;
     let seed=previous || wide || ref.tip;
@@ -1034,13 +1047,28 @@ export function createPenTracker(options={}) {
     }
     if(now===lastTime)return {pens:lastPens,hits:[]};
     lastTime=now;frameWidth=frame.width;frameHeight=frame.height;
-    for(let i=0;i<2;i++)if(now-tracks[i].time>320)tracks[i]=track();
+    for(let i=0;i<2;i++)if(now-tracks[i].time>320){
+      // Retain visual identity during loss while discarding its motion and
+      // strike state. Clearing the whole track let static decor acquire the
+      // freed number a third of a second after the actual pen disappeared.
+      tracks[i].vx=0;tracks[i].vy=0;tracks[i].missed=true;resetStroke(tracks[i]);
+    }
     if(mode==='shaft'){
       const wide=shaftVision.update(frame,now,{references:shaftRefs,enabled:[true,true],tipEnd,staticShafts:()=>detector.exposedShafts(frame)});
       const details=wide.map((observation,id)=>markedTipDetail(id,observation,frame,now,readArea));
       const observations=wide.map((observation,id)=>{
         const detail=details[id],other=details[1-id] || wide[1-id];
         if(!detail || (other && distance(detail,other)<.033))return observation;
+        const ink=shaftRefs[id]?.rgb;
+        if(observation?.tipMeasured && ink && Math.max(...ink)-Math.min(...ink)>40){
+          // A complete colored wide measurement already locates the ink's end.
+          // Refine its pixel rounding, but never replace that end with an
+          // attractive cap-like patch farther down the same barrel. A faint
+          // neutral cap can disappear from the wide image during motion; its
+          // detailed crop still remains authoritative.
+          const error=Math.hypot((detail.x-observation.x)*frame.width,(detail.y-observation.y)*frame.height);
+          if(error>2.2)return observation;
+        }
         return detail;
       });
       const hits=[],estimates=[null,null];
@@ -1108,11 +1136,12 @@ export function createPenTracker(options={}) {
       candidates=[...coloured,...candidates];
     }
     // A door frame or a narrow music stand can resemble a stationary pen. Let
-    // newly moving shafts acquire slots occupied by objects that have never moved.
+    // newly moving shafts acquire uncalibrated slots occupied by objects that
+    // have never moved. A player-selected pen may rest while the other returns.
     if(shape && candidates.some(c=>c.activity>.45 && tracks.every(t=>!t.point || distance(t.point,c)>.05))){
       for(let i=0;i<2;i++){
         const t=tracks[i];
-        if(t.point && !t.moved && now-t.born>=220 &&
+        if(t.point && !t.moved && !t.guided && now-t.born>=220 &&
             candidates.some(c=>c.activity<.10 && distance(t.point,c)<.025))tracks[i]=track();
       }
     }
@@ -1315,6 +1344,7 @@ export function createPenTracker(options={}) {
       if(!c && autoRefs[id] && now-(autoRefs[id].seen??now)>480){autoRefs[id]=null;regions[id]=null;foundAt[id]=null;}
       if(autoRefs[id])autoRefs[id].seen=c ? now : (autoRefs[id].seen??now);
       if(!c){t.missed=true;resetStroke(t);continue;}
+      t.guided ||= Boolean(anchors[id] || colors[id] || outlines[id] || focusRefs[id]);
       anchors[id]=null;
       const endpoint=trackedEnd(c,t);
       const point={id,x:endpoint.x,y:endpoint.y,confidence:endpoint.confidence};

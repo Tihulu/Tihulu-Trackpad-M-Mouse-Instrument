@@ -1,7 +1,7 @@
-import {cameraLanguage} from './camera-language.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {Sequencer,SEQUENCE_PATTERNS} from './accompaniment-clock.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {performanceTimers} from './performance-timers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
+import {cameraLanguage} from './camera-language.6988026f47b1aeedae467cd255123ca601edc907.mjs';
+import {Sequencer,SEQUENCE_PATTERNS} from './accompaniment-clock.6988026f47b1aeedae467cd255123ca601edc907.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.6988026f47b1aeedae467cd255123ca601edc907.mjs';
+import {performanceTimers} from './performance-timers.6988026f47b1aeedae467cd255123ca601edc907.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];
@@ -76,6 +76,9 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   }
   function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,grooveMetronome};}
   function save(){try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}}
+  function setTempo(value){
+    bpm=tempo(value);speed.value=String(bpm);clock.setBpm(bpm);save();
+  }
   function status(){
     start.disabled=Boolean(output || starting || !partsEnabled());
     stop.disabled=!output && !starting;
@@ -121,11 +124,11 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   });
   stop.addEventListener('click',()=>{try{manuallyStopped=true;release();void releaseIdle();}catch(error){void onError(error.message);}});
   get('grooveMetronome').addEventListener('change',event=>{grooveMetronome=event.target.checked;save();});
-  speed.addEventListener('change',()=>{bpm=tempo(speed.valueAsNumber);speed.value=String(bpm);save();clock.setBpm(bpm);});
+  speed.addEventListener('change',()=>setTempo(speed.valueAsNumber));
   window.addEventListener('tihulu-camera-language',render);render();
   return {
     get active(){return Boolean(output || starting);},harmony,stop(){held.clear();playingSources.clear();release();},
-    snapshot,
+    snapshot,setTempo,
     restore(raw){
       if(!raw)return;
       locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);
