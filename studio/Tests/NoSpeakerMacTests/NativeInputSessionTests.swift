@@ -102,17 +102,20 @@ func nativeControllerDrumVibrationFollowsAcceptedAttacks() throws {
     let quietSnare = try #require(NativeInputSession.controllerDrumPulse([.init(snare, value: 1)]))
     #expect(abs(quiet.strong - 0.8 * (0.20 + 0.80 / 127)) < 0.000001)
     #expect(abs(quietSnare.weak - quiet.strong) < 0.000001)
-    #expect(abs(quietSnare.strong - quiet.strong * 0.24) < 0.000001)
+    #expect(abs(quietSnare.strong - quiet.strong * 0.456) < 0.000001)
+    #expect(abs(quiet.weak - quiet.strong * 0.472) < 0.000001)
     #expect(abs(soft.strong - 0.8 * (0.20 + 0.80 * 32 / 127)) < 0.000001)
     #expect(abs(loud.strong - 0.8) < 0.000001)
     #expect(quiet.strong < soft.strong)
     #expect(soft.strong < loud.strong)
     #expect(loud.strong > loud.weak)
+    #expect(quiet.milliseconds == 94)
+    #expect(quietSnare.milliseconds == 52)
 
     let combined = try #require(NativeInputSession.controllerDrumPulse([.init(snare, value: 127)], merging: loud))
     #expect(combined.strong == loud.strong)
     #expect(combined.weak > loud.weak)
-    #expect(combined.milliseconds == 76)
+    #expect(combined.milliseconds == 94)
 }
 @MainActor @Test
 func nativeDrumFeedbackKeepsAtMostFourExplicitControllerIdentities() {

@@ -12,14 +12,19 @@ export function settings(raw = {}) {
 export function effect(part, note, velocity, gain) {
   if (!['drum','bass'].includes(part) || !Number.isFinite(velocity) || velocity <= 0) return null;
   const normalizedVelocity = Math.min(127,velocity) / 127;
-  return motorPulse(part,note,gain * (MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity));
+  return motorPulse(part,note,MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity,gain);
 }
 
-function motorPulse(part,note,level) {
-  if (!level) return null;
+function motorPulse(part,note,velocityLevel,gain) {
+  if (!Number.isFinite(gain) || gain <= 0) return null;
+  const intensity = Math.min(1,gain);
+  const boost = Math.max(0,(intensity - .5) * 2);
+  const level = intensity * velocityLevel;
   const deep = part === 'bass' || [35,36,41,43,45].includes(note);
-  return { duration:part === 'bass' ? 100 : deep ? 76 : 42,
-    strongMagnitude:level * (deep ? 1 : .24), weakMagnitude:level * (deep ? .28 : 1) };
+  const duration = part === 'bass' ? 100 : deep ? 76 : 42;
+  return { duration:Math.round(duration * (1 + .4 * boost)),
+    strongMagnitude:level * (deep ? 1 : .24 + .36 * boost),
+    weakMagnitude:level * (deep ? .28 + .32 * boost : 1) };
 }
 
 export class ControllerRumble {
@@ -45,7 +50,7 @@ export class ControllerRumble {
     this.queue(effect(part,note,velocity,this.config.gain),slot);
   }
   testSelected() {
-    this.queue(motorPulse('drum',36,this.config.gain * 100 / 127),null);
+    this.queue(motorPulse('drum',36,100 / 127,this.config.gain),null);
   }
   queue(pulse,slot) {
     if (!this.config.enabled || !pulse) return;

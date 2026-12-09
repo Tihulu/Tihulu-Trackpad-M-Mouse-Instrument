@@ -8,18 +8,24 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10
 
 test('quiet kicks, snares and bass retain their own motor balance at the selected intensity', () => {
   for (const [part,note,deep] of [['drum',36,true],['drum',38,false],['bass',49,true]]) {
-    for (const gain of [.2,.8,1]) {
+    for (const [gain,deepMix,brightMix,deepMs,brightMs,bassMs] of [
+      [.2,.28,.24,76,42,100], [.5,.28,.24,76,42,100],
+      [.8,.472,.456,94,52,124], [1,.6,.6,106,59,140]
+    ]) {
       for (const velocity of [1,32,64,127]) {
         const pulse = effect(part,note,velocity,gain);
         const peak = gain * (.2 + .8 * velocity / 127);
-        near(pulse.strongMagnitude, peak * (deep ? 1 : .24));
-        near(pulse.weakMagnitude, peak * (deep ? .28 : 1));
+        near(pulse.strongMagnitude, peak * (deep ? 1 : brightMix));
+        near(pulse.weakMagnitude, peak * (deep ? deepMix : 1));
+        assert.equal(pulse.duration,part==='bass'?bassMs:deep?deepMs:brightMs);
       }
       assert.equal(effect(part,note,0,gain),null);
     }
     assert.equal(effect(part,note,127,0),null);
   }
   assert.equal(effect('synth',36,80,1),null);
+  for (const gain of [-1,NaN,Infinity,undefined]) assert.equal(effect('drum',36,127,gain),null);
+  assert.deepEqual(effect('drum',36,500,8),effect('drum',36,127,1));
 });
 
 test('legacy pulse-only actuators receive MIDI return dynamics once, preserving silence and manual test intensity', () => {
@@ -40,6 +46,11 @@ test('legacy pulse-only actuators receive MIDI return dynamics once, preserving 
   receiver.flush();
   assert.equal(calls.at(-1).duration,76);
   near(calls.at(-1).strength,.5 * 100 / 127);
+  receiver.update({...receiver.config,gain:1});
+  receiver.testSelected();
+  receiver.flush();
+  assert.equal(calls.at(-1).duration,106);
+  near(calls.at(-1).strength,100 / 127);
 });
 
 
@@ -61,7 +72,7 @@ test('standalone WK and DAW editor bridges forward shaped intensities without a 
   assert.equal(await actuator.playEffect('dual-rumble',pulse),'complete');
   near(calls[0].strong,pulse.strongMagnitude);
   near(calls[0].weak,pulse.weakMagnitude);
-  assert.equal(calls[0].duration,76);
+  assert.equal(calls[0].duration,94);
   assert.equal(calls[0].identity,'stable-identity');
   await actuator.reset();
   assert.equal(calls[1].action,'reset');
@@ -83,6 +94,6 @@ test('standalone WK and DAW editor bridges forward shaped intensities without a 
   assert.equal(await daw.navigator.getGamepads()[0].vibrationActuator.playEffect('dual-rumble',pulse),'complete');
   near(dawCalls[0].strong,pulse.strongMagnitude);
   near(dawCalls[0].weak,pulse.weakMagnitude);
-  assert.equal(dawCalls[0].duration,76);
+  assert.equal(dawCalls[0].duration,94);
   assert.equal(dawCalls[0].identity,'daw-identity');
 });

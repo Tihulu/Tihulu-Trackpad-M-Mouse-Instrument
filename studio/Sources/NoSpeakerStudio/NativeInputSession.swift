@@ -372,12 +372,14 @@ final class NativeInputSession: ObservableObject {
         for command in commands where command.destination.kind == .note && command.destination.isValid
                 && (1...127).contains(command.value) {
             // The native drum room uses 80% motor gain, as on first launch in the full editor.
+            let intensity = 0.8
+            let boost = max(0, (intensity - 0.5) * 2)
             let minimumHitLevel = 0.20
-            let level = 0.8 * (minimumHitLevel + (1 - minimumHitLevel) * Double(command.value) / 127)
+            let level = intensity * (minimumHitLevel + (1 - minimumHitLevel) * Double(command.value) / 127)
             let low = [35, 36, 41, 43, 45].contains(command.destination.number)
-            strong = max(strong, level * (low ? 1 : 0.24))
-            weak = max(weak, level * (low ? 0.28 : 1))
-            milliseconds = max(milliseconds, low ? 76 : 42)
+            strong = max(strong, level * (low ? 1 : 0.24 + 0.36 * boost))
+            weak = max(weak, level * (low ? 0.28 + 0.32 * boost : 1))
+            milliseconds = max(milliseconds, ((low ? 76.0 : 42.0) * (1 + 0.4 * boost)).rounded())
         }
         return milliseconds == 0 ? nil : (strong, weak, milliseconds)
     }
