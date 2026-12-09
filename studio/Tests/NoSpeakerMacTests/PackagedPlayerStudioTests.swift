@@ -330,17 +330,29 @@ import Testing
             const cutoff = document.getElementById('panel-brightness');
             cutoff.value = '43';
             cutoff.dispatchEvent(new Event('input'));
+            const group = document.getElementById('panel-group');
+            group.value = 'winds';
+            group.dispatchEvent(new Event('change'));
+            const breath = document.getElementById('panel-breath');
+            const tongue = document.getElementById('panel-tongue');
+            breath.value = '22';
+            breath.dispatchEvent(new Event('input'));
+            tongue.value = '49';
+            tongue.dispatchEvent(new Event('input'));
+            document.getElementById('panel-reset-breath').click();
+            if (breath.value !== '127' || tongue.value !== '49') return false;
             const pedal = document.getElementById('panel-sustain');
             pedal.dispatchEvent(new WheelEvent('wheel', {deltaY:40, cancelable:true}));
             const lock = document.getElementById('panel-lock');
             const latched = lock.getAttribute('aria-pressed') === 'true';
-            lock.click();
+            document.getElementById('panel-reset-sustain').click();
             return latched && lock.getAttribute('aria-pressed') === 'false';
         })()
         """))
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while sink.sent.count < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(sink.sent == [[0xb4,74,43], [0xb4,64,127], [0xb4,64,0]])
+    let expected = [[0xb4,74,43], [0xb4,2,22], [0xb4,112,49], [0xb4,2,127], [0xb4,64,127], [0xb4,64,0]]
+    while sink.sent.count < expected.count && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sink.sent == expected)
 }
 
 @MainActor private final class PairedPanelFixture: NSObject, WKScriptMessageHandlerWithReply {
