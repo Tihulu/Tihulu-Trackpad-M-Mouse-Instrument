@@ -473,7 +473,7 @@ private final class PocketWireRecorder: @unchecked Sendable {
     #expect(defaultWire.words() == [0x20903c60,0x20803c00,0x20903c60,0x20803c00])
     #expect(wire.words() == [0x20933c60,0x20833c00])
     #expect(pocketDAWText("Send test note",language:"de") == "Testnote senden")
-    #expect(pocketDAWText("Send test note",language:"tr") == "Test notası gönder")
+    #expect(pocketDAWText("Send test note",language:"tr") == "Test notas\u{0131} g\u{00F6}nder")
     room.testNote()
     let released = ContinuousClock.now.advanced(by:.seconds(4))
     while wire.words().count < 4 && ContinuousClock.now < released { try await Task.sleep(for:.milliseconds(15)) }

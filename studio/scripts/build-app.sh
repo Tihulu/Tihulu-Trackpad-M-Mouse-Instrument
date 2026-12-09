@@ -103,7 +103,7 @@ cp -R Resources/mobile-studio Resources/scale-piano Resources/published-studio-c
 mkdir -p "$RESOURCES/shared"
 cp Resources/shared/world-scales.js Resources/shared/performance-embed.js Resources/shared/pitch-check.js "$RESOURCES/shared/"
 cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
-cp Resources/MacStudio-tr.json "$RESOURCES/MacStudio-tr.json"
+cp Resources/MacStudio-tr.json Resources/PocketDAW-de.json "$RESOURCES/"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
 # A source Preview ships with verified loose assets. The Git checkout also has
 # an offline Mac player ZIP containing the same pinned vendor runtime.
