@@ -1097,6 +1097,7 @@ final class StudioController: ObservableObject {
         groupGamepadStatus = closed ? "Group MIDI ports closed." : "Group close refused or disposal failed; retry cleanup."
     }
 
+    private(set) lazy var pocketDAW = PocketRoomDAW(logicSource:patchMIDI)
     private var pocketPanelGestures = MIDIPanelControlState()
     private var pocketPanelLedger = MIDIPanelOutputLedger()
     private lazy var pocketPanelRanges: [String: MIDIPanelNoteRange] = {
@@ -1205,6 +1206,10 @@ final class StudioController: ObservableObject {
     }
 
     private func sendBuilderMIDI(_ command: SensorCommand) -> Bool {
+        if pocketPanelSession != nil, let run = nativeStudioRun, let source = run.preset.mobile?.source,
+           run.patch.routes.contains(where:{ $0.source == source && $0.destination.channel == command.destination.channel }) {
+            pocketDAW.mirror(command)
+        }
         if let plan = airTunedPlan {
             guard let wire = plan.translate(command) else { return false }
             return airTunedMIDI.send(wire)
@@ -2950,6 +2955,7 @@ final class StudioController: ObservableObject {
             // Fence publication before any wire cleanup.
             patchRunning = false
             pocketPanelGestures = MIDIPanelControlState()
+            pocketDAW.stop()
             patchNativeToken = nil
             patchWatchdog?.cancel()
             patchWatchdog = nil

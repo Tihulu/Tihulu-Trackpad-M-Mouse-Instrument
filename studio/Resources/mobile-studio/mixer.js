@@ -6,6 +6,8 @@ import {defaultMembers,parseMembers,validateRoutes} from './tuned-midi.js';
 import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {MidiReceiver} from './receiver.js';
+import {mountPairingPanel} from './pairing-panel.js';
+import {readPairingCode} from './pairing-qr.js';
 import {instrumentFamilies,manualInstrumentProfile,selectInstrumentProfile} from './instrument-profiles.js';
 import {translator} from './language.js';
 
@@ -43,7 +45,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let preferredInput = typeof saved.input === 'string' ? saved.input : '';
   let preferredReceiver = typeof saved.receiver === 'string' && saved.receiver !== PEER_ID ? saved.receiver : '';
   let restoringInput = '', midiError = '', busyMidi = false, pairMessage = '', busyPair = false, operation = 0;
-  let peerProfile = null;
+  let peerProfile = null, qrView;
   let receiverFamily=Object.hasOwn(instrumentFamilies,saved.receiverFamily)?saved.receiverFamily:'';
   const receiver = new MidiReceiver(id => engine.midi.access?.outputs.get(id));
   const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
@@ -205,10 +207,13 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     <p class="pair-help" id="receiver-profile-help"></p>
     <p class="pair-help" data-mix-t="receiverTip"></p>
     <div class="pair-actions"><button type="button" class="outline" id="peer-offer" data-mix-t="makeOffer"></button></div>
+    <div id="peer-qr-tools"></div>
+    <details id="peer-manual" class="pair-manual"><summary></summary>
     <label class="pair-field"><span data-mix-t="incoming"></span><textarea id="peer-paste" class="pair-code" spellcheck="false" autocapitalize="off" maxlength="23100"></textarea></label>
     <div class="pair-actions"><button type="button" class="outline" id="peer-join" data-mix-t="join"></button><button type="button" class="outline" id="peer-accept" data-mix-t="accept"></button></div>
     <label class="pair-field"><span data-mix-t="outgoing"></span><textarea id="peer-code" class="pair-code" readonly spellcheck="false"></textarea></label>
-    <div class="pair-actions"><button type="button" class="outline" id="peer-copy" data-mix-t="copyCode"></button><button type="button" class="outline" id="peer-close" data-mix-t="endPair"></button></div>
+    <div class="pair-actions"><button type="button" class="outline" id="peer-copy" data-mix-t="copyCode"></button></div></details>
+    <div class="pair-actions"><button type="button" class="outline" id="peer-close" data-mix-t="endPair"></button></div>
     <p class="pair-help" role="status" id="peer-status"></p>`;
 
   const sendToPeer = bytes => {
@@ -216,6 +221,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   const peer = new MidiPeer({
     onState(state) {
+      if(state==='closed' || state==='failed')$('peer-code').value='';
       pairMessage = ({gathering:'peerWait',connecting:'peerWait',waiting:'waitPeer',failed:'peerError',closed:'peerClosed'})[state] || '';
       drawPair();
     },
@@ -272,6 +278,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('peer-accept').disabled = busyPair || peer.run?.role !== 'receiver' || peer.state !== 'waiting';
     $('peer-copy').disabled = !$('peer-code').value;
     $('peer-close').disabled = !peer.run && !busyPair;
+    qrView?.update({code:$('peer-code').value,busy:busyPair,state:peer.state});
   }
 
   function closeReceiver() {
@@ -281,6 +288,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     engine.setPeerOutput(null);
     peer.close();
     $('peer-code').value = ''; $('peer-paste').value = '';
+    qrView?.setInvite(false);qrView?.stopCamera();
     drawPair();
   }
 
@@ -292,7 +300,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     const current = ++operation;
     busyPair = true; pairMessage = 'peerWait'; drawPair();
     try {
-      const pasted = $('peer-paste').value;
+      const pasted = action==='offer' ? '' : await readPairingCode($('peer-paste').value);
+      if(current!==operation)return;
       let code;
       if (action === 'offer') code = await peer.makeOffer();
       else if (action === 'join') code = await peer.answer(pasted);
@@ -300,6 +309,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       if (current !== operation) return;
       if (code) $('peer-code').value = code;
       $('peer-paste').value = '';
+      qrView?.setInvite(false);
     } catch (error) {
       if (current !== operation) return;
       pairMessage = error.message === 'unsupported' ? 'peerUnsupported' :
@@ -318,6 +328,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       await navigator.clipboard.writeText($('peer-code').value);
       onSignal('copied'); $('peer-status').textContent = tr('copied');
     } catch {
+      $('peer-manual').open=true;
       $('peer-code').focus(); $('peer-code').select();
       $('peer-status').textContent = tr('copyManual');
     }
@@ -422,6 +433,25 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   $('mixer-open').onclick = () => { render(); $('mixer').showModal(); };
   $('mixer-close').onclick = () => $('mixer').close();
+  function openPairing() {
+    if(!$('mixer').open)$('mixer-open').click();
+    $('pairing').open=true;$('pairing').scrollIntoView({block:'start'});
+  }
+  qrView=mountPairingPanel($('peer-qr-tools'),{language:getLanguage || (()=>'en'),onOpen:openPairing,
+    onReply:()=>pairing('join'),
+    async onRead(code,{automatic}) {
+      if(busyPair)return;
+      // Scanning a reply must complete the original receiver, never replace it.
+      const role=code.split('.')[1];
+      $('peer-paste').value=code;
+      if(role==='A') {
+        if(peer.run?.role!=='receiver' || peer.state!=='waiting'){
+          pairMessage='peerReplyWindow';drawPair();$('peer-manual').open=true;return;
+        }
+        await pairing('accept');
+      }else if(automatic && !peer.run)await pairing('join');
+      else {qrView.setInvite(true);pairMessage='peerInviteReady';drawPair();}
+    }});
   function inputEvent(event) {
     if (event.velocity > 0) {
       lastNote = event;
@@ -446,6 +476,16 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('daw-pairing').open=true;$('daw-pairing').scrollIntoView({block:'start'});
   };
   window.addEventListener('hashchange',openDaw);openDaw();
+  const openPairLink=()=>{
+    if(location.hash==='#pairing'){openPairing();return;}
+    if(!location.hash.startsWith('#pair='))return;
+    const incoming=location.href;
+    // Keep the offer out of subsequent navigation/history while retaining the
+    // live receiver in this window. A reload cannot restore a WebRTC session.
+    try {history.replaceState(history.state,'',location.pathname+location.search+'#pairing');}catch {}
+    openPairing();void qrView.read(incoming);
+  };
+  window.addEventListener('hashchange',openPairLink);openPairLink();
   render();
   return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,stopPitchCheck:()=>pitchCheck.stop(),
     profileFor(route) {

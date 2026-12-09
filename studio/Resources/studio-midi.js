@@ -112,11 +112,11 @@
   }
 
   function disconnect(port) {
-    if (port !== output || port.state !== "connected") return;
+    if (access.outputs.get(port.id) !== port) return;
+    access.outputs.delete(port.id);
+    if (port === output) output = null;
     port.state = "disconnected";
     port.connection = "closed";
-    access.outputs.delete(port.id);
-    output = null;
     announce(port);
   }
 
@@ -125,11 +125,23 @@
     port.send = data => {
       const bytes = Array.from(data);
       if (!valid(bytes)) throw new TypeError("Expected one MIDI channel voice message.");
-      if (port !== output || port.state !== "connected") throw unavailable();
-      // Both studios schedule their own gates. Send in message-handler FIFO order, including note offs.
+      if (access.outputs.get(port.id) !== port || port.state !== "connected") throw unavailable();
       request({op:"send",id:port.id,bytes}).then(ok => { if (!ok) disconnect(port); }, () => disconnect(port));
     };
     return port;
+  }
+
+  function setOutputs(descriptors) {
+    if (!Array.isArray(descriptors)) return;
+    const live = new Map(descriptors.filter(p => p && typeof p.id === "string" && p.id.startsWith("destination-")
+      && typeof p.name === "string").map(p => [p.id,p.name]));
+    for (const [id,port] of access.outputs)
+      if (port !== output && live.get(id) !== port.name) disconnect(port);
+    for (const [id,name] of live) if (!access.outputs.has(id)) {
+      const port = makeOutput({id,name});
+      access.outputs.set(id,port);
+      announce(port);
+    }
   }
 
   async function requestMIDIAccess(options = {}) {
@@ -142,15 +154,24 @@
       output = makeOutput(info.output);
       access.outputs.set(output.id,output);
       setPorts(info.inputs);
+      setOutputs(info.outputs);
       announce(output);
       return access;
     })();
     try { return await opening; } finally { opening = null; }
   }
 
+  const pairing = window.webkit?.messageHandlers?.tihuluPocketPairing;
+  if (pairing) Object.defineProperty(window,"TihuluPocketDaw",{value:Object.freeze({
+    openBluetoothSetup:()=>pairing.postMessage("open"),
+    refreshSystemDevices:async()=>{
+      await requestMIDIAccess();
+      setOutputs(await request({op:"destinations"}));
+    }
+  })});
   Object.defineProperty(navigator,"requestMIDIAccess",{value:requestMIDIAccess,configurable:true});
   Object.defineProperty(window,"TihuluStudioMIDI",{value:Object.freeze({
-    setPorts,
+    setPorts, setOutputs,
     receive(id,bytes) {
       const port = access.inputs.get(id);
       if (!port || port.connection !== "open" || !valid(bytes)) return;

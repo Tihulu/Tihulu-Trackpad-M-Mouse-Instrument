@@ -411,6 +411,14 @@ int main(int argc, char** argv)
             checkStudioMidi();
             return 0;
         }
+        if (argc == 5 && juce::String(argv[1]) == "--pocket" && juce::String(argv[3]) == "--gamepad")
+        {
+            juce::ScopedJuceInitialiser_GUI messages;
+            Host host;
+            checkStudioFX(host, argv[2], "Tihulu Pocket Studio FX");
+            checkStudioFX(host, argv[4], "Tihulu Gamepad Studio FX");
+            return 0;
+        }
         if (argc == 5 && juce::String(argv[1]) == "--touch-vocal")
         {
             juce::ScopedJuceInitialiser_GUI messages;

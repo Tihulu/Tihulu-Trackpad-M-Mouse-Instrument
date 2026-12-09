@@ -4,6 +4,11 @@
 #include "StudioServer.h"
 #include "StudioSession.h"
 #include "StudioMidi.h"
+#if TIHULU_POCKET_NATIVE_MIDI
+#include "pocket/PocketSystemMidi.h"
+#include "pocket/PocketDeviceRequests.h"
+#include "pocket/PocketBluetoothSetup.h"
+#endif
 #include <array>
 #include <atomic>
 
@@ -17,6 +22,10 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     }
     juce::AudioParameterBool* test;
     StudioMidi midi;
+#if TIHULU_POCKET_NATIVE_MIDI
+    PocketSystemMidi systemMidi;
+    PocketDeviceRequests deviceRequests;
+#endif
     std::atomic<bool> running {false};
     juce::CriticalSection mutex;
     juce::var storage = studio::object();
@@ -94,6 +103,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     }
     juce::var boot() {
         const juce::ScopedLock lock(mutex);
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         midi.invalidate();
         client = juce::Uuid().toString();
         lastSequence = 0;
@@ -103,20 +115,42 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         data.getDynamicObject()->setProperty("client", client);
         data.getDynamicObject()->setProperty("revision", revision);
         data.getDynamicObject()->setProperty("storage", storage);
+#if TIHULU_POCKET_NATIVE_MIDI
+        data.getDynamicObject()->setProperty("pocketBluetoothSetup", pocketBluetooth::available());
+#endif
         data.getDynamicObject()->setProperty("hostContext", hostContext());
         return data;
     }
     void tick() {
         const juce::ScopedLock lock(mutex);
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.expireInactive();
+#endif
         if (client.isNotEmpty() && !expired && juce::Time::getMillisecondCounter() - lastSeen > 8000u) {
             expired = true;
             midi.invalidate();
         }
     }
     studio::Reply event(const juce::var& message) {
+#if TIHULU_POCKET_NATIVE_MIDI
+        if (message.hasProperty("systemMidi") && !juce::MessageManager::existsAndIsCurrentThread()) {
+            const auto request = message["systemMidi"];
+            const auto op = request["op"].toString();
+            if (op == "list" || op == "open" || op == "pairBluetooth" || (op == "exchange" && bool(request["check"])))
+                return deviceRequests.run([this, message] { return event(message); });
+        }
+#endif
         const juce::ScopedLock lock(mutex);
         if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
         if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
+#if TIHULU_POCKET_NATIVE_MIDI
+        if (message.hasProperty("systemMidi")) {
+            const auto request = message["systemMidi"];
+            if (request["op"].toString() == "pairBluetooth")
+                return {200, pocketBluetooth::open() ? "{\"ok\":true}" : "{\"ok\":false}"};
+            return systemMidi.handle(request);
+        }
+#endif
         const auto seq = message.getProperty("seq", {});
         if (!seq.isVoid() && ((!seq.isInt() && !seq.isInt64()) || static_cast<juce::int64>(seq) < 1)) return {400, "{}"};
         if (!seq.isVoid() && static_cast<juce::int64>(seq) <= lastSequence) return accepted();
@@ -153,6 +187,10 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
             triggerAsyncUpdate();
         }
         if (op == "panic" || op == "close") {
+#if TIHULU_POCKET_NATIVE_MIDI
+            if (op == "close") systemMidi.close();
+            else systemMidi.resetOutput();
+#endif
             midi.invalidate();
             if (op == "close") client.clear();
         } else if (running.load()) {
@@ -176,6 +214,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         const juce::ScopedLock lock(mutex);
         storage = data["storage"];
         ++revision;
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         hostProgramGeneration.fetch_add(1, std::memory_order_relaxed);
         midi.invalidate();
         return true;
@@ -198,9 +239,15 @@ public:
     }
     void stopStudio() override {
         server.reset();
+#if TIHULU_POCKET_NATIVE_MIDI
+        deviceRequests.cancel();
+#endif
         const juce::ScopedLock lock(mutex);
         client.clear();
         url.clear();
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         midi.invalidate();
     }
     juce::String status() {
@@ -246,7 +293,9 @@ public:
             && (layout.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo());
     }
     void prepareToPlay(double, int) override { midi.reset(); running.store(true); }
-    void releaseResources() override { running.store(false); midi.invalidate(); }
+    void releaseResources() override {
+        running.store(false); midi.invalidate();
+    }
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
         observeHostPrograms(events);
         midi.process(events, buffer.getNumSamples(), test->get(), false);

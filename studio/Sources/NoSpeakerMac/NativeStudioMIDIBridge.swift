@@ -126,10 +126,13 @@ public final class NativeStudioMIDIBridge {
     private var inputs: [String: Input] = [:]
     private var known: [String: NativeKeyboardScaleHost.Source] = [:]
     private var watch: Task<Void,Never>?
+    private let systemDestinations: PocketSystemMIDI?
+    public var onOutputsChanged: (([[String:String]]) -> Void)?
     public var onReceive: ((String,[UInt8]) -> Void)?
     public var onPortsChanged: (([[String:String]]) -> Void)?
 
-    public init(outputName: String, tracksPocketPrograms: Bool = false) {
+    public init(outputName: String, pocketSystemOutputs: Bool = false, tracksPocketPrograms: Bool = false) {
+        systemDestinations = pocketSystemOutputs ? PocketSystemMIDI() : nil
         name = outputName
         self.tracksPocketPrograms = tracksPocketPrograms
         if let existing = Self.routes[outputName] { route = existing }
@@ -161,11 +164,17 @@ public final class NativeStudioMIDIBridge {
                     }
                 }
             }
-            return ["output":["id":"studio-out","name":name],"inputs":descriptors()] as [String:Any]
+            return ["output":["id":"studio-out","name":name],"inputs":descriptors(),"outputs":systemDestinations?.descriptors ?? []] as [String:Any]
+        case "destinations":
+            guard route.owner == session, let systemDestinations else { throw Failure.unavailable }
+            systemDestinations.refresh()
+            return systemDestinations.descriptors
         case "send":
-            guard message["id"] as? String == "studio-out",
+            guard route.owner == session, let id = message["id"] as? String,
                   let bytes = Self.decode(message["bytes"]) else { throw Failure.invalid }
-            return route.send(bytes,owner:session)
+            if id == "studio-out" { return route.send(bytes,owner:session) }
+            guard let systemDestinations else { throw Failure.invalid }
+            return systemDestinations.send(bytes,to:id)
         case "input":
             guard route.owner == session, let id = message["id"] as? String,
                   let flag = message["enabled"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { throw Failure.invalid }
@@ -196,6 +205,11 @@ public final class NativeStudioMIDIBridge {
         known.keys.sorted().compactMap { id in known[id].map { ["id":id,"name":$0.name] } }
     }
     private func refresh(notify: Bool) {
+        if let systemDestinations {
+            let previous = systemDestinations.destinations
+            systemDestinations.refresh()
+            if notify && previous != systemDestinations.destinations { onOutputsChanged?(systemDestinations.descriptors) }
+        }
         var sources = NativeKeyboardScaleHost.shared.sources()
         // Only a live, process-owned Hand Studio source can feed Gamepad Studio. Neither
         // instrument consumes itself; Gamepad → Hand is excluded to keep the route acyclic.
@@ -271,6 +285,7 @@ public final class NativeStudioMIDIBridge {
         watch = nil
         for id in Array(inputs.keys) { disconnect(id) }
         known.removeAll()
+        systemDestinations?.close()
         route.close(session)
     }
 }

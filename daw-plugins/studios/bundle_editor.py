@@ -21,17 +21,18 @@ with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
         command += ["--vendor", str(args.vendor)]
     subprocess.run(command, check=True)
     shutil.copy2(here / "bridge.js", root / "bridge.js")
+    shutil.copy2(here / "pocket/system-midi.js", root / "pocket-system-midi.js")
     for studio, directory in (("hand", "camera"), ("pocket", "mobile-studio"), ("gamepad", "gamepad-studio")):
         shutil.copy2(here / studio / "adapter.js", root / (studio + "-adapter.js"))
         files = [root / directory / "index.html"]
         if studio == "hand":
             files.append(root / directory / "drums.html")
         for file in files:
-            html = file.read_text()
+            html = file.read_text(encoding="utf-8")
             if html.count("<head>") != 1:
                 raise ValueError(f"Cannot locate the document head in {file}")
             scripts = "".join(f'<script src="../{script}.js"></script>' for script in ["boot", "bridge", studio + "-adapter"])
-            file.write_text(html.replace("<head>", "<head>" + scripts, 1))
+            file.write_text(html.replace("<head>", "<head>" + scripts, 1), encoding="utf-8")
     archive = Path(temp) / "editor.zip"
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         for file in sorted(root.rglob("*")):

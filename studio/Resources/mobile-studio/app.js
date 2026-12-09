@@ -272,8 +272,8 @@ function renderTrackpad(languageOnly=false) {
   mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {
-  const {mode,vibrato}=settings.trackpad, drums=mode==='drums';
-  const guide=t(drums?'drumGuide':mode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
+  const {mode:trackpadMode,vibrato}=settings.trackpad, drums=trackpadMode==='drums';
+  const guide=t(drums?'drumGuide':trackpadMode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
   if(mode==='trackpad')$('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
   $('#trackpad-keyboard-guide').textContent=t(drums?'trackpadDrumKeys':vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
 }
