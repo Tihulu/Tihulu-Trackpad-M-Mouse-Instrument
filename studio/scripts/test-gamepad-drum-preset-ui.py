@@ -129,7 +129,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1] / "Resources",
                         help="Directory serving gamepad-studio/ and shared/")
-    parser.add_argument("--desktop-language", type=Path, help="Optional German desktop localization script")
+    parser.add_argument("--desktop-language", type=Path, help="German script for a desktop root prepared with desktop/scripts/localize.cjs")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Assets, directory=args.root)) as server:
         Thread(target=server.serve_forever, daemon=True).start()

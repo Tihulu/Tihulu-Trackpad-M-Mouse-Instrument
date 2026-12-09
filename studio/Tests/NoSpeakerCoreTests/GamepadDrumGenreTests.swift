@@ -42,7 +42,15 @@ private func genreFrame(_ held: Set<SensorSignal> = []) throws -> GamepadFrame {
     #expect(GamepadDrumGenre.find("missing") == nil)
     let bossa = try #require(GamepadDrumGenre.find("bossa"))
     for preset in StudioInstrumentPreset.allCases where preset != .drums {
-        #expect(preset.patch(root: 64, channel: 2, drumGenre: bossa) == preset.patch(root: 64, channel: 2))
+        let baseline = try #require(preset.patch(root: 64, channel: 2))
+        var configured = try #require(preset.patch(root: 64, channel: 2, drumGenre: bossa))
+        #expect(configured.routes.count == baseline.routes.count)
+        // Camera and mobile presets assign new route UUIDs on every invocation.
+        // Match their identities before comparing every musical setting.
+        for index in 0..<min(configured.routes.count, baseline.routes.count) {
+            configured.routes[index].id = baseline.routes[index].id
+        }
+        #expect(configured == baseline)
     }
     #expect(StudioInstrumentPreset.drums.patch(root: 128, channel: 0, drumGenre: bossa) == nil)
     #expect(StudioInstrumentPreset.drums.patch(root: 60, channel: 16, drumGenre: bossa) == nil)
