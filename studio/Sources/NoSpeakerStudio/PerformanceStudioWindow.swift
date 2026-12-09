@@ -279,6 +279,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         scripts.addUserScript(WKUserScript(source: adapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluStudioWindow")
         if studio == .gamepad {
+            scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluRumble")
             scripts.addUserScript(WKUserScript(source: StudioGamepadInput.pageAdapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let web = WKWebView(frame: .zero, configuration: config)
@@ -316,7 +317,10 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         guard isIssuedByCurrentPage(message.webView, message.frameInfo) else {
             replyHandler(nil, "The studio session has ended."); return
         }
-        if message.name == "tihuluStudioWindow", studio == .camera,
+        if message.name == "tihuluRumble", studio == .gamepad {
+            let body = message.body as? [String: Any]
+            replyHandler(body.flatMap { gamepads?.drive($0) } ?? false, nil)
+        } else if message.name == "tihuluStudioWindow", studio == .camera,
            (message.body as? String) == "cameraCanContinue" {
             replyHandler(keepsPlayingInBackground || (isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden), nil)
         } else if message.name == "tihuluStudioWindow", studio == .gamepad {
@@ -457,7 +461,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         web.stopLoading()
         web.navigationDelegate = nil; web.uiDelegate = nil
         let controller = web.configuration.userContentController
-        for name in ["tihuluMIDI", "tihuluStudioWindow", StudioWebPreferences.handlerName] {
+        for name in ["tihuluMIDI", "tihuluStudioWindow", "tihuluRumble", StudioWebPreferences.handlerName] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
         web.removeFromSuperview()

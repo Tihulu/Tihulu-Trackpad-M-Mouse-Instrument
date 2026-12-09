@@ -88,4 +88,38 @@ func failedReleaseAndStaleCallbackRetireOnlyTheirOwnNativeInput() throws {
     hand.input.stop()
     pad.input.stop()
 }
+@MainActor @Test
+func nativeControllerDrumVibrationFollowsAcceptedAttacks() throws {
+    let kick = SensorDestination(.note, channel: 9, number: 36)
+    let snare = SensorDestination(.note, channel: 9, number: 38)
+    let cc = SensorDestination(.controlChange, channel: 9, number: 74)
+    let silent = NativeInputSession.controllerDrumPulse([.init(kick, value: 0), .init(cc, value: 127), .init(kick, value: 128)])
+    #expect(silent == nil)
+
+    let soft = try #require(NativeInputSession.controllerDrumPulse([.init(kick, value: 32)]))
+    let loud = try #require(NativeInputSession.controllerDrumPulse([.init(kick, value: 127)]))
+    #expect(soft.strong < loud.strong)
+    #expect(loud.strong > loud.weak)
+
+    let combined = try #require(NativeInputSession.controllerDrumPulse([.init(snare, value: 127)], merging: loud))
+    #expect(combined.strong == loud.strong)
+    #expect(combined.weak > loud.weak)
+    #expect(combined.milliseconds == 76)
+}
+@MainActor @Test
+func nativeDrumFeedbackKeepsAtMostFourExplicitControllerIdentities() {
+    let room = InputFixture(.drums).input
+    let ids = (0..<5).map { _ in UUID() }
+    room.setDrumSharing(true, input: ids[0], enabled: true)
+    #expect(room.drumVibrationRecipients == [ids[0]])
+    for id in ids.dropFirst() { room.setDrumRecipient(id, selected: true, enabled: true) }
+    #expect(room.drumVibrationRecipients == Set(ids.prefix(4)))
+
+    // Reordering and a fifth device do not replace the disconnected recipient.
+    room.pruneDrumRecipients(connected: Set([ids[4], ids[3], ids[1], ids[0]]))
+    #expect(room.drumVibrationRecipients == Set([ids[0], ids[1], ids[3]]))
+    room.setDrumRecipient(ids[4], selected: true, enabled: true)
+    #expect(room.drumVibrationRecipients == Set([ids[0], ids[1], ids[3], ids[4]]))
+    #expect(room.run == nil)
+}
 #endif

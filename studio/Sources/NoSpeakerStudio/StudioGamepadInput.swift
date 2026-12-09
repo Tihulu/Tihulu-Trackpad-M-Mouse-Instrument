@@ -42,6 +42,18 @@ final class StudioGamepadBackgroundMonitoring {
 final class StudioGamepadInput: NSObject {
     private weak var web: WKWebView?
     private var slots = [GCController?](repeating: nil, count: 4)
+
+    private var motors = [StudioControllerMotor?](repeating: nil, count: 4)
+    func drive(_ message: [String: Any]) -> Bool {
+        guard started, let index = message["index"] as? Int, slots.indices.contains(index),
+              let controller = slots[index], GCController.controllers().contains(where: { $0 === controller }),
+              let motor = motors[index], motor.identity == message["identity"] as? String else { return false }
+        if message["action"] as? String == "reset" { motor.reset(); return true }
+        guard message["action"] as? String == "play", let strong = message["strong"] as? Double,
+              let weak = message["weak"] as? Double, let ms = message["duration"] as? Double else { return false }
+        return motor.play(strong: strong, weak: weak, milliseconds: ms)
+    }
+
     private var timer: Timer?
     private let backgroundOwner = UUID()
     private var nextDiscovery: TimeInterval = 0
@@ -50,7 +62,7 @@ final class StudioGamepadInput: NSObject {
     private var started = false
 
     private func object(_ report: StudioGamepadSnapshot) -> [String: Any] {
-        ["index": report.index, "id": report.name, "connected": report.connected, "mapping": "standard",
+        ["motor": motors[report.index]?.identity ?? "", "index": report.index, "id": report.name, "connected": report.connected, "mapping": "standard",
          "buttons": report.buttons.map(Double.init), "axes": report.axes.map(Double.init)]
     }
 
@@ -69,6 +81,8 @@ final class StudioGamepadInput: NSObject {
         timer?.invalidate(); timer = nil
         StudioGamepadBackgroundMonitoring.shared.release(backgroundOwner)
         slots = [GCController?](repeating: nil, count: 4)
+        for motor in motors { motor?.reset() }
+        motors = [StudioControllerMotor?](repeating: nil, count: 4)
         deliveryGate.reset()
     }
 
@@ -90,12 +104,17 @@ final class StudioGamepadInput: NSObject {
             var justRemoved = Set<Int>()
             for i in slots.indices {
                 if let old = slots[i], !connected.contains(where: { $0 === old }) {
+                    motors[i]?.reset()
+                    motors[i] = nil
                     slots[i] = nil
                     justRemoved.insert(i)
                 }
             }
             for pad in connected where !slots.contains(where: { $0 === pad }) {
-                if let i = slots.indices.first(where: { slots[$0] == nil && !justRemoved.contains($0) }) { slots[i] = pad }
+                if let i = slots.indices.first(where: { slots[$0] == nil && !justRemoved.contains($0) }) {
+                    slots[i] = pad
+                    motors[i] = StudioControllerMotor(controller: pad)
+                }
             }
         }
         let connected = slots.contains(where: { $0 != nil })
@@ -131,6 +150,19 @@ final class StudioGamepadInput: NSObject {
         const stamp = performance.now();
         const prior = reports;
         reports = snapshot.map(p => ({...p, timestamp:stamp,
+          vibrationActuator:p.motor ? {
+            type:'dual-rumble', effects:['dual-rumble'],
+            playEffect(type, options) {
+              if (type !== 'dual-rumble') return Promise.resolve('not-supported');
+              return window.webkit.messageHandlers.tihuluRumble.postMessage({
+                action:'play',index:p.index,identity:p.motor,duration:options.duration,
+                strong:options.strongMagnitude,weak:options.weakMagnitude
+              }).then(ok => ok ? 'complete' : 'not-supported');
+            },
+            reset() {
+              return window.webkit.messageHandlers.tihuluRumble.postMessage({action:'reset',index:p.index,identity:p.motor});
+            }
+          } : null,
           buttons:p.buttons.map(value => ({value, pressed:value > 0.5, touched:value > 0}))}));
         for (const [index,p] of reports.entries()) {
           if (!p.connected && prior[index]?.connected) {

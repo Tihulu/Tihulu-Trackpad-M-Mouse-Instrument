@@ -294,6 +294,7 @@ final class StudioController: ObservableObject {
     func refreshBuilderGamepads() {
         guard builderCanShareNativeInputs, nativeGamepad.run == nil, !groupGamepadsRunning else { return }
         gamepadChoices = builderGamepads.refresh()
+        nativeGamepad.pruneDrumRecipients(connected: Set(gamepadChoices.map(\.id)))
         for source in GamepadFrame.orderedSources {
             if let choice = gamepadChoice(for:source), !gamepadChoices.contains(where:{ $0.id == choice }) {
                 setGamepadChoice(nil,for:source)
@@ -1800,7 +1801,7 @@ final class StudioController: ObservableObject {
     }
 
     func startNativeStudio(_ preset: StudioInstrumentPreset, root: Int, channel: Int,
-                           sendMIDI: Bool, haptics: Bool) {
+                           sendMIDI: Bool, haptics: Bool, controllerVibration: Bool = false) {
         let session = preset.isCamera ? nativeHand : nativeGamepad
         guard session.run == nil else { return }
         guard !uiInspection else { session.refuse("Hardware is disabled in interface inspection mode."); return }
@@ -1825,6 +1826,7 @@ final class StudioController: ObservableObject {
             }
             nativeGamepad.startGamepad(configuration, midiEnabled: sendMIDI,
                                        input: builderGamepads.independentInput(), choice: choice,
+                                       controllerVibration: controllerVibration,
                                        reserveMotor: haptics ? { try self.reserveStudioRouteOutput() } : nil)
         }
     }
