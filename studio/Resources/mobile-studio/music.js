@@ -2,9 +2,11 @@ import {PerformanceLoop} from './performance-loop.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
 import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
+import { panelControls, controlRest, customAction, canonicalPanelAction } from './panel-controls.js';
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
+import {normalizeNoteRange, noteInRange, sameNoteRange} from './note-range.js';
 
 export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
 export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1, trackpad: 1});
@@ -18,9 +20,9 @@ const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 
 const SEQUENCE_PART = ['arp','arp','bass','bass'];
 const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
 const touchPrefix = seat => seat === 1 ? 'touch2:' : 'touch:';
-const CONTROL = {pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
+const CONTROL = {...Object.fromEntries(panelControls.map(({action})=>[action,action])), pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
 const AIR_EFFECTS = ['filter', 'vibrato', 'sustain'];
-const NEUTRAL = {pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
+const NEUTRAL = {...controlRest, pitch: 0, modulation: 0, brightness: .82, expression: 1, sustain: 0};
 const bound = (value, min, max) => Math.max(min, Math.min(max, value));
 const isPitch = n => Number.isFinite(n) && n >= 0 && n <= 127;
 const owns = (object, key) => Object.hasOwn(object, key);
@@ -30,10 +32,13 @@ const external = route => route.mode !== 'internal' && Boolean(route.output);
 
 /** Touch, USB and optical/gyro input share one clock and independently routed buses. */
 export class MusicEngine {
-  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
+  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, onMidiContext = () => {}, onNoteRangeChange = () => {}, noteRanges = {}, audio, requestMIDIAccess, clock = {}} = {}) {
     this.audio = audio ?? new SoundEngine();
     this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
       [part, {mode: 'internal', channel, output: ''}]));
+    this.noteRanges = Object.fromEntries(Object.keys(DEFAULT_CHANNELS).filter(part => part !== 'drums').map(part =>
+      [part, normalizeNoteRange(noteRanges?.[part]) ?? null]));
+    this.onNoteRangeChange = onNoteRangeChange;
     this.notice=onNotice;
     this.routeError='';
     this.running = false;
@@ -72,7 +77,7 @@ export class MusicEngine {
         }
         onPorts(ports);
       },
-      onMessage: message => this._input(message.data),
+      onMessage: message => { this._input(message.data); onMidiContext(message); },
     });
     this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({
@@ -110,6 +115,29 @@ export class MusicEngine {
   }
 
   ports() { return {inputs: this.midi.inputs, outputs: this.midi.outputs}; }
+  getNoteRange(part) {
+    const range = owns(this.noteRanges, part) ? this.noteRanges[part] : null;
+    return range ? {...range} : null;
+  }
+  setNoteRange(part, value) {
+    const range = normalizeNoteRange(value);
+    if (!owns(this.noteRanges, part) || range === undefined) return false;
+    if (sameNoteRange(this.noteRanges[part], range)) return true;
+    // Release captured destinations before changing the filter. A later
+    // note-off still belongs to the original note even if it is now excluded.
+    if (part === 'air') this.airOff();
+    if (part === 'trackpad') for (const owner of [...this.trackpadVoices.keys()]) this.trackpadOff(owner);
+    for (const voice of [...this.voices.values()]) {
+      if (voice.part === part) this._off(part, voice.owner, voice.note);
+    }
+    this.tuned.clear(part);
+    // Dispose this part's local pedal tails without resetting another part's
+    // controls on the shared chords/helper bus or sending channel-wide panic.
+    this.audio.releasePrefix?.(part === 'air' ? 'air:local' : '["' + part + '",');
+    this.noteRanges[part] = range;
+    this.onNoteRangeChange(part, this.getNoteRange(part));
+    return true;
+  }
   async connectMIDI() {
     if (!await this.midi.connect()) throw Object.assign(new Error(this.midi.state), {code: this.midi.state});
     return this.ports();
@@ -264,7 +292,7 @@ export class MusicEngine {
   }
 
   _on(part, owner, note, velocity, localOnly = false) {
-    if (!this.running || !isPitch(note)) return;
+    if (!this.running || !noteInRange(note, this.noteRanges[part])) return;
     const key = keyOf(part, owner, note);
     if (this.voices.has(key)) return;
     const route = this.routes[part], bus = BUS[part];
@@ -350,6 +378,7 @@ export class MusicEngine {
   trackpadOn(owner, pitch, velocity = 100, depth = 0, route = this.routes.trackpad) {
     if (!this.running || owner == null || !isPitch(pitch) || !Number.isFinite(velocity) || velocity <= 0) return false;
     this.trackpadOff(owner);
+    if (!noteInRange(pitch, this.noteRanges.trackpad)) return false;
     // A platform can reuse a pointer ID while its previous note is sustained.
     const key = keyOf('trackpad', ++this.stepOrder);
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
@@ -383,6 +412,7 @@ export class MusicEngine {
   trackpadMove(owner, pitch, depth = 0) {
     const voice = this.trackpadVoices.get(owner);
     if (!voice || !isPitch(pitch)) return;
+    if (!noteInRange(pitch, this.noteRanges.trackpad)) { this.trackpadOff(owner); return; }
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
     if (pitch === voice.pitch && depth === voice.depth) return;
     if (voice.local) {
@@ -497,9 +527,10 @@ export class MusicEngine {
   }
 
   control(part, target, value, owner = 'touch', fromLoop = false, neutral) {
-    if (!this.running || !owns(this.routes, part) || !owns(CONTROL, target) || !Number.isFinite(value)) return;
-    const action = CONTROL[target], route = this.routes[part], bus = BUS[part];
+    if (!this.running || !owns(this.routes, part) || (!owns(CONTROL, target) && !customAction(target)) || !Number.isFinite(value)) return;
+    const action = CONTROL[target] ?? target, route = this.routes[part], bus = BUS[part];
     const key = keyOf('control', part, owner, action);
+    neutral ??= NEUTRAL[action] ?? 0;
     const normalized = bound(value, action === 'pitch' ? -1 : 0, 1);
     if (!fromLoop && action==='sustain') {
       const wasDown=(this.controls.get(key)?.value ?? 0)>=.5;
@@ -510,6 +541,7 @@ export class MusicEngine {
     if (internal(route)) this._applyLocal(bus, action);
     if (external(route)) {
       this.midi.control(route.output, route.channel, action, normalized, key, neutral);
+      if(part==='air' && owner==='panel-'+action) this._writeAirControl(action);
       this.tuned.update();
     }
   }
@@ -519,7 +551,8 @@ export class MusicEngine {
     for(const claim of [...this.controls.values()].sort((a,b)=>a.order-b.order)) {
       const route=this.routes[claim.part];
       if(claim.inputChannel || !external(route) || route.output!==output || route.channel!==channel)continue;
-      values[claim.action]=claim.action==='sustain'?Math.max(values.sustain??0,claim.value):claim.value;
+      const action = canonicalPanelAction(claim.action);
+      values[action]=action==='sustain'?Math.max(values.sustain??0,claim.value):claim.value;
     }
     return values;
   }
@@ -539,6 +572,7 @@ export class MusicEngine {
       this.controls.delete(key);
       if (claim.action==='sustain' && !claim.fromLoop) this.loop.noteOff(key);
       this.midi.releaseOwner(key);
+      if(part==='air' && owner==='panel-'+claim.action) this._writeAirControl(claim.action);
       if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
     }
     this.tuned.update();
@@ -550,6 +584,7 @@ export class MusicEngine {
     if (!this.running || !Number.isFinite(pitch) || !Number.isFinite(level)) return;
     if (level <= 0) { this.airOff(); return; }
     pitch = bound(pitch, 0, 127); level = bound(level, 0, 1);
+    if (!noteInRange(pitch, this.noteRanges.air)) { this.airOff(); return; }
     const route = this.routes.air;
     const wired = external(route) && this.midi.outputs.some(port => port.id === route.output);
     for (const target of AIR_EFFECTS) {
@@ -574,9 +609,22 @@ export class MusicEngine {
       const base = Math.round(pitch - 2 * bend);
       this.airAnchor = bound(base, Math.max(0, Math.ceil(pitch - 2)), Math.min(127, Math.floor(pitch + 2)));
     }
-    this.midi.control(route.output, route.channel, 'pitch', (pitch - this.airAnchor) / 2, 'air:bend');
-    this.midi.control(route.output, route.channel, 'expression', level, 'air:level');
+    this.airGlide = (pitch - this.airAnchor) / 2;
+    this.airLevel = level;
+    this._writeAirControl('pitch');
+    this._writeAirControl('expression');
     if (begin) this.midi.noteOn(route.output, route.channel, this.airAnchor, 106, 'air:key');
+  }
+
+  _writeAirControl(action) {
+    if (this.airAnchor === null || (action !== 'pitch' && action !== 'expression')) return;
+    const route = this.routes.air;
+    const panel = this.controls.get(keyOf('control','air','panel-'+action,action));
+    if (action === 'pitch') {
+      this.midi.control(route.output,route.channel,action,bound(this.airGlide + (panel?.value ?? 0),-1,1),'air:bend');
+    } else {
+      this.midi.control(route.output,route.channel,action,this.airLevel * (panel?.value ?? 1),'air:level');
+    }
   }
 
   airOff() {

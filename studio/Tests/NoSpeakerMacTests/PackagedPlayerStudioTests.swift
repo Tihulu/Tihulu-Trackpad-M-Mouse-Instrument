@@ -90,6 +90,9 @@ import Testing
         #expect(port.sent == [[144 + channel, 60, 92], [128 + channel, 60, 0]])
     }
 
+    #expect(try await studioBool(pocket, "Boolean(document.getElementById('pocket-midi-panel') && document.getElementById('panel-sustain'))"))
+    try await verifyPackagedPairedMIDIPanel(root: root, store: store)
+
     let changePreset = """
         (name) => {
             const menu = document.getElementById('pad-preset');
@@ -312,6 +315,99 @@ import Testing
         """))
 }
 
+
+@MainActor private func verifyPackagedPairedMIDIPanel(root: URL, store: WKWebsiteDataStore) async throws {
+    let sink = PairedPanelFixture()
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = store
+    config.userContentController.addScriptMessageHandler(sink, contentWorld: .page, name: "pocketPanel")
+    let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 720, height: 480), configuration: config)
+    defer { view.stopLoading() }
+    view.load(URLRequest(url: root.appendingPathComponent("mobile-studio/paired-panel.html")))
+    try await waitForStudio(view, "document.getElementById('panel-route')?.textContent.includes('Fixture Phone') === true")
+    #expect(try await studioBool(view, """
+        (() => {
+            const cutoff = document.getElementById('panel-brightness');
+            cutoff.value = '43';
+            cutoff.dispatchEvent(new Event('input'));
+            const group = document.getElementById('panel-group');
+            group.value = 'winds';
+            group.dispatchEvent(new Event('change'));
+            const breath = document.getElementById('panel-breath');
+            const tongue = document.getElementById('panel-tongue');
+            breath.value = '22';
+            breath.dispatchEvent(new Event('input'));
+            tongue.value = '49';
+            tongue.dispatchEvent(new Event('input'));
+            document.getElementById('panel-reset-breath').click();
+            if (breath.value !== '127' || tongue.value !== '49') return false;
+            const pedal = document.getElementById('panel-sustain');
+            pedal.dispatchEvent(new WheelEvent('wheel', {deltaY:40, cancelable:true}));
+            const lock = document.getElementById('panel-lock');
+            const latched = lock.getAttribute('aria-pressed') === 'true';
+            document.getElementById('panel-reset-sustain').click();
+            return latched && lock.getAttribute('aria-pressed') === 'false';
+        })()
+        """))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    let expected = [[0xb4,74,43], [0xb4,2,22], [0xb4,112,49], [0xb4,2,127], [0xb4,64,127], [0xb4,64,0]]
+    while sink.sent.count < expected.count && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sink.sent == expected)
+    sink.profile = ["programs": [["channel": 5, "program": 73, "bankMSB": 0, "bankLSB": 0]]]
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'follow'; group.dispatchEvent(new Event('change'));
+            return group.value === 'follow';
+        })()
+        """))
+    try await waitForStudio(view, "document.getElementById('panel-breath') !== null")
+    sink.profile = ["programs": [["channel": 5, "program": 0, "bankMSB": 0, "bankLSB": 0]]]
+    try await waitForStudio(view, "document.getElementById('panel-tineMix') !== null")
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'mellotron'; group.dispatchEvent(new Event('change'));
+            const flute = document.getElementById('panel-tapeFlute');
+            flute.value='72'; flute.dispatchEvent(new Event('input'));
+            document.getElementById('panel-reset-tapeFlute').click();
+            return flute.value === '0';
+        })()
+        """))
+    let previousReads = sink.profileReads
+    sink.profile = ["programs": []]
+    let pollingDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while sink.profileReads <= previousReads && ContinuousClock.now < pollingDeadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sink.profileReads > previousReads)
+    #expect(try await studioBool(view, "document.getElementById('panel-tapeFlute') !== null"))
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'follow'; group.dispatchEvent(new Event('change'));
+            return true;
+        })()
+        """))
+    try await waitForStudio(view, "document.getElementById('panel-profile-status').textContent.startsWith('Waiting')")
+    #expect(Array(sink.sent.suffix(2)) == [[0xb4,14,72], [0xb4,14,0]])
+}
+
+@MainActor private final class PairedPanelFixture: NSObject, WKScriptMessageHandlerWithReply {
+    var sent: [[Int]] = []
+    var profile: [String: Any] = ["programs": []]
+    var profileReads = 0
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        if message.body as? String == "route" {
+            replyHandler(["channel": 5, "part": "helper", "port": "Fixture Phone", "language": "en"], nil)
+        } else if message.body as? String == "profile" {
+            profileReads += 1
+            replyHandler(profile,nil)
+        } else if let bytes = message.body as? [Int] {
+            sent.append(bytes)
+            replyHandler(true, nil)
+        } else { replyHandler(nil, "Invalid panel fixture request.") }
+    }
+}
 
 @MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
     let midi: NativeStudioMIDIBridge

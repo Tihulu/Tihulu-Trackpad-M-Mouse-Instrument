@@ -101,5 +101,91 @@ int main() {
     check(engine.activeVoices() == 0, "all sound off silences its channel");
     engine.reset();
     check(engine.activeVoices() == 0, "Panic");
-    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership and rendered frequencies pass\n";
+
+    // A global panel bend is a separate layer over every host channel's tuning.
+    PanelSettings panel;
+    panel.pitch = 4096;
+    engine.prepare(48000); engine.setPanel(panel);
+    engine.noteOn(3,61,100,hicaz);
+    engine.wheel(3,10240);
+    const auto hostOffset = (10240 - 8192) / 8191.0 * 2.0;
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset + 2.0 * 4096 / 8191.0 - 69) / 12.0)) < 0.02,
+          "panel bend must layer over microtonal pitch and host bend");
+    panel.pitch = 0; engine.setPanel(panel);
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset - 69) / 12.0)) < 0.02,
+          "spring return must preserve host microtonal bend");
+    panel.pitch = -8192; engine.setPanel(panel);
+    check(std::abs(frequency(engine) - 440 * std::exp2((*tuned + hostOffset - 2 - 69) / 12.0)) < 0.02,
+          "full negative panel bend must retain all host tuning");
+    engine.reset(); panel = PanelSettings{}; engine.setPanel(panel);
+
+    // Independent pedal owners combine with OR. Releasing either cannot cut
+    // the other owner's tail, and both released must retire the note.
+    engine.noteOn(0,69,100,incoming); engine.controller(0,64,127); engine.setPanelSustain(true);
+    engine.noteOff(0,69); engine.setPanelSustain(false); render(engine,48000);
+    check(engine.activeVoices()==1,"panel pedal release stole host pedal");
+    engine.controller(0,64,0); render(engine,48000);
+    check(engine.activeVoices()==0,"combined pedal ownership did not release");
+    engine.noteOn(0,69,100,incoming); engine.setPanelSustain(true); engine.controller(0,64,127);
+    engine.noteOff(0,69); engine.controller(0,64,0); render(engine,48000);
+    check(engine.activeVoices()==1,"host pedal release stole panel pedal");
+    engine.controller(0,121,0); render(engine,4800);
+    check(engine.activeVoices()==1,"host reset controllers stole panel sustain");
+    engine.setPanelSustain(false); render(engine,48000);
+    check(engine.activeVoices()==0,"panel pedal left a stuck tail");
+
+    // Bounds apply to the sounding fractional pitch. Changing them releases
+    // existing out-of-range voices even when either pedal is held.
+    panel.low=61;panel.high=61;engine.setPanel(panel);
+    engine.noteOn(0,61,100,hicaz);check(engine.activeVoices()==0,"fractional pitch was rounded into range");
+    panel.high=62;engine.setPanel(panel);
+    engine.noteOn(0,61,100,hicaz);check(engine.activeVoices()==1,"bounded microtonal note was lost");
+    engine.controller(0,64,127);engine.setPanelSustain(true);
+    panel.low=70;panel.high=80;engine.setPanel(panel);render(engine,48000);
+    check(engine.activeVoices()==0,"range edit left an out-of-range sustained voice");
+    engine.noteOff(0,61);engine.noteOn(0,60,100,incoming);
+    check(engine.activeVoices()==0,"new out-of-range note was admitted");
+    panel.low=80;panel.high=70;engine.setPanel(panel);engine.noteOn(0,75,100,incoming);
+    check(engine.activeVoices()==0,"crossed host-automated bounds widened the range");
+
+    // Every native knob has an audible implementation. Vibrato rate needs a
+    // nonzero depth; release is measured after note-off and pan in stereo.
+    const std::array<int,11> audible {1,7,11,10,74,71,73,75,72,76,77};
+    for (const int cc : audible) {
+        Engine dry,wet,restored;dry.prepare(48000);wet.prepare(48000);restored.prepare(48000);
+        PanelSettings neutral,changed;
+        if(cc==76) neutral.cc[77]=changed.cc[77]=75;
+        changed=neutral;changed.cc[static_cast<size_t>(cc)]=cc==7||cc==11?35:cc==74?25:127;
+        dry.setPanel(neutral);wet.setPanel(changed);
+        restored.setPanel(changed);restored.setPanel(neutral);
+        for(auto* voice : {&dry,&wet,&restored}) voice->noteOn(0,69,100,incoming);
+        if(cc==72) {
+            for(auto* voice : {&dry,&wet,&restored}) {render(*voice,2000);voice->noteOff(0,69);}
+        }
+        std::vector<float> a(12000),ar(12000),b(12000),br(12000),c(12000),cr(12000);
+        dry.render(a.data(),ar.data(),12000);wet.render(b.data(),br.data(),12000);restored.render(c.data(),cr.data(),12000);
+        double difference=0;
+        for(size_t i=0;i<a.size();++i) difference+=std::abs(a[i]-b[i])+std::abs(ar[i]-br[i]);
+        check(difference>0.001,"native panel knob did not change audible output");
+        check(a==c && ar==cr,"individual native panel default did not restore dry waveform");
+    }
+    Engine monoCenter,monoRight;
+    monoCenter.prepare(48000);monoRight.prepare(48000);
+    panel=PanelSettings{};panel.cc[10]=127;monoRight.setPanel(panel);
+    monoCenter.noteOn(0,69,100,incoming);monoRight.noteOn(0,69,100,incoming);
+    check(render(monoCenter,4800)==render(monoRight,4800),"pan must not mute a mono host bus");
+
+    for(const double rate : {1000.0,8000.0,48000.0,192000.0}) {
+        Engine extreme;extreme.prepare(rate);
+        panel=PanelSettings{};panel.cc[74]=1;panel.cc[71]=127;extreme.setPanel(panel);
+        for(int note=95;note<127;++note)extreme.noteOn(0,note,127,incoming);
+        const auto result=render(extreme,4800);
+        check(std::all_of(result.begin(),result.end(),[](float sample){return std::isfinite(sample)&&std::abs(sample)<1000;}),
+              "filter coefficients produced an unstable voice");
+    }
+    Engine longRelease;longRelease.prepare(48000);panel=PanelSettings{};panel.cc[72]=127;longRelease.setPanel(panel);
+    longRelease.noteOn(0,69,100,incoming);render(longRelease,1000);longRelease.noteOff(0,69);render(longRelease,48000);
+    check(longRelease.activeVoices()==1,"long release was truncated at the legacy tail");
+    render(longRelease,21*48000);check(longRelease.activeVoices()==0,"maximum release did not retire within advertised tail");
+    std::cout << "Scale Piano tuning, all 12 panel controls, layered microtones, pedal ownership, note bounds, mono/stereo and release tails pass\n";
 }

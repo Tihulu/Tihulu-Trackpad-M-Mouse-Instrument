@@ -111,8 +111,16 @@ public final class NativeStudioMIDIBridge {
         guard name == Self.gamepad, Self.routes[Self.camera]?.owner != nil else { return 0 }
         return Self.outputs[Self.camera]?.registeredEndpoint ?? 0
     }
+    private static var pocketPrograms = PocketMIDIProgramContext()
+    public static var pocketInstrumentContext: [String: Any] {
+        ["programs": pocketPrograms.programs.map {
+            ["channel": $0.channel, "program": $0.program, "bankMSB": $0.bankMSB, "bankLSB": $0.bankLSB]
+        }]
+    }
+    private func pocketInputKey(_ id: String) -> String { session.uuidString + "/" + id }
     private static var retiredPorts: [MIDIPortRef] = []
     private let name: String
+    private let tracksPocketPrograms: Bool
     private let session = UUID()
     private let route: StudioMIDIRoute
     private var inputs: [String: Input] = [:]
@@ -121,8 +129,9 @@ public final class NativeStudioMIDIBridge {
     public var onReceive: ((String,[UInt8]) -> Void)?
     public var onPortsChanged: (([[String:String]]) -> Void)?
 
-    public init(outputName: String) {
+    public init(outputName: String, tracksPocketPrograms: Bool = false) {
         name = outputName
+        self.tracksPocketPrograms = tracksPocketPrograms
         if let existing = Self.routes[outputName] { route = existing }
         else {
             let output = ChordMIDIOutput(name:outputName)
@@ -219,6 +228,7 @@ public final class NativeStudioMIDIBridge {
             throw Failure.unavailable
         }
         inputs[id] = Input(source:source,port:port,inbox:inbox,wake:wake)
+        if tracksPocketPrograms { Self.pocketPrograms.select(pocketInputKey(id)) }
     }
     nonisolated private static func makePort(_ client: MIDIClientRef, _ port: inout MIDIPortRef,
                                               _ inbox: StudioMIDIInbox, _ wake: DispatchSourceUserDataAdd) -> OSStatus {
@@ -232,6 +242,7 @@ public final class NativeStudioMIDIBridge {
     }
     private func disconnect(_ id: String) {
         guard let input = inputs.removeValue(forKey:id) else { return }
+        if Self.pocketPrograms.source == pocketInputKey(id) { Self.pocketPrograms.select(nil) }
         input.wake.cancel()
         Self.dispose(input.port)
     }
@@ -249,7 +260,10 @@ public final class NativeStudioMIDIBridge {
             let status = UInt8((word >> 16) & 255)
             var bytes = [status,UInt8((word >> 8) & 255)]
             if ![0xc0,0xd0].contains(status & 0xf0) { bytes.append(UInt8(word & 255)) }
-            if Self.isChannelVoice(bytes) { onReceive?(id,bytes) }
+            if Self.isChannelVoice(bytes) {
+                if tracksPocketPrograms { Self.pocketPrograms.receive(bytes,from:pocketInputKey(id)) }
+                onReceive?(id,bytes)
+            }
         }
     }
     public func close() {

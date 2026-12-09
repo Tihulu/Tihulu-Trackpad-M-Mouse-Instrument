@@ -54,6 +54,12 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
+### Enstrüman setini DAW’dan izle
+
+**MIDI paneli → Kontroller → DAW enstrümanını izle** seç. Eklenti, DAW’ın paylaştığı kanal adından Mellotron, yaylı, flüt, bakır üflemeli, piyano, telli veya synth setini önerir. Örneğin “Vintage Mellotron” adını alan kanalda Mellotron düğmeleri gelir. Kaynağı panelde **DAW kanal adından** olarak görürsün. DAW MIDI Program Change gönderiyorsa seçili MIDI kanalının General MIDI ailesi de kullanılabilir.
+
+Bu mod eşlenmiş telefonda açıkken bilgisayarın seçtiği set telefona da gelir. DAW tanınan bir ad veya program paylaşmıyorsa bilgisayarda **Mikser → MIDI alıcısıyla eşleştir → Alıcının enstrüman seti** bölümünden seti seç. Telefonun **Kontroller** menüsünden doğrudan bir aile seçerek kendi panelini sabitleyebilirsin. Harici enstrümanın düğmelerini **MIDI Learn** ile eşleştir. **↶** ilgili kontrolü panelde yazan başlangıç değerine döndürür. Dahili Mellotron kontrolleri sentezlenmiş bant flütü, yaylı ve koro katmanları üretir.
+
 ### Xbox ve diğer kumandalar
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.

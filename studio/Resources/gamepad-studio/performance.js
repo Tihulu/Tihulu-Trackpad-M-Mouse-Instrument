@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {canonicalPanelAction,controlRest} from '../mobile-studio/panel-controls.js';
+import {noteInRange,normalizeNoteRange} from '../mobile-studio/note-range.js';
 import {performanceTimers} from './performance-timers.mjs';
-import {midiMembers,midiMainChannel,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
+import {midiMembers,midiMainChannel,midiControlTarget,midiTuningMode} from './world-bank.js';
 import { sequencePart } from './sequence-settings.js';
 // Performance state is kept separate from the interface so changing a view cannot lose a note-off.
 const clamp = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
-const neutral = action => ({ pitch: 0, sustain: false, expression: 1, volume: 1, pan: .5, brightness: .82, reverb: .08 })[action] ?? 0;
-const actionFor = action => action === 'cc:64' ? 'sustain' : action;
+const neutral = action => controlRest[action] ?? ({ pitch: 0, sustain: false, expression: 1, volume: 1, pan: .5, brightness: .82, reverb: .08 })[action] ?? 0;
+const actionFor = action => action === 'cc:64' ? 'sustain' : canonicalPanelAction(action);
 const pedalDown = value => typeof value === 'boolean' ? value : Number(value) >= 0.5;
 const idlePedal = () => ({ active: false, held: false, latched: false });
-const localActions = new Set(['pitch', 'modulation', 'expression', 'volume', 'brightness', 'reverb', 'sustain']);
+const localActions = new Set([...Object.keys(controlRest),'sustain']);
 const sequenceTone = player => player?.role === 'pads' ? sequencePart(player.padPreset) : null;
 const silentSource = player => (player?.accompaniment?.dry === false && player.accompaniment.source === player.id) || Boolean(sequenceTone(player)) &&
   !(player.sequence?.playChord === true && (player.sequence.source ?? player.id) === player.id);
@@ -33,8 +35,8 @@ function layeredPitch(note, chord, occupied) {
 }
 
 export class Performance {
-  constructor({ audio, midi, getPlayers, onEvent = () => {}, onButton = () => {}, onControl = () => {}, onPedal = () => {}, onPadLatch = () => {} }) {
-    this.audio = audio; this.midi = midi; this.getPlayers = getPlayers;
+  constructor({ audio, midi, getPlayers, onRhythm = () => {}, onEvent = () => {}, onButton = () => {}, onControl = () => {}, onPedal = () => {}, onPadLatch = () => {} }) {
+    this.onRhythm = onRhythm; this.audio = audio; this.midi = midi; this.getPlayers = getPlayers;
     this.onEvent = onEvent; this.onButton = onButton; this.onControl = onControl; this.onPedal = onPedal; this.onPadLatch = onPadLatch;
     this.reportedPedals = Array.from({length: 4}, idlePedal);
     this.running = false; this.active = new Map(); this.toggles = new Map();
@@ -53,6 +55,29 @@ export class Performance {
   target(p) { return p.role === 'helper' ? p.helperTarget : p.id; }
   canInternal(p) { return p.output !== 'midi'; }
   canMidi(p) { return p.output !== 'internal' && Boolean(p.midiOutput); }
+
+  allowsNote(slot,note) { return noteInRange(note,this.getPlayers()[slot]?.noteRange ?? null); }
+  setNoteRange(slot,value) {
+    const range=normalizeNoteRange(value), player=this.getPlayers()[slot];
+    if (!player || range===undefined || player.role==='drums') return false;
+    if (JSON.stringify(player.noteRange ?? null)===JSON.stringify(range)) return true;
+    const claims=[...this.controlRoutes.values()].filter(r=>r.slot===slot).sort((a,b)=>a.order-b.order);
+    this.stopPlayer(slot,true);
+    for(const [key,record] of [...this.inputNotes])if(record.slot===slot){
+      this.looper?.noteOff(key);
+      if(record.internal)this.audio.noteOff(record.notes[0],slot,key);
+      this.inputNotes.delete(key);
+    }
+    this.audio.releaseInputNotes?.(slot);
+    player.noteRange=range;
+    this._syncChord(slot);
+    for(const claim of claims)this.control(slot,claim.action,claim.value,claim.source,claim.inputSource);
+    return true;
+  }
+  releasePanelControl(slot,source) {
+    for (const [owner,route] of [...this.controlRoutes]) if (route.slot===slot && route.source===source) this._releaseControl(owner);
+    this._syncPedals(source);
+  }
 
   sendPitch(player, note, velocity, owner) {
     const mode=midiTuningMode(player);
@@ -167,8 +192,10 @@ export class Performance {
         if (note === undefined) return;
       }
     }
+    if (!this.allowsNote(slot,note)) return;
     const record = {key, slot, note, output:player.midiOutput, channel:midiMainChannel(player), internal:this.canInternal(player), midi:this.canMidi(player)};
     this.sequenceNotes.set(key,record);
+    if (tone === 'bass') this.onRhythm('bass',note,velocity,slot);
     if (record.midi) this.sendPitch(player,note,velocity,key);
     if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
@@ -210,6 +237,7 @@ export class Performance {
     const record={slot, key, mode:'oneshot', drum:true, notes:[note], channel, output:player.midiOutput, internal, midi, grid:true};
     this.active.set(key,record);
     const strength=clamp(Math.round(velocity*(player.velocity ?? 100)/100),1,127);
+    this.onRhythm('drum',note,strength,slot);
     if (midi) this.midi.noteOn(player.midiOutput,channel,note,strength,key+':n'+note);
     if (internal) this.audio.playDrum(({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] || id,strength,slot,key+':drum');
     record.timer=performanceTimers.setTimeout(()=>this._release(key),85);
@@ -239,7 +267,7 @@ export class Performance {
       if (prior.internal) this.audio.noteOff(prior.notes[0],prior.slot,key);
       this.inputNotes.delete(key);
     }
-    if (this.running && velocity > 0) {
+    if (this.running && velocity > 0 && this.allowsNote(slot,note)) {
       const internal = !silentSource(this.getPlayers()[slot]);
       this.inputNotes.set(key,{slot,key,notes:[note],velocity,internal,harmonyOrder:++this.clock});
       this.looper?.noteOn(key,{slot,notes:[note],velocity});
@@ -348,7 +376,9 @@ export class Performance {
   }
 
   _startGesture(key,gesture,mode,index) {
-    const {slot,notes,velocity,isChord=false,drum}=gesture, p=this.getPlayers()[slot];
+    const {slot,velocity,isChord=false,drum}=gesture, p=this.getPlayers()[slot];
+    const notes=drum ? gesture.notes : gesture.notes.filter(note=>this.allowsNote(slot,note));
+    if (!notes.length) return;
     const sourceOnly=!drum && silentSource(p);
     const tuningMode=midiTuningMode(p), advanced=tuningMode==='mpe' || tuningMode==='melody';
     const channel=drum && advanced?10:midiMainChannel(p);
@@ -371,6 +401,8 @@ export class Performance {
       }
       if (record.internal && !drum) this.audio.noteOn(note,velocity,record.target,`${key}:n${note}`);
     }
+    if (drum) this.onRhythm('drum',notes[0],velocity,slot);
+    else if (!sourceOnly && p.padPreset === 'bass') this.onRhythm('bass',notes[0],velocity,slot);
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel});
     if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live');
@@ -597,7 +629,7 @@ export class Performance {
     const key = `p${slot}:test:${token}:${note}`;
     if (!down) { this._release(key); return; }
     const p = this.getPlayers()[slot];
-    if (!p || !this.running || this.active.has(key) || !Number.isInteger(note) || note < 0 || note > 127) return;
+    if (!p || !this.running || this.active.has(key) || !Number.isInteger(note) || !this.allowsNote(slot,note)) return;
     const target = this.target(p);
     const internal = !silentSource(p);
     this.active.set(key, { slot, key, mode: 'hold', notes: [note], target, internal, midi: false, drum: false, timer: null, capture:true, harmonyOrder: ++this.clock });

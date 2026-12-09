@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "ScaleEngine.h"
+#include "ScalePanelEditor.h"
 #include <atomic>
 
 namespace {
@@ -27,6 +28,13 @@ Parameters::ParameterLayout layout() {
     params.add(std::make_unique<juce::AudioParameterFloat>(id("level"), "Output level",
                juce::NormalisableRange<float>(-60, 0, 0.1f), -6.0f,
                juce::AudioParameterFloatAttributes().withLabel("dB")));
+    for (const auto& control : tihulu::scale::panelControls)
+        params.add(std::make_unique<juce::AudioParameterInt>(id(control.parameter),
+            juce::String("MIDI panel · ") + control.label,
+            control.cc < 0 ? -8192 : 0, control.cc < 0 ? 8191 : 127, control.initial));
+    params.add(std::make_unique<juce::AudioParameterBool>(id("panelSpring"), "Spring pitch bend", true));
+    params.add(std::make_unique<juce::AudioParameterInt>(id("panelLow"), "Lowest note", 0, 127, 0));
+    params.add(std::make_unique<juce::AudioParameterInt>(id("panelHigh"), "Highest note", 0, 127, 127));
     return params;
 }
 
@@ -67,7 +75,11 @@ private:
 
 class ScalePlugin final : public juce::AudioProcessor {
 public:
-    ScalePlugin() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)) { publishHeldKeys(); }
+    ScalePlugin() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+        for (size_t i = 0; i < std::size(tihulu::scale::panelControls); ++i)
+            panelValues[i] = state.getRawParameterValue(tihulu::scale::panelControls[i].parameter);
+        publishHeldKeys();
+    }
     const juce::String getName() const override { return "Tihulu Scale Piano"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
@@ -78,14 +90,17 @@ public:
     }
     void prepareToPlay(double rate, int) override {
         engine.prepare(rate);
+        panelSustain.store(false, std::memory_order_relaxed);
         publishHeldKeys();
         editorKeys.release();
         gain.reset(rate, 0.02);
         gain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(level->load()));
     }
     void releaseResources() override { reset(); }
-    void reset() override { engine.reset(); editorKeys.release(); publishHeldKeys(); }
-    double getTailLengthSeconds() const override { return 0.6; }
+    void reset() override { panelSustain.store(false, std::memory_order_relaxed); engine.reset(); editorKeys.release(); publishHeldKeys(); }
+    // Maximum release is 0.055 * 2^(63/12) seconds per e-fold; the
+    // envelope retires below 0.00005. Report the full possible release tail.
+    double getTailLengthSeconds() const override { return 21.0; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -95,6 +110,9 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     void getStateInformation(juce::MemoryBlock& output) override {
         auto saved = state.copyState();
+        if (state.getRawParameterValue("panelSpring")->load() >= 0.5f)
+            if (auto bend = saved.getChildWithProperty("id", "panelPitch"); bend.isValid())
+                bend.setProperty("value", 0, nullptr);
         if (auto param = saved.getChildWithProperty("id", "scale"); param.isValid()) {
             const int index = juce::jlimit(0, static_cast<int>(std::size(presets)) - 1,
                                            static_cast<int>(param.getProperty("value")));
@@ -114,6 +132,22 @@ public:
                     break;
                 }
             }
+            // Older sessions have no panel parameters. Restore their neutral
+            // defaults instead of inheriting a previous project's controls.
+            const auto ensure = [&](const char* id, int value) {
+                if (!saved.getChildWithProperty("id", id).isValid()) {
+                    juce::ValueTree item("PARAM");
+                    item.setProperty("id", id, nullptr); item.setProperty("value", value, nullptr);
+                    saved.addChild(item, -1, nullptr);
+                }
+            };
+            for (const auto& control : tihulu::scale::panelControls) ensure(control.parameter, control.initial);
+            ensure("panelSpring", 1); ensure("panelLow", 0); ensure("panelHigh", 127);
+            const auto spring = saved.getChildWithProperty("id", "panelSpring");
+            if (static_cast<float>(spring["value"]) >= 0.5f)
+                saved.getChildWithProperty("id", "panelPitch").setProperty("value", 0, nullptr);
+            panelSustain.store(false, std::memory_order_relaxed);
+            editorKeys.release();
             state.replaceState(saved);
         }
     }
@@ -126,8 +160,21 @@ public:
         audio.clear();
         const int length = audio.getNumSamples();
         auto current = tuning();
+        tihulu::scale::PanelSettings panel;
+        for (size_t i = 0; i < std::size(tihulu::scale::panelControls); ++i) {
+            const auto& control = tihulu::scale::panelControls[i];
+            const int value = juce::roundToInt(panelValues[i]->load(std::memory_order_relaxed));
+            if (control.cc < 0) panel.pitch = value;
+            else panel.cc[static_cast<size_t>(control.cc)] = value;
+        }
+        panel.low = juce::roundToInt(panelLow->load(std::memory_order_relaxed));
+        panel.high = juce::roundToInt(panelHigh->load(std::memory_order_relaxed));
+        engine.setPanel(panel);
+        engine.setPanelSustain(panelSustain.load(std::memory_order_relaxed));
         editorKeys.dispatch(engine, current);
-        if (panic.exchange(false, std::memory_order_relaxed)) engine.reset();
+        if (panic.exchange(false, std::memory_order_relaxed)) {
+            panelSustain.store(false, std::memory_order_relaxed); engine.reset();
+        }
         int cursor = 0;
         auto renderTo = [&](int end) {
             if (audio.getNumChannels() && end > cursor) {
@@ -168,6 +215,7 @@ public:
     Parameters state {*this, nullptr, "TihuluScalePianoState", layout()};
     EditorKeys editorKeys;
     std::atomic<bool> panic {false};
+    std::atomic<bool> panelSustain {false};
     std::array<std::atomic<std::uint32_t>, 4> heldKeys{};
 
 private:
@@ -182,6 +230,9 @@ private:
     const std::atomic<float>* tonic = state.getRawParameterValue("tonic");
     const std::atomic<float>* lock = state.getRawParameterValue("lock");
     const std::atomic<float>* level = state.getRawParameterValue("level");
+    std::array<const std::atomic<float>*, std::size(tihulu::scale::panelControls)> panelValues{};
+    const std::atomic<float>* panelLow = state.getRawParameterValue("panelLow");
+    const std::atomic<float>* panelHigh = state.getRawParameterValue("panelHigh");
 };
 
 class ScaleEditor final : public juce::AudioProcessorEditor,
@@ -190,10 +241,11 @@ class ScaleEditor final : public juce::AudioProcessorEditor,
 public:
     explicit ScaleEditor(ScalePlugin& p)
         : AudioProcessorEditor(p), plugin(p),
-          keys(keyState, juce::MidiKeyboardComponent::horizontalKeyboard) {
+          keys(keyState, juce::MidiKeyboardComponent::horizontalKeyboard), panel(p.state, p.panelSustain) {
         title.setText("Scale Piano", juce::dontSendNotification);
         title.setFont(juce::FontOptions(26.0f, juce::Font::bold));
         addAndMakeVisible(title);
+        addAndMakeVisible(panel);
         setupLabel(modeLabel, "Pitch source");
         setupLabel(scaleLabel, "Scale / makam");
         setupLabel(tonicLabel, "Tonic");
@@ -214,7 +266,7 @@ public:
         }
         lock.setButtonText("Scale lock");
         silence.setButtonText("All notes off");
-        silence.onClick = [this] { plugin.editorKeys.release(); plugin.panic.store(true); };
+        silence.onClick = [this] { panel.releaseGestures(); plugin.editorKeys.release(); plugin.panic.store(true); };
         level.setSliderStyle(juce::Slider::LinearHorizontal);
         level.setTextBoxStyle(juce::Slider::TextBoxRight, false, 72, 24);
         level.setTextValueSuffix(" dB");
@@ -229,7 +281,9 @@ public:
         keys.setKeyPressBaseOctave(5);
         keys.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour(0xc663c5a9));
         keyState.addListener(this);
-        setSize(630, 292);
+        setResizable(true, true);
+        setResizeLimits(720, 680, 1600, 1400);
+        setSize(840, 760);
         refreshHint();
         startTimerHz(12);
     }
@@ -238,6 +292,8 @@ public:
         keyState.removeListener(this);
         plugin.editorKeys.release();
     }
+    void visibilityChanged() override { if (!isShowing()) releaseLiveInput(); }
+    void parentHierarchyChanged() override { if (!isShowing()) releaseLiveInput(); }
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colour(0xff172520));
     }
@@ -259,13 +315,15 @@ public:
         levelLabel.setBounds(effects.removeFromLeft(82));
         level.setBounds(effects);
         hint.setBounds(area.removeFromTop(38));
-        keys.setBounds(area.reduced(0, 5));
+        keys.setBounds(area.removeFromTop(100).reduced(0, 5));
+        panel.setBounds(area);
     }
 private:
     using ComboLink = Parameters::ComboBoxAttachment;
     ScalePlugin& plugin;
     juce::MidiKeyboardState keyState;
     juce::MidiKeyboardComponent keys;
+    tihulu::scale::ScaleMidiPanel panel;
     juce::Label title, modeLabel, scaleLabel, tonicLabel, levelLabel, hint;
     juce::ComboBox pitch, scales, roots;
     juce::ToggleButton lock;
@@ -280,7 +338,16 @@ private:
         addAndMakeVisible(label);
     }
     std::array<std::uint32_t, 4> displayedKeys{};
+    bool wasShowing = false, wasForeground = false;
+    void releaseLiveInput() {
+        panel.releaseGestures();
+        keyState.reset();
+        plugin.editorKeys.release();
+    }
     void timerCallback() override {
+        const bool showing = isShowing(), foreground = juce::Process::isForegroundProcess();
+        if ((wasShowing && !showing) || (wasForeground && !foreground)) releaseLiveInput();
+        wasShowing = showing; wasForeground = foreground;
         refreshHint();
         for (size_t i = 0; i < displayedKeys.size(); ++i) {
             const auto held = plugin.heldKeys[i].load(std::memory_order_relaxed);
@@ -298,6 +365,19 @@ private:
     }
     void refreshHint() {
         const auto tuning = plugin.tuning();
+        const int low = juce::roundToInt(plugin.state.getRawParameterValue("panelLow")->load());
+        const int high = juce::roundToInt(plugin.state.getRawParameterValue("panelHigh")->load());
+        int first = 128, last = -1;
+        for (int key = 0; key < 128; ++key) {
+            const auto note = tihulu::scale::pitchForKey(tuning, key);
+            if (low <= high && note && *note >= low - 1e-8 && *note <= high + 1e-8) {
+                first = std::min(first,key); last = key;
+            }
+        }
+        // Dense scales use consecutive input keys for tuning degrees. Display
+        // the input span that actually reaches the requested sounding notes.
+        keys.setAvailableRange(last < 0 ? 0 : first, last < 0 ? 0 : last);
+        keys.setEnabled(last >= 0);
         scales.setEnabled(!tuning.incoming);
         roots.setEnabled(!tuning.incoming);
         lock.setEnabled(!tuning.incoming);
@@ -309,6 +389,7 @@ private:
                  : tuning.locked ? "Scale lock mutes keys outside this scale."
                                  : "Other keys play in equal temperament; scale notes keep their tuning.";
         }
+        if (last < 0) text = "No notes in this range for the selected tuning.";
         if (hint.getText() != text) hint.setText(text, juce::dontSendNotification);
     }
     void handleNoteOn(juce::MidiKeyboardState*, int channel, int key, float velocity) override {

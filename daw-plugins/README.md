@@ -57,6 +57,12 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
+### Enstrüman setini DAW’dan izle
+
+**MIDI paneli → Kontroller → DAW enstrümanını izle** seç. Eklenti, DAW’ın paylaştığı kanal adından Mellotron, yaylı, flüt, bakır üflemeli, piyano, telli veya synth setini önerir. Örneğin “Vintage Mellotron” adını alan kanalda Mellotron düğmeleri gelir. Kaynağı panelde **DAW kanal adından** olarak görürsün. DAW MIDI Program Change gönderiyorsa seçili MIDI kanalının General MIDI ailesi de kullanılabilir.
+
+Bu mod eşlenmiş telefonda açıkken bilgisayarın seçtiği set telefona da gelir. DAW tanınan bir ad veya program paylaşmıyorsa bilgisayarda **Mikser → MIDI alıcısıyla eşleştir → Alıcının enstrüman seti** bölümünden seti seç. Telefonun **Kontroller** menüsünden doğrudan bir aile seçerek kendi panelini sabitleyebilirsin. Harici enstrümanın düğmelerini **MIDI Learn** ile eşleştir. **↶** ilgili kontrolü panelde yazan başlangıç değerine döndürür. Dahili Mellotron kontrolleri sentezlenmiş bant flütü, yaylı ve koro katmanları üretir.
+
 ### Xbox ve diğer kumandalar
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.
@@ -149,6 +155,12 @@ Use **MIDI tuning → Chords · automatic channels** for independent pitch bends
 2. On the phone, open the public Pocket Studio page. Choose **Mixer → Pair with a MIDI receiver**, paste the invitation and tap **Reply to invite**. Copy the reply back to the computer's pairing panel and click **Accept reply**. [Open Pocket Studio on the phone](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/)
 3. In the phone's **Mixer → Part outputs**, set the parts you want to send to **MIDI → Paired MIDI receiver**. On the computer the receiver feeds **DAW track**. Play a pad. For microtonal chords, turn on tuning for the part and use the synth settings above.
 4. Keep both pages and the DAW track active. Enable camera or device-motion access on the phone when using those controls. The pairing uses a direct WebRTC data channel. Networks with client isolation can block it. If the phone can play locally but the DAW stays silent, check the pairing status and the selected output for that specific part. Re-pair after reopening the project.
+
+### Follow the DAW instrument set
+
+Select **MIDI panel → Controls → Follow DAW instrument**. The plug-in uses the track name supplied by the DAW to suggest Mellotron, strings, winds, brass, keys, plucked strings or synth controls. A host track named “Vintage Mellotron”, for example, opens the Mellotron controls with **From host track name** displayed as its source. Incoming MIDI Program Change can also supply the selected MIDI channel’s General MIDI family.
+
+A paired phone follows the computer’s set while this mode is selected on the phone. When the DAW supplies an unrecognized name or no program, choose **Mixer → Pair with a MIDI receiver → Receiver instrument set** on the computer. Choose a family directly in the phone’s **Controls** menu to keep that panel selected. Assign the external instrument’s controls using **MIDI Learn**. **↶** returns one control to the starting value shown in the panel. The built-in Mellotron controls create synthesized tape flute, string and choir layers.
 
 ### Xbox and other gamepads
 

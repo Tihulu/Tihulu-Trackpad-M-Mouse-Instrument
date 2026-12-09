@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
+import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 // Member channels carry a single tuned pitch. Channel 1 carries common expression.
 export const PIANO_CHANNELS = Object.freeze([2,3,4,5,6,7,8,9,11,12,13,14,15,16]);
 export const MIDI_BEND_RANGE = 12;
 const bounded = (x, low, high) => Math.min(high, Math.max(low, x));
 const byte = x => bounded(Math.round(x), 0, 127);
-const normal = { pitch:0, expression:127, modulation:0, sustain:0 };
-const ccNumber = { expression:11, modulation:1, sustain:64 };
+const normal = { ...Object.fromEntries(panelControls.map(c=>[c.action,c.initial])), pitch:0, expression:127, modulation:0, sustain:0 };
+const initialControl=name=>normal[name] ?? 0;
+const ccNumber = { ...controlCC, expression:11, modulation:1, sustain:64 };
+const controlNumber=name=>ccNumber[name] ?? (customAction(name)?Number(name.slice(3)):null);
 
 // Harmonic series, envelope times (s), brightness (Hz), string pairs (cents),
 // and the breath/pick transient describe synthesized instruments, not recordings.
@@ -72,7 +76,8 @@ class Synth {
     this.volume=context.createGain();
     this.limiter=context.createDynamicsCompressor();
     this.limiter.threshold.value=-13; this.limiter.ratio.value=5;
-    this.volume.connect(this.limiter); this.limiter.connect(context.destination);
+    this.pan=context.createStereoPanner?.();
+    this.volume.connect(this.pan || this.limiter);this.pan?.connect(this.limiter);this.limiter.connect(context.destination);
     this.vibrato=context.createOscillator(); this.vibrato.frequency.value=5.4;
     this.depth=context.createGain(); this.depth.gain.value=0;
     this.vibrato.connect(this.depth); this.vibrato.start();
@@ -82,8 +87,12 @@ class Synth {
   }
   controls(values) {
     const t=this.ctx.currentTime;
-    later(this.volume.gain,.34*(values.expression/127),t);
-    later(this.depth.gain,55*values.modulation/127,t);
+    this.values=values;
+    later(this.volume.gain,.34*(values.expression/127)*(values.volume/127),t);
+    later(this.depth.gain,55*Math.max(values.modulation,values.vibratoDepth)/127,t);
+    later(this.vibrato.frequency,5.4*2**(3*(values.vibratoRate-64)/127),t);
+    if(this.pan)later(this.pan.pan,(values.pan-64)/(values.pan<64?64:63),t);
+    for(const voice of this.live)voice.shape?.(values);
   }
   playSample(bank,pitch,velocity,wheel) {
     const ctx=this.ctx, t=ctx.currentTime;
@@ -126,7 +135,9 @@ class Synth {
     const strength=velocity/127, nyquist=ctx.sampleRate*.46;
     filter.frequency.value=Math.min(nyquist,Math.max(2*freq,sound.cutoff*(.55+.45*strength)));
     filter.connect(amp); amp.connect(this.volume);
-    const [attack,decay,sustain,release]=sound.adsr, peak=.29*strength**.72;
+    const factor=id=>2**(6*((this.values?.[id] ?? 64)-64)/127);
+    const [a,d,sustain,r]=sound.adsr,attack=a*factor('attack'),decay=d*factor('decay'),release=r;
+    const peak=.29*strength**.72,baseCutoff=filter.frequency.value;
     const level=amp.gain;
     level.setValueAtTime(.00001,t); level.linearRampToValueAtTime(peak,t+attack);
     level.exponentialRampToValueAtTime(Math.max(.00001,peak*sustain),t+attack+decay);
@@ -162,18 +173,19 @@ class Synth {
       sources.push(noise);nodes.push(noise,color,gain);
     }
     const voice={
+      shape:values=>{later(filter.frequency,Math.min(nyquist,baseCutoff*2**(5*(values.brightness-104)/127)),ctx.currentTime);later(filter.Q,.6+12*values.resonance/127,ctx.currentTime);},
       bend:semitones=>{for (const [osc,detune] of oscillators) later(osc.detune,semitones*100+detune,ctx.currentTime,.007);},
       stop:(immediate=false)=>{
         if (finished || (releaseStage && !immediate)) return;
         const now=ctx.currentTime, age=Math.max(0,now-t);
         const current=age<attack?peak*age/attack:peak*sustain**Math.min(1,(age-attack)/decay);
-        const end=now+(immediate ? .006 : release);
+        const end=now+(immediate ? .006 : release*factor('release'));
         releaseStage=envelopeRelease(level,now,end,current,releaseStage);
         for(const source of sources)source.stop(end+.004);
       },
     };
     sources[0].onended=detach;
-    this.register(voice);return voice;
+    voice.shape(this.values ?? normal);this.register(voice);return voice;
   }
 }
 
@@ -184,8 +196,8 @@ export class PianoEngine {
     this.loadSamples=loadSamples || (async context=>(await import('./samples.js')).loadKanun(context));
     this.mode='internal';this.midiTuning='poly';this.melodyVoice=null;this.preset='grand-piano';this.output=null;
     this.bendRange=2;this.channels=[...PIANO_CHANNELS];this.controls={...normal};
-    this.voices=new Set();this.held=new Map();this.controlOwners=new Map();this.used=new Map();this.serial=0;
-    this.debts=new Map();this.initialized=new Set();this.synth=null;this.starting=null;
+    this.voices=new Set();this.held=new Map();this.controlOwners=new Map();this.controlClaims=new Map();this.controlOrder=0;this.noteRange=null;this.used=new Map();this.serial=0;
+    this.debts=new Map();this.controlDebts=new Map();this.initialized=new Set();this.synth=null;this.starting=null;
     this.sampleTask=null;this.sampleBank=null;this.full=false;
   }
   get melodyOutput(){return this.mode!=='internal' && this.midiTuning==='melody';}
@@ -258,16 +270,33 @@ export class PianoEngine {
     if (!port || port.state==='disconnected') return false;
     try {port.send(bytes);return true;} catch {return false;}
   }
+  sendControl(cc,value){
+    const id=this.output?.id??this.output;
+    const sent=this.send([0xb0,cc,value]);
+    if(!id)return sent;
+    if(sent){
+      const debt=this.controlDebts.get(id);debt?.delete(cc);if(!debt?.size)this.controlDebts.delete(id);
+    }else{
+      if(!this.controlDebts.has(id))this.controlDebts.set(id,new Map());
+      this.controlDebts.get(id).set(cc,value);
+    }
+    return sent;
+  }
   flushDebt(){
-    const port=this.output, debt=this.debts.get(port?.id??port);
-    if (!debt) return true;
-    if (!this.send([0xb0,64,0])) return false;
-    for (const channel of [...debt]) {
+    const port=this.output,id=port?.id??port,debt=this.debts.get(id),controls=this.controlDebts.get(id);
+    if (!debt && !controls) return true;
+    if (debt && !this.send([0xb0,64,0])) return false;
+    for (const channel of [...(debt ?? [])]) {
       const ctrl=0xb0+channel-1;
       if (!this.send([ctrl,120,0])||!this.send([ctrl,123,0])||!this.send([0xe0+channel-1,0,64])) return false;
       debt.delete(channel);
     }
-    this.debts.delete(port?.id??port);return true;
+    this.debts.delete(id);
+    for(const [cc,value] of controls ?? []){
+      if(!this.send([0xb0,cc,value]))return false;
+      controls.delete(cc);
+    }
+    this.controlDebts.delete(id);return true;
   }
   remember(member){
     const id=this.output?.id??this.output;
@@ -309,8 +338,10 @@ export class PianoEngine {
       // Zone-wide controllers belong on the common channel. Pitch already combines
       // the wheel and tuning on each member, so the common pitch wheel stays centered.
       if (!this.send([0xe0,0,64])) return;
-      for (const [control,cc] of Object.entries(ccNumber))
-        if (!this.send([0xb0,cc,this.melodyOutput && control==='sustain'?0:this.controls[control]])) return;
+      for (const control of new Set(['expression','modulation','sustain',...this.controlClaims.keys()])) {
+        const cc=controlNumber(control);if(cc==null)continue;
+        if (!this.sendControl(cc,this.melodyOutput && control==='sustain'?0:this.controls[control])) return;
+      }
     }
     voice.member=member;
     if (!this.initMember(member)||!this.bendVoice(voice)||!this.send([0x90+member-1,voice.note,voice.velocity])) {
@@ -336,9 +367,16 @@ export class PianoEngine {
       if (next.member) this.melodyVoice=next;
     }
   }
+  setNoteRange(value){
+    const next=normalizeNoteRange(value);if(next===undefined)return false;
+    this.noteRange=next;
+    for(const voice of [...this.voices])if(!noteInRange(voice.pitch,next))this.retire(voice,true);
+    this.syncMelody();this.onChange();return true;
+  }
   noteOn(owner,pitch,velocity=96){
     if (!Number.isFinite(pitch)||pitch<0||pitch>127 || !Number.isFinite(velocity)) return false;
     if (velocity<=0) return this.noteOff(owner);
+    if (!noteInRange(pitch,this.noteRange)) {this.noteOff(owner);return false;}
     owner=String(owner);
     if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
     if (this.voices.size>=96) return false;
@@ -378,31 +416,46 @@ export class PianoEngine {
     voice.sound?.stop(cut);this.voices.delete(voice);this.full=false;
   }
   control(name,value,source='screen'){
-    if (!Object.hasOwn(normal,name)||!Number.isFinite(Number(value))) return false;
+    name=canonicalPanelAction(name);
+    if ((!Object.hasOwn(normal,name)&&!customAction(name))||!Number.isFinite(Number(value))) return false;
     value=name==='pitch'?bounded(Number(value),-1,1):byte(name==='sustain' && value===true?127:value);
-    this.controlOwners.set(name,source);
-    if (value===this.controls[name]) return true;
+    source=String(source);
+    const claims=this.controlClaims.get(name) ?? new Map();
+    if(name==='sustain' && value<64)claims.delete(source);
+    else claims.set(source,{value,order:++this.controlOrder});
+    if(claims.size)this.controlClaims.set(name,claims);else this.controlClaims.delete(name);
+    this.applyControlClaims(name);return true;
+  }
+  applyControlClaims(name){
+    const claims=[...(this.controlClaims.get(name)?.entries() ?? [])];
+    const latest=claims.sort((a,b)=>b[1].order-a[1].order)[0];
+    if(latest)this.controlOwners.set(name,latest[0]);else this.controlOwners.delete(name);
+    const value=name==='sustain'?Math.max(0,...claims.map(([,c])=>c.value)):(latest?.[1].value ?? initialControl(name));
+    if(value===this.controls[name])return;
     this.controls[name]=value;
-    if (name==='pitch') {
-      for (const v of this.voices) {if(v.member)this.bendVoice(v);v.sound?.bend(this.wheelSemitones);}
-    } else {
-      // On a shared pitch channel, sustaining the gate locally prevents the
-      // receiving plug-in from bending a previous note with the next one.
-      const wireControl=!(this.melodyOutput && name==='sustain');
-      if (wireControl && this.output && this.mode!=='internal' && !this.send([0xb0,ccNumber[name],value]))
-        for (const v of this.voices) if (v.member) this.remember(v.member);
-      if (name==='sustain' && value<64) {
-        for (const v of this.voices) if (!v.down) this.retire(v);
-        this.syncMelody();
-      }
-      if (name!=='sustain') this.synth?.controls(this.controls);
+    if(name==='pitch'){
+      for(const v of this.voices){if(v.member)this.bendVoice(v);v.sound?.bend(this.wheelSemitones);}
+    }else{
+      const cc=controlNumber(name),wireControl=!(this.melodyOutput&&name==='sustain');
+      if(cc!=null&&wireControl&&this.output&&this.mode!=='internal'&&!this.sendControl(cc,value))
+        for(const v of this.voices)if(v.member)this.remember(v.member);
+      if(name==='sustain'&&value<64){for(const v of [...this.voices])if(!v.down)this.retire(v);this.syncMelody();}
+      if(name!=='sustain')this.synth?.controls(this.controls);
     }
-    this.onChange();return true;
+    this.onChange();
+  }
+  releaseControl(source){
+    for(const [name,claims] of [...this.controlClaims])if(claims.delete(String(source))){
+      if(!claims.size)this.controlClaims.delete(name);this.applyControlClaims(name);
+    }
   }
   releaseSource(prefix){
-    for (const voice of this.voices) if(voice.owner.startsWith(prefix))this.retire(voice,true);
-    for (const [name,owner] of this.controlOwners) if(owner.startsWith(prefix)) {
-      this.control(name,normal[name]);this.controlOwners.delete(name);
+    for(const voice of [...this.voices])if(voice.owner.startsWith(prefix))this.retire(voice,true);
+    for(const [name,claims] of [...this.controlClaims]){
+      let changed=false;
+      for(const owner of [...claims.keys()])if(owner.startsWith(prefix)){claims.delete(owner);changed=true;}
+      if(!claims.size)this.controlClaims.delete(name);
+      if(changed)this.applyControlClaims(name);
     }
     this.syncMelody();this.onChange();
   }
@@ -418,16 +471,17 @@ export class PianoEngine {
   }
   panic(){
     if(this.mode!=='internal' && this.output){
-      const pedalReset=this.send([0xb0,64,0]);
+      const pedalReset=this.sendControl(64,0);
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);
       for(const member of this.used.keys()){
         const b=0xb0+member-1;
         if(!pedalReset||!this.send([b,120,0])||!this.send([b,123,0])||!this.send([0xe0+member-1,0,64]))this.remember(member);
       }
-      this.send([0xb0,1,0]);this.send([0xb0,11,127]);
+      this.sendControl(1,0);this.sendControl(11,127);
+      for(const action of this.controlClaims.keys()){const cc=controlNumber(action);if(cc!=null&&!['modulation','expression','sustain'].includes(action))this.sendControl(cc,initialControl(action));}
     }
     for(const v of this.synth?.live||[]) v.stop(true);
-    this.melodyVoice=null;this.voices.clear();this.held.clear();this.controlOwners.clear();this.controls={...normal};this.full=false;
+    this.melodyVoice=null;this.voices.clear();this.held.clear();this.controlOwners.clear();this.controlClaims.clear();this.controls={...normal};this.full=false;
     this.synth?.controls(this.controls);this.onChange();
   }
 }

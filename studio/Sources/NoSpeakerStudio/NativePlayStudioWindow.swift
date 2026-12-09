@@ -46,6 +46,7 @@ struct NativePlayStudioRoom: View {
             PocketSwiftStudioView(drumDraft: $drumDraft, back: { destination(.library) },
                                   edit: { destination(.builder($0, .device, nil)) },
                                   fullInstrument: { PerformanceStudioWindow.open(.pocket) },
+                                  fullMIDIPanel: { PerformanceStudioWindow.openPocketMIDIPanel() },
                                   openDrumEditor: { destination(.drums) })
         case .scale:
             ScrollView {

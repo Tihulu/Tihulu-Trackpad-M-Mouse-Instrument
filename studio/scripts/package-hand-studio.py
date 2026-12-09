@@ -11,6 +11,7 @@ STUDIO = Path(__file__).resolve().parents[1]
 PLAYER = STUDIO / "Resources" / "gesture-player"
 LAUNCHER = STUDIO / "Resources" / "mac-camera-launcher"
 GESTURE_ASSETS = (
+    "midi-panel.js", "midi-panel.css", "panel-template.js", "panel-presets.js", "panel-controls.js", "instrument-profiles.js", "note-range.js",
     "index.html", "style.css", "player.mjs", "hand-tracker.mjs", "standalone-tracker.mjs",
     "music.mjs", "scale-catalog.mjs", "practice-scales.mjs", "output.mjs", "legend.mjs", "keyboard-bridge.mjs", "expressive-helpers.mjs", "paired-hands-worker.js",
     "drums.html", "drums.css", "drums.mjs", "drum-player.mjs",
@@ -38,6 +39,7 @@ def replace_once(text, original, replacement):
 
 
 def archive_contents(vendor):
+    runpy.run_path(str(STUDIO / "scripts" / "sync-midi-panel.py"))["sync"](check=True)
     dependencies = runpy.run_path(str(STUDIO / "scripts" / "prepare-hand-landmarker.py"))
     dependencies["verify"](vendor)
     vendor_names = (*dependencies["FILES"], "hand_landmarker.task", "NOTICE-MediaPipe.txt", "LICENSE-MediaPipe.txt")

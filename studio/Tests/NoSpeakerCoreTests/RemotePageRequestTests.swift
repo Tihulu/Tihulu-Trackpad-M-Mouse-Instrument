@@ -95,6 +95,9 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
                                 authority: authority, gamepadStudio: standalone)
     }
     for path in ["/mobile-studio/index.html", "/mobile-studio/app.js?v=e947f0a2fb2554c9",
+                 "/mobile-studio/instrument-profiles.js", "/mobile-studio/paired-panel.html", "/mobile-studio/paired-panel.js",
+                 "/mobile-studio/midi-panel.js", "/mobile-studio/panel-controls.js",
+                 "/mobile-studio/bluetooth-midi.mjs", "/mobile-studio/daw-pairing.js",
                  "/scale-piano/index.html", "/scale-piano/samples/kanun-53.flac", "/shared/pitch-check.js", "/camera/source.json"] {
         let asset = try #require(PublishedStudioAsset(requestPath: path))
         #expect(request(path, standalone: true) == .published(asset))

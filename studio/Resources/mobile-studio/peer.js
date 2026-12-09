@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {normalizeInstrumentProfile} from './instrument-profiles.js';
+
 // Manual, one-to-one pairing. ICE uses local interfaces; neither SDP nor music
 // is uploaded. The receiver makes the offer, and only the answerer sends MIDI.
 const LABEL='tihulu-mobile-midi';
 const PROTOCOL='tihulu-midi/1';
+const PROFILE_LABEL='tihulu-instrument-profiles';
+const PROFILE_PROTOCOL='tihulu-instrument-profiles/1';
+const PROFILE_READY='ready';
+const MAX_PROFILE=8192;
 const PREFIX='TM1';
 const MAX_SDP=16384;
 const MAX_BUFFER=32768;
@@ -74,8 +80,9 @@ function gather(pc,abort,env) {
 }
 
 export class MidiPeer {
-  constructor({onState=()=>{},onBytes=()=>{},onOpen=()=>{},onClose=()=>{},env=globalThis}={}) {
+  constructor({onState=()=>{},onBytes=()=>{},onOpen=()=>{},onClose=()=>{},onProfile=()=>{},env=globalThis}={}) {
     this.onState=onState;this.onBytes=onBytes;this.onOpen=onOpen;this.onClose=onClose;this.env=env;
+    this.onProfile=onProfile;this.profile=null;
     this.run=null;this.state='idle';
   }
 
@@ -107,6 +114,9 @@ export class MidiPeer {
       }
     });
     pc.addEventListener('datachannel',event=>{
+      if(this.run===run && event.channel.label===PROFILE_LABEL) {
+        this.bindProfiles(run,event.channel);return;
+      }
       if(this.run!==run || role!=='sender' || run.channel) {event.channel.close();return;}
       this.bind(run,event.channel);
     });
@@ -136,6 +146,14 @@ export class MidiPeer {
       },1500);
       this.status('connected');
       if (this.run === run) this.onOpen(run.role);
+      this.sendProfile(run);
+      // The phone opens the optional return channel only after MIDI is ready.
+      // Earlier receivers reject extra channels while continuing their MIDI session.
+      if (this.run===run && run.role==='sender') {
+        try {
+          this.bindProfiles(run,run.pc.createDataChannel(PROFILE_LABEL,{ordered:true,protocol:PROFILE_PROTOCOL}),true);
+        } catch { /* Older peers can keep playing MIDI without profile discovery. */ }
+      }
     };
     channel.addEventListener('open',open);
     channel.addEventListener('close',()=>this.finish(run,'closed'));
@@ -156,6 +174,64 @@ export class MidiPeer {
       this.onBytes(Array.from(bytes));
     });
     if(channel.readyState==='open')open();
+  }
+
+  bindProfiles(run,channel,created=false) {
+    if(this.run!==run || run.profileChannel || (!created && run.role!=='receiver') ||
+       channel.label!==PROFILE_LABEL || channel.protocol!==PROFILE_PROTOCOL || !channel.ordered ||
+       channel.maxRetransmits!=null || channel.maxPacketLifeTime!=null) {
+      channel.close();return;
+    }
+    run.profileChannel=channel;
+    const clear=()=>{
+      if(this.run!==run || run.profileChannel!==channel)return;
+      run.profileChannel=null;run.profileSent=null;run.profileReady=false;
+      if(run.role==='sender')this.onProfile(null);
+    };
+    const open=()=>{
+      if(this.run!==run || run.profileChannel!==channel)return;
+      if(run.role==='sender') {
+        try {channel.send(PROFILE_READY);} catch {channel.close();}
+      } else this.sendProfile(run);
+    };
+    channel.addEventListener('open',open);
+    channel.addEventListener('close',clear);
+    channel.addEventListener('error',()=>{clear();channel.close();});
+    channel.addEventListener('message',event=>{
+      if(this.run!==run || run.profileChannel!==channel || channel.readyState!=='open')return;
+      if(run.role==='receiver' && event.data===PROFILE_READY) {
+        run.profileReady=true;this.sendProfile(run);return;
+      }
+      if(run.role!=='sender' || typeof event.data!=='string' || event.data.length>MAX_PROFILE) {
+        channel.close();return;
+      }
+      let message,profile;
+      try {
+        message=JSON.parse(event.data);
+        if(!message || message.version!==1 || !Object.hasOwn(message,'profile'))throw new Error('invalid-profile');
+        profile=message.profile===null ? null : normalizeInstrumentProfile(message.profile);
+        if(message.profile!==null && !profile)throw new Error('invalid-profile');
+      } catch {channel.close();return;}
+      this.onProfile(profile);
+    });
+    if(channel.readyState==='open')open();
+  }
+
+  setProfile(value) {
+    const profile=value===null ? null : normalizeInstrumentProfile(value);
+    if(value!==null && !profile)return false;
+    this.profile=profile;
+    return this.sendProfile(this.run);
+  }
+
+  sendProfile(run) {
+    const channel=run?.profileChannel;
+    if(this.run!==run || !run?.opened || !run.profileReady || run.role!=='receiver' || channel?.readyState!=='open')return false;
+    const payload=JSON.stringify({version:1,profile:this.profile});
+    if(payload.length>MAX_PROFILE || channel.bufferedAmount>MAX_PROFILE*2){channel.close();return false;}
+    if(run.profileSent===payload)return true;
+    try {channel.send(payload);run.profileSent=payload;return true;}
+    catch {channel.close();return false;}
   }
 
   check(run) { if(this.run!==run)throw fail('closed'); }
@@ -219,7 +295,8 @@ export class MidiPeer {
     if(this.run!==run)return;
     this.run=null;run.abort.abort();run.removePageListener?.();
     this.env.clearInterval(run.heartbeat);this.env.clearTimeout(run.deadline);this.env.clearTimeout(run.disconnected);
-    try {run.channel?.close();} finally {run.pc.close();}
+    try {run.profileChannel?.close();run.channel?.close();} finally {run.pc.close();}
+    if(run.role==='sender')this.onProfile(null);
     if(run.opened)this.onClose();
     this.status(state);
   }

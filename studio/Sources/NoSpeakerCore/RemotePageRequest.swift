@@ -61,6 +61,9 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case tracker = "hand-tracker.mjs"
     case playerTracker = "standalone-tracker.mjs"
     case pairedWorker = "paired-hands-worker.js"
+    case midiPanel = "midi-panel.js", midiPanelStyle = "midi-panel.css"
+    case panelTemplate = "panel-template.js", panelPresets = "panel-presets.js"
+    case panelControls = "panel-controls.js", instrumentProfiles = "instrument-profiles.js", noteRange = "note-range.js"
     case music = "music.mjs"
     case scaleCatalog = "scale-catalog.mjs"
     case practiceScales = "practice-scales.mjs"
@@ -99,6 +102,10 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case scalarBinary = "vendor/wasm/vision_wasm_nosimd_internal.wasm"
     case model = "vendor/hand_landmarker.task"
 
+    public var isMidiPanelAsset: Bool {
+        [.midiPanel, .midiPanelStyle, .panelTemplate, .panelPresets, .panelControls, .instrumentProfiles, .noteRange].contains(self)
+    }
+
     public var isPenDrumAsset: Bool {
         switch self {
         case .penTracker, .penShaftVision, .penColorShafts, .penKit, .penCamera, .drumMidi: return true
@@ -124,7 +131,7 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     public var contentType: String {
         switch self {
         case .index, .drumsPage: return "text/html; charset=utf-8"
-        case .style, .drumsStyle: return "text/css; charset=utf-8"
+        case .style, .drumsStyle, .midiPanelStyle: return "text/css; charset=utf-8"
         case .songDataLicense: return "text/plain; charset=utf-8"
         case .simdBinary, .scalarBinary: return "application/wasm"
         case .model: return "application/octet-stream"
