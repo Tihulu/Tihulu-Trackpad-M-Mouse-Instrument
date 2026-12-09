@@ -1,3 +1,4 @@
+import {BluetoothMidi,BLE_ID} from './bluetooth-midi.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {defaultMembers,parseMembers,validateRoutes} from './tuned-midi.js';
@@ -41,11 +42,41 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let preferredReceiver = typeof saved.receiver === 'string' && saved.receiver !== PEER_ID ? saved.receiver : '';
   let restoringInput = '', midiError = '', busyMidi = false, pairMessage = '', busyPair = false, operation = 0;
   const receiver = new MidiReceiver(id => engine.midi.access?.outputs.get(id));
+  const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
+  let bleName='', bleState='idle', bleBusy=false;
+  const ble=new BluetoothMidi({bluetooth:navigator.bluetooth,
+    onOpen(name,write) {
+      bleName=name; bleState='connected';
+      if(write)engine.midi.setBluetoothPort({id:BLE_ID,name:'BLE · '+name,state:'connected',send:bytes=>ble.send(bytes)});
+      drawBluetooth();
+    },onClose() {
+      bleReceiver.silence(); engine.midi.setBluetoothPort(null); bleState='idle'; bleName=''; drawBluetooth();
+    },onData:bytes=>bleReceiver.receive(bytes)});
+  function drawBluetooth() {
+    const language=document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en';
+    const words=({
+      tr:['Bluetooth MIDI cihazı bağla','Bağlantıyı kes','Standart BLE MIDI hizmeti sunan bir cihaz seç. Gelen notalar seçili alıcı çıkışına gider.','Web Bluetooth bu tarayıcıda kullanılamıyor. Sistem Bluetooth MIDI bağlantısını veya Wi-Fi eşlemesini kullan.','Bağlantı kurulamadı.','Cihaz aranıyor…'],
+      de:['Bluetooth-MIDI-Gerät verbinden','Verbindung trennen','Ein Gerät mit BLE-MIDI-Dienst wählen. Eingehende Noten gehen an den gewählten Empfängerausgang.','Web Bluetooth ist hier nicht verfügbar. Bluetooth-MIDI über das System oder WLAN-Kopplung verwenden.','Verbindung fehlgeschlagen.','Gerät wird gesucht …'],
+      en:['Connect Bluetooth MIDI device','Disconnect','Choose a device advertising BLE MIDI. Incoming notes go to the selected receiver output.','Web Bluetooth is unavailable here. Use system Bluetooth MIDI or Wi-Fi pairing.','Connection failed.','Looking for a device…']
+    })[language] || [];
+    $('ble-connect').textContent=words[0]; $('ble-close').textContent=words[1];
+    $('ble-connect').disabled=!navigator.bluetooth || bleBusy || !!bleName;
+    $('ble-close').disabled=!bleName && !bleBusy;
+    $('ble-status').textContent=!navigator.bluetooth ? words[3] : bleBusy ? words[5] : bleState==='failed' ? words[4] : [bleName,words[2]].filter(Boolean).join(' · ');
+  }
+  $('ble-connect').onclick=async()=>{
+    bleBusy=true;drawBluetooth();
+    try {await ble.connect();} catch (error) {bleState=error.name==='NotFoundError' ? 'idle':'failed';}
+    finally {bleBusy=false;drawBluetooth();}
+  };
+  $('ble-close').onclick=()=>ble.close();
+  window.addEventListener('pagehide',()=>ble.close());
   const persist = () => {
     try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
   const portLabel = port => {
+    if (port.id === BLE_ID) return port.name;
     if (port.id === PEER_ID) return tr('peerPort');
     const input = engine.midi.access?.inputs.get(port.id);
     const physical = input || engine.midi.access?.outputs.get(port.id);
@@ -216,7 +247,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
 
   async function pairing(action) {
     if (busyPair) return;
-    if (action === 'offer' && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID))) {
+    if (action === 'offer' && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID && p.id!==BLE_ID))) {
       pairMessage = 'peerSelect'; drawPair(); return;
     }
     const current = ++operation;
@@ -254,7 +285,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   $('receiver-output').onchange = () => {
     const selected = $('receiver-output').value;
-    receiver.select(selected); preferredReceiver = selected; persist();
+    bleReceiver.select(selected===BLE_ID?'':selected); receiver.select(selected); preferredReceiver = selected; persist();
     if (!selected && peer.run?.role === 'receiver') closeReceiver();
   };
 
@@ -289,11 +320,11 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     renderTrackpadOutput();
     $('midi-connect').disabled = busyMidi;
     const status = midiError || (engine.midi.ready ?
-      (ports.outputs.some(p=>p.id!==PEER_ID) || ports.inputs.length ? 'midiReady' : 'noMidi') :
+      (ports.outputs.some(p=>p.id!==PEER_ID && p.id!==BLE_ID) || ports.inputs.length ? 'midiReady' : 'noMidi') :
       (engine.midi.supported ? 'midiIdle' : 'midiMissing'));
     $('midi-status').textContent = tr(status);
     addLabel('midi-input',ports.inputs,engine.midi.selectedInput,'off');
-    addLabel('receiver-output',ports.outputs.filter(p => p.id !== PEER_ID),receiver.id,'selectPort');
+    addLabel('receiver-output',ports.outputs.filter(p => p.id !== PEER_ID && p.id !== BLE_ID),receiver.id,'selectPort');
     $('midi-note').textContent = lastNote ?
       tr('lastKey') + ' ' + lastNote.note + ' · ' + tr('channel') + ' ' + lastNote.channel : tr('firstKey');
   }
@@ -321,13 +352,13 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
 
   function portsChanged(list) {
     ports = list;
-    receiver.refresh();
+    receiver.refresh(); bleReceiver.refresh();
     if (receiver.id && !ports.outputs.some(p => p.id === receiver.id)) {
-      receiver.select('');
+      receiver.select(''); bleReceiver.select('');
       if (peer.run?.role === 'receiver') { closeReceiver(); pairMessage = 'peerSelect'; }
     }
-    if (!receiver.id && preferredReceiver && ports.outputs.some(p => p.id === preferredReceiver && p.id !== PEER_ID)) {
-      receiver.select(preferredReceiver);
+    if (!receiver.id && preferredReceiver && ports.outputs.some(p => p.id === preferredReceiver && p.id !== PEER_ID && p.id !== BLE_ID)) {
+      receiver.select(preferredReceiver); bleReceiver.select(preferredReceiver===BLE_ID?'':preferredReceiver);
     }
     if (preferredInput && engine.midi.selectedInput !== preferredInput &&
         restoringInput !== preferredInput && ports.inputs.some(p=>p.id===preferredInput)) selectInput(preferredInput,true);
@@ -335,6 +366,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   }
 
   function render() {
+    drawBluetooth();
     for (const el of panel.querySelectorAll('[data-mix-t]')) el.textContent = tr(el.dataset.mixT);
     $('mixer-close').setAttribute('aria-label',tr('close'));
     $('volume').value = String(Math.round(volume*100));

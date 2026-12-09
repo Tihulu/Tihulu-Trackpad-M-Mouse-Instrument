@@ -29,10 +29,15 @@ export class MidiManager {
   get ready() { return this.state === 'ready'; }
   get outputs() {
     const physical = this.access ? Array.from(this.access.outputs.values()).filter(port => port.state !== 'disconnected').map(port => ({ id: port.id, name: port.name || 'MIDI output', manufacturer: port.manufacturer || '', state: port.state, connection: port.connection })) : [];
+    if (this.bluetoothPort) physical.push(this.bluetoothPort);
     return this._peer ? [...physical, {id: this._peer.id, name: this._peer.name, state: 'connected', connection: 'open'}] : physical;
   }
   get inputs() {
     return this.access ? Array.from(this.access.inputs.values()).filter(port => port.state !== 'disconnected').map(port => ({ id: port.id, name: port.name || 'MIDI input', manufacturer: port.manufacturer || '', state: port.state, connection: port.connection })) : [];
+  }
+  setBluetoothPort(port) {
+    if (this.bluetoothPort) this.panic(this.bluetoothPort.id);
+    this.bluetoothPort=port; this._refresh();
   }
   setPeerOutput(sender) {
     const id = 'peer-midi';
@@ -69,6 +74,7 @@ export class MidiManager {
   }
   _port(id) {
     const exactId = id || this.outputs[0]?.id;
+    if (this.bluetoothPort?.id === exactId && this.bluetoothPort) return this.bluetoothPort;
     if (this._peer && exactId === this._peer.id) return this._peer;
     const port = exactId ? this.access?.outputs.get(exactId) : null;
     return port && port.state !== 'disconnected' ? port : null;
