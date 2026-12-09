@@ -9,6 +9,7 @@ import NoSpeakerMac
 @MainActor
 final class NativeInputSession: ObservableObject {
     typealias Configuration = StudioController.NativeStudioRun
+    typealias ControllerPulse = (strong: Double, weak: Double, milliseconds: Double)
     enum TakeEvent { case start(InstrumentPatch), command(SensorCommand), end(interrupted: Bool) }
 
     let midiPortName: String
@@ -17,6 +18,7 @@ final class NativeInputSession: ObservableObject {
     @Published private(set) var lastMessage: String?
     @Published private(set) var hand: AirHandSample?
     @Published private(set) var cameraStatus = "Camera off"
+    @Published private(set) var controllerVibrationUnavailable = false
     @Published private(set) var hasPendingCleanup = false
     @Published private(set) var driverAccepted = false
     @Published private(set) var testState: StudioRouteTestState = .idle
@@ -41,6 +43,8 @@ final class NativeInputSession: ObservableObject {
     private var lastFrame: Double = 0
     private var hasFrame = false
     private var gamepad: BuilderGamepadSource?
+    private var controllerMotor: StudioControllerMotor?
+    private var pendingControllerPulse: ControllerPulse?
     private var motor: SharedLiveNoteOutput?
     private var motorLease: HapticMixLease?
     private var voices = GamepadHapticVoices()
@@ -110,6 +114,7 @@ final class NativeInputSession: ObservableObject {
 
     func startGamepad(_ configuration: Configuration, midiEnabled: Bool,
                       input: BuilderGamepadSource, choice: UUID,
+                      controllerVibration: Bool = false,
                       reserveMotor: (() throws -> SharedLiveNoteOutput)?) {
         guard run == nil, !hasPendingCleanup else { return }
         guard input.bind(required: [.gamepad1], choices: [.gamepad1: choice]) else {
@@ -122,6 +127,7 @@ final class NativeInputSession: ObservableObject {
             if midiEnabled { try midi.open() }
             try configure(configuration, midiEnabled: midiEnabled)
             gamepad = input
+            setControllerVibration(controllerVibration)
             guard let token else { return }
             if let reserveMotor {
                 let output = try reserveMotor()
@@ -155,6 +161,20 @@ final class NativeInputSession: ObservableObject {
         } catch {
             input.stop()
             stop(reason: error.localizedDescription)
+        }
+    }
+
+    func setControllerVibration(_ enabled: Bool) {
+        if enabled, run?.preset == .drums {
+            if controllerMotor == nil {
+                controllerMotor = StudioControllerMotor(controller: gamepad?.boundController(for: .gamepad1))
+            }
+            controllerVibrationUnavailable = controllerMotor == nil
+        } else {
+            pendingControllerPulse = nil
+            controllerMotor?.reset()
+            controllerMotor = nil
+            controllerVibrationUnavailable = false
         }
     }
 
@@ -212,6 +232,13 @@ final class NativeInputSession: ObservableObject {
         guard run != nil else { return }
         let releases = runtime.expire(now: clock())
         deliver(releases)
+        if let pulse = pendingControllerPulse, let controllerMotor {
+            pendingControllerPulse = nil
+            if !controllerMotor.play(strong: pulse.strong, weak: pulse.weak, milliseconds: pulse.milliseconds) {
+                self.controllerMotor = nil
+                controllerVibrationUnavailable = true
+            }
+        }
         if let motorLease, let receipt = motor?.receipt(for: motorLease) {
             if driverAccepted != receipt.performanceAccepted { driverAccepted = receipt.performanceAccepted }
             if testState != receipt.testState { testState = receipt.testState }
@@ -279,7 +306,25 @@ final class NativeInputSession: ObservableObject {
             return
         }
         if let motor, let motorLease { motor.update(motorLease, frame: voices.frame(), level: level()) }
+        // Coalesce rapid attacks until the next 20 ms watchdog tick. The physical input
+        // callback never waits for a haptic engine to start before sending MIDI.
+        if controllerMotor != nil {
+            pendingControllerPulse = Self.controllerDrumPulse(commands, merging: pendingControllerPulse)
+        }
         if let last = commands.last { lastMessage = BuilderCommandMonitor.updated([], attempted: [last]).first }
+    }
+
+    static func controllerDrumPulse(_ commands: [SensorCommand], merging pending: ControllerPulse? = nil) -> ControllerPulse? {
+        var strong = pending?.strong ?? 0, weak = pending?.weak ?? 0, milliseconds = pending?.milliseconds ?? 0
+        for command in commands where command.destination.kind == .note && command.destination.isValid
+                && (1...127).contains(command.value) {
+            let level = Double(command.value) / 127 * 0.8
+            let low = [35, 36, 41, 43, 45].contains(command.destination.number)
+            strong = max(strong, level * (low ? 1 : 0.24))
+            weak = max(weak, level * (low ? 0.28 : 1))
+            milliseconds = max(milliseconds, low ? 76 : 42)
+        }
+        return milliseconds == 0 ? nil : (strong, weak, milliseconds)
     }
 
     func updateLevel() {
@@ -295,6 +340,7 @@ final class NativeInputSession: ObservableObject {
         watchdog = nil
         if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
         sleepObserver = nil
+        setControllerVibration(false)
         gamepad?.stop()
         gamepad = nil
         if let previous { StudioGamepadBackgroundMonitoring.shared.release(previous) }

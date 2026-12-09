@@ -33,6 +33,7 @@ private struct NativeInputControls: View {
     @AppStorage("TIHULU.controller.channel.v1") private var controllerChannel = 1
     @AppStorage("TIHULU.hand.output.v1") private var handOutput = StudioNoteDestination.midi
     @AppStorage("TIHULU.gamepad.output.v1") private var padOutput = StudioNoteDestination.midi
+    @AppStorage("TIHULU.gamepad.drumVibration.v1") private var drumVibration = false
     @State private var attempted = false
     private var camera: Bool { room == .hand }
     private var active: StudioController.NativeStudioRun? { session.run }
@@ -90,13 +91,26 @@ private struct NativeInputControls: View {
         }.pickerStyle(.menu).disabled(settingsLocked)
     }
 
+    @ViewBuilder private var controllerFeedback: some View {
+        if !camera && selected == .drums {
+            Toggle(t("Vibrate the controller on drum hits"), isOn: Binding(
+                get: { drumVibration },
+                set: { value in drumVibration = value; session.setControllerVibration(value) }
+            ))
+            if session.controllerVibrationUnavailable {
+                Text(t("Vibration is unavailable on this controller.")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var startButton: some View {
         Button {
             if canStop { studio.stopNativeStudio(selected) }
             else {
                 attempted = true
                 studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
-                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics)
+                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics,
+                                         controllerVibration:!camera && selected == .drums && drumVibration)
             }
         } label: {
             Label(t(actionName),
@@ -116,6 +130,7 @@ private struct NativeInputControls: View {
                     instrumentPicker.labelsHidden().pickerStyle(.menu).disabled(settingsLocked)
                 }
                 outputPicker
+                controllerFeedback
                 if !camera {
                     HStack {
                         GamepadBindingPicker(slot: .gamepad1, required: [.gamepad1], nativeRoom: true)
@@ -167,6 +182,7 @@ private struct NativeInputControls: View {
                                 value:camera ? $channel : $controllerChannel,in:1...16).disabled(settingsLocked)
                     }
                     outputPicker
+                    controllerFeedback
                     if destination.sendsMIDI { Text(session.midiPortName).font(.callout.monospaced()).textSelection(.enabled) }
                     if destination.sendsHaptics { Text(t(studio.trackpadOutputName)).font(.callout) }
                     HStack {

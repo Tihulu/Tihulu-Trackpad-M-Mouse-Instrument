@@ -86,6 +86,13 @@ import NoSpeakerCore
     /// A failed sample can be retried while the original controller is still bound.
     public func isBound(_ source: SensorSource) -> Bool { bound[source] != nil }
 
+    /// Use the same frozen hardware identity for feedback as for input.
+    public func boundController(for source: SensorSource) -> GCController? {
+        guard let controller = bound[source],
+              GCController.controllers().contains(where: { $0 === controller }) else { return nil }
+        return controller
+    }
+
     /// Read a specific paired controller for the setup diagram without changing bindings or callbacks.
     public func inspect(choice: UUID) -> GamepadFrame? {
         guard let controller = available[choice],

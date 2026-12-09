@@ -33,8 +33,8 @@ function layeredPitch(note, chord, occupied) {
 }
 
 export class Performance {
-  constructor({ audio, midi, getPlayers, onEvent = () => {}, onButton = () => {}, onControl = () => {}, onPedal = () => {}, onPadLatch = () => {} }) {
-    this.audio = audio; this.midi = midi; this.getPlayers = getPlayers;
+  constructor({ audio, midi, getPlayers, onRhythm = () => {}, onEvent = () => {}, onButton = () => {}, onControl = () => {}, onPedal = () => {}, onPadLatch = () => {} }) {
+    this.onRhythm = onRhythm; this.audio = audio; this.midi = midi; this.getPlayers = getPlayers;
     this.onEvent = onEvent; this.onButton = onButton; this.onControl = onControl; this.onPedal = onPedal; this.onPadLatch = onPadLatch;
     this.reportedPedals = Array.from({length: 4}, idlePedal);
     this.running = false; this.active = new Map(); this.toggles = new Map();
@@ -168,6 +168,7 @@ export class Performance {
     }
     const record = {key, slot, note, output:player.midiOutput, channel:player.channel, internal:this.canInternal(player), midi:this.canMidi(player)};
     this.sequenceNotes.set(key,record);
+    if (tone === 'bass') this.onRhythm('bass',note,velocity,slot);
     if (record.midi) this.sendPitch(player,note,velocity,key);
     if (record.internal) this.audio.noteOn(note,velocity,slot,key,tone);
     this.onEvent({slot,kind:'note',notes:[note],velocity,channel:record.channel,internal:record.internal,midi:record.midi,source:'sequence'});
@@ -208,6 +209,7 @@ export class Performance {
     const record={slot, key, mode:'oneshot', drum:true, notes:[note], channel, output:player.midiOutput, internal, midi, grid:true};
     this.active.set(key,record);
     const strength=clamp(Math.round(velocity*(player.velocity ?? 100)/100),1,127);
+    this.onRhythm('drum',note,strength,slot);
     if (midi) this.midi.noteOn(player.midiOutput,channel,note,strength,key+':n'+note);
     if (internal) this.audio.playDrum(({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] || id,strength,slot,key+':drum');
     record.timer=performanceTimers.setTimeout(()=>this._release(key),85);
@@ -364,6 +366,8 @@ export class Performance {
       if (record.internal && !drum) this.audio.noteOn(note,velocity,record.target,`${key}:n${note}`);
     }
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
+    if (drum) this.onRhythm('drum',notes[0],velocity,slot);
+    else if (!sourceOnly && p.padPreset === 'bass') this.onRhythm('bass',notes[0],velocity,slot);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel:p.channel});
     if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live');
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
