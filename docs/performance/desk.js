@@ -4,7 +4,7 @@ import {createWindowManager} from './windows.js';
 
 const studios = [
   {key:'pocket', name:'Pocket Studio', path:'mobile-studio/', kind:['Pads & loops','Padler ve loop'], ready:'body[data-pocket-ready="true"]', tempo:'tempo',
-    devices:'camera; accelerometer; gyroscope; magnetometer; xr-spatial-tracking; clipboard-write'},
+    devices:'bluetooth; camera; accelerometer; gyroscope; magnetometer; xr-spatial-tracking; clipboard-write'},
   {key:'hand', name:'Hand Studio', path:'camera/', kind:['Camera & gestures','Kamera ve el hareketleri'], ready:'#accompanimentFields select', tempo:'accompanimentBpm', devices:'camera'},
   {key:'gamepad', name:'Gamepad Studio', path:'gamepad-studio/', kind:['Xbox controllers','Xbox kolları'], ready:'#transport #bpm', tempo:'bpm', devices:'gamepad'},
   {key:'piano', name:'Scale Piano', path:'scale-piano/', kind:['Keys & tuning','Klavye ve akort'], ready:'#keys .key', devices:''},
