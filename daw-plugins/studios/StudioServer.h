@@ -2,6 +2,10 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #if JUCE_WINDOWS
+ // JUCE's MIDI endpoints use std::min and std::max after these platform headers.
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
  #include <winsock2.h>
  #include <windows.h>
 #else
