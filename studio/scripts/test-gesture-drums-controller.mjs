@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import {mountCameraLanguage,putCameraText} from "../Resources/gesture-player/camera-language.mjs";
+import {mountCameraLanguage,putCameraText,cameraText} from "../Resources/gesture-player/camera-language.mjs";
 import {AirDrumGesture, drumKit} from "../Resources/gesture-player/drums.mjs";
 
 const source = fs.readFileSync(new URL("../Resources/gesture-player/drum-player.mjs", import.meta.url), "utf8")
@@ -38,7 +38,7 @@ function fixture() {
     hit(id,velocity){if(this.state!=="running")throw Error("Audio paused"); this.hits.push([id,velocity]);},
     silence(){this.released++;}, async resume(){this.state="running";return true;}, async close(){this.closed++;this.state="closed";}};
   let create=()=>audio;
-  const context={window,document,mountCameraLanguage,putCameraText,
+  const context={window,document,mountCameraLanguage,putCameraText,cameraText,
     mountDrumMidi:()=>({local:true,ready:false,held:false,hit(){},silence(){}}),
     mountPenCamera:()=>({active:false,stop(){}}),AirDrumGesture,drumKit,createDrumSynth:()=>create(),
     performance:{now:()=>time},setInterval:callback=>intervals.push(callback),setTimeout:()=>0,clearTimeout(){}};

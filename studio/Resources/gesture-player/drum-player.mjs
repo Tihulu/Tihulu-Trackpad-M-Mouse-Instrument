@@ -2,12 +2,39 @@ import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.mjs";
 
 import {mountPenCamera} from "./pen-camera.mjs";
 import {mountDrumMidi} from "./drum-midi.mjs";
-import {mountCameraLanguage,putCameraText} from "./camera-language.mjs";
+import {mountCameraLanguage,putCameraText,cameraText} from "./camera-language.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
 const buttons = new Map(), highlights = new Map();
 let penCamera = null, midiRoute = null, lastLocal = true;
 let synth = null, audioPending = null, audioEpoch = 0, motionState = "off", motionEpoch = 0, lastMotion = null, lastAudioState = null;
+const feelKey="tihulu.airDrums.feel.v1";
+let feel={curve:"natural",fixed:100,sensitivity:8,response:"rebound"},hitCount=0,lastPlayed=null;
+try {
+  const saved=JSON.parse(localStorage.getItem(feelKey));
+  if(["natural","soft","hard","fixed"].includes(saved?.curve))feel.curve=saved.curve;
+  if(Number.isFinite(saved?.fixed))feel.fixed=Math.round(Math.max(1,Math.min(127,saved.fixed)));
+  if([6,8,11].includes(saved?.sensitivity))feel.sensitivity=saved.sensitivity;
+  if(["quiet","rebound"].includes(saved?.response))feel.response=saved.response;
+} catch { /* The instrument works without local storage. */ }
+function saveFeel() {try {localStorage.setItem(feelKey,JSON.stringify(feel));}catch { /* Session settings remain usable. */ }}
+function paintPerformance() {
+  const names={rim:"Rim click",clap:"Clap",ride:"Ride",cowbell:"Cowbell"};
+  const name=lastPlayed?(drumKit.find(drum=>drum.id===lastPlayed.id)?.name??names[lastPlayed.id]??lastPlayed.id):null;
+  if(get("lastDrumHit"))get("lastDrumHit").textContent=lastPlayed?cameraText(name)+" · "+Math.round(lastPlayed.velocity*127)+" / 127":cameraText("No hits yet");
+  if(get("drumHitCount"))get("drumHitCount").textContent=String(hitCount);
+  if(get("drumVelocity"))get("drumVelocity").value=lastPlayed?Math.round(lastPlayed.velocity*127):0;
+}
+function configureMotion() {
+  gesture.configure(feel.sensitivity,{response:feel.response});
+  if(motionState==="on")status("motionStatus","Sensitivity changed · hold still to arm.");
+}
+get("sensitivity").value=String(feel.sensitivity);
+if(get("motionResponse"))get("motionResponse").value=feel.response;
+if(get("drumCurve"))get("drumCurve").value=feel.curve;
+if(get("drumFixedVelocity")) {get("drumFixedVelocity").value=String(feel.fixed);get("drumFixedVelocity").disabled=feel.curve!=="fixed";}
+if(get("drumFixedValue"))get("drumFixedValue").textContent=String(feel.fixed);
+configureMotion();
 
 function status(id, value) {
   putCameraText(get(id),value);
@@ -58,12 +85,17 @@ async function enableSound() {
   }
 }
 
-function hit(id, velocity = .8, owner = "pad") {
+function hit(id, velocity = .8, owner = "pad", gain = 1) {
   try {
+    if(!Number.isFinite(velocity) || velocity<=0 || !Number.isFinite(gain) || gain<=0)return false;
+    velocity=Math.min(1,velocity);
+    velocity=feel.curve==="fixed"?feel.fixed/127:feel.curve==="soft"?Math.sqrt(velocity):feel.curve==="hard"?velocity*velocity:velocity;
+    velocity=Math.max(1/127,Math.min(1,velocity*gain));
     const wired = midiRoute?.hit(id,velocity,owner);
     const local = midiRoute?.local !== false && synth?.state === "running";
     if (local) synth.hit(id,velocity);
     if (!local && !wired) return false;
+    hitCount++;lastPlayed={id,velocity};paintPerformance();
     const button = buttons.get(id);
     if (!button) return true; // The pen kit also offers voices without a quick-play pad.
     clearTimeout(highlights.get(id));
@@ -132,9 +164,11 @@ function motion(event) {
   lastMotion = now;
   if (result.state === "hit") {
     hit(get("strikePad").value, result.velocity,"motion");
-    status("motionStatus", "Strike played · hold still to re-arm.");
+    status("motionStatus", feel.response==="rebound"?"Strike played · lift and strike again.":"Strike played · hold still to re-arm.");
   } else {
-    status("motionStatus", result.state === "ready" ? "Ready · make a small controlled strike." : "Hold still to arm.");
+    status("motionStatus", result.state === "ready" ? "Ready · make a small controlled strike." :
+      feel.response==="rebound" && result.phase==="rebound"?"Return detected · strike again.":
+      feel.response==="rebound" && result.phase==="strike"?"Lift to prepare the next strike.":"Hold still to arm.");
   }
 }
 
@@ -163,8 +197,18 @@ get("strikePad").addEventListener("change", () => {
   if (motionState === "on") status("motionStatus", "New drum selected · hold still to arm.");
 });
 get("sensitivity").addEventListener("change", () => {
-  gesture.configure(Number(get("sensitivity").value));
-  if (motionState === "on") status("motionStatus", "Sensitivity changed · hold still to arm.");
+  feel.sensitivity=Number(get("sensitivity").value);configureMotion();saveFeel();
+});
+get("motionResponse")?.addEventListener("change",()=>{feel.response=get("motionResponse").value;configureMotion();saveFeel();});
+get("drumCurve")?.addEventListener("change",()=>{
+  feel.curve=get("drumCurve").value;get("drumFixedVelocity").disabled=feel.curve!=="fixed";saveFeel();
+});
+get("drumFixedVelocity")?.addEventListener("input",()=>{
+  feel.fixed=Math.round(Math.max(1,Math.min(127,Number(get("drumFixedVelocity").value))));
+  get("drumFixedValue").textContent=String(feel.fixed);saveFeel();
+});
+get("resetDrumStats")?.addEventListener("click",()=>{
+  hitCount=0;lastPlayed=null;paintPerformance();window.dispatchEvent(new Event("tihulu-drum-reset-stats"));
 });
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") { stopAll(); return; }
@@ -193,3 +237,5 @@ window.addEventListener("pageshow",sync);
 sync();
 
 mountCameraLanguage(get("cameraLanguage"));
+window.addEventListener("tihulu-camera-language",paintPerformance);
+paintPerformance();

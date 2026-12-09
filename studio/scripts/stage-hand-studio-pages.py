@@ -14,6 +14,7 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE_URL = "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument"
+CATALOG_URL = "https://tihulu.github.io/Tihulu-Web-Studio/"
 NOTICE_NAMES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
 SOURCE_PATHS = ("studio/Resources/gesture-player", "studio/scripts/package-hand-studio.py",
                 "studio/scripts/prepare-hand-landmarker.py", *("studio/" + name for name in NOTICE_NAMES))
@@ -52,12 +53,12 @@ def public_html(body, revision, drums=False):
     text = body.decode("utf-8")
     if drums:
         text = text.replace('<a href="/gesture/index.html">Hand Studio</a>',
-                            '<a href="./">Hand Studio</a><a href="../studios/">Tihulu Studios</a>')
+                            '<a href="./">Hand Studio</a><a href="' + CATALOG_URL + '">Tihulu Studios</a>')
         text = re.sub(r'\n<p id="hostPairing"[^>]*>.*?</p>', "", text)
     else:
         text = text.replace('href="/gesture/drums.html"', 'href="./drums.html"')
         text = text.replace('<a href="/classic">Keyboard &amp; MIDI tools</a>',
-                            '<a href="../studios/">Tihulu Studios</a>')
+                            '<a href="' + CATALOG_URL + '">Tihulu Studios</a>')
         receipt = '<p role="status" id="receipt"></p>'
         if text.count(receipt) != 1:
             raise ValueError("Could not locate the Hand Studio MIDI output controls.")
@@ -120,7 +121,8 @@ def stage(ref, vendor, site_root):
         directory = site_root / "studios" / "index.html"
         directory_links_camera = (directory.is_file() and 'href="./studios/"' in text
                                   and 'href="../camera/"' in directory.read_text(encoding="utf-8"))
-        if 'id="cameraPlayerLink"' not in text and not directory_links_camera:
+        embedded_stage = 'src="./performance/desk.js' in text
+        if 'id="cameraPlayerLink"' not in text and not directory_links_camera and not embedded_stage:
             link = ('<a id="cameraPlayerLink" href="./camera/" style="display:block;padding:14px 20px;'
                     'text-align:center;background:#18382a;color:#c5f6d8;font:600 16px system-ui;'
                     'line-height:1.4">Open Hand Studio · camera, local sound &amp; Air Drums</a>')

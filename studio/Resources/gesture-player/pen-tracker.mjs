@@ -988,7 +988,7 @@ export function createPenTracker(options={}) {
     const ref=shaftRefs[id],last=detailHistory[id];
     if(!readArea || !ref || wide?.estimated || tipEnd!=='auto')return null;
     const baseLength=Math.hypot((ref.barrel.x-ref.tip.x)*frame.width,(ref.barrel.y-ref.tip.y)*frame.height);
-    if(ref.width*baseLength>3.5 || Math.max(...ref.rgb)-Math.min(...ref.rgb)>40)return null;
+    if(ref.width*baseLength>3.5)return null;
     if(last && now-last.time>210 && !wide)return null;
     const previous=last && now-last.time<=210 ? last : null;
     let seed=previous || wide || ref.tip;
