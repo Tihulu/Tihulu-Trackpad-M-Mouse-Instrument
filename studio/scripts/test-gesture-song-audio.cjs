@@ -139,7 +139,7 @@ test("all authored chords and expressive Gm/D7 render exact tuning, additive ben
       }
       if(request.url==="/fixture.html"){response.setHeader("Content-Type","text/html");response.end(fixture);return;}
       const name=request.url?.slice(1);
-      if(!name || !/^[a-zA-Z0-9._-]+\.mjs$/.test(name) || !fs.existsSync(path.join(source,name))) {
+      if(!name || !/^[a-zA-Z0-9._-]+\.m?js$/.test(name) || !fs.existsSync(path.join(source,name))) {
         response.writeHead(404).end();return;
       }
       response.setHeader("Content-Type","text/javascript");response.end(fs.readFileSync(path.join(source,name)));

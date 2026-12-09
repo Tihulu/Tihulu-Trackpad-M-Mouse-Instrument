@@ -84,6 +84,13 @@ test("Hand Studio holds C then D minor for Gamepad bass and synth while the drum
     const resources=path.join(__dirname,"../Resources");
     fs.cpSync(path.join(resources,"shared"),path.join(dir,"shared"),{recursive:true});
     fs.copyFileSync(path.join(resources,"studio-midi.js"),path.join(dir,"studio-midi.js"));
+    // Gamepad uses the same synthesizer and panel modules as Pocket. Preserve
+    // their production sibling path while the two studio pages run unchanged.
+    const sharedPanel=path.join(dir,"mobile-studio");fs.mkdirSync(sharedPanel);
+    for(const entry of fs.readdirSync(path.join(resources,"mobile-studio"),{withFileTypes:true})) {
+      if(entry.isFile() && /\.(?:m?js|css)$/.test(entry.name))
+        fs.copyFileSync(path.join(resources,"mobile-studio",entry.name),path.join(sharedPanel,entry.name));
+    }
     for(const [frame,source] of [["gamepad","gamepad-studio"],["camera","gesture-player"]]) {
       const dest=path.join(dir,frame);fs.mkdirSync(dest);
       for(const entry of fs.readdirSync(path.join(resources,source),{withFileTypes:true})) {

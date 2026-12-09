@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {SEQUENCE_PATTERNS} from './sequencer.js';
-import {normalizeParts, mountPartControls} from './drum-pattern.mjs?v=drum-kits-1';
+import {normalizeParts, mountPartControls} from './drum-pattern.mjs';
 export const normalizeAccompaniment = (value,slot) => normalizeParts(value,SEQUENCE_PATTERNS,slot,'continuous');
 export const accompanimentLane = (slot,part) => 4 + 2*slot + (part==='bass' ? 1 : 0);
 export const lanePlayer = lane => lane<4 ? lane : Math.floor((lane-4)/2);

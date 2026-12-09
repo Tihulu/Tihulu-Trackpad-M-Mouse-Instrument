@@ -1097,14 +1097,23 @@ final class StudioController: ObservableObject {
         groupGamepadStatus = closed ? "Group MIDI ports closed." : "Group close refused or disposal failed; retry cleanup."
     }
 
-    private var pocketPanelGestures = PocketPanelGestures()
+    private var pocketPanelGestures = MIDIPanelControlState()
+    private var pocketPanelLedger = MIDIPanelOutputLedger()
+    private lazy var pocketPanelRanges: [String: MIDIPanelNoteRange] = {
+        var saved: [String: MIDIPanelNoteRange] = [:]
+        for preset in [StudioInstrumentPreset.phoneNotes, .tabletNotes] {
+            if let data = UserDefaults.standard.data(forKey: "TIHULU.pocketPanel.noteRange.v1." + preset.rawValue),
+               let range = try? JSONDecoder().decode(MIDIPanelNoteRange.self, from: data) { saved[preset.rawValue] = range }
+        }
+        return saved
+    }()
 
     var pocketPanelSession: UUID? {
         guard patchRunning, patchMIDIEnabled, nativeStudioRun?.preset.mobile != nil else { return nil }
         return patchNativeToken
     }
 
-    func sendPocketPanel(_ command: SensorCommand, owner: UUID, session: UUID) {
+    func sendPocketPanel(_ command: SensorCommand, owner: UUID, session: UUID, release: Bool = false) {
         guard pocketPanelSession == session, let run = nativeStudioRun, let source = run.preset.mobile?.source,
               run.patch.routes.contains(where: { $0.source == source && $0.destination.channel == command.destination.channel }),
               command.destination.isValid else { return }
@@ -1115,9 +1124,59 @@ final class StudioController: ObservableObject {
         case .sustain: guard command.value == 0 || command.value == 127 else { return }
         case .note: return
         }
-        if let output = pocketPanelGestures.receive(command, owner: owner) {
+        if let output = pocketPanelGestures.receive(command, owner: owner, release: release) {
             recordPatchCommands([output], fromPocketPanel: true)
         }
+    }
+
+    func releasePocketPanel(_ owner: UUID, session: UUID) {
+        guard pocketPanelSession == session else { return }
+        recordPatchCommands(pocketPanelGestures.release(owner), fromPocketPanel: true)
+    }
+
+    var pocketPanelRangeAvailable: Bool { nativeStudioRun?.preset.mobile?.role == .notes }
+    private var pocketPanelRangeKey: String? {
+        guard pocketPanelRangeAvailable, let preset = nativeStudioRun?.preset else { return nil }
+        return "TIHULU.pocketPanel.noteRange.v1." + preset.rawValue
+    }
+    var pocketPanelNoteRange: MIDIPanelNoteRange? {
+        guard pocketPanelRangeAvailable, let preset = nativeStudioRun?.preset else { return nil }
+        return pocketPanelRanges[preset.rawValue]
+    }
+
+    @discardableResult
+    func setPocketPanelRange(_ range: MIDIPanelNoteRange?, session: UUID) -> Bool {
+        guard pocketPanelSession == session, let key = pocketPanelRangeKey,
+              let run = nativeStudioRun, let source = run.preset.mobile?.source else { return false }
+        if pocketPanelNoteRange == range { return true }
+        // Freeze the paired mapping. Retire only notes already sent by this
+        // instrument; a held remote key must lift before its next attack.
+        let channels = Set(run.patch.routes.filter { $0.source == source && $0.destination.kind == .note }
+            .map(\.destination.channel))
+        let notes = patchLedger.outstanding.filter { $0.kind == .note && channels.contains($0.channel) }
+            .sorted(by: MIDIPanelControlState.order)
+        var commands: [SensorCommand] = []
+        for channel in channels.sorted() {
+            let pedal = SensorDestination(.sustain, channel: channel)
+            let held = pocketPanelGestures.value(pedal) >= 64
+            if held { commands.append(.init(pedal, value: 0)) }
+            commands += notes.filter { $0.channel == channel }.map { .init($0, value: 0) }
+            if held { commands.append(.init(pedal, value: 127)) }
+        }
+        recordPatchCommands(commands, fromPocketPanel: true)
+        guard pocketPanelSession == session else { return false }
+        pocketPanelRanges[run.preset.rawValue] = range
+        if let range, let data = try? JSONEncoder().encode(range) { UserDefaults.standard.set(data, forKey: key) }
+        else { UserDefaults.standard.removeObject(forKey: key) }
+        objectWillChange.send()
+        return true
+    }
+
+    private func pocketPanelNeutral(_ destination: SensorDestination) -> Int {
+        if let route = nativeStudioRun?.patch.routes.first(where: { $0.destination == destination }) {
+            return route.response?.releaseValue(for: destination) ?? ContinuousResponse.defaultRelease(destination)
+        }
+        return MIDIPanelControlState.rest(destination)
     }
 
     private let patchMIDI = ChordMIDIOutput(name: "TIHULU Instrument Builder")
@@ -1128,7 +1187,7 @@ final class StudioController: ObservableObject {
     private var airTunedSelectors = MIDISelectorCleanup()
     @Published private(set) var patchTunedAirActive = false
     private var builderOutputState: BuilderStopSequence.Result {
-        .init(notesReleased: patchLedger.outstanding.isEmpty && airTunedSelectors.isEmpty && patchKeyboardGamepadSession == nil,
+        .init(notesReleased: patchLedger.outstanding.isEmpty && pocketPanelLedger.isEmpty && airTunedSelectors.isEmpty && patchKeyboardGamepadSession == nil,
               clockReleased: !ensembleClockStopDebt)
     }
 
@@ -1156,13 +1215,14 @@ final class StudioController: ObservableObject {
 
     private func releaseBuilderOutput() -> Bool {
         let notes = patchLedger.releaseAll(send: sendBuilderMIDI)
+        let panel = pocketPanelLedger.releaseAll(send: sendBuilderMIDI)
         let selectors = airTunedSelectors.releaseAll(send:{ airTunedMIDI.send($0) })
-        if notes && selectors {
+        if notes && panel && selectors {
             airTunedPlan = nil
             remotePlayerMIDIPlan = nil
         }
         let keyboard = releaseKeyboardGamepadOutput()
-        return notes && selectors && keyboard
+        return notes && panel && selectors && keyboard
     }
 
     /// Release only the Gamepad owner on the original keyboard session. A
@@ -2774,8 +2834,13 @@ final class StudioController: ObservableObject {
         var fence=receipt.map { PhysicalReceiptSendFence(receipt:$0,maximumAge:maximumAge) }
         let outcome=PhysicalReceiptCommandBatch.dispatch(commands,fence:&fence,
             now:{ ProcessInfo.processInfo.systemUptime }) { received in
+            if !fromPocketPanel, received.destination.kind == .note, received.value > 0,
+               pocketPanelSession != nil, let range = pocketPanelNoteRange,
+               let run = nativeStudioRun, let source = run.preset.mobile?.source,
+               run.patch.routes.contains(where: { $0.source == source && $0.destination == received.destination }),
+               !range.contains(Double(received.destination.number)) { return true }
             let command: SensorCommand
-            if !fromPocketPanel && pocketPanelSession != nil && (received.destination.kind == .sustain || received.destination.kind == .pitchBend) {
+            if !fromPocketPanel && pocketPanelSession != nil && received.destination.kind != .note {
                 guard let forwarded = pocketPanelGestures.receive(received) else { return true }
                 command = forwarded
             } else { command = received }
@@ -2807,13 +2872,15 @@ final class StudioController: ObservableObject {
                 }
                 patchKeyboardGamepadRouting = routing
             }
-            if !keyboardHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) &&
-                !patchLedger.deliver(command, send: { command in
-                midiAttempts += 1
-                return sendBuilderMIDI(command)
-            }) {
-                midiFailures += 1
-                return false
+            if !keyboardHandled && patchMIDIEnabled && (gamepadOutputPlan?.sendsMIDI(command.destination) ?? true) {
+                let sink: (SensorCommand) -> Bool = { command in
+                    midiAttempts += 1
+                    return self.sendBuilderMIDI(command)
+                }
+                let sent = fromPocketPanel && command.destination.kind != .note
+                    ? pocketPanelLedger.deliver(command, neutral: pocketPanelNeutral(command.destination), send: sink)
+                    : patchLedger.deliver(command, send: sink)
+                if !sent { midiFailures += 1; return false }
             }
             if patchHapticEnabled && (gamepadOutputPlan?.sendsHaptics(command.destination) ?? true) {
                 gamepadHapticVoices.apply(command)
@@ -2882,7 +2949,7 @@ final class StudioController: ObservableObject {
         let result=BuilderStopSequence.run(invalidate:{
             // Fence publication before any wire cleanup.
             patchRunning = false
-            pocketPanelGestures = PocketPanelGestures()
+            pocketPanelGestures = MIDIPanelControlState()
             patchNativeToken = nil
             patchWatchdog?.cancel()
             patchWatchdog = nil

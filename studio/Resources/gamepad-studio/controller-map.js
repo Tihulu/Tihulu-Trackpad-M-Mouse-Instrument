@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { controllerSVG } from './controller-view.js?v=map-3';
+import { controllerSVG } from './controller-view.js';
 import { buttonLabel, buttonName, axisName } from './instrument-labels.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
