@@ -10,6 +10,12 @@
 #if TIHULU_GAMEPAD_RUMBLE
 #include "gamepad/HostRumble.h"
 #endif
+#if TIHULU_POCKET_NATIVE_MIDI
+#include "pocket/PocketSystemMidi.h"
+#if JUCE_MAC
+#include <juce_audio_utils/juce_audio_utils.h>
+#endif
+#endif
 
 namespace {
 class StudioProcessor final : public juce::AudioProcessor, public StudioSession, private juce::AsyncUpdater {
@@ -23,6 +29,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
    #if TIHULU_GAMEPAD_RUMBLE
     HostRumble hostRumble;
    #endif
+#if TIHULU_POCKET_NATIVE_MIDI
+    PocketSystemMidi systemMidi;
+#endif
     std::atomic<bool> running {false};
     juce::CriticalSection mutex;
     juce::var storage = studio::object();
@@ -40,6 +49,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     }
     juce::var boot() {
         const juce::ScopedLock lock(mutex);
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         midi.invalidate();
        #if TIHULU_GAMEPAD_RUMBLE
         hostRumble.setChannels(0,0);
@@ -59,6 +71,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     }
     void tick() {
         const juce::ScopedLock lock(mutex);
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.expireInactive();
+#endif
         if (client.isNotEmpty() && !expired && juce::Time::getMillisecondCounter() - lastSeen > 8000u) {
             expired = true;
            #if TIHULU_GAMEPAD_RUMBLE
@@ -71,6 +86,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         const juce::ScopedLock lock(mutex);
         if (client.isEmpty() || message.getProperty("client", {}).toString() != client) return {409, "{}"};
         if (static_cast<int>(message.getProperty("revision", 0)) != revision) return {200, "{\"reload\":true}"};
+#if TIHULU_POCKET_NATIVE_MIDI
+        if (message.hasProperty("systemMidi")) return systemMidi.handle(message["systemMidi"]);
+#endif
         const auto seq = message.getProperty("seq", {});
         if (!seq.isVoid() && ((!seq.isInt() && !seq.isInt64()) || static_cast<juce::int64>(seq) < 1)) return {400, "{}"};
         if (!seq.isVoid() && static_cast<juce::int64>(seq) <= lastSequence) return {200, "{\"ok\":true}"};
@@ -117,6 +135,10 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
             triggerAsyncUpdate();
         }
         if (op == "panic" || op == "close") {
+#if TIHULU_POCKET_NATIVE_MIDI
+            if (op == "close") systemMidi.close();
+            else systemMidi.resetOutput();
+#endif
             midi.invalidate();
            #if TIHULU_GAMEPAD_RUMBLE
             hostRumble.setChannels(0,0);
@@ -159,6 +181,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
        #if TIHULU_GAMEPAD_RUMBLE
         hostRumble.setChannels(0,0);
        #endif
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         midi.invalidate();
         return true;
     }
@@ -185,6 +210,9 @@ public:
        #if TIHULU_GAMEPAD_RUMBLE
         hostRumble.setChannels(0,0);
        #endif
+#if TIHULU_POCKET_NATIVE_MIDI
+        systemMidi.close();
+#endif
         midi.invalidate();
     }
     juce::String status() {

@@ -113,8 +113,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - run: cmake -S daw-plugins -B build-daw -A x64 -DBUILD_TESTING=ON
-      - run: cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluGamepadReturnCheck --parallel 3
-      - run: ctest --test-dir build-daw -C Release -R "StudioPairHostRoundTrip|gamepad_daw_rumble_return" --output-on-failure
+      - run: cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluGamepadReturnCheck TihuluPocketSystemMidiCheck --parallel 3
+      - run: ctest --test-dir build-daw -C Release -R "StudioPairHostRoundTrip|gamepad_daw_rumble_return|pocket_system_midi" --output-on-failure
       - name: Package the two VST3 instruments
         shell: pwsh
         run: |

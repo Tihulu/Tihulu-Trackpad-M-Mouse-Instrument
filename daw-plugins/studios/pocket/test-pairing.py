@@ -72,6 +72,39 @@ def check_midi_panel(player, desktop):
     desktop.evaluate("received.length = 0")
 
 
+def check_system_midi(page, instrument):
+    """Drive the shipped mixer against a recording host-device transport."""
+    page.locator("#mixer-open").click()
+    page.locator("#fx-system-midi summary").click()
+    input_field, output_field = page.locator("#fx-midi-input"), page.locator("#fx-midi-output")
+    input_field.select_option("keys")
+    output_field.select_option("synth")
+    page.locator("#fx-midi-connect").click()
+    expect(page.locator("#fx-midi-status")).to_contain_text("Connected")
+    expect(page.locator("#receiver-output")).to_have_value("tihulu-daw")
+    instrument["incoming"].append([0x92, 63, 105])
+    page.wait_for_function("received.some(m => m.join() === '146,63,105')")
+    part = page.locator("#route-chords-output")
+    part.select_option("system-midi:synth")
+    expect(page.locator("#route-bass-output")).to_have_value("tihulu-daw")
+    page.locator("#mixer-close").click()
+    pad = page.locator('[data-chord="0"]:visible').first
+    pad.hover()
+    page.mouse.down()
+    page.wait_for_function("hardwareSent.some(m => (m[0] & 240) === 144 && m[2] > 0)")
+    page.mouse.up()
+    page.wait_for_function("hardwareSent.some(m => (m[0] & 240) === 128)")
+    assert not any(m[:2] == [0x92, 63] for m in page.evaluate("hardwareSent"))
+    page.locator("#mixer-open").click()
+    page.locator("#fx-midi-close").click()
+    page.wait_for_function("received.some(m => m.join() === '130,63,0')")
+    expect(page.locator("#fx-midi-connect")).to_be_enabled()
+    part.select_option("tihulu-daw")
+    page.locator("#mixer-close").click()
+    page.evaluate("received.length=0")
+    print("System MIDI: external input to the DAW, independently routed chord output, note-offs and unplug cleanup.")
+
+
 def run(browser, origin, desktop_only):
     # On a loopback-only CI runner Chromium needs permission to enumerate the
     # local host candidate. Neither studio starts a microphone or camera here.
@@ -79,6 +112,7 @@ def run(browser, origin, desktop_only):
     phone_context = browser.new_context(permissions=["microphone"])
     storage = {}
     retired = False
+    instrument = {"incoming": [], "connected": False}
 
     # Stand-in for the native track. The page uses the production bridge, including
     # its real JSON batches and project-backed localStorage API.
@@ -95,13 +129,36 @@ def run(browser, origin, desktop_only):
             return
         body = route.request.post_data_json
         assert body["client"] == "pocket-test" and body["revision"] == 1
+        if "systemMidi" in body:
+            req = body["systemMidi"]
+            op = req["op"]
+            if op == "list":
+                route.fulfill(json={"ok": True, "inputs": [{"id":"keys", "name":"Test keyboard"}],
+                                    "outputs": [{"id":"synth", "name":"Test synthesizer"}]})
+            elif op == "open":
+                assert req["input"] == "keys" and req["output"] == "synth"
+                instrument["connected"] = True
+                route.fulfill(json={"ok": True, "token":"test-system-lease"})
+            elif op == "exchange" and instrument["connected"]:
+                assert req["token"] == "test-system-lease"
+                desktop.evaluate("batch => hardwareSent.push(...batch)", req["messages"])
+                messages = instrument["incoming"].copy()
+                instrument["incoming"].clear()
+                route.fulfill(json={"ok": True, "messages":messages, "reset":False})
+            elif op == "close":
+                assert req["token"] == "test-system-lease"
+                instrument["connected"] = False
+                route.fulfill(json={"ok": True})
+            else:
+                route.fulfill(status=409, json={})
+            return
         if "storage" in body:
             storage.clear()
             storage.update(body["storage"])
         if body["midi"]:
             desktop.evaluate("batch => received.push(...batch)", body["midi"])
         route.fulfill(json={"ok": True})
-    desktop_context.add_init_script("window.received = []")
+    desktop_context.add_init_script("window.received = []; window.hardwareSent = []")
     desktop_context.route("**/mobile-studio/index.html", load_editor)
     desktop_context.route("**/event", event)
     desktop = desktop_context.new_page()
@@ -111,6 +168,8 @@ def run(browser, origin, desktop_only):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/mobile-studio/index.html")
         page.wait_for_selector('body[data-pocket-ready="true"]')
+
+    check_system_midi(desktop, instrument)
 
     desktop.locator("#fx-pair-phone").click()
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
@@ -199,6 +258,7 @@ if __name__ == "__main__":
         web_root = Path(temp)
         (web_root / "bridge.js").symlink_to(directory.parent / "bridge.js")
         (web_root / "adapter.js").symlink_to(directory / "adapter.js")
+        (web_root / "pocket-system-midi.js").symlink_to(directory / "system-midi.js")
         for name, source in (("mobile-studio", "mobile-studio"), ("camera", "gesture-player"), ("shared", "shared")):
             (web_root / name).symlink_to(resources / source, target_is_directory=True)
         server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SilentHandler, directory=temp))

@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
     subprocess.run(command, check=True)
     shutil.copy2(here / "bridge.js", root / "bridge.js")
     shutil.copy2(here / "gamepad/mac-controller.js", root / "mac-controller.js")
+    shutil.copy2(here / "pocket/system-midi.js", root / "pocket-system-midi.js")
     for studio, directory in (("hand", "camera"), ("pocket", "mobile-studio"), ("gamepad", "gamepad-studio")):
         shutil.copy2(here / studio / "adapter.js", root / (studio + "-adapter.js"))
         files = [root / directory / "index.html"]

@@ -4,6 +4,7 @@
   const fx = window.TihuluFX;
   if (!fx) return;
 
+  const scriptURL = document.currentScript.src;
   const store = 'tihulu-pocket-mixer-v1';
   const parts = ['chords', 'arp', 'bass', 'drums', 'air', 'helper', 'trackpad'];
   let saved, raw;
@@ -60,6 +61,8 @@
     };
     // The FX endpoint is provided by the host and needs no physical-port permission.
     byId('midi-connect').click();
+    import(new URL('pocket-system-midi.js', scriptURL).href)
+      .then(module => module.mountSystemMidi(new URL('event', scriptURL)));
     byId('panic').addEventListener('click', () => fx.panic());
   }
   function onBodyReady() {

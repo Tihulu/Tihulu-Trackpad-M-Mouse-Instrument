@@ -57,6 +57,12 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
+### Pocket Studio ile Bluetooth MIDI
+
+macOS’ta eklenti penceresindeki **Bluetooth MIDI eşleştir…** düğmesini kullan. Windows veya Linux’ta aygıtı işletim sisteminin MIDI ayarlarında bağla. Eklenti düzenleyicisinde **Mikser → Sistem MIDI / Bluetooth MIDI → Aygıtları yenile** ile giriş ve çıkışı ayrı ayrı seçip **Bağlan**’a bas. Klavyeden gelen notaların bu kanala gitmesi için alıcı çıkışını **DAW track** olarak seç. Harici synth’i çalması gereken her partide **MIDI** modunu ve synth’in adını seç. Diğer partiler DAW kanalında veya dahili seste kalabilir. Aygıtı projeyi yeniden açtığında tekrar bağla.
+
+Web Bluetooth destekleyen harici tarayıcılarda **Mikser → MIDI alıcısıyla eşleştir → Bluetooth MIDI cihazı bağla** standart BLE MIDI servisini sunan cihazları doğrudan seçer. Wi-Fi telefon eşlemesi ayrı olarak kullanılabilir.
+
 ### Xbox ve diğer kumandalar
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.
@@ -64,6 +70,8 @@ Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad
 Davul oyuncusunu seçip **Tuş atama preseti** menüsünden bir tarz aç. On hazır düzen, on dört tuşun atamasını ve dahili kitin tınısını birlikte değiştirir. Darbuka ve tef düzeninde A düm, B tek, X ka, Y tef çalar. Kendi değişikliklerini **Kiti kaydet** ile adlandırabilirsin. Dahili bankayı duymak için oyuncunun ses çıkışını aç. MIDI çıkışında tınıyı bağlı davul enstrümanı üretir.
 
 Birden çok oyuncunun farklı enstrüman veya ifade ayarları kullanması için oyuncuların MIDI kanallarını ve synth’in alıcı kanallarını düzenle. Mikrotonal akorların kullandığı kanallar çakışıyorsa her enstrümanı ayrı DAW kanalı ve synth örneğinde çal. Mac trackpad’inin titreşimini çalmak için bağımsız Mac uygulamasındaki haptik hedefini ayarla. Bu MIDI FX kumandadan gelen performansı DAW enstrümanına gönderir.
+
+Gamepad editöründe **Controller vibration** seçeneğini aç. Davul ve bas vuruşları çalan oyuncunun kolunu titreştirir. Aynı dinamikleri birden fazla kola göndermek için paylaşımı açıp P1–P4 arasından seç. DAW’daki bir kalıbı hissetmek için stüdyoyu başlat, titreşim panelinden DAW davul/bas dönüşünü aç ve MIDI notalarını eklentiye seçtiğin kanallardan gönder. Varsayılanlar davul için 10, bas için 2. MIDI, kanaldaki sonraki enstrümana geçer. DAW dönüşü editör oturumu açıkken çalışır. Mac’te **Eklentide aç** seçeneği uyumlu kol motorlarını GameController üzerinden sürer. Haricî tarayıcıda motor desteği tarayıcıya, sürücüye ve bağlantıya bağlıdır.
 
 ### Touch Bar ve kapak pedalı
 
@@ -150,6 +158,12 @@ Use **MIDI tuning → Chords · automatic channels** for independent pitch bends
 3. In the phone's **Mixer → Part outputs**, set the parts you want to send to **MIDI → Paired MIDI receiver**. On the computer the receiver feeds **DAW track**. Play a pad. For microtonal chords, turn on tuning for the part and use the synth settings above.
 4. Keep both pages and the DAW track active. Enable camera or device-motion access on the phone when using those controls. The pairing uses a direct WebRTC data channel. Networks with client isolation can block it. If the phone can play locally but the DAW stays silent, check the pairing status and the selected output for that specific part. Re-pair after reopening the project.
 
+### Bluetooth MIDI in Pocket Studio
+
+On macOS, click **Pair Bluetooth MIDI…** in the plug-in window. On Windows or Linux, connect the device in the operating system’s MIDI settings. Open **Mixer → System MIDI / Bluetooth MIDI → Refresh devices**, choose an input, an output or both, and click **Connect**. Select **DAW track** as the receiver output to play the track from a keyboard. For each Pocket part that should play an external synth, choose **MIDI** and its device name under **Part outputs**. Other parts can play the DAW or the internal sounds. Reconnect hardware after reopening a project.
+
+In external browsers that support Web Bluetooth, **Mixer → Pair with a MIDI receiver → Connect Bluetooth MIDI device** opens a direct chooser for peripherals advertising the standard BLE MIDI service. Wi-Fi phone pairing remains available independently.
+
 ### Xbox and other gamepads
 
 Pair the controller with the computer over Bluetooth or connect it by USB. Open **Tihulu Gamepad Studio FX → Open in browser**, focus the page and press a button to let the browser discover the controller. Release its controls, select the player card, check its device and click **Start playing**. Open the player's mapping to see which note, pad or controller is assigned to **A**. The MIDI route for a fresh player is **DAW track**. When opening an older saved session, check that player's output and destination. Use its on-screen pads to check the route separately from hardware detection.
@@ -157,6 +171,8 @@ Pair the controller with the computer over Bluetooth or connect it by USB. Open 
 Select a drum player and use **Drum pad preset** to load its fourteen button assignments and internal tone. In the Turkish darbuka kit, A plays dum, B tek, X ka and Y tambourine. Save your changes as a named kit for that player. Enable internal sound to hear the built-in bank. The MIDI destination renders its own drum sounds from the assigned notes.
 
 To keep several players' instruments or expression controls independent, set their MIDI channels and the receiving instrument's routing accordingly. For simultaneous performances with overlapping microtonal channel allocations, use separate DAW tracks and synth instances. To play the Mac trackpad's haptics, configure that destination in the standalone Tihulu Mac app. The FX plug-in sends its performance to the DAW instrument.
+
+Enable **Controller vibration** in the Gamepad editor. Each local drum or bass attack pulses the performing controller. Enable sharing and select P1–P4 to send the same dynamics to a group. To feel a DAW pattern, start the studio, enable the DAW drum/bass return in the vibration panel, and send MIDI notes into the plug-in on the selected drum and bass channels (defaults 10 and 2). MIDI continues to the downstream instrument. Drum/bass return works while the editor session is active. On Mac, **Open in plug-in** drives compatible controller motors through GameController. In the external browser, motor availability depends on the Gamepad API, driver and connection.
 
 ### Touch Bar and lid pedal
 

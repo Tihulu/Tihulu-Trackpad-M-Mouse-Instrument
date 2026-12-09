@@ -10,6 +10,10 @@ public:
         open.setColour(juce::TextButton::buttonColourId, mint);
         open.setColour(juce::TextButton::textColourOffId, background);
         open.onClick = [this] { launch(false); };
+       #if TIHULU_POCKET_NATIVE_MIDI && JUCE_MAC
+        setupButton(bluetooth);
+        bluetooth.onClick = [] { juce::BluetoothMidiDevicePairingDialogue::open(); };
+       #endif
         stop.onClick = [this] { stopSession(); };
         test.onStateChange = [this] {
             const auto down = test.isDown();
@@ -84,6 +88,10 @@ public:
         load.setBounds(right - presetWidth, 254, presetWidth, 34);
         save.setBounds(right - 2 * presetWidth - 8, 254, presetWidth, 34);
         fileResult.setBounds(left, 293, right - left, 24);
+       #if TIHULU_POCKET_NATIVE_MIDI && JUCE_MAC
+        bluetooth.setBounds(right - 205, 190, 205, 32);
+        sessionStatus.setBounds(left, 187, right - left - 213, 38);
+       #endif
        #if JUCE_MAC && JUCE_WEB_BROWSER
         if (web != nullptr) web->setBounds(0, 328, getWidth(), juce::jmax(0, getHeight() - 328));
        #endif
@@ -92,6 +100,9 @@ public:
 private:
     StudioProcessor& processor;
     juce::TextButton open, stop, test, save, load, language;
+       #if TIHULU_POCKET_NATIVE_MIDI && JUCE_MAC
+        juce::TextButton bluetooth;
+       #endif
     juce::Label title, description, sessionStatus, fileResult;
     std::unique_ptr<juce::FileChooser> chooser;
     bool turkish = false, testDown = false;
@@ -118,6 +129,9 @@ private:
         embedded.setButtonText(text("Open in plug-in", "Eklentide aç"));
        #endif
         stop.setButtonText(text("Stop", "Durdur"));
+       #if TIHULU_POCKET_NATIVE_MIDI && JUCE_MAC
+        bluetooth.setButtonText(text("Pair Bluetooth MIDI…", "Bluetooth MIDI eşleştir…"));
+       #endif
         test.setButtonText(text("Hold test note", "Test notasını basılı tut"));
         save.setButtonText(text("Save preset…", "Preset kaydet…"));
         load.setButtonText(text("Load preset…", "Preset yükle…"));
