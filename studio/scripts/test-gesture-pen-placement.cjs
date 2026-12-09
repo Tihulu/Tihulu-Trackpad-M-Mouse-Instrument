@@ -170,8 +170,9 @@ test('camera pixels play full-height lanes and move a saved drum silently in the
     await evaluate('penEvidence.loud=false;penEvidence.messages.length=0');
     await down(.38,.53);await down(.38,.43);await down(.38,.53);
     await pause(250);
-    assert.deepEqual(await evaluate("penEvidence.noteOns().map(e=>e.bytes.slice(0,2))"),[[153,56],[153,56]],
-      'Two wrist taps at the top of the same lane should send two cowbell notes to channel 10');
+    const wristNotes=await evaluate("penEvidence.noteOns()");
+    assert.deepEqual(wristNotes.map(event=>event.bytes.slice(0,2)),[[153,56],[153,56]],
+      'Two wrist taps at the top of the same lane should send two cowbell notes to channel 10. Captured notes '+JSON.stringify(wristNotes));
     assert.equal(await evaluate('penEvidence.loud'),true);
     // Escape releases only the enlarged view. The next take must keep the same stream and output.
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
