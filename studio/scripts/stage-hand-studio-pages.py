@@ -14,12 +14,14 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE_URL = "https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument"
+CATALOG_URL = "https://tihulu.github.io/Tihulu-Web-Studio/"
 NOTICE_NAMES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
-SOURCE_PATHS = ("studio/Resources/gesture-player", "studio/scripts/package-hand-studio.py",
+SOURCE_PATHS = ("studio/Resources/gesture-player", "studio/Resources/shared", "studio/scripts/package-hand-studio.py",
                 "studio/scripts/prepare-hand-landmarker.py", *("studio/" + name for name in NOTICE_NAMES))
 POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
           "style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; "
-          "worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+          "worker-src 'self'; connect-src 'self' https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com; "
+          "base-uri 'none'; form-action 'none'")
 VERSIONED_SUFFIXES = {".mjs", ".js", ".css"}
 
 
@@ -52,12 +54,12 @@ def public_html(body, revision, drums=False):
     text = body.decode("utf-8")
     if drums:
         text = text.replace('<a href="/gesture/index.html">Hand Studio</a>',
-                            '<a href="./">Hand Studio</a><a href="../studios/">Tihulu Studios</a>')
+                            '<a href="./">Hand Studio</a><a href="' + CATALOG_URL + '">Tihulu Studios</a>')
         text = re.sub(r'\n<p id="hostPairing"[^>]*>.*?</p>', "", text)
     else:
         text = text.replace('href="/gesture/drums.html"', 'href="./drums.html"')
         text = text.replace('<a href="/classic">Keyboard &amp; MIDI tools</a>',
-                            '<a href="../studios/">Tihulu Studios</a>')
+                            '<a href="' + CATALOG_URL + '">Tihulu Studios</a>')
         receipt = '<p role="status" id="receipt"></p>'
         if text.count(receipt) != 1:
             raise ValueError("Could not locate the Hand Studio MIDI output controls.")
@@ -92,6 +94,15 @@ def stage(ref, vendor, site_root):
         package = runpy.run_path(str(studio / "scripts/package-hand-studio.py"))
         resources = studio / "Resources/gesture-player"
         files = {name:(resources / name).read_bytes() for name in package["GESTURE_ASSETS"]}
+        # Keep the camera publication's entire import graph in the same revision.
+        # Native hosts retain their normal ../shared paths in the source files.
+        shared = package["SHARED_SONG_ASSETS"]
+        files.update({name:(studio / "Resources/shared" / name).read_bytes() for name in shared})
+        for name, body in files.items():
+            if Path(name).suffix in VERSIONED_SUFFIXES:
+                for dependency in shared:
+                    body = body.replace(("../shared/" + dependency).encode(), ("./" + dependency).encode())
+                files[name] = body.replace(b"../camera/scale-catalog.mjs", b"./scale-catalog.mjs")
         for name in (*prepare["FILES"], "hand_landmarker.task", "NOTICE-MediaPipe.txt", "LICENSE-MediaPipe.txt"):
             files["vendor/" + name] = (vendor / name).read_bytes()
         for name in NOTICE_NAMES:
@@ -120,7 +131,8 @@ def stage(ref, vendor, site_root):
         directory = site_root / "studios" / "index.html"
         directory_links_camera = (directory.is_file() and 'href="./studios/"' in text
                                   and 'href="../camera/"' in directory.read_text(encoding="utf-8"))
-        if 'id="cameraPlayerLink"' not in text and not directory_links_camera:
+        embedded_stage = 'src="./performance/desk.js' in text
+        if 'id="cameraPlayerLink"' not in text and not directory_links_camera and not embedded_stage:
             link = ('<a id="cameraPlayerLink" href="./camera/" style="display:block;padding:14px 20px;'
                     'text-align:center;background:#18382a;color:#c5f6d8;font:600 16px system-ui;'
                     'line-height:1.4">Open Hand Studio · camera, local sound &amp; Air Drums</a>')

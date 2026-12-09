@@ -9,7 +9,7 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 | Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
-| **Tihulu Scale Piano** | Instrument | Ekrandaki piyano veya MIDI ile 32 sesli synth’i çal. 113 dizi ve makamdan birini seç ya da gelen mikrotonal MIDI’yi kullan. |
+| **Tihulu Scale Piano** | Instrument | Ekrandaki piyano veya MIDI ile 32 sesli synth’i çal. 133 dizi ve makamdan birini seç ya da gelen mikrotonal MIDI’yi kullan. |
 | **Tihulu Hand Studio FX** | MIDI FX | Kamerayla melodi, parmak akorları ve ifade kontrolleri çal. Akorun her sesini düzenle, repertuvar seç, preset kaydet veya ekrandaki davul padlerine dokun. |
 | **Tihulu Pocket Studio FX** | MIDI FX | Bilgisayardaki Pocket editörünü çal veya telefonunu kablosuz kontrolcü olarak eşleştir. Padleri, akorları, sekansları, hareketi, el kamerasını ve dokunmatik yüzeyi kanala yönlendir. |
 | **Tihulu Gamepad Studio FX** | MIDI FX | Dörde kadar uyumlu oyun kumandasını davul, nota, mikrotonal akor ve MIDI kontrollerine eşle. Her oyuncunun tuşlarını, repertuvarını ve sekansını düzenle. |
@@ -48,7 +48,7 @@ Metin ve çalma ayarları DAW projesiyle kaydedilir. Alan 4096 karakter saklar, 
 
 ### El kamerası ve mikrotonal akorlar
 
-**Tihulu Hand Studio FX** editöründe **Play with** menüsünden düzeni seç. **Start camera** ile kamerayı başlatıp tarayıcıya izin ver. Melodi düzeninde açık elini kameraya göster, sonra başparmağınla işaret parmağını birleştirerek çal. Örneğin **Song presets → World → Turkish / Ottoman** altında makamı ve eseri seçip **Load preset**’e tıkla. Birden beşe kadar parmak gösterdiğinde ekrandaki karşılık gelen akor çalar. *Kimseye Etmem Şikâyet* için **Open full score** sahneyi açar. Kamera kapalıyken de buradaki beş akor düğmesini basılı tutarak seslerini deneyebilirsin.
+**Tihulu Hand Studio FX** editöründe **Play with** menüsünden düzeni seç. **Start camera** ile kamerayı başlatıp tarayıcıya izin ver. Melodi düzeninde açık elini kameraya göster, sonra başparmağınla işaret parmağını birleştirerek çal. Örneğin **Song presets → World → Turkish / Anatolian** altında makamı ve eseri seçip **Load preset**’e tıkla. Birden beşe kadar parmak gösterdiğinde ekrandaki karşılık gelen akor çalar. *Kimseye Etmem Şikâyet* için **Open full score** sahneyi açar. Kamera kapalıyken de buradaki beş akor düğmesini basılı tutarak seslerini deneyebilirsin.
 
 Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords · automatic channels** seç. Tihulu Scale Piano’da **Pitch source → Incoming MIDI** kullan. Başka bir synth kullanıyorsan gelen nota kanallarını kabul etmesini sağla ve pitch bend aralığını **±2 yarım ses** yap veya RPN ile pitch bend hassasiyeti alımını aç. Böylece aynı akordaki iki nota farklı sent değerleriyle çalabilir. Düzenlediğin akor bankasını **Song presets → Save this setup** ile adlandırarak **My presets** içine kaydet. Hand editörünün üstündeki davul ve kalem kamerası bağlantısından açılan sayfa, GM davul notalarını 10. kanala gönderir.
 
@@ -91,13 +91,17 @@ Lid Pedal’da **Expression (CC11)** seç. **Channel** değerini nota kaynağın
 
 **Scale catalogue** içinde diziyi ve karar sesini seç. Kromatik düzende dizi dışı tuşları susturmak için **Scale lock**’u aç. Sık aralıklı akortlarda ardışık tuşlar ardışık dereceleri çalar. Sınırlı diziler belgelenen ses aralığının uçlarında durur. Hand Studio’nun otomatik kanalları gibi akortlu MIDI üreten bir kaynaktan çalarken **Incoming MIDI** seç. Synth; tuş şiddetini, pitch bend’i, bend hassasiyetini, expression ve sustain mesajlarını alır. **All notes off** Scale Piano’nun o andaki seslerini bırakır.
 
+**Song presets** bölümünde eser adı, sanatçı veya makam ara; eseri seçip **Load song** düğmesine bas. Dizi ve karar sesi yüklenir; beş akor padi her notanın kendi sent değerini koruyarak çalar. Kayıt temposu bilgisi de gösterilir: örneğin Zombie için **83 BPM**. Eklenti, DAW’ın transport temposunu değiştirmez.
+
+**Import chords…** bu eklenti örneğine ait içe aktarma sayfasını tarayıcıda açar. Ultimate Guitar/Akorlar bağlantısı ya da akor/ChordPro metni ekle, BPM, makam ve akor perdelerini kontrol edip kaydet. Metin içe aktarma çevrimdışı çalışır. Bağlantılar GitHub üzerindeki hazır sonuçlardan okunur; yeni bağlantı için **GitHub isteği aç** ile isteği gönderip işlem bitince **Sonucu kontrol et** kullan. GitHub hesabı gerekir; dış katkılarda proje yöneticisinin onayı beklenir. İçe aktarılan eserler eklentideki eser listesinde görünür; çalmak için seçip **Load song** kullan. Proje kaydı hem içe aktarılan eserleri hem seçili bankayı korur; projeyi açmak basılı notaları yeniden çalmaz.
+
 DAW projesini kaydettiğinde enstrüman ve kontrolcü ayarları da saklanır. Her Hand, Pocket ve Gamepad FX örneği kendi editörünün verisini tutar. Bir ayarı başka projede kullanmak için eklentinin kendi penceresinde **Preset kaydet…** ile `.tihulu-preset` oluştur. Aynı türdeki başka bir eklentide **Preset yükle…** ile aç. Stüdyoların kendi adlandırılmış presetleri, aranjmanları ve tuş/pad düzenleyicileri de kullanılabilir. Pocket’a bağlanan telefonun kendi seçimleri telefonda saklanır. Projeye döndüğünde cihazlarını yeniden bağla ve kullanacağın kamera, kapak sensörü veya kumanda girişini başlat.
 
 Bağımsız Mac uygulamasının Trackpad, Magic Mouse veya diğer MIDI çıkışlarından çalmak için ilgili Tihulu kaynağını DAW kanalının girişi olarak seç. Gamepad Studio’nun Mac portu **Tihulu Gamepad Studio Out** adındadır. Touch Bar’ın yalnızca MIDI gönderen yolu **NoSpeaker Touch MIDI Out**, trackpad ve MIDI’yi birlikte kullanan yolu ise **TIHULU Touch Bar** olarak görünür. Tek harekette iki nota tetiklenmemesi için her fiziksel kontrole bir giriş yolu seç. MIDI kanal numarası ile çıkış hedefi ayrı ayarlardır.
 
 ## Derleme ve doğrulama
 
-CMake 3.22+, Python 3 ve C++17 destekli derleyici gerekir. Mac’te Xcode Command Line Tools kullanılır. Linux sistem bağımlılıkları CI iş akışında listelenir. Derleme, sabitlenen JUCE 8.0.14 arşivini ve kamera çalışma zamanı ile modelini doğrular. Editörler ve kamera modeli derlenen stüdyo eklentilerinin içine paketlenir.
+CMake 3.22+, Python 3, Node.js ve C++17 destekli derleyici gerekir. Mac’te Xcode Command Line Tools kullanılır. Linux sistem bağımlılıkları CI iş akışında listelenir. Derleme, sabitlenen JUCE 8.0.14 arşivini ve kamera çalışma zamanı ile modelini doğrular. Editörler ve kamera modeli derlenen stüdyo eklentilerinin içine paketlenir.
 
 ```sh
 cmake -S daw-plugins -B build-daw -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -118,7 +122,7 @@ Play a software instrument on a DAW track with your hands, phone, Xbox controlle
 
 | Plug-in | Insert in | Performance |
 | --- | --- | --- |
-| **Tihulu Scale Piano** | Instrument | Play a 32-voice synth from the on-screen piano or MIDI. Choose among 113 scales and makams, or follow incoming tuned MIDI. |
+| **Tihulu Scale Piano** | Instrument | Play a 32-voice synth from the on-screen piano or MIDI. Choose among 133 scales and makams, or follow incoming tuned MIDI. |
 | **Tihulu Hand Studio FX** | MIDI FX | Use a camera to play melody, finger chords and expression. Edit individual chord voices, choose a repertoire bank, save a setup or tap the drum pads. |
 | **Tihulu Pocket Studio FX** | MIDI FX | Play the desktop Pocket editor or pair a phone as a wireless controller. Send pads, chords, sequencer parts, motion, hand-camera and touch controls to the track. |
 | **Tihulu Gamepad Studio FX** | MIDI FX | Map up to four compatible gamepads to drums, notes, tuned chords and MIDI controls. Edit player mappings and use song banks or the sequencer. |
@@ -157,7 +161,7 @@ The project recalls your text and musical settings. The field stores up to 4096 
 
 ### Hand camera and microtonal chords
 
-Open **Tihulu Hand Studio FX**. Choose a layout in **Play with**, click **Start camera** and grant camera access to the browser. In the melody layout, show an open hand and pinch your thumb and index finger to play. For a tuned finger bank, choose **Song presets → World → Turkish / Ottoman**, select the scale and piece, and click **Load preset**. Show one to five fingers to play the displayed assignments. **Open full score** opens the *Kimseye Etmem Şikâyet* repertoire stage. Hold one of the five on-screen chord buttons there to hear its tuning even with the camera off.
+Open **Tihulu Hand Studio FX**. Choose a layout in **Play with**, click **Start camera** and grant camera access to the browser. In the melody layout, show an open hand and pinch your thumb and index finger to play. For a tuned finger bank, choose **Song presets → World → Turkish / Anatolian**, select the scale and piece, and click **Load preset**. Show one to five fingers to play the displayed assignments. **Open full score** opens the *Kimseye Etmem Şikâyet* repertoire stage. Hold one of the five on-screen chord buttons there to hear its tuning even with the camera off.
 
 Use **MIDI tuning → Chords · automatic channels** for independent pitch bends. On Tihulu Scale Piano select **Pitch source → Incoming MIDI**. On a third-party synth, accept the incoming note channels and set its pitch-bend range to **±2 semitones** or enable receiving pitch-bend sensitivity via RPN. Preserving channels lets two notes in a chord have different cent offsets. **Song presets → Save this setup** keeps the edited bank in **My presets**. The drum and pen-camera page is accessible from the Hand editor's header and sends GM drums on channel 10.
 
@@ -202,13 +206,17 @@ In Lid Pedal, choose **Expression (CC11)**, match the note source's **Channel** 
 
 Choose **Scale catalogue**, select the tuning and tonic, then enable **Scale lock** to mute out-of-scale keys in chromatic layouts. Dense tunings assign successive degrees to consecutive keys. Finite scales stop at the ends of their documented pitch set. Choose **Incoming MIDI** for a controller that already tunes the notes, including Hand Studio's automatic channels. The synth responds to velocity, pitch bend, bend sensitivity, expression and sustain. **All notes off** releases Scale Piano's voices.
 
+Search **Song presets** by title, artist or makam, choose a bank and click **Load song**. Loading selects its scale and tonic. The five pads preserve each note’s exact cents and use independent ownership. The reference tempo is shown, including **83 BPM** for Zombie; the DAW transport keeps its own tempo.
+
+**Import chords…** opens this plug-in instance’s shared importer in your browser. Paste a public Ultimate Guitar/Akorlar link or chord/ChordPro text, review the BPM, scale and pitches, then save. Text import works offline. Links read prepared results from GitHub; for a new link use **Open GitHub request**, submit the request, then **Check result** after the action completes. A GitHub account is required, and outside contributors need maintainer approval. Choose the saved bank in the native song list and click **Load song** to play. Project state includes imported banks and the selected song; restoring the project does not replay held notes.
+
 Save the DAW project to recall instrument and controller settings. Each Hand, Pocket and Gamepad FX instance owns its editor's saved data. Use **Save preset…** in its native panel to export a `.tihulu-preset` file, then **Load preset…** in another instance of the same plug-in to reuse the setup. The studio's own named presets, arrangements and pad or mapping editors remain available. A phone that plays through Pocket retains its own phone-side selections. Reconnect physical devices and start camera, lid capture or controller input again when resuming.
 
 For the standalone Mac app's Trackpad, Magic Mouse and other MIDI outputs, select the relevant Tihulu source as the armed track input. Gamepad Studio's Mac port is **Tihulu Gamepad Studio Out**. Touch Bar's MIDI-only route uses **NoSpeaker Touch MIDI Out**, and its combined trackpad/MIDI output uses **TIHULU Touch Bar**. Choose one input route for each physical gesture to avoid triggering duplicate notes. A MIDI channel and an output destination are independent controls.
 
 ## Build and test
 
-Use CMake 3.22+, Python 3 and a C++17 toolchain. macOS builds use Xcode Command Line Tools. The Linux CI workflow lists system dependencies. The build verifies the pinned JUCE 8.0.14 archive and the camera runtime/model. The editors and the model ship inside the built studio effects.
+Use CMake 3.22+, Python 3, Node.js and a C++17 toolchain. macOS builds use Xcode Command Line Tools. The Linux CI workflow lists system dependencies. The build verifies the pinned JUCE 8.0.14 archive and the camera runtime/model. The editors and the model ship inside the built studio effects.
 
 ```sh
 cmake -S daw-plugins -B build-daw -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON

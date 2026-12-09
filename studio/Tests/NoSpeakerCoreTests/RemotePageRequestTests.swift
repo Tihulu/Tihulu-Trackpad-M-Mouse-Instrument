@@ -43,7 +43,7 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     #expect(HandStudioAsset.songLibrary.contentType == "text/javascript; charset=utf-8")
 }
 
-@Test func gamepadAssetsUseOnlyTheStandaloneListenerAndKnownReleaseTags() {
+@Test func gamepadAndSharedCatalogAssetsUseTheirDeclaredRoutesAndKnownReleaseTags() {
     let host = "127.0.0.1:49152"
     func request(_ path: String, standalone: Bool) -> RemotePageRequest {
         .parse(Data("GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8),
@@ -63,11 +63,11 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     #expect(request("/gamepad-studio/rumble.mjs", standalone: true) == .gamepad(.rumble))
     #expect(request("/gamepad-studio/rumble.mjs", standalone: false) == .rejected)
     #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: true) == .gesture(.songRepertoire))
-    #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: false) == .rejected)
+    #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: false) == .gesture(.songRepertoire))
     #expect(request("/gamepad-studio/styles.css?v=song-tempos-1", standalone: true) == .rejected)
     #expect(request("/gamepad-studio/app.js?v=song-presets-1", standalone: true) == .gamepad(.app))
     for path in ["/shared/world-scales.js", "/camera/scale-catalog.mjs", "/camera/song-repertoire.mjs"] {
-        #expect(request(path, standalone: false) == .rejected)
+        #expect(request(path, standalone: false) == request(path, standalone: true))
         #expect(request(path + "?other=1", standalone: true) == .rejected)
     }
     #expect(request("/gamepad-studio/", standalone: true) == .gamepad(.index))
@@ -114,5 +114,22 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     for path in ["/mobile-studio/../scale-piano/index.html", "/mobile-studio/private-key", "/camera/source.json?path=123",
                  "/scale-piano/extra.js", "/mobile-studio/app.js?v=."] {
         #expect(request(path, standalone: true) == .rejected)
+    }
+}
+
+@Test func handStudioSharesFixedSongAssetsOnBothLocalAndPairedRoutes() throws {
+    let authority = "192.168.4.12:9444"
+    for path in ["/shared/song-import.mjs", "/shared/song-import-core.mjs",
+                 "/shared/song-import.css", "/shared/song-search.mjs"] {
+        let asset = try #require(PublishedStudioAsset(requestPath: path))
+        #expect(asset.isSharedSongAsset)
+        for standalone in [false, true] {
+            let request = Data("GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\r\n".utf8)
+            #expect(RemotePageRequest.parse(request, authority: authority, gamepadStudio: standalone) == .published(asset))
+            #expect(RemotePageRequest.parse(request, authority: "other:9444", gamepadStudio: standalone) == .rejected)
+        }
+    }
+    for path in ["/shared/song-import.mjs?proxy=1", "/shared/../song-import.mjs", "/shared/song-private.mjs"] {
+        #expect(PublishedStudioAsset(requestPath: path) == nil)
     }
 }

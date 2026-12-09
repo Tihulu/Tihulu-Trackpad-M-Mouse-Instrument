@@ -101,7 +101,9 @@ echo "==> Rendering and verifying the approved TIHULU vector icon"
 cp -R Resources/gamepad-studio "$RESOURCES/gamepad-studio"
 cp -R Resources/mobile-studio Resources/scale-piano Resources/published-studio-camera "$RESOURCES/"
 mkdir -p "$RESOURCES/shared"
-cp Resources/shared/world-scales.js Resources/shared/performance-embed.js Resources/shared/pitch-check.js "$RESOURCES/shared/"
+for asset in world-scales.js performance-embed.js pitch-check.js song-import.mjs song-import-core.mjs song-import.css song-search.mjs; do
+    cp "Resources/shared/$asset" "$RESOURCES/shared/$asset"
+done
 cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
 cp Resources/MacStudio-tr.json Resources/PocketDAW-de.json "$RESOURCES/"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"

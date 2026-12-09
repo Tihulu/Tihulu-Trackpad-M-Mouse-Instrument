@@ -5,8 +5,9 @@ import Foundation
 public struct WorldTuningPreset: Equatable, Sendable, Identifiable {
     public enum Kind:String,Sendable {case theoretical,approximation,researchPrototype,documentedSample,mathematical}
     public enum Region:String,CaseIterable,Sendable {
-        case turkish="Turkish / Ottoman",persian="Iranian / Persian",levant="Levant / Arabic"
-        case byzantine="Byzantine",europe="Historical European",asia="Asia",africa="Africa",americas="Americas",experimental="Mathematical / experimental"
+        case turkish="Turkish / Anatolian",persian="Iranian / Persian",levant="Levant / Arabic"
+        case greek="Greek / Bouzouki",azerbaijan="Azerbaijan",georgia="Georgia"
+        case byzantine="Eastern Rome",europe="Historical European",asia="Asia",africa="Africa",americas="Americas",experimental="Mathematical / experimental"
     }
     public let id:String
     public let name:String
@@ -38,6 +39,9 @@ public enum WorldTuningLibrary {
     private static let nihavend="\u{130}smail Hakk\u{131} \u{D6}zkan, Nihâvend, TDV (2007), https://islamansiklopedisi.org.tr/nihavend--musiki"
     private static let aeu="Ozan Yarman (2007), Tables 6 and 10–11, https://www.ozanyarman.com/files/Abjad-JIMS-071119.pdf"
     private static let song="SymbTr, Kimseye Etmem \u{15E}ikâyet, Koma53/NotaAE columns, https://github.com/MTG/SymbTr/blob/master/txt/nihavent--sarki--kapali_curcuna--kimseye_etmem--kemani_sarkis_efendi.txt"
+    private static let bouzouki="George Grifsas (2016), Athens to Adelaide 1950–2015, Table 1 p.10, https://digital.library.adelaide.edu.au/server/api/core/bitstreams/2e7916b5-e538-495d-82ae-a9a7cd74215a/content"
+    private static let bayatiShiraz="Uzeyir Hajibeyov, Principles of Azerbaijani Folk Music, example 161, https://musbook.musigi-dunya.az/en/line_sm_sekst.html"
+    private static let georgianScores="Frank Scherbaum, Georgian song collection (2024), https://www.uni-potsdam.de/en/soundscapelab/computational-ethnomusicology/from-western-scores-to-harmonygrams"
     private static let grid53="53-EDO reference for the notated comma sequence, not exact AEU ratios or measured performance intonation."
     private static func make(_ id:String,_ name:String,_ region:P.Region,_ kind:P.Kind,_ cents:[Double],_ source:String,_ note:String,periodic:Bool=true,divisions:Int?=nil)->P {
         .init(id:id,name:name,region:region,kind:kind,cents:cents,octavePeriodic:periodic,source:source,note:note,equalDivisions:divisions)
@@ -61,6 +65,10 @@ public enum WorldTuningLibrary {
     }
     private static func byz(_ id:String,_ name:String,_ intervals:[Int])->P {
         make("byz."+id,name,.byzantine,.theoretical,steps(intervals,divisions:72),panteli,"72-EDO reference interval model; chant genre, attraction and melodic course matter.",divisions:72)
+    }
+    private static func gr(_ id:String,_ name:String,_ semitones:[Int])->P {
+        make("gr."+id,name+" · bouzouki",.greek,.theoretical,semitones.map{Double($0)*100},bouzouki,
+             "Fixed-fret 12-TET bouzouki reference, transcribed from this source's named dromos. Naming and melodic practice vary; it does not prescribe the microtonal intonation of voices, violin or clarinet.",divisions:12)
     }
     private static func ratio(_ n:Double,_ d:Double)->Double {1200*log2(n/d)}
     private static func fifthChain(_ fifth:Double)->[Double] {
@@ -127,6 +135,33 @@ public enum WorldTuningLibrary {
         make("ar.huzam","Huzam · 24-EDO model",.levant,.approximation,[0,150,350,450,750,850,1050],"https://www.maqamworld.com/en/maqam/huzam.php ; "+maqam,"Relative to Sikah tonic; idealized fixed pitches, actual neutral intervals vary.",divisions:24),
         make("ar.jins-sikah","Jins Sikah · fragment",.levant,.approximation,[0,150,350],"https://www.maqamworld.com/en/jins/sikah.php ; "+maqam,"Idealized 24-EDO trichord relative to its own tonic; not a full maqam.",periodic:false,divisions:24),
         make("ar.jins-saba","Jins Saba · four-note fragment",.levant,.approximation,[0,150,300,400],"https://www.maqamworld.com/en/jins/saba.php ; "+maqam,"Four-note excerpt in idealized 24-EDO. The source describes an ambiguous jins size and multiple ghammaz possibilities; this fragment is not the complete jins or an octave scale.",periodic:false,divisions:24),
+        gr("armoniko-minore","Armoniko Minore",[0,2,3,5,7,8,11]),
+        gr("diatoniko-minore","Diatoniko Minore",[0,2,3,5,7,8,10]),
+        gr("kartziyar","Kartziyar",[0,2,3,5,6,9,10]),
+        gr("kiourdi","Kiourdi",[0,2,3,5,7,9,10]),
+        gr("niavent","Niavent",[0,2,3,6,7,8,11]),
+        gr("ousak","Ousak",[0,1,3,5,7,8,10]),
+        gr("poimeniko-minore","Poimeniko Minore",[0,2,3,6,7,9,10]),
+        gr("sambah","Sambah",[0,2,3,4,7,8,10]),
+        gr("hitzaz","Hitzaz",[0,1,4,5,7,8,10]),
+        gr("hitzazkiar","Hitzazkiar",[0,1,4,5,7,8,11]),
+        gr("houzam","Houzam",[0,3,4,5,7,9,11]),
+        gr("matzore","Matzore",[0,2,4,5,7,9,11]),
+        gr("peiraiotikos","Peiraiotikos",[0,1,4,6,7,8,11]),
+        gr("rast-ascending","Rast ascending",[0,2,4,5,7,9,11]),
+        gr("rast-descending","Rast descending",[0,2,4,5,7,9,10]),
+        gr("segiah","Segiah",[0,3,4,5,7,8,11]),
+        gr("tabahaniotikos","Tabahaniotikos",[0,2,4,5,7,8,11]),
+        make("az.bayati-shiraz","Bayati-Shiraz · Hajibeyov pitch classes",.azerbaijan,.theoretical,
+             [0,2,3,5,7,8,9,11].map{Double($0)*100},bayatiShiraz,
+             "12-TET pitch-class comparison of example 161, normalized to its C tonic. The source's lower G-A-B-C and upper D-E-flat-F-G-A-flat include register-dependent sixths and a lower leading tone. Octave-folding is for keyboard comparison, not an eight-note ascending mugham rule or measured performance tuning.",divisions:12),
+        make("az.ayriliq-symbtr53","Ayriliq · Turkish score reference · 53-EDO",.azerbaijan,.documentedSample,
+             [0,9,13,17,22,31,35,44,48].map{1200*Double($0)/53},
+             "SymbTr, Fikrimden Geceler Yatabilmirem, Koma53/NotaAE columns, https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/buselik--turku--semai--fikrimden_geceler--.txt ; https://konservatoriya.az/?p=1592",
+             "A-specific pitch-class collection from the Turkish Buselik-labelled transcription of Ali Salimi's Ayriliq. Azerbaijani scholarship identifies the song with Bayati-Shiraz. Includes contextual C-sharp and both G and G-sharp. This 53-EDO notation model is not a universal Bayati-Shiraz tuning.",divisions:53),
+        make("ge.score-diatonic","Georgian · Western score comparison",.georgia,.approximation,
+             [0,2,4,5,7,9,11].map{Double($0)*100},georgianScores,
+             "Diatonic 12-TET reference for the cited Western score comparisons, normalized to C. Georgian vocal tuning and harmonic adjustments are not captured by this grid. Use the original performances and the source's alternative harmonygrams for intonation study.",divisions:12),
         byz("first","First echos",[10,8,12,12,10,8,12]),
         byz("first-plagal","First plagal echos",[10,8,12,12,10,8,12]),
         byz("second","Second echos",[8,14,8,12,8,14,8]),

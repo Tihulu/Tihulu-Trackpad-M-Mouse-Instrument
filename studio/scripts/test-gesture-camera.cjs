@@ -1,8 +1,8 @@
+const {gestureFixture} = require('./gesture-fixture.cjs');
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -32,7 +32,7 @@ async function rehearse(scenario) {
   const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   function openScore() {
     get("openPresets").click();
-    for (const [id,value] of [["presetGroup","world"],["presetTradition","Turkish / Ottoman"],["presetChoice","kimseye-etmem-sikayet"]]) {
+    for (const [id,value] of [["presetGroup","world"],["presetTradition","Turkish / Anatolian"],["presetChoice","kimseye-etmem-sikayet"]]) {
       get(id).value=value;get(id).dispatchEvent(new Event("change"));
     }
     get("songWorkspace").click();
@@ -539,7 +539,7 @@ async function rehearse(scenario) {
     }
     if (scenario==="stageCamera") {
       if (get("mirror").checked) get("mirror").click();
-      get("openStage").click();choose("stageCollection","world");choose("stageTradition","Turkish / Ottoman");
+      get("openStage").click();choose("stageCollection","world");choose("stageTradition","Turkish / Anatolian");
       choose("stagePiece","yine-bir-gulnihal");get("performPiece").click();await tick();
       get("songCamera").click();await tick();guidePoints=shape(3);
       for (let i=0;i<5;i++) frame();
@@ -787,7 +787,7 @@ async function rehearse(scenario) {
   }
   if (scenario === "ussakChord") {
     function choose(id, value) { get(id).value=value; get(id).dispatchEvent(new Event("change")); }
-    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Ottoman"); choose("scale","tr.ussak-lower2");
+    choose("scaleFamily","World"); choose("scaleGroup","Turkish / Anatolian"); choose("scale","tr.ussak-lower2");
     choose("layout","expressiveChords");
     get("start").click(); await tick();
     check(get("scaleGroup").disabled && get("importScales").disabled, "Tuning can change during playback");
@@ -1140,7 +1140,7 @@ const cases = {
 };
 const player=path.join(__dirname,"../Resources/gesture-player");
 for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
-  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
+  const {root, directory} = gestureFixture("tihulu-camera-");
   try{
     for(const filename of fs.readdirSync(player).filter(name=>/\.(?:mjs|css)$/.test(name)))
       fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
@@ -1156,5 +1156,5 @@ for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
     if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
     const dom=execFileSync(binary,args,{encoding:"utf8",timeout:15000,stdio:["ignore","pipe","pipe"]});
     assert.equal(dom.match(/<body[^>]* data-test="([^"]+)"/)?.[1],"pass");
-  }finally{fs.rmSync(directory,{recursive:true,force:true});}
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });

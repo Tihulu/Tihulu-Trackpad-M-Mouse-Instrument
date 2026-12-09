@@ -2,6 +2,7 @@
 #include "ScaleEngine.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -101,5 +102,55 @@ int main() {
     check(engine.activeVoices() == 0, "all sound off silences its channel");
     engine.reset();
     check(engine.activeVoices() == 0, "Panic");
-    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership and rendered frequencies pass\n";
+
+    const double songPitch = 58.0 - 5.66037735849056 / 100.0;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, songPitch);
+    check(std::abs(frequency(engine) - 440 * std::exp2((songPitch - 69) / 12)) < 0.01,
+          "song pad rounded its independent cents or remapped through the keyboard scale");
+    engine.reset();
+    engine.noteOn(0, 60, 100, incoming);
+    engine.noteOn(Engine::keyboardLane, 62, 100, incoming);
+    auto hostAndEditor = engine;
+    Engine padA, padB;
+    padA.prepare(48000); padB.prepare(48000);
+    const double pitchA = 60.23125, pitchB = 59.84624877;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    engine.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    padA.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    padB.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    auto together = render(engine, 4096), hostPart = render(hostAndEditor, 4096);
+    auto partA = render(padA, 4096), partB = render(padB, 4096);
+    for (size_t i = 0; i < together.size(); ++i)
+        check(std::abs(together[i] - (hostPart[i] + partA[i] + partB[i])) < 1e-6,
+              "overlapping chord owners did not retain both independently tuned pitches");
+    check(engine.activeVoices() == 4, "pads collided with a host or editor key");
+    const auto hostKeys = engine.heldHostKeys();
+    check(hostKeys[0] == 0 && hostKeys[1] == (std::uint32_t{1} << 28) && hostKeys[2] == 0 && hostKeys[3] == 0,
+          "pad voice IDs leaked into the host keyboard display");
+    engine.silenceLane(Engine::firstPadLane);
+    check(engine.activeVoices() == 3 && engine.heldHostKeys() == hostKeys,
+          "retriggering one pad cut another pad or DAW key");
+    engine.controller(Engine::firstPadLane + 1, 123, 0);
+    render(engine, 48000);
+    check(engine.activeVoices() == 2 && engine.heldHostKeys() == hostKeys,
+          "releasing song pads cut a host or editor note");
+    engine.silenceLane(Engine::keyboardLane);
+    check(engine.activeVoices() == 1, "closing the editor cut a DAW-owned note after a song");
+    engine.reset();
+    for (const double invalid : {-0.01, 127.01, std::numeric_limits<double>::quiet_NaN(),
+                                 std::numeric_limits<double>::infinity()})
+        engine.noteOnPitch(Engine::firstPadLane, 0, 96, invalid);
+    engine.noteOnPitch(-1, 0, 96, 60);
+    engine.noteOnPitch(Engine::laneCount, 0, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 128, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 128, 60);
+    check(engine.activeVoices() == 0, "invalid song pitch, voice or lane was admitted");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 96, 0);
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 1, 96, 127);
+    check(engine.activeVoices() == 2, "valid boundary pitches or the fifth pad lane were rejected");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 0, 0);
+    engine.noteOff(Engine::firstPadLane + Engine::padCount - 1, 1);
+    render(engine, 48000);
+    check(engine.activeVoices() == 0, "zero velocity or explicit pad note-off retained a sounding voice");
+    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership, exact song-pad pitches and rendered frequencies pass\n";
 }

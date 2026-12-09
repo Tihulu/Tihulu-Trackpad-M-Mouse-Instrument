@@ -173,7 +173,7 @@ import NoSpeakerCore
     _ = try await studioBool(camera, """
         (() => {
             document.getElementById('openPresets').click();
-            for (const [id,value] of [['presetGroup','world'],['presetTradition','Turkish / Ottoman'],['presetChoice','kimseye-etmem-sikayet']]) {
+            for (const [id,value] of [['presetGroup','world'],['presetTradition','Turkish / Anatolian'],['presetChoice','kimseye-etmem-sikayet']]) {
                 const field=document.getElementById(id); field.value=value; field.dispatchEvent(new Event('change'));
             }
             document.getElementById('songWorkspace').click();
@@ -234,7 +234,7 @@ import NoSpeakerCore
     try await waitForStudio(camera, "document.getElementById('songPanel').hidden")
     try await act(camera, """
         click('openPresets');
-        select('presetGroup', 'world'); select('presetTradition', 'Turkish / Ottoman');
+        select('presetGroup', 'world'); select('presetTradition', 'Turkish / Anatolian');
         select('presetChoice', 'yine-bir-gulnihal'); click('loadPreset');
         """)
     try await waitForStudio(camera, cameraBank)
@@ -252,7 +252,7 @@ import NoSpeakerCore
 
     try await act(gamepad, """
         click('song-presets'); select('song-collection', 'world');
-        select('song-tradition', 'Turkish / Ottoman'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');
+        select('song-tradition', 'Turkish / Anatolian'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');
         """)
     try await waitForStudio(gamepad, gamepadBank)
     try await act(gamepad, """

@@ -6,7 +6,7 @@ import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChor
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
 import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.mjs";
+import {mountCameraPresets,mountRepertoireStage,findRepertoireSong} from "./camera-presets.mjs";
 import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -1349,6 +1349,7 @@ cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acq
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
 songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,
+  findPiece:findRepertoireSong,
   canStartCamera:()=>!ui.start.disabled,
   hasReleaseDebt:()=>Boolean(releaseDebt),
   isBusy:()=>Boolean(session||songRun||testRun||acquiring||closing||releaseDebt),

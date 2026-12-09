@@ -26,15 +26,15 @@ public enum RemotePageRequest: Equatable, Sendable {
             if fields[1].hasPrefix("/gesture/"),
                let file = HandStudioAsset(rawValue: String(fields[1].dropFirst("/gesture/".count))) {
                 asset = .gesture(file)
-            } else if gamepadStudio && fields[1] == "/shared/world-scales.js" {
+            } else if fields[1] == "/shared/world-scales.js" {
                 asset = .studioWorldScales
-            } else if gamepadStudio && ["/camera/song-repertoire.mjs", "/camera/song-repertoire.mjs?v=song-tempos-1"].contains(fields[1]) {
+            } else if ["/camera/song-repertoire.mjs", "/camera/song-repertoire.mjs?v=song-tempos-1"].contains(fields[1]) {
                 asset = .gesture(.songRepertoire)
-            } else if gamepadStudio && fields[1] == "/camera/scale-catalog.mjs" {
+            } else if fields[1] == "/camera/scale-catalog.mjs" {
                 asset = .gesture(.scaleCatalog)
             } else if gamepadStudio, let file = GamepadStudioAsset(requestPath: fields[1]) {
                 asset = .gamepad(file)
-            } else if gamepadStudio, let file = PublishedStudioAsset(requestPath: fields[1]) {
+            } else if let file = PublishedStudioAsset(requestPath: fields[1]), gamepadStudio || file.isSharedSongAsset {
                 asset = .published(file)
             } else { return .rejected }
         }

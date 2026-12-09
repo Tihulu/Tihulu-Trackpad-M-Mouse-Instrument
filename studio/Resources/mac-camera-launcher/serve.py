@@ -17,6 +17,12 @@ types = {".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8",
 for file in (root / "gesture").rglob("*"):
     if file.is_file() and file.suffix in types:
         assets["/" + file.relative_to(root).as_posix()] = (types[file.suffix], file)
+shared_songs = ("shared/song-import.mjs", "shared/song-import-core.mjs", "shared/song-import.css",
+                "shared/song-search.mjs", "shared/world-scales.js", "camera/scale-catalog.mjs")
+for name in shared_songs:
+    file = root / name
+    if file.is_file():
+        assets["/" + name] = (types[file.suffix], file)
 song_license = root / "gesture/SONG_DATA_LICENSE.md"
 if song_license.is_file():
     assets["/gesture/SONG_DATA_LICENSE.md"] = ("text/plain; charset=utf-8", song_license)
@@ -59,7 +65,7 @@ class Player(BaseHTTPRequestHandler):
         gesture = self.path.startswith("/gesture/")
         scripts = "'self' 'wasm-unsafe-eval'" if gesture else "'self'"
         workers = "'self'" if gesture else "'none'"
-        connects = "'self'" if gesture else "'none'"
+        connects = "'self' https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com" if gesture else "'none'"
         self.send_header("Content-Security-Policy",
                          f"default-src 'none'; script-src {scripts}; style-src 'self' 'unsafe-inline'; "
                          f"media-src 'self' blob:; worker-src {workers}; connect-src {connects}; frame-ancestors 'none'; "
@@ -139,7 +145,7 @@ def main():
         "gesture/vendor/wasm/vision_wasm_internal.wasm",
         "gesture/vendor/wasm/vision_wasm_nosimd_internal.wasm",
     )
-    for name in required_files:
+    for name in (*required_files, *shared_songs):
         if not (root / name).is_file():
             print("Paket eksik. ZIP’i yeniden aç ve içindeki Mac-Kamera.command dosyasına çift tıkla.", file=sys.stderr)
             print("Eksik dosya: Player/" + name, file=sys.stderr)

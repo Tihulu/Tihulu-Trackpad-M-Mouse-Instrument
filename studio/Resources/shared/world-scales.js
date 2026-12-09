@@ -23,6 +23,8 @@ export function degreePitch(preset, degree, tonic) {
 const groupsTR = {
   'Classical & chord scales':'Klasik diziler ve akor dizileri', Jazz:'Caz',
   'Turkish / Ottoman':'Türk / Osmanlı makamları', 'Iranian / Persian':'İran / Fars müziği',
+  'Turkish / Anatolian':'Türk / Anadolu makamları', 'Eastern Rome':'Doğu Roma müziği',
+  'Greek / Bouzouki':'Yunan / Buzuki', Turkey:'Türkiye', Greece:'Yunanistan', Azerbaijan:'Azerbaycan', Georgia:'Gürcistan',
   'Levant / Arabic':'Levant / Arap makamları', Byzantine:'Bizans müziği',
   'Historical European':'Tarihsel Avrupa akortları', Asia:'Asya', Americas:'Amerika kıtası',
   Africa:'Afrika', 'Mathematical / experimental':'Matematiksel / deneysel',

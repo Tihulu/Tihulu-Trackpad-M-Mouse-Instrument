@@ -20,7 +20,7 @@ async function verifyPitchCheck(browser, url) {
     await page.locator("#logic").click();
     await page.waitForFunction(()=>document.querySelector("#port").value==="logic");
     await page.selectOption("#scaleFamily","World");
-    await page.selectOption("#scaleGroup","Turkish / Ottoman");
+    await page.selectOption("#scaleGroup","Turkish / Anatolian");
     await page.selectOption("#scale","tr.rast");
     const test = page.locator("#midiPitchCheck button");
     assert.deepEqual(await page.evaluate(()=>window.pitchPackets),[]);
@@ -105,13 +105,20 @@ async function main() {
     const homePage = await browser.newPage();
     await homePage.goto(origin+prefix+"/");
     const cameraLink = homePage.locator("#cameraPlayerLink");
+    let cameraURL;
     if (await cameraLink.count()) {
       await cameraLink.click();
+      cameraURL = homePage.url();
+    } else if (await homePage.locator('iframe[data-studio="hand"]').count()) {
+      const frame = homePage.frameLocator('iframe[data-studio="hand"]');
+      await frame.locator('#scale').waitFor({state:"attached"});
+      const embedded = await homePage.locator('iframe[data-studio="hand"]').getAttribute('src');
+      cameraURL = new URL('.',embedded).href;
     } else {
       await homePage.locator('a[href="./studios/"]:not([target])').first().click();
       await homePage.locator('a[href="../camera/"]').first().click();
+      cameraURL = homePage.url();
     }
-    const cameraURL = homePage.url();
     assert.equal(cameraURL,origin+prefix+"/camera/");
     await homePage.close();
     const context = await browser.newContext({viewport:{width:1280,height:900}});
@@ -137,12 +144,12 @@ async function main() {
     });
     await page.goto(cameraURL);
     assert.equal(new URL(page.url()).pathname,prefix+"/camera/");
-    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"https://tihulu.github.io/Tihulu-Web-Studio/");
     await verifyPitchCheck(browser,page.url());
     await page.locator('#scale option[value="classical.Major"]').waitFor({state:"attached"});
     const scales = await page.evaluate(async name=>Object.keys((await import(new URL(name,location.href).href)).studioScales).length,
       "./"+versions["scale-catalog.mjs"]);
-    assert.equal(scales,113);
+    assert.equal(scales,133);
     for (const name of ["camera-language.mjs","camera-presets.mjs","song-repertoire.mjs","chord-note-editor.mjs","song-workspace.mjs","song-player.mjs","song-library.mjs",
       "kimseye-score.mjs","kimseye-arrangement.mjs","SONG_DATA_LICENSE.md","pen-tracker.mjs","pen-shaft-vision.mjs","pen-color-shafts.mjs","pen-kit.mjs","pen-camera.mjs","drum-midi.mjs", "performance-timers.mjs", "drum-pattern.mjs", "accompaniment-clock.mjs", "camera-accompaniment.mjs"]) {
       assert.ok(manifest.files[name],"Missing published song asset: "+name);
@@ -187,7 +194,7 @@ async function main() {
     await page.waitForFunction(()=>!document.querySelector("#start").disabled);
     await page.locator("#openPresets").click();
     await page.locator("#presetGroup").selectOption("world");
-    await page.locator("#presetTradition").selectOption("Turkish / Ottoman");
+    await page.locator("#presetTradition").selectOption("Turkish / Anatolian");
     await page.locator("#presetChoice").selectOption("kimseye-etmem-sikayet");
     await page.locator("#songWorkspace").click();
     await page.locator("#songPlay").click();
@@ -207,7 +214,7 @@ async function main() {
     assert.equal(await page.locator("#pads .pad").count(),8);
     assert.equal(await page.locator("#penSurface").inputValue(),"lanes");
     assert.equal(await page.locator("#penZones [data-zone]").count(),4);
-    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"../studios/");
+    assert.equal(await page.getByRole("link",{name:"Tihulu Studios",exact:true}).getAttribute("href"),"https://tihulu.github.io/Tihulu-Web-Studio/");
     await page.locator("#enableSound").click();
     await page.waitForFunction(()=>document.querySelector("#soundStatus").textContent.includes("Sound ready"));
     await page.locator("#stop").click();

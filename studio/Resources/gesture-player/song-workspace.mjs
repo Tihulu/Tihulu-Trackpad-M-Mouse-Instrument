@@ -19,6 +19,7 @@ function minutes(seconds) {
 }
 
 export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,onConfiguration,onBank,onActive,isBusy,
+  findPiece=id=>SONG_REPERTOIRE.find(item=>item.id===id),
   onAuditionNotes=(source,notes)=>notes,onPiece=()=>{},canStartCamera=()=>true,hasReleaseDebt=()=>false}) {
   const ui = Object.fromEntries([...element.querySelectorAll("[id]")].map(node => [node.id,node]));
   const freeButton = document.getElementById("freeWorkspace");
@@ -487,8 +488,13 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     ui.songPieceDetails.textContent=details+" · "+songTempoLabel(piece,cameraLanguage);
     ui.stageTips.hidden=score;
     ui.stageTips.textContent=score ? "" : piece.description[cameraLanguage] || piece.description.en;
-    ui.songSource.href=score ? "./SONG_DATA_LICENSE.md" : piece.source.url;
-    putCameraText(ui.songSource,score ? "Score & credits" : piece.source.label);
+    const source=score ? {url:"./SONG_DATA_LICENSE.md",label:"Score & credits"} : piece.source;
+    ui.songSource.hidden=!source?.url;
+    if(source?.url){ui.songSource.href=source.url;putCameraText(ui.songSource,source.label);}
+    else {ui.songSource.removeAttribute("href");ui.songSource.textContent="";}
+    ui.songTempoSource.hidden=!piece.tempoSource?.url;
+    if(piece.tempoSource?.url){ui.songTempoSource.href=piece.tempoSource.url;ui.songTempoSource.textContent=cameraText("Tempo source")+" · "+piece.tempoSource.label;}
+    else {ui.songTempoSource.removeAttribute("href");ui.songTempoSource.textContent="";}
     for (const field of element.querySelectorAll("[data-score-control]")) field.hidden=!score;
     putCameraText(ui.songPlay,score ? "Play song" : piece.practicePhrase ? "Play practice phrase" : "Play practice pattern");
     putCameraText(ui.songEditTitle,score ? "Tuning & accompaniment" : "Edit accompaniment");
@@ -556,7 +562,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     },
     async loadPreset(setup) {
       if (setup.kind==="repertoire") {
-        const item=SONG_REPERTOIRE.find(entry=>entry.id===setup.pieceId);
+        const item=findPiece(setup.pieceId);
         if (!item || item.id===songID || !Array.isArray(setup.assignments) || !["listen","chords","melody","both"].includes(setup.mode) ||
           !["unused","helper","melody"].includes(setup.otherHand) || !["","five-pads"].includes(setup.loop) ||
           typeof setup.metronome!=="boolean") throw Error("Invalid song performance settings.");

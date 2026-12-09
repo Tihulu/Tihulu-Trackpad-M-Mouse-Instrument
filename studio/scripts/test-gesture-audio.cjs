@@ -1,3 +1,4 @@
+const {gestureFixture, gestureFixtureFiles} = require('./gesture-fixture.cjs');
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {spawn} = require("node:child_process");
@@ -186,7 +187,7 @@ for (const [scenario,title] of Object.entries({
   render:"standalone synth renders an exact makam pitch and returns to silence without MIDI",
   synth:"ADSR, filter, vibrato, delay and compressor render audible controls while defaults and panic remain exact"
 })) test(title,async()=>{
-  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-audio-"));
+  const {root, directory} = gestureFixture("tihulu-audio-");
   let server, browser, timer;
   try{
     const source=path.join(__dirname,"../Resources/gesture-player");
@@ -204,7 +205,7 @@ for (const [scenario,title] of Object.entries({
     // receipt instead of ending the browser when a virtual-time budget is exhausted.
     let finish, fail;
     const completion=new Promise((resolve,reject)=>{finish=resolve;fail=reject;});
-    const files=new Map(fs.readdirSync(directory).map(name=>["/"+name,path.join(directory,name)]));
+    const files=gestureFixtureFiles(root);
     server=http.createServer((request,response)=>{
       if(request.method==="POST" && request.url==="/result"){
         let body="";
@@ -218,13 +219,13 @@ for (const [scenario,title] of Object.entries({
       }
       const source=files.get(request.url);
       if(!source){response.writeHead(404);response.end();return;}
-      response.setHeader("Content-Type",source.endsWith(".css")?"text/css":source.endsWith(".mjs")?"text/javascript":"text/html");
+      response.setHeader("Content-Type",source.endsWith(".css")?"text/css":/\.(?:mjs|js)$/.test(source)?"text/javascript":"text/html");
       response.end(fs.readFileSync(source));
     });
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const args=["--headless","--disable-gpu","--disable-dev-shm-usage","--no-first-run","--disable-background-networking",
       "--autoplay-policy=no-user-gesture-required","--user-data-dir="+path.join(directory,"profile"),
-      "http://127.0.0.1:"+server.address().port+"/fixture.html"];
+      "http://127.0.0.1:"+server.address().port+"/gesture/fixture.html"];
     if(process.getuid?.()===0||process.env.CHROME_NO_SANDBOX==="1")args.unshift("--no-sandbox");
     browser=spawn(binary,args,{stdio:["ignore","ignore","pipe"]});
     let diagnostic="";
@@ -244,6 +245,6 @@ for (const [scenario,title] of Object.entries({
     }
     if(server)await new Promise(resolve=>server.close(resolve));
     // Chromium helpers can finish their last profile write after the main process exits.
-    fs.rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+    fs.rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 });

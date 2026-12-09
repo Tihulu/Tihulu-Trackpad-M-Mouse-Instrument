@@ -1,7 +1,7 @@
 import Foundation
 
-/// Local copies of the Pocket and Scale Piano editors. Only the Mac's private
-/// standalone listener serves these fixed package paths.
+/// Local copies of the Pocket and Scale Piano editors. The shared song modules
+/// are also available to Hand Studio on its paired listener.
 public struct PublishedStudioAsset: Equatable, Sendable {
     public let path: String
     private static let paths: Set<String> = [
@@ -70,6 +70,10 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "scale-piano/tuning.js",
         "shared/pitch-check.js",
         "shared/performance-embed.js",
+        "shared/song-import.mjs",
+        "shared/song-import-core.mjs",
+        "shared/song-import.css",
+        "shared/song-search.mjs",
         "camera/source.json",
         "camera/standalone-tracker.8201c61bc5e86b90c6dc9c0478dc6e6a930eea49.mjs",
     ]
@@ -89,6 +93,8 @@ public struct PublishedStudioAsset: Equatable, Sendable {
     public var resource: String {
         path.hasPrefix("camera/") ? "published-studio-camera/" + String(path.dropFirst(7)) : path
     }
+
+    public var isSharedSongAsset: Bool { path.hasPrefix("shared/song-") }
 
     public var contentType: String {
         switch (resource as NSString).pathExtension {

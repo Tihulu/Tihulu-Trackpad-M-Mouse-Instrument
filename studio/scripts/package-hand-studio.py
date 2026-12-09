@@ -18,6 +18,7 @@ GESTURE_ASSETS = (
     "camera-language.mjs", "camera-presets.mjs", "song-repertoire.mjs", "chord-note-editor.mjs", "song-workspace.mjs", "song-player.mjs", "song-library.mjs",
     "kimseye-score.mjs", "kimseye-arrangement.mjs", "SONG_DATA_LICENSE.md",
 )
+SHARED_SONG_ASSETS = ("song-import.mjs", "song-import-core.mjs", "song-import.css", "song-search.mjs", "world-scales.js")
 NOTICES = ("LICENSE", "LICENSE-MIT", "LICENSING.md", "ATTRIBUTION.md", "NOTICE")
 
 
@@ -52,6 +53,8 @@ def archive_contents(vendor):
     }
     files.update({"Player/" + name: STUDIO / name for name in NOTICES})
     files.update({"Player/gesture/" + name: PLAYER / name for name in GESTURE_ASSETS})
+    files.update({"Player/shared/" + name: STUDIO / "Resources/shared" / name for name in SHARED_SONG_ASSETS})
+    files["Player/camera/scale-catalog.mjs"] = PLAYER / "scale-catalog.mjs"
     files.update({"Player/gesture/vendor/" + name: vendor / name for name in vendor_names})
     contents = {name: path.read_bytes() for name, path in files.items()}
     contents["Player/LICENSING.md"] = contents["Player/LICENSING.md"].replace(

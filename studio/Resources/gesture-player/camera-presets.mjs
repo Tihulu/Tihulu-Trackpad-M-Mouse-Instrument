@@ -1,5 +1,10 @@
 import {cameraLanguage, cameraText, putCameraText} from "./camera-language.mjs";
 import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
+import {matchesSongSearch} from "../shared/song-search.mjs";
+import {mountSongImport, readImportedSongs} from "../shared/song-import.mjs";
+
+const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
+export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
 import {studioScales} from "./scale-catalog.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
@@ -91,31 +96,35 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.updatePreset.hidden=!loadedID || !store?.list().some(item=>item.id===loadedID);
     ui.presetDescription.textContent=!item ? (mine ? cameraText("Your named song and instrument setups will appear here.") : "")
       : mine ? cameraText(item.setup.kind==="repertoire" ? cameraText("Saved repertoire bank and performance settings.") : item.setup.kind==="song" ? "Score performance with your tuning and accompaniment banks." : "Saved instrument and chord assignments.")
-      : item.meter+" · "+songTempoLabel(item,cameraLanguage)+" · "+(item.description[cameraLanguage] || item.description.en);
+      : [studioScales[item.scaleId]?.label,item.root,item.meter,songTempoLabel(item,cameraLanguage),
+        item.description?.[cameraLanguage] || item.description?.en].filter(Boolean).join(" · ");
     const chords=item?.chords || item?.setup?.assignments || [];
     ui.presetVoices.replaceChildren(...chords.map((chord,index)=>{
       const li=document.createElement("li"); li.textContent=chord.label || chord.name || "Chord "+(index+1); return li;
     }));
-    ui.presetSource.hidden=!item?.source;
-    if(item?.source){ui.presetSource.href=item.source.url; ui.presetSource.textContent=item.source.label;}
+    ui.presetSource.hidden=!item?.source?.url;
+    if(item?.source?.url){ui.presetSource.href=item.source.url; ui.presetSource.textContent=item.source.label;}
     else {ui.presetSource.removeAttribute("href"); ui.presetSource.textContent="";}
+    ui.presetTempoSource.hidden=!item?.tempoSource?.url;
+    if(item?.tempoSource?.url){ui.presetTempoSource.href=item.tempoSource.url;ui.presetTempoSource.textContent=cameraText("Tempo source")+" · "+item.tempoSource.label;}
+    else {ui.presetTempoSource.removeAttribute("href");ui.presetTempoSource.textContent="";}
   }
   function worldSongs() {
-    return SONG_REPERTOIRE.filter(item=>item.category==="turkish" || item.category==="world" || item.style==="microtonal-jazz");
+    return availableSongs().filter(item=>item.category==="turkish" || item.category==="world" || item.style==="microtonal-jazz");
   }
   function traditions() {
     const previous=ui.presetTradition.value;
     const groups=[...new Set(worldSongs().map(item=>item.country || item.tradition))].filter(Boolean);
-    ui.presetTradition.replaceChildren(new Option(cameraText("Choose a tradition…"),""),
+    ui.presetTradition.replaceChildren(new Option(cameraText("Choose a tradition"),""),
       ...groups.map(group=>new Option(cameraText(group),group)));
     if (groups.includes(previous)) ui.presetTradition.value=previous;
   }
   function list(wanted) {
-    const group=ui.presetGroup.value;
+    const group=ui.presetGroup.value,query=ui.presetSearch.value.trim();
     ui.presetTraditionBox.hidden=group!=="world";
     options=group==="mine" ? store?.list() || [] : group==="world"
-      ? worldSongs().filter(item=>(item.country || item.tradition)===ui.presetTradition.value)
-      : SONG_REPERTOIRE.filter(item=>item.category===group);
+      ? worldSongs().filter(item=>ui.presetTradition.value ? (item.country || item.tradition)===ui.presetTradition.value : Boolean(query))
+      : availableSongs().filter(item=>group==="all" || (!group && query) || (group==="imported"?item.origin==="imported":item.category===group));
     const scaleIds=group==="mine" ? [] : [...new Set(options.map(item=>item.scaleId))];
     const selectedScale=scaleIds.includes(ui.presetScaleFilter.value) ? ui.presetScaleFilter.value : "";
     ui.presetScaleFilterBox.hidden=scaleIds.length<2;
@@ -123,6 +132,9 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
       ...scaleIds.map(id=>new Option(cameraText(studioScales[id].label),id)));
     ui.presetScaleFilter.value=selectedScale;
     if (selectedScale) options=options.filter(item=>item.scaleId===selectedScale);
+    options=options.filter(item=>matchesSongSearch(item,query));
+    ui.presetResults.textContent=options.length?options.length+" "+cameraText("results"):
+      !query && (!group || (group==="world"&&!ui.presetTradition.value)) ? "" : cameraText("No matching presets.");
     ui.presetChoice.replaceChildren();
     if (group==="mine") {
       for (const item of options) ui.presetChoice.add(new Option(item.name,item.id));
@@ -147,6 +159,7 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.presetName.value=name;
   };
   window.addEventListener("tihulu-camera-language",()=>{
+    importer.refresh();
     traditions(); list(ui.presetChoice.value);
     if(ui.activePreset.textContent) ui.activePreset.textContent=ui.activePreset.textContent.replace(/^(Loaded|Yüklü) · /,cameraLanguage==="tr"?"Yüklü · ":"Loaded · ");
   });
@@ -166,6 +179,14 @@ export function mountCameraPresets({ui,capture,apply,locked}) {
     ui.presetScaleFilter.value="";notice("");list();
   });
   ui.presetScaleFilter.addEventListener("change",()=>{notice("");list();});
+  ui.presetSearch.addEventListener("input",()=>{notice("");list();});
+  window.addEventListener("tihulu-song-import-changed",()=>{
+    if(ui.presetDialog.open)list(ui.presetChoice.value);
+  });
+  const importer=mountSongImport(ui.presetImport,{language:()=>cameraLanguage,onImported(song){
+    ui.presetGroup.value="imported";ui.presetSearch.value="";ui.presetScaleFilter.value="";
+    traditions();list(song.id);
+  }});
   ui.presetChoice.addEventListener("change",()=>{notice("");describe();});
   async function load(score=false) {
     const item=selected();
@@ -241,22 +262,27 @@ export function mountRepertoireStage(ui,perform) {
     if (entries.some(([id])=>id===wanted)) field.value=wanted;
   }
   function render(wanted) {
-    const collection=ui.stageCollection.value;
-    const world=SONG_REPERTOIRE.filter(item=>["turkish","world"].includes(item.category) || item.style==="microtonal-jazz");
+    const collection=ui.stageCollection.value,query=ui.stageSearch.value.trim();
+    const catalog=availableSongs();
+    const world=catalog.filter(item=>["turkish","world"].includes(item.category) || item.style==="microtonal-jazz");
     const traditions=[...new Set(world.map(item=>item.country || item.tradition))];
-    selectOptions(ui.stageTradition,[["",cameraText("Choose a tradition…")],...traditions.map(id=>[id,cameraText(id)])],ui.stageTradition.value);
+    selectOptions(ui.stageTradition,[["",cameraText("Choose a tradition")],...traditions.map(id=>[id,cameraText(id)])],ui.stageTradition.value);
     ui.stageTraditionBox.hidden=collection!=="world";
     ui.stageJazzBox.hidden=collection!=="jazz";
-    let items=collection==="world" ? world.filter(item=>(item.country || item.tradition)===ui.stageTradition.value)
-      : SONG_REPERTOIRE.filter(item=>item.category===collection && (collection!=="jazz" || !ui.stageJazzStyle.value || item.style===ui.stageJazzStyle.value));
+    let items=collection==="world" ? world.filter(item=>ui.stageTradition.value ? (item.country || item.tradition)===ui.stageTradition.value : Boolean(query))
+      : catalog.filter(item=>(collection==="all" || (!collection && query) || (collection==="imported"?item.origin==="imported":item.category===collection))
+        && (collection!=="jazz" || !ui.stageJazzStyle.value || item.style===ui.stageJazzStyle.value));
     const ids=[...new Set(items.map(item=>item.scaleId))];
     selectOptions(ui.stageScale,[["",cameraText("All scales")],...ids.map(id=>[id,cameraText(studioScales[id].label)])],ui.stageScale.value);
     ui.stageScaleBox.hidden=ids.length<2;
     if (ui.stageScale.value) items=items.filter(item=>item.scaleId===ui.stageScale.value);
+    items=items.filter(item=>matchesSongSearch(item,query));
+    ui.stageResults.textContent=items.length?items.length+" "+cameraText("results"):
+      !query && (!collection || (collection==="world"&&!ui.stageTradition.value)) ? "" : cameraText("No matching presets.");
     const piece=wanted??ui.stagePiece.value;
     ui.stagePiece.replaceChildren();
     for (const [kind,label] of [["song","Songs"],["arrangement","Song arrangements"],["study","Scale studies"]]) {
-      const entries=items.filter(item=>item.kind===kind);
+      const entries=items.filter(item=>(item.kind || "song")===kind);
       if (!entries.length) continue;
       const group=document.createElement("optgroup");group.label=cameraText(label);
       group.append(...entries.map(item=>new Option(title(item),item.id)));ui.stagePiece.append(group);
@@ -284,8 +310,9 @@ export function mountRepertoireStage(ui,perform) {
     if ([ui.stageCollection,ui.stageTradition,ui.stageJazzStyle].includes(field)) ui.stageScale.value="";
     ui.stageNotice.hidden=true;render();
   });
+  ui.stageSearch.addEventListener("input",()=>{ui.stageNotice.hidden=true;render();});
   ui.performPiece.addEventListener("click",async()=>{
-    const item=SONG_REPERTOIRE.find(entry=>entry.id===ui.stagePiece.value);
+    const item=findRepertoireSong(ui.stagePiece.value);
     if (!item || pending) return;
     pending=true;render();ui.stageNotice.hidden=true;
     try { await perform(item); }
@@ -293,10 +320,14 @@ export function mountRepertoireStage(ui,perform) {
     finally { pending=false;render(); }
   });
   window.addEventListener("tihulu-camera-language",()=>render());
+  window.addEventListener("tihulu-song-import-changed",()=>{
+    if(!ui.repertoireStage.hidden)render();
+  });
   return { hide,selected(item) {
     current=item.id;
     if (ui.stagePiece.value===item.id) { show();ui.stageBrowser.open=false;return; }
-    ui.stageCollection.value=item.category==="turkish" ? "world" : item.category;
+    ui.stageSearch.value="";
+    ui.stageCollection.value=item.origin==="imported"?"imported":item.category==="turkish" ? "world" : item.category;
     ui.stageJazzStyle.value=item.style==="microtonal-jazz" ? item.style : "";
     render();
     if (ui.stageCollection.value==="world") ui.stageTradition.value=item.country || item.tradition;

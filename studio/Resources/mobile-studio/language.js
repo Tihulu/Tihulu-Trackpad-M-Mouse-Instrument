@@ -22,6 +22,8 @@ export const copy = {
   collection:['Collection','Koleksiyon'],tradition:['Tradition','Gelenek'],classical:['Classical','Klasik'],jazz:['Jazz','Caz'],world:['World','Dünya'],popular:['Rock / synth / electronic','Rock / synth / elektronik'],experimental:['Experimental','Deneysel'],
   kits:['Factory kits','Fabrika setleri'],
   mine:['My presets','Presetlerim'],allScales:['All scales','Tüm diziler'],padPresets:['Pad presets','Pad presetleri'],preset:['Preset','Preset'],
+  all:['All songs','Tüm eserler'],imported:['Imported songs','İçe aktarılan eserler'],searchPresets:['Search presets','Preset ara'],
+  allTraditions:['All traditions','Tüm gelenekler'],results:['results','sonuç'],noMatches:['No matching presets.','Eşleşen preset bulunamadı.'],tempoSource:['Tempo source','Tempo kaynağı'],
   presetName:['Preset name','Preset adı'],saveNew:['Save new preset','Yeni preset kaydet'],updateBank:['Update loaded preset','Yüklü preseti güncelle'],loadBank:['Load preset','Preseti yükle'],
   savedBank:['Saved on this device.','Bu cihaza kaydedildi.'],noPresets:['No saved presets','Kayıtlı preset yok'],storageError:['Could not save on this device.','Bu cihaza kaydedilemedi.'],
   choosePreset:['Choose a preset','Bir preset seç'],directOn:['Chord sound on','Akor sesi açık'],directOff:['Chord sound muted','Akor sesi kapalı'],directSound:['Chord sound','Akor sesi'],

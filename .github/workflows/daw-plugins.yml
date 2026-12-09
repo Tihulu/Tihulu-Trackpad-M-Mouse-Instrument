@@ -42,6 +42,7 @@ jobs:
       - name: Check the editor bridge and instrument asset references
         run: |
           node --test studio/scripts/test-gamepad-drum-kits.mjs
+          node --test studio/scripts/test-song-import.mjs
           node daw-plugins/studios/test-bridge.mjs
           node --test daw-plugins/studios/gamepad/test-mac-controller.mjs
           python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
@@ -57,6 +58,7 @@ jobs:
           "$RUNNER_TEMP/tihulu-playwright/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/tihulu-playwright/bin/python" -m playwright install --with-deps chromium
           "$RUNNER_TEMP/tihulu-playwright/bin/python" studio/scripts/test-gamepad-drum-preset-ui.py
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" studio/scripts/test-studio-song-library.py
           "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/pocket/test-pairing.py
       - name: Configure the instrument and controllers
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
