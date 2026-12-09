@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {panelControls,assignableCCs} from './panel-controls.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
-import {instrumentFamilies} from './instrument-profiles.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
-import {midiPanelMarkup} from './panel-template.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {panelControls,assignableCCs} from './panel-controls.6988026f47b1aeedae467cd255123ca601edc907.js';
+import {instrumentFamilies} from './instrument-profiles.6988026f47b1aeedae467cd255123ca601edc907.js';
+import {midiPanelMarkup} from './panel-template.6988026f47b1aeedae467cd255123ca601edc907.js';
 import {panelGroups,MAX_PANEL_PRESETS,MAX_PRESET_FILE_BYTES,normalizePanelRange,normalizePanelPreset,
-  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
-export {createMidiPanel} from './panel-template.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.6988026f47b1aeedae467cd255123ca601edc907.js';
+export {createMidiPanel} from './panel-template.6988026f47b1aeedae467cd255123ca601edc907.js';
 
 const labels = {
   ...instrumentFamilies,
@@ -109,6 +109,8 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   const selectionKey=storageKey+'-selection-v1',settingsKey=storageKey+'-settings-v1',presetsKey=storageKey+'-presets-v1';
   let selection = 'play', group = 'play', target = 'auto', part, route, signature, profileSignature, languageIndex=0;
   let bankVersion=0, destroyed=false, pitchWheelTimer=0, rangeSignature, rangeInvalid=false;
+  let pitchPointer=null;
+  const pitchKeys=new Set(),pitchKeyNames=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
   let applyVersion=0, applyingAll=false;
   let pointer = null, originX = 0, wheelDistance = 0, keyboard = false, locked = false;
   let cc = assignableCCs[0], presets=[], storedPresets=null;
@@ -413,17 +415,31 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     else { pointer=null; keyboard=false; wheelDistance=0; release('sustain'); }
     updatePedal();
   }
+  function stopPitchPointer() {
+    const active=pitchPointer;pitchPointer=null;
+    if(active?.input.hasPointerCapture(active.id))active.input.releasePointerCapture(active.id);
+  }
   function releasePitch() {
     clearTimeout(pitchWheelTimer);pitchWheelTimer=0;
-    if(!part || !values.has(key(part,'pitch'))) return;
-    release('pitch');
-    values.delete(key(part,'pitch'));
+    pitchKeys.clear();stopPitchPointer();
+    if(part) {
+      const id=key(part,'pitch');
+      if(values.has(id)||pending.has(id))release('pitch');
+      values.delete(id);
+    }
     const slider=find('pitch');
-    if(slider) { slider.value='0'; slider.parentElement.querySelector('output').value='0'; }
+    if(slider) { slider.value='0';slider.style.setProperty('--pitch-position','50%');slider.parentElement.querySelector('output').value='0'; }
   }
+  function endPitchPointer(event,cancelled=false) {
+    if(event.pointerId!==pitchPointer?.id)return;
+    stopPitchPointer();
+    if(cancelled || pitchMode()==='spring')releasePitch();
+  }
+  const pitchPointerUp=event=>endPitchPointer(event);
+  const pitchPointerCancel=event=>endPitchPointer(event,true);
   function releaseGestures() {
     if(locked || keyboard || pointer!==null) setLocked(false);
-    if(part && values.has(key(part,'pitch'))) releasePitch();
+    releasePitch();
   }
   pedal.onpointerdown = event=>{
     if(event.button!==0 || pointer!==null) return;
@@ -523,6 +539,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     const format=value=>spec.binary?tr(value>=64?'on':'off'):String(value);
     function show(value) {
       input.value=String(value);
+      if(pitch)input.style.setProperty('--pitch-position',((value+8192)/16383*100)+'%');
       if(spec.binary) input.checked=value>=64;
       if(rotary) row.style.setProperty('--sweep',(value/127*270)+'deg');
       output.value=format(value);
@@ -536,31 +553,68 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     reset.id='panel-reset-'+action.replace(':','-'); reset.type='button'; reset.className='panel-reset';
     labelReset(reset,name,format(spec.initial));
     input.disabled=reset.disabled=!canPlay(spec);
-    input.oninput=()=>apply(spec.binary?(input.checked?127:0):Number(input.value));
+    input.oninput=()=>{
+      if(pitch && input!==find('pitch'))return;
+      apply(spec.binary?(input.checked?127:0):Number(input.value));
+    };
     reset.onclick=()=>{ cancelApply();if(pitch) releasePitch(); else apply(spec.initial); };
     if(pitch) {
-      let pitchPointer=null;
+      const thumbSize=18;
+      input.style.setProperty('--pitch-thumb-size',thumbSize+'px');
+      const position=value=>{
+        const box=input.getBoundingClientRect();
+        return box.left+thumbSize/2+(value+8192)/16383*Math.max(1,box.width-thumbSize);
+      };
+      const valueAt=x=>{
+        const box=input.getBoundingClientRect();
+        const fraction=(x-box.left-thumbSize/2)/Math.max(1,box.width-thumbSize);
+        return Math.round(-8192+Math.max(0,Math.min(1,fraction))*16383);
+      };
       input.onpointerdown=event=>{
-        if(event.button!==0)return;
-        pitchPointer=event.pointerId;clearTimeout(pitchWheelTimer);
+        if(event.button!==0 || input.disabled)return;
+        // Own the drag. Firefox applies its native range mouseup *after*
+        // pointerup; WebKit can also retain the native thumb drag after capture.
+        // Either default action can overwrite the spring's centre value.
+        event.preventDefault();
+        if(pitchPointer)return;
+        clearTimeout(pitchWheelTimer);pitchWheelTimer=0;
+        input.focus({preventScroll:true});
+        const offset=event.clientX-position(Number(input.value));
+        pitchPointer={id:event.pointerId,input,offset:Math.abs(offset)<=thumbSize/2?offset:0};
         input.setPointerCapture(event.pointerId);
+        apply(valueAt(event.clientX-pitchPointer.offset));
       };
-      input.onpointerup=event=>{
-        if(event.pointerId!==pitchPointer)return;
-        pitchPointer=null;if(pitchMode()==='spring')releasePitch();
+      input.onpointermove=event=>{
+        if(event.pointerId!==pitchPointer?.id || pitchPointer.input!==input)return;
+        if(event.pointerType!=='touch' && event.buttons===0){endPitchPointer(event);return;}
+        const value=valueAt(event.clientX-pitchPointer.offset);
+        if(value!==Number(input.value))apply(value);
       };
-      input.onpointercancel=input.onlostpointercapture=event=>{
-        if(event.pointerId!==pitchPointer)return;
-        pitchPointer=null;releasePitch();
+      input.onpointerup=pitchPointerUp;
+      input.onpointercancel=input.onlostpointercapture=pitchPointerCancel;
+      // Firefox's range widget also handles Touch Events independently of
+      // cancelled Pointer Events. Keep those native touch defaults from
+      // replaying the old value after our pointer release has centred it.
+      for(const type of ['touchstart','touchmove','touchend'])
+        input.addEventListener(type,event=>event.preventDefault(),{passive:false});
+      input.onblur=()=>{
+        if(pitchMode()==='spring')releasePitch();
+        else {stopPitchPointer();pitchKeys.clear();}
       };
-      input.onblur=()=>{if(pitchMode()==='spring')releasePitch();};
+      input.onkeydown=event=>{
+        if(!pitchKeyNames.has(event.key))return;
+        clearTimeout(pitchWheelTimer);pitchWheelTimer=0;
+        pitchKeys.add(event.key);
+      };
       input.onkeyup=event=>{
-        if(pitchMode()==='spring' && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))releasePitch();
+        if(!pitchKeys.delete(event.key))return;
+        if(pitchMode()==='spring' && !pitchKeys.size && !pitchPointer)releasePitch();
       };
       input.addEventListener('wheel',event=>{
         if(input.disabled || event.ctrlKey)return;
         const delta=event.deltaY||event.deltaX;if(!delta)return;
         event.preventDefault();
+        if(pitchPointer || pitchKeys.size)return;
         apply(Math.max(-8192,Math.min(8191,Number(input.value)-Math.sign(delta)*(event.shiftKey?16:256))));
         clearTimeout(pitchWheelTimer);
         if(pitchMode()==='spring')pitchWheelTimer=setTimeout(releasePitch,180);
@@ -569,6 +623,10 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     row.append(label,output,rotary?makeDial(input,apply):input,reset); controls.append(row);
   }
   function drawControls() {
+    // A profile/language refresh can remove the captured input before release.
+    // Retire that gesture before replacing its DOM, including pending sends.
+    if(pitchMode()==='spring')releasePitch();
+    else {stopPitchPointer();pitchKeys.clear();clearTimeout(pitchWheelTimer);pitchWheelTimer=0;}
     bankVersion++;
     controls.replaceChildren();
     if(group==='custom') {
@@ -658,6 +716,8 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   const onVisibility=()=>{if(document.hidden)loseFocus();};
   reveal(); window.addEventListener('hashchange',reveal);
   window.addEventListener('blur',loseFocus);
+  window.addEventListener('pointerup',pitchPointerUp,true);
+  window.addEventListener('pointercancel',pitchPointerCancel,true);
   window.addEventListener('storage',onStorage);
   document.addEventListener('visibilitychange',onVisibility);
   const observer=new MutationObserver(()=>refresh());
@@ -668,6 +728,8 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     observer.disconnect();root.removeEventListener('toggle',onToggle);
     window.removeEventListener('hashchange',reveal);
     window.removeEventListener('blur',loseFocus);
+    window.removeEventListener('pointerup',pitchPointerUp,true);
+    window.removeEventListener('pointercancel',pitchPointerCancel,true);
     window.removeEventListener('storage',onStorage);
     document.removeEventListener('visibilitychange',onVisibility);
   }
