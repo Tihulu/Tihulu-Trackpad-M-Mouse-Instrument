@@ -75,9 +75,11 @@ async function checkApp(browser,url) {
   await desktop.waitForFunction(()=>document.querySelector('#peer-code').value.startsWith('TM1.O.'));
   await phone.click('#mixer-open');
   await phone.locator('#pairing > summary').click();
+  await phone.locator('#peer-manual > summary').click();
   await phone.fill('#peer-paste',await desktop.inputValue('#peer-code'));
   await phone.click('#peer-join');
   await phone.waitForFunction(()=>document.querySelector('#peer-code').value.startsWith('TM1.A.'));
+  await desktop.locator('#peer-manual > summary').click();
   await desktop.fill('#peer-paste',await phone.inputValue('#peer-code'));
   await desktop.click('#peer-accept');
   await desktop.waitForFunction(()=>document.querySelector('#peer-status').textContent==='Receiving MIDI');
