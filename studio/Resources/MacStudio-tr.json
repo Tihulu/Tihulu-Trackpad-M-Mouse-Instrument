@@ -596,5 +596,19 @@
   "Bossa nova": "Bossa nova",
   "Jazz funk": "Caz funk",
   "Hand percussion": "El perküsyonu",
-  "Turkish darbuka & tambourine": "Darbuka ve tef"
+  "Turkish darbuka & tambourine": "Darbuka ve tef",
+  "Bluetooth MIDI pairing with Logic / DAW": "Logic / DAW ile Bluetooth MIDI eşleme",
+  "To connect to this Mac, advertise MIDI on the phone or controller and click Connect in Bluetooth MIDI Setup. To let the other device connect to this Mac, click Advertise on the Mac. Once paired, MIDI works in both directions.": "Bu Mac’in diğer aygıta bağlanması için telefonda veya kumandada MIDI’yi yayınla ve Bluetooth MIDI Ayarı’nda Bağlan’a bas. Diğer aygıtın Mac’e bağlanması için Mac’te Yayınla’ya bas. Bağlantıdan sonra MIDI iki yönde de çalışır.",
+  "Open Bluetooth MIDI Setup": "Bluetooth MIDI Ayarı’nı aç",
+  "Refresh outputs": "Çıkışları yenile",
+  "MIDI channel": "MIDI kanalı",
+  "Pocket MIDI destination": "Pocket MIDI hedefi",
+  "Use existing Logic / DAW input only": "Yalnızca mevcut Logic / DAW girişini kullan",
+  "Selected output unavailable": "Seçilen çıkış kullanılamıyor",
+  "Send test note": "Test notası gönder",
+  "Sending test note": "Test notası gönderiliyor",
+  "Test note released": "Test notası bırakıldı",
+  "Panel language": "Panel dili",
+  "App language": "Uygulamanın dili",
+  "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in Logic. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": "Yerel test notası TIHULU Instrument Builder girişinden gelir. Logic’te yazılım enstrümanı kanalını kayda hazırlayıp bu girişi seç. Çalarken telefonun veya tabletin ayrı MIDI bağlantı noktasını da kullanabilirsin. Başka bir cihaza göndermek için yukarıdan cihazın MIDI hedefini ve kanalı seç."
 }

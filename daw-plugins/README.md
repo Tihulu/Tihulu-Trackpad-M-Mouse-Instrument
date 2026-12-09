@@ -19,6 +19,12 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 | **Tihulu MIDI Helper** | MIDI FX | Harici MIDI klavyeyle çalarken dokunmatik yüzeyden ifade, pitch bend veya sustain gönder. |
 | **Tihulu Vocal Haptics** | Instrument | Yazdığın veya dikte ettiğin heceleri seslendir. Söz, nota veya ikisini birlikte Force Touch trackpad’e yönlendir. |
 
+## Pocket phone pairing with QR
+
+Open Pocket Studio FX and choose **Pair phone**. Select the DAW track or an enabled MIDI receiver output and choose **Create invite**. Scan the invitation QR on the phone and choose **Create reply QR**. In the same computer editor, choose **Scan QR** and show it the reply on the phone. **Read QR image** accepts a screenshot when the camera is unavailable; **Use a code instead** retains the manual invitation/reply workflow. Keep both windows open and select **Paired MIDI receiver** for the phone parts you want to send.
+
+The editor generates and reads the QR locally. The invitation opens the public Pocket page with its pairing payload in the URL fragment. MIDI uses the existing local WebRTC connection. Bluetooth setup remains a separate choice: use the system setup button where the host provides it, refresh available MIDI outputs, and send a test note to the chosen destination. A browser without direct Bluetooth access can still use QR Wi-Fi pairing.
+
 ## Kurulum
 
 **Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.

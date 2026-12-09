@@ -105,7 +105,7 @@ cp -R Resources/mobile-studio Resources/scale-piano Resources/published-studio-c
 mkdir -p "$RESOURCES/shared"
 cp Resources/shared/world-scales.js Resources/shared/performance-embed.js Resources/shared/pitch-check.js "$RESOURCES/shared/"
 cp Resources/studio-midi.js "$RESOURCES/studio-midi.js"
-cp Resources/MacStudio-tr.json "$RESOURCES/MacStudio-tr.json"
+cp Resources/MacStudio-tr.json Resources/PocketDAW-de.json "$RESOURCES/"
 cp Resources/prepare-webcam-lan.sh "$RESOURCES/prepare-webcam-lan.sh"
 # A source Preview ships with verified loose assets. The Git checkout also has
 # an offline Mac player ZIP containing the same pinned vendor runtime.
@@ -156,7 +156,8 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>Connect your paired phone or tablet to the instrument on your private network and receive its musical controls.</string>
-    <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio or an Air Instrument. Hand motion is processed on this Mac without recording or uploading video.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Connect a Bluetooth MIDI instrument or DAW when you open Pocket Studio pairing.</string>
+    <key>NSCameraUsageDescription</key><string>Use the camera when you start Hand Studio, an Air Instrument, or a pairing QR scan. Camera frames are processed on this Mac without recording or uploading video.</string>
     <key>CFBundleIconFile</key><string>TihuluInstrument.icns</string>
     <key>NSHumanReadableCopyright</key><string>TIHULU downstream work (AGPL-3.0-only); based on nospeaker by Cody Collier (MIT).</string>
 </dict>
