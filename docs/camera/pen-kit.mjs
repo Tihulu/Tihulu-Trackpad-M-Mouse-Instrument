@@ -1,6 +1,6 @@
-import {drumKit} from "./drums.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {penStrikeTarget} from "./pen-tracker.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {cameraText,putCameraText} from "./camera-language.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+import {drumKit} from "./drums.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {penStrikeTarget} from "./pen-tracker.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {cameraText,putCameraText} from "./camera-language.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const libraryKey="tihulu.airDrums.savedKits.v1";
@@ -176,7 +176,10 @@ export function createPenTagEstimates() {
       if(!inFrame(point))return null;
       let lifetime=maxBlankMs;
       const shaft=shaftEstimates[i];
-      if(inFrame(shaft) && distance(shaft,point)<=.035+.0004*age) {
+      // Partial shafts can suggest a different endpoint after an occlusion.
+      // They may extend a nearby display estimate, never move its number past
+      // the same 3.5% bound used for the measured-travel projection above.
+      if(inFrame(shaft) && distance(shaft,last)<=.035+1e-9 && distance(shaft,point)<=.035+.0004*age) {
         point=shaft;lifetime=maxShaftMs;
       }
       if(age>=lifetime || (inFrame(pens[1-i]) && distance(pens[1-i],point)<.045))return null;
