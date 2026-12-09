@@ -12,6 +12,9 @@ python3 scripts/test-hand-studio-lan.py
 echo "==> Testing Logic World live tuning adapter"
 node logic/test-world-live.js
 
+echo "==> Verifying shared MIDI panel assets"
+python3 scripts/sync-midi-panel.py --check
+
 echo "==> Testing Hand Studio gesture, tuning and output lifecycles"
 node --test scripts/test-gesture-*.mjs
 

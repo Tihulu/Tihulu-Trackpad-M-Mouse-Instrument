@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {sanitizePlayer} from './core.js';
-import {normalizeBank} from './world-bank.js?v=song-banks-2';
+import {normalizeBank} from './world-bank.js';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
-import {SONG_REPERTOIRE} from '../camera/song-repertoire.mjs';
+import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
 
 const keyPrefix = 'tihulu-gamepad-song-v1:';
 const validId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -175,7 +175,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     status.textContent = '';
     preview.innerHTML = '';
     if (!mapped) return;
-    const info = song ? [song.root, song.meter, song.description[lang]].join(' · ') :
+    const info = song ? [song.root, song.meter, songTempoLabel(song,lang), song.description[lang]].filter(Boolean).join(' · ') :
       say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
     const labels = buttonNames.slice(0, song ? song.chords.length : 8).map((button,i) =>
       '<li><kbd>' + button + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
@@ -243,7 +243,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   load.addEventListener('click', () => {
     const song = factory.get(selected);
     const saved = readRecord(storage, keyPrefix + selected);
-    if (song) apply(applyRepertoire(player, song), localizedTitle(song));
+    if (song) apply(applyRepertoire(player, song), localizedTitle(song), song.bpm);
     else if (saved) apply(applyPersonal(player, saved), saved.name);
     else {personal = personalSongs(storage); selected = ''; populate(); update();}
   });

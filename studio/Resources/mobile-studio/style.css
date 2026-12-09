@@ -288,47 +288,10 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
   #trackpad-routing select { max-width:min(100%,55vw); }
 }
 
-.pocket-midi-panel { margin:0 0 16px; border:1px solid var(--line); background:#fafaf5; border-radius:12px; }
-.pocket-midi-panel summary { padding:12px 16px; font-weight:700; }
-.panel-top,.panel-pedal { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:0 16px; }
-.panel-top label,.panel-cc-field { display:grid; gap:4px; font-size:13px; font-weight:600; min-width:0; max-width:100%; }
-.panel-top select,.panel-controls select { max-width:100%; min-height:36px; border:1px solid var(--line); border-radius:6px; background:white; padding:0 6px; }
-#panel-route,.panel-note { font-size:12px; color:var(--muted); }
-.panel-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(var(--control-min,205px),100%),1fr)); gap:8px 16px; margin:14px 16px; }
-.panel-controls:has(.panel-dial) { --control-min:180px; }
-.panel-control,.panel-cc-field { min-width:0; align-content:start; border-top:1px solid var(--line); padding-top:8px; }
-.panel-control { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; }
-.panel-control label { font-size:13px; font-weight:600; line-height:1.3; }
-.panel-control:has(.panel-dial) { grid-template-rows:1fr auto; align-content:stretch; }
-.panel-control:has(.panel-dial) label,.panel-control:has(.panel-dial) output { align-self:start; }
-.panel-control label small { display:block; margin-top:3px; font:500 10px var(--mono); color:var(--muted); }
-.panel-controls input,.panel-controls select { width:100%; min-width:0; accent-color:#387757; margin:0; min-height:32px; }
-.panel-controls input[type=checkbox] { width:32px; }
-.panel-controls output,#panel-state { font:600 12px var(--mono); text-align:end; }
-.panel-reset { padding:3px 6px; min-width:40px; min-height:32px; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--muted); font:600 11px var(--mono); }
-.panel-reset:hover:enabled { color:var(--ink); background:#e9ece2; border-color:#aab8a9; }
-.panel-dial { position:relative; display:grid; place-items:center; width:48px; height:48px; border-radius:50%;
-  background:conic-gradient(from 225deg,#387757 0 var(--sweep),#d6dbd0 var(--sweep) 270deg,transparent 270deg); }
-.panel-dial-face { position:relative; width:39px; height:39px; border-radius:50%; transform:rotate(calc(var(--sweep) - 135deg));
-  border:1px solid #536154; background:#34423a; box-shadow:inset 0 0 0 2px #435249; }
-.panel-dial-face::before { content:""; position:absolute; width:3px; height:10px; left:calc(50% - 1.5px); top:2px; border-radius:2px; background:#c7ebcb; }
-.panel-controls .panel-dial input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:ns-resize; touch-action:none; }
-.panel-dial:focus-within { outline:3px solid #3579bf; outline-offset:2px; }
-.panel-dial:has(input:disabled) { opacity:.45; }
-.panel-pedal .panel-reset { min-height:38px; }
-.panel-pedal { gap:8px; }
-@media (min-width:355px) and (max-width:540px) {
-  .panel-controls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; }
-  .panel-control input,.panel-reset { min-height:40px; }
-}
-.panel-note { padding:5px 16px 12px; }
-#panel-sustain { touch-action:none; user-select:none; -webkit-user-select:none; min-width:160px; min-height:44px; padding:7px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--frame); color:white; border-radius:8px; }
-#panel-sustain[aria-pressed=true],#panel-lock[aria-pressed=true] { background:var(--mint); color:var(--ink); }
 @media (min-width:541px) {
   /* Make room for the collapsed controller without pushing the bottom seats off the tablet. */
   .table-playing .table-grid { height:clamp(340px,calc(100svh - 214px),900px); }
 }
-
 
 /* Bluetooth MIDI and DAW routing, shared by standalone and embedded Pocket. */
 .daw-pair { margin-block:.85rem; }
