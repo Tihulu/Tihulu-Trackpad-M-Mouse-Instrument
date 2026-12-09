@@ -10,15 +10,12 @@ on:
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - docs/scale-piano/app.js
-      - 'docs/mobile-studio/**'
-      - 'tests/pocket-studio/**'
+      - docs/mobile-studio/app.js
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
       - .github/workflows/pages-ui-verification.yml
   pull_request:
     paths:
-      - 'docs/mobile-studio/**'
-      - 'tests/pocket-studio/**'
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - .github/workflows/pages-ui-verification.yml
@@ -61,5 +58,16 @@ jobs:
           node --test tests/gamepad-studio/*.test.mjs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/rumble-browser.py --root docs
+      - name: Verify song tempos in the ensemble and stage
+        if: matrix.browser == 'chromium'
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory docs > "$RUNNER_TEMP/song-tempo-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8765/ -o /dev/null
+          export PLAYWRIGHT_MODULE="$(python -c 'from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / "driver/package")')"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium || python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          node tests/performance-studio/song-tempo-browser.cjs http://127.0.0.1:8765/
+          node tests/performance-studio/song-tempo-browser.cjs 'http://127.0.0.1:8765/?view=stage'
       - name: Verify offline UI
         run: python tools/verify-pages-ui.py

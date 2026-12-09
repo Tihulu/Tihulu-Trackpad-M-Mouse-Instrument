@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {getScale, groupLabel, scaleLabel} from '../shared/world-scales.js';
 import {DRUM_NOTES} from './music.js';
-import {DEFAULT_DRUMS, DRUM_KITS, SONG_REPERTOIRE, readPresets, songBank, validDrum, writePreset} from './pad-library.js';
+import {DEFAULT_DRUMS, DRUM_KITS, SONG_REPERTOIRE, readPresets, songBank, songTempoLabel, validDrum, writePreset} from './pad-library.js';
 
 const el = id => document.getElementById(id);
 const options = (element, entries, preferred) => {
@@ -43,7 +43,7 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
   function describe() {
     const row=current(), source=el('library-source');
     el('library-load').disabled=!row;
-    el('library-description').textContent=row?.description?.[language()] ?? '';
+    el('library-description').textContent=[row?.bpm && songTempoLabel(row,language()),row?.description?.[language()]].filter(Boolean).join(' · ');
     source.hidden=!row?.source;
     if (row?.source) {source.href=row.source.url;source.textContent=row.source.label;} else source.removeAttribute('href');
   }
@@ -97,7 +97,8 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
   el('library-load').onclick=()=>{
     const row=current();if(!row)return;
     const mine=family.value==='mine';
-    loadBank(part,(mine||part==='drums')?row.bank:songBank(row),{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title});
+    const song=!mine && part==='chords';
+    loadBank(part,song?songBank(row):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined);
     dialog.close();
   };
   function saveBank(id) {

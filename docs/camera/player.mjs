@@ -1,18 +1,18 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {performanceTimers} from './performance-timers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
-import {createSongWorkspace} from "./song-workspace.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {mountCameraAccompaniment} from './camera-accompaniment.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs';
+import {performanceTimers} from './performance-timers.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {createSongWorkspace} from "./song-workspace.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.e7f90f21d69e4a672673994698177cc4c0c5325c.mjs";
+  helperGestureOptions} from "./expressive-helpers.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -627,7 +627,9 @@ try { if (localStorage.getItem(midiTuningKey)==="melody") ui.midiTuning.value="m
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
 const nextMelodicChannel = ch => (ch % 16 + 1) === 10 ? 11 : ch % 16 + 1;
 const selectedPort = () => midi?.outputs.get(ui.port.value);
-const logicName = "Logic Pro Virtual In";
+const nativeMIDI = Boolean(window.TihuluStudioMIDI);
+const logicName = nativeMIDI ? "Tihulu Hand Studio Out" : "Logic Pro Virtual In";
+if (nativeMIDI) ui.logic.textContent = "Use Hand Studio MIDI Out";
 const isLogic = port => port?.name?.trim().toLowerCase() === logicName.toLowerCase();
 const isHaptics = port => port?.name?.trim().toLowerCase() === "nospeaker haptic midi in";
 const helperRoles = () => roles().filter(role=>role==="helper").length;
@@ -781,7 +783,7 @@ function refreshForm() {
   if(!midiMode)return;
   let route;
   if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
-  else if(!validPort)route="Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
+  else if(!validPort)route=nativeMIDI?"Choose Use Hand Studio MIDI Out, then select Tihulu Hand Studio Out on your receiving track.":"Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
   else if(drumConflict)route="Channel 10 is reserved for drums. Choose another melody channel.";
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
   else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
@@ -922,7 +924,7 @@ async function findPorts(preferLogic){
       const matches=outputs.filter(isLogic);
       if(matches.length===1){ui.port.value=matches[0].id;msg="";}
       else msg=matches.length?"Several destinations have this name. Choose one from the list.":
-        "In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
+        nativeMIDI?"Reopen Hand Studio and scan for its MIDI output again.":"In Logic Pro → Settings → MIDI → Inputs, enable Logic Pro Virtual In, then try again.";
     }
     putCameraText(ui.receipt,msg);refreshForm();
   }catch{if(id===midiRequest)putCameraText(ui.receipt,"MIDI access unavailable. Check this site’s MIDI permission.");}
@@ -1291,6 +1293,10 @@ async function start(){
 }
 ui.start.onclick=()=>void start();
 window.addEventListener("pagehide",()=>void stopAll("Page closed."));
+function pauseHiddenCamera() {
+  if (session || testRun || songRun) void stopAll("Camera paused. Start again when ready.");
+}
+window.addEventListener("tihulu-camera-pause", pauseHiddenCamera);
 document.addEventListener("freeze",()=>void stopAll("Page suspended. Start again when ready."));
 changeSettings();
 restoreFingerBank();
@@ -1438,8 +1444,18 @@ function validatedInstrumentSetup(raw) {
   return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
 }
 
+function applyFactoryTempo(bpm) {
+  cameraAccompaniment.setTempo(bpm);
+  window.dispatchEvent(new CustomEvent("tihulu-song-tempo",{detail:{bpm}}));
+}
+
+async function performFactoryPiece(item) {
+  await songWorkspace.openPiece(item);
+  applyFactoryTempo(item.bpm);
+}
+
 async function loadPerformancePreset(request) {
-  if (request.kind==="perform") return songWorkspace.openPiece(request.item);
+  if (request.kind==="perform") return performFactoryPiece(request.item);
   if (request.kind==="song" || request.kind==="repertoire") {
     await songWorkspace.loadPreset(request);cameraAccompaniment.restore(request.liveAccompaniment);return;
   }
@@ -1474,6 +1490,7 @@ async function loadPerformancePreset(request) {
   try {localStorage.setItem(laneRegisterKey,String(laneOffset));} catch {}
   cameraAccompaniment.restore(setup.liveAccompaniment);
   changeSettings({target:ui.layout});showTuning();
+  if (request.kind==="factory") applyFactoryTempo(request.item.bpm);
 }
 
 mountCameraLanguage(ui.cameraLanguage);
@@ -1507,4 +1524,4 @@ if (ui.midiPitchCheck) {
 }
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
 
-repertoireStage=mountRepertoireStage(ui,item=>songWorkspace.openPiece(item));
+repertoireStage=mountRepertoireStage(ui,performFactoryPiece);

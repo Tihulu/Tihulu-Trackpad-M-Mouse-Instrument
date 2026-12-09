@@ -328,24 +328,3 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
   /* Make room for the collapsed controller without pushing the bottom seats off the tablet. */
   .table-playing .table-grid { height:clamp(340px,calc(100svh - 214px),900px); }
 }
-
-/* Bluetooth MIDI and DAW routing, shared by standalone and embedded Pocket. */
-.daw-pair { margin-block:.85rem; }
-.daw-pair > summary { cursor:pointer; font-weight:700; padding-block:.45rem; }
-.daw-body { display:grid; gap:.75rem; min-width:0; padding-block:.5rem; }
-.daw-body h4, .daw-body p { margin:.25rem 0; }
-.daw-buttons, #daw-parts { display:flex; flex-wrap:wrap; gap:.4rem .8rem; }
-.daw-body button, .daw-body select { max-width:100%; min-width:0; }
-.daw-body button { white-space:normal; }
-.daw-route { display:grid; grid-template-columns:minmax(0,2fr) minmax(5rem,1fr); align-items:end; gap:.45rem; }
-.daw-route label, .daw-locale { display:grid; gap:.22rem; }
-.daw-route button { grid-column:1/-1; justify-self:start; }
-.daw-locale { width:fit-content; }
-.daw-body fieldset { min-width:0; margin:0; padding:.55rem .65rem; }
-#daw-parts { margin:.4rem 0 .65rem; }
-#daw-parts label { display:inline-flex; align-items:center; gap:.32rem; }
-#daw-parts input { width:auto; }
-.daw-guide { overflow-wrap:anywhere; }
-.daw-guide ol { padding-inline-start:1.35rem; }
-.daw-guide li + li { margin-top:.4rem; }
-@media (max-width:380px) { .daw-route { grid-template-columns:minmax(0,1fr); } .daw-buttons { display:grid; } }

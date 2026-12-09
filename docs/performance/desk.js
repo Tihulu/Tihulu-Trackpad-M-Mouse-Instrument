@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {mountPerformanceStudio} from '../shared/performance-embed.js?v=9b15fe61d417';
+import {mountPerformanceStudio} from '../shared/performance-embed.js?v=34b5e82aa5b1';
 import {createWindowManager} from './windows.js';
 
 const studios = [
   {key:'pocket', name:'Pocket Studio', path:'mobile-studio/', kind:['Pads & loops','Padler ve loop'], ready:'body[data-pocket-ready="true"]', tempo:'tempo',
-    devices:'bluetooth; camera; accelerometer; gyroscope; magnetometer; xr-spatial-tracking; clipboard-write'},
+    devices:'camera; accelerometer; gyroscope; magnetometer; xr-spatial-tracking; clipboard-write'},
   {key:'hand', name:'Hand Studio', path:'camera/', kind:['Camera & gestures','Kamera ve el hareketleri'], ready:'#accompanimentFields select', tempo:'accompanimentBpm', devices:'camera'},
   {key:'gamepad', name:'Gamepad Studio', path:'gamepad-studio/', kind:['Xbox controllers','Xbox kolları'], ready:'#transport #bpm', tempo:'bpm', devices:'gamepad'},
   {key:'piano', name:'Scale Piano', path:'scale-piano/', kind:['Keys & tuning','Klavye ve akort'], ready:'#keys .key', devices:''},
@@ -81,6 +81,27 @@ function updateStatus() {
   count.textContent = tr(loaded + ' / 4 loaded',loaded + ' / 4 yüklendi');
   $('#panic').disabled = loaded === 0;
   $('#apply-tempo').disabled = !studios.filter(s => s.tempo).every(s => frames.get(s.key)?.adapter);
+}
+function setStudioTempo(studio,bpm) {
+  const item=frames.get(studio.key);
+  if (!item.adapter) {
+    item.pendingTempo=bpm;
+    return;
+  }
+  const doc=item.frame.contentDocument;
+  const inputs=[doc.getElementById(studio.tempo)];
+  if (studio.key==='hand') inputs.push(doc.querySelector('#songPanel:not([hidden]) #songTempo'));
+  for (const input of inputs.filter(Boolean)) {
+    input.value=String(bpm);
+    input.dispatchEvent(new doc.defaultView.Event('change',{bubbles:true}));
+  }
+}
+function setSessionTempo(bpm,sourceKey) {
+  if (!Number.isInteger(bpm) || bpm<40 || bpm>240) return;
+  $('#session-bpm').value=String(bpm);
+  for (const studio of studios) {
+    if (studio.tempo && studio.key!==sourceKey) setStudioTempo(studio,bpm);
+  }
 }
 function labelControl(button,label) {
   button.title=label;
@@ -225,7 +246,7 @@ function makePanel(s) {
   const item = {panel,frame,expand,error,retry,dock,handle,minimize,maximize,resize,adapter:null};
   frames.set(s.key,item);
   const studioUrl = new URL(s.path+'?performance=1',location.href);
-  studioUrl.searchParams.set('v','workspace-language-1');
+  studioUrl.searchParams.set('v','song-tempos-1');
   if (s.key === 'pocket' && view === 'stage') studioUrl.hash='trackpad';
   function load() {
     item.adapter?.dispose();
@@ -240,10 +261,14 @@ function makePanel(s) {
     try {
       const doc = frame.contentDocument;
       if (doc?.querySelector(s.ready)) {
-        item.adapter=mountPerformanceStudio(frame,s.key,{onPanic:panic});
+        item.adapter=mountPerformanceStudio(frame,s.key,{onPanic:panic,onSongTempo:bpm=>setSessionTempo(bpm,s.key)});
         if (item.adapter) {
           doc.body.dataset.performanceStudio=s.key;
           applyInstrumentLanguage(item);
+          if (item.pendingTempo!=null) {
+            setStudioTempo(s,item.pendingTempo);
+            delete item.pendingTempo;
+          }
           const css=doc.createElement('link');
           css.rel='stylesheet';
           css.href=new URL('./embed.css?v=0cdb184f95ff',import.meta.url).href;
@@ -305,14 +330,10 @@ $('#tempo-form').onsubmit=event=>{
   event.preventDefault();
   const bpm=$('#session-bpm').valueAsNumber;
   if (!Number.isInteger(bpm) || bpm<40 || bpm>240) return;
-  const targets=studios.filter(s=>s.tempo).map(s=>frames.get(s.key).frame.contentDocument?.getElementById(s.tempo));
-  if (targets.some(input=>!input)) {
+  if (!studios.filter(s=>s.tempo).every(s=>frames.get(s.key)?.adapter)) {
     $('#tempo-status').textContent=tr('Wait for the three instruments to load.','Üç enstrümanın yüklenmesini bekle.');
     return;
   }
-  for (const input of targets) {
-    input.value=String(bpm);
-    input.dispatchEvent(new input.ownerDocument.defaultView.Event('change',{bubbles:true}));
-  }
+  setSessionTempo(bpm);
   $('#tempo-status').textContent=tr('Applied '+bpm+' BPM to all three.','Üç enstrümana '+bpm+' BPM uygulandı.');
 };
