@@ -16,7 +16,10 @@ test('Hand publishes a coherent immutable graph and retains the independent Air 
   const hand=(await read('index.html')).toString(),drums=(await read('drums.html')).toString();
   assert.ok(hand.includes('./player.'+revision+'.mjs'));
   assert.ok(hand.includes('./midi-panel.'+revision+'.css'));
-  assert.ok(drums.includes('./drum-player.'+metadata.upstreamSourceRevision+'.mjs'));
+  const drumRevision=metadata.airDrumsSourceRevision ?? metadata.upstreamSourceRevision;
+  assert.match(drumRevision,/^[a-f0-9]{40}$/);
+  assert.equal(metadata.versionedAssets['drum-player.mjs'],'drum-player.'+drumRevision+'.mjs');
+  assert.ok(drums.includes('./drum-player.'+drumRevision+'.mjs'));
   for(const [name,digest] of Object.entries(metadata.files))
     assert.equal(createHash('sha256').update(await read(name)).digest('hex'),digest,name);
   const refs=/["'](\.\/[^"'\n]+\.(?:mjs|js|css))["']/g;
