@@ -22,7 +22,7 @@ class SilentHandler(SimpleHTTPRequestHandler):
 
 def check_midi_panel(player, desktop):
     panel = player.locator("#pocket-midi-panel")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     player.locator("#panel-part").select_option("chords")
     expect(player.locator("#panel-route")).to_contain_text("Ch 1")
 
@@ -88,7 +88,7 @@ def check_midi_panel(player, desktop):
     pedal.click()
     received([0xB0, 64, 0])
     expect(player.locator("#panel-state")).to_have_text("Off")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     desktop.evaluate("received.length = 0")
 
 
@@ -147,7 +147,7 @@ def check_host_profile(player, desktop, host_context):
     # This fixture feeds that same response shape through the shipped bridge and,
     # for the phone case, the actual ordered WebRTC metadata channel.
     panel = player.locator("#pocket-midi-panel")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
     group = player.locator("#panel-group")
     group.select_option("follow")
     expect(player.locator("#panel-tapeWow")).to_be_visible()
@@ -175,7 +175,7 @@ def check_host_profile(player, desktop, host_context):
     expect(player.locator("#panel-pitch")).to_be_visible()
     assert desktop.evaluate("received") == []
     group.select_option("play")
-    panel.locator("summary").click()
+    panel.locator(":scope > summary").click()
 
 
 def run(browser, origin, desktop_only):

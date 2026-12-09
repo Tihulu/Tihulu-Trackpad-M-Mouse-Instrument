@@ -2,6 +2,7 @@
 import AppKit
 import SwiftUI
 import NoSpeakerCore
+import NoSpeakerMac
 
 /// The built-in manual has its own tuning and output. Editing it never changes
 /// the selected MIDI keyboard, its per-key tuning edits, or the chord bank.
@@ -37,6 +38,7 @@ private struct ScaleStudioManual: View {
     @State private var editKey = 60
     @State private var centsText = ""
     @State private var keyEnabled = true
+    @State private var panelExpanded = false
     @AppStorage("TIHULU.scaleManual.keyEdits.v1") private var savedEdits = Data()
 
     private typealias Library = [String: [Int: ScalePianoKeys.Edit]]
@@ -178,6 +180,9 @@ private struct ScaleStudioManual: View {
             if player.owner == viewID, let error = player.error {
                 Label(t(error), systemImage: "exclamationmark.triangle").font(.callout).textSelection(.enabled)
             }
+            DisclosureGroup(t("MIDI panel"), isExpanded: $panelExpanded) {
+                if panelExpanded { midiPanel.frame(height: 440).padding(.top, 6) }
+            }
             Button(t("USB keyboard and tuning editor"), action: openEditor).buttonStyle(.link)
         }
         .onChange(of: editing) { opened in
@@ -197,6 +202,27 @@ private struct ScaleStudioManual: View {
         .onChange(of: locked) { _ in player.leave(viewID); loadEdit() }
         .onChange(of: output) { _ in player.leave(viewID) }
         .onDisappear { player.leave(viewID) }
+    }
+
+    private var midiPanel: some View {
+        let frozen = player.panelSession
+        return NativeMIDIPanel(studio: "scale", snapshot: {
+            guard player.panelSession == frozen else { return nil }
+            let mode = output == .sound ? "internal" : output == .both ? "both" : "midi"
+            let route = NativeMIDIPanel.route(id: "keyboard", label: "Scale Piano", channel: 1, mode: mode,
+                available: allowPlaying && player.panelAvailable(for: viewID),
+                actions: ["pitch", "sustain", "volume", "expression", "pan"],
+                range: player.panelNoteRange, rangeAvailable: true)
+            return ["routes": [route], "port": NativeScaleStudioPlayer.portName, "language": language,
+                    "storageKey": "tihulu-native-scale-panel", "profile": NativeStudioMIDIBridge.pocketInstrumentContext]
+        }, control: { command, owner, release in
+            guard allowPlaying else { return false }
+            return player.sendPanel(command, owner: owner, view: viewID, session: frozen, output: output, release: release)
+        }, setRange: { range in
+            allowPlaying && player.setPanelRange(range, view: viewID, session: frozen)
+        }, release: { owner in
+            player.releasePanel(owner, view: viewID, session: frozen, output: output)
+        }).id(frozen.uuidString + "/" + output.rawValue + "/" + language)
     }
 
     private var draftEdit: ScalePianoKeys.Edit? {
@@ -237,16 +263,17 @@ private struct ScaleStudioManual: View {
                 ForEach(keys, id: \.offset) { key in
                     let midi = first + key.offset
                     let pitch = ScalePianoKeys.pitch(midi, map: tuning, locked: locked, edit: edits[midi])
+                    let playable = pitch.map { player.accepts($0) } ?? false
                     let dark = key.black
                     let isOn = editing ? editKey == midi : player.owner == viewID && player.soundingKeys.contains(midi)
-                    let fill = isOn ? Color.teal : dark ? Color(white: 0.15) : pitch == nil ? Color(white: 0.75) : Color(white: 0.98)
+                    let fill = isOn ? Color.teal : dark ? Color(white: 0.15) : !playable ? Color(white: 0.75) : Color(white: 0.98)
                     RoundedRectangle(cornerRadius: 3)
                         .fill(fill)
                         .overlay(alignment: .bottom) {
                             if !dark {
                                 Text(midi <= 127 ? name(midi) : "").font(.caption2.bold())
-                                    .foregroundStyle(isOn ? Color.white : Color.black.opacity(pitch == nil ? 0.36 : 0.75)).padding(.bottom, 4)
-                            } else if pitch != nil {
+                                    .foregroundStyle(isOn ? Color.white : Color.black.opacity(playable ? 0.75 : 0.36)).padding(.bottom, 4)
+                            } else if playable {
                                 Circle().fill(Color.mint).frame(width: 4, height: 4).padding(.bottom, 6)
                             }
                         }
@@ -280,7 +307,7 @@ private struct ScaleStudioManual: View {
                     let midi = first + key.offset
                     if editing, midi <= 127 {
                         Button(name(midi)) { editKey = midi }
-                    } else if let pitch = ScalePianoKeys.pitch(midi, map: tuning, locked: locked, edit: edits[midi]), allowPlaying {
+                    } else if let pitch = ScalePianoKeys.pitch(midi, map: tuning, locked: locked, edit: edits[midi]), allowPlaying, player.accepts(pitch) {
                         Button(name(midi)) {
                             let id = UUID()
                             player.begin(viewID, gesture: id, pitch: pitch, output: output)

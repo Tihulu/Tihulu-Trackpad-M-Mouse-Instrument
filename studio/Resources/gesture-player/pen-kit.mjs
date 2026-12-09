@@ -3,6 +3,8 @@ import {penStrikeTarget} from "./pen-tracker.mjs";
 import {cameraText,putCameraText} from "./camera-language.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
+const libraryKey="tihulu.airDrums.savedKits.v1";
+const maxPieces=32;
 const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
   ["rim","Rim click"],["clap","Clap"],["ride","Ride"],["cowbell","Cowbell"]]);
 const kitSounds={
@@ -23,6 +25,54 @@ export function defaultPenLayout() {
   ].map(([sound,x,y,width,height])=>({id:sound,sound,x,y,width,height}));
 }
 
+// Layout changes move the pieces; sound assignments and stable piece IDs travel with them.
+export function arrangePenLayout(zones,layout="standard") {
+  const defaults=defaultPenLayout(),used=new Set();
+  return zones.map((zone,index)=>{
+    let slot=defaults.findIndex(item=>item.id===zone.id);
+    if(slot<0 || used.has(slot))slot=defaults.findIndex((_item,i)=>!used.has(i));
+    used.add(slot);
+    let geometry;
+    if(zones.length>defaults.length || layout==="grid") {
+      const columns=Math.max(2,Math.ceil(Math.sqrt(zones.length*1.35))),rows=Math.ceil(zones.length/columns);
+      geometry={x:.04+(index%columns)*.92/columns,y:.10+Math.floor(index/columns)*.84/rows,
+        width:.92/columns-.025,height:.84/rows-.035};
+    } else {
+      const base=defaults[slot];
+      geometry=Object.fromEntries(dimensions.map(key=>[key,base[key]]));
+      if(layout==="compact")geometry={x:.17+geometry.x*.68,y:.18+geometry.y*.72,width:geometry.width*.82,height:geometry.height*.82};
+      if(layout==="left")geometry.x=round(1-geometry.x-geometry.width);
+    }
+    return fitPenZone({...zone,...geometry});
+  });
+}
+
+export function swapPenPositions(zones,first,second) {
+  const a=zones.find(z=>z.id===first),b=zones.find(z=>z.id===second);
+  if(!a || !b || a===b)return zones.map(zone=>({...zone}));
+  return zones.map(zone=>{
+    const source=zone===a?b:zone===b?a:null;
+    return source?{...zone,...Object.fromEntries(dimensions.map(key=>[key,source[key]]))}:{...zone};
+  });
+}
+
+// Imported files never carry tracking references, camera permissions or MIDI destinations.
+export function validatePenPreset(value) {
+  if(!value || value.format!=="tihulu-air-drums" || value.version!==1 || !value.kit ||
+      value.kit.version!==1 || !Array.isArray(value.kit.zones) || value.kit.zones.length>maxPieces)
+    throw new Error("Choose a Tihulu Air Drums kit file.");
+  const ids=new Set();
+  for(const zone of value.kit.zones) {
+    if(!zone || typeof zone.id!=="string" || !zone.id.length || zone.id.length>100 || ids.has(zone.id) ||
+      !sounds.has(zone.sound) || !dimensions.every(key=>Number.isFinite(zone[key])))
+      throw new Error("This kit contains invalid pieces.");
+    ids.add(zone.id);
+  }
+  const restored=restorePenLayout(value.kit);
+  if(restored.zones.length!==value.kit.zones.length)throw new Error("This kit contains invalid pieces.");
+  return {...value.kit,zones:restored.zones};
+}
+
 // Geometry lives in displayed, normalized coordinates. The detector always receives raw video coordinates.
 export function fitPenZone(zone) {
   const width=round(clamp(zone.width,.04,1)),height=round(clamp(zone.height,.04,1));
@@ -38,7 +88,7 @@ export function rawPenZones(zones,mirror,aimAbove=false) {
 export function restorePenLayout(record) {
   if (!record || record.version!==1 || !Array.isArray(record.zones)) return {zones:defaultPenLayout(),mirror:true};
   const ids=new Set(),zones=[];
-  for (const zone of record.zones) {
+  for (const zone of record.zones.slice(0,maxPieces)) {
     if (!zone || !sounds.has(zone.sound) || typeof zone.id!=="string" || !zone.id.length || ids.has(zone.id) ||
         !dimensions.every(key=>Number.isFinite(zone[key]))) continue;
     ids.add(zone.id);
@@ -126,7 +176,10 @@ export function createPenTagEstimates() {
       if(!inFrame(point))return null;
       let lifetime=maxBlankMs;
       const shaft=shaftEstimates[i];
-      if(inFrame(shaft) && distance(shaft,point)<=.035+.0004*age) {
+      // Partial shafts can suggest a different endpoint after an occlusion.
+      // They may extend a nearby display estimate, never move its number past
+      // the same 3.5% bound used for the measured-travel projection above.
+      if(inFrame(shaft) && distance(shaft,last)<=.035+1e-9 && distance(shaft,point)<=.035+.0004*age) {
         point=shaft;lifetime=maxShaftMs;
       }
       if(age>=lifetime || (inFrame(pens[1-i]) && distance(pens[1-i],point)<.045))return null;
@@ -232,6 +285,31 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   }
   const lanes=()=>surface.value==="lanes";
   const pickSound=piece=>lanes()?piece?.sound:voice(piece);
+  const mixer=Object.create(null),undo=[],redo=[];
+  let savedKits=[],presetName="";
+  const validMixer=value=>({gain:Number.isFinite(value?.gain)?clamp(value.gain,0,1.5):1,muted:value?.muted===true});
+  function restoreMixer(value) {
+    for(const id of Object.keys(mixer))delete mixer[id];
+    for(const id of [...pieces.map(piece=>piece.id),...laneDefaults.map((_sound,i)=>"lane-"+i)])mixer[id]=validMixer(value?.[id]);
+  }
+  restoreMixer(record?.mixer);
+  try {
+    const saved=JSON.parse(localStorage.getItem(libraryKey));
+    if(Array.isArray(saved))savedKits=saved.slice(0,24).filter(item=>{
+      try{return typeof item.name==="string" && item.name.length<=80 && Boolean(validatePenPreset(item));}catch{return false;}
+    });
+  } catch { /* Named kits remain available in this session. */ }
+  const kitSnapshot=()=>JSON.stringify({version:1,zones:pieces,mirror:mirror.checked,voicing:kitSound.value,
+    voicingEdits:overrides,surface:surface.value,laneSounds,mixer});
+  function paintHistory() {
+    if(get("undoKit"))get("undoKit").disabled=!undo.length;
+    if(get("redoKit"))get("redoKit").disabled=!redo.length;
+  }
+  function remember(before=kitSnapshot()) {
+    if(undo.at(-1)!==before)undo.push(before);
+    if(undo.length>40)undo.shift();
+    redo.length=0;paintHistory();
+  }
   let activePieces=[],detectorZones,lastTips=[],samplePoint={x:.5,y:.5};
   const nodes=new Map(),timers=new Map();
   const moveButton=get("penMoveToggle"),moveStatus=get("penMoveStatus"),penMove=createPenMoveGesture();
@@ -249,9 +327,11 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     })):pieces;
     detectorZones=rawPenZones(activePieces,mirror.checked,!lanes());
   }
+  let committedSnapshot=kitSnapshot();
   function save() {
+    committedSnapshot=kitSnapshot();
     try {
-      localStorage.setItem(storageKey,JSON.stringify({version:1,zones:pieces,mirror:mirror.checked,voicing:kitSound.value,voicingEdits:overrides,surface:surface.value,laneSounds}));
+      localStorage.setItem(storageKey,kitSnapshot());
       putCameraText(get("penSaveStatus"),"Your kit layout is saved in this browser.");
     } catch { putCameraText(get("penSaveStatus"),"Device storage is unavailable. Your kit will last for this session."); }
   }
@@ -267,6 +347,22 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     choice.disabled=!pieces.length;get("removeZone").disabled=!piece;
     choice.value=selected??"";
     if(piece) sound.value=voice(piece);
+    if(get("resetZone"))get("resetZone").disabled=!piece;
+    if(get("swapZone")) {
+      const target=get("swapZone"),prior=target.value;
+      target.replaceChildren(new Option(cameraText("Choose another piece"),""));
+      for(const other of pieces)if(other.id!==selected)target.add(new Option(cameraText(sounds.get(voice(other))),other.id));
+      if(pieces.some(other=>other.id===prior && other.id!==selected))target.value=prior;
+      target.disabled=!piece || pieces.length<2;
+      get("swapPositions").disabled=target.disabled;
+    }
+    if(get("zoneLevel")) {
+      get("zoneLevel").disabled=!piece;get("zoneMute").disabled=!piece;
+      const mix=mixer[piece?.id]??validMixer();
+      get("zoneLevel").value=String(Math.round(mix.gain*100));get("zoneMute").checked=mix.muted;
+      get("zoneLevelValue").textContent=Math.round(mix.gain*100)+"%";
+    }
+    get("addZone").disabled=pieces.length>=maxPieces;
   }
   function select(id) {
     selected=id;
@@ -298,6 +394,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     for (const [i,piece] of activePieces.entries()) {
       const node=document.createElement("button");
       node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=pickSound(piece);
+      node.dataset.muted=String(mixer[piece.id]?.muted===true || mixer[piece.id]?.gain===0);
       const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(pickSound(piece)));
       const handle=document.createElement("span");handle.className="sizeHandle";handle.setAttribute("aria-hidden","true");
       node.append(label);
@@ -312,11 +409,111 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   function editZone(id,patch,persist=true) {
     const index=pieces.findIndex(piece=>piece.id===id);
     if (index<0) return;
+    if(persist)remember();
     const next=fitPenZone({...pieces[index],...patch});
     pieces[index]=next;position(nodes.get(id),next);paintFields();updateGeometry();
     if (persist) save();
     onChange();
   }
+  function applyKitRecord(next) {
+    finishDrag();cancelSampling();cancelPenMove();clearTips();
+    const restored=restorePenLayout(next);
+    pieces=restored.zones;mirror.checked=restored.mirror;scene.dataset.mirror=String(mirror.checked);
+    kitSound.value=Object.hasOwn(kitSounds,next.voicing)?next.voicing:"studio";
+    surface.value=next.surface==="lanes"?"lanes":"kit";
+    for(const [style,voicing] of Object.entries(kitSounds)) {
+      for(const id of Object.keys(overrides[style]))delete overrides[style][id];
+      for(const piece of pieces) {
+        const sound=next.voicingEdits?.[style]?.[piece.id];
+        if(style!=="studio" && sounds.has(sound))overrides[style][piece.id]=sound;
+      }
+      laneSounds[style]=laneDefaults.map((sound,index)=>sounds.has(next.laneSounds?.[style]?.[index])?
+        next.laneSounds[style][index]:(voicing[sound]??sound));
+    }
+    restoreMixer(next.mixer);
+    selected=pieces.some(piece=>piece.id===selected)?selected:pieces[0]?.id??null;
+    rebuild();describeMode();updateMoveButton();syncSampling();paintHistory();save();onChange();
+  }
+  function paintSavedKits() {
+    const choice=get("savedPenKit");if(!choice)return;
+    choice.replaceChildren(new Option(cameraText("Choose a saved kit"),""));
+    for(const [index,item] of savedKits.entries())choice.add(new Option(item.name,String(index)));
+    const index=savedKits.findIndex(item=>item.name===presetName);choice.value=index<0?"":String(index);
+    get("loadPenKit").disabled=!savedKits.length;get("deletePenKit").disabled=!savedKits.length;
+  }
+  function persistSavedKits() {
+    try {localStorage.setItem(libraryKey,JSON.stringify(savedKits));return true;}
+    catch {putCameraText(get("penPresetStatus"),"Device storage is unavailable. Your kit will last for this session.");return false;}
+  }
+  function editLayout(action) {
+    finishDrag();cancelPenMove();setEditing(true);remember();action();
+    rebuild();updateMoveButton();save();onChange();
+  }
+  get("undoKit")?.addEventListener("click",()=>{
+    if(!undo.length)return;
+    finishDrag();setEditing(true);redo.push(kitSnapshot());applyKitRecord(JSON.parse(undo.pop()));
+  });
+  get("redoKit")?.addEventListener("click",()=>{
+    if(!redo.length)return;
+    finishDrag();setEditing(true);undo.push(kitSnapshot());applyKitRecord(JSON.parse(redo.pop()));
+  });
+  get("applyPenLayout")?.addEventListener("click",()=>editLayout(()=>{
+    pieces=arrangePenLayout(pieces.length?pieces:defaultPenLayout(),get("penLayoutPreset").value);surface.value="kit";describeMode();
+  }));
+  get("resetZone")?.addEventListener("click",()=>{
+    const piece=selectedPiece();if(!piece)return;
+    const original=defaultPenLayout().find(zone=>zone.id===piece.id)??{x:.39,y:.40,width:.22,height:.18};
+    editLayout(()=>{pieces=pieces.map(zone=>zone.id===piece.id?{...zone,...Object.fromEntries(dimensions.map(key=>[key,original[key]]))}:zone);});
+  });
+  get("swapPositions")?.addEventListener("click",()=>{
+    const target=get("swapZone").value;if(!target || target===selected)return;
+    editLayout(()=>{pieces=swapPenPositions(pieces,selected,target);});
+  });
+  get("zoneLevel")?.addEventListener("input",()=>{
+    get("zoneLevelValue").textContent=get("zoneLevel").value+"%";
+  });
+  for(const id of ["zoneLevel","zoneMute"])get(id)?.addEventListener("change",()=>{
+    if(!editing || !selected)return;remember();
+    mixer[selected]={gain:clamp(Number(get("zoneLevel").value)/100,0,1.5),muted:get("zoneMute").checked};
+    rebuild();save();onChange();
+  });
+  get("savePenKit")?.addEventListener("click",()=>{
+    const name=get("penKitName").value.trim();
+    if(!name || name.length>80){putCameraText(get("penPresetStatus"),"Enter a preset name of 1–80 characters.");return;}
+    const item={format:"tihulu-air-drums",version:1,name,kit:JSON.parse(kitSnapshot())};
+    const index=savedKits.findIndex(value=>value.name===name);
+    if(index>=0)savedKits[index]=item;
+    else if(savedKits.length<24)savedKits.push(item);
+    else {putCameraText(get("penPresetStatus"),"You have 24 saved kits. Delete one to save another.");return;}
+    presetName=name;paintSavedKits();
+    if(persistSavedKits())putCameraText(get("penPresetStatus"),"Kit saved. Use the same name to update it.");
+  });
+  get("loadPenKit")?.addEventListener("click",()=>{
+    const value=get("savedPenKit").value,item=value!==""?savedKits[Number(value)]:null;if(!item)return;
+    setEditing(true);remember();applyKitRecord(validatePenPreset(item));presetName=item.name;get("penKitName").value=item.name;
+    putCameraText(get("penPresetStatus"),"Kit loaded in silent edit mode. Choose Play kit when ready.");
+  });
+  get("deletePenKit")?.addEventListener("click",()=>{
+    const value=get("savedPenKit").value;if(value==="")return;
+    savedKits.splice(Number(value),1);presetName="";paintSavedKits();
+    if(persistSavedKits())putCameraText(get("penPresetStatus"),"Saved kit removed. The current playing kit is unchanged.");
+  });
+  get("exportPenKit")?.addEventListener("click",()=>{
+    const name=get("penKitName").value.trim()||"Air Drums";
+    const blob=new Blob([JSON.stringify({format:"tihulu-air-drums",version:1,name,kit:JSON.parse(kitSnapshot())},null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="Tihulu-Air-Drums.json";
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  get("importPenKit")?.addEventListener("change",async event=>{
+    const file=event.target.files?.[0];event.target.value="";if(!file)return;
+    try {
+      if(file.size>65536)throw new Error("Kit files must be smaller than 64 KiB.");
+      const value=JSON.parse(await file.text()),kit=validatePenPreset(value);
+      setEditing(true);remember();applyKitRecord(kit);
+      get("penKitName").value=typeof value.name==="string"?value.name.slice(0,80):"";
+      putCameraText(get("penPresetStatus"),"Kit imported. Save it with a name to keep a separate copy.");
+    } catch(error) {putCameraText(get("penPresetStatus"),error instanceof SyntaxError?"Choose a Tihulu Air Drums kit file.":error.message);}
+  });
   const moveMessages={
     ready:"Hold one pen tip still over a piece to pick it up.",
     aim:"Keep the pen still to pick up this piece.",
@@ -360,7 +557,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(next.id!==moveZone)restoreMovePreview();
     if(next.commit) {
       const index=pieces.findIndex(p=>p.id===next.commit.id);
-      if(index>=0){pieces[index]=next.commit;position(nodes.get(next.commit.id),next.commit);paintFields();updateGeometry();save();}
+      if(index>=0){remember();pieces[index]=next.commit;position(nodes.get(next.commit.id),next.commit);paintFields();updateGeometry();save();onChange();}
     } else if(next.id) {
       moveZone=next.id;
       const node=nodes.get(moveZone);node.dataset.penMove=next.state;
@@ -377,6 +574,14 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     marker.setAttribute("aria-hidden","true");marker.hidden=true;scene.append(marker);return marker;
   });
   const tagEstimates=createPenTagEstimates();
+  const hitCounts=[0,0];
+  function paintPenStatus(index,state,target="") {
+    const node=get("penLive"+index);if(!node)return;
+    node.dataset.state=state;
+    const label=state==="live"?"Tracked":state==="estimated"?"Brief gap":active?"Searching":"Camera off";
+    const text=(index+1)+" · "+cameraText(label)+(target?" · "+target:"")+" · "+hitCounts[index]+" "+cameraText("hits");
+    if(node.textContent!==text)node.textContent=text;
+  }
   const estimateNodes=tips.map((tip,i)=>{
     const node=tip.cloneNode(false);
     node.id="penEstimate"+i;node.classList.remove("penTip");node.classList.add("penEstimate");
@@ -444,6 +649,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     for(const el of searchWindows)el.hidden=true;
     cancelPenMove();
     lastTips=[];for(const node of tips){node.hidden=true;node.dataset.state="missing";delete node.dataset.x;delete node.dataset.y;}
+    for(let i=0;i<2;i++)paintPenStatus(i,"missing");
     paintPending();
   }
   const searchWindows=[0,1].map(i=>{
@@ -460,13 +666,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
       paintEstimate(i,estimates[i]);
       aimAt(i,active && !editing && sampling===null && pen ? penStrikeTarget(pen,detectorZones) : null);
       if (!active || !pen || !Number.isFinite(pen.x) || !Number.isFinite(pen.y)) {
-        node.hidden=true;node.dataset.state=references[i] ? "searching" : "missing";delete node.dataset.x;delete node.dataset.y;continue;
+        node.hidden=true;node.dataset.state=references[i] ? "searching" : "missing";delete node.dataset.x;delete node.dataset.y;
+        paintPenStatus(i,estimates[i]?"estimated":"missing");continue;
       }
       if(references[i])lastMeasured[i]=pen;
       node.dataset.state="live";const point=mapPoint(pen);
       node.style.left=point.x*100+"%";node.style.top=point.y*100+"%";
       node.dataset.nearRight=String(point.x>.73);
       node.dataset.x=String(pen.x);node.dataset.y=String(pen.y);node.hidden=false;
+      paintPenStatus(i,"live",node.dataset.targetLabel??"");
     }
     paintPending();
     searchWindows.forEach((el,i)=>{
@@ -477,9 +685,13 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(active)handlePenMove(lastTips,time);
     return estimates;
   }
-  function flash(id,penId) {
+  function flash(id,penId,velocity) {
     const node=nodes.get(id);
     if (!node) return;
+    if(Number.isInteger(penId) && penId>=0 && penId<2) {
+      hitCounts[penId]++;paintPenStatus(penId,"live",cameraText(sounds.get(pickSound(activePieces.find(piece=>piece.id===id)))));
+    }
+    if(Number.isFinite(velocity))node.dataset.velocity=String(Math.round(clamp(velocity,0,1)*127));
     const ring=impacts[penId],pen=lastTips[penId];
     if(ring && pen && ring.animate) {
       const point=mapPoint(pen);ring.getAnimations().forEach(a=>a.cancel());ring.hidden=false;
@@ -687,7 +899,12 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const old=drag;drag=null;
     const node=nodes.get(old.id);
     if(node?.hasPointerCapture?.(old.pointerId))node.releasePointerCapture(old.pointerId);
-    if(old.moved)save();
+    if(old.moved) {
+      if(event && event.type!=="pointerup") {
+        const index=pieces.findIndex(piece=>piece.id===old.id);
+        if(index>=0){pieces[index]=old.piece;position(node,old.piece);paintFields();updateGeometry();onChange();}
+      } else {remember(old.before);save();}
+    }
   }
   function describeMode() {
     let hint;
@@ -695,6 +912,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     else hint=editing?"Editing is silent. Move or resize the pieces, then choose Play kit to strike.":"Tap down at the highlighted drum or just above it. Lift slightly to repeat, or move sideways on the lift to change drums.";
     putCameraText(get("penInstructions"),hint);
     editor.hidden=!editing || lanes();laneEditor.hidden=!editing || !lanes();
+    if(get("kitEditTools"))get("kitEditTools").hidden=!editing;
   }
   function setEditing(value) {
     if (editing===value) return;
@@ -704,16 +922,24 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   }
   get("penPlay").addEventListener("click",()=>setEditing(false));
   get("penEdit").addEventListener("click",()=>setEditing(true));
+  const gainFor=id=>{const mix=mixer[id]??validMixer();return mix.muted?0:mix.gain;};
+  const velocityFor=(id,velocity)=>{
+    return clamp(velocity*gainFor(id),0,1);
+  };
+  function playPiece(piece) {
+    const gain=gainFor(piece.id);
+    if(gain>0 && onStrike(pickSound(piece),.85,gain)!==false)flash(piece.id);
+  }
   rack.addEventListener("pointerdown",event=>{
     const node=event.target.closest("[data-zone]");if (!node || event.button!==0) return;
     const piece=activePieces.find(item=>item.id===node.dataset.zone);
     if (!piece) return;
     event.preventDefault();
-    if (!editing) {if(onStrike(pickSound(piece),.85)!==false)flash(piece.id);return;}
+    if (!editing) {playPiece(piece);return;}
     if(lanes()){laneAssignments.querySelector('[data-lane="'+piece.id.slice(5)+'"]')?.focus();return;}
     if(drag) return;
     cancelPenMove();select(piece.id);node.focus({preventScroll:true});
-    drag={id:piece.id,pointerId:event.pointerId,origin:displayed(event),piece:{...piece},resize:event.target.classList.contains("sizeHandle"),moved:false};
+    drag={id:piece.id,pointerId:event.pointerId,origin:displayed(event),piece:{...piece},before:kitSnapshot(),resize:event.target.classList.contains("sizeHandle"),moved:false};
     node.setPointerCapture(event.pointerId);
   });
   rack.addEventListener("pointermove",event=>{
@@ -731,7 +957,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const node=event.target.closest("[data-zone]");if(!node)return;
     if(editing && lanes())laneAssignments.querySelector('[data-lane="'+node.dataset.zone.slice(5)+'"]')?.focus();
     else if(editing){cancelPenMove();select(node.dataset.zone);}
-    else if(onStrike(node.dataset.sound,.85)!==false)flash(node.dataset.zone);
+    else {const piece=activePieces.find(piece=>piece.id===node.dataset.zone);if(piece)playPiece(piece);}
   });
   function direction(key,amount) {
     return {ArrowLeft:{x:-amount,y:0},ArrowRight:{x:amount,y:0},ArrowUp:{x:0,y:-amount},ArrowDown:{x:0,y:amount}}[key];
@@ -757,15 +983,15 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   });
   sound.addEventListener("change",()=>{
     if(!editing || !selected || !sounds.has(sound.value))return;
-    cancelPenMove();
+    cancelPenMove();remember();
     const piece=selectedPiece(),style=kitSound.value;
     if(style==="studio")piece.sound=sound.value;
     else overrides[style][piece.id]=sound.value;
     rebuild();save();onChange();
   });
   get("addZone").addEventListener("click",()=>{
-    if (!editing) return;
-    cancelPenMove();
+    if (!editing || pieces.length>=maxPieces) return;
+    cancelPenMove();remember();
     const nextSound=drumKit.find(drum=>!pieces.some(piece=>piece.sound===drum.id))?.id ?? sound.value ?? "snare";
     const id=crypto.randomUUID?.()??"piece-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
     pieces.push({id,sound:nextSound,x:.39,y:.40,width:.22,height:.18});selected=id;
@@ -773,17 +999,17 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   });
   get("removeZone").addEventListener("click",()=>{
     const index=pieces.findIndex(piece=>piece.id===selected);if(!editing || index<0)return;
-    cancelPenMove();finishDrag();clearTimeout(timers.get(selected));timers.delete(selected);
+    cancelPenMove();finishDrag();remember();clearTimeout(timers.get(selected));timers.delete(selected);
     for(const edits of Object.values(overrides))delete edits[selected];
-    pieces.splice(index,1);selected=pieces[Math.min(index,pieces.length-1)]?.id??null;
+    delete mixer[selected];pieces.splice(index,1);selected=pieces[Math.min(index,pieces.length-1)]?.id??null;
     rebuild();updateMoveButton();save();onChange();
   });
   mirror.addEventListener("change",()=>{
-    cancelSampling();cancelPenMove();finishDrag();scene.dataset.mirror=String(mirror.checked);
+    finishDrag();remember(committedSnapshot);cancelSampling();cancelPenMove();scene.dataset.mirror=String(mirror.checked);
     updateGeometry();clearTips();save();onChange();
   });
   surface.addEventListener("change",()=>{
-    finishDrag();cancelSampling();cancelPenMove();moveEnabled=false;clearTips();
+    finishDrag();remember(committedSnapshot);cancelSampling();cancelPenMove();moveEnabled=false;clearTips();
     rebuild();describeMode();updateMoveButton();syncSampling();save();onChange();
   });
   laneAssignments.addEventListener("change",event=>{
@@ -791,12 +1017,13 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(!editing || !lanes() || !select || !sounds.has(select.value))return;
     const index=Number(select.dataset.lane);
     if(!Number.isInteger(index) || index<0 || index>=laneDefaults.length)return;
+    remember();
     laneSounds[kitSound.value][index]=select.value;
     rebuild();save();onChange();
     laneAssignments.querySelector('[data-lane="'+index+'"]')?.focus({preventScroll:true});
   });
   kitSound.addEventListener("change",()=>{
-    finishDrag();cancelPenMove();rebuild();save();onChange();
+    finishDrag();remember(committedSnapshot);cancelPenMove();rebuild();save();onChange();
   });
   trackMode.addEventListener("change",()=>{cancelSampling();cancelPenMove();syncSampling();describeMode();});
   function setCameraActive(value) {
@@ -814,13 +1041,16 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const current=sound.value;
     sound.replaceChildren(...Array.from(sounds,([id,name])=>new Option(cameraText(name),id)));
     if (sounds.has(current))sound.value=current;
-    rebuild();syncSampling();describeMode();
+    rebuild();syncSampling();describeMode();paintSavedKits();paintHistory();
   }
   scene.dataset.mirror=String(mirror.checked);translate();setCameraActive(false);
   window.addEventListener("tihulu-camera-language",translate);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clearEstimates();});
   window.addEventListener("pagehide",()=>{finishDrag();cancelSampling();clearTips();});
+  window.addEventListener("tihulu-drum-reset-stats",()=>{
+    hitCounts.fill(0);for(let i=0;i<2;i++)paintPenStatus(i,lastTips[i]?"live":"missing",tips[i].dataset.targetLabel??"");
+  });
   return {get zones(){return detectorZones;},get editing(){return editing;},get mirror(){return mirror.checked;},
     get sampling(){return sampling;},toStage:mapPoint,toSource:mapPoint,soundFor:id=>pickSound(activePieces.find(piece=>piece.id===id)),
-    renderTips,clearTips,flash,setCameraActive,setAspect,setReferences,cancelSampling};
+    renderTips,clearTips,flash,velocityFor,gainFor,setCameraActive,setAspect,setReferences,cancelSampling};
 }

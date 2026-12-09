@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {playsPitches} from './world-bank.js?v=xbox-tuning-1';
+import {playsPitches} from './world-bank.js';
 
 export function logicJamChannels(keyboardChannel = 3, players = []) {
   const channel = Number(keyboardChannel);

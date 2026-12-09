@@ -15,18 +15,20 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
     init(studio: String) { self.studio = studio; super.init() }
 
     private var keyRules: (exact: [String], prefixes: [String]) {
+        let nativePanel = ["selection", "settings", "presets"].map { "tihulu-native-" + studio + "-panel-" + $0 + "-v1" }
+        let panel = ["selection", "settings", "presets"].map { "tihulu-" + (studio == "camera" ? "hand" : studio) + "-panel-" + $0 + "-v1" }
         switch studio {
         case "gamepad":
-            (["tihulu-gamepad-studio-v1", "tihulu.gamepad.rumble.v1"], ["tihulu-input-v1:", "tihulu-gamepad-song-v1:"])
+            return (["tihulu-gamepad-studio-v1", "tihulu.gamepad.rumble.v1"] + panel + nativePanel, ["tihulu-input-v1:", "tihulu-gamepad-song-v1:"])
         case "camera":
-            (["tihulu.handStudio.fingerBank.v1", "tihulu.handStudio.chordRegister.v1", "tihulu.airDrums.penKit.v1",
+            return (["tihulu.handStudio.fingerBank.v1", "tihulu.handStudio.chordRegister.v1", "tihulu.airDrums.penKit.v1",
               "tihulu.handStudio.penCamera.v1", "tihulu.handStudio.accompaniment.v1", "tihulu.handStudio.drumOutput.v1",
-              "tihulu.handStudio.language.v1", "tihulu.handStudio.view.v1"],
+              "tihulu.handStudio.language.v1", "tihulu.handStudio.view.v1", "tihulu-hand-panel-note-range-v1"] + panel + nativePanel,
              ["tihulu.handStudio.helpers.v1.", "tihulu.handStudio.presets.v1."])
         case "pocket":
-            (["tihulu-pocket-instrument-v1", "tihulu-pocket-mixer-v1"], ["tihulu-pocket-pad-library-v1:"])
-        case "scale": (["tihulu-scale-piano-v1"], [])
-        default: ([], [])
+            return (["tihulu-pocket-instrument-v1", "tihulu-pocket-mixer-v1"] + panel + nativePanel, ["tihulu-pocket-pad-library-v1:"])
+        case "scale": return (["tihulu-scale-piano-v1"] + panel + nativePanel, [])
+        default: return ([], [])
         }
     }
 
@@ -43,10 +45,10 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
           if (window !== window.top || location.origin !== 'http://127.0.0.1:\#(port)') return;
           const studio = '\#(studio)';
           const path = location.pathname;
-          const validPath = studio === 'gamepad' ? path.startsWith('/gamepad-studio/') :
-            studio === 'pocket' ? path === '/mobile-studio/index.html' :
+          const validPath = path === '/mobile-studio/native-panel.html' || (studio === 'gamepad' ? path.startsWith('/gamepad-studio/') :
+            studio === 'pocket' ? ['/mobile-studio/index.html','/mobile-studio/paired-panel.html'].includes(path) :
             studio === 'scale' ? path === '/scale-piano/index.html' :
-            (['/','/classic'].includes(path) || path.startsWith('/gesture/'));
+            (['/','/classic'].includes(path) || path.startsWith('/gesture/')));
           if (!validPath) return;
           const exact = \#(exact), prefixes = \#(prefixes);
           const owns = key => exact.includes(key) || prefixes.some(prefix => key.startsWith(prefix));

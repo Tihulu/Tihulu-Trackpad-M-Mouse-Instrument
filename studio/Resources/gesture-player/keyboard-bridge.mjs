@@ -18,7 +18,8 @@ function combine(id, keyboard, camera) {
   return Math.min(maximum(id),Math.max(0,value)) / maximum(id);
 }
 
-export function bridgeKeyboard(engine, {input, port, channel, controllers, onNotes, onError}) {
+export function bridgeKeyboard(engine, {input, port, channel, controllers, onNotes, onError,
+  allowNote=()=>true,onUnassignedControl,onResetControls}) {
   if (input.type !== "input" || input.state !== "connected" || typeof input.addEventListener !== "function")
     throw Error("Choose a connected keyboard input.");
   const inputName = input.name?.trim().toLowerCase();
@@ -77,6 +78,7 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onNot
     if (status < 0x80 || status >= 0xf0 || (status & 0x0f) !== main) return;
     try {
       if (kind === 0x90 && b>0) {
+        if(!allowNote(a))return;
         owned.set(a,(owned.get(a)||0)+1); send([status,a,b]);onNotes?.([...owned.keys()]);
       } else if (kind === 0x80 || kind === 0x90) {
         const count=owned.get(a);
@@ -85,9 +87,10 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onNot
         }
       } else if (kind===0xb0 && (a===120 || a===123)) {
         releaseKeys();onNotes?.([]);
-        if (a===120) { physical.delete("sustain"); releaseForwarded("sustain"); render(); }
+        if (a===120) { physical.delete("sustain"); releaseForwarded("sustain"); onResetControls?.('sustain');render(); }
       } else if (kind===0xb0 && a===121) {
         physical.clear();
+        onResetControls?.();
         for (const id of forwarded.keys()) releaseForwarded(id);
         render();
       } else {
@@ -98,6 +101,7 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onNot
         } else if (id && controllers.includes(id)) {
           physical.set(id,value); render();
         } else {
+          if(onUnassignedControl?.(Array.from(data))){render();return;}
           if (id && value !== neutral[id]) forwarded.set(id,a);
           send(Array.from(data));
           if (id && value === neutral[id]) forwarded.delete(id);
@@ -122,6 +126,10 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onNot
   input.addEventListener("midimessage",message);
   input.addEventListener("statechange",state);
   return {
+    releaseKeyboardNotes(){releaseKeys();onNotes?.([]);},
+    adoptControl(control){
+      for(const [id,cc] of forwarded)if(control==='pitch'?id==='pitch':id!=='pitch'&&cc===control)forwarded.delete(id);
+    },
     update(pitches,values,options={}) {
       if (stopped) throw Error("Keyboard input closed.");
       cameraPitches=pitches;camera=values;cameraOptions=options;return render();
