@@ -106,4 +106,20 @@ func nativeControllerDrumVibrationFollowsAcceptedAttacks() throws {
     #expect(combined.weak > loud.weak)
     #expect(combined.milliseconds == 76)
 }
+@MainActor @Test
+func nativeDrumFeedbackKeepsAtMostFourExplicitControllerIdentities() {
+    let room = InputFixture(.drums).input
+    let ids = (0..<5).map { _ in UUID() }
+    room.setDrumSharing(true, input: ids[0], enabled: true)
+    #expect(room.drumVibrationRecipients == [ids[0]])
+    for id in ids.dropFirst() { room.setDrumRecipient(id, selected: true, enabled: true) }
+    #expect(room.drumVibrationRecipients == Set(ids.prefix(4)))
+
+    // Reordering and a fifth device do not replace the disconnected recipient.
+    room.pruneDrumRecipients(connected: Set([ids[4], ids[3], ids[1], ids[0]]))
+    #expect(room.drumVibrationRecipients == Set([ids[0], ids[1], ids[3]]))
+    room.setDrumRecipient(ids[4], selected: true, enabled: true)
+    #expect(room.drumVibrationRecipients == Set([ids[0], ids[1], ids[3], ids[4]]))
+    #expect(room.run == nil)
+}
 #endif

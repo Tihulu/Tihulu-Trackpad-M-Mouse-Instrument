@@ -1,6 +1,9 @@
 {
   "Vibrate the controller on drum hits": "Davul vuruşlarında oyun kolunu titret",
-  "Vibration is unavailable on this controller.": "Bu oyun kolunda titreşim kullanılamıyor.",
+  "Vibration unavailable": "Titreşim kullanılamıyor",
+  "Share drum hits with selected controllers": "Davul vuruşlarını seçili oyun kollarında hisset",
+  "Vibration recipients": "Titreşecek oyun kolları",
+  "Select the controllers that should vibrate.": "Titreşmesini istediğin oyun kollarını seç.",
   "Release all buttons and triggers, then center both sticks.": "Tüm düğmeleri ve tetikleri bırak, iki analog çubuğu da ortala.",
   "Open Xbox Live Route": "Xbox canlı yönlendirmesini aç",
   "Live Routes": "Canlı Yönlendirmeler",

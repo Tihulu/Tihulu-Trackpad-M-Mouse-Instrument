@@ -294,6 +294,7 @@ final class StudioController: ObservableObject {
     func refreshBuilderGamepads() {
         guard builderCanShareNativeInputs, nativeGamepad.run == nil, !groupGamepadsRunning else { return }
         gamepadChoices = builderGamepads.refresh()
+        nativeGamepad.pruneDrumRecipients(connected: Set(gamepadChoices.map(\.id)))
         for source in GamepadFrame.orderedSources {
             if let choice = gamepadChoice(for:source), !gamepadChoices.contains(where:{ $0.id == choice }) {
                 setGamepadChoice(nil,for:source)

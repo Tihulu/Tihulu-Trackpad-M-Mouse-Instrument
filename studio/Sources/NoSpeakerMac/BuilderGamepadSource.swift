@@ -86,9 +86,9 @@ import NoSpeakerCore
     /// A failed sample can be retried while the original controller is still bound.
     public func isBound(_ source: SensorSource) -> Bool { bound[source] != nil }
 
-    /// Use the same frozen hardware identity for feedback as for input.
-    public func boundController(for source: SensorSource) -> GCController? {
-        guard let controller = bound[source],
+    /// Feedback recipients use frozen picker UUIDs even if the operating system reorders controllers.
+    public func connectedController(for choice: UUID) -> GCController? {
+        guard let controller = available[choice],
               GCController.controllers().contains(where: { $0 === controller }) else { return nil }
         return controller
     }

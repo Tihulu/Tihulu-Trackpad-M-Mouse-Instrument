@@ -97,8 +97,34 @@ private struct NativeInputControls: View {
                 get: { drumVibration },
                 set: { value in drumVibration = value; session.setControllerVibration(value) }
             ))
-            if session.controllerVibrationUnavailable {
-                Text(t("Vibration is unavailable on this controller.")).font(.caption).foregroundStyle(.secondary)
+            if drumVibration {
+                Toggle(t("Share drum hits with selected controllers"), isOn: Binding(
+                    get: { session.sharesDrumVibration },
+                    set: { value in
+                        session.setDrumSharing(value, input: studio.gamepadChoice(for: .gamepad1), enabled: drumVibration)
+                    }
+                ))
+                if session.sharesDrumVibration {
+                    Menu {
+                        ForEach(studio.gamepadChoices) { choice in
+                            let selected = session.drumVibrationRecipients.contains(choice.id)
+                            Toggle(choice.name, isOn: Binding(
+                                get: { session.drumVibrationRecipients.contains(choice.id) },
+                                set: { value in session.setDrumRecipient(choice.id, selected: value, enabled: drumVibration) }
+                            )).disabled(!selected && session.drumVibrationRecipients.count >= 4)
+                        }
+                    } label: {
+                        Text(t("Vibration recipients") + " · \(session.drumVibrationRecipients.count)/4")
+                    }
+                    if session.drumVibrationRecipients.isEmpty {
+                        Text(t("Select the controllers that should vibrate.")).font(.caption)
+                    }
+                }
+                if !session.unavailableVibrationRecipients.isEmpty {
+                    let names = studio.gamepadChoices.filter { session.unavailableVibrationRecipients.contains($0.id) }.map(\.name)
+                    Text(t("Vibration unavailable") + " · " + names.joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
