@@ -6,10 +6,19 @@ const labels = {
   target:['Instrument','Enstrüman','Instrument'], auto:['Follow instrument','Çalınan enstrümanı izle','Aktivem Instrument folgen'],
   group:['Controls','Kontroller','Regler'], play:['Performance','İcra','Spielhilfen'], tone:['Filter','Filtre','Filter'],
   mix:['Mixer','Mikser','Mixer'], envelope:['Envelope','Ses zarfı','Hüllkurve'], vibrato:['Vibrato','Vibrato','Vibrato'],
+  strings:['Bowed strings','Yaylılar','Streicher'], winds:['Flute & winds','Flüt ve üflemeliler','Flöte & Bläser'],
+  synth:['Synthesizer','Synthesizer','Synthesizer'], vibratoDepth:['Vibrato depth','Vibrato derinliği','Vibratotiefe'],
   effects:['Effects','Efektler','Effekte'], glide:['Portamento','Portamento','Portamento'], custom:['MIDI Learn / custom CC','MIDI Learn / özel CC','MIDI Learn / eigener CC'],
   amount:['Value','Değer','Wert'], pedal:['Sustain pedal','Sustain pedalı','Haltepedal'],
   lock:['Lock sustain','Sustain kilidi','Pedal einrasten'], unlock:['Unlock sustain','Sustain kilidini aç','Pedal lösen'],
   off:['Off','Kapalı','Aus'], on:['On','Açık','Ein'], held:['Held','Basılı','Gedrückt'], locked:['Locked','Kilitli','Eingerastet'],
+  restore:['Reset','Başlangıca döndür','Zurücksetzen'], home:['Starting value','Başlangıç değeri','Ausgangswert'],
+  dialGuide:['Drag a knob up or down. ↶ restores its starting value.',
+    'Düğmeyi yukarı veya aşağı sürükle. ↶ ile o düğmeyi başlangıç değerine döndür.',
+    'Regler nach oben oder unten ziehen. ↶ stellt den Ausgangswert dieses Reglers wieder her.'],
+  learnGuide:['On an external instrument, use MIDI Learn to assign the marked CCs to its controls.',
+    'Harici enstrümanda MIDI Learn ile işaretli CC’leri ilgili kontrollere ata.',
+    'Am externen Instrument die markierten CCs per MIDI Learn den passenden Reglern zuweisen.'],
   guide:['Hold for sustain. Slide right or scroll on the pedal to lock. Tap again to release.',
     'Sustain için basılı tut. Kilitlemek için pedal üzerinde sağa kaydır veya kaydırma hareketi yap. Çözmek için tekrar bas.',
     'Zum Halten drücken. Nach rechts ziehen oder auf dem Pedal scrollen, um es einzurasten. Zum Lösen erneut drücken.'],
@@ -19,13 +28,15 @@ const labels = {
   air:['Air instrument','Hava enstrümanı','Luftinstrument'], helper:['MIDI helper','MIDI yardımcısı','MIDI-Helfer'],
   arp:['Arpeggiator','Arpejatör','Arpeggiator'], bass:['Bass','Bas','Bass'],
 };
-const groups = ['play','tone','mix','envelope','vibrato','effects','glide','custom'];
+const groups = ['play','strings','winds','synth','tone','mix','envelope','vibrato','effects','glide','custom'];
+const instrumentGroups = new Set(['strings','winds','synth']);
+const performanceExtras = new Set(['brightness','resonance','expression','vibratoDepth','reverb']);
 const tonal = new Set(['pitch','modulation','attack','decay','release','vibratoRate','vibratoDepth','sustain']);
 
 export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
   const find = id => root.querySelector('#panel-'+id);
   const pedal = find('sustain'), lock = find('lock'), parts = find('part'), sections = find('group');
-  const controls = find('controls');
+  const controls = find('controls'), pedalReset = find('reset-sustain');
   let group = 'play', target = 'auto', part, route, signature, languageIndex;
   let pointer = null, originX = 0, wheelDistance = 0, keyboard = false, locked = false;
   let cc = 16;
@@ -33,12 +44,13 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
   const key = (part,action)=>part+'/'+action;
   const tr = id=>labels[id][languageIndex];
   const wire = ()=>route.mode !== 'internal' && engine.ports().outputs.some(port=>port.id===route.output);
-  const canPlay = spec=>wire() || (route.mode!=='midi' && !spec.wireOnly && !(part==='drums' && tonal.has(spec.action)));
+  const canPlay = spec=>wire() || (route.mode!=='midi' && !spec.wireOnly &&
+    !(part==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
   function send(action, value) {
-    const destination = part, id = key(part,action), token = {};
+    const destination = part, intendedRoute = route, id = key(part,action), token = {};
     pending.set(id,token);
     perform(()=>{
-      if(pending.get(id)!==token || engine.routes[destination]!==route || part!==destination) return;
+      if(pending.get(id)!==token || engine.routes[destination]!==intendedRoute || part!==destination) return;
       pending.delete(id);
       engine.control(destination,action,value,'panel-'+action);
     });
@@ -58,13 +70,13 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
   function setLocked(next) {
     locked=next;
     if(next) send('sustain',1);
-    else { pointer=null; keyboard=false; release('sustain'); }
+    else { pointer=null; keyboard=false; wheelDistance=0; release('sustain'); }
     updatePedal();
   }
   function releasePitch() {
     if(!part || !values.has(key(part,'pitch'))) return;
     release('pitch');
-    if(part) values.delete(key(part,'pitch'));
+    values.delete(key(part,'pitch'));
     const slider=find('pitch');
     if(slider) { slider.value='0'; slider.parentElement.querySelector('output').value='0'; }
   }
@@ -118,49 +130,95 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
   // Assistive technology may activate a button without pointer/key events.
   pedal.onclick=event=>{ if(event.detail===0 && !keyboard && !pedal.disabled) setLocked(!locked); };
   lock.onclick=()=>setLocked(!locked);
+  pedalReset.onclick=()=>setLocked(false);
+  function labelReset(button,name,initial) {
+    button.textContent='↶ '+initial;
+    button.setAttribute('aria-label',name+' · '+tr('restore')+' ('+initial+')');
+    button.title=tr('home')+' · '+initial;
+  }
   function options(select,ids,value) {
     select.replaceChildren(...ids.map(id=>new Option(tr(id),id)));
     select.value=value;
   }
-  function addControl(spec) {
-    const label=document.createElement('label'), name=document.createElement('span');
-    const input=document.createElement('input'), output=document.createElement('output');
-    const {action}=spec, pitch=action==='pitch';
-    name.textContent=spec.name[languageIndex] + (spec.cc===undefined?'':' · CC'+spec.cc);
-    input.id='panel-'+action.replace(':','-'); output.htmlFor=input.id;
-    input.type=spec.binary?'checkbox':'range'; input.min=pitch?-8192:0; input.max=pitch?8191:127; input.step=1;
-    const value=values.get(key(part,action)) ?? spec.initial;
-    input.value=String(value); input.checked=value>=64;
-    input.disabled=!canPlay(spec);
-    output.value=spec.binary?tr(value>=64?'on':'off'):String(value);
-    input.setAttribute('aria-label',name.textContent);
-    input.oninput=()=>{
-      const next=spec.binary?(input.checked?127:0):Number(input.value);
-      values.set(key(part,action),next);
-      output.value=spec.binary?tr(next?'on':'off'):String(next);
-      send(action,pitch?next/(next<0?8192:8191):next/127);
+  function makeDial(input,apply) {
+    const dial=document.createElement('span'), face=document.createElement('span');
+    dial.className='panel-dial'; face.className='panel-dial-face'; dial.append(face,input);
+    input.title=tr('dialGuide');
+    let drag;
+    input.onpointerdown=event=>{
+      if(event.button!==0 || drag) return;
+      event.preventDefault();
+      input.focus({preventScroll:true});
+      drag={id:event.pointerId,y:event.clientY,value:Number(input.value)};
+      input.setPointerCapture(event.pointerId);
     };
+    input.onpointermove=event=>{
+      if(!drag || event.pointerId!==drag.id) return;
+      const value=Math.max(0,Math.min(127,Math.round(drag.value+drag.y-event.clientY)));
+      if(value!==Number(input.value)) apply(value);
+    };
+    input.onpointerup=input.onpointercancel=input.onlostpointercapture=event=>{
+      if(event.pointerId===drag?.id) drag=null;
+    };
+    return dial;
+  }
+  function addControl(spec) {
+    const row=document.createElement('div'), label=document.createElement('label'), reset=document.createElement('button');
+    const input=document.createElement('input'), output=document.createElement('output');
+    const {action}=spec, pitch=action==='pitch', rotary=instrumentGroups.has(group) && !spec.binary && !pitch;
+    const name=group==='play' && action==='vibratoDepth'?tr('vibratoDepth'):spec.name[languageIndex];
+    label.textContent=name;
+    if(spec.cc!==undefined) {
+      const assignment='CC'+spec.cc+(spec.learn?' · MIDI Learn':'');
+      if(rotary) {
+        const detail=document.createElement('small'); detail.textContent=assignment;
+        label.append(' ',detail);
+      } else label.append(' · '+assignment);
+    }
+    row.className='panel-control';
+    input.id='panel-'+action.replace(':','-'); output.htmlFor=input.id;
+    label.htmlFor=input.id;
+    input.type=spec.binary?'checkbox':'range'; input.min=pitch?-8192:0; input.max=pitch?8191:127; input.step=1;
+    const format=value=>spec.binary?tr(value>=64?'on':'off'):String(value);
+    function show(value) {
+      input.value=String(value);
+      if(spec.binary) input.checked=value>=64;
+      if(rotary) row.style.setProperty('--sweep',(value/127*270)+'deg');
+      output.value=format(value);
+    }
+    function apply(value) {
+      show(value);
+      values.set(key(part,action),value);
+      send(action,pitch?value/(value<0?8192:8191):value/127);
+    }
+    show(values.get(key(part,action)) ?? spec.initial);
+    reset.id='panel-reset-'+action.replace(':','-'); reset.type='button'; reset.className='panel-reset';
+    labelReset(reset,name,format(spec.initial));
+    input.disabled=reset.disabled=!canPlay(spec);
+    input.oninput=()=>apply(spec.binary?(input.checked?127:0):Number(input.value));
+    reset.onclick=()=>{ if(pitch) releasePitch(); else apply(spec.initial); };
     if(pitch) {
       input.onpointerup=input.onpointercancel=input.onlostpointercapture=input.onblur=releasePitch;
       input.onkeyup=event=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))releasePitch();};
     }
-    label.append(name,output,input); controls.append(label);
+    row.append(label,output,rotary?makeDial(input,apply):input,reset); controls.append(row);
   }
   function drawControls() {
     controls.replaceChildren();
     if(group==='custom') {
       const field=document.createElement('label'), title=document.createElement('span'), select=document.createElement('select');
-      title.textContent='CC'; select.id='panel-cc';
+      field.className='panel-cc-field'; title.textContent='CC'; select.id='panel-cc';
       select.replaceChildren(...assignableCCs.map(n=>new Option('CC '+n,String(n)))); select.value=String(cc);
       select.onchange=()=>{cc=Number(select.value); drawControls(); find('cc').focus();};
       field.append(title,select); controls.append(field);
       addControl({action:'cc:'+cc,cc,initial:0,name:labels.amount,wireOnly:true});
     } else {
-      for(const spec of panelControls.filter(c=>c.group===group || (group==='play' && ['brightness','expression'].includes(c.action)))) addControl(spec);
+      for(const spec of panelControls.filter(c=>c.group===group || (group==='play' && performanceExtras.has(c.action)))) addControl(spec);
     }
-    const wireGroup=['glide','custom'].includes(group) || group==='vibrato';
-    find('wire-note').hidden=!wireGroup;
-    find('wire-note').textContent=tr('wire')+' · '+(group==='vibrato'?'CC78':group==='glide'?'CC5 / CC65':'MIDI Learn');
+    const learnGroup=panelControls.some(spec=>spec.group===group && spec.learn);
+    const wireGroup=['glide','vibrato','custom'].includes(group);
+    find('wire-note').hidden=!(wireGroup || learnGroup);
+    find('wire-note').textContent=learnGroup?tr('dialGuide')+' '+tr('learnGuide'):tr('wire')+' · '+(group==='vibrato'?'CC78':group==='glide'?'CC5 / CC65':'MIDI Learn');
   }
   function refresh(force=false) {
     const selected=target==='auto'?currentPart():target;
@@ -193,7 +251,8 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart}) {
     options(sections,groups,group);
     const output=route.mode==='internal'?tr('internal'):(route.mode==='both'?tr('both'):'MIDI')+' · '+(port?port.name+' · '+tr('channel')+' '+route.channel:tr('missing'));
     find('route').textContent=tr(part)+' · '+output;
-    pedal.disabled=lock.disabled=!canPlay({action:'sustain'});
+    pedal.disabled=lock.disabled=pedalReset.disabled=!canPlay({action:'sustain'});
+    labelReset(pedalReset,tr('pedal'),tr('off'));
     updatePedal(); drawControls();
   }
   parts.onchange=()=>{target=parts.value; refresh(true);};
