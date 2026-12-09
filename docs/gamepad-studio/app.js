@@ -1,3 +1,4 @@
+import {attachRumble} from './rumble.mjs';
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';
@@ -167,7 +168,11 @@ const midi=new MidiManager({
   },
   onMessage:handleMidiInput
 });
-const performanceEngine=new Performance({audio,midi,getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual,onPedal:pedalVisual,onPadLatch:paintPadLatch});
+const rumble=attachRumble(slot=>{
+  const index=input.slots[slot]?.index;
+  return index == null ? null : navigator.getGamepads?.()[index];
+});
+const performanceEngine=new Performance({audio,midi,onRhythm:(...event)=>rumble.engine.hit(...event),getPlayers:()=>players,onEvent:recordEvent,onButton:buttonVisual,onControl:controlVisual,onPedal:pedalVisual,onPadLatch:paintPadLatch});
 let sequenceClockWindow=null;
 let accompanimentEditor=null;
 const sequencer=new Sequencer({
@@ -430,6 +435,7 @@ function syncSequences() {
   }
 }
 function render(){
+  rumble.render(document.documentElement.dataset.desktopLanguage || lang);
   syncSequences();
   document.documentElement.lang=lang;document.documentElement.style.setProperty('--accent',COLORS[selected]);
   document.querySelector('meta[name=description]').content=tr('Dört Xbox koluyla davul, nota ve akor çal. İç sesleri kullan veya MIDI ile Logic’e bağlan.', 'Play up to four Xbox controllers with built-in drums and synths, editable pads and MIDI routing to Logic.');
@@ -801,8 +807,8 @@ async function startPlaying(fromLiveWindow=false){
   })();
   try{return await task.promise;}finally{if(startTask===task){startTask=null;updateRunning();}}
 }
-function stopPlaying(message=false){pitchCheck.stop();cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));for(const output of $$('[data-axis-output]'))output.textContent='—';updateRunning();renderTransport();updateSequenceStatus(selected);if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
-function panic(){pitchCheck.stop();cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
+function stopPlaying(message=false){rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();performanceEngine.running=false;clearIncoming();performanceEngine.panic();stopMetronome();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));for(const output of $$('[data-axis-output]'))output.textContent='—';updateRunning();renderTransport();updateSequenceStatus(selected);if(message)toast(tr('Oturum durdu. Notalar ve kontroller bırakıldı.','Session stopped. Notes and controls released.'));}
+function panic(){rumble.engine.stop();pitchCheck.stop();cancelHands();clearHeldButtons();clearIncoming();performanceEngine.panic();axisOutputs=axisOutputs.map(()=>({}));controls=controls.map(freshControls);$$('.pressed,.latched').forEach(e=>e.classList.remove('pressed','latched'));render();toast(tr('Tüm notalar bırakıldı. Sustain kapalı, pitch merkezde.','All notes released. Sustain off, pitch centered.'));}
 function stopMetronome(){metronome=false;beat=-1;sequencer.setMetronome(false);}
 function startMetronome(){sequencer.setMetronome(true);}
 async function connectMidi(){
@@ -934,7 +940,7 @@ function recordEvent(e){
 function updateMonitor(){const el=$('#monitor-list');if(!el)return;el.innerHTML=eventLog.slice(0,30).map(e=>`<div class="monitor-event"><span class="event-time">${e.time}</span><span class="event-player" style="--accent:${COLORS[e.slot]}">P${e.slot+1}</span><span>${e.kind==='note'?`${tr('NOTA','NOTE')} ${e.notes.map(formatPitch).join('+')} · ${tr('ŞİDDET','VEL')} ${e.velocity}`:`${escapeHTML(actionName(e.action))} ${e.action==='pitch'?Math.round(e.value*8191):Math.round(Number(e.value)*127)}`} · ${tr('KAN','CH')} ${e.channel} · ${e.midi?'MIDI':tr('İÇ SES','BUILT-IN')}</span></div>`).join('');}
 function clearIncoming(){performanceEngine.clearInputNotes();performanceEngine.resetDrumSource(inputTarget);performanceEngine.releaseLocalOwner('midi-input:');}
 function handleMidiInput(message){
-  if(!performanceEngine.running)return;const [status,a,b=0]=message.data;const kind=status&240,ch=(status&15)+1;
+  if(!performanceEngine.running || rumble.engine.receive(message.data))return;const [status,a,b=0]=message.data;const kind=status&240,ch=(status&15)+1;
   if(inputChannel&&ch!==inputChannel)return;const key=`input:${ch}:${a}`;
   if(kind===144&&b>0){performanceEngine.inputNote(inputTarget,a,b,key);pulsePlayer(inputTarget);}
   else if(kind===128||(kind===144&&b===0))performanceEngine.inputNote(inputTarget,a,0,key);

@@ -20,12 +20,13 @@
     "./air-mapping.js": "./air-mapping.js?v=94fbd4819a882f25",
     "./app.js": "./app.js?v=bcab57399cb04c96",
     "./audio.js": "./audio.js?v=b5adec0ac10c243f",
+    "./bluetooth-midi.mjs": "./bluetooth-midi.mjs?v=533f34ad6a3fc7b0",
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=27ba28c335bcb9d4",
     "./icons.js": "./icons.js?v=cbce9ea880b4b815",
     "./language.js": "./language.js?v=c412cc0424645a0b",
     "./midi-panel.js": "./midi-panel.js?v=9480603efb048711",
-    "./midi.js": "./midi.js?v=8f978ba8a0a7bdf5",
-    "./mixer.js": "./mixer.js?v=6e9c9bbfaad23383",
+    "./midi.js": "./midi.js?v=4a3b74a5b4d88b6f",
+    "./mixer.js": "./mixer.js?v=31511c178e026965",
     "./music.js": "./music.js?v=b740cba02cb458b8",
     "./pad-bank.js": "./pad-bank.js?v=78e56addc462fe1e",
     "./pad-editor.js": "./pad-editor.js?v=bd658a905bd7d34b",
@@ -132,7 +133,7 @@
 <div class="midi-head"><h3 data-t="midiDevices">MIDI devices</h3><button class="outline" id="midi-connect" data-t="connectMidi">Connect MIDI</button></div><p class="help" id="midi-status" role="status"></p><label class="midi-input"><span data-t="keyboard">Keyboard input</span><select id="midi-input"></select></label><p class="help" id="midi-note"></p>
 <h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><button id="tune-pitched-parts" type="button" class="outline" data-t="tunePitchedParts">Enable tuning for chords, arp and bass</button><p id="tune-setup-status" class="help" role="status"></p><div id="routes"></div><p class="help" data-t="memberHelp"></p>
 <label class="midi-input"><span data-t="testPart">Test MIDI part</span><select id="pitch-check-part"></select></label><div id="midi-pitch-check"></div>
-<details id="pairing"><summary data-t="pairTitle">Pair with a MIDI receiver</summary><div id="pair-panel"></div></details>
+<details id="pairing"><summary data-t="pairTitle">Pair with a MIDI receiver</summary><div id="pair-panel"></div><section><h3>Bluetooth MIDI</h3><button type="button" class="outline" id="ble-connect">Connect Bluetooth MIDI device</button> <button type="button" class="outline" id="ble-close">Disconnect</button><p class="help" id="ble-status" role="status"></p></section></details>
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
 <script type="module" src="./app.js?v=bcab57399cb04c96"></script>
