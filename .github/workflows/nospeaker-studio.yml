@@ -68,7 +68,7 @@ jobs:
           python3 ../tools/test_entrypoint_modes.py
           python3 scripts/test_render_app_icon.py
       - name: Remote browser lifecycle tests
-        run: node --test scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs
+        run: node --test --test-concurrency=1 scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs
       - name: Verify shared Gamepad drum presets
         run: |
           node scripts/generate-gamepad-drum-genres.mjs --check
