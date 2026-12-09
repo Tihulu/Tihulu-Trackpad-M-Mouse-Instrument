@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs";
+import {createShaftVision, createMarkedTipDetail, validShaftReference} from "./pen-shaft-vision.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
 
 // Coordinates refer to the camera image before any CSS mirror. y increases downwards.
 // A slower camera can still confirm a saved tip on successive decoded frames.
@@ -988,7 +988,7 @@ export function createPenTracker(options={}) {
     const ref=shaftRefs[id],last=detailHistory[id];
     if(!readArea || !ref || wide?.estimated || tipEnd!=='auto')return null;
     const baseLength=Math.hypot((ref.barrel.x-ref.tip.x)*frame.width,(ref.barrel.y-ref.tip.y)*frame.height);
-    if(ref.width*baseLength>3.5 || Math.max(...ref.rgb)-Math.min(...ref.rgb)>40)return null;
+    if(ref.width*baseLength>3.5)return null;
     if(last && now-last.time>210 && !wide)return null;
     const previous=last && now-last.time<=210 ? last : null;
     let seed=previous || wide || ref.tip;

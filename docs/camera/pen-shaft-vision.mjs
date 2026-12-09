@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {findColorShafts} from './pen-color-shafts.2090a8a397a6c2c480c9acf5f01972653ca4e602.mjs';
+import {findColorShafts} from './pen-color-shafts.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
 
 // Coordinates are always relative to the unmirrored camera frame.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -809,7 +809,28 @@ export function createShaftVision(){
 
 // Compare the two sides of a neutral shaft under the current exposure. The
 // relative contrasts can agree even when the whole pen becomes much paler.
-function markedTipProfileError(view,ref,pose,base,tipContrast,polarity){
+function markedInkMatches(view,i,chroma){
+  const r=view.red[i]-view.green[i],b=view.blue[i]-view.green[i],length=Math.hypot(r,b);
+  return length>=Math.max(10,chroma.length*.16) && (r*chroma.r+b*chroma.b)>=length*chroma.length*.88;
+}
+function markedColoredBodyVisible(view,ref,pose,x,y,polarity,chroma){
+  if(ref.extent<1.3)return true;
+  const edge=Math.max(2,ref.width*pose.len*1.35),nx=-Math.sin(pose.angle),ny=Math.cos(pose.angle);
+  // An occluder can expose a sharp edge halfway down the barrel. Require
+  // the marked body's remaining extent before accepting that as its free end.
+  // The matcher must measure this material now; its old length is not evidence.
+  for(const fraction of [1.08,Math.min(ref.extent*.85,2.05)]){
+    const sx=x+pose.dx*fraction,sy=y+pose.dy*fraction;
+    if(sx<edge+1 || sy<edge+1 || sx>=view.w-edge-1 || sy>=view.h-edge-1)return false;
+    const k=at(view,sx,sy);
+    if(!markedInkMatches(view,k,chroma))return false;
+    const a=(view.lum[at(view,sx+nx*edge,sy+ny*edge)]-view.lum[k])*polarity;
+    const b=(view.lum[at(view,sx-nx*edge,sy-ny*edge)]-view.lum[k])*polarity;
+    if(Math.min(a,b)<4)return false;
+  }
+  return true;
+}
+function markedTipProfileError(view,ref,pose,base,tipContrast,polarity,chroma=null){
   const ratios=[];
   let asymmetry=0,total=0;
   for(const j of [2,3,4,5,6,7]){
@@ -817,7 +838,11 @@ function markedTipProfileError(view,ref,pose,base,tipContrast,polarity){
     const left=(view.lum[base+sample.left]-center)*polarity;
     const right=(view.lum[base+sample.right]-center)*polarity;
     if(Math.min(left,right)<clamp(ref.contrast*.16,5,16))continue;
-    if(Math.max(view.red[i],view.green[i],view.blue[i])-Math.min(view.red[i],view.green[i],view.blue[i])>46)continue;
+    if(chroma){
+      // The measured barrel must retain the marked ink. A red/blue/green
+      // neighbour cannot inherit the number merely by sharing its silhouette.
+      if(!markedInkMatches(view,i,chroma))continue;
+    }else if(Math.max(view.red[i],view.green[i],view.blue[i])-Math.min(view.red[i],view.green[i],view.blue[i])>46)continue;
     const [a,b]=ref.lateral[j];
     if(Math.min(a,b)<8)continue;
     const contrast=(left+right)*.5;
@@ -838,14 +863,29 @@ export function createMarkedTipDetail(){
   const state={};
   return function measure(frame,ref,tip,barrel){
     if(!validFrame(frame) || !goodPoint(tip) || !goodPoint(barrel))return null;
-    const view=normalizedFrame(state,frame);
+    let view=normalizedFrame(state,frame);
     if(!view)return null;
+    // Thin colored pens disappear when the room image is reduced to 240 px
+    // just as neutral pencils do. Use the marked ink's chromatic contrast in
+    // the native crop; luminance alone misses inks as bright as the background.
+    // This is a measurement of current pixels, never a predicted drum tip.
+    const r=ref.rgb[0]-ref.rgb[1],b=ref.rgb[2]-ref.rgb[1],length=Math.hypot(r,b);
+    const chroma=Math.max(...ref.rgb)-Math.min(...ref.rgb)>40 ? {r,b,length} : null;
+    const project=rgb=>128+((rgb[0]-rgb[1])*r+(rgb[2]-rgb[1])*b)/(2*length);
+    if(chroma){
+      const count=view.w*view.h;
+      if(state.chroma?.length!==count)state.chroma=new Float32Array(count);
+      for(let i=0;i<count;i++)state.chroma[i]=128+
+        ((view.red[i]-view.green[i])*r+(view.blue[i]-view.green[i])*b)/(2*length);
+      view={...view,lum:state.chroma};
+    }
     const cx=tip.x*(view.w-1),cy=tip.y*(view.h-1);
     const dx=barrel.x*(view.w-1)-cx,dy=barrel.y*(view.h-1)-cy,len=Math.hypot(dx,dy);
     if(len<9)return null;
     const angle=Math.atan2(dy,dx),radius=clamp(Math.round(len*.2),5,10);
     const outer=ref.strip[0],inner=ref.strip[2];
-    const signedEnd=((outer[0]-inner[0])+2*(outer[1]-inner[1])+outer[2]-inner[2])*.25;
+    const signedEnd=chroma ? project(outer)-project(inner) :
+      ((outer[0]-inner[0])+2*(outer[1]-inner[1])+outer[2]-inner[2])*.25;
     if(Math.abs(signedEnd)<9)return null;
     let best=null;
     const polarity=Math.sign(signedEnd);
@@ -866,8 +906,9 @@ export function createMarkedTipDetail(){
           const k=y*view.w+x;
           const contrast=(view.lum[k-near]+view.lum[k-far]-view.lum[k+near]-view.lum[k+far])*.5*Math.sign(signedEnd);
           if(contrast<clamp(Math.abs(signedEnd)*.15,6,15))continue;
-          const error=markedTipProfileError(view,ref,pose,k,contrast,Math.sign(signedEnd));
+          const error=markedTipProfileError(view,ref,pose,k,contrast,Math.sign(signedEnd),chroma);
           if(!(error<=17))continue;
+          if(chroma && !markedColoredBodyVisible(view,ref,pose,x,y,polarity,chroma))continue;
           // Reject an interior point that resembles a cap under blur: a pencil
           // must not have two material edges continuing beyond its free end.
           let continuation=0;
