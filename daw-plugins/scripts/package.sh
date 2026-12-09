@@ -20,8 +20,8 @@ name="Tihulu-DAW-Plugins-$platform-$arch"
 bundle="$stage/$name"
 mkdir -p "$bundle/VST3" "$bundle/Source"
 if [[ $os == Darwin ]]; then mkdir "$bundle/Components"; fi
-targets=(TihuluScalePiano TihuluTouchBar TihuluLidPedal TihuluHandStudioFX TihuluPocketStudioFX TihuluGamepadStudioFX)
-titles=("Tihulu Scale Piano" "Tihulu Touch Bar" "Tihulu Lid Pedal" "Tihulu Hand Studio FX" "Tihulu Pocket Studio FX" "Tihulu Gamepad Studio FX")
+targets=(TihuluScalePiano TihuluTouchBar TihuluLidPedal TihuluHandStudioFX TihuluPocketStudioFX TihuluGamepadStudioFX TihuluTouchInstrument TihuluTouchHelper TihuluVocalHaptics)
+titles=("Tihulu Scale Piano" "Tihulu Touch Bar" "Tihulu Lid Pedal" "Tihulu Hand Studio FX" "Tihulu Pocket Studio FX" "Tihulu Gamepad Studio FX" "Tihulu Touch Instrument" "Tihulu MIDI Helper" "Tihulu Vocal Haptics")
 for i in "${!targets[@]}"; do
     artefacts="$build/${targets[i]}_artefacts/Release"
     vst="$artefacts/VST3/${titles[i]}.vst3"
@@ -47,7 +47,8 @@ printf 'Revision %s\nPlatform %s %s\nJUCE 8.0.14 2cdfca8feb300fb424002ba2c275156
 git -C "$repo" archive --format=zip --prefix=Tihulu-Plugin-Source/ -o "$bundle/Source/Tihulu-Plugin-Source.zip" \
     "$rev" daw-plugins .github/workflows/daw-plugins.yml LICENSE LICENSE-MIT LICENSING.md \
     studio/Resources/gesture-player studio/Resources/mobile-studio studio/Resources/gamepad-studio \
-    studio/Resources/shared studio/Resources/published-studio-camera studio/scripts/prepare-hand-landmarker.py
+    studio/Resources/shared studio/Resources/published-studio-camera studio/scripts/prepare-hand-landmarker.py \
+    studio/Package.swift studio/Sources studio/Tests
 juce_archive="$bundle/Source/JUCE-8.0.14.tar.gz"
 if [[ -n ${TIHULU_JUCE_ARCHIVE:-} ]]; then
     cp "$TIHULU_JUCE_ARCHIVE" "$juce_archive"

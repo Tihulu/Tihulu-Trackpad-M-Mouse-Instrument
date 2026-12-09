@@ -5,8 +5,8 @@ if [[ "$(uname -s)" != Darwin ]]; then
     echo "Apple's Audio Unit validator requires macOS." >&2
     exit 2
 fi
-if [[ "$#" != 6 ]]; then
-    echo "Usage: check-audio-units.sh Scale.component TouchBar.component Lid.component Hand.component Pocket.component Gamepad.component" >&2
+if [[ "$#" != 9 ]]; then
+    echo "Usage: check-audio-units.sh Scale.component TouchBar.component Lid.component Hand.component Pocket.component Gamepad.component TouchInstrument.component MidiHelper.component VocalHaptics.component" >&2
     exit 2
 fi
 
@@ -24,8 +24,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-types=(aumu aumi aumi aumi aumi aumi)
-codes=(TScP TTBr TLid THnd TPkt TGpd)
+types=(aumu aumi aumi aumi aumi aumi aumi aumi aumu)
+codes=(TScP TTBr TLid THnd TPkt TGpd TTIn TMHp TVHp)
 supplied=("$@")
 /usr/bin/auval -a > "$scratch/before"
 for i in "${!types[@]}"; do
@@ -34,6 +34,22 @@ for i in "${!types[@]}"; do
     /usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:type' "$src/Contents/Info.plist" | grep -Fxq "${types[$i]}"
     /usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:subtype' "$src/Contents/Info.plist" | grep -Fxq "${codes[$i]}"
     /usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:manufacturer' "$src/Contents/Info.plist" | grep -Fxq TiHu
+    if [[ ${codes[$i]} == TVHp ]]; then
+        # The synth starts unarmed. Verify the optional native output can load
+        # from each actual bundle without opening a physical actuator.
+        vst="${src%/AU/*}/VST3/Tihulu Vocal Haptics.vst3"
+        for plugin in "$src" "$vst"; do
+            bridge="$plugin/Contents/Frameworks/libTihuluVocalMotor.dylib"
+            /usr/bin/codesign --verify --strict "$bridge"
+            python3 - "$bridge" <<'PY_BRIDGE'
+import ctypes
+import sys
+library = ctypes.CDLL(sys.argv[1])
+for operation in ("open", "frame", "close"):
+    getattr(library, f"tihulu_vocal_motor_{operation}")
+PY_BRIDGE
+        done
+    fi
     if grep -Eq "^[[:space:]]*${types[$i]}[[:space:]]+${codes[$i]}[[:space:]]+TiHu([[:space:]]|$)" "$scratch/before"; then
         echo "Refusing to validate an already registered ${codes[$i]}." >&2
         exit 1

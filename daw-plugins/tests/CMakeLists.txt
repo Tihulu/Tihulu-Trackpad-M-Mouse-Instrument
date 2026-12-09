@@ -11,7 +11,8 @@ target_compile_definitions(TihuluPluginHostCheck PRIVATE
 target_link_libraries(TihuluPluginHostCheck PRIVATE juce::juce_audio_processors_headless)
 add_dependencies(TihuluPluginHostCheck
     TihuluScalePiano_VST3 TihuluTouchBar_VST3 TihuluLidPedal_VST3
-    TihuluHandStudioFX_VST3 TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3)
+    TihuluHandStudioFX_VST3 TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3
+    TihuluTouchInstrument_VST3 TihuluTouchHelper_VST3 TihuluVocalHaptics_VST3)
 
 get_target_property(scale_bundle TihuluScalePiano_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(touch_bundle TihuluTouchBar_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
@@ -19,13 +20,19 @@ get_target_property(lid_bundle TihuluLidPedal_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(hand_bundle TihuluHandStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(pocket_bundle TihuluPocketStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(gamepad_bundle TihuluGamepadStudioFX_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(surface_bundle TihuluTouchInstrument_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(helper_bundle TihuluTouchHelper_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(vocal_bundle TihuluVocalHaptics_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+add_test(NAME TouchHelperVocalHostRoundTrip
+    COMMAND TihuluPluginHostCheck --touch-vocal "${surface_bundle}" "${helper_bundle}" "${vocal_bundle}")
+
 add_test(NAME DAWPluginHostRoundTrip
     COMMAND TihuluPluginHostCheck --scale "${scale_bundle}" --touch "${touch_bundle}" --lid "${lid_bundle}"
         --hand "${hand_bundle}" --pocket "${pocket_bundle}" --gamepad "${gamepad_bundle}")
 
 set(TIHULU_VST3_VALIDATOR "" CACHE FILEPATH "Path to Steinberg's VST3 validator executable")
 if(TIHULU_VST3_VALIDATOR)
-    foreach(instrument IN ITEMS scale touch lid hand pocket gamepad)
+    foreach(instrument IN ITEMS scale touch lid hand pocket gamepad surface helper vocal)
         add_test(NAME vst3_sdk_${instrument}
             COMMAND "${TIHULU_VST3_VALIDATOR}" -e "${${instrument}_bundle}")
     endforeach()

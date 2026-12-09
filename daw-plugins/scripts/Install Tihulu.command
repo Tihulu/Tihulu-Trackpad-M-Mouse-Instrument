@@ -9,10 +9,10 @@ script_dir=$(cd -P "$(dirname "$0")" && pwd)
 plugins="$HOME/Library/Audio/Plug-Ins"
 state="$HOME/Library/Application Support/Tihulu/DAW Plug-in Installer"
 txn="$state/transaction"
-names=("Tihulu Scale Piano" "Tihulu Touch Bar" "Tihulu Lid Pedal" "Tihulu Hand Studio FX" "Tihulu Pocket Studio FX" "Tihulu Gamepad Studio FX")
-ids=(TihuluScalePiano TihuluTouchBar TihuluLidPedal TihuluHandStudioFX TihuluPocketStudioFX TihuluGamepadStudioFX)
-types=(aumu aumi aumi aumi aumi aumi)
-codes=(TScP TTBr TLid THnd TPkt TGpd)
+names=("Tihulu Scale Piano" "Tihulu Touch Bar" "Tihulu Lid Pedal" "Tihulu Hand Studio FX" "Tihulu Pocket Studio FX" "Tihulu Gamepad Studio FX" "Tihulu Touch Instrument" "Tihulu MIDI Helper" "Tihulu Vocal Haptics")
+ids=(TihuluScalePiano TihuluTouchBar TihuluLidPedal TihuluHandStudioFX TihuluPocketStudioFX TihuluGamepadStudioFX TihuluTouchInstrument TihuluTouchHelper TihuluVocalHaptics)
+types=(aumu aumi aumi aumi aumi aumi aumi aumi aumu)
+codes=(TScP TTBr TLid THnd TPkt TGpd TTIn TMHp TVHp)
 paths=()
 bundle_ids=()
 for i in "${!names[@]}"; do
@@ -88,6 +88,10 @@ recover || fail "Previous installation needs attention. Backups: $txn" "Önceki 
 txn="$state/studio-fx-transaction"
 recover || fail "Previous installation needs attention. Backups: $txn" "Önceki kurulumun kontrol edilmesi gerekiyor. Yedekler: $txn"
 
+# Earlier six-product installers cannot recover the three additional bundle pairs.
+txn="$state/touch-vocal-transaction"
+recover || fail "Previous installation needs attention. Backups: $txn" "Önceki kurulumun kontrol edilmesi gerekiyor. Yedekler: $txn"
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/tihulu-install.XXXXXXXX")
 cleanup() {
     local status=$?
@@ -105,7 +109,7 @@ trap 'exit 130' HUP INT TERM
 src="$script_dir"
 manifest="$src/Bundle-checksums.sha256"
 [[ -f $manifest ]] || fail "Extract the entire ZIP, then open its Install Tihulu.command." "ZIP’in tamamını çıkarıp içindeki Install Tihulu.command dosyasını aç."
-say_line "Checking the package and all twelve bundles…" "Paket ve on iki eklenti paketi doğrulanıyor…"
+say_line "Checking the package and plug-in bundles…" "Paket ve eklentiler doğrulanıyor…"
 actual=$(/usr/bin/shasum -a 256 < "$manifest" | /usr/bin/awk '{ print $1 }')
 [[ $actual == "$expected_hash" ]] && (cd "$src" && /usr/bin/shasum -a 256 -c "$manifest" > "$work/checksums") ||
     fail "Package checksum mismatch. Download the ZIP again." "Paketin sağlama toplamı eşleşmedi. ZIP’i yeniden indir."
@@ -145,7 +149,7 @@ done
 touch "$txn/complete"
 finish_transaction
 
-say_line "Registering and validating the six Audio Units for Logic…" "Logic için altı Audio Unit kaydediliyor ve doğrulanıyor…"
+say_line "Registering and validating the Audio Units for Logic…" "Logic için Audio Unit eklentileri kaydediliyor ve doğrulanıyor…"
 log_dir="$HOME/Library/Logs/Tihulu"
 mkdir -p "$log_dir"
 log=$(mktemp "$log_dir/DAW-Install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
@@ -172,8 +176,8 @@ if [[ $ok != 1 ]]; then
     say_line "Files installed. Reopen Logic, then use Settings → Plug-in Manager → Reset & Rescan Selection. Log: $log" "Dosyalar kuruldu. Logic'i yeniden açıp Settings → Plug-in Manager → Reset & Rescan Selection seç. Kayıt: $log"
     exit 2
 fi
-say_line "Ready: six Audio Units and six VST3 plug-ins." "Hazır: altı Audio Unit ve altı VST3 eklentisi kurulu."
-say_line "Logic → Software Instrument track → Instrument: Tihulu Scale Piano. MIDI FX → Tihulu → Hand Studio FX, Pocket Studio FX, Gamepad Studio FX, Touch Bar or Lid Pedal." "Logic → Software Instrument kanalı → Instrument: Tihulu Scale Piano. MIDI FX → Tihulu → Hand Studio FX, Pocket Studio FX, Gamepad Studio FX, Touch Bar veya Lid Pedal."
+say_line "Ready: nine Audio Units and nine VST3 plug-ins." "Hazır: dokuz Audio Unit ve dokuz VST3 eklentisi kurulu."
+say_line "Logic → Software Instrument track → Instrument: Tihulu Vocal Haptics or Scale Piano. Add Tihulu Touch Instrument or MIDI Helper in a MIDI FX slot above it." "Logic → Software Instrument kanalı → Instrument: Tihulu Vocal Haptics veya Scale Piano. Üstündeki MIDI FX yuvasına Tihulu Touch Instrument veya MIDI Helper ekle."
 if /usr/bin/pgrep -x 'Logic Pro' >/dev/null 2>&1 || /usr/bin/pgrep -x 'Logic Pro X' >/dev/null 2>&1; then
     say_line "Logic is open. Save your project and reopen Logic to refresh its plug-in list." "Logic açık. Projeni kaydettikten sonra eklenti listesini yenilemek için Logic'i yeniden aç."
 elif [[ -t 0 && -t 1 ]]; then

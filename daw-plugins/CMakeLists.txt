@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(TihuluDAWPlugins VERSION 0.2.0 LANGUAGES C CXX)
+project(TihuluDAWPlugins VERSION 0.3.1 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -68,6 +68,9 @@ tihulu_controller(TihuluTouchBar "Tihulu Touch Bar" TTBr 1)
 tihulu_controller(TihuluLidPedal "Tihulu Lid Pedal" TLid 0)
 
 include(studios/Studios.cmake)
+include(touch/Targets.cmake)
+tihulu_add_touch_plugins()
+include(vocal-haptics/Targets.cmake)
 
 if(BUILD_TESTING)
     tihulu_add_scale_tests()

@@ -299,6 +299,61 @@ void checkStudioFX(Host& host, const juce::String& path, const juce::String& tit
     std::cout << "PASS " << title << ": VST3 scan, pass-through, silent startup, test note, release and recall\n";
 }
 
+void rehearseTouchAndVoice(Host& host, const juce::String& surfacePath,
+                           const juce::String& helperPath, const juce::String& voicePath)
+{
+    auto surface = host.open(surfacePath, "Tihulu Touch Instrument");
+    auto helper = host.open(helperPath, "Tihulu MIDI Helper");
+    auto voice = host.open(voicePath, "Tihulu Vocal Haptics");
+    const auto on = juce::MidiMessage::noteOn(4, 67, static_cast<juce::uint8>(91));
+    const auto off = juce::MidiMessage::noteOff(4, 67);
+    auto through = [&](juce::MidiBuffer& midi) {
+        for (auto* controller : {surface.get(), helper.get()})
+        {
+            auto audio = emptyBlock(*controller);
+            controller->processBlock(audio, midi);
+        }
+    };
+    juce::MidiBuffer events;
+    through(events);
+    require(events.isEmpty(), "Touch controllers emitted MIDI before any input");
+    require(peak(render(*voice, 2)) < 1.0e-6f, "Vocal instrument sounded before any input");
+    events.addEvent(on, 123);
+    through(events);
+    require(events.getNumEvents() == 1 && contains(events, on, 123),
+            "Touch/Helper chain lost the keyboard note, channel, velocity or offset");
+    const auto voiceAudio = render(*voice, 8, events);
+    require(std::all_of(voiceAudio.begin(), voiceAudio.begin() + 123,
+                        [](float sample) { return std::abs(sample) < 1.0e-6f; }),
+            "Vocal synth sounded before the incoming MIDI note");
+    require(peak(voiceAudio) > 0.001f, "Keyboard through Touch and Helper did not sound");
+    auto expression = [&](int channel, int value) {
+        auto controller = oneMessage(juce::MidiMessage::controllerEvent(channel, 11, value), 47);
+        through(controller);
+        render(*voice, 12, controller);
+        return peak(render(*voice, 2));
+    };
+    require(expression(3, 0) > 0.001f, "An unrelated channel muted the held vocal note");
+    require(expression(4, 0) < 1.0e-5f, "Helper expression could not mute the held vocal note");
+    require(expression(4, 127) > 0.001f, "Restoring expression did not recover the same held note");
+    events = oneMessage(off, 59);
+    through(events);
+    require(contains(events, off, 59), "Keyboard release did not reach Vocal Haptics");
+    render(*voice, 120, events);
+    require(peak(render(*voice, 2)) < 1.0e-5f, "Vocal note did not release");
+
+    for (auto* instance : {surface.get(), helper.get(), voice.get()})
+    {
+        juce::MemoryBlock state;
+        instance->getStateInformation(state);
+        require(state.getSize() > 0, instance->getName() + " provided no project state");
+        instance->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        instance->releaseResources();
+    }
+    std::cout << "PASS keyboard through Touch Instrument and MIDI Helper to Vocal Haptics: "
+                 "idle, event timing, audible synthesis, release, state and teardown\n";
+}
+
 void rehearseThreePlugins(Host& host, const juce::String& pianoPath,
                           const juce::String& touchPath, const juce::String& lidPath)
 {
@@ -354,6 +409,13 @@ int main(int argc, char** argv)
         if (argc == 2 && juce::String(argv[1]) == "--test-midi")
         {
             checkStudioMidi();
+            return 0;
+        }
+        if (argc == 5 && juce::String(argv[1]) == "--touch-vocal")
+        {
+            juce::ScopedJuceInitialiser_GUI messages;
+            Host host;
+            rehearseTouchAndVoice(host, argv[2], argv[3], argv[4]);
             return 0;
         }
         require(argc == 13 && juce::String(argv[1]) == "--scale" && juce::String(argv[3]) == "--touch"

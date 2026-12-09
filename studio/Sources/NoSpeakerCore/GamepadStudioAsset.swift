@@ -11,7 +11,7 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
     case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js", melodyMIDI = "melody-midi.js"
     case performanceLoop = "performance-loop.mjs"
     case accompaniment = "gamepad-accompaniment.js", drumPattern = "drum-pattern.mjs", timers = "performance-timers.mjs"
-    case songPresets = "song-presets.js"
+    case songPresets = "song-presets.js", drumKits = "drum-kits.js"
     case license = "LICENSE.txt"
 
     public init?(requestPath: String) {
@@ -23,6 +23,11 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
         guard let name = parts.first, let file = Self(rawValue: String(name)) else { return nil }
         if parts.count == 2 {
             let tag = parts[1]
+            if tag == "v=drum-kits-1" {
+                guard [.app, .style, .performance, .core, .audio, .labels, .drumPattern, .accompaniment, .songPresets].contains(file) else { return nil }
+                self = file
+                return
+            }
             if tag == "v=xbox-tuning-1" {
                 guard [.core, .performance, .midi, .logicJam, .worldBank, .tunedMIDI, .songPresets].contains(file) else { return nil }
                 self = file
