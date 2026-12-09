@@ -12,6 +12,7 @@ import {MusicEngine, PATTERNS} from './music.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
 import {mountMidiPanel} from './midi-panel.js';
+import {ProgramProfiles,profilesFromHost} from './instrument-profiles.js';
 import {makeMixer} from './mixer.js';
 import {translator} from './language.js';
 import {icon} from './icons.js';
@@ -84,6 +85,12 @@ function save() {
 }
 let displayLanguage=settings.lang;
 const t = key => translator(displayLanguage)(key);
+const programProfiles=new ProgramProfiles();
+function instrumentProfilesChanged() {mixer?.refreshProfiles();midiPanel?.refresh();}
+function receiverInstrumentProfiles(output) {
+  const host=window.TihuluFX;
+  return host && output===host.outputId?profilesFromHost(host.getHostContext?.()):programProfiles.snapshot();
+}
 const engine = new MusicEngine({
   clock:{setTimer:performanceTimers.setTimeout,clearTimer:performanceTimers.clearTimeout},
   onNotice:key=>{if(signalKey!==key)signal(key);},
@@ -94,11 +101,13 @@ const engine = new MusicEngine({
     for (const [index,el] of indicators.entries()) el.classList.toggle('current',notes.length>0 && index===step%16);
   },
   onPorts:ports=>{
+    if(programProfiles.input!==engine.midi.selectedInput)programProfiles.clear(engine.midi.selectedInput);
     mixer?.portsChanged(ports);
     midiPanel?.refresh();
     if(mode==='helper' && engine.midi.selectedInput && !engine.running) void unlock();
   },
   onInput:event=>mixer?.inputEvent(event),
+  onMidiContext:event=>{if(programProfiles.receive(event))instrumentProfilesChanged();},
 });
 let mixer,table,midiPanel;
 let soloMode="chords";
@@ -815,7 +824,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHand
 releaseOnStudioBlur(()=>releaseHands(true));
 document.addEventListener('freeze',()=>{panic();mixer.closeReceiver();});
 window.addEventListener('pagehide',()=>{panic();mixer.closeReceiver();});
-mixer=makeMixer({engine,t,getLanguage:()=>displayLanguage,trackpadPart,onSignal:signal,onChange:updateOutput});
+mixer=makeMixer({engine,t,getLanguage:()=>displayLanguage,trackpadPart,onSignal:signal,onChange:updateOutput,
+  onProfileChange:()=>midiPanel?.refresh(),getReceiverProfile:receiverInstrumentProfiles});
 table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   active:()=>settings.tabletop.enabled && settings.tabletop.seats.helper.visible,
   renderBank:makePads,
@@ -842,6 +852,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   },
 });
 midiPanel=mountMidiPanel($('#pocket-midi-panel'),{engine,perform,language:()=>displayLanguage,
-  currentPart:()=>mode==='trackpad'?trackpadPart():mode});
+  currentPart:()=>mode==='trackpad'?trackpadPart():mode,getProfile:route=>mixer.profileFor(route)});
+window.addEventListener('tihulu-host-context',instrumentProfilesChanged);
 renderText();table.start();
 document.body.dataset.pocketReady='true';

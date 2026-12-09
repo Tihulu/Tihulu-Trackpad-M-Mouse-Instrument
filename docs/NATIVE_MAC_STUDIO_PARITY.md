@@ -10,6 +10,11 @@ Play Setup is the default starting screen in the Mac Preview. It opens the four 
 | Scale Piano | Play and slide across the native keys, choose classical, jazz or world tuning, and route the manual to built-in sound or MIDI. The physical-keyboard editor remains separate. | The full Scale Piano retains its instrument bank and its published playing modes. |
 
 
+The Pocket **MIDI panel** includes Mellotron tape textures, strings, winds, brass, keyboards, plucked strings and synth controls. Each knob has its own starting-value button. The built-in Mellotron layers use synthesized flute, string and choir timbres.
+
+For **Follow DAW instrument**, select the MIDI return input in the full Pocket Mixer. A General MIDI Program Change chooses the matching control family on that MIDI channel. The compact Mac panel follows the same explicitly selected return input. With a paired Pocket phone, the receiver sends its detected set to the phone when follow mode is selected. Choose **Receiver instrument set** in the receiver's Mixer to supply a set manually. Map the controls marked **MIDI Learn** to the receiving instrument's parameters.
+
+
 ## Play together on the Swift Stage
 
 Open **Play Setup → Open Stage → Swift instruments**. **All four** shows the phone, camera, gamepad and piano in one window. Drag either divider to resize the panels. The button in an instrument header expands it. Choose **All four** to return to the split. **Original Stage** opens the layout with the complete Hand and Gamepad editors. Stage remembers the chosen layout. Existing saved Stage views and split sizes start in Original Stage when first opened in this build.

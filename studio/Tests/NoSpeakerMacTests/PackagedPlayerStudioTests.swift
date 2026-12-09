@@ -358,14 +358,55 @@ import NoSpeakerCore
     let expected = [[0xb4,74,43], [0xb4,2,22], [0xb4,112,49], [0xb4,2,127], [0xb4,64,127], [0xb4,64,0]]
     while sink.sent.count < expected.count && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
     #expect(sink.sent == expected)
+    sink.profile = ["programs": [["channel": 5, "program": 73, "bankMSB": 0, "bankLSB": 0]]]
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'follow'; group.dispatchEvent(new Event('change'));
+            return group.value === 'follow';
+        })()
+        """))
+    try await waitForStudio(view, "document.getElementById('panel-breath') !== null")
+    sink.profile = ["programs": [["channel": 5, "program": 0, "bankMSB": 0, "bankLSB": 0]]]
+    try await waitForStudio(view, "document.getElementById('panel-tineMix') !== null")
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'mellotron'; group.dispatchEvent(new Event('change'));
+            const flute = document.getElementById('panel-tapeFlute');
+            flute.value='72'; flute.dispatchEvent(new Event('input'));
+            document.getElementById('panel-reset-tapeFlute').click();
+            return flute.value === '0';
+        })()
+        """))
+    let previousReads = sink.profileReads
+    sink.profile = ["programs": []]
+    let pollingDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while sink.profileReads <= previousReads && ContinuousClock.now < pollingDeadline { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(sink.profileReads > previousReads)
+    #expect(try await studioBool(view, "document.getElementById('panel-tapeFlute') !== null"))
+    #expect(try await studioBool(view, """
+        (() => {
+            const group = document.getElementById('panel-group');
+            group.value = 'follow'; group.dispatchEvent(new Event('change'));
+            return true;
+        })()
+        """))
+    try await waitForStudio(view, "document.getElementById('panel-profile-status').textContent.startsWith('Waiting')")
+    #expect(Array(sink.sent.suffix(2)) == [[0xb4,14,72], [0xb4,14,0]])
 }
 
 @MainActor private final class PairedPanelFixture: NSObject, WKScriptMessageHandlerWithReply {
     var sent: [[Int]] = []
+    var profile: [String: Any] = ["programs": []]
+    var profileReads = 0
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         if message.body as? String == "route" {
             replyHandler(["channel": 5, "part": "helper", "port": "Fixture Phone", "language": "en"], nil)
+        } else if message.body as? String == "profile" {
+            profileReads += 1
+            replyHandler(profile,nil)
         } else if let bytes = message.body as? [Int] {
             sent.append(bytes)
             replyHandler(true, nil)
