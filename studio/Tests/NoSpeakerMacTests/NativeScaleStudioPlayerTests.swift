@@ -11,12 +11,124 @@ private final class ManualTestOutput {
     var localNotes = [Double]()
     var bytes = [[UInt8]]()
     var localControls: [SensorCommand] = []
+    var selectedSounds: [String] = []
+    var muted: [Int] = []
+    var suspended = 0
+    var preferences: UserDefaults?
     var failOn: UInt8?
-    lazy var player = NativeScaleStudioPlayer(localPlay: { _, frequency in self.localNotes.append(frequency) }, localMute: { _ in },
-        localSuspend: {}, openPort: { self.opens += 1 }, send: { value in
+    lazy var player = NativeScaleStudioPlayer(localPlay: { _, frequency in self.localNotes.append(frequency) }, localMute: { self.muted.append($0) },
+        localSuspend: { self.suspended += 1 }, openPort: { self.opens += 1 }, send: { value in
             self.bytes.append(value)
             return self.failOn != value.first
-        }, closePort: { self.closes += 1 }, localControl: { self.localControls.append($0) })
+        }, closePort: { self.closes += 1 }, localControl: { self.localControls.append($0) },
+        preferences: preferences, localSelectSound: { self.selectedSounds.append($0) })
+}
+
+@Test func nativeScaleRecordedKanunDecodesEveryShippedFLACWithoutOpeningAudioHardware() throws {
+    let studio = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    let directory = studio.appendingPathComponent("Resources/scale-piano", isDirectory: true)
+    let references = ScaleSoundBank.references(for: "kanun")
+    let samples = try ScaleStudioSampleLoader.load(bank: "kanun", directory: directory)
+    let patch = try #require(ScaleSoundBank.patch(id: "kanun-sampled"))
+    #expect(samples.count == 18 && samples.count == references.count)
+    for (sample, reference) in zip(samples, references) {
+        #expect(sample.midi == reference.midi && sample.sampleRate > 0)
+        #expect(sample.frames.allSatisfy(\.isFinite) && sample.frames.contains { $0 != 0 })
+        var voice = try ScaleSoundVoice(patch: patch, frequency: 440 * pow(2, (reference.midi - 69) / 12),
+                                       sampleRate: 48_000, recording: sample)
+        var peak: Float = 0
+        var finite = true
+        for _ in 0..<14_400 {
+            let value = voice.nextSample()
+            finite = finite && value.isFinite
+            peak = max(peak, abs(value))
+        }
+        #expect(finite && peak > 0.00001 && peak < 1, "Decoded recording did not play: \(reference.file)")
+        voice.release()
+        for _ in 0..<9600 { _ = voice.nextSample() }
+        #expect(!voice.isActive)
+    }
+    #expect(throws: ScaleStudioSampleLoader.Failure.self) {
+        try ScaleStudioSampleLoader.load(bank: "kanun", directory: directory.appendingPathComponent("missing-bank"))
+    }
+    #expect(throws: ScaleStudioSampleLoader.Failure.self) {
+        try ScaleStudioSampleLoader.load(bank: "unknown-bank", directory: directory)
+    }
+}
+
+@MainActor
+@Test func nativeScaleSoundSelectionRestoresStableIDWithoutOpeningAudioOrMIDI() throws {
+    let suite = "ScaleSoundTests-" + UUID().uuidString
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
+    let range = try #require(MIDIPanelNoteRange(low: 48, high: 84))
+    preferences.set(try JSONEncoder().encode(range), forKey: "TIHULU.scaleManual.noteRange.v1")
+    preferences.set("glass-pad", forKey: "TIHULU.scaleManual.sound.v1")
+    let fixture = ManualTestOutput()
+    fixture.preferences = preferences
+    let player = fixture.player
+    #expect(player.soundID == "glass-pad" && fixture.selectedSounds == ["glass-pad"])
+    #expect(player.panelNoteRange == range)
+    #expect(fixture.opens == 0 && fixture.bytes.isEmpty && fixture.localNotes.isEmpty && fixture.suspended == 0)
+    #expect(player.selectSound("kanun-sampled", owner: UUID(), session: player.panelSession))
+    #expect(preferences.string(forKey: "TIHULU.scaleManual.sound.v1") == "kanun-sampled")
+    #expect(player.panelNoteRange == range && fixture.opens == 0 && fixture.localNotes.isEmpty)
+    let restored = ManualTestOutput()
+    restored.preferences = preferences
+    #expect(restored.player.soundID == "kanun-sampled")
+    preferences.set("deleted-or-malformed", forKey: "TIHULU.scaleManual.sound.v1")
+    let invalid = ManualTestOutput()
+    invalid.preferences = preferences
+    #expect(invalid.player.soundID == ScaleSoundBank.defaultID)
+    #expect(invalid.opens == 0 && invalid.bytes.isEmpty && invalid.localNotes.isEmpty)
+}
+
+@MainActor
+@Test func nativeScaleSoundSwitchReleasesOwnedNotesWithoutChangingMIDIProgramOrTuning() throws {
+    let fixture = ManualTestOutput(), view = UUID(), gesture = UUID(), other = UUID()
+    let player = fixture.player, session = player.panelSession
+    let tuning = try #require(MicrotonalKeyboardTuning(degrees: [0,150,700], rootMIDI: 60))
+    let map = try #require(PhysicalKeyboardScaleMap(tuning: tuning, inputRoot: 60, layout: .allKeys))
+    let pitch = try #require(ScalePianoKeys.pitch(61, map: map, locked: true))
+    player.begin(view, gesture: gesture, pitch: pitch, output: .both)
+    #expect(!player.selectSound("flute", owner: other, session: session))
+    #expect(!player.selectSound("unknown-sound", owner: view, session: session))
+    #expect(player.current == pitch && fixture.muted.isEmpty)
+    #expect(player.selectSound("clarinet", owner: view, session: session))
+    #expect(player.current == nil && player.soundingKeys.isEmpty && player.connected)
+    #expect(fixture.muted == [1] && fixture.suspended == 1)
+    #expect(fixture.bytes.contains([0x81, pitch.anchor, 0]))
+    #expect(!fixture.bytes.contains { $0[0] & 0xf0 == 0xc0 })
+    player.move(view, gesture: gesture, pitch: pitch, output: .both)
+    #expect(fixture.localNotes.count == 1)
+    player.begin(view, gesture: UUID(), pitch: pitch, output: .both)
+    #expect(fixture.localNotes == [pitch.frequency, pitch.frequency])
+    #expect(fixture.bytes.contains([0xe1, UInt8(pitch.bend & 127), UInt8(pitch.bend >> 7)]))
+    player.stopAll()
+    #expect(!player.selectSound("flute", owner: view, session: session))
+    #expect(player.soundID == "clarinet")
+}
+
+@MainActor
+@Test func nativeScaleSoundSwitchDoesNotPersistWhenOwnedMIDIReleaseFails() throws {
+    let suite = "ScaleSoundFailureTests-" + UUID().uuidString
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
+    let fixture = ManualTestOutput(), view = UUID()
+    fixture.preferences = preferences
+    let player = fixture.player, session = player.panelSession
+    let map = try #require(PhysicalKeyboardScaleMap.standardLock(intervals: [0,4,7], root: 60))
+    let pitch = try #require(ScalePianoKeys.pitch(60, map: map, locked: true))
+    player.begin(view, gesture: UUID(), pitch: pitch, output: .both)
+    fixture.failOn = 0x81
+    #expect(!player.selectSound("ney", owner: view, session: session))
+    #expect(player.soundID == ScaleSoundBank.defaultID && preferences.string(forKey: "TIHULU.scaleManual.sound.v1") == nil)
+    #expect(player.current == nil && !player.connected && player.error != nil)
+    #expect(fixture.selectedSounds == [ScaleSoundBank.defaultID])
+    fixture.failOn = nil
+    #expect(player.selectSound("ney", owner: view, session: player.panelSession))
+    #expect(player.soundID == "ney" && preferences.string(forKey: "TIHULU.scaleManual.sound.v1") == "ney")
 }
 
 @MainActor

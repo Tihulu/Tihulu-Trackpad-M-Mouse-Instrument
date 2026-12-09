@@ -129,6 +129,21 @@
       "status": "Mac Preview; user-enabled Pocket MIDI and game controller inputs share a compatible Force Touch trackpad. Physical acceptance is pending."
     },
     {
+      "id": "scale-piano-sounds",
+      "api": ["ScaleSoundBank", "ScaleSoundPatch", "ScaleSoundVoice", "ScaleSoundMixer"],
+      "source": [
+        "studio/Resources/scale-piano/sound-bank.json",
+        "studio/Resources/scale-piano/engine.js",
+        "studio/Sources/NoSpeakerCore/ScaleSoundCatalogue.swift",
+        "studio/Sources/NoSpeakerCore/ScaleSoundRenderer.swift",
+        "studio/Sources/NoSpeakerCore/ScaleSoundMixer.swift",
+        "studio/Sources/NoSpeakerStudio/NativeScaleStudioPlayer.swift",
+        "docs/SCALE_PIANO_SOUND_BANKS.md"
+      ],
+      "cli": [],
+      "status": "Draft shared catalogue: 50 built-in sounds across browser, native Scale Piano and AU/VST3. Recorded Kanun plus 49 synthesized models. Native builds, hardware listening and DAW acceptance are separate gates."
+    },
+    {
       "id": "haptic-mixing",
       "api": [
         "HapticFrameMixer"

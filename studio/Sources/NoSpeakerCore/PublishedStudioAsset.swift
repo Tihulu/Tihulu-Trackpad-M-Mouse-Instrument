@@ -51,6 +51,8 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/tuned-midi.js",
         "scale-piano/app.js",
         "scale-piano/engine.js",
+        "scale-piano/sound-bank.js",
+        "scale-piano/sound-bank.json",
         "scale-piano/index.html",
         "scale-piano/samples/CREDITS.md",
         "scale-piano/samples/kanun-53.flac",

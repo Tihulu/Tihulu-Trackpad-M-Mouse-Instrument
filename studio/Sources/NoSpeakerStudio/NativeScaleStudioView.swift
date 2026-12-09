@@ -111,6 +111,7 @@ private struct ScaleStudioManual: View {
                         in: RoundedRectangle(cornerRadius: 9))
             Text(t("Hold or slide to play. Click the piano, then use A W S E D F T G Y H U J K for chords."))
                 .font(.caption).foregroundStyle(.secondary)
+            soundSelector
             Picker(t("Scale library"), selection: $family) {
                 ForEach(ManualFamily.allCases, id: \.self) { Text(t($0.rawValue)).tag($0) }
             }.pickerStyle(.segmented)
@@ -202,6 +203,35 @@ private struct ScaleStudioManual: View {
         .onChange(of: locked) { _ in player.leave(viewID); loadEdit() }
         .onChange(of: output) { _ in player.leave(viewID) }
         .onDisappear { player.leave(viewID) }
+    }
+
+    private var soundSelector: some View {
+        let session = player.panelSession
+        return VStack(alignment: .leading, spacing: 4) {
+            Picker(language == "tr" ? "Dahili ses" : "Built-in sound", selection: Binding(
+                get: { player.soundID },
+                set: { _ = player.selectSound($0, owner: viewID, session: session) }
+            )) {
+                ForEach(ScaleSoundBank.groups) { group in
+                    Section(group.name(language: language)) {
+                        ForEach(ScaleSoundBank.patches.filter { $0.group == group.id }) { patch in
+                            Text(patch.name(language: language)).tag(patch.id)
+                        }
+                    }
+                }
+            }
+            .disabled(!allowPlaying || !output.playsSound || !player.panelAvailable(for: viewID))
+            if output == .midi {
+                Text(language == "tr" ? "MIDI sesi i\u{00e7}in al\u{0131}c\u{0131} uygulamadaki enstr\u{00fc}man\u{0131} se\u{00e7}in."
+                     : "For MIDI sound, choose the instrument in the receiving app.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if let patch = ScaleSoundBank.patch(id: player.soundID) {
+                Text(patch.kind == .sample
+                     ? (language == "tr" ? "Ger\u{00e7}ek kanun kay\u{0131}tlar\u{0131}" : "Recorded Kanun samples")
+                     : (language == "tr" ? "Modellenmi\u{015f} enstr\u{00fc}man sesi" : "Modeled instrument sound"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var midiPanel: some View {
