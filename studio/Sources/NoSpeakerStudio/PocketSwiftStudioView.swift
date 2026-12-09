@@ -15,6 +15,7 @@ struct PocketSwiftStudioView: View {
     let openDrumEditor: () -> Void
     @State private var tab = Tab.remote
     @State private var showsDAW = false
+    @AppStorage("TIHULU.pocket.daw.language.v1") private var dawLanguage = ""
     @AppStorage("TIHULU.pocket.source.v1") private var source = SensorSource.phone
     @AppStorage("TIHULU.pocket.role.v1") private var role = PlaySetupMobileRole.notes
     @State private var prepared: InstrumentPatch?
@@ -44,8 +45,8 @@ struct PocketSwiftStudioView: View {
             VStack(alignment:.leading,spacing:13) {
                 StudioRoomHeading(room:.pocket,language:language,goBack:back)
                 DisclosureGroup(isExpanded:$showsDAW) {
-                    PocketDAWPanel(route:studio.pocketDAW,language:language)
-                } label: { Text(t("Bluetooth MIDI pairing with Logic / DAW")) }
+                    PocketDAWPanel(route:studio.pocketDAW,language:language,languageOverride:$dawLanguage)
+                } label: { Text(pocketDAWText("Bluetooth MIDI pairing with Logic / DAW",language:dawLanguage.isEmpty ? language : dawLanguage)) }
                 if isTile { tabPicker.pickerStyle(.menu) }
                 else { tabPicker.pickerStyle(.segmented) }
                 switch tab {

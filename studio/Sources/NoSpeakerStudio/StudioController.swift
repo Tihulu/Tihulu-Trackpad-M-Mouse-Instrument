@@ -1087,7 +1087,7 @@ final class StudioController: ObservableObject {
         groupGamepadStatus = closed ? "Group MIDI ports closed." : "Group close refused or disposal failed; retry cleanup."
     }
 
-    let pocketDAW = PocketRoomDAW()
+    private(set) lazy var pocketDAW = PocketRoomDAW(logicSource:patchMIDI)
     private var pocketPanelGestures = PocketPanelGestures()
 
     var pocketPanelSession: UUID? {

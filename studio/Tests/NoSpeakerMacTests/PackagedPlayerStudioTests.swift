@@ -447,14 +447,37 @@ private final class PocketWireRecorder: @unchecked Sendable {
 
     // The Swift Play Setup room uses the same physical destination. Verify its
     // own test-note gate and the cleanup of a playing phone/tablet performance.
-    let room = PocketRoomDAW()
+    let defaultSource = ChordMIDIOutput(name:"Pocket Logic test " + UUID().uuidString)
+    let room = PocketRoomDAW(logicSource:defaultSource)
+    room.prepareLogicSource()
+    let defaultWire = PocketWireRecorder()
+    var defaultInput = MIDIPortRef()
+    let createInput = MIDIInputPortCreateWithProtocol(client,"Pocket Logic receiver" as CFString,._1_0,&defaultInput) { @Sendable packets,_ in
+        defaultWire.append(packets)
+    }
+    try #require(createInput == noErr && defaultInput != 0 && defaultSource.registeredEndpoint != 0)
+    defer { MIDIPortDispose(defaultInput) }
+    try #require(MIDIPortConnectSource(defaultInput,defaultSource.registeredEndpoint,nil) == noErr)
+    room.testNote()
+    let defaultDeadline = ContinuousClock.now.advanced(by:.seconds(4))
+    while defaultWire.words().count < 2 && ContinuousClock.now < defaultDeadline { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(defaultWire.words() == [0x20903c60,0x20803c00])
+    // Switching to an external output during a default-source test releases
+    // only the original source/channel. The new destination receives no note.
+    room.testNote()
     room.output.refresh()
     try #require(room.output.destinations.contains(where: { $0.id == id }))
     room.select(id,channel:8)
+    let switched = ContinuousClock.now.advanced(by:.seconds(4))
+    while defaultWire.words().count < 4 && ContinuousClock.now < switched { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(defaultWire.words() == [0x20903c60,0x20803c00,0x20903c60,0x20803c00])
+    #expect(wire.words() == [0x20933c60,0x20833c00])
+    #expect(pocketDAWText("Send test note",language:"de") == "Testnote senden")
+    #expect(pocketDAWText("Send test note",language:"tr") == "Test notası gönder")
     room.testNote()
     let released = ContinuousClock.now.advanced(by:.seconds(4))
     while wire.words().count < 4 && ContinuousClock.now < released { try await Task.sleep(for:.milliseconds(15)) }
-    #expect(Array(wire.words().suffix(2)) == [0x20973c58,0x20873c00])
+    #expect(Array(wire.words().suffix(2)) == [0x20973c60,0x20873c00])
     room.mirror(.init(.init(.note,channel:0,number:65),value:109))
     room.stop()
     let silenced = ContinuousClock.now.advanced(by:.seconds(4))
