@@ -46,7 +46,12 @@ void run(const juce::File& archive) {
     const auto url = studio.openStudioForArchive(archive);
     if (url.isEmpty()) throw std::runtime_error("Gamepad processor did not open its packaged studio");
 
-    auto view = tihulu::makeMacGamepadView(url);
+    // Keep the witness outside WebKit. window.name can be cleared when the
+    // old document is replaced, even after its pagehide listener ran.
+    auto pagehide = std::make_shared<std::optional<juce::var>>();
+    const auto probe = juce::WebBrowserComponent::Options{}.withEventListener(
+        "tihuluFixturePagehide", [pagehide](juce::var report) { *pagehide = std::move(report); });
+    auto view = tihulu::makeMacGamepadView(url, probe);
     juce::DocumentWindow host("Gamepad Studio test", juce::Colours::black, 0);
     host.setUsingNativeTitleBar(true);
     view->setSize(900, 620);
@@ -73,10 +78,34 @@ void run(const juce::File& archive) {
             && status.recipients === 4 && status.returnControl && status.start ? 'ready' : JSON.stringify(status);
     })())JS", "Packaged Gamepad Studio or its native adapter did not start");
 
+    // Capture the actual output before replacing the lease. The adapter's
+    // pagehide listener runs first, so the native witness sees its cleared
+    // gamepads and the bridge's disconnected MIDI port on the original page.
+    const auto armed = evaluate(*view, R"JS((() => {
+        window.fixtureLeaseProbeArmed = false;
+        navigator.requestMIDIAccess().then(access => {
+            const port = access.outputs.get(window.TihuluFX.outputId);
+            const sourceURL = location.href;
+            if (!port) return;
+            window.addEventListener('pagehide', () => {
+                window.__JUCE__.backend.emitEvent('tihuluFixturePagehide', {
+                    url: sourceURL,
+                    pads: navigator.getGamepads().length,
+                    midiState: port.state,
+                    midiConnection: port.connection
+                });
+            }, {once:true});
+            window.fixtureLeaseProbeArmed = true;
+        });
+        return 'arming';
+    })())JS");
+    if (armed != "arming") throw std::runtime_error("Could not arm the native cleanup witness");
+    awaitPage(*view, "window.fixtureLeaseProbeArmed === true ? 'ready' : 'waiting'",
+              "Could not capture the original Gamepad MIDI output");
+
     // Loading the real boot route grants a fresh lease, like opening another
     // editor. The original heartbeat receives 409 and must retire its own page.
     const auto lease = evaluate(*view, R"JS((() => {
-        window.addEventListener('pagehide', () => { window.name = 'old-gamepad-released'; }, {once:true});
         void fetch(new URL('../boot.js', location.href), {cache:'no-store'});
         return 'requested';
     })())JS");
@@ -85,11 +114,27 @@ void run(const juce::File& archive) {
     awaitPage(*view, R"JS((() => {
         const heading = document.querySelector('main h1')?.textContent;
         const ended = heading === 'Studio session ended' || heading === 'Stüdyo oturumu sona erdi';
-        const clean = location.protocol === 'blob:' && window.name === 'old-gamepad-released'
-            && !window.tihuluEmbeddedGamepad && !window.TihuluFX && !document.querySelector('#rumble')
-            && !Object.hasOwn(navigator, 'getGamepads');
-        return ended && clean ? 'ready' : JSON.stringify({url:location.href, heading, name:window.name, clean});
+        const status = {
+            url: location.href, heading,
+            blob: location.protocol === 'blob:',
+            adapterRemoved: !window.tihuluEmbeddedGamepad,
+            bridgeRemoved: !window.TihuluFX,
+            rumbleRemoved: !document.querySelector('#rumble'),
+            gamepadsRemoved: !Object.hasOwn(navigator, 'getGamepads')
+        };
+        return ended && status.blob && status.adapterRemoved && status.bridgeRemoved
+            && status.rumbleRemoved && status.gamepadsRemoved ? 'ready' : JSON.stringify(status);
     })())JS", "Original Gamepad editor was not retired");
+
+    const auto witnessDeadline = juce::Time::getMillisecondCounterHiRes() + 2000;
+    while (!pagehide->has_value() && juce::Time::getMillisecondCounterHiRes() < witnessDeadline) dispatchFor(0.01);
+    if (!pagehide->has_value()) throw std::runtime_error("Original Gamepad pagehide did not reach the native witness");
+    const auto& report = pagehide->value();
+    const auto pads = report["pads"];
+    const bool padsCleared = (pads.isInt() || pads.isInt64() || pads.isDouble()) && double(pads) == 0.0;
+    if (report["url"].toString() != url || !padsCleared
+        || report["midiState"].toString() != "disconnected" || report["midiConnection"].toString() != "closed")
+        throw std::runtime_error(("Original Gamepad pagehide cleanup failed: " + juce::JSON::toString(report,true)).toStdString());
 
     // The replacement remains visible. Even an empty native controller frame
     // would be sent every 500 ms if the revoked document's polling stayed active.
@@ -117,7 +162,7 @@ int main(int argc, char** argv) {
             juce::ScopedJuceInitialiser_GUI gui;
             [NSApp finishLaunching];
             run(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[1])));
-            std::cout << "PASS packaged macOS Gamepad editor: WK native frames, vibration controls, lease retirement and stopped native polling\n";
+            std::cout << "PASS packaged macOS Gamepad editor: native pagehide witness, MIDI and adapter cleanup, lease retirement and stopped native polling\n";
         } catch (const std::exception& e) {
             std::cerr << "FAIL " << e.what() << '\n';
             return 1;

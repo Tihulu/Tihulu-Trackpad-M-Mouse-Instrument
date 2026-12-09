@@ -4,5 +4,6 @@
 #include <memory>
 
 namespace tihulu {
-std::unique_ptr<juce::WebBrowserComponent> makeMacGamepadView(const juce::String& editorURL);
+std::unique_ptr<juce::WebBrowserComponent> makeMacGamepadView(
+    const juce::String& editorURL, const juce::WebBrowserComponent::Options& options = {});
 }

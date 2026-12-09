@@ -418,7 +418,9 @@ import NoSpeakerCore
     let midi: NativeStudioMIDIBridge
     var sent: [[Int]] = []
     var bluetoothSetupRequests = 0
-    init(name: String, pocket: Bool = false) { midi = NativeStudioMIDIBridge(outputName:name,pocketSystemOutputs:pocket) }
+    init(name: String, pocket: Bool = false) {
+        midi = NativeStudioMIDIBridge(outputName: name, pocketSystemOutputs: pocket, tracksPocketPrograms: pocket)
+    }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
