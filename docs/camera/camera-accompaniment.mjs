@@ -1,7 +1,7 @@
-import {cameraLanguage} from './camera-language.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
-import {Sequencer,SEQUENCE_PATTERNS} from './accompaniment-clock.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
-import {performanceTimers} from './performance-timers.aa507eaa667c3ebc6081108500fa3bf5cacf0f7b.mjs';
+import {cameraLanguage} from './camera-language.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {Sequencer,SEQUENCE_PATTERNS} from './accompaniment-clock.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {performanceTimers} from './performance-timers.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];

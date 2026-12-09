@@ -1,8 +1,8 @@
-import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.js';
-import {normalizeNoteRange,noteInRange} from './note-range.js';
-import {createDrumSynth} from './drums.mjs';
-import {performanceTimers} from './performance-timers.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.mjs";
+import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {normalizeNoteRange,noteInRange} from './note-range.c0c5bcf0ecc622d340f247523176380c7c5280e7.js';
+import {createDrumSynth} from './drums.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {performanceTimers} from './performance-timers.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.c0c5bcf0ecc622d340f247523176380c7c5280e7.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
