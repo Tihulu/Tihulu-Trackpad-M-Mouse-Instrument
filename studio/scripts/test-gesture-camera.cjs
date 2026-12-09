@@ -1142,7 +1142,7 @@ const player=path.join(__dirname,"../Resources/gesture-player");
 for(const [scenario,title] of Object.entries(cases)) test(title,()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"tihulu-camera-"));
   try{
-    for(const filename of fs.readdirSync(player).filter(name=>/\.(?:mjs|css)$/.test(name)))
+    for(const filename of fs.readdirSync(player).filter(name=>/\.(?:m?js|css)$/.test(name)))
       fs.copyFileSync(path.join(player,filename),path.join(directory,filename));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),'export async function loadPlayerTracker(){return {detect: window.fixtureDetection,close(){}}}');
     const index=fs.readFileSync(path.join(player,"index.html"),"utf8").replace(/<script type="module" src="\.\/player.mjs"><\/script>/,"");

@@ -23,6 +23,14 @@ const labels = {
   highest:['Highest note','En yüksek nota','Höchste Note'],
   resetRange:['Reset note range','Nota aralığını sıfırla','Notenbereich zurücksetzen'],
   automaticRange:['Default range','Varsayılan aralık','Standardbereich'],
+  applyAll:['Apply to all instruments','Tüm enstrümanlara uygula','Auf alle Instrumente anwenden'],
+  applyGuide:['Copy this panel’s controls, pitch behaviour and note range to every instrument.',
+    'Bu panelin kontrollerini, pitch bend davranışını ve nota aralığını tüm enstrümanlara kopyala.',
+    'Regler, Pitchbend-Verhalten und Notenbereich dieses Panels auf alle Instrumente übertragen.'],
+  applyingAll:['Applying panel settings…','Panel ayarları uygulanıyor…','Panel-Einstellungen werden angewendet…'],
+  appliedAll:['Panel settings applied','Panel ayarları uygulandı','Panel-Einstellungen angewendet'],
+  applySkipped:['Unavailable controls or note ranges were skipped.','Kullanılamayan kontroller ve nota aralıkları atlandı.','Nicht verfügbare Regler oder Notenbereiche wurden übersprungen.'],
+  applyCancelled:['Application cancelled after a routing change.','Yönlendirme değiştiği için uygulama iptal edildi.','Anwendung nach einer Routing-Änderung abgebrochen.'],
   invalidRange:['Lowest note must not exceed highest note.','En düşük nota, en yüksek notadan büyük olamaz.','Die tiefste Note darf nicht über der höchsten liegen.'],
   presets:['Panel presets','Panel presetleri','Panel-Presets'],
   preset:['Preset','Preset','Preset'],presetName:['Name','Ad','Name'],
@@ -101,6 +109,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   const selectionKey=storageKey+'-selection-v1',settingsKey=storageKey+'-settings-v1',presetsKey=storageKey+'-presets-v1';
   let selection = 'play', group = 'play', target = 'auto', part, route, signature, profileSignature, languageIndex=0;
   let bankVersion=0, destroyed=false, pitchWheelTimer=0, rangeSignature, rangeInvalid=false;
+  let applyVersion=0, applyingAll=false;
   let pointer = null, originX = 0, wheelDistance = 0, keyboard = false, locked = false;
   let cc = assignableCCs[0], presets=[], storedPresets=null;
   const pitchModes=new Map(),values = new Map(), pending = new Map(), destinations = new Map();
@@ -121,13 +130,16 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     const value=typeof targetLabels==='function'?targetLabels(id,['en','tr','de'][languageIndex]):targetLabels[id];
     return Array.isArray(value)?value[languageIndex]??value[0]:value??tr(id);
   };
-  const wire = ()=>route?.mode !== 'internal' && engine.ports().outputs.some(port=>port.id===route?.output);
-  const canPlay = spec=>{
-    if(!route)return false;
-    if(canControl)return (wire() || route.mode!=='midi') && Boolean(canControl(part,spec,route));
-    return wire() || (route.mode!=='midi' && !spec.wireOnly &&
-      !(part==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
+  const wireAt = destinationRoute=>destinationRoute?.mode !== 'internal' && engine.ports().outputs.some(port=>port.id===destinationRoute?.output);
+  const canPlayAt = (destination,spec,destinationRoute=engine.routes[destination])=>{
+    if(!destinationRoute)return false;
+    if(canControl)return (wireAt(destinationRoute) || destinationRoute.mode!=='midi') && Boolean(canControl(destination,spec,destinationRoute));
+    return wireAt(destinationRoute) || (destinationRoute.mode!=='midi' && !spec.wireOnly &&
+      !(destination==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
   };
+  const canPlay = spec=>canPlayAt(part,spec,route);
+  const canRangeAt=(destination,destinationRoute=engine.routes[destination])=>typeof getNoteRange==='function' &&
+    typeof setNoteRange==='function' && (canSetNoteRange?.(destination,destinationRoute)??destination!=='drums');
   const pitchMode=()=>pitchModes.get(part)??'spring';
   const saveSettings=()=>{
     try {localStorage.setItem(settingsKey,JSON.stringify({version:1,pitchModes:Object.fromEntries(pitchModes)}));} catch {}
@@ -156,7 +168,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   function defaultRange() {return normalizePanelRange(getDefaultNoteRange?.(part)??null)??{low:0,high:127};}
   function noteName(note) {return ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][note%12]+(Math.floor(note/12)-1);}
   function drawRange(force=false) {
-    const available=typeof getNoteRange==='function' && typeof setNoteRange==='function' && (canSetNoteRange?.(part,route)??part!=='drums');
+    const available=canRangeAt(part,route);
     find('range').hidden=!available;
     if(!available) return;
     const explicit=storedRange(),effective=explicit??defaultRange();
@@ -172,6 +184,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     find('range-status').dataset.error='false';
   }
   function applyRange() {
+    cancelApply();
     const range={low:Number(find('lowest').value),high:Number(find('highest').value)};
     if(normalizePanelRange(range)===undefined || setNoteRange(part,range)===false) {
       rangeInvalid=true;
@@ -182,7 +195,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     drawRange(true);
   }
   find('lowest').onchange=find('highest').onchange=applyRange;
-  find('reset-range').onclick=()=>{setNoteRange?.(part,null);drawRange(true);};
+  find('reset-range').onclick=()=>{cancelApply();setNoteRange?.(part,null);drawRange(true);};
   function drawPresets(selected=find('presets').value) {
     const menu=find('presets');
     menu.replaceChildren(new Option(tr('choosePreset'),''),...presets.map(preset=>new Option(preset.name,preset.id)));
@@ -206,6 +219,73 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     for(const [entry,value] of values)if(entry.startsWith(part+'/'))amounts[entry.slice(part.length+1)]=value;
     return normalizePanelPreset({id,name,group:selection,cc,pitchMode:pitchMode(),range:storedRange(),values:amounts});
   }
+  function cancelApply(routeChanged=false) {
+    applyVersion++;
+    if(applyingAll) {
+      applyingAll=false;
+      find('apply-status').textContent=routeChanged?tr('applyCancelled'):'';
+    }
+  }
+  find('apply-all').onclick=()=>{
+    if(rangeInvalid){find('apply-status').textContent=tr('invalidRange');return;}
+    const settings=snapshot('apply-all','Panel settings');if(!settings)return;
+    const copyRange=canRangeAt(part,route);
+    cancelApply();setLocked(false);
+    if(pitchMode()==='spring')releasePitch();
+    pending.clear();
+    const version=applyVersion,plans=Object.entries(engine.routes).map(([destination,destinationRoute])=>({
+      destination,route:destinationRoute,signature:JSON.stringify(destinationRoute),wire:wireAt(destinationRoute)
+    }));
+    let remaining=plans.length,applied=0,unavailable=false;
+    applyingAll=true;find('apply-status').textContent=tr('applyingAll');
+    // Sustain is a live gesture, never part of a copied setting. Withdraw only
+    // this panel's claim; hardware pedals and other performance owners survive.
+    for(const {destination} of plans)engine.releaseControl(destination,'panel-sustain');
+    const complete=()=>{
+      if(version!==applyVersion || destroyed)return;
+      if(--remaining>0)return;
+      applyingAll=false;
+      find('apply-status').textContent=tr('appliedAll')+' · '+applied+'/'+plans.length+
+        (unavailable?' · '+tr('applySkipped'):'');
+    };
+    for(const plan of plans)perform(()=>{
+      if(destroyed || version!==applyVersion)return;
+      const {destination}=plan,live=engine.routes[destination];
+      if(plans.some(saved=>engine.routes[saved.destination]!==saved.route ||
+        JSON.stringify(engine.routes[saved.destination])!==saved.signature || wireAt(engine.routes[saved.destination])!==saved.wire)) {
+        cancelApply(true);return;
+      }
+      if(live.mode==='midi' && !plan.wire){unavailable=true;complete();return;}
+      const supported=new Map();
+      for(const [action,value] of Object.entries(settings.values)) {
+        const spec=panelControls.find(control=>control.action===action)??{action,wireOnly:true};
+        if(canPlayAt(destination,spec,live))supported.set(action,value);else unavailable=true;
+      }
+      for(const [id] of [...values])if(id.startsWith(destination+'/')) {
+        const action=id.slice(destination.length+1);
+        if(!supported.has(action))engine.releaseControl(destination,'panel-'+action);
+        values.delete(id);pending.delete(id);
+      }
+      pitchModes.set(destination,settings.pitchMode);
+      if(copyRange) {
+        if(canRangeAt(destination,live)) {
+          if(setNoteRange(destination,settings.range)===false)unavailable=true;
+        } else if(settings.range!==null)unavailable=true;
+      }
+      // Route callbacks may synchronously refresh the panel. Keep checking the
+      // intended destination, rather than whichever target is now on screen.
+      if(destroyed || version!==applyVersion)return;
+      if(engine.routes[destination]!==live || JSON.stringify(live)!==plan.signature){cancelApply(true);return;}
+      destinations.set(destination,{signature:plan.signature,available:engine.ports().outputs.some(port=>port.id===live.output)});
+      for(const [action,value] of supported) {
+        values.set(key(destination,action),value);
+        engine.control(destination,action,action==='pitch'?value/(value<0?8192:8191):value/127,'panel-'+action);
+      }
+      saveSettings();applied++;
+      if(destination===part)refresh(true);
+      complete();
+    });
+  };
   find('presets').onchange=()=>{
     const preset=pickedPreset();if(preset)find('preset-name').value=preset.name;
     find('preset-status').textContent='';drawPresets();
@@ -244,7 +324,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   find('preset-load').onclick=()=>{
     syncPresets();
     const preset=pickedPreset();if(!preset)return;
-    releaseGestures();bankVersion++;
+    cancelApply();releaseGestures();bankVersion++;
     for(const [id] of [...values])if(id.startsWith(part+'/')) {
       const action=id.slice(part.length+1);
       if(!Object.hasOwn(preset.values,action))release(action);
@@ -299,11 +379,14 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     } catch {presetStatus('invalidFile',true);}
   };
   pitchModeSelect.onchange=()=>{
+    cancelApply();
+    clearTimeout(pitchWheelTimer);pitchWheelTimer=0;
     pitchModes.set(part,pitchModeSelect.value==='keep'?'keep':'spring');
     if(pitchMode()==='spring')releasePitch();
     saveSettings();
   };
   function send(action, value, guardBank=true) {
+    cancelApply();
     const destination = part, intendedRoute = route, id = key(part,action), token = {}, version=bankVersion;
     pending.set(id,token);
     perform(()=>{
@@ -454,7 +537,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     labelReset(reset,name,format(spec.initial));
     input.disabled=reset.disabled=!canPlay(spec);
     input.oninput=()=>apply(spec.binary?(input.checked?127:0):Number(input.value));
-    reset.onclick=()=>{ if(pitch) releasePitch(); else apply(spec.initial); };
+    reset.onclick=()=>{ cancelApply();if(pitch) releasePitch(); else apply(spec.initial); };
     if(pitch) {
       let pitchPointer=null;
       input.onpointerdown=event=>{
@@ -516,6 +599,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     const nextProfileSignature=JSON.stringify(selection==='follow'?profile:null);
     const redraw = force || signature!==nextSignature || languageIndex!==nextLang || profileSignature!==nextProfileSignature;
     if(part && (selected!==part || nextSignature!==signature)) {
+      if(selected===part && nextSignature!==signature)cancelApply(true);
       releaseGestures();
       for(const id of pending.keys()) if(id.startsWith(part+'/')) pending.delete(id);
     }
@@ -524,6 +608,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
       const current = engine.routes[name];
       const available = current && engine.ports().outputs.some(p=>p.id===current.output);
       if(current && old.signature===JSON.stringify(current) && old.available===available) continue;
+      cancelApply(true);
       for(const id of [...values.keys()]) if(id.startsWith(name+'/')) {
         engine.releaseControl(name,'panel-'+id.slice(name.length+1));
         values.delete(id); pending.delete(id);
@@ -538,6 +623,8 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     options(parts,['auto',...Object.keys(engine.routes)],target);
     options(sections,groups,selection);
     options(pitchModeSelect,['spring','keep'],pitchMode());
+    find('apply').hidden=Object.keys(engine.routes).length<2;
+    find('apply-all').title=tr('applyGuide');
     drawRange(true);drawPresets();
     const profileStatus=find('profile-status');
     profileStatus.hidden=selection!=='follow';
@@ -555,9 +642,10 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     try { localStorage.setItem(selectionKey,selection); } catch {}
     refresh(true);
   };
-  const onToggle=event=>{if(event.target===root && !root.open)releaseGestures();};
+  const onToggle=event=>{if(event.target===root && !root.open){cancelApply();releaseGestures();}};
   root.addEventListener('toggle',onToggle);
   function clearOwners() {
+    cancelApply();
     for(const [id] of values) {
       const split=id.indexOf('/'),name=id.slice(0,split),action=id.slice(split+1);
       engine.releaseControl(name,'panel-'+action);
@@ -566,9 +654,10 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
   }
   function reset() {releaseGestures();clearOwners();refresh(true);}
   const reveal=()=>{if(location.hash==='#midi-panel') root.open=true;};
-  const onVisibility=()=>{if(document.hidden)releaseGestures();};
+  const loseFocus=()=>{cancelApply();releaseGestures();};
+  const onVisibility=()=>{if(document.hidden)loseFocus();};
   reveal(); window.addEventListener('hashchange',reveal);
-  window.addEventListener('blur',releaseGestures);
+  window.addEventListener('blur',loseFocus);
   window.addEventListener('storage',onStorage);
   document.addEventListener('visibilitychange',onVisibility);
   const observer=new MutationObserver(()=>refresh());
@@ -578,7 +667,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     releaseGestures();clearOwners();destroyed=true;
     observer.disconnect();root.removeEventListener('toggle',onToggle);
     window.removeEventListener('hashchange',reveal);
-    window.removeEventListener('blur',releaseGestures);
+    window.removeEventListener('blur',loseFocus);
     window.removeEventListener('storage',onStorage);
     document.removeEventListener('visibilitychange',onVisibility);
   }

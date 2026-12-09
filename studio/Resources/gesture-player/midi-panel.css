@@ -46,6 +46,8 @@
 .pocket-midi-panel .panel-note { display:block; padding:5px 16px 12px; margin:0; line-height:1.4; background:transparent; border:0; border-radius:0; }
 .pocket-midi-panel .panel-range { align-items:end; margin-top:12px; }
 .pocket-midi-panel .panel-range .panel-note { padding:0 0 4px; }
+.pocket-midi-panel .panel-apply { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:12px 16px 0; }
+.pocket-midi-panel .panel-apply .panel-note { padding:0; flex:1 1 200px; }
 .pocket-midi-panel .panel-range [aria-invalid=true] { border-color:#a23725; }
 .pocket-midi-panel .panel-presets { margin:12px 16px 0; border:1px solid var(--panel-line); border-radius:8px; background:#f3f5ed; }
 .pocket-midi-panel .panel-presets summary { padding:8px 12px; font-size:13px; }

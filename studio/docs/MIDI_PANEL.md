@@ -16,6 +16,16 @@ Lowest note and Highest note constrain musical pitches before MIDI anchor roundi
 
 Native input-room range edits re-arm the same frozen mapping. Native Scale preserves each sounding member's tuning when a panel bend is added or removed.
 
+## Apply to all instruments
+
+Pocket and Controller / Gamepad show **Apply to all instruments** when their panel has more than one target. The button copies the selected instrument's explicitly edited controls from every bank, pitch-bend behaviour and supported note range to every available target. Controller applies the snapshot to all four players. The selected instrument and control-bank view stay in place.
+
+The operation releases panel sustain and centres a transient spring bend. An explicit Keep bend is copied. Each destination retains its own output, MIDI channel and other routing; a hardware pedal or another control owner is preserved. Old destination controls that are absent from the source snapshot lose only their panel contribution.
+
+Unavailable outputs, unsupported controls and drum note ranges are skipped and reported. A drum source without note-range controls does not erase the bounds of pitched instruments. The status shows how many targets were reached and whether anything was skipped.
+
+If audio activation defers delivery, a newer edit, replacement application, routing change, window closure or teardown cancels stale work. Single-instrument panels do not show the all-target button. To use a saved preset everywhere, load it on the selected instrument and then press Apply to all instruments.
+
 ## Presets
 
 Save new stores a named panel snapshot. Load, Update, Rename and Delete manage up to 50 entries. Export and Import use the version 1 `tihulu-midi-panel` JSON format with a 256 KiB maximum. Imports create copies instead of replacing existing IDs. Names, controller bytes, pitch range and note bounds are validated before use.

@@ -24,12 +24,16 @@ for(const spec of panelControls){
 for(const cc of assignableCCs)effects['cc:'+cc]={cc,neutral:0};
 const panelActions=new Set([...panelControls.map(c=>panelAction(c.action)),'sustain',...assignableCCs.map(cc=>'cc:'+cc)]);
 const panelBackendHelpers=Object.keys(effects).filter(id=>!['vibrato','portamento'].includes(id));
-function expandedHelpers(helpers,values){
+function expandedHelpers(helpers,values,localSynth=false){
   const result=new Map();
   helpers.forEach((id,index)=>{
     const value=values[index] ?? null;
     if(id==='vibrato'){
-      result.set('vibratoDepth',value);result.set('vibratoRate',value==null?null:(64+Math.round(value*63))/127);
+      // The gesture synth has always used its one rounded 7-bit amount for
+      // both depth and rate. Preserve that exact LFO rate while MIDI still
+      // uses the original integer CC76 companion byte.
+      const rate=value==null?null:64+(localSynth?Math.round(value*127)/127*63:Math.round(value*63));
+      result.set('vibratoDepth',value);result.set('vibratoRate',rate==null?null:rate/127);
     }else if(id==='portamento'){
       result.set('glideTime',value);result.set('portamentoGate',value==null?null:value>0?1:0);
     }else result.set(id,value);
@@ -76,14 +80,14 @@ export function normalizeSynthSettings(patch={}, base=defaultSynthSettings) {
   return Object.freeze(result);
 }
 
-function helperLevel(id, value, previous) {
+function helperLevel(id, value, previous, preserveFraction=false) {
   const neutral = effects[id].neutral;
   if (value == null) return neutral;
   if(id==='sustain'&&value && typeof value==='object'&&Number.isInteger(value.midi)&&value.midi>=0&&value.midi<=127)return value.midi;
   if (!Number.isFinite(value) || value < 0 || value > 1) throw Error("Invalid helper value.");
   if (id === "sustain") return value >= (previous === 127 ? .45 : .55) ? 127 : 0;
   if (id === "pitch") return Math.round(value * 16383);
-  return Math.round(value * 127);
+  return preserveFraction?value*127:Math.round(value * 127);
 }
 
 // Live camera/audition/score voices come first. A backing pulse may double an
@@ -657,7 +661,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       if (!voice.sources.size) detach(voice,true);
     }
     if (wanted.size) wakeEffects();
-    helpers.forEach((id,i)=>control(id,helperLevel(id,values[i],levels.get(id))));
+    helpers.forEach((id,i)=>control(id,helperLevel(id,values[i],levels.get(id),id==='vibratoRate')));
     play(wanted,options.rearticulatePitches);
   }
   function configureSynth(patch) {
@@ -776,7 +780,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     return changed;
   }
   function combinedControls(values){
-    const expanded=expandedHelpers(helpers,values);
+    const expanded=expandedHelpers(helpers,values,mode==='synth');
     for(const [id,value] of expanded){
       const prior=helperClaims.get(id);
       if(value==null)helperClaims.delete(id);

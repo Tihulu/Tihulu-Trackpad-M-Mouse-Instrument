@@ -13,6 +13,8 @@ export function midiPanelMarkup() {
     '<label><span data-panel-label="highest">Highest note</span><select id="panel-highest"></select></label>',
     '<button type="button" class="panel-reset" id="panel-reset-range" data-panel-label="resetRange">Reset note range</button>',
     '<span class="panel-note" id="panel-range-status" role="status"></span></div>',
+    '<div class="panel-apply" id="panel-apply" hidden><button type="button" id="panel-apply-all" data-panel-label="applyAll">Apply to all instruments</button>',
+    '<span class="panel-note" id="panel-apply-status" role="status" aria-live="polite"></span></div>',
     '<details class="panel-presets"><summary data-panel-label="presets">Panel presets</summary>',
     '<div class="panel-preset-fields"><label><span data-panel-label="preset">Preset</span><select id="panel-presets"></select></label>',
     '<label><span data-panel-label="presetName">Name</span><input id="panel-preset-name" type="text" maxlength="64" autocomplete="off"></label></div>',
