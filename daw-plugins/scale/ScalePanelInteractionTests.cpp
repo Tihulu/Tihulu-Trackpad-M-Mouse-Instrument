@@ -2,6 +2,9 @@
 #include "ScalePanelEditor.h"
 #include <iostream>
 #include <stdexcept>
+#if JUCE_LINUX
+#include "../tests/X11TestEnvironment.h"
+#endif
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 using namespace tihulu::scale;
@@ -46,6 +49,7 @@ int main() {
             std::cout << "Native editor interaction checks require DISPLAY (use xvfb-run).\n";
             return 77;
         }
+        tihulu::test::X11TestEnvironment x11;
         #endif
         juce::ScopedJuceInitialiser_GUI gui;
         std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
