@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
+        browser: [chromium, webkit, firefox]
     env:
       UI_BROWSER: ${{ matrix.browser }}
     steps:
@@ -63,6 +63,9 @@ jobs:
       - name: Install WebKit engine
         if: matrix.browser == 'webkit'
         run: python -m playwright install --with-deps webkit
+      - name: Install Firefox engine
+        if: matrix.browser == 'firefox'
+        run: python -m playwright install --with-deps firefox
       - name: Check Gamepad drum presets, MIDI and vibration
         if: matrix.browser == 'chromium'
         run: |
@@ -87,5 +90,15 @@ jobs:
           node tests/pocket-studio/native-panel-browser.cjs http://127.0.0.1:8765/mobile-studio/native-panel.html
           node tests/pocket-studio/note-range-browser.cjs http://127.0.0.1:8765/mobile-studio/
           node tests/instrument-panels/ui-browser.cjs http://127.0.0.1:8765/
+      - name: Verify spring pitch bend with real pointer gestures
+        run: |
+          python -m http.server 8766 --bind 127.0.0.1 --directory docs > "$RUNNER_TEMP/pitch-spring-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8766/ -o /dev/null
+          export PLAYWRIGHT_MODULE="$(python -c 'from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / "driver/package")')"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium || true)"
+          node tests/instrument-panels/pitch-spring-browser.cjs http://127.0.0.1:8766/mobile-studio/native-panel.html
       - name: Verify offline UI
+        if: matrix.browser != 'firefox'
         run: python tools/verify-pages-ui.py
