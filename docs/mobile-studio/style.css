@@ -302,3 +302,7 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 .panel-note { padding:5px 16px 12px; }
 #panel-sustain { touch-action:none; user-select:none; -webkit-user-select:none; min-width:160px; min-height:44px; padding:7px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--frame); color:white; border-radius:8px; }
 #panel-sustain[aria-pressed=true],#panel-lock[aria-pressed=true] { background:var(--mint); color:var(--ink); }
+@media (min-width:541px) {
+  /* Make room for the collapsed controller without pushing the bottom seats off the tablet. */
+  .table-playing .table-grid { height:clamp(340px,calc(100svh - 214px),900px); }
+}
