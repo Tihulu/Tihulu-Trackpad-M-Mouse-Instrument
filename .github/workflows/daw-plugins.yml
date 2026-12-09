@@ -43,6 +43,7 @@ jobs:
         run: |
           node --test studio/scripts/test-gamepad-drum-kits.mjs
           node daw-plugins/studios/test-bridge.mjs
+          node --test daw-plugins/studios/gamepad/test-mac-controller.mjs
           python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -98,4 +99,34 @@ jobs:
         with:
           name: Tihulu-DAW-Plugins-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/tihulu-plugins/*.zip
+          if-no-files-found: error
+
+  windows-studios:
+    name: Build and play Pocket and Gamepad VST3 · Windows x64
+    runs-on: windows-2025
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: cmake -S daw-plugins -B build-daw -A x64 -DBUILD_TESTING=ON
+      - run: cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluGamepadReturnCheck --parallel 3
+      - run: ctest --test-dir build-daw -C Release -R "StudioPairHostRoundTrip|gamepad_daw_rumble_return" --output-on-failure
+      - name: Package the two VST3 instruments
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/studio-pair"
+          foreach ($kind in 'Pocket','Gamepad') {
+            $bundle = "build-daw/Tihulu${kind}StudioFX_artefacts/Release/VST3/Tihulu $kind Studio FX.vst3"
+            if (!(Test-Path "$bundle/Contents/Resources/tihulu-editor.zip")) { throw "Missing $kind editor" }
+            Copy-Item -Recurse $bundle "$env:RUNNER_TEMP/studio-pair"
+          }
+          Compress-Archive "$env:RUNNER_TEMP/studio-pair/*" "$env:RUNNER_TEMP/Tihulu-Studio-VST3-Windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-Studio-VST3-Windows-x64
+          path: ${{ runner.temp }}/Tihulu-Studio-VST3-Windows-x64.zip
           if-no-files-found: error

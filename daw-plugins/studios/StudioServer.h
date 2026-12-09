@@ -1,17 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include <juce_core/juce_core.h>
-#include <dlfcn.h>
-#include <sys/socket.h>
+#if JUCE_WINDOWS
+ #include <winsock2.h>
+ #include <windows.h>
+#else
+ #include <dlfcn.h>
+ #include <sys/socket.h>
+#endif
 #include <array>
 #include <functional>
 #include <string>
 
 namespace studio {
 inline juce::File resourceArchive() {
+   #if JUCE_WINDOWS
+    static const char moduleAnchor = 0;
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&moduleAnchor), &module)) return {};
+    std::array<wchar_t, 32768> path {};
+    const auto length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0 || length >= path.size()) return {};
+    juce::File binary(juce::String(path.data()));
+   #else
     Dl_info info {};
     if (dladdr(reinterpret_cast<const void*>(&resourceArchive), &info) == 0 || info.dli_fname == nullptr) return {};
-    return juce::File(juce::String::fromUTF8(info.dli_fname)).getParentDirectory().getParentDirectory()
+    juce::File binary(juce::String::fromUTF8(info.dli_fname));
+   #endif
+    return binary.getParentDirectory().getParentDirectory()
         .getChildFile("Resources/tihulu-editor.zip");
 }
 inline juce::var object() { return juce::var(new juce::DynamicObject()); }
@@ -94,8 +111,14 @@ private:
         return "application/octet-stream";
     }
     void handle(juce::StreamingSocket& peer) {
+       #if JUCE_WINDOWS
+        const DWORD timeoutMs = 1500;
+        setsockopt(static_cast<SOCKET>(peer.getRawSocketHandle()), SOL_SOCKET, SO_SNDTIMEO,
+                   reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
+       #else
         timeval sendTimeout {1, 500000};
         setsockopt(peer.getRawSocketHandle(), SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof(sendTimeout));
+       #endif
         const auto until = juce::Time::getMillisecondCounterHiRes() + 5000;
         std::string raw;
         std::array<char, 8192> chunk;

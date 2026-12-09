@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
+#if JUCE_MAC && defined(TIHULU_NATIVE_GAMEPAD_VIEW)
+#include "gamepad/MacGamepadView.h"
+#endif
 #include "StudioServer.h"
 #include "StudioSession.h"
 #include "StudioMidi.h"
+#if TIHULU_GAMEPAD_RUMBLE
+#include "gamepad/HostRumble.h"
+#endif
 
 namespace {
 class StudioProcessor final : public juce::AudioProcessor, public StudioSession, private juce::AsyncUpdater {
@@ -14,6 +20,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     }
     juce::AudioParameterBool* test;
     StudioMidi midi;
+   #if TIHULU_GAMEPAD_RUMBLE
+    HostRumble hostRumble;
+   #endif
     std::atomic<bool> running {false};
     juce::CriticalSection mutex;
     juce::var storage = studio::object();
@@ -32,6 +41,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
     juce::var boot() {
         const juce::ScopedLock lock(mutex);
         midi.invalidate();
+       #if TIHULU_GAMEPAD_RUMBLE
+        hostRumble.setChannels(0,0);
+       #endif
         client = juce::Uuid().toString();
         lastSequence = 0;
         lastSeen = juce::Time::getMillisecondCounter();
@@ -40,12 +52,18 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         data.getDynamicObject()->setProperty("client", client);
         data.getDynamicObject()->setProperty("revision", revision);
         data.getDynamicObject()->setProperty("storage", storage);
+       #if TIHULU_GAMEPAD_RUMBLE
+        data.getDynamicObject()->setProperty("gamepadRumble", true);
+       #endif
         return data;
     }
     void tick() {
         const juce::ScopedLock lock(mutex);
         if (client.isNotEmpty() && !expired && juce::Time::getMillisecondCounter() - lastSeen > 8000u) {
             expired = true;
+           #if TIHULU_GAMEPAD_RUMBLE
+            hostRumble.setChannels(0,0);
+           #endif
             midi.invalidate();
         }
     }
@@ -81,6 +99,16 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
                 }
             }
         }
+       #if TIHULU_GAMEPAD_RUMBLE
+        int drum = 0, bass = 0;
+        const bool pollRumble = message.hasProperty("rumbleChannels");
+        if (pollRumble) {
+            const auto* pair = message["rumbleChannels"].getArray();
+            if (!pair || pair->size() != 2 || !(*pair)[0].isInt() || !(*pair)[1].isInt()) return {400, "{}"};
+            drum = static_cast<int>((*pair)[0]); bass = static_cast<int>((*pair)[1]);
+            if (drum < 0 || drum > 16 || bass < 0 || bass > 16 || ((drum == 0) != (bass == 0))) return {400, "{}"};
+        }
+       #endif
         if (!seq.isVoid()) lastSequence = static_cast<juce::int64>(seq);
         lastSeen = juce::Time::getMillisecondCounter();
         expired = false;
@@ -90,11 +118,27 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         }
         if (op == "panic" || op == "close") {
             midi.invalidate();
+           #if TIHULU_GAMEPAD_RUMBLE
+            hostRumble.setChannels(0,0);
+           #endif
             if (op == "close") client.clear();
         } else if (running.load()) {
             for (int i = 0; i < count; ++i)
                 if (midi.submit(inputs[i].bytes, inputs[i].length)) ++received;
         }
+       #if TIHULU_GAMEPAD_RUMBLE
+        if (pollRumble && op.isEmpty()) {
+            hostRumble.setChannels(drum,bass);
+            juce::Array<juce::var> notes;
+            hostRumble.drain(juce::Time::getMillisecondCounter(), [&](const HostRumble::Attack& note) {
+                notes.add(juce::var(juce::Array<juce::var>{int(note.status),int(note.note),int(note.velocity)}));
+            });
+            auto reply = studio::object();
+            reply.getDynamicObject()->setProperty("ok", true);
+            reply.getDynamicObject()->setProperty("rumbleNotes", juce::var(notes));
+            return {200, studio::json(reply)};
+        }
+       #endif
         return {200, "{\"ok\":true}"};
     }
     juce::String document() {
@@ -112,6 +156,9 @@ class StudioProcessor final : public juce::AudioProcessor, public StudioSession,
         const juce::ScopedLock lock(mutex);
         storage = data["storage"];
         ++revision;
+       #if TIHULU_GAMEPAD_RUMBLE
+        hostRumble.setChannels(0,0);
+       #endif
         midi.invalidate();
         return true;
     }
@@ -135,6 +182,9 @@ public:
         const juce::ScopedLock lock(mutex);
         client.clear();
         url.clear();
+       #if TIHULU_GAMEPAD_RUMBLE
+        hostRumble.setChannels(0,0);
+       #endif
         midi.invalidate();
     }
     juce::String status() {
@@ -173,11 +223,26 @@ public:
             && (layout.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo());
     }
     void prepareToPlay(double, int) override { midi.reset(); running.store(true); }
-    void releaseResources() override { running.store(false); midi.invalidate(); }
+    void releaseResources() override {
+        running.store(false); midi.invalidate();
+       #if TIHULU_GAMEPAD_RUMBLE
+        hostRumble.invalidate();
+       #endif
+    }
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
+       #if TIHULU_GAMEPAD_RUMBLE
+        const auto route = hostRumble.current();
+        if ((route & 0xffffu) && buffer.getNumSamples() > 0) {
+            const auto now = juce::Time::getMillisecondCounter();
+            for (const auto event : events) hostRumble.push(route, now, event.data, event.numBytes);
+        }
+       #endif
         midi.process(events, buffer.getNumSamples(), test->get(), false);
     }
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& events) override {
+       #if TIHULU_GAMEPAD_RUMBLE
+        hostRumble.invalidate();
+       #endif
         midi.process(events, buffer.getNumSamples(), false, true);
     }
     void getStateInformation(juce::MemoryBlock& block) override {

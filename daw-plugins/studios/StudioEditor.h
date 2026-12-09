@@ -150,7 +150,11 @@ private:
        #if JUCE_MAC && JUCE_WEB_BROWSER
         if (inPlugin) {
             if (!web) {
+               #if defined(TIHULU_NATIVE_GAMEPAD_VIEW)
+                web = tihulu::makeMacGamepadView(address);
+               #else
                 web = std::make_unique<juce::WebBrowserComponent>();
+               #endif
                 addAndMakeVisible(*web);
                 setSize(juce::jmax(840, getWidth()), juce::jmax(720, getHeight()));
                 resized();

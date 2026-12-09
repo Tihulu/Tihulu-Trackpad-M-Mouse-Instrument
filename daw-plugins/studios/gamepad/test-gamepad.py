@@ -26,11 +26,12 @@ class Assets(SimpleHTTPRequestHandler):
 
 def run(page, origin):
     midi, project, errors = [], {}, []
+    returned, subscriptions = [], []
     session_key = "tihulu-gamepad-studio-v1"
     page.on("pageerror", lambda error: errors.append(str(error)))
 
     def boot(route):
-        bootstrap = {"client": "test-xbox", "revision": 1, "storage": project}
+        bootstrap = {"client": "test-xbox", "revision": 1, "storage": project, "gamepadRumble": True}
         route.fulfill(content_type="text/javascript", body="window.__TihuluBoot=" + json.dumps(bootstrap))
 
     def receive(route):
@@ -40,7 +41,12 @@ def run(page, origin):
         if "storage" in packet:
             project.clear()
             project.update(packet["storage"])
-        route.fulfill(json={"ok": True})
+        reply = {"ok": True}
+        if "rumbleChannels" in packet:
+            subscriptions.append(packet["rumbleChannels"])
+            reply["rumbleNotes"] = returned[:]
+            returned.clear()
+        route.fulfill(json=reply)
 
     def wait_for(condition, failure):
         end = time.monotonic() + 5
@@ -51,14 +57,21 @@ def run(page, origin):
     page.route("**/boot.js", boot)
     page.route("**/event", receive)
     page.add_init_script("""
-        window.pad = {id:'Test Xbox',index:0,connected:true,mapping:'standard',
-          axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
-        Object.defineProperty(navigator,'getGamepads',{value:()=>[
-          {...pad,timestamp:performance.now()},null,null,null]});
+        window.motorCalls = [];
+        window.pads = Array.from({length:4}, (_, index) => ({
+          id:'Test Xbox '+index, index, connected:true, mapping:'standard',
+          axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0})),
+          vibrationActuator:{
+            playEffect(type, pulse) { motorCalls.push({index,type,...pulse}); return Promise.resolve('complete'); },
+            reset() { return Promise.resolve('complete'); }
+          }
+        }));
+        window.pad = pads[0];
+        Object.defineProperty(navigator,'getGamepads',{value:()=>pads.map(p=>({...p,timestamp:performance.now()}))});
     """)
     page.goto(origin + "/gamepad-studio/index.html")
     expect(page.locator('#midi-button')).to_have_class(re.compile(r'\bready\b'))
-    expect(page.locator('#connection-count')).to_contain_text("1")
+    expect(page.locator('#connection-count')).to_contain_text("4")
     expect(page.locator('button[data-output="midi"].active')).to_have_count(1)
     assert midi == [], "Opening the editor sent MIDI"
     page.click("#start-button")
@@ -67,7 +80,29 @@ def run(page, origin):
     wait_for(lambda: any(b[0] == 0x99 and b[1] == 36 and b[2] for b in midi), "Xbox A did not play kick on channel 10")
     page.evaluate("pad.buttons[0]={pressed:false,value:0}")
     wait_for(lambda: any(b[:2] == [0x89, 36] for b in midi), "Kick was never released")
+    assert page.evaluate("motorCalls.length") == 0, "Factory default vibrated before opt-in"
+    page.locator("#rumble summary").click()
+    page.locator('#rumble [name="enabled"]').check()
+    page.locator('#rumble [name="shared"]').check()
+    page.locator('#rumble [name="slot"][value="2"]').check()
+    page.locator('#rumble [name="listen"]').check()
+    wait_for(lambda: [10, 2] in subscriptions, "Plug-in host return was never armed")
+    page.evaluate("motorCalls.length=0; pad.buttons[0]={pressed:true,value:1}")
+    page.wait_for_function("motorCalls.length>=2")
+    local = page.evaluate("motorCalls.splice(0)")
+    assert [m["index"] for m in local] == [0,2], local
+    page.evaluate("pad.buttons[0]={pressed:false,value:0}")
+    wait_for(lambda: midi[-1][:2] == [0x89,36], "Local drum release missing")
+    before = len(midi)
+    for bytes_in, expected_strength in (([0x99,36,32],32),([0x91,41,113],113)):
+        returned.append(bytes_in)
+        page.wait_for_function("motorCalls.length>=2")
+        calls = page.evaluate("motorCalls.splice(0)")
+        assert [m["index"] for m in calls] == [0,2], calls
+        assert all(m["type"] == "dual-rumble" and abs(m["strongMagnitude"] - .8*expected_strength/127)<.001 for m in calls), calls
+    assert len(midi) == before, "DAW return echoed into the track"
     page.click("#start-button")
+    wait_for(lambda: subscriptions[-1] == [0,0], "Stopped studio stayed subscribed")
 
     # A user's explicit local route must survive host recall. Other players keep
     # their individual MIDI destinations and saved factory tunings.
@@ -99,4 +134,4 @@ if __name__ == "__main__":
         finally:
             server.shutdown()
             server.server_close()
-    print("PASS packaged Gamepad FX: Xbox A, DAW MIDI, idle silence, controller release and per-player recall.")
+    print("PASS packaged Gamepad FX: four Xbox slots, selective local and DAW vibration, MIDI velocity, no feedback, 23 drum voices, 12 kits and preset recall.")

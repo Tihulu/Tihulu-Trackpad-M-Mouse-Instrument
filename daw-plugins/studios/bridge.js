@@ -118,7 +118,26 @@
     inputs: new Map(), outputs: new Map([[outputId, port]]), sysexEnabled: false, onstatechange: null,
   });
   Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => access});
-  window.TihuluFX = Object.freeze({outputId, outputName, panic});
+  // Only the Gamepad plug-in advertises this input. Return notes never enter the
+  // editor's performance MIDI input/output and therefore cannot be echoed.
+  let getRumbleChannels, receiveRumble, rumbleTimer;
+  let lastChannels = '';
+  function attachRumbleReturn(channels, receive) {
+    getRumbleChannels = channels;
+    receiveRumble = receive;
+    function poll() {
+      if (ended) return;
+      const current = channels();
+      if (current || lastChannels) {
+        heartbeatPending = true;
+        queuePump();
+      }
+      rumbleTimer = setTimeout(poll, current ? 20 : 100);
+    }
+    poll();
+  }
+  window.TihuluFX = Object.freeze(boot.gamepadRumble
+    ? {outputId, outputName, panic, attachRumbleReturn} : {outputId, outputName, panic});
 
   function queuePump() {
     if (pumping || inFlight || ended) return;
@@ -127,7 +146,7 @@
   }
   function retire() {
     ended = true;
-    clearUnsent(); clearInterval(heartbeat); clearTimeout(storageTimer);
+    clearUnsent(); clearInterval(heartbeat); clearTimeout(storageTimer); clearTimeout(rumbleTimer);
     port.state = 'disconnected'; port.connection = 'closed';
     for (const target of [port, access]) {
       const event = Object.assign(new Event('statechange'), {port});
@@ -152,12 +171,15 @@
   async function flush() {
     if (ended || inFlight) return;
     const sendingVersion = storageVersion;
+    const sentAt = performance.now();
     const message = packet({midi: []});
     if (panicPending) { message.op = 'panic'; panicPending = false; }
     else message.midi = waiting.splice(0, batchSize);
     if (sendingVersion !== savedVersion) message.storage = Object.fromEntries(contents);
     if (!message.midi.length && !message.op && !message.storage && !heartbeatPending) return;
     heartbeatPending = false;
+    const channels = getRumbleChannels?.();
+    if (getRumbleChannels && (channels || lastChannels)) message.rumbleChannels = channels || [0,0];
     inFlight = true;
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 2400);
@@ -174,6 +196,11 @@
       const result = await response.json();
       if (result.reload) { retire(); location.reload(); return; }
       if (!result.ok) throw new Error('Bridge unavailable');
+      if (message.rumbleChannels) {
+        lastChannels = channels ? channels.join(',') : '';
+        if (!message.op && channels && performance.now() - sentAt <= 150 && lastChannels === getRumbleChannels()?.join(','))
+          for (const note of result.rumbleNotes || []) receiveRumble(note);
+      }
       savedVersion = sendingVersion;
       if (recovering) { recovering = false; interruptedAt = 0; status(); }
       succeeded = true;

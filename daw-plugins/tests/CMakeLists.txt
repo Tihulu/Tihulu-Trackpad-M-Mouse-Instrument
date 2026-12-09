@@ -9,10 +9,14 @@ target_compile_features(TihuluPluginHostCheck PRIVATE cxx_std_17)
 target_compile_definitions(TihuluPluginHostCheck PRIVATE
     JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(TihuluPluginHostCheck PRIVATE juce::juce_audio_processors_headless)
-add_dependencies(TihuluPluginHostCheck
+if(WIN32)
+    add_dependencies(TihuluPluginHostCheck TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3)
+else()
+    add_dependencies(TihuluPluginHostCheck
     TihuluScalePiano_VST3 TihuluTouchBar_VST3 TihuluLidPedal_VST3
     TihuluHandStudioFX_VST3 TihuluPocketStudioFX_VST3 TihuluGamepadStudioFX_VST3
     TihuluTouchInstrument_VST3 TihuluTouchHelper_VST3 TihuluVocalHaptics_VST3)
+endif()
 
 get_target_property(scale_bundle TihuluScalePiano_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(touch_bundle TihuluTouchBar_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
@@ -23,6 +27,8 @@ get_target_property(gamepad_bundle TihuluGamepadStudioFX_VST3 JUCE_PLUGIN_ARTEFA
 get_target_property(surface_bundle TihuluTouchInstrument_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(helper_bundle TihuluTouchHelper_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
 get_target_property(vocal_bundle TihuluVocalHaptics_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+add_test(NAME StudioPairHostRoundTrip
+    COMMAND TihuluPluginHostCheck --pocket "${pocket_bundle}" --gamepad "${gamepad_bundle}")
 add_test(NAME TouchHelperVocalHostRoundTrip
     COMMAND TihuluPluginHostCheck --touch-vocal "${surface_bundle}" "${helper_bundle}" "${vocal_bundle}")
 
@@ -45,3 +51,11 @@ target_include_directories(TihuluStudioBridgeCheck PRIVATE "$<TARGET_PROPERTY:Ti
 target_link_libraries(TihuluStudioBridgeCheck PRIVATE TihuluHandStudioFX)
 add_dependencies(TihuluStudioBridgeCheck TihuluStudioEditors)
 add_test(NAME studio_http_to_processor COMMAND TihuluStudioBridgeCheck "${editor_archive}")
+
+add_executable(TihuluGamepadReturnCheck StudioBridgeCheck.cpp)
+target_compile_features(TihuluGamepadReturnCheck PRIVATE cxx_std_17)
+target_compile_definitions(TihuluGamepadReturnCheck PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 TIHULU_TEST_GAMEPAD_RETURN=1)
+target_include_directories(TihuluGamepadReturnCheck PRIVATE "$<TARGET_PROPERTY:TihuluGamepadStudioFX,INCLUDE_DIRECTORIES>")
+target_link_libraries(TihuluGamepadReturnCheck PRIVATE TihuluGamepadStudioFX)
+add_dependencies(TihuluGamepadReturnCheck TihuluStudioEditors)
+add_test(NAME gamepad_daw_rumble_return COMMAND TihuluGamepadReturnCheck "${editor_archive}")
