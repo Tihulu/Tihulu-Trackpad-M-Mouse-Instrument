@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise controller rumble through the Gamepad Studio UI and its real input polling."""
 import argparse
+import math
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -77,7 +78,7 @@ def check(page, url):
     expect(enabled).not_to_be_checked()
     call = page.evaluate("motorCalls.at(-1)")
     assert call["index"] == 2 and call["type"] == "dual-rumble" and call["duration"] == 550, call
-    assert call["strongMagnitude"] > 0 and call["weakMagnitude"] > 0, call
+    assert call["strongMagnitude"] == call["weakMagnitude"] == .8, call
 
     # A live physical P1 drum hit belongs to P1 even when only P2 is selected for shared/test output.
     enabled.check()
@@ -86,10 +87,16 @@ def check(page, url):
     page.evaluate("attachPad(5); addMotor(5)")
     expect(page.locator("#connection-count")).to_have_text("2/4 connected")
     page.click("#start-button")
+    page.locator("#velocity").press("Home")
+    expect(page.locator("#velocity")).to_have_value("1")
     page.evaluate("motorCalls.length = 0; press(2, 0, true)")
     page.wait_for_function("motorCalls.some(call => call.index === 2 && call.duration < 550)")
     page.evaluate("press(2, 0, false)")
-    assert all(call["index"] == 2 for call in page.evaluate("motorCalls")), page.evaluate("motorCalls")
+    hits = page.evaluate("motorCalls")
+    assert all(call["index"] == 2 for call in hits), hits
+    for hit in hits:
+        # MIDI velocity 1 with the default 80% intensity reaches 16.50% on the main motor.
+        assert math.isclose(max(hit["strongMagnitude"], hit["weakMagnitude"]), .165039370, abs_tol=1e-8), hit
 
     # The test targets P2 and displays the actual browser failure in the chosen language.
     page.click("#language-button")
