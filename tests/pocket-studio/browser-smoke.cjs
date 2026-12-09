@@ -231,11 +231,11 @@ async function verifyPadPresets(browser,url) {
       }
       return ids;
     });
-    assert.equal(browsable.length,113);
-    assert.equal(new Set(browsable).size,113);
+    assert.equal(browsable.length,133);
+    assert.equal(new Set(browsable).size,133);
     await page.click('#lang');await page.click('#open-pad-library');
     await page.selectOption('#library-family','world');
-    await page.selectOption('#library-tradition','Turkish / Ottoman');
+    await page.selectOption('#library-tradition','Turkish / Anatolian');
     await page.selectOption('#library-item','kimseye-etmem-sikayet');
     assert.match(await page.innerText('#library-description'),/Nihavend/i);
     await page.click('#library-load');assert.equal(await page.inputValue('#scale'),'tr.nihavend-song53');
@@ -415,7 +415,7 @@ async function main(url) {
     assert.equal(testBends.at(-1),8192);
     await page.fill('#members-chords','5-9'); await page.click('#mixer-close');
     await page.selectOption('#scale-family','world');
-    await page.selectOption('#scale-tradition','Turkish / Ottoman');
+    await page.selectOption('#scale-tradition','Turkish / Anatolian');
     await page.selectOption('#scale','tr.rast');
     await page.click('#pad-edit'); await page.selectOption('#pad-slot','3');
     await page.fill('#pad-name','My voicing'); await page.selectOption('#pad-recipe','minor');
@@ -443,7 +443,7 @@ async function main(url) {
     await page.selectOption('#scale-tradition','Levant / Arabic');
     await page.selectOption('#scale','ar.jins-sikah');
     assert.equal(await page.locator('[data-chord="3"]').isDisabled(),true);
-    await page.selectOption('#scale-tradition','Turkish / Ottoman');
+    await page.selectOption('#scale-tradition','Turkish / Anatolian');
     await page.selectOption('#scale','tr.rast'); assert.equal(await page.locator('[data-chord="3"]').isDisabled(),false);
     assert.deepEqual(errors, []);
     await verifyHelperKeyboard(browser, url);

@@ -300,6 +300,11 @@ body[data-view=basic] .helperGroup > label:has(input[type=range]) { display:none
 #presetVoices li { padding:.3rem .5rem; border-radius:5px; background:#2d4136; font-size:.84rem; counter-increment:finger; }
 #presetVoices li::before { content:counter(finger) " · "; color:#abbdb2; }
 #presetName { width:100%; min-height:44px; border:1px solid #57655f; border-radius:7px; padding:.55rem .7rem; margin-top:.4rem; background:#25312c; color:inherit; }
+#presetSearch,#stageSearch { display:block; width:100%; min-width:0; min-height:44px; border:1px solid #57655f; border-radius:7px; padding:.55rem .7rem; margin-top:.4rem; background:#25312c; color:inherit; }
+.stagePicker label:has(#stageSearch) { grid-column:1/-1; }
+#presetResults:empty,#stageResults:empty { display:none; }
+#presetTempoSource { display:block; }
+.songSources { display:grid; gap:.4rem; }
 .savePresetBox { margin-top:1rem; padding-top:1rem; border-top:1px solid #45584c; }
 #presetNotice:empty,#presetVoices:empty { display:none; }
 #presetNotice[data-error=true] { color:#ffca9d; }

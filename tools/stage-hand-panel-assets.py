@@ -29,6 +29,8 @@ def stage(revision):
     manifest = json.loads((CAMERA / "source.json").read_text())
     old_revision = manifest["sourceRevision"]
     old_versions = manifest["versionedAssets"]
+    available = set(subprocess.check_output(
+        ["git", "ls-tree", "--name-only", revision + ":docs/camera"], cwd=ROOT, text=True).splitlines())
 
     def source(name, shared=False):
         folder = "docs/mobile-studio/" if shared else "docs/camera/"
@@ -43,7 +45,7 @@ def stage(revision):
         name = REVISION.sub("", url[2:])
         if name in SHARED:
             return name, True
-        if Path(name).suffix in SUFFIXES and name in old_versions:
+        if Path(name).suffix in SUFFIXES and name in available:
             return name, False
         return None
 
@@ -101,6 +103,11 @@ def stage(revision):
                      "sharedSources": provenance,
                      "versionedAssets": {**old_versions, **versions},
                      "files": {**manifest["files"], **{name: hashlib.sha256(body).hexdigest() for name, body in updates.items()}}})
+    # Retain hashes for all immutable generations, while refreshing changed
+    # canonical documentation such as the expanded song source credits.
+    for name in manifest["files"]:
+        if not REVISION.search(name):
+            manifest["files"][name] = hashlib.sha256((CAMERA / name).read_bytes()).hexdigest()
     (CAMERA / "source.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     print(json.dumps({"sourceRevision": revision, "handAssets": len(versions),
                       "sharedAssets": sorted(provenance), "preservedDrumEntry": True}, indent=2))

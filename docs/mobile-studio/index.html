@@ -12,12 +12,15 @@
 <script type="importmap">
 {
   "imports": {
-    "../camera/scale-catalog.6988026f47b1aeedae467cd255123ca601edc907.mjs": "../camera/scale-catalog.6988026f47b1aeedae467cd255123ca601edc907.mjs?v=a02f23f6c684565e",
-    "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=a02f23f6c684565e",
-    "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=fb15699cb2e043fe",
+    "../camera/scale-catalog.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs": "../camera/scale-catalog.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.mjs?v=e8d18c06fe0a98b0",
+    "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
+    "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=6ffd2d26b3ee674f",
     "../shared/performance-embed.js": "../shared/performance-embed.js?v=34b5e82aa5b17c48",
     "../shared/pitch-check.js": "../shared/pitch-check.js?v=0d97d182fc0ebf79",
-    "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
+    "../shared/song-import-core.mjs": "../shared/song-import-core.mjs?v=d15396b94421d324",
+    "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
+    "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
+    "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
     "./air-mapping.js": "./air-mapping.js?v=94fbd4819a882f25",
     "./app.js": "./app.js?v=508f3d38dc8eb013",
     "./audio.js": "./audio.js?v=29b05dd0d83f0b14",
@@ -26,7 +29,7 @@
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=27ba28c335bcb9d4",
     "./icons.js": "./icons.js?v=cbce9ea880b4b815",
     "./instrument-profiles.js": "./instrument-profiles.js?v=6ee4dbf2f28587b8",
-    "./language.js": "./language.js?v=e9dd93e9ce5a1e42",
+    "./language.js": "./language.js?v=3a3631177393506d",
     "./midi-panel.js": "./midi-panel.js?v=d079ca8156ba807c",
     "./midi.js": "./midi.js?v=4a3b74a5b4d88b6f",
     "./mixer.js": "./mixer.js?v=b388d9ef007f3e36",
@@ -35,7 +38,7 @@
     "./pad-bank.js": "./pad-bank.js?v=78e56addc462fe1e",
     "./pad-editor.js": "./pad-editor.js?v=bd658a905bd7d34b",
     "./pad-library.js": "./pad-library.js?v=94456b72db910885",
-    "./pad-presets.js": "./pad-presets.js?v=4a1cfd271872887d",
+    "./pad-presets.js": "./pad-presets.js?v=7c6d3a7349e9110d",
     "./pairing-panel.js": "./pairing-panel.js?v=b54c4bc64badb4b9",
     "./pairing-qr.js": "./pairing-qr.js?v=550a10a91e98d87f",
     "./panel-controls.js": "./panel-controls.js?v=83fda163902be4df",
@@ -126,9 +129,9 @@
 <label><span data-t="internalVoice">Built-in voice</span><select id="drum-voice"></select></label><label><span data-t="wireNote">MIDI note</span><input id="drum-midi" type="number" min="0" max="127" step="1" required></label></div>
 <div class="edit-actions"><button type="button" class="outline" id="drum-reset" data-t="restorePad">Restore pad</button><button type="submit" class="start" id="drum-save" data-t="savePad">Save pad</button></div></form></dialog>
 <dialog class="padBankDialog" id="pad-presets" aria-labelledby="pad-presets-heading"><div class="modal-heading"><h2 id="pad-presets-heading" data-t="padPresets">Pad presets</h2><button type="button" class="close" id="library-close" aria-label="Close">×</button></div>
-<div class="modal-body"><div class="editor-grid"><label id="library-family-row"><span data-t="collection">Collection</span><select id="library-family"></select></label><label id="library-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="library-tradition"></select></label>
+<div class="modal-body"><label class="recipe"><span data-t="searchPresets">Search presets</span><input id="library-search" type="search" autocomplete="off"></label><div id="library-import"></div><div class="editor-grid"><label id="library-family-row"><span data-t="collection">Collection</span><select id="library-family"></select></label><label id="library-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="library-tradition"></select></label>
 <label id="library-style-row" hidden><span data-t="style">Style</span><select id="library-style"></select></label><label id="library-scale-row" hidden><span data-t="scale">Scale</span><select id="library-scale"></select></label><label><span data-t="preset">Preset</span><select id="library-item"></select></label></div>
-<p class="help" id="library-description"></p><a id="library-source" target="_blank" rel="noopener" hidden></a>
+<p class="help" id="library-results" role="status" aria-live="polite"></p><p class="help" id="library-description"></p><a id="library-source" target="_blank" rel="noopener" hidden></a><a id="library-tempo-source" target="_blank" rel="noopener" hidden></a>
 <div class="edit-actions"><button id="library-load" type="button" class="outline" data-t="loadBank">Load preset</button></div>
 <form id="library-save-form"><label class="recipe"><span data-t="presetName">Preset name</span><input id="library-name" maxlength="80" required></label>
 <div class="edit-actions"><button type="submit" id="library-save" class="start" data-t="saveNew">Save new preset</button><button type="button" id="library-update" class="outline" data-t="updateBank" hidden>Update loaded preset</button></div></form>
