@@ -1,6 +1,8 @@
-import {createDrumSynth} from './drums.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
-import {performanceTimers} from './performance-timers.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+import {panelControls,assignableCCs,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
+import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
+import {createDrumSynth} from './drums.mjs';
+import {performanceTimers} from './performance-timers.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
@@ -13,6 +15,27 @@ const effects = {
   sustain: {cc:64, neutral:0},
   pitch: {neutral:8192}
 };
+// Panel and gesture helpers meet in one output so tuned pitches and pedal ownership stay coherent.
+const panelAction = action => ({brightness:'filter',portamento:'portamentoGate'})[canonicalPanelAction(action)] ?? canonicalPanelAction(action);
+for(const spec of panelControls){
+  const id=panelAction(spec.action);
+  if(!Object.hasOwn(effects,id))effects[id]={cc:spec.cc,neutral:spec.initial};
+}
+for(const cc of assignableCCs)effects['cc:'+cc]={cc,neutral:0};
+const panelActions=new Set([...panelControls.map(c=>panelAction(c.action)),'sustain',...assignableCCs.map(cc=>'cc:'+cc)]);
+const panelBackendHelpers=Object.keys(effects).filter(id=>!['vibrato','portamento'].includes(id));
+function expandedHelpers(helpers,values){
+  const result=new Map();
+  helpers.forEach((id,index)=>{
+    const value=values[index] ?? null;
+    if(id==='vibrato'){
+      result.set('vibratoDepth',value);result.set('vibratoRate',value==null?null:(64+Math.round(value*63))/127);
+    }else if(id==='portamento'){
+      result.set('glideTime',value);result.set('portamentoGate',value==null?null:value>0?1:0);
+    }else result.set(id,value);
+  });
+  return result;
+}
 const voiceLimit = 12;
 export const maximumOutputNotes = 24;
 export const maximumNoteSources = 64;
@@ -340,11 +363,13 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     return Math.max(20,Math.min(ceiling,settings.cutoff*2**((level-64)/127*6)));
   }
   function vibratoDepth(level=levels.get("modulation") ?? 0) {
-    return settings.vibratoDepth+42*level/127+40*(levels.get("vibrato") ?? 0)/127;
+    return settings.vibratoDepth+42*level/127+40*(levels.get("vibratoDepth") ?? 0)/127;
   }
   function vibratoRate() {
-    return settings.vibratoRate+4*(levels.get("vibrato") ?? 0)/127;
+    return Math.max(.1,settings.vibratoRate+4*((levels.get("vibratoRate") ?? 64)-64)/63);
   }
+  const envelopeTime=id=>settings[id]*2**(6*((levels.get(id) ?? 64)-64)/127);
+
   function mixerLevel() {
     return .085*Math.min(1,voiceLimit/capacity)*(levels.get("expression") ?? 127)/127*(levels.get("volume") ?? 127)/127;
   }
@@ -428,7 +453,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     depth.disconnect(voice.osc.detune);
     voice.osc.disconnect(); voice.amp.disconnect();
   }
-  function release(pitch, duration=settings.release) {
+  function release(pitch, duration=envelopeTime("release")) {
     const voice=voices.get(pitch);
     if (!voice) return;
     voices.delete(pitch); fading.add(voice);
@@ -441,15 +466,15 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     if (interrupted || duration===0) detach(voice);
     while (fading.size>capacity) detach(fading.values().next().value,true);
   }
-  function releaseAll(duration=settings.release) {
+  function releaseAll(duration=envelopeTime("release")) {
     for (const pitch of voices.keys()) release(pitch,duration);
   }
   function envelope(voice, at) {
     // Attack/decay describe a 95% transition. The default attack retains the
     // original .004s exponential constant; unity sustain adds no extra event.
-    voice.amp.gain.setTargetAtTime(voice.velocity/90,at,settings.attack/3);
+    voice.amp.gain.setTargetAtTime(voice.velocity/90,at,Math.max(.0001,envelopeTime("attack")/3));
     if (settings.sustain!==1)
-      voice.amp.gain.setTargetAtTime(settings.sustain*voice.velocity/90,at+settings.attack,settings.decay/3);
+      voice.amp.gain.setTargetAtTime(settings.sustain*voice.velocity/90,at+envelopeTime("attack"),Math.max(.0001,envelopeTime("decay")/3));
   }
   function start(pitch) {
     const osc=context.createOscillator(), amp=context.createGain(), now=context.currentTime;
@@ -467,7 +492,9 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     if (levels.get(id)===level) return;
     levels.set(id,level);
     if (id==="modulation") smooth(depth.gain,vibratoDepth(level));
-    if (id==="vibrato") { smooth(depth.gain,vibratoDepth());smooth(vibrato.frequency,vibratoRate()); }
+    if (id==="vibratoDepth") smooth(depth.gain,vibratoDepth());
+    if (id==="vibratoRate") smooth(vibrato.frequency,vibratoRate());
+    if (id==="resonance") smooth(filter.Q,settings.resonance+12*level/127);
     if (id==="expression" || id==="volume")
       smooth(mixer.gain,mixerLevel());
     if (id==="filter") smooth(filter.frequency,filterCutoff(level));
@@ -544,7 +571,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     }
     // Reuse only departing voices. Common or separately-owned pitches cannot be
     // stolen by a glide, and frequency remains independent from wheel/LFO cents.
-    if ((levels.get("portamento") ?? 0)>0 && levels.get("sustain")!==127) {
+    if ((levels.get("glideTime") ?? 0)>0 && (levels.get("portamentoGate") ?? 0)>=64 && levels.get("sustain")!==127) {
       const departing=[...voices.keys()].filter(pitch=>!wanted.has(pitch));
       for (const pitch of wanted) if (!voices.has(pitch) && departing.length) {
         departing.sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch));
@@ -553,7 +580,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
         const frequency=voice.osc.frequency.value;
         hold(voice.osc.frequency,now);
         voice.osc.frequency.setValueAtTime(frequency,now);
-        const duration=.6*levels.get("portamento")/127;
+        const duration=.6*levels.get("glideTime")/127;
         voice.osc.frequency.exponentialRampToValueAtTime(440*2**((pitch-69)/12),now+duration);
       }
     }
@@ -619,7 +646,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     const previous=settings; settings=next;
     if (settings.filterType!==previous.filterType) filter.type=settings.filterType;
     if (settings.cutoff!==previous.cutoff) smooth(filter.frequency,filterCutoff());
-    if (settings.resonance!==previous.resonance) smooth(filter.Q,settings.resonance);
+    if (settings.resonance!==previous.resonance) smooth(filter.Q,settings.resonance+12*(levels.get("resonance") ?? 0)/127);
     if (settings.vibratoRate!==previous.vibratoRate) smooth(vibrato.frequency,vibratoRate());
     if (settings.vibratoDepth!==previous.vibratoDepth) smooth(depth.gain,vibratoDepth());
     if (settings.sustain!==previous.sustain)
@@ -694,7 +721,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
  */
 export async function createGestureOutput({mode, port, channel=1, microtonal=false, midiTuning, splitHelper=false, helperTarget="primary",
   helper="modulation", secondHelper=null, controllers=null, keyboardInput=null, onKeyboardNotes, onKeyboardError, onAudioState, tone="triangle", synth,
-  audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
+  noteRange=null, audioFactory=()=>new (globalThis.AudioContext || globalThis.webkitAudioContext)()} = {}) {
   if (!["midi","synth"].includes(mode)) throw Error("Choose a sound or MIDI destination.");
   if (helper == null && secondHelper != null) throw Error("Choose a first helper assignment.");
   if (controllers != null && !Array.isArray(controllers)) throw Error("Choose a valid set of controllers.");
@@ -703,17 +730,63 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     throw Error("Choose distinct helper assignments.");
   if (keyboardInput && (mode !== "midi" || microtonal || midiTuning === "melody" || splitHelper || helperTarget === "camera"))
     throw Error("Use the keyboard input with a primary-channel MIDI helper.");
+  const backendHelpers=[...new Set([...expandedHelpers(helpers,[]).keys(),...panelBackendHelpers])];
+  let range=normalizeNoteRange(noteRange);
+  if(range===undefined)throw Error("Choose valid lowest and highest MIDI notes.");
   let closed=false, closing=null, sources=new Map(), controls=helpers.map(()=>null), panicEpoch=0;
+  const panelClaims=new Map(),helperClaims=new Map();let controlOrder=0;
+  function setPanelClaim(action,value,owner){
+    action=panelAction(action);
+    if(!panelActions.has(action)||!Number.isFinite(value)||value<(action==='pitch'?-1:0)||value>1)return false;
+    if(action==='pitch')value=(value+1)/2;
+    const claims=panelClaims.get(action) ?? new Map();
+    if(action==='sustain'&&value<.5)claims.delete(owner);else claims.set(owner,{value,order:++controlOrder});
+    if(claims.size)panelClaims.set(action,claims);else panelClaims.delete(action);
+    return true;
+  }
+  function releasePanelClaims(owner,only){
+    let changed=false;
+    for(const [action,claims] of [...panelClaims])if((!only||only===action)&&claims.delete(owner)){
+      changed=true;if(!claims.size)panelClaims.delete(action);
+    }
+    return changed;
+  }
+  function combinedControls(values){
+    const expanded=expandedHelpers(helpers,values);
+    for(const [id,value] of expanded){
+      const prior=helperClaims.get(id);
+      if(value==null)helperClaims.delete(id);
+      else if(prior?.value!==value)helperClaims.set(id,{value,order:++controlOrder});
+    }
+    return backendHelpers.map(id=>{
+      const claims=[...(panelClaims.get(id)?.values() ?? [])];
+      if(helperClaims.has(id))claims.push(helperClaims.get(id));
+      if(!claims.length)return null;
+      if(id==='sustain')return Math.max(...claims.map(c=>c.value));
+      return claims.reduce((a,b)=>a.order>b.order?a:b).value;
+    });
+  }
   function audioChanged(state) {
     if (state!=="running") {
-      sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+      sources.clear();controls=helpers.map(()=>null);panelClaims.clear();helperClaims.clear();panicEpoch++;
     }
     onAudioState?.(state);
   }
-  let output = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,helpers,helperTarget,midiTuning) : makeSynth(tone,helpers,audioFactory,audioChanged,synth);
+  const backend = mode==="midi" ? makeMIDI(port,channel,microtonal,splitHelper,backendHelpers,helperTarget,midiTuning) : makeSynth(tone,backendHelpers,audioFactory,audioChanged,synth);
+  let output=Object.create(backend);
+  output.update=(pitches,values,options)=>backend.update(pitches.filter(pitch=>noteInRange(pitch,range)),combinedControls(values),options);
   const percussion=output;
   if (keyboardInput) {
-    const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onNotes:onKeyboardNotes,onError:onKeyboardError});
+    const bridge = bridgeKeyboard(output, {input:keyboardInput,port,channel,controllers:helpers,onNotes:onKeyboardNotes,onError:onKeyboardError,
+      allowNote:pitch=>noteInRange(pitch,range),
+      onUnassignedControl:([status,a,b])=>{
+        const family=status&0xf0;
+        const action=family===0xe0?'pitch':family===0xb0?(a===64?'sustain':panelControls.find(spec=>spec.cc===a)?.action):null;
+        if(!action)return false;
+        const wheel=(a+(b<<7))-8192;
+        return setPanelClaim(action,action==='pitch'?wheel/(wheel<0?8192:8191):b/127,'keyboard-panel');
+      },
+      onResetControls:action=>releasePanelClaims('keyboard-panel',action)});
     try { await keyboardInput.open?.(); }
     catch (error) { bridge.close(); throw error; }
     output = bridge;
@@ -734,12 +807,12 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
       const strength=typeof note==="number" ? velocity : note?.velocity ?? velocity;
       pitchSet([pitch]);
       if (!Number.isInteger(strength) || strength<0 || strength>127) throw Error("Choose velocity 0–127.");
-      if (strength>0) notes.set(pitch,Math.max(notes.get(pitch) ?? 0,strength));
+      if (strength>0 && noteInRange(pitch,range)) notes.set(pitch,Math.max(notes.get(pitch) ?? 0,strength));
     }
     pitchSet([...notes.keys()]);return notes;
   }
   function panic(reconnectedPort) {
-    sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+    sources.clear();controls=helpers.map(()=>null);panelClaims.clear();helperClaims.clear();panicEpoch++;
     try {output.silence(reconnectedPort);} finally {if(keyboardInput)percussion.releaseDrums();}
   }
   function updateSources(changes, nextControls=controls) {
@@ -791,6 +864,19 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     get audioState() {return output.audioState ?? null;},
     get audioClock() {return output.audioClock ?? null;},
     get panicEpoch() {return panicEpoch;},
+    get noteRange(){return range ? {...range} : null;},
+    setNoteRange(value){
+      assertOpen();const next=normalizeNoteRange(value);if(next===undefined)return false;
+      if(JSON.stringify(next)===JSON.stringify(range))return true;
+      output.releaseKeyboardNotes?.();backend.silence();sources.clear();range=next;updateSources({});return true;
+    },
+    panelControl(action,value,owner='panel'){
+      assertOpen();if(!setPanelClaim(action,value,owner))return false;
+      updateSources({});return true;
+    },
+    releasePanelControl(owner){
+      assertOpen();if(releasePanelClaims(owner))updateSources({});
+    },
     drumHit(hit){assertOpen();percussion.drumHit(hit);},
     releaseDrums(){if(!closed)percussion.releaseDrums();},
     get synthSettings() {return output.synthSettings ?? null;},
@@ -818,7 +904,7 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     async close(reconnectedPort) {
       if (closed) return;
       if (!closing) {
-        sources.clear();controls=helpers.map(()=>null);panicEpoch++;
+        sources.clear();controls=helpers.map(()=>null);panelClaims.clear();helperClaims.clear();panicEpoch++;
         closing=Promise.resolve().then(()=>output.close(reconnectedPort))
           .then(()=>{closed=true;}).finally(()=>{closing=null;});
       }

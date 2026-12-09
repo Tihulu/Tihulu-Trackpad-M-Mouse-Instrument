@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {panelControls,assignableCCs} from './panel-controls.js';
 import {instrumentFamilies} from './instrument-profiles.js';
+import {midiPanelMarkup} from './panel-template.js';
+import {panelGroups,MAX_PANEL_PRESETS,MAX_PRESET_FILE_BYTES,normalizePanelRange,normalizePanelPreset,
+  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.js';
+export {createMidiPanel} from './panel-template.js';
 
 const labels = {
   ...instrumentFamilies,
@@ -12,6 +16,44 @@ const labels = {
   programSource:['From MIDI program · General MIDI','MIDI programından · General MIDI','Aus MIDI-Programm · General MIDI'],
   manualSource:['Receiver’s selected set','Alıcının seçtiği set','Vom Empfänger gewähltes Set'],
   tapeGuide:['Built-in Mellotron controls create synthesized tape textures.','Dahili Mellotron kontrolleri sentezlenmiş bant dokuları üretir.','Die internen Mellotron-Regler erzeugen synthetische Bandklänge.'],
+  pitchMode:['Pitch bend behaviour','Pitch bend davranışı','Pitchbend-Verhalten'],
+  spring:['Spring · return to centre','Yaylı · merkeze dön','Feder · zur Mitte zurück'],
+  keep:['Keep · stay on release','Bırakınca konumu koru','Position beim Loslassen halten'],
+  lowest:['Lowest note','En düşük nota','Tiefste Note'],
+  highest:['Highest note','En yüksek nota','Höchste Note'],
+  resetRange:['Reset note range','Nota aralığını sıfırla','Notenbereich zurücksetzen'],
+  automaticRange:['Default range','Varsayılan aralık','Standardbereich'],
+  invalidRange:['Lowest note must not exceed highest note.','En düşük nota, en yüksek notadan büyük olamaz.','Die tiefste Note darf nicht über der höchsten liegen.'],
+  presets:['Panel presets','Panel presetleri','Panel-Presets'],
+  preset:['Preset','Preset','Preset'],presetName:['Name','Ad','Name'],
+  choosePreset:['Choose a preset','Preset seç','Preset wählen'],
+  saveNew:['Save new','Yeni kaydet','Neu speichern'],loadPreset:['Load','Yükle','Laden'],
+  updatePreset:['Update','Güncelle','Aktualisieren'],renamePreset:['Rename','Yeniden adlandır','Umbenennen'],
+  deletePreset:['Delete','Sil','Löschen'],exportPresets:['Export','Dışa aktar','Exportieren'],
+  importPresets:['Import','İçe aktar','Importieren'],
+  presetGuide:['Save the selected instrument’s panel controls, pitch behaviour and note range. Loading applies them to the selected instrument; sustain is always released.',
+    'Seçili enstrümanın panel kontrollerini, pitch bend davranışını ve nota aralığını kaydet. Yükleme seçili enstrümana uygulanır; sustain her zaman bırakılır.',
+    'Regler, Pitchbend-Verhalten und Notenbereich des gewählten Instruments speichern. Laden wendet sie auf dieses Instrument an; Sustain wird stets gelöst.'],
+  saved:['Preset saved','Preset kaydedildi','Preset gespeichert'],
+  loaded:['Preset loaded','Preset yüklendi','Preset geladen'],
+  updated:['Preset updated','Preset güncellendi','Preset aktualisiert'],
+  renamed:['Preset renamed','Preset yeniden adlandırıldı','Preset umbenannt'],
+  deleted:['Preset deleted','Preset silindi','Preset gelöscht'],
+  imported:['Presets imported','Presetler içe aktarıldı','Presets importiert'],
+  exported:['Preset export started','Preset dışa aktarımı başlatıldı','Preset-Export gestartet'],
+  exportError:['Could not export the presets.','Presetler dışa aktarılamadı.','Die Presets konnten nicht exportiert werden.'],
+  invalidName:['Enter a name of 1–64 characters.','1–64 karakterlik bir ad gir.','Einen Namen mit 1–64 Zeichen eingeben.'],
+  duplicateName:['That name is already in use. Choose another name or update the selected preset.',
+    'Bu ad kullanılıyor. Başka bir ad seç veya seçili preseti güncelle.',
+    'Dieser Name ist bereits vergeben. Einen anderen Namen wählen oder das gewählte Preset aktualisieren.'],
+  presetLimit:['The bank can hold 50 presets. Export or delete a preset first.',
+    'Bankada en fazla 50 preset olabilir. Önce bir preseti dışa aktar veya sil.',
+    'Die Bank kann 50 Presets speichern. Zuerst ein Preset exportieren oder löschen.'],
+  invalidFile:['This is not a valid MIDI panel preset file.','Bu dosya geçerli bir MIDI panel preseti değil.','Dies ist keine gültige MIDI-Panel-Preset-Datei.'],
+  storageError:['The browser could not save this preset. Export the bank to keep a copy.',
+    'Tarayıcı bu preseti kaydedemedi. Bir kopyasını korumak için bankayı dışa aktar.',
+    'Der Browser konnte dieses Preset nicht speichern. Die Bank exportieren, um eine Kopie zu behalten.'],
+  unavailableControls:['Some controls are unavailable on this instrument.','Bazı kontroller bu enstrümanda kullanılamıyor.','Einige Regler sind für dieses Instrument nicht verfügbar.'],
   title:['MIDI panel','MIDI paneli','MIDI-Panel'],
   target:['Instrument','Enstrüman','Instrument'], auto:['Follow instrument','Çalınan enstrümanı izle','Aktivem Instrument folgen'],
   group:['Controls','Kontroller','Regler'], play:['Performance','İcra','Spielhilfen'], tone:['Filter','Filtre','Filter'],
@@ -38,32 +80,215 @@ const labels = {
   air:['Air instrument','Hava enstrümanı','Luftinstrument'], helper:['MIDI helper','MIDI yardımcısı','MIDI-Helfer'],
   arp:['Arpeggiator','Arpejatör','Arpeggiator'], bass:['Bass','Bas','Bass'],
 };
-const groups = ['follow','play',...Object.keys(instrumentFamilies),'tone','mix','envelope','vibrato','effects','glide','custom'];
+const groups = panelGroups;
 const instrumentGroups = new Set(Object.keys(instrumentFamilies));
-const STORE = 'tihulu-pocket-panel-selection-v1';
+const STORE = 'tihulu-pocket-panel';
 const performanceExtras = new Set(['brightness','resonance','expression','vibratoDepth','reverb']);
 const tonal = new Set(['pitch','modulation','attack','decay','release','vibratoRate','vibratoDepth','sustain']);
 
-export function mountMidiPanel(root,{engine,perform,language,currentPart,getProfile=()=>null}) {
+// Host adapters provide stable routes and owner-scoped control/release methods.
+// Explicit capabilities may enable controls their built-in engine implements;
+// without them the Pocket catalog's capability rules are retained.
+export function mountMidiPanel(root,{engine,perform,language,currentPart,getProfile=()=>null,
+  targetLabels={},storageKey=STORE,getNoteRange=engine.getNoteRange?.bind(engine),
+  setNoteRange=engine.setNoteRange?.bind(engine),getDefaultNoteRange=engine.defaultNoteRange?.bind(engine),
+  canControl,canSetNoteRange,exportFile=globalThis.tihuluNativeExportFile}={}) {
+  root.classList.add('pocket-midi-panel');
+  root.innerHTML=midiPanelMarkup();
   const find = id => root.querySelector('#panel-'+id);
   const pedal = find('sustain'), lock = find('lock'), parts = find('part'), sections = find('group');
-  const controls = find('controls'), pedalReset = find('reset-sustain');
-  let selection = 'play', group = 'play', target = 'auto', part, route, signature, profileSignature, languageIndex;
-  try { const saved=localStorage.getItem(STORE);if(groups.includes(saved))selection=saved; } catch {}
-  let bankVersion=0;
+  const controls = find('controls'), pedalReset = find('reset-sustain'), pitchModeSelect=find('pitch-mode');
+  const selectionKey=storageKey+'-selection-v1',settingsKey=storageKey+'-settings-v1',presetsKey=storageKey+'-presets-v1';
+  let selection = 'play', group = 'play', target = 'auto', part, route, signature, profileSignature, languageIndex=0;
+  let bankVersion=0, destroyed=false, pitchWheelTimer=0, rangeSignature, rangeInvalid=false;
   let pointer = null, originX = 0, wheelDistance = 0, keyboard = false, locked = false;
-  let cc = assignableCCs[0];
-  const values = new Map(), pending = new Map(), destinations = new Map();
+  let cc = assignableCCs[0], presets=[];
+  const pitchModes=new Map(),values = new Map(), pending = new Map(), destinations = new Map();
+  try {
+    const saved=localStorage.getItem(selectionKey);if(groups.includes(saved))selection=saved;
+  } catch {}
+  try {
+    const settings=JSON.parse(localStorage.getItem(settingsKey)||'null');
+    if(settings?.version===1 && settings.pitchModes && typeof settings.pitchModes==='object') {
+      for(const [id,mode] of Object.entries(settings.pitchModes).slice(0,64))
+        if(id.length<=80 && ['spring','keep'].includes(mode)) pitchModes.set(id,mode);
+    }
+  } catch {}
+  try {presets=parsePanelPresetFile(localStorage.getItem(presetsKey))?.presets??[];} catch {}
   const key = (part,action)=>part+'/'+action;
-  const tr = id=>labels[id][languageIndex];
-  const wire = ()=>route.mode !== 'internal' && engine.ports().outputs.some(port=>port.id===route.output);
-  const canPlay = spec=>wire() || (route.mode!=='midi' && !spec.wireOnly &&
-    !(part==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
-  function send(action, value) {
+  const tr = id=>labels[id]?.[languageIndex]??id;
+  const targetName=id=>{
+    const value=typeof targetLabels==='function'?targetLabels(id,['en','tr','de'][languageIndex]):targetLabels[id];
+    return Array.isArray(value)?value[languageIndex]??value[0]:value??tr(id);
+  };
+  const wire = ()=>route?.mode !== 'internal' && engine.ports().outputs.some(port=>port.id===route?.output);
+  const canPlay = spec=>{
+    if(!route)return false;
+    if(canControl)return (wire() || route.mode!=='midi') && Boolean(canControl(part,spec,route));
+    return wire() || (route.mode!=='midi' && !spec.wireOnly &&
+      !(part==='drums' && (spec.pitchedOnly || tonal.has(spec.action))));
+  };
+  const pitchMode=()=>pitchModes.get(part)??'spring';
+  const saveSettings=()=>{
+    try {localStorage.setItem(settingsKey,JSON.stringify({version:1,pitchModes:Object.fromEntries(pitchModes)}));} catch {}
+  };
+  function presetStatus(id,error=false,suffix='') {
+    find('preset-status').textContent=tr(id)+(suffix?' · '+suffix:'');
+    find('preset-status').dataset.error=String(error);
+  }
+  function persistPresets() {
+    try {localStorage.setItem(presetsKey,JSON.stringify(panelPresetFile(presets)));return true;}
+    catch {presetStatus('storageError',true);return false;}
+  }
+  function storedRange() {return normalizePanelRange(getNoteRange?.(part)??null)??null;}
+  function defaultRange() {return normalizePanelRange(getDefaultNoteRange?.(part)??null)??{low:0,high:127};}
+  function noteName(note) {return ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][note%12]+(Math.floor(note/12)-1);}
+  function drawRange(force=false) {
+    const available=typeof getNoteRange==='function' && typeof setNoteRange==='function' && (canSetNoteRange?.(part,route)??part!=='drums');
+    find('range').hidden=!available;
+    if(!available) return;
+    const explicit=storedRange(),effective=explicit??defaultRange();
+    const next=JSON.stringify([part,explicit,effective,languageIndex]);
+    if(!force && next===rangeSignature) return;
+    rangeSignature=next;rangeInvalid=false;
+    for(const [id,value] of [['lowest',effective.low],['highest',effective.high]]) {
+      const field=find(id);
+      if(!field.options.length)field.replaceChildren(...Array.from({length:128},(_,n)=>new Option(noteName(n)+' · '+n,String(n))));
+      field.value=String(value);field.removeAttribute('aria-invalid');
+    }
+    find('range-status').textContent=explicit?'':tr('automaticRange');
+    find('range-status').dataset.error='false';
+  }
+  function applyRange() {
+    const range={low:Number(find('lowest').value),high:Number(find('highest').value)};
+    if(normalizePanelRange(range)===undefined || setNoteRange(part,range)===false) {
+      rangeInvalid=true;
+      for(const id of ['lowest','highest'])find(id).setAttribute('aria-invalid','true');
+      find('range-status').textContent=tr('invalidRange');find('range-status').dataset.error='true';
+      return;
+    }
+    drawRange(true);
+  }
+  find('lowest').onchange=find('highest').onchange=applyRange;
+  find('reset-range').onclick=()=>{setNoteRange?.(part,null);drawRange(true);};
+  function drawPresets(selected=find('presets').value) {
+    const menu=find('presets');
+    menu.replaceChildren(new Option(tr('choosePreset'),''),...presets.map(preset=>new Option(preset.name,preset.id)));
+    menu.value=presets.some(preset=>preset.id===selected)?selected:'';
+    const picked=Boolean(menu.value);
+    for(const id of ['load','update','rename','delete'])find('preset-'+id).disabled=!picked;
+    find('preset-export').disabled=presets.length===0;
+    find('preset-save').disabled=presets.length>=MAX_PANEL_PRESETS;
+  }
+  const pickedPreset=()=>presets.find(preset=>preset.id===find('presets').value);
+  function presetName(excludeID) {
+    const name=find('preset-name').value.trim();
+    if(!name || name.length>64 || /[\u0000-\u001f\u007f]/.test(name)) {presetStatus('invalidName',true);return null;}
+    if(presets.some(preset=>preset.id!==excludeID && preset.name.toLocaleLowerCase()===name.toLocaleLowerCase())) {
+      presetStatus('duplicateName',true);return null;
+    }
+    return name;
+  }
+  function snapshot(id,name) {
+    const amounts={};
+    for(const [entry,value] of values)if(entry.startsWith(part+'/'))amounts[entry.slice(part.length+1)]=value;
+    return normalizePanelPreset({id,name,group:selection,cc,pitchMode:pitchMode(),range:storedRange(),values:amounts});
+  }
+  find('presets').onchange=()=>{
+    const preset=pickedPreset();if(preset)find('preset-name').value=preset.name;
+    find('preset-status').textContent='';drawPresets();
+  };
+  find('preset-save').onclick=()=>{
+    if(rangeInvalid){presetStatus('invalidRange',true);return;}
+    if(presets.length>=MAX_PANEL_PRESETS){presetStatus('presetLimit',true);return;}
+    const name=presetName();if(!name)return;
+    const preset=snapshot(newPanelPresetID(),name);if(!preset)return;
+    presets.push(preset);drawPresets(preset.id);
+    if(persistPresets())presetStatus('saved',false,name);
+  };
+  find('preset-update').onclick=()=>{
+    const picked=pickedPreset();if(!picked)return;
+    if(rangeInvalid){presetStatus('invalidRange',true);return;}
+    const name=presetName(picked.id);if(!name)return;
+    const next=snapshot(picked.id,name);if(!next)return;
+    presets=presets.map(preset=>preset.id===picked.id?next:preset);drawPresets(picked.id);
+    if(persistPresets())presetStatus('updated',false,name);
+  };
+  find('preset-rename').onclick=()=>{
+    const picked=pickedPreset();if(!picked)return;
+    const name=presetName(picked.id);if(!name)return;
+    picked.name=name;drawPresets(picked.id);
+    if(persistPresets())presetStatus('renamed',false,name);
+  };
+  find('preset-delete').onclick=()=>{
+    const picked=pickedPreset();if(!picked)return;
+    presets=presets.filter(preset=>preset.id!==picked.id);find('preset-name').value='';drawPresets('');
+    if(persistPresets())presetStatus('deleted',false,picked.name);
+  };
+  find('preset-load').onclick=()=>{
+    const preset=pickedPreset();if(!preset)return;
+    releaseGestures();bankVersion++;
+    for(const [id] of [...values])if(id.startsWith(part+'/')) {
+      const action=id.slice(part.length+1);
+      if(!Object.hasOwn(preset.values,action))release(action);
+      values.delete(id);pending.delete(id);
+    }
+    pitchModes.set(part,preset.pitchMode);saveSettings();
+    selection=preset.group;cc=preset.cc;
+    try{localStorage.setItem(selectionKey,selection);}catch{}
+    const rangeApplied=setNoteRange?.(part,preset.range);
+    let unavailable=preset.range!==null && (typeof setNoteRange!=='function' || rangeApplied===false);
+    const active=[];
+    for(const [action,value] of Object.entries(preset.values)) {
+      const spec=panelControls.find(control=>control.action===action)??{action,wireOnly:true};
+      if(!canPlay(spec)){release(action);unavailable=true;continue;}
+      values.set(key(part,action),value);active.push([action,value]);
+    }
+    refresh(true);
+    for(const [action,value] of active)send(action,action==='pitch'?value/(value<0?8192:8191):value/127,false);
+    presetStatus('loaded',false,preset.name+(unavailable?' · '+tr('unavailableControls'):''));
+  };
+  find('preset-export').onclick=async()=>{
+    if(!presets.length)return;
+    const text=JSON.stringify(panelPresetFile(presets),null,2),filename='tihulu-midi-panel-presets.json';
+    try {
+      if(exportFile) {
+        // Sandboxed native hosts present their own Save dialog; false means cancellation.
+        if(await exportFile(filename,text)===false || destroyed)return;
+      } else {
+        const blob=new Blob([text],{type:'application/json'});
+        const url=URL.createObjectURL(blob),link=document.createElement('a');
+        link.href=url;link.download=filename;link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+      presetStatus('exported');
+    } catch {if(!destroyed)presetStatus('exportError',true);}
+  };
+  find('preset-import').onclick=()=>find('preset-file').click();
+  find('preset-file').onchange=async()=>{
+    const file=find('preset-file').files?.[0];find('preset-file').value='';
+    if(!file)return;
+    if(file.size>MAX_PRESET_FILE_BYTES){presetStatus('invalidFile',true);return;}
+    try {
+      const data=parsePanelPresetFile(await file.text());
+      if(destroyed)return;
+      if(!data){presetStatus('invalidFile',true);return;}
+      const merged=mergePanelPresets(presets,data.presets);
+      if(!merged){presetStatus('presetLimit',true);return;}
+      presets=merged;drawPresets();
+      if(persistPresets())presetStatus('imported',false,String(data.presets.length));
+    } catch {presetStatus('invalidFile',true);}
+  };
+  pitchModeSelect.onchange=()=>{
+    pitchModes.set(part,pitchModeSelect.value==='keep'?'keep':'spring');
+    if(pitchMode()==='spring')releasePitch();
+    saveSettings();
+  };
+  function send(action, value, guardBank=true) {
     const destination = part, intendedRoute = route, id = key(part,action), token = {}, version=bankVersion;
     pending.set(id,token);
     perform(()=>{
-      if(pending.get(id)!==token || engine.routes[destination]!==intendedRoute || part!==destination || (action!=='sustain' && version!==bankVersion)) return;
+      if(destroyed || pending.get(id)!==token || engine.routes[destination]!==intendedRoute || part!==destination || (guardBank && action!=='sustain' && version!==bankVersion)) return;
       pending.delete(id);
       engine.control(destination,action,value,'panel-'+action);
     });
@@ -87,6 +312,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     updatePedal();
   }
   function releasePitch() {
+    clearTimeout(pitchWheelTimer);pitchWheelTimer=0;
     if(!part || !values.has(key(part,'pitch'))) return;
     release('pitch');
     values.delete(key(part,'pitch'));
@@ -150,7 +376,7 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     button.title=tr('home')+' · '+initial;
   }
   function options(select,ids,value) {
-    select.replaceChildren(...ids.map(id=>new Option(tr(id),id)));
+    select.replaceChildren(...ids.map(id=>new Option(select===parts?targetName(id):tr(id),id)));
     select.value=value;
   }
   function makeDial(input,apply) {
@@ -211,8 +437,32 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     input.oninput=()=>apply(spec.binary?(input.checked?127:0):Number(input.value));
     reset.onclick=()=>{ if(pitch) releasePitch(); else apply(spec.initial); };
     if(pitch) {
-      input.onpointerup=input.onpointercancel=input.onlostpointercapture=input.onblur=releasePitch;
-      input.onkeyup=event=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))releasePitch();};
+      let pitchPointer=null;
+      input.onpointerdown=event=>{
+        if(event.button!==0)return;
+        pitchPointer=event.pointerId;clearTimeout(pitchWheelTimer);
+        input.setPointerCapture(event.pointerId);
+      };
+      input.onpointerup=event=>{
+        if(event.pointerId!==pitchPointer)return;
+        pitchPointer=null;if(pitchMode()==='spring')releasePitch();
+      };
+      input.onpointercancel=input.onlostpointercapture=event=>{
+        if(event.pointerId!==pitchPointer)return;
+        pitchPointer=null;releasePitch();
+      };
+      input.onblur=()=>{if(pitchMode()==='spring')releasePitch();};
+      input.onkeyup=event=>{
+        if(pitchMode()==='spring' && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))releasePitch();
+      };
+      input.addEventListener('wheel',event=>{
+        if(input.disabled || event.ctrlKey)return;
+        const delta=event.deltaY||event.deltaX;if(!delta)return;
+        event.preventDefault();
+        apply(Math.max(-8192,Math.min(8191,Number(input.value)-Math.sign(delta)*(event.shiftKey?16:256))));
+        clearTimeout(pitchWheelTimer);
+        if(pitchMode()==='spring')pitchWheelTimer=setTimeout(releasePitch,180);
+      },{passive:false});
     }
     row.append(label,output,rotary?makeDial(input,apply):input,reset); controls.append(row);
   }
@@ -235,13 +485,15 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     find('wire-note').textContent=learnGroup?tr('dialGuide')+' '+(group==='mellotron' && route.mode!=='midi'?tr('tapeGuide')+' ':'')+tr('learnGuide'):tr('wire')+' · '+(group==='vibrato'?'CC78':group==='glide'?'CC5 / CC65':'MIDI Learn');
   }
   function refresh(force=false) {
-    const selected=target==='auto'?currentPart():target;
+    if(destroyed)return;
+    const selected=String(target==='auto'?currentPart():target);
     const nextRoute=engine.routes[selected];
+    if(!nextRoute)return;
     const lang=document.documentElement.dataset.desktopLanguage==='de'?'de':language();
     const nextLang=lang==='de'?2:lang==='tr'?1:0;
     const port=engine.ports().outputs.find(p=>p.id===nextRoute.output);
     const nextSignature=JSON.stringify([selected,nextRoute,port?.id,port?.name]);
-    const profile=getProfile(nextRoute);
+    const profile=getProfile(nextRoute,selected);
     const nextProfileSignature=JSON.stringify(selection==='follow'?profile:null);
     const redraw = force || signature!==nextSignature || languageIndex!==nextLang || profileSignature!==nextProfileSignature;
     if(part && (selected!==part || nextSignature!==signature)) {
@@ -251,42 +503,64 @@ export function mountMidiPanel(root,{engine,perform,language,currentPart,getProf
     // A Mixer edit or disconnect also invalidates a part that isn't on screen.
     for(const [name,old] of destinations) {
       const current = engine.routes[name];
-      const available = engine.ports().outputs.some(p=>p.id===current.output);
-      if(old.route===current && old.available===available) continue;
+      const available = current && engine.ports().outputs.some(p=>p.id===current.output);
+      if(current && old.signature===JSON.stringify(current) && old.available===available) continue;
       for(const id of [...values.keys()]) if(id.startsWith(name+'/')) {
         engine.releaseControl(name,'panel-'+id.slice(name.length+1));
         values.delete(id); pending.delete(id);
       }
       destinations.delete(name);
     }
-    destinations.set(selected,{route:nextRoute,available:Boolean(port)});
-    if(!redraw) return;
+    destinations.set(selected,{signature:JSON.stringify(nextRoute),available:Boolean(port)});
+    if(!redraw) {drawRange();return;}
     part=selected; route=nextRoute; signature=nextSignature; languageIndex=nextLang; profileSignature=nextProfileSignature;
     group=selection==='follow'?(profile?.family??'play'):selection;
     for(const element of root.querySelectorAll('[data-panel-label]')) element.textContent=tr(element.dataset.panelLabel);
     options(parts,['auto',...Object.keys(engine.routes)],target);
     options(sections,groups,selection);
+    options(pitchModeSelect,['spring','keep'],pitchMode());
+    drawRange(true);drawPresets();
     const profileStatus=find('profile-status');
     profileStatus.hidden=selection!=='follow';
     const source=({ 'host-track':'hostSource', 'midi-program':'programSource', manual:'manualSource' })[profile?.source];
     profileStatus.textContent=profile?tr(group)+(profile.source==='manual'?'':' · '+profile.name)+' · '+tr(source):tr('waiting');
     const output=route.mode==='internal'?tr('internal'):(route.mode==='both'?tr('both'):'MIDI')+' · '+(port?port.name+' · '+tr('channel')+' '+route.channel:tr('missing'));
-    find('route').textContent=tr(part)+' · '+output;
+    find('route').textContent=targetName(part)+' · '+output;
     pedal.disabled=lock.disabled=pedalReset.disabled=!canPlay({action:'sustain'});
     labelReset(pedalReset,tr('pedal'),tr('off'));
     updatePedal(); drawControls();
   }
   parts.onchange=()=>{target=parts.value; refresh(true);};
   sections.onchange=()=>{
-    releasePitch();selection=sections.value;
-    try { localStorage.setItem(STORE,selection); } catch {}
+    if(pitchMode()==='spring')releasePitch();selection=sections.value;
+    try { localStorage.setItem(selectionKey,selection); } catch {}
     refresh(true);
   };
-  root.addEventListener('toggle',()=>{ if(!root.open) releaseGestures(); });
-  function reset() {releaseGestures(); pending.clear(); values.clear(); refresh(true);}
+  const onToggle=event=>{if(event.target===root && !root.open)releaseGestures();};
+  root.addEventListener('toggle',onToggle);
+  function clearOwners() {
+    for(const [id] of values) {
+      const split=id.indexOf('/'),name=id.slice(0,split),action=id.slice(split+1);
+      engine.releaseControl(name,'panel-'+action);
+    }
+    pending.clear();values.clear();
+  }
+  function reset() {releaseGestures();clearOwners();refresh(true);}
   const reveal=()=>{if(location.hash==='#midi-panel') root.open=true;};
+  const onVisibility=()=>{if(document.hidden)releaseGestures();};
   reveal(); window.addEventListener('hashchange',reveal);
-  new MutationObserver(()=>refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['data-desktop-language']});
+  window.addEventListener('blur',releaseGestures);
+  document.addEventListener('visibilitychange',onVisibility);
+  const observer=new MutationObserver(()=>refresh());
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-desktop-language']});
+  function destroy() {
+    if(destroyed)return;
+    releaseGestures();clearOwners();destroyed=true;
+    observer.disconnect();root.removeEventListener('toggle',onToggle);
+    window.removeEventListener('hashchange',reveal);
+    window.removeEventListener('blur',releaseGestures);
+    document.removeEventListener('visibilitychange',onVisibility);
+  }
   refresh();
-  return {refresh,reset,releaseGestures};
+  return {refresh,reset,releaseGestures,destroy};
 }

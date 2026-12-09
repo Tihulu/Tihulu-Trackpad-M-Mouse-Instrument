@@ -1,18 +1,21 @@
-import {mountCameraAccompaniment} from './camera-accompaniment.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
-import {performanceTimers} from './performance-timers.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
-import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {loadPlayerTracker} from "./standalone-tracker.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {createSongWorkspace} from "./song-workspace.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+import {createMidiPanel,mountMidiPanel} from '../mobile-studio/midi-panel.js';
+import {normalizeNoteRange} from '../mobile-studio/note-range.js';
+import {profilesFromHost,selectInstrumentProfile} from '../mobile-studio/instrument-profiles.js';
+import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
+import {performanceTimers} from './performance-timers.mjs';
+import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.mjs";
+import {loadPlayerTracker} from "./standalone-tracker.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
+import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
+import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
+import {mountCameraPresets,mountRepertoireStage} from "./camera-presets.mjs";
+import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
-import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.mjs";
 import {createExpressiveHelperBank, defaultExpressiveControllers, defaultHelperGesture, helperGestureLabels,
-  helperGestureOptions} from "./expressive-helpers.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+  helperGestureOptions} from "./expressive-helpers.mjs";
 
 const guide = createStageLegend(ui);
 const fingerSelectors = Array.from({length:5}, (_,i)=>ui["fingerSlot"+(i+1)]);
@@ -618,7 +621,10 @@ const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19
 const colors=["#99f8c6","#ffc489"];
 const empty = {hands:[],pitches:[],helpers:[]};
 let midi=null, midiRequest=0, session=null, acquiring=false, closing=false, testRun=null, releaseDebt=null;
-let pitchCheck=null;
+let pitchCheck=null,midiPanel=null;
+const panelRangeKey='tihulu-hand-panel-note-range-v1';
+let panelNoteRange=null;
+try{panelNoteRange=normalizeNoteRange(JSON.parse(localStorage.getItem(panelRangeKey))) ?? null;}catch{}
 let cameraAccompaniment=null, songRun=null, songWorkspace=null, freeConfiguration=null, presetLibrary=null, repertoireStage=null;
 let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
@@ -687,6 +693,7 @@ function initHandRows(){
   renderHands(empty);
 }
 function refreshForm() {
+  midiPanel?.refresh();
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   if (ui.midiPitchCheck) {
     ui.midiPitchCheck.hidden=locked || !midiMode || isHaptics(selectedPort());
@@ -932,7 +939,7 @@ async function findPorts(preferLogic){
 ui.logic.onclick=()=>findPorts(true);ui.scan.onclick=()=>findPorts(false);
 function outputOptions(test=false){
   const keyboardSource=Symbol(),midiTuning=pitchedMIDITuning();
-  return {midiTuning,mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
+  return {noteRange:panelNoteRange,midiTuning,mode:ui.output.value,port:selectedPort(),channel:Number(ui.channel.value),microtonal:microtonal(),splitHelper:false,
     helper:null,
     controllers:test ? undefined : selectedControllers(),
     keyboardInput:!test && onlyHelper() ? midi?.inputs?.get(ui.keyboardInput.value):null,
@@ -1013,6 +1020,7 @@ function neutral(run){
 async function stopAll(msg="Stopped. Start again when ready.",error=false){
   pitchCheck?.stop();
   if(closing)return;
+  midiPanel?.reset();
   closing=true;midiRequest++;const run=session,test=testRun,song=songRun;session=null;testRun=null;songRun=null;
   if(run){
     acquiring=false;run.trackListeners?.abort();run.trackerAbort.abort();
@@ -1525,3 +1533,29 @@ if (ui.midiPitchCheck) {
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
 
 repertoireStage=mountRepertoireStage(ui,performFactoryPiece);
+
+// One shared controller surface follows the same gesture output as camera, score and accompaniment.
+const panelRoot=createMidiPanel();document.querySelector('.workspace').before(panelRoot);
+let panelRoute;
+const panelOutput=()=> (session || testRun || songRun)?.output;
+const panelLocalControls=new Set(['pitch','sustain','expression','volume','modulation','brightness','resonance','attack','decay','release','vibratoDepth','vibratoRate','portamento','glideTime']);
+midiPanel=mountMidiPanel(panelRoot,{
+  storageKey:'tihulu-hand-panel',language:()=>document.documentElement.lang==='de'?'de':cameraLanguage,currentPart:()=> 'hand',
+  targetLabels:{hand:['Hand instrument','El enstrümanı','Hand-Instrument']},
+  engine:{get routes(){const next={mode:ui.output.value==='midi'?'midi':'internal',output:ui.port.value,channel:Number(ui.channel.value),tuning:pitchedMIDITuning(),helperTarget:mixedMIDITarget()};if(JSON.stringify(next)!==JSON.stringify(panelRoute))panelRoute=next;return {hand:panelRoute};},
+    ports:()=>({outputs:midi?[...midi.outputs.values()].filter(p=>p.state==='connected'):[]}),
+    control:(_,action,value,owner)=>panelOutput()?.panelControl(action,value,owner),
+    releaseControl:(_,owner)=>{try{panelOutput()?.releasePanelControl(owner);}catch(problem){putCameraText(ui.receipt,problem.message);}}},
+  perform:async callback=>{try{
+    const output=await acquireSongOutput();
+    if(output.audioState && output.audioState!=='running')await output.resumeAudio();
+    if(!output.audioState || output.audioState==='running')callback();
+  }catch(problem){putCameraText(ui.receipt,problem.message);}},
+  getNoteRange:()=>panelNoteRange,
+  setNoteRange:(_,range)=>{const next=normalizeNoteRange(range);if(next===undefined)return false;panelOutput()?.setNoteRange(next);panelNoteRange=next;try{localStorage.setItem(panelRangeKey,JSON.stringify(next));}catch{}return true;},
+  canControl:(_,spec)=>ui.output.value==='midi'?Boolean(selectedPort()?.state==='connected'):panelLocalControls.has(spec.action),
+  getProfile:route=>selectInstrumentProfile(profilesFromHost(window.TihuluFX?.getHostContext?.()),route.channel),
+});
+window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
+window.addEventListener('tihulu-camera-language',()=>midiPanel.refresh());
+new MutationObserver(()=>midiPanel.refresh()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
