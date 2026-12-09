@@ -31,7 +31,7 @@ const external = route => route.mode !== 'internal' && Boolean(route.output);
 
 /** Touch, USB and optical/gyro input share one clock and independently routed buses. */
 export class MusicEngine {
-  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
+  constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, onMidiContext = () => {}, audio, requestMIDIAccess, clock = {}} = {}) {
     this.audio = audio ?? new SoundEngine();
     this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
       [part, {mode: 'internal', channel, output: ''}]));
@@ -73,7 +73,7 @@ export class MusicEngine {
         }
         onPorts(ports);
       },
-      onMessage: message => this._input(message.data),
+      onMessage: message => { this._input(message.data); onMidiContext(message); },
     });
     this.tuned=new TunedMidi(this.midi,(output,channel)=>this._memberControls(output,channel),onNotice);
     this.seq = new Sequencer({

@@ -18,23 +18,24 @@
     "../shared/pitch-check.js": "../shared/pitch-check.js?v=0d97d182fc0ebf79",
     "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
     "./air-mapping.js": "./air-mapping.js?v=94fbd4819a882f25",
-    "./app.js": "./app.js?v=8017a728a64f9161",
-    "./audio.js": "./audio.js?v=b5adec0ac10c243f",
+    "./app.js": "./app.js?v=13516b745ebb78f5",
+    "./audio.js": "./audio.js?v=29b05dd0d83f0b14",
     "./bluetooth-midi.mjs": "./bluetooth-midi.mjs?v=533f34ad6a3fc7b0",
     "./daw-pairing.js": "./daw-pairing.js?v=a7be1d4f7fcd493b",
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=27ba28c335bcb9d4",
     "./icons.js": "./icons.js?v=cbce9ea880b4b815",
+    "./instrument-profiles.js": "./instrument-profiles.js?v=6ee4dbf2f28587b8",
     "./language.js": "./language.js?v=c412cc0424645a0b",
-    "./midi-panel.js": "./midi-panel.js?v=9480603efb048711",
+    "./midi-panel.js": "./midi-panel.js?v=7382689f23e82c55",
     "./midi.js": "./midi.js?v=4a3b74a5b4d88b6f",
-    "./mixer.js": "./mixer.js?v=5a25ad14f48bbe17",
-    "./music.js": "./music.js?v=b740cba02cb458b8",
+    "./mixer.js": "./mixer.js?v=48fce9f2243d12b5",
+    "./music.js": "./music.js?v=bc3856fecc8dc648",
     "./pad-bank.js": "./pad-bank.js?v=78e56addc462fe1e",
     "./pad-editor.js": "./pad-editor.js?v=bd658a905bd7d34b",
     "./pad-library.js": "./pad-library.js?v=94456b72db910885",
     "./pad-presets.js": "./pad-presets.js?v=4a1cfd271872887d",
-    "./panel-controls.js": "./panel-controls.js?v=9ae00101d84eb766",
-    "./peer.js": "./peer.js?v=a5957105634a906a",
+    "./panel-controls.js": "./panel-controls.js?v=83fda163902be4df",
+    "./peer.js": "./peer.js?v=1f8bd56d1bcef450",
     "./performance-loop.mjs": "./performance-loop.mjs?v=c448c70614a7b126",
     "./performance-timers.mjs": "./performance-timers.mjs?v=4a72fdae8184d8ef",
     "./receiver.js": "./receiver.js?v=1848987c252addfe",
@@ -61,6 +62,7 @@
 <summary data-panel-label="title">MIDI panel</summary>
 <div class="panel-top"><label><span data-panel-label="target">Instrument</span><select id="panel-part"></select></label>
 <label><span data-panel-label="group">Controls</span><select id="panel-group"></select></label><span id="panel-route"></span></div>
+<p id="panel-profile-status" class="panel-note" role="status" hidden></p>
 <div class="panel-controls" id="panel-controls"></div><p class="panel-note" id="panel-wire-note" hidden></p>
 <div class="panel-pedal"><button type="button" id="panel-sustain" aria-describedby="panel-guide"><span data-panel-label="pedal">Sustain pedal</span><output id="panel-state"></output></button>
 <button type="button" id="panel-lock" class="outline" aria-pressed="false">Lock sustain</button><button type="button" id="panel-reset-sustain" class="panel-reset"></button></div><p id="panel-guide" class="panel-note" data-panel-label="guide"></p></details>
@@ -149,5 +151,5 @@
 
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
-<script type="module" src="./app.js?v=8017a728a64f9161"></script>
+<script type="module" src="./app.js?v=13516b745ebb78f5"></script>
 </body></html>

@@ -42,20 +42,20 @@ function machine({gather=true}={}) {
   let now=0,next=0;
   const timer=(fn,delay,repeat)=>{const key=++next;timers.set(key,{fn,due:now+delay,delay,repeat});return key;};
   class PC extends EventTarget {
-    constructor(cfg){super();connections.push(this);rtcConfig.push(cfg);this.iceGatheringState=gather?'complete':'new';}
+    constructor(cfg){super();connections.push(this);rtcConfig.push(cfg);this.channels=[];this.iceGatheringState=gather?'complete':'new';}
     async createOffer(){return {type:'offer',sdp};}
     async createAnswer(){return {type:'answer',sdp};}
     async setLocalDescription(value){this.localDescription=value;}
     async setRemoteDescription(value){this.remoteDescription=value;}
-    createDataChannel(label,opts){this.data=new Endpoint(label,opts);return this.data;}
+    createDataChannel(label,opts){this.data=new Endpoint(label,opts);this.channels.push(this.data);return this.data;}
     close(){this.closed=true;}
   }
   Object.assign(env,{isSecureContext:true,crypto:{getRandomValues:array=>array.fill(++id)},RTCPeerConnection:PC,
     performance:{now:()=>now},setTimeout:(fn,ms)=>timer(fn,ms,false),clearTimeout:k=>timers.delete(k),
     setInterval:(fn,ms)=>timer(fn,ms,true),clearInterval:k=>timers.delete(k)});
-  const trace={states:[],roles:[],bytes:[],closed:0};
+  const trace={states:[],roles:[],bytes:[],profiles:[],closed:0};
   const peer=new MidiPeer({env,onState:s=>trace.states.push(s),onOpen:r=>trace.roles.push(r),
-    onBytes:b=>trace.bytes.push(b),onClose:()=>trace.closed++});
+    onBytes:b=>trace.bytes.push(b),onClose:()=>trace.closed++,onProfile:p=>trace.profiles.push(p)});
   function tick(ms) {
     const until=now+ms;
     while(true){
@@ -161,4 +161,97 @@ test('page departure and accept timeout close the peer; insecure context has a p
   const a=machine(),b=machine();await a.peer.accept(await b.peer.answer(await a.peer.makeOffer()));
   a.tick(16001);assert.equal(a.peer.state,'failed');assert.equal(a.trace.closed,0);b.peer.close();
   const c=machine();c.env.isSecureContext=false;await assert.rejects(c.peer.makeOffer(),/unsupported/);assert.equal(c.connections.length,0);
+});
+
+
+const profile = (family='mellotron',name='Vintage Mellotron') => ({version:1,profiles:[{channel:0,family,name,source:'host-track'}]});
+function profileChannel({r,s},ready=true) {
+  const phone=s.connections[0].channels.find(channel=>channel.label==='tihulu-instrument-profiles');
+  const desktop=new Endpoint(phone.label,{protocol:phone.protocol,ordered:true});
+  r.connections[0].dispatchEvent(event('datachannel',{channel:desktop}));
+  phone.other=desktop;desktop.other=phone;
+  desktop.open();if(ready)phone.open();
+  return {phone,desktop};
+}
+
+test('receiver profile snapshots arrive initially, update and clear without sharing the MIDI channel',async()=>{
+  const paired=await pair(),{r,s}=paired;
+  assert.equal(r.peer.setProfile(profile()),false); // Stored until the optional channel opens.
+  const {phone,desktop}=profileChannel(paired);
+  assert.deepEqual(s.trace.profiles,[profile()]);
+  assert.deepEqual(r.trace.bytes,[]);
+  assert.equal(r.peer.setProfile(profile('winds','Studio Flute')),true);
+  assert.deepEqual(s.trace.profiles.at(-1),profile('winds','Studio Flute'));
+  const before=desktop.sent.length;
+  r.peer.setProfile(profile('winds','Studio Flute'));
+  assert.equal(desktop.sent.length,before);
+  r.peer.setProfile(null);assert.equal(s.trace.profiles.at(-1),null);
+  s.peer.send([0x92,64,99]);assert.deepEqual(r.trace.bytes,[[0x92,64,99]]);
+  assert.ok(paired.rc.sent.every(packet=>typeof packet!=='string' || packet==='ping' || packet==='pong'));
+  s.peer.close();assert.equal(phone.readyState,'closed');assert.equal(desktop.readyState,'closed');
+});
+
+test('an earlier receiver closing the optional metadata channel leaves both MIDI players connected',async()=>{
+  const {r,s}=await pair();
+  // Original TM1 receivers reject every extra datachannel with channel.close().
+  const optional=s.connections[0].channels.find(channel=>channel.label==='tihulu-instrument-profiles');
+  optional.close();
+  assert.equal(s.peer.state,'connected');assert.equal(r.peer.state,'connected');
+  assert.equal(s.peer.send([0xb0,64,127]),true);
+  assert.deepEqual(r.trace.bytes,[[0xb0,64,127]]);
+  r.tick(4500);s.tick(4500);
+  assert.equal(s.peer.state,'connected');
+  s.peer.close();
+});
+
+test('invalid profile data and reversed direction close only the metadata channel',async()=>{
+  for(const payload of ['bad JSON',JSON.stringify({version:2,profile:profile()}),
+    JSON.stringify({version:1,profile:{version:1,profiles:[{channel:17,family:'mellotron',name:'Bad',source:'host-track'}]}}),
+    JSON.stringify({version:1,profile:{version:1,profiles:[{channel:0,family:'unknown',name:'Bad',source:'host-track'}]}}),
+    'x'.repeat(8193),Uint8Array.from([0x90,60,99])]) {
+    const paired=await pair(),{r,s}=paired,{desktop,phone}=profileChannel(paired);
+    desktop.send(payload);
+    assert.equal(phone.readyState,'closed');
+    assert.equal(s.trace.profiles.at(-1),null);
+    assert.equal(s.peer.send([0x90,60,99]),true);
+    assert.deepEqual(r.trace.bytes,[[0x90,60,99]]);
+    s.peer.close();
+  }
+  const paired=await pair(),{phone}=profileChannel(paired);
+  phone.send(JSON.stringify({version:1,profile:profile()}));
+  assert.equal(phone.readyState,'closed');
+  assert.equal(paired.s.peer.send([0x80,60,0]),true);
+  paired.s.peer.close();
+});
+
+test('metadata pressure, disconnect and stale snapshots cannot retain a previous instrument',async()=>{
+  const paired=await pair(),{r,s}=paired,{phone,desktop}=profileChannel(paired);
+  r.peer.setProfile(profile());
+  desktop.bufferedAmount=17000;
+  assert.equal(r.peer.setProfile(profile('synth','Alchemy')),false);
+  assert.equal(s.trace.profiles.at(-1),null);
+  assert.equal(s.peer.send([0xe0,0,64]),true);
+  s.peer.close();
+  const snapshot=JSON.stringify({version:1,profile:profile()});
+  const count=s.trace.profiles.length;
+  phone.dispatchEvent(event('message',{data:snapshot}));
+  assert.equal(s.trace.profiles.length,count);
+  await s.peer.answer(await r.peer.makeOffer());
+  phone.dispatchEvent(event('message',{data:snapshot}));
+  assert.equal(s.trace.profiles.length,count);
+  r.peer.close();s.peer.close();
+});
+
+
+test('receiver waits for the phone listener and publishes the latest profile after its ready request',async()=>{
+  const paired=await pair(),{r,s}=paired;
+  r.peer.setProfile(profile());
+  const {phone,desktop}=profileChannel(paired,false);
+  assert.deepEqual(desktop.sent,[]);
+  r.peer.setProfile(profile('winds','Studio Flute'));
+  assert.deepEqual(desktop.sent,[]);
+  phone.open();
+  assert.deepEqual(s.trace.profiles,[profile('winds','Studio Flute')]);
+  assert.equal(desktop.sent.length,1);
+  s.peer.close();
 });
