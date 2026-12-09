@@ -69,8 +69,16 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     try {await ble.connect();} catch (error) {bleState=error.name==='NotFoundError' ? 'idle':'failed';}
     finally {bleBusy=false;drawBluetooth();}
   };
-  $('ble-close').onclick=()=>ble.close();
-  window.addEventListener('pagehide',()=>ble.close());
+  async function closeBluetooth() {
+    if (!bleName) {ble.close(); return;}
+    bleBusy=true; drawBluetooth();
+    bleReceiver.silence();
+    // Removing the port releases the mixer's owned notes while GATT is writable.
+    engine.midi.setBluetoothPort(null);
+    try {await ble.finishAndClose();} finally {bleBusy=false; drawBluetooth();}
+  }
+  $('ble-close').onclick=closeBluetooth;
+  window.addEventListener('pagehide',closeBluetooth);
   const persist = () => {
     try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
