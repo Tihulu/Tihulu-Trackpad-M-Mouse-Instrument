@@ -67,8 +67,8 @@ struct Slot {
 // Only this instance's authenticated, bundled gamepad document can use the native bridge.
 class MacGamepadView final : public juce::WebBrowserComponent, private juce::Timer {
 public:
-    explicit MacGamepadView(const juce::String& url)
-        : WebBrowserComponent(Options{}.withNativeIntegrationEnabled()
+    MacGamepadView(const juce::String& url, const Options& options)
+        : WebBrowserComponent(options.withNativeIntegrationEnabled()
             .withEventListener("tihuluMotorRequest",[this](juce::var msg) { motor(msg); })
             .withUserScript("if(window===window.top && location.href===" + juce::JSON::toString(url, true)
                             + ") window.tihuluEmbeddedGamepad=true;")), allowed(url) {
@@ -176,6 +176,7 @@ private:
     }
 };
 }
-std::unique_ptr<juce::WebBrowserComponent> tihulu::makeMacGamepadView(const juce::String& editorURL) {
-    return std::make_unique<MacGamepadView>(editorURL);
+std::unique_ptr<juce::WebBrowserComponent> tihulu::makeMacGamepadView(
+    const juce::String& editorURL, const juce::WebBrowserComponent::Options& options) {
+    return std::make_unique<MacGamepadView>(editorURL, options);
 }
