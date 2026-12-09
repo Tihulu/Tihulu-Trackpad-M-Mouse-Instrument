@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {DRUMS} from './drum-kits.js';
 // Keep the original lane keys so previously saved pad banks and step edits reopen unchanged.
 const lanes = ['kick', 'snare', 'hat', 'lowTom'];
-const voices = {
-  kick:[36,'Kick','Bas davul'], snare:[38,'Snare','Trampet'], hat:[42,'Hi-hat','Hi-hat'],
-  lowTom:[45,'Low tom','Kalın tom'], midTom:[48,'Mid tom','Orta tom'], highTom:[50,'High tom','İnce tom'],
-  openHat:[46,'Open hi-hat','Açık hi-hat'], crash:[49,'Crash','Crash'], ride:[51,'Ride','Ride'],
-  clap:[39,'Clap','Alkış'], rim:[37,'Rim click','Kenar vuruşu'], cowbell:[56,'Cowbell','Kampana'],
-};
+// Keep legacy sequencer IDs and the mid-tom's original note 48. A live pad
+// mapped to the catalog's tommid keeps its independently editable MIDI note.
+const laneIds = {closedhat:'hat',openhat:'openHat',tomlow:'lowTom',tommid:'midTom',tomhigh:'highTom'};
+const voices = Object.fromEntries(DRUMS.map(drum => [
+  laneIds[drum.id] || drum.id,
+  [drum.id === 'tommid' ? 48 : drum.note, drum.name, drum.tr]
+]));
 // Original, editable one-bar grooves. Indices are sixteenth notes starting at zero.
 const eighths = [0,2,4,6,8,10,12,14];
 const grooves = {
@@ -17,6 +19,7 @@ const grooves = {
   reggae:{name:['Reggae one-drop','Reggae one-drop'], voices:['kick','rim','hat','highTom'], beats:[[8],[8,15],[2,6,10,14],[13]]},
   bossa:{name:['Bossa nova','Bossa nova'], voices:['kick','rim','hat','ride'], beats:[[0,6,8,14],[0,3,6,10,12],eighths,[2,10]]},
   jazzfunk:{name:['Jazz funk','Caz funk'], voices:['kick','snare','ride','openHat'], beats:[[0,5,10],[4,9,12],[0,2,5,6,8,10,13,14],[3,15]]},
+  turkish:{name:['Darbuka · 4/4','Darbuka · 4/4'], voices:['darbukadum','darbukatek','darbukaka','tambourine'], beats:[[0,6,8],[4,10,12],[3,7,14,15],[0,4,8,12]]},
   hand:{name:['Hand percussion · 8/8','El perküsyonu · 8/8'], voices:['lowTom','rim','highTom','clap'], beats:[[0,6,12],[3,9,14],[5,10,15],[6,12]]},
 };
 const validStyle = id => typeof id==='string' && Object.hasOwn(grooves,id);
@@ -53,6 +56,13 @@ export function drumsAtStep(pattern, step) {
   for(const lane of lanes) if(!pattern.muted?.[lane] && pattern.rows?.[lane]?.[step]) {
     const id=validVoice(pattern.sounds?.[lane]) ? pattern.sounds[lane] : lane;
     hits.set(id,{id,note:voices[id][0],velocity:step%4===0 ? 112 : 88});
+  }
+  // Different local drums may use the same GM fallback (e.g. low conga and
+  // darbuka düm). Retain both local sounds and send the shared MIDI hit once.
+  const sentNotes = new Set();
+  for (const hit of hits.values()) {
+    if (sentNotes.has(hit.note)) hit.sendMidi = false;
+    sentNotes.add(hit.note);
   }
   return [...hits.values()];
 }
