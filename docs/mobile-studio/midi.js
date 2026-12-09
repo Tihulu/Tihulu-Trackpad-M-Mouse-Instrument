@@ -3,7 +3,7 @@
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, number(value, fallback)));
 const int = (value, min, max, fallback = min) => Math.round(clamp(value, min, max, fallback));
-import {controlCC,controlRest} from './panel-controls.js';
+import {canonicalPanelAction,controlCC,controlRest} from './panel-controls.js';
 const CONTROL_CC = Object.freeze({ ...controlCC, modulation: 1, volume: 7, pan: 10, expression: 11, sustain: 64, brightness: 74, reverb: 91, chorus: 93 });
 const RESET = Object.freeze({ ...controlRest, pitch: 0, modulation: 0, expression: 1, volume: 1, pan: 0.5, sustain: 0, brightness: 0.82, reverb: 0.08, chorus: 0 });
 const destinationKey = (port, channel, value) => JSON.stringify([port, channel, value]);
@@ -201,6 +201,7 @@ export class MidiManager {
     // Named pedal switches and a mapped CC64 axis address the same physical
     // pedal. Preserve the axis's half-pedal value when a full switch releases.
     if (/^cc:0?64$/.test(action)) action = 'sustain';
+    else action = canonicalPanelAction(action);
     const key = destinationKey(port.id, channel, action);
     if (!this._controls.has(key)) this._controls.set(key, { portId: port.id, channel, action, owners: new Map(), lastEncoded: '' });
     const control = this._controls.get(key);

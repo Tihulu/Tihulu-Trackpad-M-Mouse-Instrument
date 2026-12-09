@@ -64,3 +64,15 @@ test('paired receivers forward panel filters, envelopes, mix and assignable cont
   }
   assert.equal(rx.receive([0xb4,101,0]),false);
 });
+
+test('a remote breath reset restores full breath and leaves the bow and synth controls alone', () => {
+  const {rx,sent}=rig();
+  for (const [cc,value] of [[2,42],[103,75],[118,86],[2,127]]) {
+    assert.equal(rx.receive([0xb4,cc,value]),true);
+  }
+  rx.silence();
+  assert.deepEqual(sent.one.slice(4),[[0xb4,103,0],[0xb4,118,0]]);
+  rx.receive([0xb4,2,47]);
+  rx.silence();
+  assert.deepEqual(sent.one.at(-1),[0xb4,2,127]);
+});

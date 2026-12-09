@@ -2,7 +2,7 @@ import {PerformanceLoop} from './performance-loop.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
 import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
-import { panelControls, controlRest, customAction } from './panel-controls.js';
+import { panelControls, controlRest, customAction, canonicalPanelAction } from './panel-controls.js';
 import { SoundEngine } from './audio.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
@@ -522,7 +522,8 @@ export class MusicEngine {
     for(const claim of [...this.controls.values()].sort((a,b)=>a.order-b.order)) {
       const route=this.routes[claim.part];
       if(claim.inputChannel || !external(route) || route.output!==output || route.channel!==channel)continue;
-      values[claim.action]=claim.action==='sustain'?Math.max(values.sustain??0,claim.value):claim.value;
+      const action = canonicalPanelAction(claim.action);
+      values[action]=action==='sustain'?Math.max(values.sustain??0,claim.value):claim.value;
     }
     return values;
   }
