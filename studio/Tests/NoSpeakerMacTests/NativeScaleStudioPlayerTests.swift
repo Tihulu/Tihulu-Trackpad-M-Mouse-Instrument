@@ -34,7 +34,7 @@ private final class ManualTestOutput {
     #expect(samples.count == 18 && samples.count == references.count)
     for (sample, reference) in zip(samples, references) {
         #expect(sample.midi == reference.midi && sample.sampleRate > 0)
-        #expect(sample.frames.allSatisfy(\.isFinite) && sample.frames.contains { $0 != 0 })
+        #expect(sample.frames.allSatisfy { $0.isFinite } && sample.frames.contains { $0 != 0 })
         var voice = try ScaleSoundVoice(patch: patch, frequency: 440 * pow(2, (reference.midi - 69) / 12),
                                        sampleRate: 48_000, recording: sample)
         var peak: Float = 0
