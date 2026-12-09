@@ -67,6 +67,37 @@ async function repertoire(frame) {
   check(get("presetChoice").length===2 && ![...get("presetChoice").options].some(item=>item.value===scoredID),"Deleting a named score affected other banks");
 }
 
+async function factoryTempo(frame) {
+  const win=frame.contentWindow,doc=frame.contentDocument;
+  const get=id=>doc.getElementById(id);
+  const choose=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new win.Event("change"));};
+  const click=id=>get(id).click(),settle=()=>new Promise(resolve=>setTimeout(resolve,30));
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const songID="cranberries-zombie",events=[];
+  win.addEventListener("tihulu-song-tempo",event=>events.push(event.detail.bpm));
+  function chooseZombie(){
+    click("openPresets");choose("presetGroup","popular");choose("presetChoice",songID);
+  }
+  choose("accompanimentBpm","151");
+  chooseZombie();
+  check(get("presetDescription").textContent.includes("Recording tempo · 83 BPM"),"Missing recording tempo in song picker");
+  check(get("accompanimentBpm").value==="151","Browsing committed a song tempo");
+  click("loadPreset");await settle();
+  check(get("songPanel").hidden && get("accompanimentBpm").value==="83","Free-play factory bank kept old accompaniment BPM");
+  choose("accompanimentBpm","140");
+  click("openStage");choose("stageCollection","popular");choose("stagePiece",songID);click("performPiece");await settle();
+  check(!get("songPanel").hidden && get("songTempo").value==="83" && get("accompanimentBpm").value==="83",
+    "Stage applied different BPMs to the song and its accompaniment");
+  choose("songTempo","212");choose("accompanimentBpm","96");
+  click("openPresets");get("presetName").value="Zombie rehearsal";click("savePreset");
+  const saved=get("presetChoice").value;click("closePresets");
+  chooseZombie();click("songWorkspace");await settle();
+  check(get("songTempo").value==="83" && get("accompanimentBpm").value==="83","Reselecting the factory song retained practice BPM");
+  click("openPresets");choose("presetGroup","mine");choose("presetChoice",saved);click("loadPreset");await settle();
+  check(get("songTempo").value==="212" && get("accompanimentBpm").value==="96","A named preset lost its custom clock settings");
+  check(events.join(",")==="83,83,83","Manual tempo or restoration published a factory song event");
+}
+
 async function repertoireStage(frame) {
   let win=frame.contentWindow,doc=frame.contentDocument;
   const get=id=>doc.getElementById(id),click=id=>get(id).click();
@@ -307,6 +338,7 @@ async function rehearse(frame,scenario) {
 }
 
 for (const [scenario,title] of Object.entries({
+  tempo:"loading a factory song applies its displayed recording BPM on both Hand Studio clocks and preserves named practice tempos",
   stage:"the repertoire stage shares held MIDI voices, camera roles and durable independently tuned bank edits across pieces",
   library:"camera reopens named finger banks and edited scores independently from all repertoire families",
   layout:"song preset starts with local sound and keeps its camera and chord workspace responsive",
@@ -324,7 +356,7 @@ for (const [scenario,title] of Object.entries({
     for (const name of fs.readdirSync(resources).filter(name=>/\.(?:mjs|css|html|md)$/.test(name)))
       fs.copyFileSync(path.join(resources,name),path.join(directory,name));
     fs.writeFileSync(path.join(directory,"standalone-tracker.mjs"),"export function loadPlayerTracker(){throw Error('Unexpected camera start')}");
-    const task=scenario==="library"?repertoire:scenario==="stage"?repertoireStage:rehearse;
+    const task=({library:repertoire,stage:repertoireStage,tempo:factoryTempo})[scenario]??rehearse;
     const driver='const frame=document.querySelector("iframe"); frame.onload=()=>('+task+')(frame,'+
       JSON.stringify(scenario)+').then(()=>document.body.dataset.result="pass",e=>document.body.dataset.result=e.message);';
     const file=path.join(directory,"fixture.html");

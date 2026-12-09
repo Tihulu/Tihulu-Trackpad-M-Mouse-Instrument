@@ -1444,8 +1444,18 @@ function validatedInstrumentSetup(raw) {
   return {...raw,assignments:raw.assignments.map(normalizeChordSlot),synth:normalizeSynthSettings(raw.synth)};
 }
 
+function applyFactoryTempo(bpm) {
+  cameraAccompaniment.setTempo(bpm);
+  window.dispatchEvent(new CustomEvent("tihulu-song-tempo",{detail:{bpm}}));
+}
+
+async function performFactoryPiece(item) {
+  await songWorkspace.openPiece(item);
+  applyFactoryTempo(item.bpm);
+}
+
 async function loadPerformancePreset(request) {
-  if (request.kind==="perform") return songWorkspace.openPiece(request.item);
+  if (request.kind==="perform") return performFactoryPiece(request.item);
   if (request.kind==="song" || request.kind==="repertoire") {
     await songWorkspace.loadPreset(request);cameraAccompaniment.restore(request.liveAccompaniment);return;
   }
@@ -1480,6 +1490,7 @@ async function loadPerformancePreset(request) {
   try {localStorage.setItem(laneRegisterKey,String(laneOffset));} catch {}
   cameraAccompaniment.restore(setup.liveAccompaniment);
   changeSettings({target:ui.layout});showTuning();
+  if (request.kind==="factory") applyFactoryTempo(request.item.bpm);
 }
 
 mountCameraLanguage(ui.cameraLanguage);
@@ -1513,4 +1524,4 @@ if (ui.midiPitchCheck) {
 }
 presetLibrary=mountCameraPresets({ui,capture:capturePerformancePreset,apply:loadPerformancePreset,locked:()=>ui.layout.disabled});
 
-repertoireStage=mountRepertoireStage(ui,item=>songWorkspace.openPiece(item));
+repertoireStage=mountRepertoireStage(ui,performFactoryPiece);

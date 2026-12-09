@@ -1,5 +1,5 @@
 import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.mjs";
-import {SONG_REPERTOIRE} from "./song-repertoire.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.mjs";
 import {studioScales} from "./scale-catalog.mjs";
 import {createSongTransport} from "./song-player.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
@@ -432,7 +432,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   for (const element of [ui.songMode,ui.songOtherHand]) element.addEventListener("change",()=>{ configureCamera(); refresh(); });
   ui.songTempo.addEventListener("change",()=>{
     const value=Number(ui.songTempo.value);
-    if (!Number.isFinite(value) || value<30 || value>180) { ui.songTempo.value=String(song.tempo); return; }
+    if (!Number.isFinite(value) || value<30 || value>240) { ui.songTempo.value=String(song.tempo); return; }
     if (isScore()) draft.tempo=value;
     song.tempo=value; transport?.configure({tempo:value});
     renderState(transport?.snapshot || {tick:position,playing:false});
@@ -481,9 +481,10 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
   function describePiece() {
     const score=isScore();
     ui.songPieceTitle.textContent=cameraLanguage==="tr" && piece.titleTR ? piece.titleTR : piece.title;
-    ui.songPieceDetails.textContent=score ? cameraText("Nihavend · Curcuna 10/8 · Rast G · Neva D")
+    const details=score ? cameraText("Nihavend · Curcuna 10/8 · Rast G · Neva D")
       : [cameraText(piece.country || piece.tradition),cameraText(studioScales[piece.scaleId].label),piece.meter,
         cameraText(piece.practicePhrase ? "Practice phrase" : "Original five-pad practice pattern")].filter(Boolean).join(" · ");
+    ui.songPieceDetails.textContent=details+" · "+songTempoLabel(piece,cameraLanguage);
     ui.stageTips.hidden=score;
     ui.stageTips.textContent=score ? "" : piece.description[cameraLanguage] || piece.description.en;
     ui.songSource.href=score ? "./SONG_DATA_LICENSE.md" : piece.source.url;
@@ -505,14 +506,15 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
     loadingPiece=true;
     try {
       const score=item.id===songID;
-      const next=score ? compileSong(draft) : compileRepertoireBank(item,
-        setup?.assignments ?? item.chords.map(chord=>({name:chord.label,notes:chord.notes})),setup?.tempo??90);
+      const scoreDraft=score && !setup ? {...draft,tempo:item.bpm} : draft;
+      const next=score ? compileSong(scoreDraft) : compileRepertoireBank(item,
+        setup?.assignments ?? item.chords.map(chord=>({name:chord.label,notes:chord.notes})),setup?.tempo);
       const changed=piece.id!==item.id;
       if (active || isBusy()) {
         await stopAll("Stopped.");
         if (isBusy() || hasReleaseDebt()) throw Error("Stop & release before loading a preset.");
       }
-      piece=item;song=next;position=0;currentBank="main";lastEvent=null;lastBeat=-1;loadSequence++;
+      draft=scoreDraft;piece=item;song=next;position=0;currentBank="main";lastEvent=null;lastBeat=-1;loadSequence++;
       if (changed || setup) { chordError="";error="";tuningErrors.clear();notice="";ui.songEditBank.value="main"; }
       describePiece();
       if (changed || setup) {
@@ -561,7 +563,7 @@ export function createSongWorkspace({element,acquireOutput,stopAll,startCamera,o
         return openPiece(item,setup);
       }
       const next=normalizeSongDraft(setup.draft);
-      if (!isScore()) await openPiece(scoreItem);
+      if (!isScore()) await openPiece(scoreItem,setup);
       const hasOption=(element,value)=>[...element.options].some(option=>option.value===value);
       if (!hasOption(ui.songMode,setup.mode) || !hasOption(ui.songOtherHand,setup.otherHand) ||
           !hasOption(ui.songLoop,setup.loop) || typeof setup.metronome!=="boolean") throw Error("Invalid song performance settings.");

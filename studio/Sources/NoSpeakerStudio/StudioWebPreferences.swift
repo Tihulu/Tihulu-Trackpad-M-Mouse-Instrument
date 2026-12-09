@@ -17,7 +17,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
     private var keyRules: (exact: [String], prefixes: [String]) {
         switch studio {
         case "gamepad":
-            (["tihulu-gamepad-studio-v1"], ["tihulu-input-v1:", "tihulu-gamepad-song-v1:"])
+            (["tihulu-gamepad-studio-v1", "tihulu.gamepad.rumble.v1"], ["tihulu-input-v1:", "tihulu-gamepad-song-v1:"])
         case "camera":
             (["tihulu.handStudio.fingerBank.v1", "tihulu.handStudio.chordRegister.v1", "tihulu.airDrums.penKit.v1",
               "tihulu.handStudio.penCamera.v1", "tihulu.handStudio.accompaniment.v1", "tihulu.handStudio.drumOutput.v1",

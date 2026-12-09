@@ -28,7 +28,7 @@ public enum RemotePageRequest: Equatable, Sendable {
                 asset = .gesture(file)
             } else if gamepadStudio && fields[1] == "/shared/world-scales.js" {
                 asset = .studioWorldScales
-            } else if gamepadStudio && fields[1] == "/camera/song-repertoire.mjs" {
+            } else if gamepadStudio && ["/camera/song-repertoire.mjs", "/camera/song-repertoire.mjs?v=song-tempos-1"].contains(fields[1]) {
                 asset = .gesture(.songRepertoire)
             } else if gamepadStudio && fields[1] == "/camera/scale-catalog.mjs" {
                 asset = .gesture(.scaleCatalog)

@@ -28,7 +28,10 @@ function expectedOffset(tuning,pitchClass) {
 test("practice phrases follow finger order and fractional beats, resolving every voice against edited assignments",()=>{
   const bank=Array.from({length:5},(_,i)=>({name:"Pad "+(i+1),notes:[{midi:55+i,cents:-12.375+i}]}));
   const item={id:"test-phrase",scaleId:"tr.rast",meter:"2/4",title:"Practice",practicePhrase:[[3,.5],[1,1.5],[3,2]]};
-  const phrase=compileRepertoireBank(item,bank,72);
+  assert.equal(compileRepertoireBank(item,bank).tempo,90);
+  assert.equal(compileRepertoireBank({...item,bpm:230},bank).tempo,230);
+  const phrase=compileRepertoireBank({...item,bpm:83},bank,72);
+  assert.equal(phrase.tempo,72);
   assert.deepEqual(phrase.accompaniment.map(e=>[e.finger,e.tick,e.duration]),[[3,0,48],[1,48,144],[3,192,192]]);
   approx(phrase.accompaniment[0].pitches[0],57-.10375);
   assert.equal(phrase.lengthTicks,384);assert.equal(phrase.melody.length,0);
@@ -184,7 +187,7 @@ test("editing one chord voice and inversion is immutable and leaves the other vo
 });
 
 test("song imports reject nonfinite, duplicated, out-of-range and invalid inversion values before playback",()=>{
-  const edits=[draft=>draft.tempo=NaN,draft=>draft.tempo=181,draft=>draft.graceTicks=0,draft=>draft.graceTicks=25,
+  const edits=[draft=>draft.tempo=NaN,draft=>draft.tempo=241,draft=>draft.graceTicks=0,draft=>draft.graceTicks=25,
     draft=>draft.centAdjustments[3]=Infinity,draft=>draft.centAdjustments[3]=300,
     draft=>draft.banks.traditional.main[0].notes[0].midi=60.5,
     draft=>draft.banks.traditional.main[0].notes[0].midi=128,

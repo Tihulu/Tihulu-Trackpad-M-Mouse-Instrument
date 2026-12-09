@@ -86,6 +86,13 @@ import NoSpeakerCore
     /// A failed sample can be retried while the original controller is still bound.
     public func isBound(_ source: SensorSource) -> Bool { bound[source] != nil }
 
+    /// Feedback recipients use frozen picker UUIDs even if the operating system reorders controllers.
+    public func connectedController(for choice: UUID) -> GCController? {
+        guard let controller = available[choice],
+              GCController.controllers().contains(where: { $0 === controller }) else { return nil }
+        return controller
+    }
+
     /// Read a specific paired controller for the setup diagram without changing bindings or callbacks.
     public func inspect(choice: UUID) -> GamepadFrame? {
         guard let controller = available[choice],

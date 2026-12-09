@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import {ControllerRumble, effect} from '../Resources/gamepad-studio/rumble.mjs';
+
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, actual + ' vs ' + expected);
+
+test('quiet kicks, snares and bass retain their own motor balance at the selected intensity', () => {
+  for (const [part,note,deep] of [['drum',36,true],['drum',38,false],['bass',49,true]]) {
+    for (const gain of [.2,.8,1]) {
+      for (const velocity of [1,32,64,127]) {
+        const pulse = effect(part,note,velocity,gain);
+        const peak = gain * (.2 + .8 * velocity / 127);
+        near(pulse.strongMagnitude, peak * (deep ? 1 : .24));
+        near(pulse.weakMagnitude, peak * (deep ? .28 : 1));
+      }
+      assert.equal(effect(part,note,0,gain),null);
+    }
+    assert.equal(effect(part,note,127,0),null);
+  }
+  assert.equal(effect('synth',36,80,1),null);
+});
+
+test('legacy pulse-only actuators receive MIDI return dynamics once, preserving silence and manual test intensity', () => {
+  const calls = [];
+  const pad = {connected:true,hapticActuators:[{pulse:(strength,duration) => calls.push({strength,duration})}]};
+  const receiver = new ControllerRumble(() => pad, {enabled:true,listen:true,gain:.5}, {setTimeout:()=>1,clearTimeout(){}});
+  for (const status of [0x99,0x91]) {
+    assert.equal(receiver.receive([status,41,1]),true);
+    receiver.flush();
+    near(calls.at(-1).strength,.5 * (.2 + .8 / 127));
+    const count = calls.length;
+    receiver.receive([status,41,0]);
+    receiver.receive([status-0x10,41,96]);
+    receiver.flush();
+    assert.equal(calls.length,count);
+  }
+  receiver.testSelected();
+  receiver.flush();
+  assert.equal(calls.at(-1).duration,76);
+  near(calls.at(-1).strength,.5 * 100 / 127);
+});
+
+
+test('standalone WK and DAW editor bridges forward shaped intensities without a second curve', async () => {
+  const pulse = effect('drum',36,1,.8);
+  const swift = await readFile(new URL('../Sources/NoSpeakerStudio/StudioGamepadInput.swift',import.meta.url),'utf8');
+  const source = swift.match(/static let pageAdapter = #"""([\s\S]*?)"""/);
+  assert.ok(source,'Standalone Gamepad bridge script missing');
+  const calls = [], window = {dispatchEvent(){}};
+  const context = {window,navigator:{},document:{addEventListener(){}},
+    Event:class {constructor(type){this.type=type;}},performance:{now:()=>1}};
+  window.webkit = {messageHandlers:{
+    tihuluRumble:{postMessage:async request=>{calls.push(request);return true;}},
+    tihuluStudioWindow:{postMessage:async()=>false}
+  }};
+  vm.runInNewContext(source[1],context);
+  context.window.TihuluGamepads.update([{id:'Native Xbox',index:0,connected:true,motor:'stable-identity',buttons:[0],axes:[0,0]}]);
+  const actuator = context.navigator.getGamepads()[0].vibrationActuator;
+  assert.equal(await actuator.playEffect('dual-rumble',pulse),'complete');
+  near(calls[0].strong,pulse.strongMagnitude);
+  near(calls[0].weak,pulse.weakMagnitude);
+  assert.equal(calls[0].duration,76);
+  assert.equal(calls[0].identity,'stable-identity');
+  await actuator.reset();
+  assert.equal(calls[1].action,'reset');
+
+  const dawSource = await readFile(new URL('../../daw-plugins/studios/gamepad/mac-controller.js',import.meta.url),'utf8');
+  const dawCalls = [], callbacks = {};
+  const dawWindow = {tihuluEmbeddedGamepad:true,dispatchEvent(){},addEventListener(){},
+    __JUCE__:{backend:{
+      addEventListener:(name,receive)=>callbacks[name]=receive,
+      emitEvent:(name,request)=>{
+        dawCalls.push(request);
+        callbacks.tihuluMotorReply({request:request.request,ok:true});
+      }
+    }}
+  };
+  const daw = {window:dawWindow,navigator:{},performance:{now:()=>1},setTimeout,clearTimeout,Event:context.Event};
+  vm.runInNewContext(dawSource,daw);
+  callbacks.tihuluControllerFrame([{name:'DAW Xbox',identity:'daw-identity',motor:true,buttons:[0],axes:[0,0]}]);
+  assert.equal(await daw.navigator.getGamepads()[0].vibrationActuator.playEffect('dual-rumble',pulse),'complete');
+  near(dawCalls[0].strong,pulse.strongMagnitude);
+  near(dawCalls[0].weak,pulse.weakMagnitude);
+  assert.equal(dawCalls[0].duration,76);
+  assert.equal(dawCalls[0].identity,'daw-identity');
+});

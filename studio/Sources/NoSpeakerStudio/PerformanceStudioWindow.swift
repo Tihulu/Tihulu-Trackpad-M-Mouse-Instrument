@@ -306,6 +306,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
             scripts.addScriptMessageHandler(self,contentWorld:.page,name:"tihuluPocketPairing")
         }
         if studio == .gamepad {
+            scripts.addScriptMessageHandler(self, contentWorld: .page, name: "tihuluRumble")
             scripts.addUserScript(WKUserScript(source: StudioGamepadInput.pageAdapter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let web = WKWebView(frame: .zero, configuration: config)
@@ -349,6 +350,9 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         if message.name == "tihuluPocketPairing", studio == .pocket, message.body as? String == "open" {
             PocketBluetoothSetup.open()
             replyHandler(true,nil)
+        } else if message.name == "tihuluRumble", studio == .gamepad {
+            let body = message.body as? [String: Any]
+            replyHandler(body.flatMap { gamepads?.drive($0) } ?? false, nil)
         } else if message.name == "tihuluStudioWindow", studio == .camera,
            (message.body as? String) == "cameraCanContinue" {
             replyHandler(keepsPlayingInBackground || (isDetached && window?.isVisible == true && window?.isMiniaturized == false && !NSApp.isHidden), nil)
@@ -492,7 +496,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         web.stopLoading()
         web.navigationDelegate = nil; web.uiDelegate = nil
         let controller = web.configuration.userContentController
-        for name in ["tihuluMIDI", "tihuluStudioWindow", "tihuluPocketPairing", StudioWebPreferences.handlerName] {
+        for name in ["tihuluMIDI", "tihuluStudioWindow", "tihuluPocketPairing", "tihuluRumble", StudioWebPreferences.handlerName] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
         web.removeFromSuperview()

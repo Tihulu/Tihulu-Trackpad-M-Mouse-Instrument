@@ -57,6 +57,14 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     #expect(request("/shared/world-scales.js", standalone: true) == .studioWorldScales)
     #expect(request("/camera/scale-catalog.mjs", standalone: true) == .gesture(.scaleCatalog))
     #expect(request("/camera/song-repertoire.mjs", standalone: true) == .gesture(.songRepertoire))
+    for file in [GamepadStudioAsset.app, .songPresets] {
+        #expect(request("/gamepad-studio/" + file.rawValue + "?v=song-tempos-1", standalone: true) == .gamepad(file))
+    }
+    #expect(request("/gamepad-studio/rumble.mjs", standalone: true) == .gamepad(.rumble))
+    #expect(request("/gamepad-studio/rumble.mjs", standalone: false) == .rejected)
+    #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: true) == .gesture(.songRepertoire))
+    #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: false) == .rejected)
+    #expect(request("/gamepad-studio/styles.css?v=song-tempos-1", standalone: true) == .rejected)
     #expect(request("/gamepad-studio/app.js?v=song-presets-1", standalone: true) == .gamepad(.app))
     for path in ["/shared/world-scales.js", "/camera/scale-catalog.mjs", "/camera/song-repertoire.mjs"] {
         #expect(request(path, standalone: false) == .rejected)

@@ -665,8 +665,13 @@ for(const group of [0,1]){
   engine.setDrumPattern(group,pads.drumPattern);engine.setDirectChords(pads.directChords,group);
 }
 $('#table-bank-group').onchange=e=>{settings.tabletop.editGroup=Number(e.target.value)===1?1:0;save();renderInstrument();renderLanes();};
-$('#tempo').value=settings.tempo;engine.setTempo(settings.tempo);
-$('#tempo').onchange=()=>{settings.tempo=clamp(Math.round(Number($('#tempo').value)||110),40,240);$('#tempo').value=settings.tempo;engine.setTempo(settings.tempo);save();};
+function setTempo(bpm) {
+  settings.tempo=bpm;
+  $('#tempo').value=bpm;
+  engine.setTempo(bpm);
+}
+setTempo(settings.tempo);
+$('#tempo').onchange=()=>{setTempo(clamp(Math.round(Number($('#tempo').value)||110),40,240));save();};
 $('#lang').onclick=()=>{releaseHands();settings.lang=displayLanguage=displayLanguage==='en'?'tr':'en';save();renderText(true);};
 window.addEventListener('tihulu-performance-language',({detail})=>{
   if((detail==='en'||detail==='tr') && detail!==displayLanguage){displayLanguage=detail;renderText(true);}
@@ -721,14 +726,16 @@ function currentPadBank(part) {
 const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getPart:()=>mode,getBank:currentPadBank,
   loaded:part=>editProfile().loadedBanks[part],
   setLoaded(part,info){editProfile().loadedBanks[part]=info;if(mode===part)$('#play-title').textContent=info.name;save();},
-  loadBank(part,bank,info){
+  loadBank(part,bank,info,songBpm){
     const pads=editProfile();
     clearPadHolds(seatPart(part));
     if(part==='drums')pads.drums=drumBank(bank);
     else {
       pads.activeBank=chordBank(bank);pads.root=bank.tonic%12;pads.scale=bank.scale;pads.voicing=bank.voicing;
     }
+    if(Number.isFinite(songBpm))setTempo(songBpm);
     pads.loadedBanks[part]=info;save();renderInstrument();
+    if(Number.isFinite(songBpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm:songBpm}}));
   }
 });
 const openDrumEditor=makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
