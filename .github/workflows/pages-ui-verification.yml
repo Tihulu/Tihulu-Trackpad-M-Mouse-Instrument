@@ -83,6 +83,8 @@ jobs:
           node tests/performance-studio/song-tempo-browser.cjs http://127.0.0.1:8765/
           node tests/performance-studio/song-tempo-browser.cjs 'http://127.0.0.1:8765/?view=stage'
           node tests/pocket-studio/panel-presets-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/pocket-studio/panel-apply-all-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/pocket-studio/native-panel-browser.cjs http://127.0.0.1:8765/mobile-studio/native-panel.html
           node tests/pocket-studio/note-range-browser.cjs http://127.0.0.1:8765/mobile-studio/
           node tests/instrument-panels/ui-browser.cjs http://127.0.0.1:8765/
       - name: Verify offline UI

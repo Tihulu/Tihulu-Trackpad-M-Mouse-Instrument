@@ -80,16 +80,94 @@ async function springAndPedal(page){
 async function germanAndMobile(page){
   await page.evaluate(()=>document.documentElement.lang='de');
   await page.waitForFunction(()=>document.querySelector('[data-panel-label=lowest]').textContent==='Tiefste Note');
+  if(await page.locator('#panel-apply-all').isVisible())
+    assert.equal(await page.textContent('#panel-apply-all'),'Auf alle Instrumente anwenden');
   await page.setViewportSize({width:390,height:844});
   const size=await page.locator('#pocket-midi-panel').evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth}));
   assert.ok(size.width<=390&&size.scroll<=size.client+1,JSON.stringify(size));
   await page.evaluate(()=>document.documentElement.lang='en');
   await page.setViewportSize({width:1280,height:1000});
 }
-async function run(base){
+async function gamepadApplyAll(page){
+  // Four real Controller targets: internal drums, two destinations and three
+  // distinct MIDI channels. Existing routing remains the user's routing.
+  await page.evaluate(()=>{
+    const saved=JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1'));
+    saved.selected=1;saved.lang='en';
+    for(const [index,player] of saved.players.entries()){
+      Object.assign(player,{role:index===0?'drums':index===2?'helper':'pads',
+        output:index===0?'internal':index===1?'both':'midi',midiOutput:index===2?'B':'A',
+        channel:[10,3,6,8][index],helperTarget:index,
+        noteRange:index===2?{low:48,high:84}:null});
+      player.worldBank={...player.worldBank,midi:'nearest'};
+    }
+    localStorage.setItem('tihulu-gamepad-studio-v1',JSON.stringify(saved));
+    for(const suffix of ['selection','settings','presets'])localStorage.removeItem('tihulu-gamepad-panel-'+suffix+'-v1');
+  });
+  await page.reload();await openPanel(page);await page.click('#midi-button');
+  assert.equal(await page.locator('#panel-apply-all').isVisible(),true);
+  const routing=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players.map(
+    ({output,midiOutput,channel,helperTarget,worldBank})=>({output,midiOutput,channel,helperTarget,worldBank})));
+  const beforeRoutes=await routing();
+  // A sparse copy withdraws the destination's old panel pan, without taking
+  // ownership of untouched controls or another performance surface's pedal.
+  await page.selectOption('#panel-part','player3');await page.selectOption('#panel-group','mix');await change(page,'pan',91);
+  await page.click('[data-select-player="2"]');await page.click('#sustain-button');
+  await page.waitForFunction(()=>document.querySelector('#sustain-button').getAttribute('aria-pressed')==='true');
+  await page.selectOption('#panel-part','player1');await page.selectOption('#panel-group','play');
+  await page.selectOption('#panel-pitch-mode','keep');await change(page,'pitch',4096);await change(page,'modulation',27);
+  await page.selectOption('#panel-lowest','48');await page.selectOption('#panel-highest','84');
+  await page.selectOption('#panel-group','tone');await change(page,'brightness',37);
+  await page.selectOption('#panel-group','mellotron');await change(page,'tapeWow',51);await page.click('#panel-lock');
+  const before=await page.evaluate(()=>packets.length);
+  await page.click('#panel-apply-all');
+  await page.waitForFunction(()=>document.querySelector('#panel-apply-status').textContent.includes('4/4'));
+  assert.equal(await page.inputValue('#panel-part'),'player1','copying keeps the selected panel target');
+  assert.equal(await page.inputValue('#panel-group'),'mellotron','copying keeps the selected control set');
+  assert.equal(await page.textContent('#panel-state'),'Off','a copied setting never locks sustain');
+  assert.equal(await page.locator('#sustain-button').getAttribute('aria-pressed'),'true','the other surface still owns its pedal');
+  assert.deepEqual(await routing(),beforeRoutes,'apply all never changes output, channel, helper target or tuning');
+  const applied=await page.evaluate(index=>packets.slice(index),before);
+  const history=await page.evaluate(()=>packets);
+  for(const [id,channel] of [['A',3],['B',6],['A',8]]){
+    for(const [cc,value] of [[74,37],[1,27],[17,51]])
+      assert.ok((channel===3?history:applied).some(p=>p.id===id&&p.bytes[0]===0xb0+channel-1&&p.bytes[1]===cc&&p.bytes[2]===value),
+        'copied CC '+cc+' reaches '+id+' channel '+channel);
+    assert.ok((channel===3?history:applied).some(p=>p.id===id&&p.bytes[0]===0xe0+channel-1&&p.bytes[1]===0&&p.bytes[2]===96),
+      'kept pitch reaches '+id+' channel '+channel);
+  }
+  assert.ok(applied.some(p=>p.id==='A'&&p.bytes[0]===0xb7&&p.bytes[1]===10&&p.bytes[2]===64),'old panel pan owner is withdrawn');
+  assert.ok(applied.some(p=>p.id==='A'&&p.bytes[0]===0xb2&&p.bytes[1]===64&&p.bytes[2]===0),'source panel sustain releases');
+  assert.equal(applied.some(p=>p.id==='B'&&p.bytes[0]===0xb5&&p.bytes[1]===64&&p.bytes[2]===0),false,
+    'copying does not release another surface\'s sustain owner');
+  const ranges=await page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players.map(p=>p.noteRange));
+  assert.deepEqual(ranges,[null,{low:48,high:84},{low:48,high:84},{low:48,high:84}],'bounds copy to pitched players and skip drums');
+  if(process.env.PANEL_SCREENSHOTS)
+    await page.locator('#pocket-midi-panel').screenshot({path:path.join(process.env.PANEL_SCREENSHOTS,'gamepad-studio-apply-all.png')});
+  await page.selectOption('#panel-group','play');assert.equal(await page.inputValue('#panel-pitch'),'4096');
+  for(const target of ['player2','player3']){
+    await page.selectOption('#panel-part',target);assert.equal(await page.inputValue('#panel-pitch-mode'),'keep');
+    assert.equal(await page.inputValue('#panel-pitch'),'4096');assert.equal(await page.inputValue('#panel-lowest'),'48');
+    await page.selectOption('#panel-group','mellotron');assert.equal(await page.inputValue('#panel-tapeWow'),'51');
+    await page.selectOption('#panel-group','play');
+  }
+  await page.selectOption('#panel-part','player0');
+  assert.equal(await page.locator('#panel-lowest').isVisible(),false);assert.equal(await page.locator('#panel-pitch').isEnabled(),false);
+  assert.equal(await page.locator('#panel-modulation').isEnabled(),false,'the drum bus has no pitched modulation');
+  assert.equal(await page.inputValue('#panel-brightness'),'37','supported drum mixer/filter controls still copy');
+  await page.selectOption('#panel-group','mellotron');assert.equal(await page.locator('#panel-tapeWow').isEnabled(),false);
+  assert.equal(await page.inputValue('#panel-tapeWow'),'0','unsupported pitched family controls are skipped');
+  await page.click('#panel-apply-all');
+  await page.waitForFunction(()=>document.querySelector('#panel-apply-status').textContent.includes('4/4'));
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players.map(p=>p.noteRange)),ranges,
+    'copying from a drum target without a range does not erase pitched ranges');
+  await page.click('#sustain-button');
+  console.log('PASS gamepad-studio: apply all four targets, exact MIDI routes/channels, sparse owner cleanup, other pedal ownership, partial drum capabilities and persisted bounds');
+}
+async function run(base,hosts=['gamepad-studio','scale-piano','camera']){
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
   try{
-    for(const host of ['gamepad-studio','scale-piano','camera']){
+    for(const host of hosts){
       const context=await browser.newContext({viewport:{width:1280,height:1000}});await context.addInitScript(devices);
       const page=await context.newPage();page.setDefaultTimeout(7000);
       const errors=[];page.on('pageerror',err=>{errors.push(err.message);console.error(host+': '+err.message);});
@@ -144,6 +222,9 @@ async function run(base){
       assert.equal(await page.locator('#panel-tapeWow').isEnabled(),host==='gamepad-studio');
       assert.deepEqual(errors,[],host+' page errors');
       console.log('PASS '+host+': shared presets, spring bend, latched pedal, independent reset, range, route cleanup, German and mobile layout');
+      if(host==='gamepad-studio')await gamepadApplyAll(page);
+      else assert.equal(await page.locator('#panel-apply-all').isVisible(),false,'single-target hosts hide apply all');
+      assert.deepEqual(errors,[],host+' page errors after apply all');
       await context.close();
     }
   }finally{await browser.close();}

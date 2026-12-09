@@ -180,3 +180,34 @@ test('Hand limits preserve independent fractional pitch bends on camera voice ch
   assert.ok(messages.some(m=>(m[0]&0xf0)===0x80&&m[1]===72));
   await output.close();
 });
+
+test('Hand panel temporarily adopts a physical half pedal and restores its exact value without duplicate cleanup',async()=>{
+  const {port,messages}=midiPort();
+  const input=new EventTarget();Object.assign(input,{id:'usb',name:'USB keys',type:'input',state:'connected'});
+  const output=await createGestureOutput({mode:'midi',port,controllers:['modulation'],keyboardInput:input});
+  input.dispatchEvent(Object.assign(new Event('midimessage'),{data:[0xb0,64,88]}));
+  assert.deepEqual(messages,[[0xb0,64,88]]);
+  output.panelControl('sustain',1,'panel:pedal');assert.equal(lastCC(messages,64),127);
+  output.releasePanelControl('panel:pedal');assert.equal(lastCC(messages,64),88);
+  messages.length=0;output.silence();assert.deepEqual(messages,[],'hand loss keeps the physical pedal');
+  await output.close();assert.deepEqual(messages,[[0xb0,64,0]],'one owner performs final cleanup');
+});
+
+test('Hand legacy compound helpers retain their safe MIDI order while individual panel controls override one member',async()=>{
+  const {port,messages}=midiPort();
+  const output=await createGestureOutput({mode:'midi',port,controllers:['vibrato','portamento']});
+  output.updateControls([],{vibrato:.5,portamento:.4});
+  output.panelControl('vibratoRate',1,'panel:rate');
+  assert.equal(lastCC(messages,76),127);assert.equal(lastCC(messages,77),64);
+  output.panelControl('glideTime',.7,'panel:time');
+  assert.deepEqual(messages.slice(-2),[[0xb0,5,89],[0xb0,65,127]]);
+  output.releasePanelControl('panel:rate');output.releasePanelControl('panel:time');
+  assert.equal(lastCC(messages,76),96);assert.equal(lastCC(messages,77),64);
+  output.updateControls([],{vibrato:.5,portamento:0});
+  assert.deepEqual(messages.slice(-2),[[0xb0,65,0],[0xb0,5,0]]);
+  await output.close();
+  const solo=midiPort('solo'),one=await createGestureOutput({mode:'midi',port:solo.port,controllers:['vibrato']});
+  one.panelControl('vibratoRate',1,'panel:rate');
+  assert.deepEqual(solo.messages,[[0xb0,76,127]],'unowned companion stays untouched');
+  await one.close();assert.deepEqual(solo.messages.at(-1),[0xb0,76,64]);
+});

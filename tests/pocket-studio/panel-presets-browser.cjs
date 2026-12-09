@@ -154,6 +154,38 @@ async function check(url) {
     assert.deepEqual(queued.afterDestroy,[]);
     assert.ok(queued.releases.some(call=>call[1]==='panel-brightness'));
     assert.equal(queued.internalGlide,true);assert.equal(queued.hiddenDrumRange,true);assert.equal(queued.missingMidiDisabled,true);
+    // A standalone editor and its Stage pane can both stay open. Saving in one
+    // must not replace presets created or edited by the other already-open view.
+    const sharedBank=await page.evaluate(async()=>{
+      const {mountMidiPanel,createMidiPanel}=await import('./midi-panel.js');
+      const storageKey='tihulu-panel-multi-view-fixture',key=storageKey+'-presets-v1';
+      localStorage.removeItem(key);
+      const calls=[];
+      const engine={routes:{a:{mode:'internal',output:'',channel:1}},ports:()=>({outputs:[]}),
+        control:(...args)=>calls.push(args),releaseControl:()=>{}};
+      const views=Array.from({length:2},()=>{
+        const root=createMidiPanel();document.body.append(root);
+        const api=mountMidiPanel(root,{engine,perform:fn=>fn(),language:()=> 'en',currentPart:()=> 'a',storageKey});
+        return {root,api,field:id=>root.querySelector('#panel-'+id)};
+      });
+      for(const [index,name] of ['Standalone','Stage'].entries()) {
+        views[index].field('preset-name').value=name;views[index].field('preset-save').click();
+      }
+      const names=()=>JSON.parse(localStorage.getItem(key)).presets.map(preset=>preset.name);
+      const saved=names();
+      window.dispatchEvent(new StorageEvent('storage',{key}));
+      const menus=views.map(view=>Array.from(view.field('presets').options).slice(1).map(option=>option.text));
+      views[0].field('preset-delete').click();
+      views[1].field('preset-name').value='Stage renamed';views[1].field('preset-rename').click();
+      const remaining=names();
+      for(const view of views){view.api.destroy();view.root.remove();}
+      localStorage.removeItem(key);
+      return {saved,menus,remaining,calls};
+    });
+    assert.deepEqual(sharedBank.saved,['Standalone','Stage']);
+    assert.deepEqual(sharedBank.menus,[['Standalone','Stage'],['Standalone','Stage']]);
+    assert.deepEqual(sharedBank.remaining,['Stage renamed']);
+    assert.deepEqual(sharedBank.calls,[],'Preset library changes never play or change controls automatically.');
     await page.evaluate(()=>localStorage.setItem('tihulu-pocket-panel-settings-v1','{'));
     await page.reload();await page.waitForSelector('body[data-pocket-ready="true"]');
     assert.equal((await bank()).presets.length,3);assert.equal(await page.inputValue('#panel-pitch-mode'),'spring');

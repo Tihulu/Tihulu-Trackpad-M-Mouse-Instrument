@@ -6,6 +6,7 @@
   border-radius:12px; font:14px/1.45 system-ui,sans-serif; text-align:left; color-scheme:light;
 }
 .pocket-midi-panel * { box-sizing:border-box; }
+.pocket-midi-panel label { color:var(--panel-ink); }
 .pocket-midi-panel summary { padding:12px 16px; font:700 14px/1.4 system-ui,sans-serif; cursor:pointer; display:list-item; color:var(--panel-ink); }
 .pocket-midi-panel :is(button,input,select) { font:inherit; letter-spacing:normal; text-transform:none; color:var(--panel-ink); }
 .pocket-midi-panel :is(button,select,input[type=text]) { min-height:36px; border:1px solid var(--panel-line); border-radius:6px; background:white; padding:5px 9px; }
@@ -15,6 +16,7 @@
 .pocket-midi-panel .panel-top,.pocket-midi-panel .panel-pedal,.pocket-midi-panel .panel-range { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:0 16px; }
 .pocket-midi-panel .panel-top label,.pocket-midi-panel .panel-cc-field,.pocket-midi-panel .panel-range label,.pocket-midi-panel .panel-preset-fields label { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; font-size:13px; font-weight:600; min-width:0; max-width:100%; margin:0; }
 .pocket-midi-panel :is(select,input[type=text]) { width:100%; min-width:0; max-width:100%; }
+.pocket-midi-panel select { appearance:auto; background-image:none; }
 .pocket-midi-panel #panel-route,.pocket-midi-panel .panel-note { font-size:12px; color:var(--panel-muted); }
 .pocket-midi-panel #panel-route { overflow-wrap:anywhere; }
 .pocket-midi-panel .panel-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(var(--control-min,205px),100%),1fr)); gap:8px 16px; margin:14px 16px; }
@@ -41,9 +43,11 @@
 .pocket-midi-panel .panel-dial:has(input:disabled) { opacity:.45; }
 .pocket-midi-panel .panel-pedal .panel-reset { min-height:38px; }
 .pocket-midi-panel .panel-pedal { gap:8px; }
-.pocket-midi-panel .panel-note { padding:5px 16px 12px; margin:0; line-height:1.4; }
+.pocket-midi-panel .panel-note { display:block; padding:5px 16px 12px; margin:0; line-height:1.4; background:transparent; border:0; border-radius:0; }
 .pocket-midi-panel .panel-range { align-items:end; margin-top:12px; }
 .pocket-midi-panel .panel-range .panel-note { padding:0 0 4px; }
+.pocket-midi-panel .panel-apply { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:12px 16px 0; }
+.pocket-midi-panel .panel-apply .panel-note { padding:0; flex:1 1 200px; }
 .pocket-midi-panel .panel-range [aria-invalid=true] { border-color:#a23725; }
 .pocket-midi-panel .panel-presets { margin:12px 16px 0; border:1px solid var(--panel-line); border-radius:8px; background:#f3f5ed; }
 .pocket-midi-panel .panel-presets summary { padding:8px 12px; font-size:13px; }
@@ -52,6 +56,7 @@
 .pocket-midi-panel .panel-preset-actions button { min-height:34px; font-size:12px; }
 .pocket-midi-panel .panel-presets .panel-note { padding:4px 12px 9px; }
 .pocket-midi-panel #panel-preset-status:empty { display:none; }
+.pocket-midi-panel #panel-range-status:empty { display:none; }
 .pocket-midi-panel #panel-preset-status[data-error=true],.pocket-midi-panel #panel-range-status[data-error=true] { color:#a23725; }
 .pocket-midi-panel #panel-sustain { touch-action:none; user-select:none; -webkit-user-select:none; min-width:160px; min-height:44px; padding:7px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--panel-frame); color:white; border-radius:8px; }
 .pocket-midi-panel #panel-sustain[aria-pressed=true],.pocket-midi-panel #panel-lock[aria-pressed=true] { background:var(--panel-mint); color:var(--panel-ink); }

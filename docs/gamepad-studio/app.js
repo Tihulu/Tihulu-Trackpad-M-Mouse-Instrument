@@ -1674,7 +1674,7 @@ midiPanel=mountMidiPanel(panelRoot,{
   getNoteRange:part=>players[Number(part.slice(6))]?.noteRange ?? null,
   setNoteRange:(part,range)=>{const ok=performanceEngine.setNoteRange(Number(part.slice(6)),range);if(ok)save();return ok;},
   canSetNoteRange:part=>players[Number(part.slice(6))]?.role!=='drums',
-  canControl:(part,spec)=>{const p=players[Number(part.slice(6))];return p.output!=='internal' && midi.outputs.some(o=>o.id===p.midiOutput) || p.output!=='midi' && !spec.wireOnly && !(p.role==='drums' && (spec.pitchedOnly || ['pitch','attack','decay','release','vibratoRate','vibratoDepth','sustain'].includes(spec.action)));},
+  canControl:(part,spec)=>{const p=players[Number(part.slice(6))];return p.output!=='internal' && midi.outputs.some(o=>o.id===p.midiOutput) || p.output!=='midi' && !spec.wireOnly && !(p.role==='drums' && (spec.pitchedOnly || ['pitch','modulation','attack','decay','release','vibratoRate','vibratoDepth','sustain'].includes(spec.action)));},
   getProfile:route=>selectInstrumentProfile(window.TihuluFX?.getHostContext?.() ? profilesFromHost(window.TihuluFX.getHostContext()) : panelPrograms.snapshot(),route.channel),
 });
 window.addEventListener('tihulu-host-context',()=>midiPanel.refresh());
