@@ -42,6 +42,11 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit, firefox]
+        include:
+          # Firefox 135's old touch emulation omits mouse Pointer Events.
+          # Use the verified Firefox 153 driver for combined mouse/touch tests.
+          - browser: firefox
+            playwright: '1.62.0'
     env:
       UI_BROWSER: ${{ matrix.browser }}
     steps:
@@ -53,7 +58,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install pinned browser test driver
-        run: python -m pip install playwright==1.51.0
+        run: python -m pip install playwright==${{ matrix.playwright || '1.51.0' }}
       - name: Install Chromium if runner Chrome is absent
         if: matrix.browser == 'chromium'
         run: |
