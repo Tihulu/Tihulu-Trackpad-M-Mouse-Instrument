@@ -5,19 +5,19 @@ on:
     paths:
       - docs/index.html
       - 'docs/performance/**'
-      - docs/shared/performance-embed.js
-      - docs/camera/index.html
+      - 'docs/shared/**'
+      - 'docs/camera/**'
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
-      - docs/scale-piano/app.js
+      - 'docs/scale-piano/**'
       - 'docs/mobile-studio/**'
       - 'tests/pocket-studio/**'
       - 'tests/instrument-panels/**'
-      - 'docs/scale-piano/**'
       - tools/refresh-panel-app-assets.py
       - tools/refresh-pocket-assets.py
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
+      - tools/test-studio-song-library.py
       - .github/workflows/pages-ui-verification.yml
   pull_request:
     paths:
@@ -29,6 +29,9 @@ on:
       - tools/refresh-pocket-assets.py
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
+      - 'docs/shared/**'
+      - 'docs/camera/**'
+      - tools/test-studio-song-library.py
       - .github/workflows/pages-ui-verification.yml
   workflow_dispatch:
 permissions:
@@ -74,11 +77,16 @@ jobs:
       - name: Check Gamepad drum presets, MIDI and vibration
         if: matrix.browser == 'chromium'
         run: |
-          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs
+          node --test tests/gamepad-studio/*.test.mjs tests/pocket-studio/*.test.mjs tests/performance-studio/*.test.mjs tests/scale-piano/*.test.mjs tests/instrument-panels/*.test.mjs tests/shared/*.test.mjs
           python tools/refresh-pocket-assets.py --check
           python tools/refresh-panel-app-assets.py --check
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
           CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/rumble-browser.py --root docs
+      - name: Verify searchable song libraries and shared imports in all four studios
+        if: matrix.browser == 'chromium'
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tools/test-studio-song-library.py --root docs
       - name: Verify song tempos in the ensemble and stage
         if: matrix.browser == 'chromium'
         run: |

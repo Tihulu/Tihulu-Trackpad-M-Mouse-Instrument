@@ -2,10 +2,12 @@
 
 import argparse
 from hashlib import sha256
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 STUDIO = DOCS / "mobile-studio"
@@ -34,6 +36,7 @@ def revisioned(path):
 
 def module_map():
     paths = set()
+    aliases = {}
     pending = [ENTRY]
     while pending:
         path = pending.pop()
@@ -45,8 +48,17 @@ def module_map():
         source = path.read_text(encoding="utf-8")
         for pattern in (IMPORT, DYNAMIC_LITERAL):
             for match in pattern.finditer(source):
-                pending.append((path.parent / match[2]).resolve())
-    return {url(path): revisioned(path) for path in sorted(paths)}
+                reference = urlsplit(match[2])
+                child = (path.parent / reference.path).resolve()
+                # Existing Gamepad modules have explicit version queries. Map
+                # those exact specifiers as well as ordinary relative imports.
+                alias = url(child) + ("?" + reference.query if reference.query else "")
+                if reference.fragment:
+                    alias += "#" + reference.fragment
+                aliases[alias] = child
+                pending.append(child)
+    return {**{url(path): revisioned(path) for path in sorted(paths)},
+            **{name: revisioned(path) for name, path in sorted(aliases.items())}}
 
 
 def refreshed(html):
@@ -60,7 +72,7 @@ def refreshed(html):
     _, tail = tail.split(END)
     html = head + block + tail
     html, count = re.subn(
-        r'<script type="module" src="\./app\.js(?:\?v=[a-f0-9]+)?"></script>',
+        r'<script type="module" src="\./app\.js(?:\?v=[^"]+)?"></script>',
         f'<script type="module" src="{imports["./app.js"]}"></script>', html,
     )
     if count != 1:
@@ -71,8 +83,26 @@ def refreshed(html):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="report stale URLs without writing the page")
-    parser.add_argument("--mac-studio", action="store_true", help="refresh the Mac Studio entry and its complete dependency graph")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--mac-studio", action="store_true", help="refresh the Mac Studio entry and its complete dependency graph")
+    group.add_argument("--gamepad-studio", action="store_true", help="refresh the Gamepad Studio entry and its complete dependency graph")
+    group.add_argument("--scale-piano", action="store_true", help="refresh the Scale Piano entry and its complete dependency graph")
     args = parser.parse_args()
+    if args.gamepad_studio or args.scale_piano:
+        # Controller/Piano now share the upstream panel graph publisher. Keep
+        # the previous CLI aliases without creating a second import map.
+        spec = importlib.util.spec_from_file_location("panel_asset_refresh", Path(__file__).with_name("refresh-panel-app-assets.py"))
+        panel_assets = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(panel_assets)
+        directory = DOCS / ("gamepad-studio" if args.gamepad_studio else "scale-piano")
+        entry = directory / "index.html"
+        current = entry.read_text(encoding="utf-8")
+        updated = panel_assets.refreshed(directory)
+        if updated != current:
+            if args.check:
+                parser.exit(1, "Asset revisions are stale. Run python3 tools/refresh-panel-app-assets.py\n")
+            entry.write_text(updated, encoding="utf-8")
+        raise SystemExit(0)
     if args.mac_studio:
         STUDIO = DOCS / "mac-studio"
         ENTRY, HTML = STUDIO / "app.js", STUDIO / "index.html"
@@ -83,5 +113,6 @@ if __name__ == "__main__":
     updated = refreshed(current)
     if updated != current:
         if args.check:
-            parser.exit(1, f"Asset revisions are stale. Run python3 tools/refresh-pocket-assets.py{' --mac-studio' if args.mac_studio else '' }\n")
+            option = " --mac-studio" if args.mac_studio else " --gamepad-studio" if args.gamepad_studio else " --scale-piano" if args.scale_piano else ""
+            parser.exit(1, f"Asset revisions are stale. Run python3 tools/refresh-pocket-assets.py{option}\n")
         HTML.write_text(updated, encoding="utf-8")

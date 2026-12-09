@@ -61,7 +61,7 @@ async function main(url) {
       await page.click('#song-presets');
       if(id==='yine-bir-gulnihal'){
         await page.selectOption('#song-collection','world');
-        await page.selectOption('#song-tradition','Turkish / Ottoman');
+        await page.selectOption('#song-tradition','Turkish / Anatolian');
       } else await page.selectOption('#song-collection','mine');
       await page.selectOption('#song-choice',id);
     };
@@ -93,7 +93,7 @@ async function main(url) {
     assert.doesNotMatch(await page.locator('#degree-library summary').innerText(),/Nih|Kimseye/);
     await page.click('#degree-library summary');
     await page.selectOption('#degree-collection','world');
-    await page.selectOption('#degree-tradition','Turkish / Ottoman');
+    await page.selectOption('#degree-tradition','Turkish / Anatolian');
     await page.selectOption('#degree-scale','tr.nihavend-song53');
     await page.selectOption('#degree-tonic','55');
     await page.selectOption('#edit-voicing','thirds');

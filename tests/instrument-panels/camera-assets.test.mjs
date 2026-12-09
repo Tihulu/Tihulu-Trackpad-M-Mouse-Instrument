@@ -11,6 +11,7 @@ const shared=['instrument-profiles.js','midi-panel.css','midi-panel.js','note-ra
 
 test('Hand publishes a coherent immutable graph and retains the independent Air Drums generation',async()=>{
   assert.match(revision,/^[a-f0-9]{40}$/);
+  assert.match(metadata.nativeSourceRevision,/^[a-f0-9]{40}$/,'Native packaging keeps its canonical resource revision separate from the web graph');
   assert.match(metadata.sourceURL,new RegExp('/'+revision+'/docs/camera$'));
   assert.equal(metadata.versionedAssets['standalone-tracker.mjs'],'standalone-tracker.'+revision+'.mjs');
   const hand=(await read('index.html')).toString(),drums=(await read('drums.html')).toString();
