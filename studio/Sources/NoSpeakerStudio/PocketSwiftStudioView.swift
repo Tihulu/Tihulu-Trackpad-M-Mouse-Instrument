@@ -14,6 +14,7 @@ struct PocketSwiftStudioView: View {
     let fullMIDIPanel: () -> Void
     let openDrumEditor: () -> Void
     @State private var tab = Tab.remote
+    @State private var showsDAW = false
     @AppStorage("TIHULU.pocket.source.v1") private var source = SensorSource.phone
     @AppStorage("TIHULU.pocket.role.v1") private var role = PlaySetupMobileRole.notes
     @State private var prepared: InstrumentPatch?
@@ -42,6 +43,9 @@ struct PocketSwiftStudioView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:13) {
                 StudioRoomHeading(room:.pocket,language:language,goBack:back)
+                DisclosureGroup(isExpanded:$showsDAW) {
+                    PocketDAWPanel(route:studio.pocketDAW,language:language)
+                } label: { Text(t("Bluetooth MIDI pairing with Logic / DAW")) }
                 if isTile { tabPicker.pickerStyle(.menu) }
                 else { tabPicker.pickerStyle(.segmented) }
                 switch tab {

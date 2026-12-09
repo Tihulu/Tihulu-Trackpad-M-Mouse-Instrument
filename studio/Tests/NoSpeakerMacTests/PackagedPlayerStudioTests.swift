@@ -1,9 +1,12 @@
 #if os(macOS)
 import AppKit
+import CoreMIDI
 import Foundation
 import Testing
 @preconcurrency import WebKit
 @testable import NoSpeakerMac
+@testable import NoSpeakerStudio
+import NoSpeakerCore
 
 // The product workflow runs this after signing the Preview, against its actual resources.
 // Use isolated web data so exercising the preset menus cannot change an existing jam.
@@ -24,7 +27,7 @@ import Testing
     let bridge = try String(contentsOf: resources.appendingPathComponent("studio-midi.js"), encoding: .utf8)
     let gamepadPort = StudioFixturePort(name: "Tihulu WK Fixture Gamepad")
     let cameraPort = StudioFixturePort(name: "Tihulu WK Fixture Camera")
-    let pocketPort = StudioFixturePort(name: "Tihulu WK Fixture Pocket")
+    let pocketPort = StudioFixturePort(name: "Tihulu WK Fixture Pocket", pocket: true)
     let scalePort = StudioFixturePort(name: "Tihulu WK Fixture Scale")
     defer {
         gamepadPort.midi.close(); cameraPort.midi.close()
@@ -33,6 +36,7 @@ import Testing
     func makeView(_ route: String, port: StudioFixturePort) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
+        if port === pocketPort { config.userContentController.addScriptMessageHandler(port,contentWorld:.page,name:"tihuluPocketPairing") }
         config.userContentController.addScriptMessageHandler(port, contentWorld: .page, name: "tihuluMIDI")
         config.userContentController.addUserScript(WKUserScript(
             source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true
@@ -91,6 +95,7 @@ import Testing
     }
 
     #expect(try await studioBool(pocket, "Boolean(document.getElementById('pocket-midi-panel') && document.getElementById('panel-sustain'))"))
+    try await verifyPocketDAWDestination(pocket,port:pocketPort)
     try await verifyPackagedPairedMIDIPanel(root: root, store: store)
 
     let changePreset = """
@@ -371,10 +376,15 @@ import Testing
 @MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
     let midi: NativeStudioMIDIBridge
     var sent: [[Int]] = []
-    init(name: String) { midi = NativeStudioMIDIBridge(outputName: name) }
+    var bluetoothSetupRequests = 0
+    init(name: String, pocket: Bool = false) { midi = NativeStudioMIDIBridge(outputName:name,pocketSystemOutputs:pocket) }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        if message.name == "tihuluPocketPairing", message.frameInfo.isMainFrame, message.body as? String == "open" {
+            bluetoothSetupRequests += 1
+            replyHandler(true,nil); return
+        }
         guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else {
             replyHandler(nil, "Invalid fixture request")
             return
@@ -389,6 +399,68 @@ import Testing
             replyHandler(nil, error.localizedDescription)
         }
     }
+}
+
+// A unique virtual destination stands in for a connected DAW or BLE device.
+private final class PocketWireRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var received: [UInt32] = []
+    func append(_ list: UnsafePointer<MIDIEventList>) {
+        guard let batch = LegacyMIDIEventReader.boundedMIDI1(in:list) else { return }
+        lock.lock(); defer { lock.unlock() }; received += batch
+    }
+    func words() -> [UInt32] {
+        lock.lock(); defer { lock.unlock() }; return received
+    }
+}
+
+@MainActor private func verifyPocketDAWDestination(_ view: WKWebView, port: StudioFixturePort) async throws {
+    let client = try MIDIProcessClient.shared.acquire()
+    let wire = PocketWireRecorder(), label = "Pocket test " + UUID().uuidString
+    var sink = MIDIEndpointRef()
+    let result = MIDIDestinationCreateWithProtocol(client,label as CFString,._1_0,&sink) { @Sendable packets,_ in
+        wire.append(packets)
+    }
+    try #require(result == noErr)
+    defer { MIDIEndpointDispose(sink) }
+    var uid: MIDIUniqueID = 0
+    try #require(MIDIObjectGetIntegerProperty(sink,kMIDIPropertyUniqueID,&uid) == noErr)
+    let id = "destination-\(uid)"
+    _ = try await studioBool(view,"""
+        document.querySelector('#mixer-open').click();
+        document.querySelector('#daw-pairing').open=true;
+        document.querySelector('#daw-system-pair').click(); true
+        """)
+    try await waitForStudio(view,"document.querySelector('#daw-system-midi').disabled === false")
+    _ = try await studioBool(view,"document.querySelector('#daw-system-midi').click();true")
+    try await waitForStudio(view,"Array.from(document.querySelector('#daw-output').options).some(o=>o.value==='\(id)')")
+    #expect(port.bluetoothSetupRequests == 1)
+    _ = try await studioBool(view,"""
+        const picker=document.getElementById('daw-output'), ch=document.getElementById('daw-channel');
+        picker.value='\(id)';picker.dispatchEvent(new Event('change'));
+        ch.value='4';ch.dispatchEvent(new Event('change'));
+        document.getElementById('daw-test').click(); true
+        """)
+    let deadline = ContinuousClock.now.advanced(by:.seconds(5))
+    while wire.words().count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(wire.words() == [0x20933c60,0x20833c00])
+
+    // The Swift Play Setup room uses the same physical destination. Verify its
+    // own test-note gate and the cleanup of a playing phone/tablet performance.
+    let room = PocketRoomDAW()
+    room.output.refresh()
+    try #require(room.output.destinations.contains(where: { $0.id == id }))
+    room.select(id,channel:8)
+    room.testNote()
+    let released = ContinuousClock.now.advanced(by:.seconds(4))
+    while wire.words().count < 4 && ContinuousClock.now < released { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(Array(wire.words().suffix(2)) == [0x20973c58,0x20873c00])
+    room.mirror(.init(.init(.note,channel:0,number:65),value:109))
+    room.stop()
+    let silenced = ContinuousClock.now.advanced(by:.seconds(4))
+    while wire.words().count < 6 && ContinuousClock.now < silenced { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(Array(wire.words().suffix(2)) == [0x2097416d,0x20874100])
+    _ = try await studioBool(view,"document.querySelector('#mixer-close').click();true")
 }
 
 @MainActor private func studioBool(_ view: WKWebView, _ script: String) async throws -> Bool {

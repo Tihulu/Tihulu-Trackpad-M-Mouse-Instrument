@@ -79,3 +79,33 @@ test("native send failure disconnects the owning output and explicit access reco
   assert.notEqual(next.outputs.get("studio-out"),old);
   assert.equal(calls.filter(x=>x.op==="open").length,2);
 });
+
+test('Pocket refreshes real destinations and sends only to the explicitly selected endpoint',async()=>{
+  let physical=[{id:'destination-48',name:'IAC Bus 1'},{id:'destination-51',name:'Paired BLE instrument'}];
+  const sent=[];
+  let panels=0;
+  const navigator={};
+  const window={webkit:{messageHandlers:{
+    tihuluPocketPairing:{postMessage(command){assert.equal(command,'open');panels++;return true;}},
+    tihuluMIDI:{async postMessage(packet){
+      if(packet.op==='open')return {output:{id:'studio-out',name:'Pocket Out'},inputs:[],outputs:physical};
+      if(packet.op==='destinations')return physical;
+      if(packet.op==='send'){sent.push([packet.id,...packet.bytes]);return true;}
+    }}
+  }}};
+  vm.runInNewContext(script,{window,navigator,Event,EventTarget,DOMException,performance,Uint8Array});
+  await window.TihuluPocketDaw.openBluetoothSetup();
+  assert.equal(panels,1);
+  await window.TihuluPocketDaw.refreshSystemDevices();
+  const access=await navigator.requestMIDIAccess();
+  assert.deepEqual([...access.outputs.keys()],['studio-out','destination-48','destination-51']);
+  const chosen=access.outputs.get('destination-51');
+  chosen.send([0x96,60,99]);chosen.send([0x86,60,0]);
+  assert.deepEqual(sent,[['destination-51',0x96,60,99],['destination-51',0x86,60,0]]);
+  physical=[physical[0]];
+  await window.TihuluPocketDaw.refreshSystemDevices();
+  assert.equal(chosen.state,'disconnected');
+  assert.throws(()=>chosen.send([0x96,60,9]));
+  assert.equal(access.outputs.get('studio-out').state,'connected');
+  assert.equal(sent.length,2);
+});
