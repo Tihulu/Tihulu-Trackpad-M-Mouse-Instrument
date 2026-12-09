@@ -70,7 +70,7 @@ jobs:
       - name: Remote browser lifecycle tests
         # Camera fixtures verify frame continuity; run browsers serially so
         # concurrent renderer startup cannot consume their real frame budget.
-        run: node --test --test-concurrency=1 scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs
+        run: node --test --test-concurrency=1 scripts/test-remote-browser.cjs scripts/test-remote-layout.cjs scripts/test-gesture-*.cjs scripts/test-studio-*.cjs scripts/test-scale-sounds.cjs
       - name: Verify shared Gamepad drum presets
         run: |
           node scripts/generate-gamepad-drum-genres.mjs --check

@@ -58,6 +58,10 @@ int main() {
     check(pitchForKey(incoming, 61) == 61, "already tuned MIDI must bypass catalogue and its lock");
 
     Engine engine;
+    // Measure MIDI/tuning exactly using an unpaired, noise-free voice. Acoustic
+    // instruments intentionally contain beating strings and breath transients;
+    // their pitch and envelopes have separate rendered sound-bank coverage.
+    engine.setSound(soundIndexForID("sub-bass"));
     engine.prepare(48000);
     engine.noteOn(3, 61, 96, hicaz);
     check(std::abs(frequency(engine) - 440 * std::exp2((*tuned - 69.0) / 12.0)) < 0.01, "audible microtonal frequency");

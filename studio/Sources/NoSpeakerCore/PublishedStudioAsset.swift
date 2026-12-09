@@ -72,6 +72,8 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "scale-piano/samples/kanun-85.flac",
         "scale-piano/samples/kanun-87.flac",
         "scale-piano/samples.js",
+        "scale-piano/sound-bank.js",
+        "scale-piano/sound-bank.json",
         "scale-piano/studio.css",
         "scale-piano/tuning.js",
         "shared/pitch-check.js",

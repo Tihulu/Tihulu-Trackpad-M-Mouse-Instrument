@@ -43,10 +43,11 @@ cp "$repo/LICENSE" "$repo/LICENSE-MIT" "$repo/LICENSING.md" "$bundle/"
 mkdir -p "$bundle/Third-Party"
 cp -R "$repo/studio/Resources/gesture-player/licenses/." "$bundle/Third-Party/"
 cp "$repo/studio/Resources/gesture-player/SONG_DATA_LICENSE.md" "$bundle/Third-Party/"
+cp "$repo/studio/Resources/scale-piano/samples/CREDITS.md" "$bundle/Third-Party/Scale-Piano-Sample-Credits.md"
 printf 'Revision %s\nPlatform %s %s\nJUCE 8.0.14 2cdfca8feb300fb424002ba2c2751569e5bacb64\n' "$rev" "$platform" "$arch" > "$bundle/BUILD.txt"
 git -C "$repo" archive --format=zip --prefix=Tihulu-Plugin-Source/ -o "$bundle/Source/Tihulu-Plugin-Source.zip" \
     "$rev" daw-plugins .github/workflows/daw-plugins.yml LICENSE LICENSE-MIT LICENSING.md \
-    studio/Resources/gesture-player studio/Resources/mobile-studio studio/Resources/gamepad-studio \
+    studio/Resources/gesture-player studio/Resources/mobile-studio studio/Resources/gamepad-studio studio/Resources/scale-piano \
     studio/Resources/shared studio/Resources/published-studio-camera studio/scripts/prepare-hand-landmarker.py \
     studio/Package.swift studio/Sources studio/Tests
 juce_archive="$bundle/Source/JUCE-8.0.14.tar.gz"

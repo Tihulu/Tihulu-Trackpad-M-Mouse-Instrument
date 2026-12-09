@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "ScaleCatalogue.h"
+#include "ScaleSoundCatalogue.h"
 #include "ScalePanel.h"
 #include <algorithm>
 #include <array>
@@ -39,226 +40,91 @@ inline std::optional<double> pitchForKey(Tuning tuning, int key) {
     return tuning.locked ? std::nullopt : std::optional<double>(key);
 }
 
+// These views reference immutable PCM decoded by the host before rendering.
+// A missing recorded bank is silent; it never substitutes a modeled sound.
+struct SampleView {
+    const float* data = nullptr;
+    int length = 0;
+    double sampleRate = 0, midi = 0;
+    int bank = -1;
+};
+using SampleSet = std::array<SampleView, soundSampleCount>;
+
 class Engine {
 public:
-    static constexpr int keyboardLane = 16; // The editor never releases a host MIDI voice.
+    static constexpr int keyboardLane = 16; // Editor notes never release host MIDI voices.
     static constexpr int maxVoices = 32;
-    void prepare(double rate) {
-        sampleRate = std::max(1000.0, rate);
-        releaseFactor = std::exp(-1.0 / (sampleRate * 0.055));
-        decayFactor = std::exp(-1.0 / (sampleRate * 3.6));
-        attackStep = 1.0 / (sampleRate * 0.006);
-        updatePanelCoefficients();
-        reset();
-    }
-    void reset() {
-        channels.fill(Channel{});
-        voices.fill(Voice{});
-        serial = 0;
-        panelSustain = false;
-    }
-    void setPanel(PanelSettings value) {
-        value.constrain();
-        if (panel == value) return;
-        panel = value;
-        updatePanelCoefficients();
-        for (auto& voice : voices) if (voice.active) {
-            if (!panel.contains(voice.pitch)) { voice.down = false; voice.releasing = true; }
-            tune(voice);
-        }
-    }
-    void setPanelSustain(bool held) {
-        if (panelSustain == held) return;
-        panelSustain = held;
-        if (!held) for (int lane = 0; lane <= keyboardLane; ++lane) releaseTails(lane);
-    }
-    void noteOn(int lane, int key, int velocity, Tuning tuning) {
-        if (velocity == 0) { noteOff(lane, key); return; }
-        auto pitch = pitchForKey(tuning, key);
-        if (!pitch || !panel.contains(*pitch)) return;
-        auto it = std::find_if(voices.begin(), voices.end(), [](const Voice& v){ return !v.active; });
-        if (it == voices.end()) {
-            it = std::min_element(voices.begin(), voices.end(), [](const Voice& a, const Voice& b) {
-                if (a.down != b.down) return !a.down;
-                if (a.releasing != b.releasing) return a.releasing;
-                return a.order < b.order;
-            });
-        }
-        *it = Voice{};
-        it->active = it->down = true;
-        it->key = key;
-        it->lane = lane;
-        it->pitch = *pitch;
-        it->order = ++serial;
-        it->level = velocity / 127.0;
-        tune(*it);
-    }
-    void noteOff(int lane, int key) {
-        Voice* held = nullptr;
-        for (auto& voice : voices)
-            if (voice.active && voice.down && voice.lane == lane && voice.key == key &&
-                (!held || voice.order < held->order)) held = &voice;
-        if (held) {
-            held->down = false;
-            held->releasing = !(channels[lane].sustain || panelSustain);
-        }
-    }
-    void wheel(int lane, int value) {
-        channels[lane].wheel = value;
-        retune(lane);
-    }
-    void controller(int lane, int cc, int value) {
-        auto& channel = channels[lane];
-        switch (cc) {
-        case 1:
-            channel.modulation = value / 127.0;
-            retune(lane);
-            break;
-        case 7: channel.volume = value / 127.0; break;
-        case 11: channel.expression = value / 127.0; break;
-        case 64:
-            channel.sustain = value >= 64;
-            if (!channel.sustain) releaseTails(lane);
-            break;
-        case 101: channel.rpnMSB = value; break;
-        case 100: channel.rpnLSB = value; break;
-        case 98: case 99: channel.rpnMSB = channel.rpnLSB = 127; break;
-        case 6: case 38:
-            if (channel.rpnMSB == 0 && channel.rpnLSB == 0) {
-                if (cc == 6) channel.bendSemitones = std::min(value, 96);
-                else channel.bendCents = std::min(value, 99);
-                retune(lane);
-            }
-            break;
-        case 120: silenceLane(lane); break;
-        case 121:
-            channel.sustain = false;
-            channel.modulation = 0;
-            channel.expression = 1;
-            channel.wheel = 8192;
-            channel.rpnMSB = channel.rpnLSB = 127;
-            releaseTails(lane);
-            retune(lane);
-            break;
-        case 123:
-            for (auto& voice : voices) if (voice.active && voice.lane == lane) voice.down = false;
-            if (!channel.sustain) releaseTails(lane);
-            break;
-        default: break;
-        }
-    }
-    void silenceLane(int lane) {
-        for (auto& voice : voices) if (voice.lane == lane) voice.active = false;
-    }
-    std::array<std::uint32_t, 4> heldHostKeys() const {
-        std::array<std::uint32_t, 4> bits{};
-        for (const auto& voice : voices) if (voice.active && voice.down && voice.lane != keyboardLane)
-            bits[static_cast<size_t>(voice.key / 32)] |= std::uint32_t{1} << (voice.key % 32);
-        return bits;
-    }
-    int activeVoices() const {
-        return static_cast<int>(std::count_if(voices.begin(), voices.end(), [](const Voice& v){ return v.active; }));
-    }
-    void render(float* left, float* right, int samples) {
-        // Host provides an already cleared bus. One harmonic recurrence per
-        // voice avoids transcendentals in the inner sample loop.
-        for (auto& v : voices) {
-            if (!v.active) continue;
-            const auto& ch = channels[v.lane];
-            const double gain = v.level * ch.expression * ch.volume *
-                                (panel.cc[7] / 127.0) * (panel.cc[11] / 127.0) * 0.17;
-            const double vibrato = 35.0 * std::clamp(ch.modulation + panel.cc[1] / 127.0, 0.0, 1.0)
-                                 + 80.0 * panel.cc[77] / 127.0;
-            const double pan = (panel.cc[10] - 64) / (panel.cc[10] < 64 ? 64.0 : 63.0);
-            for (int i = 0; i < samples; ++i) {
-                v.attack = std::min(1.0, v.attack + attackStep);
-                v.envelope *= v.releasing ? releaseFactor : decayFactor;
-                if (v.envelope < 0.00005) { v.active = false; break; }
-                // Update a 5 Hz vibrato at control rate; oscillator phase stays continuous.
-                if (vibrato > 0 && v.vibratoCountdown-- == 0) {
-                    const double cents = vibrato * std::sin(v.vibratoPhase);
-                    setStep(v, v.baseHz * std::exp2(cents / 1200.0));
-                    constexpr int controlPeriod = 32;
-                    v.vibratoPhase = std::fmod(v.vibratoPhase + twoPi * vibratoHz * controlPeriod / sampleRate, twoPi);
-                    v.vibratoCountdown = controlPeriod - 1;
-                }
-                const double y = v.sinPhase;
-                const double overtone = v.hasOvertone ? 0.36 * v.level * y * v.cosPhase : 0.0;
-                double signal = y + overtone;
-                if (filterActive) {
-                    const double filtered = filterB0 * signal + v.filter1;
-                    v.filter1 = filterB1 * signal - filterA1 * filtered + v.filter2;
-                    v.filter2 = filterB0 * signal - filterA2 * filtered;
-                    signal = filtered;
-                } else { v.filter1 = v.filter2 = 0; }
-                const float sample = static_cast<float>(signal * gain * v.attack * v.envelope);
-                left[i] += sample * static_cast<float>(right && pan > 0 ? 1 - pan : 1);
-                if (right) right[i] += sample * static_cast<float>(pan < 0 ? 1 + pan : 1);
-                const double next = y * v.cosStep + v.cosPhase * v.sinStep;
-                v.cosPhase = v.cosPhase * v.cosStep - y * v.sinStep;
-                v.sinPhase = next;
-            }
-        }
-    }
+    void prepare(double rate);
+    void setSamples(const SampleSet* value);
+    void setSound(int index);
+    int currentSound() const;
+    static double maximumReleaseSeconds();
+    void reset();
+    void setPanel(PanelSettings value);
+    void setPanelSustain(bool held);
+    void noteOn(int lane, int key, int velocity, Tuning tuning);
+    void noteOff(int lane, int key);
+    void wheel(int lane, int value);
+    void controller(int lane, int cc, int value);
+    void silenceLane(int lane);
+    std::array<std::uint32_t, 4> heldHostKeys() const;
+    int activeVoices() const;
+    void render(float* left, float* right, int count);
 
 private:
+    static constexpr double twoPi = 6.283185307179586;
+    static constexpr int controlPeriod = 64;
     struct Channel {
         double volume = 1, expression = 1, modulation = 0;
         int wheel = 8192, bendSemitones = 2, bendCents = 0, rpnMSB = 127, rpnLSB = 127;
         bool sustain = false;
     };
+    struct Oscillator {
+        double sine = 0, cosine = 1, sinStep = 0, cosStep = 1;
+        bool audible = false;
+        double next() {
+            if (!audible) return 0;
+            const double result = sine;
+            sine = sine * cosStep + cosine * sinStep;
+            cosine = cosine * cosStep - result * sinStep;
+            return result;
+        }
+    };
     struct Voice {
-        bool active = false, down = false, releasing = false, hasOvertone = false;
-        int lane = 0, key = 0;
+        bool active = false, down = false, releasing = false, filterActive = true;
+        int lane = 0, key = 0, sound = 0;
         std::uint64_t order = 0;
-        double pitch = 0, level = 0, attack = 0, envelope = 1;
+        double pitch = 0, strength = 0, gain = 0, normalisation = 1;
+        double envelope = 0, natural = 1, naturalStep = 1, sustain = 1;
+        double attackStep = 1, decayStep = 1, releaseStep = 1;
+        int attackLeft = 0, decayLeft = 0, releaseLeft = 0;
+        double brightness = 0, brightnessStep = 1, transient = 1, transientStep = 1;
         double baseHz = 0, vibratoPhase = 0;
-        int vibratoCountdown = 0;
-        double sinPhase = 0, cosPhase = 1, sinStep = 0, cosStep = 1;
-        double filter1 = 0, filter2 = 0;
+        int controlCountdown = 0;
+        std::array<Oscillator, maxSoundPartials> oscillators{}, paired{};
+        const SampleView* sample = nullptr;
+        double samplePosition = 0, sampleStep = 1;
+        std::uint32_t noiseState = 1;
+        double noiseLow = 0, noiseHigh = 0, noiseLowCoefficient = 0, noiseHighCoefficient = 0;
+        double filter1 = 0, filter2 = 0, filterB0 = 1, filterB1 = 0, filterA1 = 0, filterA2 = 0;
     };
     std::array<Channel, 17> channels{};
     std::array<Voice, maxVoices> voices{};
+    const SampleSet* samples = nullptr;
     std::uint64_t serial = 0;
-    double sampleRate = 44100, attackStep = 0, decayFactor = 1, releaseFactor = 1;
+    double sampleRate = 44100, vibratoHz = 5, brightnessScale = 1, resonance = 0.6;
+    int sound = 0;
     PanelSettings panel;
-    bool panelSustain = false, filterActive = false;
-    double vibratoHz = 5, filterB0 = 1, filterB1 = 0, filterA1 = 0, filterA2 = 0;
-    void updatePanelCoefficients() {
-        attackStep = 1.0 / (sampleRate * std::max(0.0001, 0.006 * std::exp2((panel.cc[73] - 64) / 12.0)));
-        decayFactor = std::exp(-1.0 / (sampleRate * 3.6 * std::exp2((panel.cc[75] - 64) / 24.0)));
-        releaseFactor = std::exp(-1.0 / (sampleRate * 0.055 * std::exp2((panel.cc[72] - 64) / 12.0)));
-        vibratoHz = 5.0 * std::exp2((panel.cc[76] - 64) / 32.0);
-        filterActive = panel.cc[74] != 104 || panel.cc[71] != 0;
-        const double cutoff = std::min(sampleRate * 0.45, 30 + 19970 * std::pow(panel.cc[74] / 127.0, 2.4));
-        const double w = twoPi * cutoff / sampleRate, cosine = std::cos(w);
-        const double alpha = std::sin(w) / (2 * (0.707 + 8.0 * panel.cc[71] / 127.0));
-        filterB0 = (1 - cosine) / (2 * (1 + alpha));
-        filterB1 = 2 * filterB0;
-        filterA1 = -2 * cosine / (1 + alpha);
-        filterA2 = (1 - alpha) / (1 + alpha);
-    }
-    void releaseTails(int lane) {
-        if (channels[lane].sustain || panelSustain) return;
-        for (auto& v : voices) if (!v.down && v.lane == lane) v.releasing = true;
-    }
-    void retune(int lane) {
-        for (auto& v : voices) if (v.active && v.lane == lane) tune(v);
-    }
-    void tune(Voice& v) {
-        const auto& ch = channels[v.lane];
-        const double bend = (ch.wheel - 8192) / (ch.wheel >= 8192 ? 8191.0 : 8192.0);
-        const double note = v.pitch + bend * (ch.bendSemitones + ch.bendCents / 100.0) + 2.0 * panel.bend();
-        v.baseHz = 440.0 * std::exp2((note - 69.0) / 12.0);
-        v.vibratoCountdown = 0;
-        setStep(v, v.baseHz);
-    }
-    static constexpr double twoPi = 6.283185307179586;
-    void setStep(Voice& v, double hz) {
-        const double radians = twoPi * std::min(hz / sampleRate, 0.49);
-        v.sinStep = std::sin(radians);
-        v.cosStep = std::cos(radians);
-        v.hasOvertone = hz < sampleRate * 0.24;
-    }
+    bool panelSustain = false;
+    static bool validLane(int lane);
+    double envelopeFactor(int cc) const;
+    void initialiseEnvelope(Voice& voice);
+    void beginRelease(Voice& voice);
+    void updatePanelCoefficients();
+    void updateFilter(Voice& voice);
+    void releaseTails(int lane);
+    void retune(int lane);
+    void tune(Voice& voice);
+    void setStep(Voice& voice, double hz);
 };
 }

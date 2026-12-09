@@ -134,6 +134,9 @@ double magnitude(const std::vector<float>& samples, double hz)
 void checkScale(Host& host, const juce::String& path)
 {
     auto player = host.open(path, "Tihulu Scale Piano");
+    auto& instrument = parameter(*player, "Instrument");
+    require(instrument.getNumSteps() >= 40 && player->getNumPrograms() == instrument.getNumSteps(),
+            "Scale Piano's full sound bank is not exposed to the VST3 host");
     require(peak(render(*player, 1)) < 1.0e-6f, "Piano should start silent");
     const auto attack = juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100));
     const auto first = render(*player, 4, oneMessage(attack, 97));
@@ -152,21 +155,31 @@ void checkScale(Host& host, const juce::String& path)
     const double tempered = c4 * std::exp2(1.0 / 12.0);
     require(magnitude(tuned, hicaz) > 2.0 * magnitude(tuned, tempered), "Hicaz did not produce its 53-EDO second");
 
+    choose(*player, "Instrument", "recorded");
+    const auto selectedSound = instrument.getValue();
     juce::MemoryBlock state;
     player->getStateInformation(state);
     require(state.getSize() > 0, "Piano did not provide recall state");
     auto recalled = host.open(path, "Tihulu Scale Piano");
     recalled->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     require(std::abs(parameter(*recalled, "Scale").getValue() - tuning) < 1.0e-5f, "Scale changed on project reload");
+    require(std::abs(parameter(*recalled, "Instrument").getValue() - selectedSound) < 1.0e-5f,
+            "Instrument changed independently of the scale on project reload");
     require(peak(render(*recalled, 1)) < 1.0e-6f, "Reload replayed a live note");
+    const auto recorded = render(*recalled, 48, oneMessage(cSharp));
+    require(peak(recorded) > 0.001f, "The distributed VST3 lacks its recorded-kanun audio");
+    render(*recalled, 96, oneMessage(juce::MidiMessage::allSoundOff(1)));
 
+    // Test incoming tuning on a sustained, unpaired sound; the separately
+    // checked recording has its own naturally finite recorded duration.
+    choose(*recalled, "Instrument", "Drawbar");
     parameter(*recalled, "Pitch source").setValueNotifyingHost(1.0f);
     const auto incoming = render(*recalled, 150, oneMessage(cSharp));
     require(magnitude(incoming, tempered) > 2.0 * magnitude(incoming, hicaz),
             "Incoming MIDI tuning was quantised by the scale a second time");
     recalled->releaseResources();
     player->releaseResources();
-    std::cout << "PASS Scale Piano: VST3 scan, note offsets, audio, release, Hicaz intonation, state recall and incoming tuning\n";
+    std::cout << "PASS Scale Piano: VST3 scan, sound programs, recorded kanun, note offsets, release, Hicaz intonation, independent sound/scale recall and incoming tuning\n";
 }
 
 bool contains(const juce::MidiBuffer& midi, const juce::MidiMessage& wanted, int offset = -1)
@@ -409,6 +422,13 @@ int main(int argc, char** argv)
         if (argc == 2 && juce::String(argv[1]) == "--test-midi")
         {
             checkStudioMidi();
+            return 0;
+        }
+        if (argc == 3 && juce::String(argv[1]) == "--scale")
+        {
+            juce::ScopedJuceInitialiser_GUI messages;
+            Host host;
+            checkScale(host, argv[2]);
             return 0;
         }
         if (argc == 5 && juce::String(argv[1]) == "--pocket" && juce::String(argv[3]) == "--gamepad")
