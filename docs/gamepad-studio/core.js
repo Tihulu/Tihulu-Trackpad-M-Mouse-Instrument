@@ -1,24 +1,13 @@
-import {normalizeAccompaniment} from './gamepad-accompaniment.js';
+import {normalizeAccompaniment} from './gamepad-accompaniment.js?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
 import {readRawFrame, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 export {standardInputProfile, sanitizeInputProfile, translateRawFrame} from './input-map.js';
 /** Shared presets, import validation, and edge-triggered controller input. */
-export const DRUMS = Object.freeze([
-  { id: 'kick', name: 'Kick', note: 36, color: '#b5ef50' },
-  { id: 'snare', name: 'Snare', note: 38, color: '#f5a66f' },
-  { id: 'closedhat', name: 'Closed hi-hat', note: 42, color: '#8ed6ff' },
-  { id: 'openhat', name: 'Open hi-hat', note: 46, color: '#e4c776' },
-  { id: 'clap', name: 'Clap', note: 39, color: '#d49dfa' },
-  { id: 'tomlow', name: 'Low tom', note: 45, color: '#f496a9' },
-  { id: 'tommid', name: 'Mid tom', note: 47, color: '#c4a4fd' },
-  { id: 'tomhigh', name: 'High tom', note: 50, color: '#9dc3ff' },
-  { id: 'crash', name: 'Crash', note: 49, color: '#ecd782' },
-  { id: 'ride', name: 'Ride', note: 51, color: '#92d8d0' },
-  { id: 'rim', name: 'Rim', note: 37, color: '#d7c6ac' },
-  { id: 'cowbell', name: 'Cowbell', note: 56, color: '#efb0da' },
-]);
+import { DRUMS, DRUM_KIT_PRESETS, DRUM_KIT_TONES, DRUM_SLOTS } from './drum-kits.js';
+export { DRUMS, DRUM_KIT_PRESETS, DRUM_KIT_TONES } from './drum-kits.js';
+const toneIds = DRUM_KIT_TONES.map(tone => tone.id);
 
 export const BUTTONS = Object.freeze([
   ['A', 'A'], ['B', 'B'], ['X', 'X'], ['Y', 'Y'],
@@ -61,11 +50,8 @@ function mappings(role) {
   const buttons = Object.fromEntries(BUTTONS.map(({ index }) => [index, { type: 'off' }]));
   const axes = Object.fromEntries(AXES.map(({ id }) => [id, axis()]));
   if (role === 'drums') {
-    ['kick', 'snare', 'closedhat', 'openhat', 'clap', 'crash', 'tomlow', 'ride'].forEach((id, i) => { buttons[i] = drum(id); });
+    Object.assign(buttons, kitButtons(DRUM_KIT_PRESETS[0]));
     buttons[9] = control('panic');
-    buttons[10] = drum('tommid'); buttons[11] = drum('tomhigh');
-    buttons[12] = drum('cowbell'); buttons[13] = drum('rim');
-    buttons[14] = drum('tomlow'); buttons[15] = drum('tomhigh');
     axes.rx = axis('brightness', false, 'keep');
     axes.ry = axis('expression', true, 'keep');
   } else if (role === 'pads') {
@@ -133,10 +119,95 @@ function sanitizeButton(value, fallback) {
   return result;
 }
 
+const maxKits = 24;
+const kitName = value => text(value, '', 48);
+const nameKey = name => name.normalize('NFC').toLowerCase();
+const userKitId = id => typeof id === 'string' && /^user-(?:[1-9]|1[0-9]|2[0-4])$/.test(id);
+
+function kitButtons(preset) {
+  return Object.fromEntries(DRUM_SLOTS.map((slot, i) => [slot, drum(preset.voices[i])]));
+}
+
+function readKitButtons(buttons) {
+  if (!buttons || !DRUM_SLOTS.every(slot => Object.hasOwn(buttons,slot)
+      && buttons[slot] && typeof buttons[slot] === 'object' && !Array.isArray(buttons[slot]))) return null;
+  return Object.fromEntries(DRUM_SLOTS.map(slot => [slot, sanitizeButton(buttons[slot], {type:'off'})]));
+}
+
+function readSavedKits(value) {
+  if (!Array.isArray(value)) return [];
+  const kits = [], ids = new Set(), names = new Set();
+  for (const raw of value.slice(0, maxKits)) {
+    const name = kitName(raw?.name);
+    if (!name || !userKitId(raw.id) || ids.has(raw.id) || names.has(nameKey(name)) || !toneIds.includes(raw.kit)) continue;
+    const buttons = readKitButtons(raw.buttons);
+    if (!buttons) continue;
+    kits.push({id:raw.id, name, kit:raw.kit, buttons});
+    ids.add(raw.id); names.add(nameKey(name));
+  }
+  return kits;
+}
+
+/** Kit recalls own the playable controls and the local sound model only. */
+export function applyDrumKit(player, id) {
+  if (player?.role !== 'drums') return player;
+  const factory = DRUM_KIT_PRESETS.find(p => p.id === id);
+  const preset = factory || player.drumKits?.find(p => p.id === id);
+  if (!preset) return player;
+  const buttons = factory ? kitButtons(factory) : readKitButtons(preset.buttons);
+  if (!buttons) return player;
+  return {...player, kit:preset.kit, drumKitPreset:id, buttons:{...player.buttons,...buttons}};
+}
+
+function sameButtons(a,b) {
+  return DRUM_SLOTS.every(slot => {
+    // Older sessions can omit an implied mode, or store object keys in a different order.
+    return JSON.stringify(sanitizeButton(a?.[slot], {type:'off'})) === JSON.stringify(b[slot]);
+  });
+}
+
+/** An edit to any musical button, its MIDI number or the timbre is a custom layout. */
+export function currentDrumKit(player) {
+  if (player?.role !== 'drums') return 'custom';
+  const selected = player.drumKitPreset;
+  const saved = player.drumKits?.find(p => p.id === selected);
+  if (saved && player.kit === saved.kit && sameButtons(player.buttons,saved.buttons)) return selected;
+  const factory = DRUM_KIT_PRESETS.find(p => p.kit === player.kit && sameButtons(player.buttons,kitButtons(p)));
+  return factory?.id || 'custom';
+}
+
+/** The returned player can be saved using the normal gamepad session path. */
+export function saveDrumKit(player, rawName) {
+  const name = kitName(rawName);
+  if (player?.role !== 'drums' || !name || !toneIds.includes(player.kit)) return player;
+  const library = player.drumKits || [];
+  const existing = library.find(p => nameKey(p.name) === nameKey(name));
+  if (!existing && library.length >= maxKits) return player;
+  const buttons = readKitButtons(player.buttons);
+  if (!buttons) return player;
+  let id = existing?.id;
+  if (!id) {
+    for (let i=1; i<=maxKits; ++i) {
+      if (!library.some(p => p.id === 'user-'+i)) { id = 'user-'+i; break; }
+    }
+  }
+  const preset = {id, name, kit:player.kit, buttons};
+  return {...player, drumKitPreset:id, drumKits:existing ? library.map(p => p.id===id ? preset : p) : [...library,preset]};
+}
+
+export function deleteDrumKit(player,id) {
+  if (!userKitId(id) || !player?.drumKits?.some(p => p.id === id)) return player;
+  const {drumKitPreset,...rest} = player;
+  return {...rest, ...(drumKitPreset !== id && drumKitPreset ? {drumKitPreset} : {}),
+    drumKits:player.drumKits.filter(p => p.id !== id)};
+}
+
 /** Imported JSON is data, never executable configuration. */
 export function sanitizePlayer(raw, index = 0) {
   const defaults = createPlayer(index);
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const drumKits = readSavedKits(source.drumKits);
+  const knownPreset = DRUM_KIT_PRESETS.some(p => p.id === source.drumKitPreset) || drumKits.some(p => p.id === source.drumKitPreset);
   const role = enumValue(source.role, ['drums', 'pads', 'helper'], defaults.role);
   const preset = mappings(role);
   const padPreset=enumValue(source.padPreset,['notes','dj','chords','bass','bass-seq','synth-seq','custom'],source.buttons?'custom':'notes');
@@ -161,7 +232,10 @@ export function sanitizePlayer(raw, index = 0) {
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),
     ...(['jam', 'drums', 'helpers'].includes(source.namePreset) ? { namePreset: source.namePreset } : {}),
-    kit: enumValue(source.kit, ['studio', 'electronic', 'lofi', 'jazz', 'funk'], defaults.kit),
+    ...(drumKits.length ? {drumKits} : {}),
+    ...(knownPreset ? {drumKitPreset:source.drumKitPreset} : {}),
+    ...(typeof source.followDrumStyle === 'boolean' ? {followDrumStyle:source.followDrumStyle} : {}),
+    kit: enumValue(source.kit, toneIds, defaults.kit),
     output: enumValue(source.output, ['both', 'internal', 'midi'], defaults.output),
     midiOutput: text(source.midiOutput, '', 512), channel: integer(source.channel, 1, 16, defaults.channel),
     volume: clamp(source.volume, 0, 1, defaults.volume),

@@ -7,18 +7,24 @@ on:
       - 'docs/performance/**'
       - docs/shared/performance-embed.js
       - docs/camera/index.html
-      - docs/gamepad-studio/app.js
+      - 'docs/gamepad-studio/**'
+      - 'tests/gamepad-studio/**'
       - docs/scale-piano/app.js
       - docs/mobile-studio/app.js
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
+      - .github/workflows/pages-ui-verification.yml
+  pull_request:
+    paths:
+      - 'docs/gamepad-studio/**'
+      - 'tests/gamepad-studio/**'
       - .github/workflows/pages-ui-verification.yml
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.ref == 'refs/heads/gh-pages'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/gh-pages'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -29,6 +35,9 @@ jobs:
       UI_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -43,5 +52,10 @@ jobs:
       - name: Install WebKit engine
         if: matrix.browser == 'webkit'
         run: python -m playwright install --with-deps webkit
+      - name: Check Gamepad drum presets and MIDI
+        if: matrix.browser == 'chromium'
+        run: |
+          node --test tests/gamepad-studio/*.test.mjs
+          CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)" python tests/gamepad-studio/drum-presets-browser.py --root docs
       - name: Verify offline UI
         run: python tools/verify-pages-ui.py
