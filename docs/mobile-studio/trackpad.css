@@ -16,6 +16,9 @@
   box-shadow: inset 0 1px 1px #d2dbd275, inset 0 -2px 2px #18261fcc, 0 2px 5px #07171155;
 }
 .trackpad-surface:focus-visible { outline: 3px solid #b5edcc; outline-offset: 2px; }
+.trackpad-empty-range { margin: 0; padding: 28px 18px; color: #e4ede6; font-size: 13px; }
+.trackpad-range-field { min-width: 115px; }
+#trackpad-range-reset { align-self: end; min-height: 32px; }
 .trackpad-guides { position: absolute; inset: 0; pointer-events: none; }
 .trackpad-guide { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .trackpad-surface[data-mode=fretted] .trackpad-guide {
