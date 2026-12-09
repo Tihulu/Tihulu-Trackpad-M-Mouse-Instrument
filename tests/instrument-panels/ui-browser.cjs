@@ -36,6 +36,50 @@ async function openPanel(page){
   await page.waitForSelector('#pocket-midi-panel');
   await page.locator('#pocket-midi-panel').evaluate(el=>el.open=true);
 }
+async function pianoRepertoireBounds(page){
+  await page.selectOption('#mode','midi');
+  await page.click('[data-family="classical"]');await page.selectOption('#scale','classical.Major');
+  await page.selectOption('#tonic','60');
+  await page.selectOption('#panel-lowest','60');await page.selectOption('#panel-highest','72');
+  await page.locator('#keys [data-note="60"]').focus();
+  await page.evaluate(()=>packets.length=0);await page.keyboard.press('KeyA');
+  assert.ok(await page.evaluate(()=>packets.some(p=>(p.bytes[0]&240)===144&&p.bytes[1]===60&&p.bytes[2]>0)),
+    'The displayed A shortcut starts at the selected range, not the old octave');
+  await page.click('#openSongs');await page.fill('#songSearch','Kimseye');
+  await page.selectOption('#songChoice','kimseye-etmem-sikayet');await page.click('#loadSong');
+  const chord=await page.evaluate(async()=>{
+    const {SONG_REPERTOIRE}=await import('/camera/song-repertoire.mjs');
+    return SONG_REPERTOIRE.find(song=>song.id==='kimseye-etmem-sikayet').chords[2].notes.map(n=>n.midi+n.cents/100);
+  });
+  await page.selectOption('#panel-lowest','55');await page.selectOption('#panel-highest','60');
+  await page.evaluate(()=>{packets.length=0;playInput(0x90,56,90);});
+  const physical=await page.evaluate(()=>packets.find(p=>(p.bytes[0]&240)===144&&p.bytes[2]>0).bytes);
+  await page.evaluate(()=>packets.length=0);
+  const pad=page.locator('[data-song-chord="2"]');await pad.focus();await page.keyboard.down('Enter');
+  const pitched=await page.evaluate(()=>{
+    const bends=new Map(),notes=[];
+    for(const {bytes:[status,a,b]} of packets){
+      const channel=status&15;
+      if((status&240)===224)bends.set(channel,a+b*128-8192);
+      if((status&240)===144&&b){const bend=bends.get(channel)||0;notes.push(a+bend/(bend<0?8192:8191)*12);}
+    }
+    return notes;
+  });
+  const expected=chord.filter(pitch=>pitch>=55&&pitch<=60);
+  assert.equal(pitched.length,expected.length);
+  assert.ok(expected.some(pitch=>Math.abs(pitch-Math.round(pitch))>.001));
+  assert.ok(pitched.every((pitch,i)=>Math.abs(pitch-expected[i])<.002),'Bounds retain each accepted source cent offset');
+  assert.equal(await pad.getAttribute('aria-pressed'),'true');
+  await page.selectOption('#panel-highest','56');await page.selectOption('#panel-lowest','56');
+  assert.equal(await pad.getAttribute('aria-pressed'),'false','Retired song voices no longer light the pad');
+  const released=await page.evaluate(()=>packets.filter(p=>(p.bytes[0]&240)===128).map(p=>p.bytes));
+  assert.equal(released.length,expected.length,'Each bounded song voice receives one release');
+  assert.ok(!released.some(p=>(p[0]&15)===(physical[0]&15)&&p[1]===physical[1]),'The in-range physical owner survives');
+  await page.keyboard.up('Enter');
+  await page.evaluate(()=>playInput(0x80,56,0));
+  assert.ok(await page.evaluate(note=>packets.some(p=>(p.bytes[0]&240)===128&&(p.bytes[0]&15)===(note[0]&15)&&p.bytes[1]===note[1]),physical));
+  console.log('PASS Scale repertoire with panel bounds: matching computer shortcut, exact cents, retired pad state and independent physical owner');
+}
 async function change(page,id,value){
   await page.locator('#panel-'+id).fill(String(value));
 }
@@ -224,6 +268,7 @@ async function run(base,hosts=['gamepad-studio','scale-piano','camera']){
       console.log('PASS '+host+': shared presets, spring bend, latched pedal, independent reset, range, route cleanup, German and mobile layout');
       if(host==='gamepad-studio')await gamepadApplyAll(page);
       else assert.equal(await page.locator('#panel-apply-all').isVisible(),false,'single-target hosts hide apply all');
+      if(host==='scale-piano')await pianoRepertoireBounds(page);
       assert.deepEqual(errors,[],host+' page errors after apply all');
       await context.close();
     }

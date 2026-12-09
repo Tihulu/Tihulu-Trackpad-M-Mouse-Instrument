@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a4038"><meta name="description" content="Play a microtonal piano with world scales, per-key tuning, Turkish instruments and expressive MIDI.">
-<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=82a1cbc0d1c5da5e"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68"><!-- Shared panel application module revisions -->
+<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=3050be8dcc31c33e"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
+<!-- Shared panel application module revisions -->
 <script type="importmap">
 {
   "imports": {
-    "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=a02f23f6c684565e",
+    "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
+    "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=bf0680ab3ffd8f76",
     "../mobile-studio/instrument-profiles.js": "../mobile-studio/instrument-profiles.js?v=6ee4dbf2f28587b8",
     "../mobile-studio/midi-panel.js": "../mobile-studio/midi-panel.js?v=d079ca8156ba807c",
     "../mobile-studio/note-range.js": "../mobile-studio/note-range.js?v=c22db83a05e46705",
@@ -14,8 +16,11 @@
     "../mobile-studio/panel-template.js": "../mobile-studio/panel-template.js?v=4cb3b52dc7833566",
     "../shared/performance-embed.js": "../shared/performance-embed.js?v=34b5e82aa5b17c48",
     "../shared/pitch-check.js": "../shared/pitch-check.js?v=0d97d182fc0ebf79",
-    "../shared/world-scales.js": "../shared/world-scales.js?v=51af94c4ad1345ce",
-    "./app.js": "./app.js?v=b6865d4be0da38f6",
+    "../shared/song-import-core.mjs": "../shared/song-import-core.mjs?v=d15396b94421d324",
+    "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
+    "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
+    "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
+    "./app.js": "./app.js?v=d46f2b9a1c0bbd5b",
     "./engine.js": "./engine.js?v=36dda89cd6148f69",
     "./samples.js": "./samples.js?v=bfb338456c06dd22",
     "./tuning.js": "./tuning.js?v=9b7b189f639eb7cf"
@@ -30,7 +35,7 @@
 </div></header>
 <main class="wrap">
 <div class="intro"><div><h1>Scale Piano<span>.</span></h1><p data-i="intro">Play and tune individual keys, or lock the keyboard to a scale.</p></div>
-<label class="sound"><span data-i="sound">Instrument</span><select id="preset"></select></label></div>
+<div class="intro-actions"><button id="openSongs" type="button" data-i="songLibrary" aria-haspopup="dialog">Song presets</button><label class="sound"><span data-i="sound">Instrument</span><select id="preset"></select></label></div></div>
 <section class="console" aria-labelledby="keyboardTitle">
 <div class="console-head"><div class="heading"><span class="led" aria-hidden="true"></span><h2 id="keyboardTitle" data-i="keyboard">Keyboard</h2></div><div class="meter" id="noteDisplay" aria-label="Note">—</div></div>
 <div class="strip"><div><span id="familyName" class="kicker"></span><div id="scaleTitle"></div></div>
@@ -38,6 +43,12 @@
 <div id="keyScroll" class="key-scroll"><div id="keys" class="keys" role="group" aria-labelledby="keyboardTitle"></div></div>
 <div class="console-foot"><div class="legend"><i></i><span data-i="inScale">Scale note</span><i class="locked"></i><span data-i="muted">Locked key</span></div>
 <button id="editMode" type="button" aria-pressed="false" data-i="edit">Edit a key</button></div></section>
+<section class="card song-performance" id="songPerformance" hidden aria-labelledby="loadedSongTitle">
+<div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Close song pads</button></div>
+<p id="loadedSongDetails" class="detail"></p><a id="loadedSongSource" class="detail" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="loadedSongTempoSource" class="detail song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
+<div id="songPads" class="song-pads" role="group" aria-label="Song chord pads"></div>
+<p class="detail" data-i="songPadHelp">Hold a chord pad to play its individual note tunings.</p></section>
 <section class="editor card" id="keyEditor" hidden aria-labelledby="editorTitle">
 <div class="card-title"><h2 id="editorTitle" data-i="tuneKey">Key tuning</h2><output id="selection"></output></div>
 <p id="editorHelp" data-i="editorHelp">Select a piano key, including a locked one, to edit its tuning.</p>
@@ -65,4 +76,16 @@
 <label id="tuningField" hidden><span data-i="midiTuning">MIDI tuning</span><select id="midiTuning"><option value="poly" data-i="poly">Per-note chords (MPE)</option><option value="melody" data-i="melody">Single-channel melody (CH 1)</option></select></label>
 <p id="routeHint" class="detail"></p><p id="status" role="status" aria-live="polite"></p><div id="midi-pitch-check"></div></section>
 <footer><span data-i="local">Tuning edits are saved on this device.</span><a href="./samples/CREDITS.md" data-i="credits">Kanun recording credits</a></footer>
-</main><script type="module" src="./app.js?v=b6865d4be0da38f6"></script></body></html>
+</main>
+<dialog id="songLibrary" aria-labelledby="songLibraryTitle">
+<div class="card-title"><h2 id="songLibraryTitle" data-i="songLibrary">Song presets</h2><button id="closeSongs" type="button" data-i="close">Close</button></div>
+<label><span data-i="searchSongs">Search songs</span><input id="songSearch" type="search" autocomplete="off"></label>
+<div id="songImport"></div>
+<div class="fields song-filters"><label><span data-i="collection">Collection</span><select id="songCollection"></select></label>
+<label><span data-i="scale">Scale / makam</span><select id="songScale"></select></label></div>
+<label><span data-i="songChoice">Song or chord bank</span><select id="songChoice"></select></label>
+<p id="songResults" class="detail" role="status" aria-live="polite"></p>
+<p id="songPreview" class="detail"></p><ol id="songVoices"></ol><a id="songSource" target="_blank" rel="noopener noreferrer" hidden></a><a id="songTempoSource" class="song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
+<div class="song-library-actions"><button id="loadSong" type="button" data-i="loadSong" disabled>Load song</button></div>
+</dialog>
+<script type="module" src="./app.js?v=d46f2b9a1c0bbd5b"></script></body></html>

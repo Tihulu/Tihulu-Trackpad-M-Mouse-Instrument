@@ -6,7 +6,7 @@ import {PAD_COUNT,DEFAULT_DRUMS,DRUM_KITS,SONG_REPERTOIRE,chordBank,drumBank,rea
 
 test('factory banks use the source concert octave and preserve cents for every voice',()=>{
   assert.equal(PAD_COUNT,16);
-  assert.equal(WORLD_SCALES.length,113);
+  assert.equal(WORLD_SCALES.length,133);
   assert.deepEqual(new Set(WORLD_SCALES.map(scaleFamily)),new Set(['classical','world','jazz','experimental']));
   assert.ok(SONG_REPERTOIRE.length>=101);
   for(const song of SONG_REPERTOIRE){

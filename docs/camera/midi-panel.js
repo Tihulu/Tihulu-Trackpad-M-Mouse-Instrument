@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {panelControls,assignableCCs} from './panel-controls.6988026f47b1aeedae467cd255123ca601edc907.js';
-import {instrumentFamilies} from './instrument-profiles.6988026f47b1aeedae467cd255123ca601edc907.js';
-import {midiPanelMarkup} from './panel-template.6988026f47b1aeedae467cd255123ca601edc907.js';
+import {panelControls,assignableCCs} from './panel-controls.js';
+import {instrumentFamilies} from './instrument-profiles.js';
+import {midiPanelMarkup} from './panel-template.js';
 import {panelGroups,MAX_PANEL_PRESETS,MAX_PRESET_FILE_BYTES,normalizePanelRange,normalizePanelPreset,
-  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.6988026f47b1aeedae467cd255123ca601edc907.js';
-export {createMidiPanel} from './panel-template.6988026f47b1aeedae467cd255123ca601edc907.js';
+  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.js';
+export {createMidiPanel} from './panel-template.js';
 
 const labels = {
   ...instrumentFamilies,
