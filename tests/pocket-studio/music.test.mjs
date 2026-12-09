@@ -716,3 +716,40 @@ test('trackpad drum hits follow the current drum route and gate their assigned M
     assert.deepEqual(wire, mode==='internal' ? [] : [[0x99,115,72],[0x89,115,0]]);
   }
 });
+
+test('panel controls reach their part, tuned notes and later chord members without losing per-note bends', async t => {
+  const {engine,wire,local,route} = setup(t);
+  await engine.start(); route('chords');
+  engine.setRoute('chords',{tuned:true,members:'5-7'});
+  engine.control('chords','resonance',.5,'panel-resonance');
+  engine.control('chords','cc:102',.75,'panel-cc:102');
+  engine.chordOn('pad',[60.25,63.75]);
+  for(const channel of [0,4,5]) {
+    assert.ok(isMessage(wire,[0xb0+channel,71,64]));
+    assert.ok(isMessage(wire,[0xb0+channel,102,95]));
+  }
+  engine.control('chords','pitch',.5,'panel-pitch');
+  assert.ok(isMessage(wire,[0xe4,127,103]) || isMessage(wire,[0xe4,0,104]));
+  assert.ok(isMessage(wire,[0xe5,0,88]));
+  engine.releaseControl('chords','panel-pitch');
+  assert.ok(isMessage(wire,[0xe4,0,72]));
+  assert.ok(isMessage(wire,[0xe5,0,56]));
+  engine.control('chords','sustain',1,'panel-sustain');
+  engine.chordOff('pad'); assert.equal(engine.tuned.voices.size,2);
+  engine.releaseControl('chords','panel-sustain'); assert.equal(engine.tuned.voices.size,0);
+  assert.ok(isMessage(wire,[0xb0,64,0]));
+  assert.ok(local.some(([method,bus,action])=>method==='setControl' && bus===0 && action==='resonance'));
+});
+
+test('air expression multiplies and pitch combines with continuous note glides while using its panel', async t=>{
+  const {engine,wire,route}=setup(t);
+  await engine.start();route('air');
+  engine.air(60,.5);
+  engine.control('air','pitch',.25,'panel-pitch');
+  engine.control('air','expression',.5,'panel-expression');
+  engine.air(60.5,.75);
+  assert.ok(isMessage(wire,[0xe3,0,96]));
+  assert.ok(isMessage(wire,[0xb3,11,48]));
+  engine.releaseControl('air','panel-pitch');
+  assert.deepEqual(wire.at(-1),[0xe3,0,80]);
+});

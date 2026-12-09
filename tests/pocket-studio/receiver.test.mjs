@@ -55,3 +55,12 @@ test('incoming channel-mode panic is scoped; unrelated channels and unsupported 
   rx.silence();
   assert.deepEqual(sent.one.at(-1),[0x8a,34,0]);
 });
+
+test('paired receivers forward panel filters, envelopes, mix and assignable controls on the chosen channel', () => {
+  const {rx,sent}=rig();
+  for(const cc of [5,7,10,65,71,72,73,74,75,76,77,78,91,93,102]) {
+    assert.equal(rx.receive([0xb4,cc,99]),true);
+    assert.deepEqual(sent.one.at(-1),[0xb4,cc,99]);
+  }
+  assert.equal(rx.receive([0xb4,101,0]),false);
+});

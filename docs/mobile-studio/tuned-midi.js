@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A member channel has one bend value. Reserve it through the entire note,
 // including sustain, so pressing another pad never retunes a sounding voice.
+import {controlRest} from './panel-controls.js';
 export const defaultMembers = {chords:'5-9', arp:'11-13', bass:'14-16', trackpad:'5-9'};
 
 export function parseMembers(text) {
@@ -66,11 +67,19 @@ export class TunedMidi {
   write(key,v,state) {
     // Receiver pitch-bend sensitivity is set by the musician to ±2 semitones.
     this.midi.control(v.output,v.channel,'pitch',Math.max(-1,Math.min(1,v.bend+(state.pitch??0))),key);
-    for(const target of ['modulation','expression','brightness']) {
+    // Keep each voice's tuning bend and Y vibrato while mirroring the
+    // controls actually in use, including a pedal-held voice and late notes.
+    v.applied ??= new Set();
+    const actions = new Set([...v.applied, ...Object.keys(state), 'modulation']);
+    actions.delete('pitch');
+    actions.delete('sustain');
+    for(const target of actions) {
       const value = target === 'modulation' && v.vibrato > 0 ? Math.max(v.vibrato, state.modulation ?? 0) : state[target];
-      if(value!==undefined || v[target]!==undefined){
-        this.midi.control(v.output,v.channel,target,value??({modulation:0,expression:1,brightness:.82})[target],key);
-        v[target]=value;
+      if(value !== undefined || v.applied.has(target)) {
+        const neutral = controlRest[target] ?? 0;
+        this.midi.control(v.output,v.channel,target,value ?? neutral,key,neutral);
+        if(value === undefined) v.applied.delete(target);
+        else v.applied.add(target);
       }
     }
   }
