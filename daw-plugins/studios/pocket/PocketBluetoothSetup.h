@@ -12,6 +12,7 @@ inline const SettingsApp* linuxSettings() {
     static constexpr SettingsApp apps[] {
         {"/usr/bin/blueman-manager", ""},
         {"/usr/bin/gnome-control-center", "bluetooth"},
+        {"/usr/bin/cosmic-settings", "bluetooth"},
         {"/usr/bin/systemsettings", "kcm_bluetooth"}
     };
     for (const auto& app : apps)
