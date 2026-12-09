@@ -201,12 +201,12 @@ export class Performance {
       record.internal=audible;
     }
   }
-  drumStep(slot, {id,note,velocity}) {
+  drumStep(slot, {id,note,velocity,sendMidi=true}) {
     const player=this.getPlayers()[slot];
     if (!this.running || !player || this.mutedDrums.has(slot)) return;
     const key='p'+slot+':drum-sequence:'+id;
     this._release(key);
-    const channel=10, internal=this.canInternal(player), midi=this.canMidi(player);
+    const channel=10, internal=this.canInternal(player), midi=sendMidi && this.canMidi(player);
     const record={slot, key, mode:'oneshot', drum:true, notes:[note], channel, output:player.midiOutput, internal, midi, grid:true};
     this.active.set(key,record);
     const strength=clamp(Math.round(velocity*(player.velocity ?? 100)/100),1,127);

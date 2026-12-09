@@ -97,10 +97,20 @@ final class StudioController: ObservableObject {
     @Published private(set) var savedInstrumentPatch = StudioController.readInstrumentPatch()
     private var builderDraftSession = BuilderDraftSession()
     struct NativeStudioRun {
+        let drumGenre: GamepadDrumGenre?
         let preset: StudioInstrumentPreset
         let patch: InstrumentPatch
         let root: Int
         let channel: Int
+
+        init(preset: StudioInstrumentPreset, patch: InstrumentPatch, root: Int, channel: Int,
+             drumGenre: GamepadDrumGenre? = nil) {
+            self.preset = preset
+            self.patch = patch
+            self.root = root
+            self.channel = channel
+            self.drumGenre = preset == .drums ? drumGenre : nil
+        }
     }
     lazy var nativeHand = makeNativeInputSession(port: "TIHULU Native Hand Studio", source: .hand)
     lazy var nativeGamepad = makeNativeInputSession(port: "TIHULU Native Gamepad Studio", source: .gamepad)
@@ -1800,17 +1810,18 @@ final class StudioController: ObservableObject {
     }
 
     func startNativeStudio(_ preset: StudioInstrumentPreset, root: Int, channel: Int,
-                           sendMIDI: Bool, haptics: Bool) {
+                           sendMIDI: Bool, haptics: Bool, drumGenre: GamepadDrumGenre? = nil) {
         let session = preset.isCamera ? nativeHand : nativeGamepad
         guard session.run == nil else { return }
         guard !uiInspection else { session.refuse("Hardware is disabled in interface inspection mode."); return }
         if let reason = nativeStartBlockReason(preset) { session.refuse(reason); return }
-        guard preset.mobile == nil, let patch = preset.patch(root: root, channel: channel), patch.isValid,
+        guard preset.mobile == nil, let patch = preset.patch(root: root, channel: channel, drumGenre: drumGenre), patch.isValid,
               !haptics || (preset.isController && GamepadHapticVoices.supports(patch) && patch.routes.contains { $0.destination.kind == .note }) else {
             session.refuse("This preset needs a compatible output.")
             return
         }
-        let configuration = NativeStudioRun(preset: preset, patch: patch, root: root, channel: channel)
+        let configuration = NativeStudioRun(preset: preset, patch: patch, root: root,
+                                            channel: channel, drumGenre: drumGenre)
         if preset.isCamera {
             if nativeHand.cameraIsRetiring || retiringPatchCamera.map({ !$0.isStopped }) == true {
                 session.refuse("Previous camera is stopping. Start again once released.")

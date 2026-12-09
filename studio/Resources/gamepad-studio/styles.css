@@ -254,3 +254,11 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .music-pad.source-latched .pad-dot {background:var(--pad)}
 
 #routing-pitch-check{margin:14px 0;padding:16px}#routing-pitch-check .field{max-width:25rem;margin-bottom:12px}#midi-pitch-check p:empty{display:none}
+
+.drum-kit-controls {display:flex;flex-wrap:wrap;gap:.45rem .65rem;align-items:end;padding:.25rem 1.25rem 1rem}
+.drum-kit-controls label {display:grid;gap:.3rem;flex:1 1 11rem;min-width:0;font-size:.85rem;font-weight:600}
+.drum-kit-controls select {width:100%;min-height:2.4rem}
+.drum-kit-controls button {min-height:2.4rem}
+.drum-kit-controls .field-help {flex:0 0 100%;margin:0}
+.groove-kit-link {display:flex;align-items:center;gap:.55rem;margin:.75rem 1rem;font-size:.85rem}
+.groove-kit-link input {flex:none}

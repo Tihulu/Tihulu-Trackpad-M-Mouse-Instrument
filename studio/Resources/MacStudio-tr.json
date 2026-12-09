@@ -1,4 +1,7 @@
 {
+  "Drum layout": "Davul düzeni",
+  "Original native layout (8 controls)": "İlk yerel düzen (8 kontrol)",
+  "Play the face buttons, shoulders, triggers, stick clicks and D-pad on MIDI channel 10.": "Ön ve omuz düğmeleri, tetikler, çubuk tıklamaları ve yön tuşlarıyla MIDI kanal 10’da çal.",
   "Release all buttons and triggers, then center both sticks.": "Tüm düğmeleri ve tetikleri bırak, iki analog çubuğu da ortala.",
   "Open Xbox Live Route": "Xbox canlı yönlendirmesini aç",
   "Live Routes": "Canlı Yönlendirmeler",
@@ -581,5 +584,15 @@
   "Tracking lost · controls released": "El takibi kesildi · denetimler bırakıldı",
   "Camera running · show configured hands": "Kamera açık · elini göster",
   "Stop Custom Pad and resolve MIDI recovery first.": "Önce özel pedi durdur ve bekleyen MIDI notalarını bırak.",
-  "MIDI delivery failed. Check DAW.": "MIDI iletilemedi. Müzik yazılımının bağlantısını kontrol et."
+  "MIDI delivery failed. Check DAW.": "MIDI iletilemedi. Müzik yazılımının bağlantısını kontrol et.",
+  "Classic studio": "Klasik stüdyo",
+  "Rock backbeat": "Rock",
+  "House": "House",
+  "Half-time hip-hop": "Yarı zamanlı hip-hop",
+  "Funk": "Funk",
+  "Reggae one-drop": "Reggae one-drop",
+  "Bossa nova": "Bossa nova",
+  "Jazz funk": "Caz funk",
+  "Hand percussion": "El perküsyonu",
+  "Turkish darbuka & tambourine": "Darbuka ve tef"
 }

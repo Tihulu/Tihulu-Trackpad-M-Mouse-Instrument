@@ -61,6 +61,8 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 
 Kolu Bluetooth’la bilgisayara eşleştir veya USB ile bağla. **Tihulu Gamepad Studio FX → Tarayıcıda aç**’ı seç, sayfaya tıkla ve tarayıcının kolu tanıması için koldan bir tuşa bas. Tuşları bırak, oyuncu kartını seç, bağlı cihazı kontrol et ve **Start playing**’e bas. Oyuncunun eşleme ekranında **A** tuşuna hangi nota, pad veya kontrolün atandığını görebilirsin. Yeni oyuncuda MIDI hedefi **DAW track** gelir. Eski bir oturumu yüklediğinde o oyuncunun çıkışını ve hedefini kontrol et. Donanımı denemeden önce ekrandaki padlere basarak aynı MIDI yolunu sınayabilirsin.
 
+Davul oyuncusunu seçip **Tuş atama preseti** menüsünden bir tarz aç. On hazır düzen, on dört tuşun atamasını ve dahili kitin tınısını birlikte değiştirir. Darbuka ve tef düzeninde A düm, B tek, X ka, Y tef çalar. Kendi değişikliklerini **Kiti kaydet** ile adlandırabilirsin. Dahili bankayı duymak için oyuncunun ses çıkışını aç. MIDI çıkışında tınıyı bağlı davul enstrümanı üretir.
+
 Birden çok oyuncunun farklı enstrüman veya ifade ayarları kullanması için oyuncuların MIDI kanallarını ve synth’in alıcı kanallarını düzenle. Mikrotonal akorların kullandığı kanallar çakışıyorsa her enstrümanı ayrı DAW kanalı ve synth örneğinde çal. Mac trackpad’inin titreşimini çalmak için bağımsız Mac uygulamasındaki haptik hedefini ayarla. Bu MIDI FX kumandadan gelen performansı DAW enstrümanına gönderir.
 
 ### Touch Bar ve kapak pedalı
@@ -151,6 +153,8 @@ Use **MIDI tuning → Chords · automatic channels** for independent pitch bends
 ### Xbox and other gamepads
 
 Pair the controller with the computer over Bluetooth or connect it by USB. Open **Tihulu Gamepad Studio FX → Open in browser**, focus the page and press a button to let the browser discover the controller. Release its controls, select the player card, check its device and click **Start playing**. Open the player's mapping to see which note, pad or controller is assigned to **A**. The MIDI route for a fresh player is **DAW track**. When opening an older saved session, check that player's output and destination. Use its on-screen pads to check the route separately from hardware detection.
+
+Select a drum player and use **Drum pad preset** to load its fourteen button assignments and internal tone. In the Turkish darbuka kit, A plays dum, B tek, X ka and Y tambourine. Save your changes as a named kit for that player. Enable internal sound to hear the built-in bank. The MIDI destination renders its own drum sounds from the assigned notes.
 
 To keep several players' instruments or expression controls independent, set their MIDI channels and the receiving instrument's routing accordingly. For simultaneous performances with overlapping microtonal channel allocations, use separate DAW tracks and synth instances. To play the Mac trackpad's haptics, configure that destination in the standalone Tihulu Mac app. The FX plug-in sends its performance to the DAW instrument.
 
