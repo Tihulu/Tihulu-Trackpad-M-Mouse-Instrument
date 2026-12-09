@@ -69,7 +69,7 @@ private func mixed(_ mixer: ScaleSoundMixer, frames: Int = 7200) -> (left: [Floa
         for frequency in [110.0, 440.0, 1760.0] {
             let output = try renderSound(patch.id, frequency: frequency, seconds: 0.25,
                                         recording: patch.kind == .sample ? sample : nil)
-            #expect(output.allSatisfy(\.isFinite), "Non-finite audio: \(patch.id)")
+            #expect(output.allSatisfy { $0.isFinite }, "Non-finite audio: \(patch.id)")
             let peak = output.map { abs($0) }.max() ?? 0
             #expect(peak > 0.00001 && peak < 0.9, "Unexpected level: \(patch.id) at \(frequency) Hz: \(peak)")
             if frequency == 440 {
