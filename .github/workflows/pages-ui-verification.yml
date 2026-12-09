@@ -99,6 +99,9 @@ jobs:
           node tests/pocket-studio/panel-apply-all-browser.cjs http://127.0.0.1:8765/mobile-studio/
           node tests/pocket-studio/native-panel-browser.cjs http://127.0.0.1:8765/mobile-studio/native-panel.html
           node tests/pocket-studio/note-range-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/pocket-studio/daw-pairing-browser.cjs http://127.0.0.1:8765/
+          node tests/pocket-studio/qr-pairing-browser.cjs http://127.0.0.1:8765/mobile-studio/
+          node tests/pocket-studio/qr-cancellation-browser.cjs
           node tests/instrument-panels/ui-browser.cjs http://127.0.0.1:8765/
           node tests/scale-piano/sound-browser.cjs http://127.0.0.1:8765/scale-piano/
           node tests/scale-piano/audio-audit-browser.cjs http://127.0.0.1:8765/scale-piano/
