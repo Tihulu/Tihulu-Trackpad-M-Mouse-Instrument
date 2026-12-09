@@ -6,6 +6,12 @@ Open **Play Setup → Connect a device → Gamepad**, or use the Performance pag
 
 Pair via macOS Bluetooth settings or USB. Select **Find controllers**. The sole unambiguous missing slot can be filled from the sole unused connected controller; otherwise select each slot yourself. Each mapped slot requires a distinct connected controller. Choose MIDI to DAW, Trackpad sound (where supported), or both. With neither output enabled, **Start input monitor** remains available. Release all controls and start explicitly. Stop releases the session. A Helper-only template sends control messages, not notes: use a receiving instrument and route its input appropriately.
 
+## Gamepad Studio drum presets
+
+In the full Gamepad Studio editor, select a drummer and use **Drum pad preset**. A factory layout assigns fourteen buttons and selects the internal drum tone. **Save kit** stores that player's edited buttons, MIDI notes and tone. The sequencer's style picker can apply a matching layout. It leaves edited or recalled personal layouts in place until the player turns style following back on.
+
+The browser editor, embedded Performance Studio and DAW editor load the kit definitions in `gamepad-studio/drum-kits.js`. Package the complete Gamepad Studio module graph when embedding it in a new host. The standalone Mac quick drum picker derives its MIDI layouts from the same catalog. Run `node studio/scripts/generate-gamepad-drum-genres.mjs` after editing it and use `--check` to verify the generated native routes. Local drum synthesis is in `audio.js`. External MIDI instruments render the assigned note numbers with their own bank.
+
 ## Advanced mapping
 
 Use **Customize assignments** to select Controller 1–4 and a button, trigger or stick axis. Assign a MIDI note, chord (1–12 distinct MIDI notes), sustain, bend or permitted CC; sticks accept continuous destinations only. Unmapped removes only the selected control's routes. Advanced Routes remains the editor for mixed destinations and calibration. Each slot keeps independent mappings; the total patch limit remains 64 routes. Save/export uses the existing patch archive.

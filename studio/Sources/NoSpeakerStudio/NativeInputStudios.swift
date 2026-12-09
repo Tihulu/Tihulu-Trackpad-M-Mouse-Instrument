@@ -28,6 +28,7 @@ private struct NativeInputControls: View {
     @AppStorage("macStudioLanguage") private var language = "en"
     @AppStorage("TIHULU.hand.quick.v1") private var handPreset = StudioInstrumentPreset.pinch
     @AppStorage("TIHULU.gamepad.quick.v1") private var padPreset = StudioInstrumentPreset.melody
+    @AppStorage("TIHULU.gamepad.drumGenre.v1") private var savedDrumGenre = ""
     @AppStorage("TIHULU.hand.root.v1") private var root = 60
     @AppStorage("TIHULU.hand.channel.v1") private var channel = 1
     @AppStorage("TIHULU.controller.channel.v1") private var controllerChannel = 1
@@ -39,6 +40,11 @@ private struct NativeInputControls: View {
     private var selected: StudioInstrumentPreset {
         if let active { return active.preset }
         return camera ? handPreset : padPreset
+    }
+    private var drumGenre: GamepadDrumGenre? {
+        guard selected == .drums else { return nil }
+        if let active { return active.drumGenre }
+        return GamepadDrumGenre.find(savedDrumGenre)
     }
     private var allowed: [StudioNoteDestination] {
         camera || selected == .controllerHelper ? [.midi,.monitor] : StudioNoteDestination.allCases
@@ -62,7 +68,7 @@ private struct NativeInputControls: View {
     }
     private var chosenChannel: Int { camera ? channel : controllerChannel }
     private var patch: InstrumentPatch? {
-        active?.patch ?? selected.patch(root: root, channel: chosenChannel - 1)
+        active?.patch ?? selected.patch(root: root, channel: chosenChannel - 1, drumGenre: drumGenre)
     }
     var body: some View {
         Group {
@@ -82,6 +88,13 @@ private struct NativeInputControls: View {
         }
     }
 
+    private var drumGenrePicker: some View {
+        Picker(t("Drum layout"), selection: Binding(get: { drumGenre?.id ?? "" }, set: { savedDrumGenre = $0 })) {
+            Text(t("Original native layout (8 controls)")).tag("")
+            ForEach(GamepadDrumGenre.all) { genre in Text(t(genre.title)).tag(genre.id) }
+        }.pickerStyle(.menu).disabled(settingsLocked)
+    }
+
     private var outputPicker: some View {
         Picker(t("Output"),selection:Binding(get:{ destination },set:{ value in
             if camera { handOutput = value } else { padOutput = value }
@@ -96,7 +109,7 @@ private struct NativeInputControls: View {
             else {
                 attempted = true
                 studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
-                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics)
+                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics,drumGenre:drumGenre)
             }
         } label: {
             Label(t(actionName),
@@ -115,6 +128,7 @@ private struct NativeInputControls: View {
                     Spacer(minLength: 0)
                     instrumentPicker.labelsHidden().pickerStyle(.menu).disabled(settingsLocked)
                 }
+                if selected == .drums { drumGenrePicker }
                 outputPicker
                 if !camera {
                     HStack {
@@ -166,6 +180,7 @@ private struct NativeInputControls: View {
                         Stepper(t("Channel") + " \((active?.channel).map { $0 + 1 } ?? chosenChannel)",
                                 value:camera ? $channel : $controllerChannel,in:1...16).disabled(settingsLocked)
                     }
+                    if selected == .drums { drumGenrePicker }
                     outputPicker
                     if destination.sendsMIDI { Text(session.midiPortName).font(.callout.monospaced()).textSelection(.enabled) }
                     if destination.sendsHaptics { Text(t(studio.trackpadOutputName)).font(.callout) }
@@ -227,7 +242,8 @@ private struct NativeInputControls: View {
         case .theremin: "Pinch to hold the note. Move sideways for pitch and up or down for expression."
         case .wah: "Open and close your fingers to send CC4 to your instrument’s wah pedal."
         case .melody: "Play A, B, X and Y on channel 4. The left stick bends pitch."
-        case .drums: "Play the face buttons, shoulders and D-pad on drum channel 10."
+        case .drums: drumGenre == nil ? "Play the face buttons, shoulders and D-pad on drum channel 10." :
+            "Play the face buttons, shoulders, triggers, stick clicks and D-pad on MIDI channel 10."
         case .controllerHelper: "Move the sticks and press the pedals while playing another instrument."
         default: ""
         }

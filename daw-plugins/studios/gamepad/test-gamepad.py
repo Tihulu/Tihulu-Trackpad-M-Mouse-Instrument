@@ -16,6 +16,7 @@ from threading import Thread
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+from drum_audio_checks import check_drum_audio
 
 
 class Assets(SimpleHTTPRequestHandler):
@@ -78,6 +79,7 @@ def run(page, origin):
     players = json.loads(project[session_key])["players"]
     assert all(p["midiOutput"] == "tihulu-daw" for p in players)
     assert [p["output"] for p in players] == ["internal", "midi", "midi", "midi"]
+    assert check_drum_audio(page) == {"voices": 23, "kits": 12}
     assert not errors, errors
 
 

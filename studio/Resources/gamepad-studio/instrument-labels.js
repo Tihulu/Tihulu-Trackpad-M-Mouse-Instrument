@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { AXES, BUTTONS, DRUMS } from './core.js';
+import { AXES, BUTTONS, DRUMS } from './core.js?v=drum-kits-1';
 
 const drumsTr = {
   kick: 'Bas davul', snare: 'Trampet', closedhat: 'Kapalı hi-hat', openhat: 'Açık hi-hat',
@@ -17,8 +17,9 @@ const buttonsTr = [
 ];
 
 export function drumName(id, lang = 'en') {
-  if (lang === 'tr' && drumsTr[id]) return drumsTr[id];
-  return DRUMS.find(drum => drum.id === id)?.name || id;
+  const drum = DRUMS.find(item => item.id === id);
+  if (lang === 'tr') return drum?.tr || drumsTr[id] || drum?.name || id;
+  return drum?.name || id;
 }
 
 export function axisName(id, lang = 'en') {
