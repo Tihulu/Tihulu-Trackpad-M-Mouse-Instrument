@@ -10,12 +10,15 @@ on:
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - docs/scale-piano/app.js
-      - docs/mobile-studio/app.js
+      - 'docs/mobile-studio/**'
+      - 'tests/pocket-studio/**'
       - 'tests/performance-studio/**'
       - tools/verify-pages-ui.py
       - .github/workflows/pages-ui-verification.yml
   pull_request:
     paths:
+      - 'docs/mobile-studio/**'
+      - 'tests/pocket-studio/**'
       - 'docs/gamepad-studio/**'
       - 'tests/gamepad-studio/**'
       - .github/workflows/pages-ui-verification.yml
