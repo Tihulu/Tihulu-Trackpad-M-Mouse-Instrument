@@ -60,6 +60,8 @@ private func pageRequest(_ text: String) -> RemotePageRequest {
     for file in [GamepadStudioAsset.app, .songPresets] {
         #expect(request("/gamepad-studio/" + file.rawValue + "?v=song-tempos-1", standalone: true) == .gamepad(file))
     }
+    #expect(request("/gamepad-studio/rumble.mjs", standalone: true) == .gamepad(.rumble))
+    #expect(request("/gamepad-studio/rumble.mjs", standalone: false) == .rejected)
     #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: true) == .gesture(.songRepertoire))
     #expect(request("/camera/song-repertoire.mjs?v=song-tempos-1", standalone: false) == .rejected)
     #expect(request("/gamepad-studio/styles.css?v=song-tempos-1", standalone: true) == .rejected)

@@ -11,7 +11,7 @@ public enum GamepadStudioAsset: String, CaseIterable, Sendable {
     case worldBank = "world-bank.js", tunedMIDI = "tuned-midi.js", melodyMIDI = "melody-midi.js"
     case performanceLoop = "performance-loop.mjs"
     case accompaniment = "gamepad-accompaniment.js", drumPattern = "drum-pattern.mjs", timers = "performance-timers.mjs"
-    case songPresets = "song-presets.js", drumKits = "drum-kits.js"
+    case songPresets = "song-presets.js", drumKits = "drum-kits.js", rumble = "rumble.mjs"
     case license = "LICENSE.txt"
 
     public init?(requestPath: String) {
