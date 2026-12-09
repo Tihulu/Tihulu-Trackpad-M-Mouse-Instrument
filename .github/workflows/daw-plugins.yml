@@ -60,6 +60,11 @@ jobs:
           "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/pocket/test-pairing.py
       - name: Configure the instrument and controllers
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Verify native Pocket CoreMIDI input and output
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build build-daw --config Release --target TihuluPocketSystemMidiCheck
+          ctest --test-dir build-daw -C Release --verbose -R '^pocket_system_midi$'
       - name: Build the plug-in bundles and test host
         run: cmake --build build-daw --config Release
       - name: Play the camera and Xbox editors from the packaged assets

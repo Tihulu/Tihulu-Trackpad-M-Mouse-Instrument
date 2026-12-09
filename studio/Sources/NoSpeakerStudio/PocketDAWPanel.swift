@@ -61,25 +61,16 @@ final class PocketRoomDAW: ObservableObject {
     func stop() { endTest(); output.close() }
 }
 
+private let pocketGerman: [String:String] = {
+    let source = URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Resources/PocketDAW-de.json")
+    let url = Bundle.main.url(forResource:"PocketDAW-de",withExtension:"json") ?? source
+    guard let data = try? Data(contentsOf:url), let words = try? JSONDecoder().decode([String:String].self,from:data) else { return [:] }
+    return words
+}()
+
 func pocketDAWText(_ english: String, language: String) -> String {
-    guard language == "de" else { return macStudioText(english,language:language) }
-    switch english {
-    case "Bluetooth MIDI pairing with Logic / DAW": return "Bluetooth-MIDI mit Logic / einer DAW koppeln"
-    case "Panel language": return "Sprache dieses Bedienfelds"
-    case "App language": return "App-Sprache"
-    case "To connect to this Mac, advertise MIDI on the phone or controller and click Connect in Bluetooth MIDI Setup. To let the other device connect to this Mac, click Advertise on the Mac. Once paired, MIDI works in both directions.": return "Schalte das Telefon oder den Controller f\u{00FC}r Bluetooth-MIDI sichtbar und klicke auf dem Mac im Bluetooth-MIDI-Fenster auf „Verbinden“. Soll das andere Gerät den Mac finden, aktiviere auf dem Mac „Anbieten“. Nach der Verbindung funktioniert MIDI in beide Richtungen."
-    case "Open Bluetooth MIDI Setup": return "Bluetooth-MIDI-Konfiguration \u{00F6}ffnen"
-    case "Refresh outputs": return "Ausgänge aktualisieren"
-    case "Pocket MIDI destination": return "MIDI-Ziel f\u{00FC}r Pocket"
-    case "Use existing Logic / DAW input only": return "Vorhandenen Logic-/DAW-Eingang verwenden"
-    case "Selected output unavailable": return "Der gewählte Ausgang ist nicht verf\u{00FC}gbar"
-    case "MIDI channel": return "MIDI-Kanal"
-    case "Send test note": return "Testnote senden"
-    case "Sending test note": return "Testnote wird gesendet"
-    case "Test note released": return "Testnote beendet"
-    case "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in Logic. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": return "Die lokale Testnote kommt von TIHULU Instrument Builder. Wähle diesen Eingang in Logic auf einer aufnahmebereiten Software-Instrument-Spur. Beim Spielen kannst du auch den separaten Telefon- oder Tablet-Anschluss nutzen. F\u{00FC}r ein anderes Gerät wählst du oben dessen MIDI-Ziel und Kanal."
-    default: return english
-    }
+    language == "de" ? pocketGerman[english] ?? english : macStudioText(english,language:language)
 }
 
 @MainActor
@@ -97,7 +88,10 @@ struct PocketDAWPanel: View {
         VStack(alignment:.leading,spacing:9) {
             Picker(t("Panel language"),selection:$languageOverride) {
                 Text(t("App language")).tag("")
-                Text("English").tag("en"); Text("T\u{00FC}rk\u{00E7}e").tag("tr"); Text("Deutsch").tag("de")
+                ForEach(["en","tr","de"],id:\.self) { tag in
+                    let locale = Locale(identifier:tag)
+                    Text(verbatim:locale.localizedString(forLanguageCode:tag)?.capitalized(with:locale) ?? tag).tag(tag)
+                }
             }.pickerStyle(.menu)
             Text(t("To connect to this Mac, advertise MIDI on the phone or controller and click Connect in Bluetooth MIDI Setup. To let the other device connect to this Mac, click Advertise on the Mac. Once paired, MIDI works in both directions."))
                 .font(.callout)

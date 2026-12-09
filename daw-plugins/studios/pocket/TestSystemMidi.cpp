@@ -24,6 +24,11 @@ struct Editor {
     }
     juce::String request(const juce::String& url, const juce::String& data, int expected = 200) const {
         const juce::URL address(url);
+        const auto packet = juce::JSON::parse(data);
+        const auto action = data.isEmpty() ? "GET " + url.fromLastOccurrenceOf("/", false, false)
+            : "POST " + packet["systemMidi"]["op"].toString();
+        const auto started = juce::Time::getMillisecondCounterHiRes();
+        std::cout << "HTTP " << action << std::endl;
         juce::StreamingSocket socket;
         require(socket.connect(address.getDomain(),address.getPort(),3000),"Could not reach loopback listener");
         const auto method = data.isEmpty() ? "GET " : "POST ";
@@ -46,7 +51,10 @@ struct Editor {
         }
         const auto response = body.toUTF8();
         if (!response.startsWith("HTTP/1.1 " + juce::String(expected) + " "))
-            throw std::runtime_error(("Unexpected loopback response: " + response.upToFirstOccurrenceOf("\r\n",false,false)).toStdString());
+            throw std::runtime_error(("Unexpected loopback response to " + action
+                + " after " + juce::String(juce::Time::getMillisecondCounterHiRes() - started, 0)
+                + " ms; received " + juce::String(static_cast<juce::int64>(body.getDataSize()))
+                + " bytes; " + response.upToFirstOccurrenceOf("\r\n",false,false)).toStdString());
         return response.fromFirstOccurrenceOf("\r\n\r\n",false,false);
     }
     juce::var post(juce::var fields, int expected = 200) const {
@@ -112,7 +120,10 @@ void coreMidi(Editor& editor, juce::AudioProcessor& plugin, VirtualDevices& endp
         output = find(devices["outputs"],"Tihulu Test Synth " + suffix);
         if (input.isEmpty() || output.isEmpty()) juce::Thread::sleep(10);
     }
+    if (input.isEmpty() || output.isEmpty())
+        std::cout << "Available CoreMIDI endpoints " << juce::JSON::toString(editor.system("list"), true) << std::endl;
     require(input.isNotEmpty() && output.isNotEmpty(), "Virtual CoreMIDI endpoints missing from Pocket picker");
+    std::cout << "Selected CoreMIDI source " << input << " and destination " << output << std::endl;
     const auto token = editor.system("open",{}, {},input,output)["token"].toString();
     require(token.isNotEmpty(), "Could not open both selected CoreMIDI endpoints");
     editor.system("exchange",token,juce::JSON::parse("[[145,68,88],[237,128,64]]"),{},{},400);
@@ -152,7 +163,14 @@ void coreMidi(Editor& editor, juce::AudioProcessor& plugin, VirtualDevices& endp
 int main(int argc, char** argv) {
     try {
         require(argc == 2, "Pass the packaged editor archive");
+       #if JUCE_MAC
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+       #endif
         juce::ScopedJuceInitialiser_GUI gui;
+       #if JUCE_MAC
+        [NSApp finishLaunching];
+       #endif
         std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
         plugin->prepareToPlay(48000,128);
         auto& session = dynamic_cast<StudioSession&>(*plugin);
@@ -161,7 +179,19 @@ int main(int argc, char** argv) {
         VirtualDevices endpoints;
        #endif
         std::exception_ptr failure;
+        std::atomic<bool> finished {false};
+        juce::WaitableEvent dispatchReady;
+        // Start HTTP traffic only after JUCE has serviced a main-thread callback.
+        juce::MessageManager::callAsync([&] { dispatchReady.signal(); });
         std::thread browser([&] {
+            if (!dispatchReady.wait(5000)) {
+                failure = std::make_exception_ptr(std::runtime_error("Main-thread MIDI dispatch did not start"));
+                finished = true;
+               #if !JUCE_MAC
+                juce::MessageManager::getInstance()->stopDispatchLoop();
+               #endif
+                return;
+            }
             try {
                 Editor editor(address);
                 require(bool(editor.boot["pocketBluetoothSetup"]) == pocketBluetooth::available(),
@@ -175,9 +205,20 @@ int main(int argc, char** argv) {
                 coreMidi(editor,*plugin,endpoints);
                #endif
             } catch (...) { failure = std::current_exception(); }
+            finished = true;
+           #if !JUCE_MAC
             juce::MessageManager::getInstance()->stopDispatchLoop();
+           #endif
         });
+       #if JUCE_MAC
+        while (!finished.load()) {
+            @autoreleasepool {
+                [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+            }
+        }
+       #else
         juce::MessageManager::getInstance()->runDispatchLoop();
+       #endif
         browser.join();
         if (failure) std::rethrow_exception(failure);
         session.stopStudio();
