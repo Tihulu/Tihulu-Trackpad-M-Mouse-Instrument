@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node tests/scale-piano/ui-browser.cjs http://localhost:8000/scale-piano/
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 function devices(denied) {
   window.wire = [];
