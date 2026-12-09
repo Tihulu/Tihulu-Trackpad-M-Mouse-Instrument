@@ -1,8 +1,8 @@
-import {performanceTimers} from './performance-timers.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
-import {cameraLanguage,putCameraText} from "./camera-language.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
-import {mountPenKit} from "./pen-kit.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs";
+import {performanceTimers} from './performance-timers.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs';
+import {cameraLanguage,putCameraText} from "./camera-language.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {createPenTracker, penReacquireGapMs, samplePenColor, samplePenOutline, validPenOutline, samplePenFocus, validPenFocus} from "./pen-tracker.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {sampleShaftReference,validShaftReference} from "./pen-shaft-vision.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {mountPenKit} from "./pen-kit.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
 
 const preference = "tihulu.handStudio.penCamera.v1";
 const strings = {

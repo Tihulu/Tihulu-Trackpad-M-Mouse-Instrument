@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {findColorShafts} from './pen-color-shafts.e85cb240e5adbb5e7cef636b3401a967005843f5.mjs';
+import {findColorShafts} from './pen-color-shafts.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs';
 
 // Coordinates are always relative to the unmirrored camera frame.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -76,8 +76,11 @@ function normalizedFrame(state,frame){
     state.w=w;state.h=h;state.red=new Uint8Array(w*h);state.green=new Uint8Array(w*h);
     state.blue=new Uint8Array(w*h);state.lum=new Uint8Array(w*h);state.prev=new Uint8Array(w*h);
     state.changeAge=new Uint8Array(w*h);
+    state.deltaHistogram??=new Uint32Array(511);
     state.hasPrev=false;state.mask=null;
   }
+  const histogram=state.deltaHistogram;
+  if(state.hasPrev)histogram.fill(0);
   let offset=0;
   for(let y=0;y<h;y++){
     const row=Math.floor((y+.5)*frame.height/h)*frame.width;
@@ -87,10 +90,20 @@ function normalizedFrame(state,frame){
       state.red[offset]=r;state.green[offset]=g;state.blue[offset]=b;
       const luminance=(r+2*g+b)>>2;
       state.lum[offset]=luminance;
-      state.changeAge[offset]=!state.hasPrev?255:
-        Math.abs(luminance-state.prev[offset])>9?0:Math.min(255,state.changeAge[offset]+1);
+      if(state.hasPrev)histogram[luminance-state.prev[offset]+255]++;
     }
   }
+  if(state.hasPrev){
+    // Exposure changes affect the room and pens together. Only the residual
+    // after that common shift is evidence of material arriving at a new place.
+    // A fixed signed-delta histogram avoids sorting or allocating each frame.
+    const middle=(w*h)>>1;
+    let bin=0,total=0;
+    while(bin<510 && total+histogram[bin]<=middle)total+=histogram[bin++];
+    const exposure=bin-255;
+    for(let i=0;i<w*h;i++)state.changeAge[i]=Math.abs(state.lum[i]-state.prev[i]-exposure)>9
+      ?0:Math.min(255,state.changeAge[i]+1);
+  } else state.changeAge.fill(255);
   state.capturePixelsReady=false;
   return state;
 }
@@ -213,6 +226,20 @@ function arrivalEvidence(view,pose,model){
   return changed>=2;
 }
 
+// Color and a pair of edges also describe many fixed objects in a room.
+// Moving an established number onto a different line therefore needs current
+// arrival evidence, including when both the old and new barrels share an ink.
+function colorArrivalMatches(view,model,previous,pose){
+  if(!previous)return true;
+  const dx=pose.x-previous.x,dy=pose.y-previous.y;
+  const across=Math.abs(dy*Math.cos(previous.angle)-dx*Math.sin(previous.angle));
+  if(across<=Math.max(4.5,model.width*previous.len*1.6) &&
+     Math.hypot(dx,dy)<=Math.max(12,previous.len*.65))return true;
+  // Sample the measured complete body: a downstroke can overlap its previous
+  // upper half while new material arrives at the lower end of the shaft.
+  return arrivalEvidence(view,{...pose,len:pose.fullLen??pose.len*model.extent},model);
+}
+
 // Remember a sparse interior patch at the working camera resolution. Metal
 // highlights and printed markings can survive while the two flanks change
 // completely as the stick moves from a wall across a face or a dark shirt.
@@ -303,8 +330,10 @@ function output(view,pose,extent,tipEnd){
   const otherX=clamp((pose.x+Math.cos(pose.angle)*length)/(view.w-1),0,1);
   const otherY=clamp((pose.y+Math.sin(pose.angle)*length)/(view.h-1),0,1);
   if((tipEnd==='upper' && otherY<y)||(tipEnd==='lower' && otherY>y))
-    return {x:otherX,y:otherY,otherX:x,otherY:y,confidence:pose.confidence,...(pose.otherEstimated?{estimated:true}:{})};
-  return {x,y,otherX,otherY,confidence:pose.confidence,...(pose.estimated?{estimated:true}:{})};
+    return {x:otherX,y:otherY,otherX:x,otherY:y,confidence:pose.confidence,
+      tipMeasured:Boolean(pose.fullLen)&&!pose.otherEstimated,...(pose.otherEstimated?{estimated:true}:{})};
+  return {x,y,otherX,otherY,confidence:pose.confidence,
+    tipMeasured:Boolean(pose.fullLen)&&!pose.estimated,...(pose.estimated?{estimated:true}:{})};
 }
 
 // Measure narrow foreground components against recent image history. A moved
@@ -530,6 +559,10 @@ function followMeasurement(view,slot,proposals,now,model,{color=false,marked=fal
     }
     material/=3;
     if(material>43 || (inkHue!==null && hueMatches<2))continue;
+    const measured={x:tip.x,y:tip.y,len:marked?last.len:p.len*.60,fullLen:p.len,angle:axis};
+    // Reject a fixed lookalike before ranking. Otherwise it can repeatedly
+    // outrank the real pen returning a little farther from its stale position.
+    if(color && !colorArrivalMatches(view,model,last,measured))continue;
     if(remote && !color){
       // A moved plain pen can return outside the local search window. A second
       // similar line which has stayed in the room must not acquire its number.
@@ -540,7 +573,7 @@ function followMeasurement(view,slot,proposals,now,model,{color=false,marked=fal
     }
     const score=distance*.33+material*.38+9*(1-Math.abs(cosine))+Math.abs(p.len/(last.len/.60)-1)*5;
     if(!best || score<best.score){
-      best={x:tip.x,y:tip.y,len:marked?last.len:p.len*.60,fullLen:p.len,angle:axis,score,error:0,confidence:p.confidence};
+      best={...measured,score,error:0,confidence:p.confidence};
     }
   }
   return best;
@@ -718,6 +751,9 @@ export function createShaftVision(){
           vx:0,vy:0,now};
         pose=traceLocalShaft(view,model,seed,now,Boolean(ref));
       }
+      // The reference-patch fallback must obey the same destination evidence
+      // as complete colored components, including automatically assigned pens.
+      if(color && pose && !colorArrivalMatches(view,model,slot.pose,pose))pose=null;
       if((ref || !slot.unproven) && pose && slot.pose){
         const jump=Math.hypot(pose.x-slot.pose.x,pose.y-slot.pose.y);
         const atMark=ref && Math.hypot(pose.x-ref.tip.x*(view.w-1),pose.y-ref.tip.y*(view.h-1))<3;
@@ -908,7 +944,15 @@ export function createMarkedTipDetail(){
           if(contrast<clamp(Math.abs(signedEnd)*.15,6,15))continue;
           const error=markedTipProfileError(view,ref,pose,k,contrast,Math.sign(signedEnd),chroma);
           if(!(error<=17))continue;
-          if(chroma && !markedColoredBodyVisible(view,ref,pose,x,y,polarity,chroma))continue;
+          if(chroma && !markedColoredBodyVisible(view,ref,pose,x,y,polarity,chroma)){
+            // Moving the hand up the grip shortens the visible lower body
+            // without hiding the free tip. Keep that currently measured cap
+            // only very close to the seed; a new edge farther down the barrel
+            // still needs the full remaining body, so covering the tip cannot
+            // relocate it. The transition and four ink cross-sections above
+            // are required in either case.
+            if(Math.hypot(x-cx,y-cy)>clamp(len*.055,2,3))continue;
+          }
           // Reject an interior point that resembles a cap under blur: a pencil
           // must not have two material edges continuing beyond its free end.
           let continuation=0;
