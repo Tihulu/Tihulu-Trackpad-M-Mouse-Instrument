@@ -4,7 +4,7 @@ import {ControllerRumble, effect, findRumblePad} from '../../docs/gamepad-studio
 test('soft drum and bass hits start above 20% of the slider and remain expressive up to full velocity',()=>{
   const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} versus ${expected}`);
   for (const [part,note,lowMotor,highMotor] of [['drum',36,1,.28],['drum',38,.24,1],['bass',40,1,.28]]) {
-    for (const gain of [.25,.8,1]) {
+    for (const gain of [.25,.5]) {
       for (const [velocity,level] of [[1,.206299213],[64,.603149606],[127,1],[128,1]]) {
         const pulse=effect(part,note,velocity,gain);
         close(pulse.strongMagnitude,gain*level*lowMotor);
@@ -15,6 +15,27 @@ test('soft drum and bass hits start above 20% of the slider and remain expressiv
     assert.equal(effect(part,note,1,0),null);
   }
 });
+test('maximum intensity drives both motors more strongly with a longer bounded impact',()=>{
+  for (const [part,note,duration,strong,weak] of [['drum',36,106,1,.6],['drum',38,59,.6,1],['bass',40,140,1,.6]]) {
+    const pulse=effect(part,note,127,1);
+    assert.equal(pulse.duration,duration);
+    assert.ok(Math.abs(pulse.strongMagnitude-strong)<1e-8);
+    assert.ok(Math.abs(pulse.weakMagnitude-weak)<1e-8);
+  }
+  for (const part of ['drum','bass']) {
+    for (const gain of [.8,1,2]) {
+      for (const note of [35,36,38,41,42,45,49]) {
+        for (const velocity of [1,64,127,255]) {
+          const pulse=effect(part,note,velocity,gain);
+          assert.ok(pulse.strongMagnitude>=0 && pulse.strongMagnitude<=1);
+          assert.ok(pulse.weakMagnitude>=0 && pulse.weakMagnitude<=1);
+          assert.ok(pulse.duration>=42 && pulse.duration<=140);
+        }
+      }
+    }
+  }
+  for (const gain of [0,-1,NaN,Infinity]) assert.equal(effect('drum',36,127,gain),null);
+});
 test('velocity, motor balance, four-way routing and terminal Logic return',()=>{
   const calls=[], timers={setTimeout:()=>42,clearTimeout(){}};
   const getPad=slot=>({connected:true,vibrationActuator:{playEffect:(type,params)=>calls.push({slot,type,...params})}});
@@ -23,7 +44,7 @@ test('velocity, motor balance, four-way routing and terminal Logic return',()=>{
   r.update({enabled:true,shared:true,slots:[true,true,true,true],listen:true});
   assert.equal(r.receive([0x99,36,64]),true);assert.equal(r.receive([0x91,40,120]),true);
   assert.equal(r.receive([0x92,40,120]),false);assert.equal(r.receive([0x89,36,0]),true);
-  r.flush();assert.deepEqual(calls.map(x=>x.slot),[0,1,2,3]);assert.equal(calls[0].duration,100);
+  r.flush();assert.deepEqual(calls.map(x=>x.slot),[0,1,2,3]);assert.equal(calls[0].duration,124);
   calls.length=0;r.update({enabled:true,slots:[true,false,true,false],listen:true});
   r.hit('drum',38,35,3);r.flush();assert.deepEqual(calls.map(x=>x.slot),[3]);
   calls.length=0;r.receive([0x99,38,120]);r.flush();assert.deepEqual(calls.map(x=>x.slot),[0,2]);

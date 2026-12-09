@@ -11,13 +11,17 @@ export function settings(raw = {}) {
 }
 
 export function effect(part, note, velocity, gain) {
-  if (!['drum','bass'].includes(part) || !Number.isFinite(velocity) || velocity <= 0) return null;
+  if (!['drum','bass'].includes(part) || !Number.isFinite(velocity) || velocity <= 0 || !Number.isFinite(gain) || gain <= 0) return null;
+  const intensity = Math.min(1,gain);
   const normalizedVelocity = Math.min(127,velocity) / 127;
-  const level = gain * (MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity);
-  if (!level) return null;
+  const level = intensity * (MIN_HIT_LEVEL + (1 - MIN_HIT_LEVEL) * normalizedVelocity);
+  // The upper half of the slider adds the second motor and a longer impact.
+  const boost = Math.max(0,(intensity - .5) * 2);
   const deep = part === 'bass' || [35,36,41,43,45].includes(note);
-  return { duration:part === 'bass' ? 100 : deep ? 76 : 42,
-    strongMagnitude:level * (deep ? 1 : .24), weakMagnitude:level * (deep ? .28 : 1) };
+  const duration = part === 'bass' ? 100 : deep ? 76 : 42;
+  return { duration:Math.round(duration * (1 + .4 * boost)),
+    strongMagnitude:level * (deep ? 1 : .24 + .36 * boost),
+    weakMagnitude:level * (deep ? .28 + .32 * boost : 1) };
 }
 
 // A browser may return a sparse array or expose devices only in the live window.
