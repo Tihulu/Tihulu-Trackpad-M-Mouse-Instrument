@@ -6,6 +6,7 @@ import {defaultMembers,parseMembers,validateRoutes} from './tuned-midi.js';
 import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
 import {MidiReceiver} from './receiver.js';
+import {instrumentFamilies,manualInstrumentProfile,selectInstrumentProfile} from './instrument-profiles.js';
 import {translator} from './language.js';
 
 const STORE = 'tihulu-pocket-mixer-v1';
@@ -29,7 +30,7 @@ function labeledSelect(id) {
   return {label, caption, select};
 }
 
-export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () => {}, onChange = () => {}, initialRoutes, initialVolume} = {}) {
+export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () => {}, onChange = () => {}, onProfileChange = () => {}, getReceiverProfile = () => null, initialRoutes, initialVolume} = {}) {
   const tr = key => getLanguage ? translator(getLanguage())(key) : t(key);
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* private browsing */ }
@@ -42,6 +43,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   let preferredInput = typeof saved.input === 'string' ? saved.input : '';
   let preferredReceiver = typeof saved.receiver === 'string' && saved.receiver !== PEER_ID ? saved.receiver : '';
   let restoringInput = '', midiError = '', busyMidi = false, pairMessage = '', busyPair = false, operation = 0;
+  let peerProfile = null;
+  let receiverFamily=Object.hasOwn(instrumentFamilies,saved.receiverFamily)?saved.receiverFamily:'';
   const receiver = new MidiReceiver(id => engine.midi.access?.outputs.get(id));
   const bleReceiver=new MidiReceiver(id=>engine.midi.access?.outputs.get(id));
   let bleName='', bleState='idle', bleBusy=false, bleWritable=false;
@@ -75,7 +78,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   $('ble-close').onclick=closeBluetooth;
   window.addEventListener('pagehide',closeBluetooth);
   const persist = () => {
-    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver})); }
+    try { localStorage.setItem(STORE, JSON.stringify({volume, routes:engine.routes, input:preferredInput, receiver:preferredReceiver,receiverFamily})); }
     catch { /* Storage can be unavailable in an embedded or private browser. */ }
   };
   const portLabel = port => {
@@ -198,6 +201,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   const panel = $('pair-panel');
   panel.innerHTML = `<p class="pair-help" data-mix-t="pairHelp"></p>
     <label class="pair-field"><span data-mix-t="receiverOutput"></span><select class="pair-select" id="receiver-output"></select></label>
+    <label class="pair-field"><span id="receiver-profile-label"></span><select class="pair-select" id="receiver-profile"></select></label>
+    <p class="pair-help" id="receiver-profile-help"></p>
     <p class="pair-help" data-mix-t="receiverTip"></p>
     <div class="pair-actions"><button type="button" class="outline" id="peer-offer" data-mix-t="makeOffer"></button></div>
     <label class="pair-field"><span data-mix-t="incoming"></span><textarea id="peer-paste" class="pair-code" spellcheck="false" autocapitalize="off" maxlength="23100"></textarea></label>
@@ -216,6 +221,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     },
     onOpen(role) {
       if (role === 'sender') engine.setPeerOutput(sendToPeer);
+      else refreshProfiles();
       pairMessage = role === 'sender' ? 'peerReady' : 'receiverReady';
       drawPair(); onSignal(pairMessage);
     },
@@ -226,8 +232,38 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
         closeReceiver(); pairMessage = 'peerSelect'; drawPair();
       }
     },
-    onClose() { receiver.silence(); engine.setPeerOutput(null); },
+    onProfile(profile) { peerProfile=profile;onProfileChange(profile); },
+    onClose() {
+      receiver.silence();engine.setPeerOutput(null);
+      peerProfile=null;onProfileChange(null);
+    },
   });
+
+  function receiverSnapshot(output) {
+    if (!output || !ports.outputs.some(port=>port.id===output)) return null;
+    return output===receiver.id && receiverFamily?manualInstrumentProfile(receiverFamily):getReceiverProfile(output);
+  }
+  function drawProfiles() {
+    const lang=document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en';
+    const index=lang==='tr'?1:lang==='de'?2:0;
+    $('receiver-profile-label').textContent=['Receiver instrument set','Alıcının enstrüman seti','Instrument-Set des Empfängers'][index];
+    options($('receiver-profile'),[['',['Automatic · host name / MIDI program','Otomatik · kanal adı / MIDI programı','Automatisch · Spurname / MIDI-Programm'][index]],
+      ...Object.entries(instrumentFamilies).map(([id,names])=>[id,names[index]])],receiverFamily);
+    $('receiver-profile').disabled=!receiver.id;
+    $('receiver-profile-help').textContent=[
+      'Sent to the paired phone when Follow DAW instrument is selected. Automatic uses a recognized host track name or a General MIDI program from the selected MIDI input.',
+      'Telefonda DAW enstrümanını izle seçiliyken bu set gösterilir. Otomatik seçim, tanınan DAW kanal adını veya seçili MIDI girişinden gelen General MIDI programını kullanır.',
+      'Wird am gekoppelten Telefon bei DAW-Instrument folgen angezeigt. Automatisch nutzt einen erkannten Spurnamen oder ein General-MIDI-Programm vom gewählten Eingang.'
+    ][index];
+  }
+  function refreshProfiles() {
+    peer.setProfile(receiver.id ? receiverSnapshot(receiver.id) : null);
+  }
+  $('receiver-profile').onchange=()=>{
+    receiverFamily=$('receiver-profile').value;
+    persist();refreshProfiles();onProfileChange(peerProfile);
+  };
+
 
   function drawPair() {
     $('peer-status').textContent = pairMessage ? tr(pairMessage) : '';
@@ -288,7 +324,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   $('receiver-output').onchange = () => {
     const selected = $('receiver-output').value;
-    bleReceiver.select(selected===BLE_ID?'':selected); receiver.select(selected); preferredReceiver = selected; persist();
+    receiverFamily='';
+    bleReceiver.select(selected===BLE_ID?'':selected); receiver.select(selected); preferredReceiver = selected; persist();refreshProfiles();drawProfiles();onProfileChange(peerProfile);
     if (!selected && peer.run?.role === 'receiver') closeReceiver();
   };
 
@@ -366,6 +403,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     }
     if (preferredInput && engine.midi.selectedInput !== preferredInput &&
         restoringInput !== preferredInput && ports.inputs.some(p=>p.id===preferredInput)) selectInput(preferredInput,true);
+    refreshProfiles();drawProfiles();
     drawMidi(); drawPair(); parts.forEach(renderRoute);updatePitchTools();
   }
 
@@ -375,7 +413,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('mixer-close').setAttribute('aria-label',tr('close'));
     $('volume').value = String(Math.round(volume*100));
     $('vol-value').textContent = $('volume').value + '%';
-    parts.forEach(renderRoute); drawMidi(); drawPair();updatePitchTools();
+    parts.forEach(renderRoute); drawMidi(); drawPair();drawProfiles();updatePitchTools();
   }
   $('volume').oninput = () => {
     volume = Number($('volume').value) / 100;
@@ -409,7 +447,12 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   window.addEventListener('hashchange',openDaw);openDaw();
   render();
-  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,stopPitchCheck:()=>pitchCheck.stop(),
+  return {render,renderTrackpadOutput,portsChanged,inputEvent,closeReceiver,refreshProfiles,stopPitchCheck:()=>pitchCheck.stop(),
+    profileFor(route) {
+      if(route.mode==='internal' || !ports.outputs.some(port=>port.id===route.output))return null;
+      return selectInstrumentProfile(route.output===PEER_ID?peerProfile:receiverSnapshot(route.output),route.channel);
+    },
+    get peerProfile() { return peerProfile; }, get receiverOutput() { return receiver.id; },
     setRouteMode(part, mode) { changeRoute(part,{mode}); },
     get routes() { return engine.routes; }, get volume() { return volume; }};
 }

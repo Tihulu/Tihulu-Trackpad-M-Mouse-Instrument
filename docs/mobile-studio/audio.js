@@ -12,6 +12,17 @@ const KITS = {
 // pitched part; reaching their resting positions restores its original timbre.
 const familyRest = Object.fromEntries(panelControls.filter(c=>c.pitchedOnly).map(c=>[c.action,c.initial/127]));
 const familyLayers = {
+  // Self-contained tape-inspired timbres, synthesized from harmonics.
+  tapeFlute: {waves:[['sine',1,.62],['sine',2,.16],['triangle',1,.17]]},
+  tapeStrings: {waves:[['sawtooth',.998,.23],['triangle',1.002,.32],['sine',2,.17]]},
+  tapeChoir: {waves:[['sine',1,.22],['sine',2,.08],['sine',3,.24],['sine',5,.20],['sine',8,.07]]},
+  tapeNoise: {noise:[1800,6800,.19]},
+  tineMix: {waves:[['sine',1,.48],['sine',2.77,.24],['sine',5.1,.12]],decay:.9},
+  bellTone: {waves:[['sine',2.4,.34],['sine',4.8,.22],['sine',6.8,.11]],decay:.65},
+  keyBody: {waves:[['triangle',.5,.36],['sine',2,.18]]},
+  pluckHarmonics: {waves:[['sine',2,.43],['sine',3,.27],['sine',4,.15]],decay:.3},
+  stringResonance: {waves:[['sine',1,.16],['sine',2.01,.19],['sine',3.98,.12]]},
+  brassBody: {waves:[['sawtooth',1,.37],['sawtooth',2,.12]]},
   bowPressure: {waves:[['sawtooth',1,.40]]},
   bowPosition: {waves:[['sine',5,.27],['sine',7,.12]]},
   bowNoise: {noise:[1000,3600,.23]},
@@ -280,7 +291,10 @@ export class SoundEngine {
   _noteOsc(voice, type, multiple, amplitude, destination) {
     const player = this._players[voice.player];
     const osc = this._osc(voice, type, voice.hz * multiple, destination, null, amplitude);
-    osc.detune.setValueAtTime(player.controls.pitch * 200, this.context.currentTime);
+    const now = this.context.currentTime, base = player.controls.pitch * 200;
+    const scoop = -160 * player.controls.lipAttack * Math.exp(-(now-voice.started)/.025);
+    osc.detune.setValueAtTime(base+scoop,now);
+    if (scoop) osc.detune.setTargetAtTime(base,now,.025);
     player.vibrato.connect(osc.detune);
     voice.noteVibrato?.connect(osc.detune);
     voice.modulationTargets.push(osc.detune);
@@ -305,7 +319,11 @@ export class SoundEngine {
       layer = {gain,tones};
       voice.layers.set(action,layer);
     }
-    this._smooth(layer.gain.gain, value, immediate);
+    const now = this.context.currentTime;
+    const level = spec.decay ? value * Math.exp(-(now-voice.started)/spec.decay) : value;
+    layer.gain.gain.cancelScheduledValues(now);
+    this._smooth(layer.gain.gain,level,immediate);
+    if (spec.decay && value) layer.gain.gain.setTargetAtTime(0,now+.03,spec.decay);
     if (action === 'unison') {
       layer.tones.forEach((tone,index)=>{
         tone.cents = (index===0?-1:1) * value * 26;
@@ -315,11 +333,12 @@ export class SoundEngine {
   }
 
   _updateBreathAndTremolo(voice, immediate) {
-    const {breath,tremolo,flutter} = this._players[voice.player].controls;
+    const {breath,tremolo,flutter,brassGrowl} = this._players[voice.player].controls;
     // Keep the combined modulation in [0, breath], even with both gestures at maximum.
-    const scale = .48 * breath / Math.max(1,tremolo+flutter);
-    this._smooth(voice.output.gain,breath - scale * (tremolo+flutter),immediate);
-    for (const [action,depth,hz] of [['tremolo',tremolo,6.4],['flutter',flutter,26]]) {
+    const total = tremolo+flutter+brassGrowl;
+    const scale = .48 * breath / Math.max(1,total);
+    this._smooth(voice.output.gain,breath - scale * total,immediate);
+    for (const [action,depth,hz] of [['tremolo',tremolo,6.4],['flutter',flutter,26],['brassGrowl',brassGrowl,39]]) {
       let amount = voice.layers.get(action);
       if (!amount && depth) {
         amount = this._gain(voice, voice.output.gain, 0);
@@ -363,11 +382,54 @@ export class SoundEngine {
     }
   }
 
+  _updateTexture(voice, immediate) {
+    const player = this._players[voice.player], c = player.controls, ctx = this.context;
+    if (!voice.texture) {
+      if (!c.tapeWow && !c.tapeFlutter && !c.pluckDamping && !c.brassMute) return;
+      // Each wet path has a dry counterpart so an individual reset restores
+      // the original waveform, even after long tape-speed modulation.
+      voice.output.disconnect(player.input);
+      let input = voice.output;
+      const filters = [];
+      for (const [action,type,hz,q] of [['pluckDamping','lowpass',820,.7],['brassMute','bandpass',1700,1.8]]) {
+        const sum = this._gain(voice,player.input,1);
+        const dry = this._gain(voice,sum,1), wet = this._gain(voice,sum,0);
+        const filter = ctx.createBiquadFilter();
+        filter.type=type; filter.frequency.value=hz; filter.Q.value=q;
+        input.connect(dry); input.connect(filter); filter.connect(wet);
+        voice.nodes.push(filter);
+        sum.disconnect(player.input);
+        input = sum;
+        filters.push({action,dry,wet});
+      }
+      const dry = this._gain(voice,player.input,1), wet = this._gain(voice,player.input,0);
+      const delay = ctx.createDelay(.04);
+      delay.delayTime.value=.012;
+      input.connect(dry); input.connect(delay); delay.connect(wet);
+      voice.nodes.push(delay);
+      const wow = this._gain(voice,delay.delayTime,0), flutter = this._gain(voice,delay.delayTime,0);
+      this._osc(voice,'sine',.67,wow);
+      this._osc(voice,'sine',8.3,flutter);
+      voice.texture={filters,dry,wet,wow,flutter};
+    }
+    const {filters,dry,wet,wow,flutter} = voice.texture;
+    for (const stage of filters) {
+      this._smooth(stage.dry.gain,1-c[stage.action],immediate);
+      this._smooth(stage.wet.gain,c[stage.action],immediate);
+    }
+    const motion = Math.max(c.tapeWow,c.tapeFlutter);
+    this._smooth(dry.gain,1-motion,immediate);
+    this._smooth(wet.gain,motion,immediate);
+    this._smooth(wow.gain,.0035*c.tapeWow,immediate);
+    this._smooth(flutter.gain,.00018*c.tapeFlutter,immediate);
+  }
+
   _updateFamily(voice, action, immediate = false) {
     if (Object.hasOwn(familyLayers,action)) this._updateLayer(voice,action,immediate);
-    else if (action==='breath' || action==='tremolo' || action==='flutter') this._updateBreathAndTremolo(voice,immediate);
+    else if (action==='breath' || action==='tremolo' || action==='flutter' || action==='brassGrowl') this._updateBreathAndTremolo(voice,immediate);
     else if (action==='filterEnvelope' || action==='filterLfo' || action==='filterLfoRate') this._updateFilterMotion(voice,action,immediate);
-    // Tonguing is an onset articulation applied when the next note begins.
+    else if (['tapeWow','tapeFlutter','pluckDamping','brassMute'].includes(action)) this._updateTexture(voice,immediate);
+    // Tongue, hammer, pick and lip attacks apply when the next note begins.
   }
 
   _noise(voice, destination, stopAt, highpass = 0, lowpass = 0, gain = 1) {
@@ -575,10 +637,15 @@ export class SoundEngine {
     }
     voice.toneInput = destination;
     for (const [type, multiple, amplitude] of sound.waves) this._noteOsc(voice,type,multiple,amplitude,destination);
-    if (controls.tongue) {
-      const burst = this._gain(voice,destination,.32 * controls.tongue);
-      burst.gain.setTargetAtTime(0,now,.009);
-      this._noise(voice,burst,now+.06,1400,5400);
+    for (const [action,amount,decay,highpass,lowpass] of [
+      ['tongue',.32,.009,1400,5400],
+      ['hammerNoise',.45,.014,220,2200],
+      ['pickNoise',.42,.012,2100,7600],
+    ]) {
+      if (!controls[action]) continue;
+      const burst = this._gain(voice,destination,amount * controls[action]);
+      burst.gain.setTargetAtTime(0,now,decay);
+      this._noise(voice,burst,now+decay*7,highpass,lowpass);
     }
     for (const action of Object.keys(familyRest)) {
       if (controls[action]!==familyRest[action]) this._updateFamily(voice,action,true);
