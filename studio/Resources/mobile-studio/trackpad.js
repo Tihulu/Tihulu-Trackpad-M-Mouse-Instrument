@@ -3,6 +3,7 @@ import {degreePitch, getScale} from '../shared/world-scales.js';
 import {pitchName} from './pad-bank.js';
 import {drumBank} from './pad-library.js';
 import {translator} from './language.js';
+import {normalizeNoteRange} from './note-range.js';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const colors = ['#c3ffde', '#ffc693', '#a7d9ff', '#dfbaff', '#ffe093', '#ffb1ca'];
@@ -14,15 +15,26 @@ export function vibratoDepth(startY, y) {
   return clamp((startY - y - .02) / (1 / 3 - .02), 0, 1);
 }
 
-export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted'}) {
+export function trackpadDefaultRange({root = 0, octave = 4} = {}) {
+  const low = clamp(12 * (octave + 1) + root, 0, 127);
+  return {low, high:Math.min(low + 12, 127)};
+}
+
+export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted', noteRange = null}) {
   const preset = (typeof scale === 'string' ? getScale(scale) : scale) || getScale('major');
-  const tonic = clamp(12 * (octave + 1) + root, 0, 127);
-  const top = Math.min(tonic + 12, 127);
+  const automatic = trackpadDefaultRange({root, octave});
+  const selected = normalizeNoteRange(noteRange);
+  const {low:tonic, high:top} = selected || automatic;
   const count = preset.steps.length + (preset.octavePeriodic ? 1 : 0);
   const pitches = [];
-  for (let degree = 0; degree < count; degree++) {
-    const pitch = degreePitch(preset, degree, tonic);
-    if (pitch !== null && pitch <= top) pitches.push(pitch);
+  // An explicit range can span several octaves. Keep the chosen scale/root;
+  // never snap microtonal degrees to the nearest MIDI key or repeat a finite
+  // fragment outside its documented notes.
+  const first = selected && preset.octavePeriodic ? Math.floor((tonic - automatic.low) / 12) * preset.steps.length : 0;
+  const end = selected && preset.octavePeriodic ? (Math.floor((top - automatic.low) / 12) + 1) * preset.steps.length : count;
+  for (let degree = first; degree < end; degree++) {
+    const pitch = degreePitch(preset, degree, automatic.low);
+    if (pitch !== null && pitch >= tonic && pitch <= top) pitches.push(pitch);
   }
   return {tonic, top, pitches, mode};
 }
@@ -30,7 +42,7 @@ export function trackpadLayout({scale, root = 0, octave = 4, mode = 'fretted'}) 
 export function pitchAtX(layout, position) {
   const x = clamp(position, 0, 1);
   if (layout.mode === 'fretless') return layout.tonic + x * (layout.top - layout.tonic);
-  return layout.pitches[Math.min(layout.pitches.length - 1, Math.floor(x * layout.pitches.length))];
+  return layout.pitches[Math.min(layout.pitches.length - 1, Math.floor(x * layout.pitches.length))] ?? null;
 }
 
 function labelPitch(pitch, lang) {
@@ -40,6 +52,7 @@ function labelPitch(pitch, lang) {
 }
 
 function positionOfDegree(layout, index) {
+  if (!layout.pitches.length) return 0;
   if (layout.mode === 'fretted') return (index + .5) / layout.pitches.length;
   return (layout.pitches[index] - layout.tonic) / (layout.top - layout.tonic || 1);
 }
@@ -63,8 +76,16 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   surface.append(guides, cursor, drumGrid);
 
   let layout, lang, useVibrato = true, keyboardX = 0;
+  const noNotes = () => lang === 'tr' ? 'Bu aralıkta seçili diziden nota yok.' :
+    lang === 'de' ? 'In diesem Bereich liegen keine Töne der gewählten Skala.' : 'No notes from the selected scale in this range.';
   function showCursor() {
     const pitch = pitchAtX(layout, keyboardX);
+    cursor.hidden = pitch === null;
+    if (pitch === null) {
+      surface.removeAttribute('aria-valuenow');
+      surface.setAttribute('aria-valuetext', noNotes());
+      return;
+    }
     surface.setAttribute('aria-valuenow', String(Number(pitch.toFixed(4))));
     surface.setAttribute('aria-valuetext', labelPitch(pitch, lang));
     cursor.style.left = keyboardX * 100 + '%';
@@ -73,6 +94,16 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     if (!layout || layout.mode === 'drums') return;
     const width = surface.clientWidth;
     const positions = layout.pitches.map((_, i) => positionOfDegree(layout, i));
+    if (!positions.length) {
+      guides.replaceChildren();
+      if (layout.mode === 'fretted') {
+        const message = doc.createElement('p');
+        message.className = 'trackpad-empty-range';
+        message.textContent = noNotes();
+        guides.append(message);
+      }
+      return;
+    }
     const last = positions.length - 1;
     // Keep labels separated when narrow screens display dense scales such as 53-EDO.
     const labels = layout.pitches.map((pitch, i) => pitchName(pitch, lang, i === 0 || i === last));
@@ -142,6 +173,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   function start(owner, x, y, velocity) {
     if (contacts.has(owner)) return;
     const pitch = pitchAtX(layout, x);
+    if (pitch === null) return;
     let slot = 0;
     const used = new Set([...contacts.values()].map(c => c.slot));
     while (used.has(slot)) slot++;
@@ -162,6 +194,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     if (!contact) return;
     place(contact.dot, x, y);
     const pitch = pitchAtX(layout, x);
+    if (pitch === null) { end(owner); return; }
     const depth = useVibrato ? vibratoDepth(contact.startY, y) : 0;
     contact.y = y;
     if (contact.pitch === pitch && contact.depth === depth) return;
@@ -259,6 +292,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       }
       return;
     }
+    if (layout.mode === 'fretted' && !layout.pitches.length) return;
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat && !contacts.has(keyboardOwner)) {
@@ -317,11 +351,12 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     release();
     const drums = config.mode === 'drums';
     layout = drums ? {mode:'drums'} : trackpadLayout(config);
-    lang = config.lang === 'tr' ? 'tr' : 'en';
+    lang = ['tr','de'].includes(config.lang) ? config.lang : 'en';
     useVibrato = config.vibrato !== false;
     surface.dataset.mode = layout.mode;
     surface.setAttribute('role', drums ? 'group' : 'slider');
     surface.tabIndex = drums ? -1 : 0;
+    surface.setAttribute('aria-disabled', String(!drums && layout.mode === 'fretted' && !layout.pitches.length));
     guides.hidden = cursor.hidden = drums;
     drumGrid.hidden = !drums;
     if (drums) {
@@ -330,8 +365,8 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       readout();
       return;
     }
-    surface.setAttribute('aria-valuemin', String(layout.tonic));
-    surface.setAttribute('aria-valuemax', String(layout.mode === 'fretted' ? layout.pitches.at(-1) : layout.top));
+    surface.setAttribute('aria-valuemin', String(layout.mode === 'fretted' ? layout.pitches[0] ?? layout.tonic : layout.tonic));
+    surface.setAttribute('aria-valuemax', String(layout.mode === 'fretted' ? layout.pitches.at(-1) ?? layout.top : layout.top));
     keyboardX = positionOfDegree(layout, 0);
     refresh();
     showCursor();
