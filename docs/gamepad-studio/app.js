@@ -1,4 +1,4 @@
-import {attachRumble,findRumblePad} from './rumble.mjs?v=rumble-floor-1';
+import {attachRumble,findRumblePad} from './rumble.mjs?v=rumble-max-2';
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {PerformanceLoop, mountPerformanceLoop} from './performance-loop.mjs';

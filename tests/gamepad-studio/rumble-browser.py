@@ -98,6 +98,17 @@ def check(page, url):
         # MIDI velocity 1 with the default 80% intensity reaches 16.50% on the main motor.
         assert math.isclose(max(hit["strongMagnitude"], hit["weakMagnitude"]), .165039370, abs_tol=1e-8), hit
 
+    # Maximum intensity reaches the additional motor through normal input polling.
+    page.locator('#rumble input[name="gain"]').press("End")
+    page.locator("#velocity").press("End")
+    expect(page.locator('#rumble input[name="gain"]')).to_have_value("1")
+    expect(page.locator("#velocity")).to_have_value("127")
+    page.evaluate("motorCalls.length = 0; press(2, 0, true)")
+    page.wait_for_function("motorCalls.some(call => call.index === 2 && call.duration === 106)")
+    page.evaluate("press(2, 0, false)")
+    hit = page.evaluate("motorCalls.find(call => call.index === 2 && call.duration === 106)")
+    assert hit["strongMagnitude"] == 1 and math.isclose(hit["weakMagnitude"], .6), hit
+
     # The test targets P2 and displays the actual browser failure in the chosen language.
     page.click("#language-button")
     page.evaluate("addMotor(5, true)")
