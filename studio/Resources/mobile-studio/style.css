@@ -315,6 +315,7 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 @media (max-width:380px) { .daw-route { grid-template-columns:minmax(0,1fr); } .daw-buttons { display:grid; } }
 
 /* Pairing signals are rendered locally. Keep a full white quiet zone at any size. */
+#pairing { scroll-margin-top:76px; }
 .pair-qr-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
 .pair-qr-card { margin:.75rem 0; padding:.5rem; border:1px solid #bec5bb; border-radius:10px; text-align:center; }
 .pair-qr-card figcaption { font-weight:700; margin-bottom:.75rem; }
