@@ -129,14 +129,17 @@ the recipe they began with when the host automates another sound.
 | Published standalone Scale Piano | `docs/scale-piano/` browser engine |
 | Web Stage | Same Scale Piano page embedded in the workspace |
 | Desktop dedicated window and Stage | Exact pinned web snapshot, packaged locally |
+| Desktop Mac native editor | Full original-Mac Studio viewport and resources, including native and embedded-web Scale Piano |
 | Full Mac web window | `studio/Resources/scale-piano/` and explicit loopback asset allowlist |
 | Full Mac native card/window/Stage | `ScaleSoundBank`, `ScaleSoundVoice`, `ScaleSoundMixer`, native player/view |
 | Scale Piano AU/VST3 | Generated C++ sound catalogue and JUCE renderer |
 
 Hand, Pocket and Gamepad have separate synths; they can send MIDI to Scale
-Piano without embedding this sound engine. The Desktop hardware companion
-does not contain Scale Piano. Those independent engines are not changed by
-this catalogue update.
+Piano without embedding this sound engine. Those independent engines are
+not changed by this catalogue update. The Desktop Mac native editor opens
+the full Studio page graph even when its initial selection is a physical
+device. Its original-Mac source pin must therefore advance along with the
+Desktop web snapshot so both native and embedded-web Scale stay current.
 
 ## Verification and release boundary
 
