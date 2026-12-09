@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSongTransport,normalizeSong} from "../Resources/gesture-player/song-player.mjs";
 import {createGestureOutput} from "../Resources/gesture-player/output.mjs";
-import {compileSong,createSongDraft,songStyles} from "../Resources/gesture-player/song-library.mjs";
+import {compileRepertoireBank,compileSong,createSongDraft,songStyles} from "../Resources/gesture-player/song-library.mjs";
+import {SONG_REPERTOIRE} from "../Resources/gesture-player/song-repertoire.mjs";
 
 function song() {
   return {id:"curcuna-fixture",title:"Transport fixture",ticksPerQuarter:96,tempo:120,lengthTicks:2400,
@@ -37,6 +38,23 @@ function harness(customOutput) {
     advance(seconds,step=.005){const end=time+seconds;while(time<end){time=Math.min(end,time+step);for(const callback of [...timers.values()])callback();}}};
 }
 function receiver(){return {id:"song-midi",state:"connected",messages:[],send(message){this.messages.push([...message]);}};}
+
+test("Zombie plays its metronome and four-bar chord progression at 83 BPM",async()=>{
+  const item=SONG_REPERTOIRE.find(entry=>entry.id==="cranberries-zombie");
+  const bank=item.chords.map(chord=>({name:chord.label,notes:chord.notes}));
+  const h=harness(),transport=h.create(compileRepertoireBank(item,bank));
+  transport.configure({metronome:true});transport.start();await Promise.resolve();
+  const quarter=60/83;
+  h.advance(4*quarter-.002,.001);
+  assert.equal(transport.snapshot.currentAccompaniment.finger,1);
+  const hits=h.drums[0].hits;
+  assert.equal(hits.length,4);
+  hits.forEach((hit,i)=>assert.ok(Math.abs(hit.time-i*quarter)<.002,"off-tempo metronome hit "+i));
+  h.advance(.004,.001);
+  assert.equal(transport.snapshot.currentAccompaniment.finger,2);
+  assert.equal(transport.snapshot.tempo,83);
+  transport.dispose();
+});
 
 test("song normalization preserves authored precision and rejects malformed timing/beat data",()=>{
   const normalized=normalizeSong(song());

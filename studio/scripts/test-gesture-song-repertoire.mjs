@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {SONG_REPERTOIRE, repertoireForScale} from "../Resources/gesture-player/song-repertoire.mjs";
+import {SONG_REPERTOIRE, repertoireForScale, songTempoLabel} from "../Resources/gesture-player/song-repertoire.mjs";
 import {studioScales} from "../Resources/gesture-player/scale-catalog.mjs";
 import {getGestureLegend} from "../Resources/gesture-player/music.mjs";
 
@@ -43,6 +43,20 @@ test("every song offers a source, localized playing cues and five independently 
       }
     }
   }
+});
+
+test("every factory bank supplies its tempo and identifies the basis for the setting", () => {
+  for (const song of SONG_REPERTOIRE) {
+    assert.ok(Number.isInteger(song.bpm) && song.bpm >= 40 && song.bpm <= 240, song.id);
+    assert.ok(["recording", "score", "arrangement"].includes(song.tempoKind), song.id);
+  }
+  const byID = id => SONG_REPERTOIRE.find(song => song.id === id);
+  assert.equal(songTempoLabel(byID("cranberries-zombie"), "tr"), "Kayıt temposu · 83 BPM");
+  assert.equal(songTempoLabel(byID("a-ha-take-on-me")), "Recording tempo · 169 BPM");
+  assert.equal(songTempoLabel(byID("kimseye-etmem-sikayet"), "tr"), "Nota temposu · 102 BPM");
+  assert.equal(songTempoLabel(byID("lost-spirit-31")), "Practice tempo · 90 BPM");
+  assert.equal(byID("katibim-vocal-opening").bpm, byID("uskudara-gider-iken").bpm);
+  assert.equal(byID("repertoire-tr.nihavend-song-aeu").bpm, byID("kimseye-etmem-sikayet").bpm);
 });
 
 test("Nihavend and Rast preserve distinct thirds above the same G tonic", () => {

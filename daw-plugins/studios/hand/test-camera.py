@@ -62,6 +62,15 @@ def play(browser, server):
     assert [144, 60, 90] in server.midi
     assert [128, 60, 0] in server.midi
 
+    page.locator("#openPresets").click()
+    page.select_option("#presetGroup", "popular")
+    page.select_option("#presetChoice", "cranberries-zombie")
+    page.locator("#songWorkspace").click()
+    expect(page.locator("#songTempo")).to_have_value("83")
+    expect(page.locator("#accompanimentBpm")).to_have_value("83")
+    page.locator("#freeWorkspace").click()
+    expect(page.locator("#songPanel")).to_be_hidden()
+
     def open_score_preset():
         page.locator("#openPresets").click()
         page.select_option("#presetGroup", "world")
