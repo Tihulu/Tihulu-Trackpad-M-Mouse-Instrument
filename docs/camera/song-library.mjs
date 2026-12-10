@@ -1,8 +1,8 @@
-import {SONG_REPERTOIRE} from "./song-repertoire.mjs";
-import {studioScales} from "./scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
-import {normalizeChordSlot, maximumChordNotes} from "./music.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
-import {kimseyeScore} from "./kimseye-score.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
-import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
+import {studioScales} from "./scale-catalog.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
+import {normalizeChordSlot, maximumChordNotes} from "./music.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
+import {kimseyeScore} from "./kimseye-score.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
+import {kimseyeSections, kimseyeFingerProgression, kimseyeTraditionalProgression, kimseyeCadences, kimseyeBanks} from "./kimseye-arrangement.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
 
 export const songID = "kimseye-etmem-sikayet";
 const scoreBpm = SONG_REPERTOIRE.find(song => song.id === songID).bpm;
