@@ -5,73 +5,112 @@ import SwiftUI
 import NoSpeakerCore
 import NoSpeakerMac
 
-/// A bounded local instrument. Creating the view never opens audio or MIDI.
+/// Offline file conversion shared by production and Mac codec tests. It never
+/// creates an audio engine, opens a device, or substitutes synthesized audio.
+enum ScaleStudioSampleLoader {
+    enum Failure: LocalizedError {
+        case recordingUnavailable
+        var errorDescription: String? { "The recorded Kanun bank could not be loaded. Choose another sound or reopen the app." }
+    }
+
+    static func load(bank: String, directory: URL) throws -> [ScaleSoundSampleBuffer] {
+        let references = ScaleSoundBank.references(for: bank)
+        guard !references.isEmpty else { throw Failure.recordingUnavailable }
+        var decoded: [ScaleSoundSampleBuffer] = []
+        do {
+            for reference in references {
+                let file = try AVAudioFile(forReading: directory.appendingPathComponent(reference.file),
+                                           commonFormat: .pcmFormatFloat32, interleaved: false)
+                guard file.length > 0, file.length <= AVAudioFramePosition(UInt32.max),
+                      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                   frameCapacity: AVAudioFrameCount(file.length)) else {
+                    throw Failure.recordingUnavailable
+                }
+                try file.read(into: buffer)
+                let count = Int(buffer.frameLength), channels = Int(buffer.format.channelCount)
+                guard count > 0, channels > 0, let data = buffer.floatChannelData else { throw Failure.recordingUnavailable }
+                var mono = [Float](repeating: 0, count: count)
+                for channel in 0..<channels {
+                    for frame in 0..<count { mono[frame] += data[channel][frame] / Float(channels) }
+                }
+                guard let sample = ScaleSoundSampleBuffer(frames: mono, sampleRate: buffer.format.sampleRate,
+                                                          midi: reference.midi) else { throw Failure.recordingUnavailable }
+                decoded.append(sample)
+            }
+        } catch { throw Failure.recordingUnavailable }
+        return decoded
+    }
+}
+
+/// Audio and sample decoding stay dormant until an explicit note-on. The source
+/// callback captures only a bounded, thread-safe renderer, never this MainActor.
 @MainActor
 private final class ScaleStudioTone {
     private var engine: AVAudioEngine?
-    private var voices: [Int: (AVAudioPlayerNode, AVAudioUnitVarispeed, AVAudioMixerNode)] = [:]
-    private var rates: [Int: Float] = [:]
-    private var bend = 0.0, volume: Float = 1, expression: Float = 1, pan: Float = 0
+    private let mixer = ScaleSoundMixer()
+    private var selectedID = ScaleSoundBank.defaultID
+    private var samples: [String: [ScaleSoundSampleBuffer]] = [:]
     private let sampleRate = 48_000.0
 
+    func select(_ id: String) { if ScaleSoundBank.patch(id: id) != nil { selectedID = id } }
+
     func play(_ channel: Int, _ frequency: Double) throws {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else {
-            throw CocoaError(.featureUnsupported)
+        guard let patch = ScaleSoundBank.patch(id: selectedID) else { throw CocoaError(.featureUnsupported) }
+        var recording: ScaleSoundSampleBuffer?
+        if let bank = patch.sampleBank {
+            let available = try load(bank)
+            let midi = 69 + 12 * log2(frequency / 440)
+            recording = available.min { abs($0.midi - midi) < abs($1.midi - midi) }
+            guard recording != nil else { throw ScaleStudioSampleLoader.Failure.recordingUnavailable }
         }
         if engine == nil {
-            let new = AVAudioEngine()
-            for member in NativeScaleStudioPlayer.channels {
-                let node = AVAudioPlayerNode(), speed = AVAudioUnitVarispeed(), mix = AVAudioMixerNode()
-                new.attach(node)
-                new.attach(speed)
-                new.attach(mix)
-                new.connect(node, to: speed, format: format)
-                new.connect(speed, to: mix, format: format)
-                new.connect(mix, to: new.mainMixerNode, format: nil)
-                voices[member] = (node, speed, mix)
+            guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
+                throw CocoaError(.featureUnsupported)
             }
+            let renderer = mixer
+            let source = AVAudioSourceNode(format: format) { @Sendable isSilence, _, count, list in
+                let buffers = UnsafeMutableAudioBufferListPointer(list)
+                guard buffers.count == 2,
+                      let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                      let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return -50 }
+                let audible = renderer.render(left: .init(start: left, count: Int(count)),
+                                               right: .init(start: right, count: Int(count)))
+                isSilence.pointee = ObjCBool(!audible)
+                return 0
+            }
+            let new = AVAudioEngine()
+            new.attach(source)
+            new.connect(source, to: new.mainMixerNode, format: format)
             engine = new
         }
-        guard let engine, let (node, speed, mix) = voices[channel] else { throw CocoaError(.featureUnsupported) }
-        if !engine.isRunning { try engine.start() }
-        node.stop()
-        // Loop a complete wave cycle and correct the fractional sample period
-        // with varispeed, preserving the original scale frequency at any octave.
-        let count = max(2, Int((sampleRate / frequency).rounded()))
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
-              let samples = buffer.floatChannelData?[0] else { throw CocoaError(.featureUnsupported) }
-        buffer.frameLength = AVAudioFrameCount(count)
-        for index in 0..<count {
-            let phase = 2 * Double.pi * Double(index) / Double(count)
-            let overtone = frequency * 2 < sampleRate / 2 ? 0.025 * sin(2 * phase) : 0
-            samples[index] = Float(0.095 * sin(phase) + overtone)
-        }
-        rates[channel] = Float(frequency * Double(count) / sampleRate)
-        speed.rate = (rates[channel] ?? 1) * Float(pow(2, bend / 12))
-        mix.outputVolume = volume * expression
-        mix.pan = pan
-        node.scheduleBuffer(buffer, at: nil, options: .loops)
-        node.play()
+        try mixer.start(channel: channel, patch: patch, frequency: frequency, recording: recording)
+        do { if let engine, !engine.isRunning { try engine.start() } }
+        catch { mixer.silenceAll(); throw error }
     }
 
-    func mute(_ channel: Int) { voices[channel]?.0.stop() }
-    func suspend() { for voice in voices.values { voice.0.stop() }; engine?.pause() }
+    private func load(_ bank: String) throws -> [ScaleSoundSampleBuffer] {
+        if let cached = samples[bank] { return cached }
+        guard let root = Bundle.main.resourceURL?.appendingPathComponent("scale-piano", isDirectory: true) else {
+            throw ScaleStudioSampleLoader.Failure.recordingUnavailable
+        }
+        let decoded = try ScaleStudioSampleLoader.load(bank: bank, directory: root)
+        samples[bank] = decoded
+        return decoded
+    }
+
+    func mute(_ channel: Int) { mixer.release(channel: channel) }
+    func suspend() { mixer.silenceAll(); engine?.pause() }
     func control(_ command: SensorCommand) {
         if command.destination.kind == .pitchBend {
             let offset = command.value - 8192
-            bend = 2 * Double(offset) / Double(offset < 0 ? 8192 : 8191)
+            mixer.expression(bend: 2 * Double(offset) / Double(offset < 0 ? 8192 : 8191))
         } else if command.destination.kind == .controlChange {
             switch command.destination.number {
-            case 7: volume = Float(command.value) / 127
-            case 11: expression = Float(command.value) / 127
-            case 10: pan = command.value < 64 ? Float(command.value - 64) / 64 : Float(command.value - 64) / 63
-            default: return
+            case 7: mixer.expression(volume: Double(command.value) / 127)
+            case 11: mixer.expression(expression: Double(command.value) / 127)
+            case 10: mixer.expression(pan: command.value < 64 ? Double(command.value - 64) / 64 : Double(command.value - 64) / 63)
+            default: break
             }
-        } else { return }
-        for (channel, (_, speed, mix)) in voices {
-            speed.rate = (rates[channel] ?? 1) * Float(pow(2, bend / 12))
-            mix.outputVolume = volume * expression
-            mix.pan = pan
         }
     }
 }
@@ -103,6 +142,7 @@ final class NativeScaleStudioPlayer: ObservableObject {
     @Published private(set) var owner: UUID?
     @Published private(set) var panelSession = UUID()
     @Published private(set) var panelNoteRange: MIDIPanelNoteRange?
+    @Published private(set) var soundID = ScaleSoundBank.defaultID
     private var gestures: Set<UUID> = []
     private var pressed: [UUID: Int] = [:]
     private var voices: [Int: Voice] = [:]
@@ -111,25 +151,28 @@ final class NativeScaleStudioPlayer: ObservableObject {
     private let localMute: (Int) -> Void
     private let localSuspend: () -> Void
     private let localControl: (SensorCommand) -> Void
+    private let localSelectSound: (String) -> Void
     private let openPort: () throws -> Void
     private let send: ([UInt8]) -> Bool
     private let closePort: () -> Void
     private var panelControls = MIDIPanelControlState()
     private let preferences: UserDefaults?
     private static let rangeKey = "TIHULU.scaleManual.noteRange.v1"
+    private static let soundKey = "TIHULU.scaleManual.sound.v1"
 
     convenience init() {
         let tone = ScaleStudioTone()
         let midi = NativeStudioMIDIBridge(outputName: Self.portName)
         self.init(localPlay: tone.play, localMute: tone.mute, localSuspend: tone.suspend,
                   openPort: midi.openOutputOnly, send: midi.sendOutput, closePort: midi.close,
-                  localControl: tone.control, preferences: .standard)
+                  localControl: tone.control, preferences: .standard, localSelectSound: tone.select)
     }
 
     init(localPlay: @escaping (Int, Double) throws -> Void, localMute: @escaping (Int) -> Void,
          localSuspend: @escaping () -> Void, openPort: @escaping () throws -> Void,
          send: @escaping ([UInt8]) -> Bool, closePort: @escaping () -> Void,
-         localControl: @escaping (SensorCommand) -> Void = { _ in }, preferences: UserDefaults? = nil) {
+         localControl: @escaping (SensorCommand) -> Void = { _ in }, preferences: UserDefaults? = nil,
+         localSelectSound: @escaping (String) -> Void = { _ in }) {
         self.localPlay = localPlay
         self.localMute = localMute
         self.localSuspend = localSuspend
@@ -137,10 +180,28 @@ final class NativeScaleStudioPlayer: ObservableObject {
         self.send = send
         self.closePort = closePort
         self.localControl = localControl
+        self.localSelectSound = localSelectSound
         self.preferences = preferences
         if let data = preferences?.data(forKey: Self.rangeKey) {
             panelNoteRange = try? JSONDecoder().decode(MIDIPanelNoteRange.self, from: data)
         }
+        if let saved = preferences?.string(forKey: Self.soundKey), ScaleSoundBank.patch(id: saved) != nil { soundID = saved }
+        localSelectSound(soundID)
+    }
+
+    /// Local sound IDs do not change tuning, the receiving instrument's MIDI
+    /// program, or another window's active manual. Retire held notes first.
+    @discardableResult
+    func selectSound(_ id: String, owner view: UUID, session: UUID) -> Bool {
+        guard panelSession == session, ScaleSoundBank.patch(id: id) != nil, claim(view) else { return false }
+        if id == soundID { return true }
+        releaseKeys()
+        guard panelSession == session, owner == view else { return false }
+        localSelectSound(id)
+        soundID = id
+        preferences?.set(id, forKey: Self.soundKey)
+        error = nil
+        return true
     }
 
     private func claim(_ view: UUID) -> Bool {

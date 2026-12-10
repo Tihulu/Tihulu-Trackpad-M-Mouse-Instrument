@@ -124,3 +124,43 @@ Mandatory macOS CI now launches the actual debug inspection bundle (isolated def
 Exact #483 initial run 46822168526 launched the real isolated debug app and executed 48 scenarios. Sixteen passed; 32 failed because the runner clamped 760/900-point requested heights to 645. All reported native marker-containment checks passed at the actual sizes; the required gate correctly failed and packaging was skipped. Do not mark the original larger dimensions exercised or erase that failure.
 
 The successor keeps all 48 combinations, calculates three distinct actual frame sizes per title-bar style from measured NSScreen.visibleFrame and the native preferred frame sizes, and fails if the display cannot accommodate meaningfully distinct widths/heights. It records preferred dimensions not run and actual substitute sizes explicitly. It checks actual window frame dimensions within two points, screen containment, every required marker (including secondary transport), exact intersection of the native outer viewport and unobscured content rect, and non-overlap with actual native title-bar button frames. Full-size outer-viewport top-underlap sample count is separately reported; do not infer overlap reproduction from style flags alone. Three portable planning regressions cover full coverage, constrained screens and rejection of insufficient capacity. Existing native/physical acceptance gates remain separate. Larger unavailable screen sizes, physical full-screen/multi-display, input focus, modal sheets and real Stop/Panic performance require local Mac rehearsal.
+
+## Scale Piano timbre confusion and catalogue coverage (9 December 2026)
+
+The owner reports insufficient sound banks and instruments whose names do
+not seem to match their sound. The browser audit found no existing option-ID
+swap, but reproduced constant held-note sustain in modeled piano, Baglama,
+Oud and other plucked sounds, plus an engine-level delayed Kanun load that
+could create a stale voice after selecting another sound. The native Mac
+player and Scale Piano plugin had a single fixed timbre rather than the
+browser's named sound palette.
+
+The candidate shares 50 stable sound IDs across ten banks, keeps tuning
+separate, gives struck/plucked models continuing natural decay, and uses
+noninteger partials for five mallet/bell sounds. Recorded Kanun retains the
+actual 18 calibrated recordings and its attribution. Synthesized models are
+identified explicitly. Old saved IDs remain valid. The browser now explains
+that MIDI-only sound comes from the receiving instrument; local sound
+selection sends no MIDI Program Change or Bank Select.
+
+Actual browser PCM measurements exercise all 50 sounds, fractional tuning,
+held decay/sustain, family spectra, fractional bell modes, dense chords and
+sample/context cancellation. UI checks cover every named choice, bank
+filter, legacy saved ID, TR/EN, mobile geometry and embedded Stage. Native
+Core rendering, plugin DSP/state, actual Mac compilation and packaged Desktop
+verification are separate evidence. See [the sound-bank contract and host
+map](SCALE_PIANO_SOUND_BANKS.md). A passing renderer measurement does not prove
+that every modeled instrument satisfies the musician's expected acoustic
+character. Keep specific listening feedback, installed Mac/DAW audition and
+physical latency acceptance open until observed.
+
+### Follow-up expansion (10 December 2026)
+
+The next candidate adds 46 modeled sounds, bringing the total to 96 across
+14 banks. The Turkish bank grows from eight to sixteen choices. New tests
+cover the expanded catalogue, including plucked and bowed Tanbur, the fast
+Cura and longer Divan sazı, and the sustained reed and wind models. Browser
+search, native bank menus and plugin filtering use stable sound IDs or
+catalogue indices. Plugin automation keeps the first 50 choices at their old
+normalized values. The expansion has a separate parameter. Mac builds,
+real DAW recall and listening still require independent evidence.

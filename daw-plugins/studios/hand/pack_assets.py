@@ -78,6 +78,10 @@ def pack(root, vendor):
                            ("shared", "shared")):
         shutil.copytree(RESOURCES / source, root / target, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("vendor", ".DS_Store"))
+    # The shared pad library resolves its instrument models against Scale Piano.
+    # Keep the recipes local to the editor without including the piano sample bank.
+    (root / "scale-piano").mkdir(exist_ok=True)
+    shutil.copy2(RESOURCES / "scale-piano/sound-bank.js", root / "scale-piano/sound-bank.js")
     # This published shim normally points to /gesture on the Mac helper. Both
     # implementations share the same directory inside the plug-in.
     camera = root / "camera"

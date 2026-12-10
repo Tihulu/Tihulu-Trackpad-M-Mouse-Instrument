@@ -45,10 +45,12 @@ endfunction()
 tihulu_plugin(TihuluScalePiano "Tihulu Scale Piano" TScP
     IS_SYNTH TRUE EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     AU_MAIN_TYPE kAudioUnitType_MusicDevice VST3_CATEGORIES Instrument Synth)
-target_sources(TihuluScalePiano PRIVATE scale/Plugin.cpp)
+target_sources(TihuluScalePiano PRIVATE scale/Plugin.cpp scale/ScaleEngine.cpp scale/ScaleEditor.cpp)
 target_link_libraries(TihuluScalePiano PRIVATE juce::juce_audio_utils)
 include(scale/ScaleCatalog.cmake)
 tihulu_add_scale_catalog(TihuluScalePiano)
+include(scale/ScaleSounds.cmake)
+tihulu_add_scale_sounds(TihuluScalePiano)
 
 function(tihulu_controller target title code is_touch_bar)
     tihulu_plugin(${target} "${title}" ${code}

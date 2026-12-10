@@ -1,0 +1,4455 @@
+{
+  "schema": 1,
+  "groups": [
+    {
+      "id": "keys",
+      "name": {
+        "en": "Pianos & keys",
+        "tr": "Piyanolar ve tuşlular"
+      }
+    },
+    {
+      "id": "organs",
+      "name": {
+        "en": "Organs & reeds",
+        "tr": "Orglar ve serbest kamışlılar"
+      }
+    },
+    {
+      "id": "turkish",
+      "name": {
+        "en": "Turkish instruments",
+        "tr": "Türk enstrümanları"
+      }
+    },
+    {
+      "id": "plucked",
+      "name": {
+        "en": "Plucked strings",
+        "tr": "Mızraplı ve çekmeli teller"
+      }
+    },
+    {
+      "id": "strings",
+      "name": {
+        "en": "Bowed strings",
+        "tr": "Yaylılar"
+      }
+    },
+    {
+      "id": "winds",
+      "name": {
+        "en": "Woodwinds",
+        "tr": "Tahta üflemeliler"
+      }
+    },
+    {
+      "id": "brass",
+      "name": {
+        "en": "Brass",
+        "tr": "Bakır üflemeliler"
+      }
+    },
+    {
+      "id": "mallets",
+      "name": {
+        "en": "Mallets & bells",
+        "tr": "Vurmalı tuşlular ve çanlar"
+      }
+    },
+    {
+      "id": "bass",
+      "name": {
+        "en": "Bass",
+        "tr": "Baslar"
+      }
+    },
+    {
+      "id": "synth",
+      "name": {
+        "en": "Synth leads & pads",
+        "tr": "Synth soloları ve padler"
+      }
+    },
+    {
+      "id": "world-strings",
+      "name": {
+        "en": "World strings",
+        "tr": "Dünya tellileri"
+      }
+    },
+    {
+      "id": "electric-guitars",
+      "name": {
+        "en": "Electric guitars",
+        "tr": "Elektro gitarlar"
+      }
+    },
+    {
+      "id": "voices",
+      "name": {
+        "en": "Voices & choirs",
+        "tr": "Vokaller ve korolar"
+      }
+    },
+    {
+      "id": "percussion",
+      "name": {
+        "en": "Tuned percussion",
+        "tr": "Akortlu vurmalılar"
+      }
+    }
+  ],
+  "sampleBanks": {
+    "kanun": [
+      {
+        "file": "samples/kanun-53.flac",
+        "midi": 52.93527
+      },
+      {
+        "file": "samples/kanun-55.flac",
+        "midi": 54.97001
+      },
+      {
+        "file": "samples/kanun-57.flac",
+        "midi": 57.01997
+      },
+      {
+        "file": "samples/kanun-59.flac",
+        "midi": 59.18204
+      },
+      {
+        "file": "samples/kanun-61.flac",
+        "midi": 60.9947
+      },
+      {
+        "file": "samples/kanun-63.flac",
+        "midi": 62.9616
+      },
+      {
+        "file": "samples/kanun-65.flac",
+        "midi": 64.96812
+      },
+      {
+        "file": "samples/kanun-67.flac",
+        "midi": 66.93105
+      },
+      {
+        "file": "samples/kanun-69.flac",
+        "midi": 68.98349
+      },
+      {
+        "file": "samples/kanun-71.flac",
+        "midi": 71.11975
+      },
+      {
+        "file": "samples/kanun-73.flac",
+        "midi": 72.74975
+      },
+      {
+        "file": "samples/kanun-75.flac",
+        "midi": 74.85347
+      },
+      {
+        "file": "samples/kanun-77.flac",
+        "midi": 76.95757
+      },
+      {
+        "file": "samples/kanun-79.flac",
+        "midi": 78.9408
+      },
+      {
+        "file": "samples/kanun-81.flac",
+        "midi": 81.03726
+      },
+      {
+        "file": "samples/kanun-83.flac",
+        "midi": 83.24746
+      },
+      {
+        "file": "samples/kanun-85.flac",
+        "midi": 85.06025
+      },
+      {
+        "file": "samples/kanun-87.flac",
+        "midi": 86.63582
+      }
+    ]
+  },
+  "presets": [
+    {
+      "id": "grand-piano",
+      "group": "keys",
+      "name": {
+        "en": "Grand piano",
+        "tr": "Kuyruklu piyano"
+      },
+      "partials": [
+        1,
+        0.64,
+        0.3,
+        0.27,
+        0.12,
+        0.09,
+        0.06,
+        0.04
+      ],
+      "adsr": [
+        0.006,
+        1.05,
+        0.4,
+        0.46
+      ],
+      "cutoff": 2450,
+      "pair": 2.3,
+      "noise": 0.06,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "air": 0,
+      "naturalDecay": 1.85,
+      "brightnessDecay": 0.4,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "electric-piano",
+      "group": "keys",
+      "name": {
+        "en": "Electric piano",
+        "tr": "Elektrik piyano"
+      },
+      "partials": [
+        1,
+        0.14,
+        0.41,
+        0.03,
+        0.09,
+        0.02,
+        0.13
+      ],
+      "adsr": [
+        0.008,
+        0.85,
+        0.48,
+        0.55
+      ],
+      "cutoff": 3400,
+      "pair": 0.8,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 2.2,
+      "brightnessDecay": 0.48,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "drawbar-organ",
+      "group": "organs",
+      "name": {
+        "en": "Drawbar organ",
+        "tr": "Çekme çubuklu org"
+      },
+      "partials": [
+        1,
+        0.68,
+        0.5,
+        0.33,
+        0,
+        0.3,
+        0,
+        0.2
+      ],
+      "adsr": [
+        0.012,
+        0.1,
+        0.83,
+        0.09
+      ],
+      "cutoff": 7900,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "baglama",
+      "group": "turkish",
+      "name": {
+        "en": "Bağlama",
+        "tr": "Bağlama"
+      },
+      "partials": [
+        1,
+        0.72,
+        0.29,
+        0.48,
+        0.2,
+        0.3,
+        0.1,
+        0.17,
+        0.07,
+        0.09
+      ],
+      "adsr": [
+        0.004,
+        0.34,
+        0.32,
+        0.27
+      ],
+      "cutoff": 3150,
+      "pair": 4.8,
+      "noise": 0.18,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "air": 0,
+      "naturalDecay": 1.05,
+      "brightnessDecay": 0.17,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "oud",
+      "group": "turkish",
+      "name": {
+        "en": "Oud",
+        "tr": "Ud"
+      },
+      "partials": [
+        1,
+        0.6,
+        0.32,
+        0.18,
+        0.07,
+        0.05,
+        0.025
+      ],
+      "adsr": [
+        0.005,
+        0.27,
+        0.25,
+        0.3
+      ],
+      "cutoff": 1650,
+      "pair": 2,
+      "noise": 0.16,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "air": 0,
+      "naturalDecay": 0.82,
+      "brightnessDecay": 0.14,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "kanun-sampled",
+      "group": "turkish",
+      "name": {
+        "en": "Kanun · recorded",
+        "tr": "Kanun · kayıt"
+      },
+      "partials": [],
+      "adsr": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cutoff": 0,
+      "kind": "sample",
+      "ratios": [],
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": "kanun"
+    },
+    {
+      "id": "kanun",
+      "group": "turkish",
+      "name": {
+        "en": "Kanun · modeled",
+        "tr": "Kanun · model"
+      },
+      "partials": [
+        1,
+        0.75,
+        0.58,
+        0.35,
+        0.39,
+        0.23,
+        0.3,
+        0.13,
+        0.15,
+        0.09,
+        0.08
+      ],
+      "adsr": [
+        0.002,
+        0.54,
+        0.32,
+        0.57
+      ],
+      "cutoff": 4200,
+      "pair": 7,
+      "noise": 0.08,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "air": 0,
+      "naturalDecay": 1.65,
+      "brightnessDecay": 0.24,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "ney",
+      "group": "turkish",
+      "name": {
+        "en": "Ney",
+        "tr": "Ney"
+      },
+      "partials": [
+        1,
+        0.06,
+        0.21,
+        0.025,
+        0.09,
+        0.016,
+        0.04
+      ],
+      "adsr": [
+        0.13,
+        0.3,
+        0.78,
+        0.19
+      ],
+      "cutoff": 3700,
+      "air": 0.24,
+      "noise": 0.16,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "pair": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "tanbur",
+      "group": "turkish",
+      "name": {
+        "en": "Tanbur",
+        "tr": "Tanbur"
+      },
+      "partials": [
+        1,
+        0.54,
+        0.35,
+        0.21,
+        0.19,
+        0.15,
+        0.12,
+        0.07,
+        0.05,
+        0.05,
+        0.04,
+        0.035
+      ],
+      "adsr": [
+        0.005,
+        0.8,
+        0.36,
+        0.67
+      ],
+      "cutoff": 2450,
+      "pair": 1.2,
+      "noise": 0.1,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "air": 0,
+      "naturalDecay": 2.5,
+      "brightnessDecay": 0.4,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "kemence",
+      "group": "turkish",
+      "name": {
+        "en": "Kemençe",
+        "tr": "Kemençe"
+      },
+      "partials": [
+        1,
+        0.79,
+        0.57,
+        0.33,
+        0.4,
+        0.21,
+        0.16,
+        0.14,
+        0.09,
+        0.07
+      ],
+      "adsr": [
+        0.07,
+        0.2,
+        0.8,
+        0.16
+      ],
+      "cutoff": 3400,
+      "air": 0.065,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "pair": 0,
+      "noise": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.25,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "mey",
+      "group": "turkish",
+      "name": {
+        "en": "Mey",
+        "tr": "Mey"
+      },
+      "partials": [
+        1,
+        0.08,
+        0.69,
+        0.04,
+        0.38,
+        0.03,
+        0.2,
+        0.02,
+        0.09
+      ],
+      "adsr": [
+        0.05,
+        0.16,
+        0.72,
+        0.15
+      ],
+      "cutoff": 2250,
+      "air": 0.085,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "pair": 0,
+      "noise": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "analog-lead",
+      "group": "synth",
+      "name": {
+        "en": "Analog lead",
+        "tr": "Analog solo"
+      },
+      "partials": [
+        1,
+        0.53,
+        0.34,
+        0.25,
+        0.2,
+        0.17,
+        0.14,
+        0.13,
+        0.11,
+        0.1,
+        0.09,
+        0.08
+      ],
+      "adsr": [
+        0.012,
+        0.24,
+        0.7,
+        0.14
+      ],
+      "cutoff": 6100,
+      "pair": 5.5,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "warm-pad",
+      "group": "synth",
+      "name": {
+        "en": "Warm pad",
+        "tr": "Sıcak pad"
+      },
+      "partials": [
+        1,
+        0.42,
+        0.26,
+        0.12,
+        0.1,
+        0.065,
+        0.036,
+        0.019
+      ],
+      "adsr": [
+        0.36,
+        0.7,
+        0.71,
+        0.92
+      ],
+      "cutoff": 2950,
+      "pair": 7,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "pulse-keys",
+      "group": "synth",
+      "name": {
+        "en": "Pulse keys",
+        "tr": "Darbe dalgası tuşları"
+      },
+      "partials": [
+        1,
+        0.58,
+        0.12,
+        0.36,
+        0.29,
+        0.1,
+        0.2,
+        0.17,
+        0.085
+      ],
+      "adsr": [
+        0.014,
+        0.43,
+        0.38,
+        0.24
+      ],
+      "cutoff": 3100,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 1.5,
+      "brightnessDecay": 0.25,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "sub-bass",
+      "group": "bass",
+      "name": {
+        "en": "Sub bass",
+        "tr": "Derin bas"
+      },
+      "partials": [
+        1,
+        0.23,
+        0.065,
+        0.018
+      ],
+      "adsr": [
+        0.014,
+        0.24,
+        0.64,
+        0.18
+      ],
+      "cutoff": 1450,
+      "kind": "harmonic",
+      "ratios": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "bright-piano",
+      "group": "keys",
+      "name": {
+        "en": "Bright piano",
+        "tr": "Parlak piyano"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.74,
+        0.46,
+        0.39,
+        0.27,
+        0.21,
+        0.15,
+        0.11,
+        0.08,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.004,
+        0.86,
+        0.37,
+        0.38
+      ],
+      "cutoff": 3500,
+      "pair": 2.0,
+      "noise": 0.09,
+      "air": 0,
+      "naturalDecay": 1.5,
+      "brightnessDecay": 0.3,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "upright-piano",
+      "group": "keys",
+      "name": {
+        "en": "Upright piano",
+        "tr": "Duvar piyanosu"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.49,
+        0.25,
+        0.2,
+        0.09,
+        0.07,
+        0.04,
+        0.025
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.009,
+        0.72,
+        0.33,
+        0.32
+      ],
+      "cutoff": 1900,
+      "pair": 3.5,
+      "noise": 0.045,
+      "air": 0,
+      "naturalDecay": 1.35,
+      "brightnessDecay": 0.24,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "reed-electric-piano",
+      "group": "keys",
+      "name": {
+        "en": "Reed electric piano",
+        "tr": "Kamışlı elektrik piyano"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.46,
+        0.16,
+        0.29,
+        0.12,
+        0.07,
+        0.05,
+        0.025
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.007,
+        0.72,
+        0.42,
+        0.29
+      ],
+      "cutoff": 2600,
+      "pair": 0.6,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 1.75,
+      "brightnessDecay": 0.28,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "clavinet",
+      "group": "keys",
+      "name": {
+        "en": "Clavinet",
+        "tr": "Klavinet"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.72,
+        0.61,
+        0.16,
+        0.38,
+        0.3,
+        0.13,
+        0.23,
+        0.15,
+        0.08
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.002,
+        0.16,
+        0.25,
+        0.085
+      ],
+      "cutoff": 3600,
+      "pair": 0,
+      "noise": 0.11,
+      "air": 0,
+      "naturalDecay": 0.55,
+      "brightnessDecay": 0.12,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "harpsichord",
+      "group": "keys",
+      "name": {
+        "en": "Harpsichord",
+        "tr": "Klavsen"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.88,
+        0.65,
+        0.51,
+        0.37,
+        0.24,
+        0.18,
+        0.13,
+        0.09,
+        0.065,
+        0.045,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.002,
+        0.32,
+        0.3,
+        0.12
+      ],
+      "cutoff": 4700,
+      "pair": 0,
+      "noise": 0.065,
+      "air": 0,
+      "naturalDecay": 0.95,
+      "brightnessDecay": 0.22,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "church-organ",
+      "group": "organs",
+      "name": {
+        "en": "Church organ",
+        "tr": "Kilise orgu"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.36,
+        0.29,
+        0.62,
+        0.12,
+        0.14,
+        0.08,
+        0.28,
+        0.05,
+        0.07,
+        0.04,
+        0.13
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.035,
+        0.1,
+        0.95,
+        0.32
+      ],
+      "cutoff": 7200,
+      "pair": 0.35,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "reed-organ",
+      "group": "organs",
+      "name": {
+        "en": "Reed organ",
+        "tr": "Kamışlı org"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.07,
+        0.65,
+        0.025,
+        0.38,
+        0.02,
+        0.22,
+        0.015,
+        0.11,
+        0.01,
+        0.065
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.045,
+        0.14,
+        0.89,
+        0.12
+      ],
+      "cutoff": 3000,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.022,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "accordion",
+      "group": "organs",
+      "name": {
+        "en": "Accordion",
+        "tr": "Akordeon"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.61,
+        0.33,
+        0.23,
+        0.15,
+        0.11,
+        0.07,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.045,
+        0.17,
+        0.88,
+        0.14
+      ],
+      "cutoff": 4200,
+      "pair": 9.0,
+      "noise": 0,
+      "air": 0.028,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "nylon-guitar",
+      "group": "plucked",
+      "name": {
+        "en": "Nylon-string guitar",
+        "tr": "Naylon telli gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.5,
+        0.23,
+        0.14,
+        0.07,
+        0.04,
+        0.025,
+        0.015
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.004,
+        0.28,
+        0.3,
+        0.22
+      ],
+      "cutoff": 1750,
+      "pair": 0.4,
+      "noise": 0.1,
+      "air": 0,
+      "naturalDecay": 1.1,
+      "brightnessDecay": 0.18,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "steel-guitar",
+      "group": "plucked",
+      "name": {
+        "en": "Steel-string guitar",
+        "tr": "Çelik telli gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.79,
+        0.51,
+        0.34,
+        0.22,
+        0.16,
+        0.12,
+        0.085,
+        0.065,
+        0.045
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.003,
+        0.4,
+        0.32,
+        0.32
+      ],
+      "cutoff": 3300,
+      "pair": 1.6,
+      "noise": 0.14,
+      "air": 0,
+      "naturalDecay": 1.5,
+      "brightnessDecay": 0.23,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "muted-guitar",
+      "group": "plucked",
+      "name": {
+        "en": "Muted guitar",
+        "tr": "Susturulmuş gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.4,
+        0.29,
+        0.09,
+        0.06,
+        0.025
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "adsr": [
+        0.002,
+        0.09,
+        0.18,
+        0.065
+      ],
+      "cutoff": 1450,
+      "pair": 0,
+      "noise": 0.17,
+      "air": 0,
+      "naturalDecay": 0.17,
+      "brightnessDecay": 0.055,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "harp",
+      "group": "plucked",
+      "name": {
+        "en": "Harp",
+        "tr": "Arp"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.35,
+        0.15,
+        0.07,
+        0.035,
+        0.02,
+        0.01
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.006,
+        0.64,
+        0.4,
+        0.65
+      ],
+      "cutoff": 2800,
+      "pair": 0,
+      "noise": 0.035,
+      "air": 0,
+      "naturalDecay": 2.1,
+      "brightnessDecay": 0.38,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "mandolin",
+      "group": "plucked",
+      "name": {
+        "en": "Mandolin",
+        "tr": "Mandolin"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.8,
+        0.56,
+        0.4,
+        0.29,
+        0.2,
+        0.14,
+        0.1,
+        0.07,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.002,
+        0.22,
+        0.28,
+        0.18
+      ],
+      "cutoff": 3800,
+      "pair": 6.5,
+      "noise": 0.13,
+      "air": 0,
+      "naturalDecay": 0.75,
+      "brightnessDecay": 0.12,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "violin",
+      "group": "strings",
+      "name": {
+        "en": "Violin",
+        "tr": "Keman"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.84,
+        0.69,
+        0.52,
+        0.37,
+        0.28,
+        0.2,
+        0.16,
+        0.12,
+        0.09,
+        0.07,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.075,
+        0.2,
+        0.86,
+        0.21
+      ],
+      "cutoff": 5100,
+      "pair": 0.7,
+      "noise": 0,
+      "air": 0.065,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.2,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "viola",
+      "group": "strings",
+      "name": {
+        "en": "Viola",
+        "tr": "Viyola"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.67,
+        0.53,
+        0.42,
+        0.27,
+        0.2,
+        0.13,
+        0.09,
+        0.065,
+        0.045
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.095,
+        0.24,
+        0.85,
+        0.24
+      ],
+      "cutoff": 3600,
+      "pair": 0.5,
+      "noise": 0,
+      "air": 0.058,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.25,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "cello",
+      "group": "strings",
+      "name": {
+        "en": "Cello",
+        "tr": "Viyolonsel"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.75,
+        0.41,
+        0.32,
+        0.22,
+        0.13,
+        0.09,
+        0.055,
+        0.035
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.11,
+        0.28,
+        0.86,
+        0.31
+      ],
+      "cutoff": 2300,
+      "pair": 0.4,
+      "noise": 0,
+      "air": 0.052,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.3,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "string-ensemble",
+      "group": "strings",
+      "name": {
+        "en": "String ensemble",
+        "tr": "Yaylı topluluğu"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.72,
+        0.58,
+        0.4,
+        0.3,
+        0.23,
+        0.16,
+        0.12,
+        0.085,
+        0.065,
+        0.045,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.22,
+        0.42,
+        0.82,
+        0.62
+      ],
+      "cutoff": 3900,
+      "pair": 11,
+      "noise": 0,
+      "air": 0.025,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "flute",
+      "group": "winds",
+      "name": {
+        "en": "Flute",
+        "tr": "Flüt"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.035,
+        0.12,
+        0.015,
+        0.045,
+        0.008,
+        0.015
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.075,
+        0.18,
+        0.9,
+        0.17
+      ],
+      "cutoff": 3900,
+      "pair": 0,
+      "noise": 0.035,
+      "air": 0.095,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "clarinet",
+      "group": "winds",
+      "name": {
+        "en": "Clarinet",
+        "tr": "Klarnet"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.035,
+        0.78,
+        0.02,
+        0.46,
+        0.013,
+        0.26,
+        0.009,
+        0.14,
+        0.006,
+        0.07
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.045,
+        0.16,
+        0.87,
+        0.13
+      ],
+      "cutoff": 4200,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.028,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.2,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "oboe",
+      "group": "winds",
+      "name": {
+        "en": "Oboe",
+        "tr": "Obua"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.54,
+        0.82,
+        0.39,
+        0.45,
+        0.2,
+        0.24,
+        0.1,
+        0.13,
+        0.06
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.055,
+        0.15,
+        0.84,
+        0.12
+      ],
+      "cutoff": 4700,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.04,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.16,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "bassoon",
+      "group": "winds",
+      "name": {
+        "en": "Bassoon",
+        "tr": "Fagot"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.37,
+        0.63,
+        0.24,
+        0.29,
+        0.12,
+        0.13,
+        0.055,
+        0.06
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.08,
+        0.24,
+        0.86,
+        0.18
+      ],
+      "cutoff": 2500,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.035,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.23,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "trumpet",
+      "group": "brass",
+      "name": {
+        "en": "Trumpet",
+        "tr": "Trompet"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.85,
+        0.75,
+        0.6,
+        0.44,
+        0.32,
+        0.23,
+        0.16,
+        0.11,
+        0.075,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.035,
+        0.15,
+        0.84,
+        0.13
+      ],
+      "cutoff": 3800,
+      "pair": 0,
+      "noise": 0.045,
+      "air": 0.025,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.28,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "french-horn",
+      "group": "brass",
+      "name": {
+        "en": "French horn",
+        "tr": "Korno"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.72,
+        0.49,
+        0.29,
+        0.16,
+        0.095,
+        0.055,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.1,
+        0.25,
+        0.86,
+        0.26
+      ],
+      "cutoff": 2100,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.025,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.3,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "trombone",
+      "group": "brass",
+      "name": {
+        "en": "Trombone",
+        "tr": "Trombon"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.79,
+        0.56,
+        0.37,
+        0.25,
+        0.16,
+        0.1,
+        0.065,
+        0.04
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.06,
+        0.21,
+        0.88,
+        0.2
+      ],
+      "cutoff": 2800,
+      "pair": 0,
+      "noise": 0,
+      "air": 0.032,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.22,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "marimba",
+      "group": "mallets",
+      "name": {
+        "en": "Marimba",
+        "tr": "Marimba"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.24,
+        0.1,
+        0.035
+      ],
+      "ratios": [
+        1,
+        4.0,
+        10.05,
+        18.75
+      ],
+      "adsr": [
+        0.002,
+        0.22,
+        0.42,
+        0.18
+      ],
+      "cutoff": 7000,
+      "pair": 0,
+      "noise": 0.025,
+      "air": 0,
+      "naturalDecay": 0.82,
+      "brightnessDecay": 0.11,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "vibraphone",
+      "group": "mallets",
+      "name": {
+        "en": "Vibraphone",
+        "tr": "Vibrafon"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.3,
+        0.12,
+        0.05
+      ],
+      "ratios": [
+        1,
+        3.98,
+        9.94,
+        17.9
+      ],
+      "adsr": [
+        0.003,
+        0.48,
+        0.48,
+        0.52
+      ],
+      "cutoff": 8200,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 2.3,
+      "brightnessDecay": 0.4,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "glockenspiel",
+      "group": "mallets",
+      "name": {
+        "en": "Glockenspiel",
+        "tr": "Glockenspiel"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.43,
+        0.22,
+        0.12,
+        0.045
+      ],
+      "ratios": [
+        1,
+        2.76,
+        5.4,
+        8.93,
+        13.34
+      ],
+      "adsr": [
+        0.0015,
+        0.31,
+        0.52,
+        0.65
+      ],
+      "cutoff": 11500,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 2.6,
+      "brightnessDecay": 0.48,
+      "gain": 0.75,
+      "sampleBank": null
+    },
+    {
+      "id": "tubular-bell",
+      "group": "mallets",
+      "name": {
+        "en": "Tubular bell",
+        "tr": "Tüp çan"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.54,
+        0.3,
+        0.2,
+        0.13,
+        0.075
+      ],
+      "ratios": [
+        1,
+        2.01,
+        2.76,
+        4.07,
+        5.43,
+        6.83
+      ],
+      "adsr": [
+        0.002,
+        0.62,
+        0.55,
+        0.95
+      ],
+      "cutoff": 10500,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 3.4,
+      "brightnessDecay": 0.72,
+      "gain": 0.75,
+      "sampleBank": null
+    },
+    {
+      "id": "celesta",
+      "group": "mallets",
+      "name": {
+        "en": "Celesta",
+        "tr": "Çelesta"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.3,
+        0.16,
+        0.055
+      ],
+      "ratios": [
+        1,
+        2.75,
+        5.43,
+        8.94
+      ],
+      "adsr": [
+        0.002,
+        0.27,
+        0.4,
+        0.38
+      ],
+      "cutoff": 6800,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 1.4,
+      "brightnessDecay": 0.24,
+      "gain": 0.85,
+      "sampleBank": null
+    },
+    {
+      "id": "finger-bass",
+      "group": "bass",
+      "name": {
+        "en": "Fingered electric bass",
+        "tr": "Parmakla elektrik bas"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.55,
+        0.22,
+        0.1,
+        0.05,
+        0.025,
+        0.012
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.009,
+        0.26,
+        0.48,
+        0.15
+      ],
+      "cutoff": 1300,
+      "pair": 0,
+      "noise": 0.035,
+      "air": 0,
+      "naturalDecay": 1.5,
+      "brightnessDecay": 0.18,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "picked-bass",
+      "group": "bass",
+      "name": {
+        "en": "Picked electric bass",
+        "tr": "Penalı elektrik bas"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.72,
+        0.39,
+        0.21,
+        0.12,
+        0.065,
+        0.035
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.003,
+        0.22,
+        0.42,
+        0.13
+      ],
+      "cutoff": 1950,
+      "pair": 0,
+      "noise": 0.11,
+      "air": 0,
+      "naturalDecay": 1.15,
+      "brightnessDecay": 0.12,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "acoustic-bass",
+      "group": "bass",
+      "name": {
+        "en": "Acoustic bass",
+        "tr": "Kontrbas"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.42,
+        0.27,
+        0.12,
+        0.055,
+        0.025,
+        0.012
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.012,
+        0.35,
+        0.42,
+        0.22
+      ],
+      "cutoff": 1050,
+      "pair": 0,
+      "noise": 0.065,
+      "air": 0,
+      "naturalDecay": 1.65,
+      "brightnessDecay": 0.21,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "glass-pad",
+      "group": "synth",
+      "name": {
+        "en": "Glass pad",
+        "tr": "Cam pad"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.08,
+        0.32,
+        0.025,
+        0.13,
+        0.012,
+        0.06,
+        0.005,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.48,
+        0.65,
+        0.76,
+        1.25
+      ],
+      "cutoff": 5100,
+      "pair": 8.5,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "soft-lead",
+      "group": "synth",
+      "name": {
+        "en": "Soft lead",
+        "tr": "Yumuşak solo"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.05,
+        0.23,
+        0.015,
+        0.07,
+        0.005,
+        0.02
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.025,
+        0.18,
+        0.8,
+        0.2
+      ],
+      "cutoff": 3100,
+      "pair": 1.5,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "saw-pad",
+      "group": "synth",
+      "name": {
+        "en": "Saw ensemble pad",
+        "tr": "Testere dalgalı pad"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.5,
+        0.333,
+        0.25,
+        0.2,
+        0.166,
+        0.143,
+        0.125,
+        0.111,
+        0.1,
+        0.09,
+        0.083,
+        0.077,
+        0.071,
+        0.067,
+        0.0625
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "adsr": [
+        0.29,
+        0.5,
+        0.78,
+        0.84
+      ],
+      "cutoff": 3600,
+      "pair": 12,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "cura",
+      "group": "turkish",
+      "name": {
+        "en": "Cura",
+        "tr": "Cura"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.42,
+        0.74,
+        0.15,
+        0.53,
+        0.11,
+        0.32,
+        0.18,
+        0.07,
+        0.16,
+        0.05,
+        0.08
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.002,
+        0.19,
+        0.25,
+        0.19
+      ],
+      "cutoff": 4900,
+      "pair": 3.8,
+      "noise": 0.16,
+      "air": 0,
+      "naturalDecay": 0.66,
+      "brightnessDecay": 0.11,
+      "gain": 1.13,
+      "sampleBank": null
+    },
+    {
+      "id": "divan-sazi",
+      "group": "turkish",
+      "name": {
+        "en": "Divan sazı",
+        "tr": "Divan sazı"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.88,
+        0.24,
+        0.34,
+        0.085,
+        0.13,
+        0.02,
+        0.09,
+        0.045
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.008,
+        0.51,
+        0.41,
+        0.36
+      ],
+      "cutoff": 1850,
+      "pair": 2.3,
+      "noise": 0.085,
+      "air": 0,
+      "naturalDecay": 1.49,
+      "brightnessDecay": 0.28,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "cumbus",
+      "group": "turkish",
+      "name": {
+        "en": "Cümbüş",
+        "tr": "Cümbüş"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.78,
+        0.6,
+        0.28,
+        0.15,
+        0.57,
+        0.41,
+        0.12,
+        0.28,
+        0.1,
+        0.15,
+        0.08,
+        0.055
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "adsr": [
+        0.002,
+        0.255,
+        0.27,
+        0.33
+      ],
+      "cutoff": 5400,
+      "pair": 4.2,
+      "noise": 0.21,
+      "air": 0,
+      "naturalDecay": 1.21,
+      "brightnessDecay": 0.28,
+      "gain": 1.21,
+      "sampleBank": null
+    },
+    {
+      "id": "kabak-kemane",
+      "group": "turkish",
+      "name": {
+        "en": "Kabak kemane",
+        "tr": "Kabak kemane"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.43,
+        0.82,
+        0.51,
+        0.22,
+        0.32,
+        0.12,
+        0.15,
+        0.052,
+        0.065,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.051,
+        0.155,
+        0.83,
+        0.22
+      ],
+      "cutoff": 3050,
+      "pair": 0,
+      "noise": 0.065,
+      "air": 0.075,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.16,
+      "gain": 1.06,
+      "sampleBank": null
+    },
+    {
+      "id": "yayli-tanbur",
+      "group": "turkish",
+      "name": {
+        "en": "Yaylı tanbur",
+        "tr": "Yaylı tanbur"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.64,
+        0.19,
+        0.48,
+        0.055,
+        0.19,
+        0.03,
+        0.105,
+        0.014,
+        0.049
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.138,
+        0.32,
+        0.9,
+        0.59
+      ],
+      "cutoff": 2180,
+      "pair": 0,
+      "noise": 0.017,
+      "air": 0.039,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.43,
+      "gain": 0.96,
+      "sampleBank": null
+    },
+    {
+      "id": "kaval",
+      "group": "turkish",
+      "name": {
+        "en": "Kaval",
+        "tr": "Kaval"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.23,
+        0.105,
+        0.079,
+        0.027,
+        0.033,
+        0.013
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.048,
+        0.18,
+        0.88,
+        0.14
+      ],
+      "cutoff": 4150,
+      "pair": 0,
+      "noise": 0.12,
+      "air": 0.158,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 0.92,
+      "sampleBank": null
+    },
+    {
+      "id": "zurna",
+      "group": "turkish",
+      "name": {
+        "en": "Zurna",
+        "tr": "Zurna"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.82,
+        0.91,
+        0.48,
+        0.73,
+        0.52,
+        0.36,
+        0.29,
+        0.22,
+        0.19,
+        0.21,
+        0.12,
+        0.11,
+        0.06,
+        0.043
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "adsr": [
+        0.021,
+        0.12,
+        0.83,
+        0.078
+      ],
+      "cutoff": 6750,
+      "pair": 0,
+      "noise": 0.078,
+      "air": 0.055,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.092,
+      "gain": 1.22,
+      "sampleBank": null
+    },
+    {
+      "id": "tulum",
+      "group": "turkish",
+      "name": {
+        "en": "Tulum",
+        "tr": "Tulum"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.27,
+        0.84,
+        0.19,
+        0.62,
+        0.2,
+        0.45,
+        0.08,
+        0.17,
+        0.065,
+        0.1,
+        0.026
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "adsr": [
+        0.034,
+        0.13,
+        0.95,
+        0.105
+      ],
+      "cutoff": 4400,
+      "pair": 1.25,
+      "noise": 0.048,
+      "air": 0.059,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1.04,
+      "sampleBank": null
+    },
+    {
+      "id": "sitar",
+      "group": "world-strings",
+      "name": {
+        "en": "Sitar",
+        "tr": "Sitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.52,
+        0.67,
+        0.22,
+        0.76,
+        0.29,
+        0.16,
+        0.39,
+        0.27,
+        0.065,
+        0.14,
+        0.085,
+        0.1
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "adsr": [
+        0.003,
+        0.47,
+        0.38,
+        0.46
+      ],
+      "cutoff": 5250,
+      "pair": 3.6,
+      "noise": 0.15,
+      "air": 0,
+      "naturalDecay": 1.71,
+      "brightnessDecay": 0.51,
+      "gain": 1.16,
+      "sampleBank": null
+    },
+    {
+      "id": "sarod",
+      "group": "world-strings",
+      "name": {
+        "en": "Sarod",
+        "tr": "Sarod"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.36,
+        0.55,
+        0.27,
+        0.13,
+        0.22,
+        0.11,
+        0.025,
+        0.07,
+        0.022
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.004,
+        0.36,
+        0.28,
+        0.36
+      ],
+      "cutoff": 2750,
+      "pair": 0,
+      "noise": 0.115,
+      "air": 0,
+      "naturalDecay": 1.33,
+      "brightnessDecay": 0.24,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "bouzouki-warm",
+      "group": "world-strings",
+      "name": {
+        "en": "Warm bouzouki",
+        "tr": "Sıcak buzuki"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.83,
+        0.37,
+        0.17,
+        0.47,
+        0.29,
+        0.13,
+        0.09,
+        0.14,
+        0.06,
+        0.056
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.003,
+        0.31,
+        0.34,
+        0.3
+      ],
+      "cutoff": 4380,
+      "pair": 5.2,
+      "noise": 0.125,
+      "air": 0,
+      "naturalDecay": 1.25,
+      "brightnessDecay": 0.19,
+      "gain": 1.06,
+      "sampleBank": null
+    },
+    {
+      "id": "charango",
+      "group": "world-strings",
+      "name": {
+        "en": "Charango",
+        "tr": "Çarango"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.65,
+        0.37,
+        0.56,
+        0.28,
+        0.12,
+        0.04,
+        0.16,
+        0.065,
+        0.027
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.0025,
+        0.21,
+        0.21,
+        0.19
+      ],
+      "cutoff": 4700,
+      "pair": 5.7,
+      "noise": 0.1,
+      "air": 0,
+      "naturalDecay": 0.72,
+      "brightnessDecay": 0.14,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "koto",
+      "group": "world-strings",
+      "name": {
+        "en": "Koto",
+        "tr": "Koto"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.46,
+        0.38,
+        0.092,
+        0.054,
+        0.16,
+        0.056,
+        0.037,
+        0.016
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.003,
+        0.46,
+        0.32,
+        0.52
+      ],
+      "cutoff": 3080,
+      "pair": 0,
+      "noise": 0.16,
+      "air": 0,
+      "naturalDecay": 1.83,
+      "brightnessDecay": 0.2,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "shamisen",
+      "group": "world-strings",
+      "name": {
+        "en": "Shamisen",
+        "tr": "Şamisen"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.19,
+        0.73,
+        0.5,
+        0.16,
+        0.32,
+        0.087,
+        0.18,
+        0.045,
+        0.06
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.002,
+        0.144,
+        0.18,
+        0.115
+      ],
+      "cutoff": 3980,
+      "pair": 0,
+      "noise": 0.28,
+      "air": 0,
+      "naturalDecay": 0.48,
+      "brightnessDecay": 0.09,
+      "gain": 1.09,
+      "sampleBank": null
+    },
+    {
+      "id": "balalaika",
+      "group": "world-strings",
+      "name": {
+        "en": "Balalaika",
+        "tr": "Balalayka"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.89,
+        0.2,
+        0.11,
+        0.23,
+        0.085,
+        0.029,
+        0.05
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.004,
+        0.25,
+        0.23,
+        0.14
+      ],
+      "cutoff": 2570,
+      "pair": 2.1,
+      "noise": 0.22,
+      "air": 0,
+      "naturalDecay": 0.63,
+      "brightnessDecay": 0.125,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "santur",
+      "group": "world-strings",
+      "name": {
+        "en": "Santur",
+        "tr": "Santur"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.56,
+        0.39,
+        0.48,
+        0.12,
+        0.16,
+        0.19,
+        0.06,
+        0.09,
+        0.06
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.0018,
+        0.46,
+        0.42,
+        0.58
+      ],
+      "cutoff": 5230,
+      "pair": 4.7,
+      "noise": 0.063,
+      "air": 0,
+      "naturalDecay": 2.07,
+      "brightnessDecay": 0.34,
+      "gain": 0.98,
+      "sampleBank": null
+    },
+    {
+      "id": "clean-electric",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Clean electric guitar",
+        "tr": "Temiz elektro gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.61,
+        0.42,
+        0.08,
+        0.19,
+        0.14,
+        0.078,
+        0.011,
+        0.056
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.004,
+        0.37,
+        0.39,
+        0.33
+      ],
+      "cutoff": 3320,
+      "pair": 0,
+      "noise": 0.052,
+      "air": 0,
+      "naturalDecay": 1.7,
+      "brightnessDecay": 0.23,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "jazz-guitar",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Mellow jazz guitar",
+        "tr": "Yumuşak caz gitarı"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.37,
+        0.19,
+        0.054,
+        0.032,
+        0.031,
+        0.011
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.008,
+        0.31,
+        0.36,
+        0.27
+      ],
+      "cutoff": 1440,
+      "pair": 0,
+      "noise": 0.03,
+      "air": 0,
+      "naturalDecay": 1.39,
+      "brightnessDecay": 0.13,
+      "gain": 0.95,
+      "sampleBank": null
+    },
+    {
+      "id": "funk-guitar",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Funk guitar",
+        "tr": "Funk gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.69,
+        0.51,
+        0.071,
+        0.31,
+        0.14,
+        0.041,
+        0.12,
+        0.06
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.002,
+        0.098,
+        0.17,
+        0.062
+      ],
+      "cutoff": 4200,
+      "pair": 0,
+      "noise": 0.15,
+      "air": 0,
+      "naturalDecay": 0.26,
+      "brightnessDecay": 0.066,
+      "gain": 1.09,
+      "sampleBank": null
+    },
+    {
+      "id": "chorus-guitar",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Chorus guitar",
+        "tr": "Koruslu elektro gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.52,
+        0.34,
+        0.22,
+        0.057,
+        0.17,
+        0.065,
+        0.04
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.011,
+        0.41,
+        0.44,
+        0.42
+      ],
+      "cutoff": 3450,
+      "pair": 6.4,
+      "noise": 0.032,
+      "air": 0,
+      "naturalDecay": 1.89,
+      "brightnessDecay": 0.29,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "overdrive-guitar",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Overdrive guitar",
+        "tr": "Overdrive gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.42,
+        0.74,
+        0.32,
+        0.42,
+        0.11,
+        0.27,
+        0.075,
+        0.14,
+        0.046,
+        0.12,
+        0.023,
+        0.041
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "adsr": [
+        0.009,
+        0.57,
+        0.58,
+        0.26
+      ],
+      "cutoff": 4120,
+      "pair": 1.2,
+      "noise": 0.07,
+      "air": 0,
+      "naturalDecay": 2.36,
+      "brightnessDecay": 0.26,
+      "gain": 1.04,
+      "sampleBank": null
+    },
+    {
+      "id": "fuzz-guitar",
+      "group": "electric-guitars",
+      "name": {
+        "en": "Fuzz guitar",
+        "tr": "Fuzz gitar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.13,
+        0.85,
+        0.094,
+        0.57,
+        0.07,
+        0.4,
+        0.026,
+        0.29,
+        0.015,
+        0.16,
+        0.018,
+        0.08,
+        0.01,
+        0.054
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "adsr": [
+        0.005,
+        0.36,
+        0.61,
+        0.24
+      ],
+      "cutoff": 4760,
+      "pair": 0,
+      "noise": 0.035,
+      "air": 0,
+      "naturalDecay": 2.48,
+      "brightnessDecay": 0.34,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "choir-ah",
+      "group": "voices",
+      "name": {
+        "en": "Choir · Ah",
+        "tr": "Koro · A"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.37,
+        0.8,
+        0.61,
+        0.24,
+        0.095,
+        0.15,
+        0.13,
+        0.056,
+        0.034
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.195,
+        0.39,
+        0.8,
+        0.74
+      ],
+      "cutoff": 3600,
+      "pair": 5.8,
+      "noise": 0.02,
+      "air": 0.047,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1.03,
+      "sampleBank": null
+    },
+    {
+      "id": "choir-oo",
+      "group": "voices",
+      "name": {
+        "en": "Choir · Oo",
+        "tr": "Koro · U"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.52,
+        0.066,
+        0.029,
+        0.018,
+        0.072,
+        0.024
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.24,
+        0.31,
+        0.84,
+        0.84
+      ],
+      "cutoff": 1870,
+      "pair": 5,
+      "noise": 0,
+      "air": 0.042,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 0.92,
+      "sampleBank": null
+    },
+    {
+      "id": "chamber-choir",
+      "group": "voices",
+      "name": {
+        "en": "Chamber choir",
+        "tr": "Oda korosu"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.71,
+        0.48,
+        0.19,
+        0.43,
+        0.18,
+        0.14,
+        0.056,
+        0.042
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.16,
+        0.42,
+        0.78,
+        0.57
+      ],
+      "cutoff": 3410,
+      "pair": 3.1,
+      "noise": 0.026,
+      "air": 0.026,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "vocal-air",
+      "group": "voices",
+      "name": {
+        "en": "Breathy voice",
+        "tr": "Nefesli vokal"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.15,
+        0.16,
+        0.39,
+        0.17,
+        0.072,
+        0.048,
+        0.02
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.12,
+        0.33,
+        0.8,
+        0.51
+      ],
+      "cutoff": 3950,
+      "pair": 0,
+      "noise": 0.14,
+      "air": 0.19,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 0.97,
+      "sampleBank": null
+    },
+    {
+      "id": "vocoder",
+      "group": "voices",
+      "name": {
+        "en": "Vocoder pad",
+        "tr": "Vokoder pad"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.33,
+        0.12,
+        0.8,
+        0.52,
+        0.085,
+        0.06,
+        0.37,
+        0.28,
+        0.055,
+        0.058
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.054,
+        0.18,
+        0.91,
+        0.27
+      ],
+      "cutoff": 4900,
+      "pair": 2.9,
+      "noise": 0,
+      "air": 0.017,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1.05,
+      "sampleBank": null
+    },
+    {
+      "id": "kalimba-bright",
+      "group": "percussion",
+      "name": {
+        "en": "Bright kalimba",
+        "tr": "Parlak kalimba"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.21,
+        0.07,
+        0.02
+      ],
+      "ratios": [
+        1,
+        5.94,
+        11.9,
+        17.2
+      ],
+      "adsr": [
+        0.002,
+        0.23,
+        0.36,
+        0.35
+      ],
+      "cutoff": 6600,
+      "pair": 0,
+      "noise": 0.065,
+      "air": 0,
+      "naturalDecay": 0.94,
+      "brightnessDecay": 0.18,
+      "gain": 0.87,
+      "sampleBank": null
+    },
+    {
+      "id": "handpan",
+      "group": "percussion",
+      "name": {
+        "en": "Handpan",
+        "tr": "Handpan"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.49,
+        0.31,
+        0.103,
+        0.039
+      ],
+      "ratios": [
+        1,
+        2,
+        2.994,
+        4.69,
+        6.09
+      ],
+      "adsr": [
+        0.006,
+        0.4,
+        0.47,
+        0.58
+      ],
+      "cutoff": 5100,
+      "pair": 0,
+      "noise": 0.052,
+      "air": 0,
+      "naturalDecay": 1.97,
+      "brightnessDecay": 0.32,
+      "gain": 0.96,
+      "sampleBank": null
+    },
+    {
+      "id": "steel-pan",
+      "group": "percussion",
+      "name": {
+        "en": "Steel pan",
+        "tr": "Çelik davul"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.55,
+        0.16,
+        0.28,
+        0.12,
+        0.045
+      ],
+      "ratios": [
+        1,
+        2.012,
+        3.03,
+        4.005,
+        5.46,
+        7.56
+      ],
+      "adsr": [
+        0.0025,
+        0.25,
+        0.36,
+        0.22
+      ],
+      "cutoff": 7200,
+      "pair": 0,
+      "noise": 0.07,
+      "air": 0,
+      "naturalDecay": 1.13,
+      "brightnessDecay": 0.19,
+      "gain": 0.97,
+      "sampleBank": null
+    },
+    {
+      "id": "music-box",
+      "group": "percussion",
+      "name": {
+        "en": "Music box",
+        "tr": "Müzik kutusu"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.11,
+        0.34,
+        0.082,
+        0.058
+      ],
+      "ratios": [
+        1,
+        2.015,
+        5.37,
+        9.24,
+        14.18
+      ],
+      "adsr": [
+        0.0017,
+        0.31,
+        0.33,
+        0.41
+      ],
+      "cutoff": 9700,
+      "pair": 0,
+      "noise": 0.014,
+      "air": 0,
+      "naturalDecay": 1.1,
+      "brightnessDecay": 0.33,
+      "gain": 0.82,
+      "sampleBank": null
+    },
+    {
+      "id": "wood-block",
+      "group": "percussion",
+      "name": {
+        "en": "Wood block",
+        "tr": "Tahta blok"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.42,
+        0.19,
+        0.12,
+        0.052
+      ],
+      "ratios": [
+        1,
+        2.63,
+        4.57,
+        7.14,
+        8.84
+      ],
+      "adsr": [
+        0.0016,
+        0.067,
+        0.16,
+        0.052
+      ],
+      "cutoff": 6100,
+      "pair": 0,
+      "noise": 0.107,
+      "air": 0,
+      "naturalDecay": 0.143,
+      "brightnessDecay": 0.041,
+      "gain": 1.09,
+      "sampleBank": null
+    },
+    {
+      "id": "crystal-bowl",
+      "group": "percussion",
+      "name": {
+        "en": "Crystal bowl",
+        "tr": "Kristal kâse"
+      },
+      "kind": "inharmonic",
+      "partials": [
+        1,
+        0.42,
+        0.24,
+        0.12,
+        0.055
+      ],
+      "ratios": [
+        1,
+        2.746,
+        5.388,
+        8.954,
+        13.3
+      ],
+      "adsr": [
+        0.018,
+        0.77,
+        0.53,
+        1.26
+      ],
+      "cutoff": 9650,
+      "pair": 0,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 3.12,
+      "brightnessDecay": 0.65,
+      "gain": 0.78,
+      "sampleBank": null
+    },
+    {
+      "id": "felt-grand",
+      "group": "keys",
+      "name": {
+        "en": "Felt grand piano",
+        "tr": "Keçeli kuyruklu piyano"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.28,
+        0.21,
+        0.076,
+        0.052,
+        0.024,
+        0.016
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.017,
+        0.87,
+        0.4,
+        0.47
+      ],
+      "cutoff": 1390,
+      "pair": 1.1,
+      "noise": 0.043,
+      "air": 0,
+      "naturalDecay": 1.67,
+      "brightnessDecay": 0.21,
+      "gain": 0.93,
+      "sampleBank": null
+    },
+    {
+      "id": "tack-piano",
+      "group": "keys",
+      "name": {
+        "en": "Tack piano",
+        "tr": "Raptiyeli piyano"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.86,
+        0.32,
+        0.57,
+        0.31,
+        0.21,
+        0.097,
+        0.27,
+        0.15,
+        0.07,
+        0.09
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "adsr": [
+        0.002,
+        0.5,
+        0.32,
+        0.3
+      ],
+      "cutoff": 4360,
+      "pair": 5.1,
+      "noise": 0.136,
+      "air": 0,
+      "naturalDecay": 1.12,
+      "brightnessDecay": 0.16,
+      "gain": 1.08,
+      "sampleBank": null
+    },
+    {
+      "id": "fm-keys",
+      "group": "keys",
+      "name": {
+        "en": "FM keys",
+        "tr": "FM tuşlular"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.055,
+        0.57,
+        0.14,
+        0.06,
+        0.21,
+        0.027,
+        0.08,
+        0.018
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.003,
+        0.67,
+        0.41,
+        0.52
+      ],
+      "cutoff": 4450,
+      "pair": 1.35,
+      "noise": 0,
+      "air": 0,
+      "naturalDecay": 1.91,
+      "brightnessDecay": 0.39,
+      "gain": 0.94,
+      "sampleBank": null
+    },
+    {
+      "id": "harmonica",
+      "group": "organs",
+      "name": {
+        "en": "Harmonica",
+        "tr": "Mızıka"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.44,
+        0.65,
+        0.21,
+        0.084,
+        0.12,
+        0.058,
+        0.046
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.038,
+        0.14,
+        0.82,
+        0.102
+      ],
+      "cutoff": 3510,
+      "pair": 1.3,
+      "noise": 0.046,
+      "air": 0.081,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "bandoneon",
+      "group": "organs",
+      "name": {
+        "en": "Bandoneon",
+        "tr": "Bandoneon"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.83,
+        0.32,
+        0.12,
+        0.22,
+        0.046,
+        0.089,
+        0.03
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.076,
+        0.27,
+        0.87,
+        0.145
+      ],
+      "cutoff": 3060,
+      "pair": 2.2,
+      "noise": 0.023,
+      "air": 0.024,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "pizzicato",
+      "group": "strings",
+      "name": {
+        "en": "Pizzicato strings",
+        "tr": "Pizzicato yaylılar"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.45,
+        0.15,
+        0.24,
+        0.058,
+        0.044,
+        0.021
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.005,
+        0.135,
+        0.22,
+        0.135
+      ],
+      "cutoff": 1980,
+      "pair": 2.5,
+      "noise": 0.119,
+      "air": 0,
+      "naturalDecay": 0.48,
+      "brightnessDecay": 0.095,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "double-bass",
+      "group": "strings",
+      "name": {
+        "en": "Bowed double bass",
+        "tr": "Yaylı kontrbas"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.57,
+        0.52,
+        0.16,
+        0.14,
+        0.051,
+        0.043,
+        0.02
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.128,
+        0.28,
+        0.86,
+        0.38
+      ],
+      "cutoff": 1490,
+      "pair": 0,
+      "noise": 0.03,
+      "air": 0.06,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.36,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "piccolo",
+      "group": "winds",
+      "name": {
+        "en": "Piccolo",
+        "tr": "Pikolo"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.072,
+        0.044,
+        0.072,
+        0.023,
+        0.027,
+        0.009
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "adsr": [
+        0.039,
+        0.15,
+        0.91,
+        0.113
+      ],
+      "cutoff": 5700,
+      "pair": 0,
+      "noise": 0.027,
+      "air": 0.079,
+      "naturalDecay": 0,
+      "brightnessDecay": 0,
+      "gain": 0.84,
+      "sampleBank": null
+    },
+    {
+      "id": "alto-sax",
+      "group": "winds",
+      "name": {
+        "en": "Alto saxophone",
+        "tr": "Alto saksofon"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.77,
+        0.66,
+        0.29,
+        0.44,
+        0.19,
+        0.15,
+        0.056,
+        0.042
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.05,
+        0.18,
+        0.86,
+        0.153
+      ],
+      "cutoff": 4170,
+      "pair": 0,
+      "noise": 0.049,
+      "air": 0.063,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.18,
+      "gain": 1.03,
+      "sampleBank": null
+    },
+    {
+      "id": "tenor-sax",
+      "group": "winds",
+      "name": {
+        "en": "Tenor saxophone",
+        "tr": "Tenor saksofon"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.9,
+        0.39,
+        0.51,
+        0.18,
+        0.19,
+        0.058,
+        0.11,
+        0.027
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.069,
+        0.25,
+        0.83,
+        0.195
+      ],
+      "cutoff": 2840,
+      "pair": 0,
+      "noise": 0.069,
+      "air": 0.074,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.22,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "bass-clarinet",
+      "group": "winds",
+      "name": {
+        "en": "Bass clarinet",
+        "tr": "Bas klarnet"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.095,
+        0.57,
+        0.028,
+        0.23,
+        0.039,
+        0.116,
+        0.014,
+        0.057
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "adsr": [
+        0.074,
+        0.21,
+        0.85,
+        0.18
+      ],
+      "cutoff": 2180,
+      "pair": 0,
+      "noise": 0.017,
+      "air": 0.034,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.27,
+      "gain": 1,
+      "sampleBank": null
+    },
+    {
+      "id": "muted-trumpet",
+      "group": "brass",
+      "name": {
+        "en": "Muted trumpet",
+        "tr": "Sürdinli trompet"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.38,
+        0.78,
+        0.79,
+        0.29,
+        0.57,
+        0.26,
+        0.12,
+        0.11,
+        0.039
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "adsr": [
+        0.024,
+        0.17,
+        0.77,
+        0.125
+      ],
+      "cutoff": 5450,
+      "pair": 0,
+      "noise": 0.054,
+      "air": 0.024,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.17,
+      "gain": 1.1,
+      "sampleBank": null
+    },
+    {
+      "id": "tuba",
+      "group": "brass",
+      "name": {
+        "en": "Tuba",
+        "tr": "Tuba"
+      },
+      "kind": "harmonic",
+      "partials": [
+        1,
+        0.62,
+        0.275,
+        0.15,
+        0.13,
+        0.042,
+        0.023,
+        0.016
+      ],
+      "ratios": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "adsr": [
+        0.083,
+        0.275,
+        0.88,
+        0.275
+      ],
+      "cutoff": 1570,
+      "pair": 0,
+      "noise": 0.025,
+      "air": 0.029,
+      "naturalDecay": 0,
+      "brightnessDecay": 0.28,
+      "gain": 1,
+      "sampleBank": null
+    }
+  ]
+}
