@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Helper contact preview cadence</title>
+<style>body{font:1rem/1.5 system-ui;max-width:45rem;margin:auto;padding:1rem}fieldset{display:grid;gap:.6rem}button{padding:.5rem}output{display:block;margin:1rem 0}label{display:block}</style>
+<h1>Helper preview during fast motion</h1><p>Editable reconstruction of the decision for a frame arriving 1 ms after a display update. The previous frame contains trackpad finger 1 and mouse finger 1.</p>
+<fieldset><legend>Next observation</legend>
+<label><input name="case" type="radio" checked value="Wait until the next display update.">Both fingers move</label>
+<label><input name="case" type="radio" value="Refresh immediately. One finger lifted.">Mouse finger lifts</label>
+<label><input name="case" type="radio" value="Refresh immediately. The trackpad contact identity changed.">A new trackpad finger replaces finger 1</label>
+<label><input name="case" type="radio" value="Clear the preview immediately.">Both fingers lift</label></fieldset>
+<output aria-live="polite">Wait until the next display update.</output><p>Musical input has a separate dispatch path.</p>
+<script>document.querySelector('fieldset').addEventListener('change',e=>document.querySelector('output').textContent=e.target.value)</script></html>

@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Measured rear camera rehearsal</title><style>body{font:18px system-ui;max-width:48rem;margin:3rem auto;padding:1rem}fieldset{display:grid;gap:.8rem}input{width:7rem;font:inherit}output{font-weight:bold}small{display:block;margin-top:1rem}</style><h1>Rear camera timing rehearsal</h1><p>Editable reconstruction of the capture checks. Enter elapsed times from the same monotonic clock. The camera accepts ages below 150 ms and queues up to 12 derived frames.</p><fieldset><legend>Synthetic frame</legend><label>Capture (ms) <input id="capture" type="number" value="1000"></label><label>Receipt (ms) <input id="receipt" type="number" value="1040"></label><label>Frames already queued <input id="queued" type="number" value="0" min="0" step="1"></label><output id="result" aria-live="polite"></output></fieldset><small>Illustrative values only. A fresh capture can still be rejected by the target, tracking, assignment or output checks. This page runs locally.</small><script>
+const byId=id=>document.getElementById(id);
+function update(){
+ const at=byId('capture').valueAsNumber, now=byId('receipt').valueAsNumber, count=byId('queued').valueAsNumber;
+ const age=now-at;
+ let reason='Eligible for the derived frame queue';
+ if(![at,now,count].every(Number.isFinite)||!Number.isInteger(count)||count<0)reason='Enter valid times and a nonnegative whole count';
+ else if(at<=0||age<0||age>=150)reason='Depth capture timestamp expired';
+ else if(count>=12)reason='Depth frame backlog';
+ byId('result').textContent=reason;
+}
+document.addEventListener('input',update);update();
+</script></html>

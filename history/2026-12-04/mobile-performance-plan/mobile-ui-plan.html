@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Mobile instruments · Tihulu Instrument</title>
+<style>
+:root{font-family:"DM Sans",ui-sans-serif,system-ui,-apple-system,sans-serif;color:#172d30;background:#e9e8df;font-synthesis:none}
+*{box-sizing:border-box} body{margin:0}button,input,select{font:inherit}button,select,input[type=range]{cursor:pointer}
+button,select{min-height:44px}button{color:inherit}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #167ecc;outline-offset:3px;z-index:2}
+[hidden]{display:none!important}.page{width:min(1136px,100%);margin:auto;padding:24px clamp(12px,4vw,50px) 40px}.brandbar,.top,.controls,.titleRow,.devheader,.tabs,.pairline,.signalhead,.actionline,.rolebar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brandbar{border-bottom:1px solid #a5aaa2;padding:0 0 13px;font-size:.8rem}.brand{display:flex;align-items:center;gap:8px;font-weight:750;letter-spacing:.015em}
+.mark{display:inline-flex;align-items:center;gap:2px;height:19px}.mark i{width:3px;height:9px;border-radius:4px;background:currentColor}.mark i:nth-child(2){height:18px}.mark i:nth-child(3){height:14px}.mark i:nth-child(4){height:6px}
+.preview{color:#456266}.top{flex-wrap:wrap;padding:25px 0 20px}.top h1{margin:0;font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.075em;line-height:1.04;font-weight:620}.devicePicker{display:flex;gap:3px;border:1px solid #acb2a8;border-radius:13px;padding:3px}
+.devicePicker button{border:0;background:transparent;border-radius:9px;font-weight:650;padding:7px 15px}.devicePicker button[aria-pressed=true]{background:#183c3d;color:white}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,248px);gap:clamp(18px,3vw,36px);align-items:start}
+.stage{background:#d9dacc;background-image:radial-gradient(#adb6a5 .75px,transparent .75px);background-size:10px 10px;border:1px solid #b3b9ad;border-radius:21px;padding:clamp(14px,2.5vw,28px);display:flex;justify-content:center;align-items:start;min-width:0}
+.device{width:min(100%,397px);background:#182d30;color:#eff4e9;border:1px solid #395051;padding:14px;border-radius:25px;box-shadow:0 12px 30px #23363726, inset 0 1px #526362}.device.tablet{width:100%;border-radius:20px}.devheader{padding:2px 4px 13px;font-size:.85rem}.devheader strong{font-weight:700}.lamp{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#acd8bf}.unpaired .lamp{background:#ee9c69}.serial,.mapping,.readnum,output{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}.serial{font-size:.73rem;color:#c4cec1}
+.tabs{gap:3px;border:1px solid #506663;border-radius:10px;padding:3px}.tabs button{flex:1;border:0;background:transparent;color:#bfcfca;border-radius:7px;font-weight:650;min-height:44px}.tabs button[aria-pressed=true]{background:#dbe7db;color:#1b3636}
+.surface{padding:13px 2px 0}.surface h2{font-size:1.3rem;letter-spacing:-.045em;margin:0}.rolebar{margin:0 0 10px}.rolebar label{font-size:.83rem;font-weight:650;color:#d9e5de}.rolebar select{max-width:65%;border-radius:7px;border:1px solid #68817c;background:#253e40;color:#f2f5e9;padding:4px 10px}.surfaceGrid{display:grid;gap:9px;min-width:0}.tablet .surfaceGrid.split{grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr)}
+.instrument{background:#f3f0e5;border-radius:12px;color:#273636;padding:13px;min-width:0}.instrument h3{margin:0;letter-spacing:-.04em;font-size:1.25rem}.instrument .mapping{font-size:.73rem;color:#415553}.titleRow{margin-bottom:10px}.pads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pad{position:relative;min-height:62px;padding:12px 9px 9px;text-align:left;border:1px solid #adb6a5;border-bottom:3px solid #949e91;border-radius:8px;background:#d6dece;color:#27382f;font-weight:680;touch-action:none;user-select:none;-webkit-user-select:none}.pad.b{background:#f2bd8e;border-color:#c6946f}.pad.c{background:#a9ccd0;border-color:#80a4a8}.pad.d{background:#cdc0d1;border-color:#aa9bae}.pad span{display:block;font:500 .7rem "IBM Plex Mono",ui-monospace,monospace;margin-top:4px;opacity:.9}.pad[data-held=true]{background:#173f40;color:#fff;border-color:#172c2c;box-shadow:inset 0 0 0 2px #b5e4d3}
+.notes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.note{min-height:88px;border:1px solid #959f95;border-bottom:4px solid #a5aea5;background:#fffef3;border-radius:7px;display:grid;align-content:end;justify-content:center;gap:4px;padding:8px 2px;touch-action:none;user-select:none;-webkit-user-select:none}.note span{font-size:.68rem;font-family:ui-monospace,monospace}.note[data-held=true]{background:#e9a476;border-color:#b2704d}
+.sustain,.button{border:1px solid #9ba79c;border-radius:8px;padding:6px 10px;background:#e4e9db;font-weight:650}.sustain{margin-top:9px;width:100%}.sustain[aria-pressed=true]{background:#153d3c;color:#eff9ec}.helpBox+.helpBox{margin-top:14px}.helpBox label{display:flex;justify-content:space-between;font-size:.87rem;font-weight:660}.helpBox input[type=range]{width:100%;height:44px;accent-color:#146664;margin:0}.helpBox small,.fine{color:#50605a;font-size:.78rem;line-height:1.48}.helpBox .button{font-size:.83rem}.helperFooter{margin-top:8px}
+.playfooter{padding:12px 2px 1px;display:flex;justify-content:space-between;align-items:center;gap:8px}.feedback{margin:0;color:#d4e3d9;font-size:.83rem;line-height:1.3}.release{flex:none;background:#f4c49e;color:#452e26;border:0;border-radius:8px;padding:6px 10px;font-weight:700}
+.boardNote{margin:8px 0 0;font-size:.82rem;color:#566965;line-height:1.4}.rack{padding:6px 0}.rack h2{font-size:1.05rem;margin:0 0 4px;letter-spacing:-.03em}.rack>p,.rack .fine{margin:2px 0 12px;line-height:1.45;font-size:.82rem;color:#435a56}.strip{padding:12px 0 13px;border-top:1px solid #b2baaf}.strip strong{font-size:.94rem}.strip .readnum{font-size:.69rem;color:#42625d}.route{margin:5px 0;font-family:ui-monospace,monospace;font-size:.76rem}.stats{display:flex;gap:10px;font-size:.74rem;flex-wrap:wrap}.stat{display:inline-block;min-height:24px}.stats b{font-weight:700}.stateDot{width:9px;height:9px;background:#91a79b;border-radius:50%;display:inline-block;margin-right:4px}.strip.sounding .stateDot{background:#af572a;box-shadow:0 0 0 3px #d9b49b}
+.connection{padding:15px 2px 0}.connection h2{margin:0 0 10px;font-size:1.22rem}.flowcard{background:#f3f0e5;color:#253c39;border-radius:10px;padding:13px;margin-bottom:8px}.flowcard h3{margin:0 0 5px;font-size:1rem}.flowcard p{margin:3px 0;font-size:.84rem;line-height:1.42}.address{display:block;overflow-wrap:anywhere;margin:8px 0;font:600 .8rem/1.5 ui-monospace,monospace}.outline{background:transparent;color:#e9f2e8;border:1px solid #8ba39d}.connection .button{margin:4px 0}.pairedtext{font-size:.85rem;line-height:1.4}
+.camframe{height:188px;position:relative;display:flex;border:1px dashed #82b8a6;border-radius:8px;background:linear-gradient(180deg,#23413f,#325851);overflow:hidden;touch-action:none}
+.zone{display:flex;align-items:center;justify-content:center;flex:1;font-weight:650;color:#d3e9e0;background:none;border:0;padding:3px}.zone+.zone{border-left:1px dashed #9abab0}.zone[data-held=true]{background:#e9ae80;color:#3c352e}.camcopy{font-size:.8rem;margin:9px 0 0;color:#465a54}.button:disabled{opacity:.5;cursor:default}.empty{padding:16px 2px 6px}.empty p{font-size:.86rem;line-height:1.4}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:880px){.workbench{grid-template-columns:minmax(0,1fr)}.rack{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rack>header{grid-column:1/-1}.rack header p{margin:2px 0 0}.strip{padding-top:9px}.stage{padding:16px}}
+@media(max-width:620px){.tablet .surfaceGrid.split{grid-template-columns:1fr}.page{padding-top:12px}.top{padding:17px 0}.rack{gap:8px}.stage{padding:8px;border-radius:15px}.device{padding:10px;border-radius:17px}.instrument{padding:10px}.serial{font-size:.68rem}.pad{min-height:58px}.release{font-size:.84rem}.rolebar{gap:5px}.surface{padding-top:9px}}
+@media(max-width:355px){.page{padding-inline:7px}.devicePicker button{padding-inline:11px}.devicePicker{font-size:.88rem}.stage{padding:4px}.devheader,.playfooter{flex-wrap:wrap}.top h1{font-size:2rem}}
+</style>
+</head>
+<body>
+<main class="page">
+<header class="brandbar"><span class="brand"><span aria-hidden="true" class="mark"><i></i><i></i><i></i><i></i></span>Tihulu Instrument</span><span class="preview">Interactive design preview</span></header>
+<div class="top"><h1>Mobile instruments</h1><div class="devicePicker" role="group" aria-label="Preview a player"><button data-device="phone" aria-pressed="true">Phone</button><button data-device="tablet" aria-pressed="false">Tablet</button></div></div>
+<div class="workbench">
+<section class="stage" aria-label="Player interface"><div id="device" class="device">
+<div class="devheader"><strong><span class="lamp" aria-hidden="true"></span><span id="deviceName"></span></strong><span id="connState" class="serial"></span></div>
+<nav class="tabs" aria-label="Player view"><button id="playTab" aria-pressed="true">Play</button><button id="connectionTab" aria-pressed="false">Connection</button></nav>
+<div class="surface" id="play">
+<div class="rolebar"><label for="mode">Play surface</label><select id="mode"><option value="pads">Drum pads</option><option value="notes">Note grid</option><option value="helper">MIDI Helper</option><option value="camera">Camera zones</option></select></div>
+<div id="surfaces" class="surfaceGrid"></div>
+<div class="playfooter"><p id="feedback" class="feedback" role="status"></p><button class="release" id="release">Release my controls</button></div></div>
+<section class="empty" id="empty" hidden><h2>Player disconnected</h2><p>Pair this player to try the assigned controls.</p><button class="button" id="openConnection">Open connection</button></section>
+<section id="connection" class="connection" hidden><h2>Connect to the Mac</h2>
+<div class="flowcard"><h3>Open the controller</h3><p>On the same private Wi-Fi, scan the address QR shown on the Mac or open the trusted address.</p><code class="address">https://&lt;Mac private IP&gt;:9444/</code></div>
+<div class="flowcard"><h3>Pair this player</h3><p>Use this player's separate, single-use invitation from the Mac. The address QR contains only the address.</p></div>
+<p class="pairedtext" id="pairInfo"></p><div class="actionline"><button id="pair" class="button"></button><button id="returnPlay" class="button outline">Back to Play</button></div></section>
+</div></section>
+<aside class="rack" aria-label="Simulated Mac inputs"><header><h2>Mac input monitor</h2><p class="fine">Example Jam assignments. MIDI and camera activity are simulated in this preview.</p></header>
+<section id="monitor-phone" class="strip"></section><section id="monitor-tablet" class="strip"></section></aside>
+</div></main>
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const labels = {phone:"Phone", tablet:"Tablet"};
+const drums = [["Kick",36,"b"],["Snare",38,"b"],["Closed hat",42,"c"],["Open hat",46,"c"],["Low tom",45,""],["High tom",50,""],["Crash",49,"d"],["Ride",51,"d"]];
+const pitches = [60,62,64,65,67,69,71,72];
+const noteName = n => ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"][n%12]+(Math.floor(n/12)-1);
+function player(mode,channel){return {paired:true,view:"play",mode,channel,holds:new Map(),sustained:new Set(),sustain:false,mod:0,bend:0,camera:false,last:"Ready to play."};}
+const players={phone:player("pads",1),tablet:player("notes",2)};
+let selected="phone";
+function activeNotes(p){return new Set([...p.holds.values(), ...p.sustained]);}
+function setReleased(p,message){p.holds.clear();p.sustained.clear();p.sustain=false;p.mod=0;p.bend=0;p.camera=false;p.last=message;}
+function stopHeld(p,key){if(!p.holds.has(key))return;const pitch=p.holds.get(key);p.holds.delete(key);if(p.sustain)p.sustained.add(pitch);p.last=p.sustain?"Pedal holds "+noteName(pitch)+".":noteName(pitch)+" released.";}
+function clearLiveHolds(p){for(const key of Array.from(p.holds.keys()))stopHeld(p,key);}
+function paint(){const p=players[selected];$("feedback").textContent=p.last;
+  for(const key of Object.keys(players)){const a=players[key],n=activeNotes(a).size,strip=$("monitor-"+key);
+    strip.classList.toggle("sounding",Boolean(n||a.mod||a.bend));
+    strip.innerHTML='<div class="signalhead"><strong><span class="stateDot"></span>'+labels[key]+'</strong><span class="readnum">'+(a.paired?"Paired":"Offline")+'</span></div><div class="route">TIHULU Jam '+labels[key]+' · Ch '+a.channel+'</div><div class="stats"><span class="stat">Notes <b>'+n+'</b></span><span class="stat">CC1 <b>'+a.mod+'</b></span><span class="stat">Bend <b>'+a.bend+'%</b></span></div>';
+  }
+  document.querySelectorAll("[data-note]").forEach(b=>b.dataset.held=String(activeNotes(p).has(Number(b.dataset.note))));
+  const sustain=$("sustain");if(sustain){sustain.setAttribute("aria-pressed",String(p.sustain));sustain.textContent="Sustain "+(p.sustain?"on":"off");}
+  for(const key of ["mod","bend"]){const slider=$(key);if(slider){slider.value=p[key];$(key+"Value").textContent=p[key]+(key==="bend"?"%":"");}}
+}
+function bindKeys(box){const p=players[selected];
+  for(const b of box.querySelectorAll("[data-note]")){
+    const pitch=Number(b.dataset.note),kbd="key-"+pitch;
+    function down(key){if(!p.paired||p.holds.has(key))return;p.holds.set(key,pitch);p.last=noteName(pitch)+" · MIDI "+pitch;paint();}
+    function up(key){stopHeld(p,key);paint();}
+    b.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);down("touch-"+e.pointerId);});
+    for(const type of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(type,e=>up("touch-"+e.pointerId));
+    b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)down(kbd);}});
+    b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();up(kbd);}});
+    b.addEventListener("blur",()=>up(kbd));
+    b.addEventListener("click",e=>{if(e.detail===0&&!p.holds.has(kbd)){down("assist-"+pitch);up("assist-"+pitch);}});
+  }
+}
+function instrument(title,badge){const el=document.createElement("section");el.className="instrument";
+  el.innerHTML='<div class="titleRow"><h3>'+title+'</h3><span class="mapping">'+badge+'</span></div>';return el;}
+function notes(p){const el=instrument("Note grid","C major");el.insertAdjacentHTML("beforeend",'<div class="notes">'+pitches.map(n=>'<button type="button" class="note" data-note="'+n+'" aria-label="'+noteName(n)+', MIDI '+n+'"><b>'+noteName(n)+'</b><span>'+n+'</span></button>').join("")+'</div><button type="button" id="sustain" class="sustain" aria-pressed="false">Sustain off</button>');
+  el.querySelector("#sustain").onclick=()=>{p.sustain=!p.sustain;if(!p.sustain)p.sustained.clear();p.last=p.sustain?"Pedal holds released keys.":"Pedal lifted.";paint();};bindKeys(el);return el;}
+function pads(){const el=instrument("Drum pads","8 pads");el.insertAdjacentHTML("beforeend",'<div class="pads">'+drums.map(([name,n,col])=>'<button type="button" class="pad '+col+'" data-note="'+n+'" aria-label="'+name+', MIDI '+n+'">'+name+'<span>'+n+'</span></button>').join("")+'</div>');bindKeys(el);return el;}
+function helpers(p){const el=instrument("MIDI Helper","Ch "+p.channel);
+  el.insertAdjacentHTML("beforeend",'<div class="helpBox"><label for="mod">Modulation <output id="modValue" for="mod"></output></label><input id="mod" type="range" min="0" max="127"><small>CC1 · stays where you leave it</small></div><div class="helpBox"><label for="bend">Pitch bend <output id="bendValue" for="bend"></output></label><input id="bend" type="range" min="-100" max="100"><small>Returns to centre on release</small></div>');
+  for(const key of ["mod","bend"]){const control=el.querySelector("#"+key);control.oninput=()=>{p[key]=Number(control.value);p.last=(key==="mod"?"Modulation ":"Bend ")+control.value+(key==="bend"?"%":"");paint();};}
+  const center=()=>{if(p.bend!==0){p.bend=0;p.last="Bend centred.";paint();}};
+  for(const t of ["pointerup","pointercancel","keyup","blur"])el.querySelector("#bend").addEventListener(t,center);
+  return el;
+}
+function camera(p){const el=instrument("Camera zones","Two hands");el.insertAdjacentHTML("beforeend",'<p class="camcopy">Place the device on a stand. Try the hand zones using touch or keyboard.</p><button class="button helperFooter" id="cameraToggle">'+(p.camera?"Stop zone demo":"Start zone demo")+'</button>');
+  if(p.camera){el.insertAdjacentHTML("beforeend",'<div class="camframe"><button class="zone" data-note="60">Left · C4</button><button class="zone" data-note="67">Right · G4</button></div>');bindKeys(el);}
+  el.querySelector("#cameraToggle").onclick=()=>{const was=p.camera;setReleased(p,was?"Camera zones stopped.":"Zone demo ready.");p.camera=!was;render();$("cameraToggle").focus();};return el;
+}
+function render(){const p=players[selected],device=$("device");device.className="device "+selected+(p.paired?"":" unpaired");
+  $("deviceName").textContent=labels[selected]+" player";$("connState").textContent=p.paired?"Paired · Ch "+p.channel:"Disconnected";
+  document.querySelectorAll("[data-device]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.device===selected)));
+  $("mode").value=p.mode;$("playTab").setAttribute("aria-pressed",String(p.view==="play"));$("connectionTab").setAttribute("aria-pressed",String(p.view==="connection"));
+  $("play").hidden=p.view!=="play"||!p.paired;$("empty").hidden=p.view!=="play"||p.paired;$("connection").hidden=p.view!=="connection";
+  $("pair").textContent=p.paired?"Disconnect this player":"Use sample invitation";
+  $("pairInfo").textContent=p.paired?labels[selected]+" is paired in this demo.":"Sample invitation available for "+labels[selected]+".";
+  const host=$("surfaces");host.replaceChildren();
+  if(!($("play").hidden)){const two=selected==="tablet"&&(p.mode==="pads"||p.mode==="notes");host.classList.toggle("split",two);host.append(({pads,notes,helper:helpers,camera})[p.mode](p));if(two)host.append(helpers(p));}
+  paint();
+}
+function view(v){const p=players[selected];if(p.view!==v){setReleased(p,"Controls released.");p.view=v;}render();}
+document.querySelectorAll("[data-device]").forEach(b=>b.onclick=()=>{if(selected!==b.dataset.device){clearLiveHolds(players[selected]);selected=b.dataset.device;render();}});
+$("mode").onchange=e=>{const p=players[selected];setReleased(p,"Ready to play.");p.mode=e.target.value;render();};
+$("playTab").onclick=$("returnPlay").onclick=()=>view("play");$("connectionTab").onclick=$("openConnection").onclick=()=>view("connection");
+$("release").onclick=()=>{const p=players[selected];setReleased(p,labels[selected]+" notes and controls released.");render();$("release").focus();};
+$("pair").onclick=()=>{const p=players[selected];p.paired=!p.paired;setReleased(p,p.paired?"Preview paired. Ready to play.":"Player disconnected.");p.view=p.paired?"play":"connection";render();if(p.paired)$("mode").focus();};
+document.addEventListener("visibilitychange",()=>{if(document.hidden){for(const p of Object.values(players))setReleased(p,"Preview paused. Controls released.");render();}});
+render();
+})();
+</script>
+</body>
+</html>

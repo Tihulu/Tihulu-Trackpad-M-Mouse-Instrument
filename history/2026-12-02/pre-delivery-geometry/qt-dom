@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+export LAYOUT_FIXTURE_URL="${!#}"
+python3 - "$LAYOUT_FIXTURE_URL" <<'PYTHON'
+import sys
+from pathlib import Path
+from urllib.parse import urlparse,unquote
+p=Path(unquote(urlparse(sys.argv[1]).path))
+assert p.name=="geometry.html" and p.parent.name.startswith("tihulu-remote-layout-")
+s=p.read_text()
+needle="document.body.replaceChildren();"
+assert s.count(needle)==1
+p.write_text(s.replace(needle,'document.body.textContent = "";'))
+PYTHON
+export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORM_PLUGIN_PATH=/usr/lib/x86_64-linux-gnu/qt5/plugins/platforms QTWEBENGINE_DISABLE_SANDBOX=1 QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu
+exec /opt/slicer/5.12.4/Slicer --no-main-window --disable-modules --no-splash --python-script "$here/read.py"

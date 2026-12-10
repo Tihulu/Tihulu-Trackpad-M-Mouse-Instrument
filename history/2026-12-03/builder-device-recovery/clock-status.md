@@ -1,0 +1,9 @@
+# Clearing the Mac clock recovery warning
+
+3 December 2026, Europe/Berlin. Follow-up to the [first source checkpoint](session.md). In Outputs & session the stopped Builder has a separate Retry clock Stop button driven by the clock status. Its backing send callback cleared the debt flag on success but retained the earlier failure text. From the mobile panel, a successful retry could therefore leave conflicting guidance elsewhere on the Mac.
+
+Current head `39d8d4b26ba3197eed551dc5ee668fec66afba1d`, parent `01d5609fd386096ccfe4a0926a635c4260a6b8af`, tree `592b7cc0ed4afcf941a3730726b5276847421a7a`. Once the Stop send succeeds, clear the old clock warning at the same point as the debt. Failure remains visible; when no Stop is outstanding, another retry sends nothing.
+
+The [executable harness](clock-check.py) extracts the actual method at a specified revision and invokes it with a synthetic sink in Swift. The first #539 commit passed 2/3: it retained a failed Stop and suppressed redundant sends but left the warning visible. The final head passed 3/3. Reproduce with `python3 clock-check.py CHECKOUT REVISION` and Swift on PATH. Four panel wiring checks passed again at this head. The [previous browser replay](../builder-output-recovery/recovery.cjs) passed on this integrated source at four viewport sizes and two text sizes; it checks the browser page, not the native fault screen.
+
+[Updated product run](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47163792777) · [updated retrieval](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47163792792) · [durable source handoff](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7386717083). Use this head and its own product results for staging. Prior run links are historical. The physical and independent UX inventories are unchanged.

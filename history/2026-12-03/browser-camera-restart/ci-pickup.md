@@ -1,0 +1,7 @@
+# Hosted Mac runner pickup, 3 December 2026
+
+At 11:00 Berlin the [#531 product workflow](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47080296057) was waiting for [macOS job 144162164518](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47080296057/job/144162164518). Shared core and [retrieval](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/actions/runs/47080295738) passed on `f234bb368970cd3d9b2a64253b9c6798b2dfcc34`; both experimental phone jobs skipped. The required gate follows the Mac job. Two of four required jobs had passed. No Mac artifact was listed at this checkpoint.
+
+**Cloud owner.** Resume from the existing run. Inspect any failing step. Once successful, independently download the DMG artifact, confirm exact head/tree/run and both SHA-256 values with the pinned installer, and append the receipt before promoting this candidate. Keep the [verified #530 installer](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/pull/172#issuecomment-7374245321) available in the meantime. It was independently downloaded in this session: 10179244 bytes, `337cc3d5ed361d6ce25f365ef169f324a6da839ae7ed55c77ee529b6a2f8c759`.
+
+**New local evidence.** The exact-source lexical matrix found its expected file in 10/10 top-eight results, up from 9/10. The Turkish browser query ranked fifth. This is a measurement on this revision; no retrieval algorithm was changed. Semantic and hybrid were not measured. [Browser evidence and hardware boundaries](session.md).
