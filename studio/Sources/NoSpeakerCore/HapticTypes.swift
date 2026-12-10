@@ -71,6 +71,8 @@ public enum StudioMode: String, CaseIterable, Sendable, Identifiable, Codable {
     case about = "About"
 
     public var id: String { rawValue }
+
+    public var navigationTitle: String { self == .midi ? "MIDI / DAW" : rawValue }
 }
 
 public struct ScheduledHapticEvent: Sendable, Equatable, Codable {

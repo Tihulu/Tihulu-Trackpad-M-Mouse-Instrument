@@ -177,7 +177,7 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | --- | --- |
 | **Voice** | İngilizce, Türkçe veya Almanca konuşmayı Mac’te üretip Force Touch titreşim motoruna gönderir. macOS’ta `say` için yüklü sesleri ve varsa Apple Speech’in geliştirilmiş ve premium seslerini listeler. |
 | **Touch Instrument** | **Fretted** modunda nota seçili diziye oturur. **Fretless** modunda perdeyi kesintisiz değiştirebilirsin. Canlı parmak haritası çalmayı başlatmadan da görünür. Dizi, kök nota ve bölge genişliği ayarlanabilir. Her iki modda da boyutu **0.50×–2.00×** aralığında ayarlayabilirsin. Notaları dokunarak veya bastırarak tetikleyebilirsin. Nota vuruş şiddeti sabit kalabilir veya temas alanından hesaplanabilir. Çoklu dokunma ve isteğe bağlı yerel haptik ses desteklenir. |
-| **Bağımsız yüzeyler** | Trackpad ve Magic Mouse için ayrı ayrı **Melodic** veya **GM Drums** seçebilirsin. Her yüzeyin çıkışını trackpad’in titreşim motoruna, MIDI üzerinden Logic’e veya ikisine birden gönderebilirsin. |
+| **Bağımsız yüzeyler** | Trackpad ve Magic Mouse için ayrı ayrı **Melodic** veya **GM Drums** seçebilirsin. Her yüzeyin çıkışını trackpad’in titreşim motoruna, MIDI üzerinden DAW’a veya ikisine birden gönderebilirsin. |
 | **MIDI ifade kontrolleri** | CoreMIDI giriş ve çıkışı, basılı tutulan notalar, sustain (CC64), pitch bend, modülasyon tekerleği (CC1), expression (CC11), kanal ses seviyesi (CC7), aftertouch ve her parmağa ayrı MPE kanalı desteklenir. GM davul padleri **MIDI kanalı 10** üzerinden çalar. |
 | **MIDI Helper** | **Vibrato**, **Pitch Bend**, **Expression** ve **Sustain** kutularını birbirinden bağımsız açıp birlikte kullanabilirsin. Ayrı bir klavyede akor basarken yardımcı yüzey olarak **Trackpad**, **Magic Mouse** veya **Both** seç. CC64’ü istediğin MIDI kanalına yönlendirebilirsin. |
 | **Sustain** | Trackpad için **Touch Hold**, **Tap Toggle**, **Click Hold**, **Click Toggle** veya **Contact Threshold** seçilebilir. Son seçenekte eşik, temas alanına (**Contact Size**) veya deneysel tıklama basıncına (**Click Pressure**) göre çalışır. Magic Mouse’ta dokunma ya da tıklama ile basılı tutma (**Hold**) veya açıp kapatma (**Toggle**) vardır. **Touch Instrument** içinde sustain hem haptik hem MIDI çıkışına uygulanabilir. |
@@ -187,15 +187,17 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | **Trackpad Speaker** | Ses dosyalarını titreşime dönüştürür. İstersen ScreenCaptureKit ile sistem sesini de dönüştürebilirsin. Bu işlem için sanal ses çıkış sürücüsü kurulmaz. |
 | **Diagnostics** | Belirli bir frekansı test etme, frekans taraması, aygıta yeniden bağlanma ve çıkışı derhal durdurma araçlarını içerir. |
 
-## Logic Pro ayarları
+<a id="logic-pro-ayarları"></a>
+
+## DAW MIDI ayarları
 
 1. **Touch Instrument**’ı aç. **Trackpad**, **Magic Mouse** veya **Both** seçeneğini işaretle. Çıkış olarak `MIDI Instrument` veya `Both` seç.
-2. Logic Pro’da bir **Software Instrument** kanalı aç ve giriş olarak NoSpeaker sanal CoreMIDI kaynağını etkinleştir.
+2. DAW’ında bir enstrüman kanalı aç, giriş olarak NoSpeaker sanal CoreMIDI kaynağını seç ve giriş dinlemesini etkinleştir.
 3. Perdesiz modda her parmağın ses perdesini bağımsız değiştirmek için **MPE** ve MPE uyumlu bir enstrüman seç.
-4. Vurmalılar için **Drums** yüzey haritasını seç ve Logic’te General MIDI uyumlu bir davul kiti yükle. Kick 36, Snare 38 ve Closed Hat 42 gibi GM davul notaları 10. kanaldan gönderilir. Davul kitini ayrıca seçmen gerekir.
-5. Harici klavye çalarken yüzeyle ifadeyi kontrol etmek için **MIDI Helper**’ı aç, istediğin CC eşlemelerini etkinleştir ve hedef MIDI kanalını Logic’teki enstrümanın kanalıyla eşleştir.
+4. Vurmalılar için **Drums** yüzey haritasını seç ve DAW’ında General MIDI uyumlu bir davul kiti yükle. Kick 36, Snare 38 ve Closed Hat 42 gibi GM davul notaları 10. kanaldan gönderilir. Davul kitini ayrıca seçmen gerekir.
+5. Harici klavye çalarken yüzeyle ifadeyi kontrol etmek için **MIDI Helper**’ı aç, istediğin CC eşlemelerini etkinleştir ve hedef MIDI kanalını DAW’ındaki enstrümanın kanalıyla eşleştir.
 
-[Logic ve Magic Mouse kılavuzu](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) · [İfade kontrolleri kılavuzu](studio/EXPRESSIVE_CONTROLS.md)
+[DAW ve Magic Mouse kılavuzu](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) · [İfade kontrolleri kılavuzu](studio/EXPRESSIVE_CONTROLS.md)
 
 ## İşaretçiyi yakalama ve izinler
 
@@ -243,7 +245,7 @@ macOS ses aygıtını değiştirirken veya iPhone mikrofonunu kullanırken Logic
 
 - Yerel SwiftUI uygulaması için macOS 13 veya üzeri gerekir.
 - Yerel haptik çıkış için Force Touch trackpad gerekir. Magic Mouse hareketlerinin desteği macOS’un özel çoklu dokunma arayüzlerine bağlıdır.
-- Logic Pro veya başka bir DAW isteğe bağlıdır. Bir yazılım enstrümanından ses almak istediğinde DAW gerekir.
+- DAW kullanımı isteğe bağlıdır. Bir yazılım enstrümanından ses almak istediğinde DAW gerekir.
 - Haptik çıkış, özgün projenin motor için belirlediği temkinli sınırlar içinde kalır. Acil durdurma için **Panic Stop** vardır.
 - Özel `MultitouchSupport` API’leri macOS sürümleri arasında değişebilir. CI derlemesi başarılı olsa da gerçek Mac donanımında uyumluluğun ayrıca sınanması gerekir.
 - Developer ID ve Apple’ın noter onayı için gereken kimlik bilgileri yapılandırılana kadar ilk herkese açık DMG **ad hoc imzalı ve noter onaysız** olabilir. Gatekeeper uygulamayı inceleyip açmaya elle onay vermeni isteyebilir. Güvenlik uyarılarını değerlendirmeden geçme.
@@ -426,7 +428,7 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | --- | --- |
 | **Voice** | English, Turkish and German speech sent to the Force Touch haptic motor. Lists installed macOS `say` and additional Apple Speech enhanced/premium voices when available. Local voice generation. |
 | **Touch Instrument** | Fretted (scale-quantized) or Fretless (continuous pitch) controller, live finger map even before starting, configurable scale/root/zone width. **Fretted and Fretless size use the same 0.50×–2.00× range**. Touch or press triggers, fixed/size-derived velocity, multi-touch and optional local haptic sound. |
-| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, Logic MIDI, or both. |
+| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, DAW MIDI, or both. |
 | **Expressive MIDI** | CoreMIDI in/out, held notes, MIDI sustain CC64, pitch bend, mod wheel CC1, expression CC11, channel volume CC7, aftertouch, MPE finger channels, and GM drum pads on **MIDI channel 10**. |
 | **MIDI Helper** | Independently combine Vibrato, Pitch Bend, Expression and Sustain checkboxes; use Trackpad/Magic Mouse/Both while playing chords on a separate keyboard; route CC64 on a chosen MIDI channel. |
 | **Sustain** | Switchable Trackpad Touch Hold, Tap Toggle, Click Hold, Click Toggle, or Contact Threshold (Contact Size vs experimental Click Pressure). Magic Mouse Touch/Click Hold or Toggle. Local haptic and MIDI sustain in Touch Instrument. |
@@ -436,15 +438,17 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | **Trackpad Speaker** | Audio-file haptics and optional ScreenCaptureKit system audio conversion; **not** a virtual audio output driver. |
 | **Diagnostics** | Frequency test, sweep, device reconnect, hard stop. |
 
-## Logic Pro setup
+<a id="logic-pro-setup"></a>
+
+## DAW MIDI setup
 
 1. Open **Touch Instrument**; select **Trackpad**, **Magic Mouse** or **Both** and choose `MIDI Instrument` or `Both` output.
-2. In Logic Pro, enable the NoSpeaker virtual CoreMIDI source as input to a Software Instrument track.
+2. In your DAW, enable the NoSpeaker virtual CoreMIDI source as input to an instrument track and enable input monitoring.
 3. For fretless independent multi-finger pitch, choose **MPE** and an MPE-compatible instrument.
 4. For percussion, select the **Drums** surface map and a General MIDI-compatible drum kit. GM notes (Kick 36, Snare 38, Closed Hat 42, etc.) are sent on channel 10. Channel 10 alone does not select a drum kit.
-5. For live expression alongside an external keyboard, open **MIDI Helper**, enable your desired CC mappings and set its target MIDI channel to your Logic instrument.
+5. For live expression alongside an external keyboard, open **MIDI Helper**, enable your desired CC mappings and set its target MIDI channel to your DAW instrument.
 
-See [Logic & Magic Mouse guide](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](studio/EXPRESSIVE_CONTROLS.md).
+See [DAW & Magic Mouse guide](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](studio/EXPRESSIVE_CONTROLS.md).
 
 ## Global capture and permissions
 
@@ -492,7 +496,7 @@ For **source installations**, a missing SVG-to-.icns renderer used to leave a ge
 
 - macOS 13 or newer; SwiftUI native app.
 - A Force Touch trackpad for local haptic output; Magic Mouse gesture support depends on macOS private multitouch support.
-- Logic Pro or another DAW is optional, only required for software-instrument audio.
+- A DAW is optional, only required for software-instrument audio.
 - Haptic output stays within the source project's conservative motor bounds. Emergency Panic Stop is available.
 - Private `MultitouchSupport` APIs can change across macOS versions; Mac hardware acceptance is **not** implied by a passing CI build.
 - The first public DMG may be **ad-hoc signed and not notarized** until Developer ID and Apple notarization credentials are configured. Gatekeeper may require a manual review/open; do not bypass security warnings blindly.

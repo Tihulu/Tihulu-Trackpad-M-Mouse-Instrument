@@ -13,7 +13,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(StudioMode.allCases, selection: $mode) { item in
-                Label(item.rawValue, systemImage: icon(for: item)).tag(item)
+                Label(item.navigationTitle, systemImage: icon(for: item)).tag(item)
             }
             .navigationTitle("TIHULU Instrument")
             .safeAreaInset(edge: .bottom) { attribution }
@@ -485,7 +485,7 @@ private struct TouchInstrumentView: View {
                 }
 
                 if configuration.hasMIDIOutput {
-                    GroupBox("Logic Pro / DAW MIDI Out") {
+                    GroupBox("DAW MIDI Out") {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 14) {
                                 if hasMelodic {
@@ -508,7 +508,7 @@ private struct TouchInstrumentView: View {
                             }
 
                             if hasDrums {
-                                Text("Drum pads send actual GM percussion notes, not pitched scale notes. In Logic Pro, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
+                                Text("Drum pads send actual GM percussion notes, not pitched scale notes. In your DAW, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -988,7 +988,7 @@ private struct MIDIHelperView: View {
 
                         GroupBox("Incoming Notes / Chord") {
                             if studio.activeMIDINotes.isEmpty {
-                                Text("No incoming MIDI notes. Hold a key or chord on your external keyboard / Logic MIDI input.")
+                                Text("No incoming MIDI notes. Hold a key or chord on your external keyboard / DAW MIDI input.")
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1397,7 +1397,7 @@ private struct MIDIModeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             PageHeader(
-                title: "MIDI / Logic Pro",
+                title: "MIDI / DAW",
                 subtitle: "Bidirectional MIDI for haptic playback and DAW instrument control."
             )
 
@@ -1405,7 +1405,7 @@ private struct MIDIModeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Virtual input: NoSpeaker Haptic MIDI In")
                         .font(.headline)
-                    Text("Route a Logic Pro, Ableton Live, hardware keyboard or other MIDI source here to play the trackpad.")
+                    Text("Route a DAW, hardware keyboard or other MIDI source here to play the trackpad.")
                         .foregroundStyle(.secondary)
                     Text("Held keys are refreshed continuously until their matching note-off arrives, matching Touch Instrument behavior. Sustain pedal (CC64) latches released notes until pedal-up. Pitch bend follows the keyboard/DAW bend range when RPN 0,0 is sent. Mod wheel (CC1) adds vibrato; CC7 volume, CC11 expression and channel pressure are also applied.")
                         .font(.callout)
@@ -1423,7 +1423,7 @@ private struct MIDIModeView: View {
                     Text("Touch Instrument routes each surface independently: melodic fretted notes, continuous-pitch MPE, or GM percussion pads (Kick 36, Snare 38, Closed Hat 42, etc.) on MIDI Channel 10. Select Trackpad, Magic Mouse, or Both and choose Trackpad Haptic / MIDI Instrument / Both for each surface.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text("For percussion, load a compatible drum kit in Logic Pro and align its note assignments with the GM pad layout. MIDI Channel 10 alone will not turn a piano track into a drum kit.")
+                    Text("For percussion, load a compatible drum kit in your DAW and align its note assignments with the GM pad layout. MIDI Channel 10 alone will not turn a piano track into a drum kit.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1586,7 +1586,7 @@ private struct AboutView: View {
                     }.padding(6)
                 }
                 GroupBox("Studio additions") {
-                    Text("Independent Voice, Touch Instrument, Note Sequencer, Drum Sequencer, CoreMIDI / Logic Pro bridge, MIDI-file import, audio drag-and-drop, live system-audio haptic speaker mode, safety controls and a native SwiftUI interface.")
+                    Text("Independent Voice, Touch Instrument, Note Sequencer, Drum Sequencer, CoreMIDI / DAW bridge, MIDI-file import, audio drag-and-drop, live system-audio haptic speaker mode, safety controls and a native SwiftUI interface.")
                         .padding(6)
                 }
                 Spacer()

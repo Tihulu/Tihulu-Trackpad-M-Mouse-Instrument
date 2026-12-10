@@ -1,7 +1,7 @@
 # Expressive controls: Touch Instrument, MIDI Helper and cursor capture
 
 This document describes the optional experimental controls for NoSpeaker Studio.
-The original Voice, Touch Instrument, MIDI / Logic and NoSpeaker haptic motor
+The original Voice, Touch Instrument, MIDI / DAW and NoSpeaker haptic motor
 paths remain available.
 
 ## Touch Instrument Sustain
@@ -31,7 +31,7 @@ paths remain available.
 - **Hybrid Preset** checks those three controls; the user may then customize
   any subset.
 - **Sustain (CC64)** has its own master checkbox and per-surface switches.
-- The Helper's Target Channel must match the Logic instrument you want to
+- The Helper's Target Channel must match the DAW instrument you want to
   control. MIDI is transmitted via NoSpeaker Touch MIDI Out.
 - All controls can be deactivated without affecting incoming external MIDI
   keyboard notes. Disabling a control resets its last transmitted MIDI state.
@@ -90,14 +90,14 @@ paths remain available.
    do not trigger duplicate toggles in one touch session.
 4. Select Both and verify releasing one surface does not prematurely
    release MIDI CC64 if the other is still active.
-5. In Touch Instrument, check MIDI CC64 ON/OFF in Logic's MIDI monitor and
+5. In Touch Instrument, check MIDI CC64 ON/OFF in your DAW's MIDI monitor and
    verify local haptic notes remain sounding while sustain is latched.
 6. In Helper, enable only Vibrato then only Pitch Bend then only Expression,
    then use Hybrid Preset and manually deselect one. Verify output assignments.
 7. Grant Accessibility, enable capture, start a performance, press the chosen
    shortcut, and verify cursor motion/clicking is suppressed across macOS.
    Press the same shortcut to restore all normal input.
-8. Re-enable capture and press Esc from Logic. Confirm cursor returns,
+8. Re-enable capture and press Esc from your DAW. Confirm cursor returns,
    all MIDI CC64 values are OFF, no notes remain stuck, and haptic stops.
 9. Deny Accessibility or disable event monitoring and confirm pointer
    capture is impossible and input is never trapped.
