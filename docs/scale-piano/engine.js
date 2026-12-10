@@ -103,10 +103,13 @@ class Synth {
     };
     source.start(t);this.register(voice);return voice;
   }
+  get atCapacity(){return this.live.size>=64;}
   register(voice) {
     // Long release envelopes remain audible without admitting unbounded polyphony.
-    if(this.live.size>=64){
-      const previous=this.live.values().next().value;
+    if(this.atCapacity){
+      // An audition must yield to the next live key, even during release.
+      const previous=[...this.live].find(v=>v.audition) || this.live.values().next().value;
+      previous.audition?.();
       previous.stop(true);this.live.delete(previous);
     }
     this.live.add(voice);
@@ -266,6 +269,35 @@ export class PianoEngine {
       this.starting=task;this.startingContext=ctx;
       return task;
     } catch {this.onStatus('Audio could not start.');return Promise.resolve(false);}
+  }
+  // Auditions share the existing graph and recordings, but never claim a
+  // performance key, reconfigure the selected sound, or send anything to MIDI.
+  stopPreview(immediate=true){
+    const pending=this.preview;
+    if(!pending)return;
+    this.preview=null;clearTimeout(pending.timer);
+    pending.voice?.stop(immediate);pending.onEnd();
+  }
+  async previewSound(id,pitch=60,onEnd=()=>{}){
+    const sound=presets.get(id);
+    if(!sound || this.mode==='midi' || !Number.isFinite(pitch) || pitch<0 || pitch>127)return false;
+    this.stopPreview();
+    const pending=this.preview={onEnd};
+    const ready=await this.startAudio();
+    if(this.preview!==pending)return false;
+    if(!ready){this.stopPreview();return false;}
+    const synth=this.synth;
+    const bank=sound.kind==='sample'?await this.preloadSamples():null;
+    if(this.preview!==pending)return false;
+    if(synth!==this.synth || synth.atCapacity || synth.ctx.state!=='running' || (sound.kind==='sample'&&!bank)){
+      this.stopPreview();return false;
+    }
+    try{
+      pending.voice=bank?synth.playSample(bank,pitch,100,0):synth.play(sound,pitch,100,0);
+      pending.voice.audition=()=>{if(this.preview===pending)this.stopPreview();};
+      pending.timer=setTimeout(()=>{if(this.preview===pending)this.stopPreview(false);},1050);
+      return true;
+    }catch{this.stopPreview();return false;}
   }
   preloadSamples() {
     if (this.sampleTask) return this.sampleTask;
@@ -492,6 +524,7 @@ export class PianoEngine {
     return message;
   }
   panic(){
+    this.stopPreview();
     if(this.mode!=='internal' && this.output){
       const pedalReset=this.sendControl(64,0);
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);

@@ -239,8 +239,11 @@ async function verifyPadPresets(browser,url) {
     await page.selectOption('#library-item','kimseye-etmem-sikayet');
     assert.match(await page.innerText('#library-description'),/Nihavend/i);
     await page.click('#library-load');assert.equal(await page.inputValue('#scale'),'tr.nihavend-song53');
-    assert.ok(await page.locator('#chord-sound optgroup').count()>=10);
-    assert.ok(await page.locator('#chord-sound option').count()>=60);
+    assert.equal(await page.locator('#chord-sound optgroup').count(),16);
+    assert.equal(await page.locator('#chord-sound option').count(),110);
+    assert.equal(await page.locator('#chord-sound option[value="bouzouki-warm"]').textContent(),'Sıcak buzuki');
+    assert.equal(await page.locator('#chord-sound option[value="kalimba-bright"]').textContent(),'Parlak kalimba');
+    assert.equal(await page.locator('#chord-sound option[value="felt-grand"]').textContent(),'Keçeli kuyruklu piyano');
     await page.selectOption('#chord-sound','felt-piano');
     await page.selectOption('#arp-sound','kalimba');
     await page.selectOption('#bass-sound','jazz-hollow');

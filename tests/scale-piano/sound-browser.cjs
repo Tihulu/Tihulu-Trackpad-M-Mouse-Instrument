@@ -82,7 +82,7 @@ async function check(url){
       // Measure every bell/bar mode as well as ordinary harmonics. Integer-only
       // bins cannot distinguish instruments whose overtones are noninteger.
       const ratios=[...new Set([1,2,3,4,5,6,7,...PIANO_PRESETS.filter(p=>p.kind==='inharmonic').flatMap(p=>p.ratios)])].sort((a,b)=>a-b);
-      for(const item of PIANO_PRESETS.filter(p=>p.id!=='kanun-sampled')){
+      for(const item of PIANO_PRESETS.filter(p=>p.kind!=='sample')){
         const c=offline(.50),e=new PianoEngine({createContext:()=>c});e.configure({preset:item.id});e.noteOn('test',69,110);
         const data=(await c.startRendering()).getChannelData(0);
         const spectrum=[];
@@ -109,8 +109,15 @@ async function check(url){
       assert.ok(record.quiet<record.held*.008,JSON.stringify(record));
       for(const [i,f] of record.notes.entries())assert.ok(Math.abs(1200*Math.log2(f/record.expected[i]))<12,JSON.stringify(record));
     }
-    for(const patch of result.timbres)assert.ok(patch.amplitude>.001,patch.id);
-    assert.equal(new Set(result.timbres.map(p=>p.partials.join())).size,result.timbres.length);
+    assert.equal(result.timbres.length,95);
+    const signatures=new Map();
+    for(const patch of result.timbres){
+      assert.ok(patch.amplitude>.001,patch.id+' RMS '+patch.amplitude);
+      assert.ok(patch.partials.every(Number.isFinite),patch.id+' invalid spectrum');
+      const signature=patch.partials.join();
+      assert.ok(!signatures.has(signature),patch.id+' duplicates '+signatures.get(signature));
+      signatures.set(signature,patch.id);
+    }
     assert.ok(1200*Math.log2(result.controls.crest/result.controls.trough)>70,JSON.stringify(result.controls));
     assert.ok(result.controls.muted<result.controls.loud*.001);
     console.log(JSON.stringify(result));

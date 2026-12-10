@@ -22,6 +22,12 @@ const strings = {
   drumLocal:['Choose a layout, then try a different tone with the same pads.','Bir set seç, ardından aynı padlerle farklı bir davul tınısı dene.'],
   drumMidi:['Percussion uses MIDI channel 10. Your receiving instrument sets the sound.','Perküsyon MIDI kanal 10 kullanır. MIDI sesini alıcı enstrüman belirler.'],
   panic:['All notes off','Tüm sesleri kes'],intro:['Play and tune individual keys, or lock the keyboard to a scale.','Tuşları ayrı ayrı akort et veya klavyeyi seçtiğin diziye kilitle.'],
+  findSound:['Find a sound','Ses ara'],searchAllSounds:['Search all sounds','Tüm seslerde ara'],
+  noMatchingSounds:['No matching sounds.','Eşleşen ses bulunamadı.'],closeFinder:['Close','Kapat'],
+  favorites:['Favorites','Favoriler'],emptyFavorites:['No favorites yet. Use the star beside a sound.','Henüz favori yok. Sesin yanındaki yıldıza dokun.'],
+  previewSound:['Preview','Dinle'],stopPreview:['Stop preview','Dinlemeyi durdur'],
+  previewUnavailable:['Preview unavailable.','Önizleme kullanılamıyor.'],
+  addFavorite:['Add to favorites','Favorilere ekle'],removeFavorite:['Remove from favorites','Favorilerden çıkar'],
   sound:['Built-in sound','Dahili ses'],soundBank:['Sound bank','Ses bankası'],allSounds:['All sounds','Tüm sesler'],
   modeled:['Instrument model','Enstrüman modeli'],recorded:['Recorded instrument','Kayıtlı enstrüman'],
   decaying:['Naturally fades while a key is held.','Tuş basılı kalsa da doğal olarak söner.'],
@@ -75,6 +81,7 @@ const state={noteRange:normalizeNoteRange(saved.noteRange) ?? null,lang:saved.la
   drumLayout:DRUM_KIT_PRESETS.some(p=>p.id===saved.drumLayout)?saved.drumLayout:'classic',
   drumTone:DRUM_KIT_TONES.some(p=>p.id===saved.drumTone)?saved.drumTone:'studio',
   preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
+  favoriteSounds:PIANO_PRESETS.filter(p=>Array.isArray(saved.favoriteSounds) && saved.favoriteSounds.includes(p.id)).map(p=>p.id),
   soundBank:PIANO_GROUPS.some(g=>g.id===saved.soundBank)?saved.soundBank:'all',
   inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
   songId:typeof saved.songId==='string'?saved.songId:'',
@@ -217,7 +224,8 @@ function paintSound(){
   $('chordInstrument').disabled=!local;
   $('drumTone').disabled=!local;
   $('drumInfo').textContent=t(state.mode==='internal'?'drumLocal':'drumMidi');
-  $('preset').disabled=!local;$('soundBank').disabled=!local;
+  $('preset').disabled=!local;$('soundBank').disabled=!local;$('openSoundFinder').disabled=!local;
+  if(!local && soundFinder.open)soundFinder.close();
   if(!local){$('soundInfo').textContent=t('midiSound');return;}
   const kind=t(sound.kind==='sample'?'recorded':'modeled');
   const behavior=t(sound.kind==='sample' || sound.naturalDecay>0 ? 'decaying':'continuous');
@@ -246,6 +254,114 @@ function chooseSound(id){
   if(state.mode!=='midi')void engine.startAudio();
   paintSound();midiPanel?.refresh();save();
 }
+// Search both language labels and common keyboard spellings in every bank.
+// Only the name button commits a change. Auditions do not retune the keyboard.
+const soundFinder=$('soundFinder'), soundResults=$('soundResults');
+const foldSound=text=>text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'')
+  .replaceAll('ı','i').replace(/[^a-z0-9]+/g,' ').trim();
+const soundGroups=new Map(PIANO_GROUPS.map(group=>[group.id,group]));
+const soundEntries=PIANO_GROUPS.flatMap(group=>PIANO_PRESETS.filter(sound=>sound.group===group.id));
+let favoriteFilter=false;
+let previewButton=null, previewTicket=0;
+function previewState(button,playing){
+  const sound=PIANO_PRESETS.find(s=>s.id===button.dataset.preview);
+  const label=t(playing?'stopPreview':'previewSound')+' · '+sound.name[displayLanguage];
+  button.setAttribute('aria-label',label);button.title=label;
+  button.textContent=playing?'■':'▶\uFE0E';
+  button.setAttribute('aria-pressed',String(playing));
+}
+function stopFinderPreview(){
+  previewTicket++;previewButton=null;engine.stopPreview();
+}
+function markFavorite(button,sound){
+  const active=state.favoriteSounds.includes(sound.id);
+  const label=t(active?'removeFavorite':'addFavorite')+' · '+sound.name[displayLanguage];
+  button.setAttribute('aria-pressed',String(active));button.title=label;
+  button.setAttribute('aria-label',label);button.textContent=active?'★':'☆';
+}
+function renderSounds(){
+  stopFinderPreview();
+  const query=$('soundSearch').value.trim();
+  const words=foldSound(query).split(' ').filter(Boolean);
+  const visible=new Map(Array.from($('preset').options,o=>[o.value,o.textContent]));
+  const texts=name=>Object.values(name).join(' ');
+  const matches=soundEntries.filter(sound=>{
+    if(favoriteFilter&&!state.favoriteSounds.includes(sound.id))return false;
+    const group=soundGroups.get(sound.group);
+    const index=foldSound([texts(sound.name),sound.id,texts(group.name),visible.get(sound.id),
+      ...[sound.name.en,group.name.en].map(name=>window.tihuluScaleSoundLabel?.(name)),
+      sound.kind==='sample'?'recorded kayıt':'model modeled'].join(' '));
+    return (!query || words.length>0) && words.every(word=>index.includes(word));
+  });
+  $('favoriteFilter').setAttribute('aria-pressed',String(favoriteFilter));
+  $('soundCount').textContent=matches.length?String(matches.length)+' / '+PIANO_PRESETS.length:
+    t(favoriteFilter&&!state.favoriteSounds.length?'emptyFavorites':'noMatchingSounds');
+  const nodes=document.createDocumentFragment();
+  for(const sound of matches){
+    const row=document.createElement('div');row.className='sound-item';
+    const preview=document.createElement('button');preview.type='button';
+    preview.dataset.preview=sound.id;previewState(preview,false);
+    const choice=document.createElement('button');choice.type='button';choice.className='sound-choice';
+    choice.dataset.sound=sound.id;choice.setAttribute('aria-pressed',String(sound.id===state.preset));
+    const label=document.createElement('strong');label.textContent=sound.name[displayLanguage];
+    const detail=document.createElement('small');detail.textContent=soundGroups.get(sound.group).name[displayLanguage];
+    choice.append(label,detail);
+    const star=document.createElement('button');star.type='button';star.dataset.favorite=sound.id;markFavorite(star,sound);
+    row.append(preview,choice,star);nodes.append(row);
+  }
+  soundResults.replaceChildren(nodes);soundResults.scrollTop=0;
+}
+$('openSoundFinder').onclick=()=>{
+  if(state.mode==='midi')return;
+  $('soundSearch').value='';favoriteFilter=false;renderSounds();soundFinder.showModal();$('soundSearch').focus();
+};
+$('closeSoundFinder').onclick=()=>soundFinder.close();
+soundFinder.onclose=stopFinderPreview;
+$('soundSearch').oninput=renderSounds;
+$('soundSearch').onkeydown=event=>{
+  if(event.key==='Enter'&&!event.isComposing){
+    event.preventDefault();soundResults.querySelector('[data-sound]')?.click();
+  }else if(event.key==='ArrowDown'){
+    event.preventDefault();soundResults.querySelector('[data-sound]')?.focus();
+  }
+};
+$('favoriteFilter').onclick=()=>{favoriteFilter=!favoriteFilter;renderSounds();};
+soundResults.onclick=async event=>{
+  const button=event.target.closest('button');
+  if(!button || state.mode==='midi' || !soundFinder.open)return;
+  const {sound:id,preview,favorite}=button.dataset;
+  if(preview){
+    const alreadyPlaying=previewButton===button;
+    stopFinderPreview();
+    if(alreadyPlaying)return;
+    const request=++previewTicket;previewButton=button;previewState(button,true);
+    // Keep the selected tonic's pitch class in a useful listening register.
+    const patch=PIANO_PRESETS.find(p=>p.id===preview);
+    const tonic=(patch.group==='bass'?36:60)+state.tonic%12;
+    const ok=await engine.previewSound(preview,tonic,()=>{
+      previewState(button,false);
+      if(previewButton===button)previewButton=null;
+    });
+    if(!ok && soundFinder.open && button.isConnected && request===previewTicket){
+      $('soundCount').textContent=t('previewUnavailable');
+    }
+    return;
+  }
+  if(favorite){
+    const list=state.favoriteSounds,at=list.indexOf(favorite);
+    if(at<0)list.push(favorite);else list.splice(at,1);
+    save();markFavorite(button,PIANO_PRESETS.find(p=>p.id===favorite));
+    if(favoriteFilter){renderSounds();$('favoriteFilter').focus();}
+    return;
+  }
+  const sound=PIANO_PRESETS.find(p=>p.id===id);
+  if(!sound)return;
+  stopFinderPreview();
+  if(state.soundBank!=='all')state.soundBank=sound.group;
+  chooseSound(sound.id);buildSoundChoices();save();soundFinder.close();
+};
+window.addEventListener('blur',stopFinderPreview);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFinderPreview();});
 function paintScale(){
   const list=WORLD_SCALES.filter(s=>familyOf(s)===family()), group=map.scale.group;
   for(const b of document.querySelectorAll('[data-family]'))b.setAttribute('aria-pressed',String(b.dataset.family===family()));
@@ -475,6 +591,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])$('keys').a
 });
 function keyDown(e) {
   if(e.key==='Escape'){abortNotes();return;}
+  if(soundFinder.open)return;
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('input,select,textarea'))return;
   const chord=e.target.closest('[data-song-chord]');
   if(chord && ['Enter','Space'].includes(e.code)) {
@@ -591,7 +708,7 @@ function language(){
   for(const el of document.querySelectorAll('[data-i]'))el.textContent=t(el.dataset.i);
   $('octDown').setAttribute('aria-label',t('prev'));$('octUp').setAttribute('aria-label',t('next'));
   $('soundLibrary').setAttribute('aria-label',t('sound'));
-  buildSoundChoices();paintDrums();
+  buildSoundChoices();paintDrums();if(soundFinder.open)renderSounds();
   options($('editKey'),Array.from({length:128},(_,i)=>[i,name(i)]),selected);
   paintScale();
   paintEditor(true);paintPerformance();

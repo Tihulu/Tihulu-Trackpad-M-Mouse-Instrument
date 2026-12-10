@@ -31,8 +31,8 @@ def check_pad_sounds(page, url):
     note, chord = page.locator("#note-sound-3"), page.locator("#chord-sound-3")
     expect(note).to_have_value("keys")
     expect(chord).to_have_value("")
-    assert note.locator("optgroup").count() >= 10
-    assert chord.locator("optgroup option").count() >= 60
+    expect(note.locator("optgroup")).to_have_count(16)
+    expect(chord.locator("optgroup option")).to_have_count(110)
     note.select_option("baglama")
     chord.select_option("cinema-strings")
     page.locator('.pad-card [data-edit-button="0"]').click()
@@ -65,8 +65,13 @@ def check_pad_sounds(page, url):
     chord.select_option("")
     page.locator('[data-pad="1"]').click()
     assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "baglama"] for n in (62, 65, 69)]
+    chord.select_option("yayli-tanbur")
+    page.locator('[data-pad="1"]').click()
+    assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "yayli-tanbur"] for n in (62, 65, 69)]
     page.click("#language-button")
     expect(page.locator('[for="chord-sound-3"]')).to_have_text("Dahili akor sesi")
+    expect(chord.locator("option:checked")).to_have_text("Yaylı tanbur")
+    expect(chord.locator('option[value="jazz-guitar"]')).to_have_text("Yumuşak caz gitarı")
     page.locator('[data-select-player="1"]').click()
     expect(page.locator("#note-sound-1")).to_have_value("keys")
     assert not errors, errors
