@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PianoEngine,PIANO_CHANNELS,PIANO_PRESETS,parseMIDI} from '../../docs/scale-piano/engine.js';
+import {PianoEngine,PIANO_CHANNELS,PIANO_PRESETS,PIANO_GROUPS,parseMIDI} from '../../docs/scale-piano/engine.js';
 
 const bends=rows=>rows.filter(([s])=>s>>4===14);
 const attacks=rows=>rows.filter(([s])=>s>>4===9);
@@ -86,10 +86,36 @@ test('reroute cleans the former destination; missed releases on disconnected por
   assert.ok(firstAttack>0);
   assert.ok(messages.slice(0,firstAttack).some(([s,cc])=>s===0xb1&&cc===120));
 });
-test('preset palette has unique bilingual keys, modeled Turkish instruments and recorded kanun',()=>{
-  assert.equal(new Set(PIANO_PRESETS.map(x=>x.id)).size,PIANO_PRESETS.length);
-  for(const id of ['baglama','oud','kanun','kanun-sampled','ney','tanbur','kemence','mey','grand-piano','warm-pad'])
-    assert.ok(PIANO_PRESETS.some(p=>p.id===id && p.name.en && p.name.tr));
+test('new sounds append after the original 50 stable IDs in host program order',()=>{
+  const legacy=['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled','kanun','ney',
+    'tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass','bright-piano','upright-piano',
+    'reed-electric-piano','clavinet','harpsichord','church-organ','reed-organ','accordion','nylon-guitar',
+    'steel-guitar','muted-guitar','harp','mandolin','violin','viola','cello','string-ensemble','flute',
+    'clarinet','oboe','bassoon','trumpet','french-horn','trombone','marimba','vibraphone','glockenspiel',
+    'tubular-bell','celesta','finger-bass','picked-bass','acoustic-bass','glass-pad','soft-lead','saw-pad'];
+  assert.deepEqual(PIANO_PRESETS.slice(0,50).map(p=>p.id),legacy);
+  assert.equal(PIANO_PRESETS.length,96);
+  assert.equal(new Set(PIANO_PRESETS.map(p=>p.id)).size,96);
+  assert.equal(PIANO_GROUPS.length,14);
+  assert.deepEqual(new Set(PIANO_PRESETS.map(p=>p.group)),new Set(PIANO_GROUPS.map(g=>g.id)));
+  for(const lang of ['en','tr']){
+    const labels=PIANO_PRESETS.map(p=>p.name[lang].trim());
+    assert.ok(labels.every(Boolean));
+    assert.equal(new Set(labels).size,96,lang+' sound names must be distinct');
+  }
+});
+
+test('Turkish instruments keep their EN and TR labels attached to the correct sound',()=>{
+  const expected={
+    baglama:'Bağlama',oud:'Ud','kanun-sampled':'Kanun · kayıt',kanun:'Kanun · model',ney:'Ney',
+    tanbur:'Tanbur',kemence:'Kemençe',mey:'Mey',cura:'Cura','divan-sazi':'Divan sazı',cumbus:'Cümbüş',
+    'kabak-kemane':'Kabak kemane','yayli-tanbur':'Yaylı tanbur',kaval:'Kaval',zurna:'Zurna',tulum:'Tulum',
+  };
+  const english={...expected,oud:'Oud','kanun-sampled':'Kanun · recorded',kanun:'Kanun · modeled'};
+  const turkish=PIANO_PRESETS.filter(p=>p.group==='turkish');
+  assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.tr])),expected);
+  assert.deepEqual(Object.fromEntries(turkish.map(p=>[p.id,p.name.en])),english);
+  assert.deepEqual(PIANO_PRESETS.filter(p=>p.kind==='sample').map(p=>[p.id,p.sampleBank]),[['kanun-sampled','kanun']]);
 });
 
 test('single-channel melody sends tuning before attack, resumes held keys and centers on release',()=>{

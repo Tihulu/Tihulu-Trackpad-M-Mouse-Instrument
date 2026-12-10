@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createPlayer,sanitizePlayer} from '../../docs/gamepad-studio/core.js';
 import {applyRepertoire,applyPersonal,saveSong,personalSongs} from '../../docs/gamepad-studio/song-presets.js';
 import {SONG_REPERTOIRE} from '../../docs/camera/song-repertoire.mjs';
+import {PAD_SOUNDS} from '../../docs/mobile-studio/pad-sounds.js';
 
 function memoryStorage() {
   const data = new Map();
@@ -14,6 +15,20 @@ function memoryStorage() {
     setItem: (k,v) => data.set(k,String(v))
   };
 }
+
+test('all 110 pad voices survive Gamepad note, chord and individual button recall',()=>{
+  const player=applyRepertoire(createPlayer(3),SONG_REPERTOIRE[1]);
+  assert.equal(PAD_SOUNDS.length,110);
+  for(const {id} of PAD_SOUNDS){
+    const storage=memoryStorage();
+    player.noteSound=id;
+    player.chordSound=id;
+    player.buttons[0].sound=id;
+    saveSong(storage,'Recall',player);
+    const restored=applyPersonal(createPlayer(2),personalSongs(storage)[0]);
+    assert.deepEqual([restored.noteSound,restored.chordSound,restored.buttons[0].sound],[id,id,id]);
+  }
+});
 
 test('all song banks make five playable chords or notes and preserve individual pitches and the destination lane', () => {
   const source = {...createPlayer(0), role:'pads', padPreset:'bass-seq', sequence:{source:0}, output:'midi', midiOutput:'instrument', channel:3, transpose:12};
