@@ -20,26 +20,44 @@
     select, textarea { border: 1px solid #80968b; background: #fff; color: #172625 }
     h1 { margin: 1.65rem 0 .4rem; font-size: clamp(2.1rem, 6vw, 3.65rem); line-height: 1.02; letter-spacing: -.055em }
     .intro { max-width: 47rem; margin: .7rem 0 1.6rem; color: #334940 }
+    .song-links { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin-bottom: 1.5rem }
+    .song-links a { color: #135c4e }
     .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem }
     article { background: #fffefa; border: 1px solid #c8d1c9; border-radius: .8rem; padding: 1.05rem 1.15rem }
     h2 { font-size: 1.22rem; letter-spacing: -.025em; margin: 0 }
     .time { font-variant-numeric: tabular-nums }
     audio { display: block; width: 100%; margin: .8rem 0; min-height: 42px }
+    .source-status { margin: .5rem 0; color: #334940; font-size: .88rem }
+    article:not([data-revealed="true"]) .source-status { display: none }
     .timeline { margin: .6rem 0 1rem }
     .timeline figcaption { font-size: .88rem; color: #334940 }
     .timeline svg { display: block; width: 100%; height: 2rem; background: #e6eee8; fill: #387266 }
     .timeline line { stroke: #172625; stroke-width: 2px; vector-effect: non-scaling-stroke }
-    .wav-download { display: inline-block; margin-bottom: .8rem; color: #135c4e }
-    article label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
+    .restart-reference { margin: 0 .75rem .8rem 0 }
+    .wav-download, .opening-download { display: inline-block; margin: 0 .75rem .8rem 0; color: #135c4e }
+    .opening-download[hidden] { display: none }
+    article .loop-control, article .opening-control { display: inline-flex; align-items: center; gap: .3rem; margin: 0 .75rem .8rem 0; cursor: pointer }
+    article label, .logic-note label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .3rem }
     textarea { display: block; width: 100%; min-height: 3.2rem; padding: .45rem .6rem; resize: vertical; border-radius: .35rem }
     details { margin-top: .6rem }
     summary { width: fit-content; cursor: pointer; color: #135c4e; font-weight: 600; font-size: .88rem }
     details p { margin: .4rem 0 0 }
-    .physical label { margin-top: .65rem }
-    .physical input { display: block; width: 100%; padding: .4rem; font: inherit }
-    .physical button { margin-top: .65rem }
+    .physical label, .logic-note label { margin-top: .65rem }
+    .physical input, .logic-note input, .logic-note select { display: block; width: 100%; padding: .4rem; font: inherit }
+    .physical button, .logic-note button { margin-top: .65rem }
     footer { margin-top: 1rem }
     footer p { margin: 0; max-width: 36rem }
+    .footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: .65rem; flex-wrap: wrap }
+    #physical-progress { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; width: 100%; margin: 0; color: #3a514b; font-size: .88rem; font-variant-numeric: tabular-nums }
+    #listening-progress { flex-basis: 100%; max-width: none; font-size: .88rem; color: #3a514b }
+    #physical-drafts { width: 100% }
+    #physical-drafts ul { margin: .25rem 0 0; padding-inline-start: 1.25rem }
+    #physical-drafts button { background: transparent; padding: .25rem 0; border: 0; color: #135c4e; text-align: start; text-decoration: underline }
+    #physical-progress dd { margin: 0; font-weight: 650 }
+    #physical-status { flex-basis: 100%; color: #3a514b; font-size: .88rem; text-align: right }
+    .file-action { position: relative; overflow: hidden; border: 1px solid #14584f; border-radius: .45rem; padding: .38rem .75rem; color: #14584f; font-weight: 650; cursor: pointer }
+    .file-action input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+    .file-action:focus-within { outline: 3px solid #ab5909; outline-offset: 3px }
     button { border: 1px solid #14584f; background: #14584f; color: white; font-weight: 650; cursor: pointer }
     button:disabled { background: #dde4de; border-color: #c4cdc5; color: #4a5952; cursor: default }
     :focus-visible { outline: 3px solid #ab5909; outline-offset: 3px }
@@ -55,14 +73,59 @@
   </header>
   <h1><span data-ui="tr">Dinleme provası</span><span lang="en" data-ui="en">Listening rehearsal</span></h1>
   <p class="intro"><span data-ui="tr">CHIMERA'nın hoparlör veya kulaklıktaki sesini dinle. Anladığın sözcükleri yazıp kaynak metni açarak karşılaştır. Şarkılarda ilk iki hecenin perdesini de karşılaştırabilirsin.</span><span lang="en" data-ui="en">Listen to CHIMERA through speakers or headphones. Write down the words you heard, then reveal the source text to compare. In either song, you can also compare the pitch of the first two syllables.</span></p>
-  <section class="clips">
+  <div class="song-links">
+    <a href="#tr-song-player"><span data-ui="tr">Türkçe şarkıya git</span><span lang="en" data-ui="en">Go to the Turkish song</span></a>
+    <a href="#en-song-player"><span data-ui="tr">İngilizce şarkıya git</span><span lang="en" data-ui="en">Go to the English song</span></a>
+  </div>
+{{STUDIO_GUIDE}}  <section class="clips">
     {{CLIPS}}
   </section>
   <footer>
     <p><span data-ui="tr">Notların bu sayfada kalır. Saklamak için sayfayı kapatmadan önce indir. Trackpad titreşimi ayrı bir fiziksel provada değerlendirilir.</span><span lang="en" data-ui="en">Your notes stay on this page. Download them before you close it to keep a copy. Trackpad vibration has a separate physical rehearsal.</span></p>
-    <button id="save" type="button" disabled><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+    <dl id="physical-progress" aria-live="polite" aria-atomic="true">
+      <div><dt><span data-ui="tr">İndirilebilir fiziksel prova kaydı</span><span lang="en" data-ui="en">Physical records ready to export</span></dt><dd data-count="records">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Ses gözlemi</span><span lang="en" data-ui="en">Sound observations</span></dt><dd data-count="heard">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Titreşim gözlemi</span><span lang="en" data-ui="en">Vibration observations</span></dt><dd data-count="felt">0 / 4</dd></div>
+      <div><dt><span data-ui="tr">Stop sonrası gözlem</span><span lang="en" data-ui="en">Observations after Stop</span></dt><dd data-count="afterStop">0 / 4</dd></div>
+    </dl>
+    <div id="physical-drafts" hidden>
+      <p><span data-ui="tr">Oturum dosyasına henüz eklenmeyecek fiziksel notlar</span><span lang="en" data-ui="en">Physical notes still missing from the session download</span></p>
+      <ul></ul>
+    </div>
+    <div class="footer-actions">
+      <label class="file-action"><span data-ui="tr">Fiziksel oturum veya klip notunu aç</span><span lang="en" data-ui="en">Open physical session or clip note</span><input id="physical-load" type="file" accept=".json,application/json" aria-describedby="physical-load-help"></label>
+      <button id="physical-undo" type="button" hidden><span data-ui="tr">Fiziksel içe aktarmayı geri al</span><span lang="en" data-ui="en">Undo physical import</span></button>
+      <button id="physical-save" type="button" disabled><span data-ui="tr">Fiziksel oturumu indir</span><span lang="en" data-ui="en">Download physical session</span></button>
+      <p id="listening-progress" aria-live="polite" aria-atomic="true">
+        <span data-ui="tr">İndirilecek dinleme notları</span><span lang="en" data-ui="en">Listening notes to download</span>
+        <strong id="listening-selection">0 / 4</strong>
+        <span id="referenceScoreOpened" hidden><span data-ui="tr">İki şarkının ortak hedef notaları açıldı.</span><span lang="en" data-ui="en">The target notes shared by both songs were opened.</span></span>
+        <span id="referenceMidiRequested" hidden><span data-ui="tr">İki şarkının ortak referans MIDI dosyası istendi.</span><span lang="en" data-ui="en">The reference MIDI for both songs was requested.</span></span>
+      </p>
+      <label class="file-action"><span data-ui="tr">Dinleme notlarını aç</span><span lang="en" data-ui="en">Open listening notes</span><input id="listening-load" type="file" accept=".json,application/json" aria-describedby="listening-load-help"></label>
+      <button id="listening-undo" type="button" hidden><span data-ui="tr">Dinleme notlarını geri al</span><span lang="en" data-ui="en">Undo listening note import</span></button>
+      <span id="listening-status" role="status"></span>
+      <button id="save" type="button" disabled aria-describedby="listening-progress"><span data-ui="tr">Notları indir (.json)</span><span lang="en" data-ui="en">Download notes (.json)</span></button>
+      <span id="physical-status" role="status" aria-live="polite"></span>
+    </div>
+    <p id="listening-load-help"><span data-ui="tr">Dinleme notlarını açınca dosyadaki kartların yanıtları geri yüklenir. Diğer kartlardaki yanıtlar ve fiziksel prova alanları korunur.</span><span lang="en" data-ui="en">Opening listening notes restores the answers on the cards in the file. Other cards’ answers and physical rehearsal fields are kept.</span></p>
+    <p id="physical-load-help"><span data-ui="tr">Klip notunu açınca yalnızca o klibin fiziksel prova formu güncellenir. Oturum dosyasını açınca kayıtlı kartlar geri yüklenir, dosyada bulunmayan kartların fiziksel prova alanları temizlenir.</span><span lang="en" data-ui="en">Opening a clip note updates only that clip’s physical rehearsal form. Opening a session restores its saved cards and clears physical fields on cards missing from the file.</span></p>
   </footer>
 </main>
+<template id="restart-control">
+  <button type="button" class="restart-reference"><span data-ui="tr">Baştan çal</span><span lang="en" data-ui="en">Play from start</span></button>
+</template>
+<template id="loop-control">
+  <label class="loop-control"><input type="checkbox"><span data-ui="tr">Kaydı tekrarla</span><span lang="en" data-ui="en">Loop recording</span></label>
+</template>
+<template id="opening-control">
+  <label class="opening-control"><input type="checkbox"><span data-ui="tr">Yalnızca ilk iki hece</span><span lang="en" data-ui="en">First two syllables only</span></label>
+</template>
+<template id="opening-download">
+  <a class="opening-download" hidden><span data-ui="tr">İlk iki heceyi indir (WAV)</span><span lang="en" data-ui="en">Download first two syllables (WAV)</span></a>
+  <a class="opening-logic-link" href="#reference-opening" hidden><span data-ui="tr">Bu kesiti Logic’te karşılaştır</span><span lang="en" data-ui="en">Compare this cut in Logic</span></a>
+  <p class="opening-help" hidden><span data-ui="tr">Kesiti Studio’da Singing Voice ile dene. Bu kartın fiziksel prova formu tam kayda aittir.</span><span lang="en" data-ui="en">Try the cut in Studio with Singing Voice. This card’s physical form is for the full recording.</span> <a class="opening-trial-link" href="Vocal-Excerpt.html" target="_blank" rel="noopener"><span data-ui="tr">Kısa kesitin prova notunu aç (yeni sekme)</span><span lang="en" data-ui="en">Open the trial note for this cut (new tab)</span></a></p>
+</template>
 <template id="physical-form">
   <details class="physical">
     <summary><span lang="tr" data-ui="tr">Fiziksel trackpad prova notu</span><span lang="en" data-ui="en">Physical trackpad rehearsal note</span></summary>
@@ -81,20 +144,66 @@
 <script>
   const cards = Array.from(document.querySelectorAll("article"));
   const save = document.querySelector("#save");
+  const physicalSave = document.querySelector("#physical-save");
+  const physicalLoad = document.querySelector("#physical-load");
+  const physicalUndo = document.querySelector("#physical-undo");
+  const physicalProgress = document.querySelector("#physical-progress");
+  const physicalStatus = document.querySelector("#physical-status");
+  const physicalForms = [];
   const language = document.querySelector("#language");
+  const excerptLinks = Array.from(document.querySelectorAll('a[href="Vocal-Excerpt.html"]'));
+  function setExcerptLanguage(link) {
+    const params = new URLSearchParams({lang: language.value});
+    if (link.dataset.opening) params.set("opening", link.dataset.opening);
+    link.search = params;
+  }
   function updateLanguage() {
+    for (const link of excerptLinks) setExcerptLanguage(link);
     document.documentElement.lang = language.value;
     document.title = language.value === "tr" ? "CHIMERA · Dinleme provası" : "CHIMERA · Listening rehearsal";
   }
   language.addEventListener("change", updateLanguage);
   updateLanguage();
+  const listeningLoad = document.querySelector("#listening-load");
+  const listeningStatus = document.querySelector("#listening-status");
+  const listeningUndo = document.querySelector("#listening-undo");
+  const referenceActions = {};
+  const referenceFields = ["referenceScoreOpened", "referenceMidiRequested"];
+  function rememberReferenceAction(field) {
+    referenceActions[field] = true;
+    document.getElementById(field).hidden = false;
+  }
+  function onFirstDisclosure(details, remember) {
+    // A native toggle event can coalesce an opening and closing into one closed state.
+    const observer = new MutationObserver(changes => {
+      if (changes.some(change => change.oldValue === null)) {
+        remember();
+        observer.disconnect();
+      }
+    });
+    observer.observe(details, { attributes: true, attributeOldValue: true, attributeFilter: ["open"] });
+  }
+  const scoreTarget = document.querySelector("#reference-melody .score-target");
+  if (scoreTarget) onFirstDisclosure(scoreTarget, () => rememberReferenceAction("referenceScoreOpened"));
+  for (const link of document.querySelectorAll("#reference-melody a[download], #reference-opening a[download]")) {
+    link.addEventListener("click", () => rememberReferenceAction("referenceMidiRequested"));
+  }
+  let listeningUndoState = new Map();
+  let listeningRequest = null;
+  let pendingImport = null;
+  let physicalUndoState = [];
+  let activeAudio = null;
   for (const card of cards) {
     const audio = card.querySelector("audio");
+    audio.id = card.dataset.clip + "-player";
     const download = document.createElement("a");
     download.className = "wav-download";
     download.href = audio.src;
     download.download = card.dataset.clip + ".wav";
-    for (const [lang, label] of [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]]) {
+    const downloadLabels = audio.dataset.openingSrc
+      ? [["tr", "Tam kaydı indir (WAV)"], ["en", "Download WAV · full recording"]]
+      : [["tr", "WAV dosyasını indir"], ["en", "Download WAV"]];
+    for (const [lang, label] of downloadLabels) {
       const caption = document.createElement("span");
       caption.lang = lang;
       caption.dataset.ui = lang;
@@ -102,72 +211,501 @@
       download.append(caption);
     }
     download.setAttribute("aria-describedby", card.dataset.clip);
-    audio.after(download);
+    download.addEventListener("click", pauseReferences);
+    const restart = document.querySelector("#restart-control").content.firstElementChild.cloneNode(true);
+    restart.setAttribute("aria-describedby", card.dataset.clip);
+    restart.addEventListener("click", () => {
+      pauseReferences();
+      audio.currentTime = 0;
+      audio.play().catch(error => {
+        if (error.name !== "AbortError") audio.focus();
+      });
+    });
+    const loopControl = document.querySelector("#loop-control").content.firstElementChild.cloneNode(true);
+    const loop = loopControl.querySelector("input");
+    loop.setAttribute("aria-controls", audio.id);
+    loop.setAttribute("aria-describedby", card.dataset.clip);
+    loop.addEventListener("change", () => { audio.loop = loop.checked; });
+    // The browser's native media menu can also change the loop setting.
+    new MutationObserver(() => { loop.checked = audio.loop; }).observe(audio, {
+      attributes: true, attributeFilter: ["loop"]
+    });
+    audio.after(restart, loopControl, download);
+    if (audio.dataset.openingSrc) {
+      const openingControl = document.querySelector("#opening-control").content.firstElementChild.cloneNode(true);
+      const opening = openingControl.querySelector("input");
+      const downloads = document.querySelector("#opening-download").content.cloneNode(true);
+      const openingDownload = downloads.querySelector("a");
+      const openingHelp = downloads.querySelector("p");
+      const logicLink = downloads.querySelector(".opening-logic-link");
+      const songLanguage = card.dataset.clip.split("-")[0];
+      const logicRegion = document.querySelector("#reference-opening");
+      const pair = logicRegion?.querySelector('a.opening-pair[href="Logic/CHIMERA-Opening-' + songLanguage + '.zip"]');
+      if (pair) {
+        logicLink.addEventListener("click", event => {
+          event.preventDefault();
+          pauseReferences();
+          logicRegion.open = true;
+          pair.focus();
+        });
+      } else {
+        logicLink.remove();
+      }
+      if (excerptLinks.length) {
+        const trial = openingHelp.querySelector(".opening-trial-link");
+        trial.dataset.opening = card.dataset.clip;
+        setExcerptLanguage(trial);
+        excerptLinks.push(trial);
+      } else {
+        openingHelp.remove();
+      }
+      openingDownload.href = audio.dataset.openingSrc;
+      openingDownload.download = card.dataset.clip + "-first-two.wav";
+      openingDownload.setAttribute("aria-describedby", card.dataset.clip);
+      openingDownload.addEventListener("click", pauseReferences);
+      download.after(downloads);
+      opening.setAttribute("aria-controls", audio.id);
+      opening.setAttribute("aria-describedby", card.dataset.clip);
+      opening.addEventListener("change", () => {
+        audio.pause();
+        audio.src = opening.checked ? audio.dataset.openingSrc : download.href;
+        audio.load();
+        openingDownload.hidden = !opening.checked;
+        logicLink.hidden = !opening.checked;
+        openingHelp.hidden = !opening.checked || !excerptLinks.length;
+      });
+      audio.addEventListener("loadedmetadata", () => {
+        if (!Number.isFinite(audio.duration)) return;
+        const seconds = audio.duration.toFixed(2);
+        card.querySelector('.time [data-ui="tr"]').textContent = seconds.replace(".", ",") + " sn";
+        card.querySelector('.time [data-ui="en"]').textContent = seconds + " s";
+      });
+      loopControl.before(openingControl);
+    }
     const cursor = card.querySelector(".timeline line");
     if (cursor) {
       function followPlayback() {
-        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-        const position = (100 * audio.currentTime / audio.duration) + "%";
+        const duration = Number(audio.dataset.fullDuration) || audio.duration;
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        const position = (100 * audio.currentTime / duration) + "%";
         cursor.setAttribute("x1", position);
         cursor.setAttribute("x2", position);
       }
       audio.addEventListener("timeupdate", followPlayback);
       audio.addEventListener("seeked", followPlayback);
+      audio.addEventListener("loadedmetadata", followPlayback);
     }
     audio.addEventListener("play", () => {
-      for (const other of cards) {
-        if (other !== card) other.querySelector("audio").pause();
-      }
+      // A newer transport action may have paused this player before its event arrived.
+      if (audio.paused) return;
+      if (activeAudio && activeAudio !== audio) activeAudio.pause();
+      activeAudio = audio;
     });
+    card.querySelector("textarea[id]").addEventListener("input", () => listeningEdited(card));
     const choices = card.querySelectorAll("[data-pitch]");
     for (const choice of choices) choice.addEventListener("change", () => {
+      listeningEdited(card);
       for (const other of choices) other.value = choice.value;
       updateSave();
     });
     const details = card.querySelector("details");
-    if (details) details.classList.add("reference");
-    if (details) details.addEventListener("toggle", () => {
-      if (details.open) card.dataset.revealed = "true";
-    });
+    if (details) {
+      details.classList.add("reference");
+      onFirstDisclosure(details, () => { card.dataset.revealed = "true"; });
+    }
     card.append(document.querySelector("#physical-form").content.cloneNode(true));
-    const form = card.querySelector(".physical form");
-    function physicalObservation() {
-      const values = {};
-      for (const [field, value] of new FormData(form)) {
-        if (value.trim()) values[field] = value.trim();
+    const physical = card.querySelector(".physical");
+    physical.querySelector("summary").addEventListener("click", () => {
+      if (!physical.open) pauseReferences();
+    });
+    const form = physical.querySelector("form");
+    physicalForms.push({ card, form });
+    form.addEventListener("input", () => {
+      const remaining = physicalUndoState.filter(previous => previous.form !== form);
+      if (remaining.length !== physicalUndoState.length) {
+        setPhysicalUndo(remaining);
+        physicalStatus.innerHTML = remaining.length
+          ? `<span data-ui="tr">Bu karttaki düzenlemen korundu. İçe aktarmayı diğer ${remaining.length} kartta geri alabilirsin.</span><span lang="en" data-ui="en">Your edit on this card is kept. You can still undo the import on ${remaining.length} other ${remaining.length === 1 ? "card" : "cards"}.</span>`
+          : '<span data-ui="tr">Bu karttaki düzenlemen korundu. Geri alınacak kart kalmadı.</span><span lang="en" data-ui="en">Your edit on this card is kept. No cards remain to undo.</span>';
       }
-      return values;
-    }
-    function canExport(values) {
-      return values.output && values.profile && (values.heard || values.felt || values.afterStop);
-    }
-    function updatePhysicalSave() {
-      form.querySelector("button").disabled = !canExport(physicalObservation());
-    }
-    form.addEventListener("input", updatePhysicalSave);
-    window.addEventListener("pageshow", updatePhysicalSave);
+      if (pendingImport) {
+        pendingImport = null;
+        physicalLoad.value = "";
+        physicalStatus.innerHTML = '<span data-ui="tr">Yeni notun korundu. İçe aktarma durduruldu.</span><span lang="en" data-ui="en">Your edit was kept. Import stopped.</span>';
+      }
+      updatePhysicalSaves();
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
-      const values = physicalObservation();
-      if (!canExport(values)) return;
+      const observation = physicalRecord(card, form);
+      if (!observation) return;
       const source = document.querySelector("main").dataset;
       downloadJSON({
         schemaVersion: 1, evidence: "physical-trackpad-user-observation",
         tihuluCommit: source.engine, upstreamCommit: source.synth,
-        clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values
+        ...observation
       }, card.dataset.clip + "-trackpad-note.json");
     });
   }
+  const turkishSong = cards.find(card => card.dataset.clip === "tr-song");
+  const englishSong = cards.find(card => card.dataset.clip === "en-song");
+  if (turkishSong?.querySelector(".opening-control") && englishSong?.querySelector(".opening-control")) {
+    addSongComparison(turkishSong, englishSong, "Aynı bölümü İngilizce dinle", "Hear this part in English");
+    addSongComparison(englishSong, turkishSong, "Aynı bölümü Türkçe dinle", "Hear this part in Turkish");
+  }
+  function addSongComparison(from, to, tr, en) {
+    const button = document.createElement("button");
+    button.type = "button";
+    const target = to.querySelector("audio");
+    button.setAttribute("aria-controls", target.id);
+    for (const [lang, text] of [["tr", tr], ["en", en]]) {
+      const caption = document.createElement("span");
+      caption.lang = caption.dataset.ui = lang;
+      caption.textContent = text;
+      button.append(caption);
+    }
+    button.addEventListener("click", () => {
+      const targetOpening = to.querySelector(".opening-control input");
+      if (targetOpening.checked !== from.querySelector(".opening-control input").checked) targetOpening.click();
+      target.focus();
+      to.querySelector(".restart-reference").click();
+    });
+    from.querySelector(".restart-reference").after(button);
+  }
+  function physicalObservation(form) {
+    const values = {};
+    for (const [field, value] of new FormData(form)) {
+      if (value.trim()) values[field] = value.trim();
+    }
+    return values;
+  }
+  function firstMissingPhysicalField(values) {
+    if (!values.output) return "output";
+    if (!values.profile) return "profile";
+    if (!(values.heard || values.felt || values.afterStop)) return "heard";
+    return "";
+  }
+  function physicalRecord(card, form) {
+    const values = physicalObservation(form);
+    if (firstMissingPhysicalField(values)) return null;
+    return { clip: card.dataset.clip, wavSHA256: card.dataset.sha, ...values };
+  }
+  function physicalRecords() {
+    return physicalForms.flatMap(({ card, form }) => {
+      const observation = physicalRecord(card, form);
+      return observation ? [observation] : [];
+    });
+  }
+  const physicalDrafts = document.querySelector("#physical-drafts");
+  const repairLabels = {
+    output: { tr: "Çıkış aygıtını gir", en: "Enter the output device" },
+    profile: { tr: "Studio profilini gir", en: "Enter the Studio profile" },
+    heard: { tr: "Ses, titreşim veya Stop sonrası gözlemini gir", en: "Enter a sound, vibration or Stop observation" }
+  };
+  for (const entry of physicalForms) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      const field = firstMissingPhysicalField(physicalObservation(entry.form));
+      if (!field) return;
+      pauseReferences();
+      entry.form.closest("details").open = true;
+      entry.form.elements[field].focus();
+    });
+    item.append(button);
+    physicalDrafts.querySelector("ul").append(item);
+    entry.repairButton = button;
+  }
+  function updatePhysicalSaves() {
+    const observations = physicalRecords();
+    let hasDraft = false;
+    for (const { card, form, repairButton } of physicalForms) {
+      const values = physicalObservation(form);
+      const missing = firstMissingPhysicalField(values);
+      form.querySelector("button").disabled = Boolean(missing);
+      const partial = Boolean(missing && Object.keys(values).length);
+      repairButton.parentElement.hidden = !partial;
+      if (partial) {
+        hasDraft = true;
+        const title = card.querySelector('h2 [data-ui="' + language.value + '"]').textContent;
+        const label = title + " · " + repairLabels[missing][language.value];
+        if (repairButton.textContent !== label) repairButton.textContent = label;
+      }
+    }
+    physicalDrafts.hidden = !hasDraft;
+    physicalSave.disabled = observations.length === 0;
+    for (const counter of physicalProgress.querySelectorAll("[data-count]")) {
+      const field = counter.dataset.count;
+      const count = field === "records" ? observations.length : observations.filter(row => row[field]).length;
+      const text = count + " / " + cards.length;
+      if (counter.textContent !== text) counter.textContent = text;
+    }
+  }
+  physicalSave.addEventListener("click", () => {
+    const observations = physicalRecords();
+    if (!observations.length) return;
+    const source = document.querySelector("main").dataset;
+    downloadJSON({
+      schemaVersion: 1, evidence: "physical-trackpad-session-user-observation",
+      tihuluCommit: source.engine, upstreamCommit: source.synth, observations
+    }, "chimera-trackpad-session.json");
+  });
+  function hasOnlyFields(value, allowed) {
+    return value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).every(field => allowed.has(field)) &&
+      Object.keys(value).length === allowed.size;
+  }
+  async function readReceipt(file) {
+    if (file.size > {{MAX_SESSION_BYTES}}) throw new Error("file too large");
+    const bytes = await file.arrayBuffer();
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  }
+  function importedText(observation, field, limit, required, multiline = false) {
+    if (!(field in observation)) {
+      if (required) throw new Error("missing field");
+      return "";
+    }
+    const value = observation[field];
+    if (typeof value !== "string" || !value || value !== value.trim() || value.includes("\0") ||
+        value.length > limit || value.includes("\r") || (!multiline && value.includes("\n"))) {
+      throw new Error("invalid text");
+    }
+    return value;
+  }
+  function parsePhysicalSession(record) {
+    const singleClip = record?.evidence === "physical-trackpad-user-observation";
+    if (singleClip) {
+      const { schemaVersion, evidence, tihuluCommit, upstreamCommit, ...observation } = record;
+      record = { schemaVersion, evidence, tihuluCommit, upstreamCommit, observations: [observation] };
+    }
+    const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
+    if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
+        (!singleClip && record.evidence !== "physical-trackpad-session-user-observation")) {
+      throw new Error("invalid session");
+    }
+    const source = document.querySelector("main").dataset;
+    if (record.tihuluCommit !== source.engine || record.upstreamCommit !== source.synth ||
+        !Array.isArray(record.observations) || record.observations.length < 1 ||
+        record.observations.length > cards.length) {
+      throw new Error("wrong source");
+    }
+    const allowed = new Set(["clip", "wavSHA256", "output", "profile", "studioBuild", "heard", "felt", "afterStop"]);
+    const required = new Set(["clip", "wavSHA256", "output", "profile"]);
+    const seen = new Set();
+    const records = record.observations.map(observation => {
+      if (!observation || typeof observation !== "object" || Array.isArray(observation) ||
+          !Object.keys(observation).every(field => allowed.has(field)) ||
+          ![...required].every(field => field in observation)) {
+        throw new Error("invalid observation");
+      }
+      const clip = importedText(observation, "clip", 32, true);
+      const digest = importedText(observation, "wavSHA256", 64, true);
+      const entry = physicalForms.find(item => item.card.dataset.clip === clip);
+      if (!entry || seen.has(clip) || digest !== entry.card.dataset.sha) throw new Error("wrong clip");
+      seen.add(clip);
+      const values = {
+        output: importedText(observation, "output", 160, true),
+        profile: importedText(observation, "profile", 160, true),
+        studioBuild: importedText(observation, "studioBuild", 160, false),
+        heard: importedText(observation, "heard", 2000, false, true),
+        felt: importedText(observation, "felt", 2000, false, true),
+        afterStop: importedText(observation, "afterStop", 2000, false, true)
+      };
+      if (!(values.heard || values.felt || values.afterStop)) throw new Error("missing observation");
+      return { entry, values };
+    });
+    return { records, singleClip };
+  }
+  function physicalStatusMessage(ok, count = 0) {
+    physicalStatus.innerHTML = ok
+      ? `<span data-ui="tr">${count} fiziksel kayıt yüklendi.</span><span lang="en" data-ui="en">${count} physical ${count === 1 ? "record" : "records"} loaded.</span>`
+      : '<span data-ui="tr">Dosya bu prova ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this rehearsal.</span>';
+  }
+  function setPhysicalUndo(changes) {
+    physicalUndoState = changes;
+    physicalUndo.hidden = changes.length === 0;
+  }
+  function writePhysicalForm(form, values, open) {
+    for (const field of form.querySelectorAll("input, textarea")) field.value = values[field.name] || "";
+    form.closest(".physical").open = open;
+  }
+  physicalUndo.addEventListener("click", () => {
+    if (!physicalUndoState.length) return;
+    pendingImport = null;
+    physicalLoad.value = "";
+    const restored = physicalUndoState.length;
+    for (const { form, values, open } of physicalUndoState) writePhysicalForm(form, values, open);
+    setPhysicalUndo([]);
+    updatePhysicalSaves();
+    physicalStatus.innerHTML = `<span data-ui="tr">${restored} kartın önceki fiziksel prova alanları geri yüklendi.</span><span lang="en" data-ui="en">Previous physical rehearsal fields restored on ${restored} ${restored === 1 ? "card" : "cards"}.</span>`;
+    physicalLoad.focus({ preventScroll: true });
+  });
+  physicalLoad.addEventListener("change", async () => {
+    const file = physicalLoad.files && physicalLoad.files[0];
+    const request = {};
+    pendingImport = file ? request : null;
+    if (!file) return;
+    try {
+      const payload = await readReceipt(file);
+      if (pendingImport !== request) return;
+      const { records, singleClip } = parsePhysicalSession(payload);
+      pauseReferences();
+      const changes = [];
+      for (const entry of physicalForms) {
+        const imported = records.find(record => record.entry === entry);
+        if (!imported && singleClip) continue;
+        const { form } = entry;
+        const details = form.closest(".physical");
+        const values = Object.fromEntries(new FormData(form));
+        const nextValues = imported?.values || {};
+        const open = details.open;
+        const nextOpen = Boolean(imported) || open;
+        if (nextOpen === open && Object.keys(values).every(key => values[key] === (nextValues[key] || ""))) continue;
+        changes.push({ form, open, values });
+        writePhysicalForm(form, nextValues, nextOpen);
+      }
+      if (changes.length) setPhysicalUndo(changes);
+      updatePhysicalSaves();
+      physicalStatusMessage(true, records.length);
+    } catch (_) {
+      if (pendingImport === request) physicalStatusMessage(false);
+    } finally {
+      if (pendingImport === request) {
+        pendingImport = null;
+        physicalLoad.value = "";
+      }
+    }
+  });
+  language.addEventListener("change", updatePhysicalSaves);
+  window.addEventListener("pageshow", updatePhysicalSaves);
+  updatePhysicalSaves();
+  function setListeningUndo(changes) {
+    listeningUndoState = changes;
+    listeningUndo.hidden = changes.size === 0;
+  }
+  function listeningEdited(card) {
+    if (listeningUndoState.delete(card)) {
+      const remaining = listeningUndoState.size;
+      listeningUndo.hidden = remaining === 0;
+      listeningStatus.innerHTML = remaining
+        ? `<span data-ui="tr">Bu karttaki yanıtın korundu. İçe aktarmayı diğer ${remaining} kartta geri alabilirsin.</span><span lang="en" data-ui="en">Your answer on this card is kept. You can still undo the import on ${remaining} other ${remaining === 1 ? "card" : "cards"}.</span>`
+        : '<span data-ui="tr">Bu karttaki yanıtın korundu. Geri alınacak kart kalmadı.</span><span lang="en" data-ui="en">Your answer on this card is kept. No cards remain to undo.</span>';
+    }
+    if (!listeningRequest) return;
+    listeningRequest = null;
+    listeningLoad.value = "";
+    listeningStatus.innerHTML = '<span data-ui="tr">Yeni yanıtın korundu. İçe aktarma durduruldu.</span><span lang="en" data-ui="en">Your edit was kept. Import stopped.</span>';
+  }
+  function parseListeningNotes(record) {
+    const source = document.querySelector("main").dataset;
+    const root = new Set(["schemaVersion", "evidence", "tihuluCommit", "upstreamCommit", "observations"]);
+    if (record && Object.hasOwn(record, "openedSources")) root.add("openedSources");
+    for (const field of referenceFields) {
+      if (record && Object.hasOwn(record, field)) {
+        if (record[field] !== true) throw new Error("invalid reference action");
+        root.add(field);
+      }
+    }
+    if (!hasOnlyFields(record, root) || record.schemaVersion !== 1 ||
+        record.evidence !== "dry-wav-listener-observation" || record.tihuluCommit !== source.engine ||
+        record.upstreamCommit !== source.synth || !Array.isArray(record.observations) ||
+        !record.observations.length || record.observations.length > cards.length) throw new Error("invalid notes");
+    const seen = new Set();
+    function cardFor(row) {
+      const card = cards.find(card => card.dataset.clip === row.clip);
+      if (!card || card.dataset.sha !== row.wavSHA256 || seen.has(card)) throw new Error("wrong clip");
+      seen.add(card);
+      return card;
+    }
+    const records = record.observations.map(row => {
+      const fields = new Set(["clip", "wavSHA256", "note", "sourceTextOpened"]);
+      const hasPitch = Object.hasOwn(row, "firstToSecondPitch");
+      if (hasPitch) fields.add("firstToSecondPitch");
+      if (!hasOnlyFields(row, fields)) throw new Error("invalid fields");
+      const card = cardFor(row);
+      if (typeof row.sourceTextOpened !== "boolean" || (row.sourceTextOpened && !card.querySelector(".reference")) ||
+          typeof row.note !== "string" || row.note !== row.note.trim() || row.note.length > 2000 ||
+          /[\0\r]/.test(row.note) || (!row.note && !hasPitch)) throw new Error("invalid observation");
+      const choices = card.querySelectorAll("[data-pitch]");
+      if (hasPitch && (!row.firstToSecondPitch || !choices.length ||
+          !Array.from(choices[0].options).some(option => option.value === row.firstToSecondPitch))) {
+        throw new Error("invalid pitch");
+      }
+      return { card, row };
+    });
+    let openedCards = [];
+    if (root.has("openedSources")) {
+      const sources = record.openedSources;
+      if (!Array.isArray(sources) || !sources.length || sources.length > cards.length - records.length)
+        throw new Error("invalid source disclosures");
+      openedCards = sources.map(row => {
+        if (!hasOnlyFields(row, new Set(["clip", "wavSHA256"]))) throw new Error("invalid source fields");
+        const card = cardFor(row);
+        if (!card.querySelector(".reference")) throw new Error("missing source");
+        return card;
+      });
+    }
+    return { records, openedCards };
+  }
+  listeningLoad.addEventListener("change", async () => {
+    const file = listeningLoad.files[0];
+    const request = {};
+    listeningRequest = file ? request : null;
+    if (!file) return;
+    try {
+      const payload = await readReceipt(file);
+      if (listeningRequest !== request) return;
+      const { records, openedCards } = parseListeningNotes(payload);
+      for (const field of referenceFields) {
+        if (payload[field] === true) rememberReferenceAction(field);
+      }
+      const changes = new Map();
+      for (const { card, row } of records) {
+        const previous = { note: card.querySelector("textarea[id]").value, pitch: pitchAnswer(card) };
+        const pitch = row.firstToSecondPitch || "";
+        if (previous.note !== row.note || previous.pitch !== pitch) {
+          changes.set(card, previous);
+          writeListeningAnswer(card, row.note, pitch);
+        }
+        // Restoring an answer can record exposure to the source, but never erase it.
+        if (row.sourceTextOpened) card.dataset.revealed = "true";
+      }
+      for (const card of openedCards) card.dataset.revealed = "true";
+      if (changes.size) setListeningUndo(changes);
+      updateSave();
+      listeningStatus.innerHTML = `<span data-ui="tr">${records.length} dinleme notu yüklendi.</span><span lang="en" data-ui="en">Loaded listening notes: ${records.length}.</span>`;
+    } catch (_) {
+      if (listeningRequest === request) listeningStatus.innerHTML = '<span data-ui="tr">Dosya bu dinleme provası ile eşleşmiyor.</span><span lang="en" data-ui="en">File does not match this listening rehearsal.</span>';
+    } finally {
+      if (listeningRequest === request) {
+        listeningRequest = null;
+        listeningLoad.value = "";
+      }
+    }
+  });
+  function writeListeningAnswer(card, note, pitch) {
+    card.querySelector("textarea[id]").value = note;
+    for (const choice of card.querySelectorAll("[data-pitch]")) choice.value = pitch;
+  }
+  listeningUndo.addEventListener("click", () => {
+    if (!listeningUndoState.size) return;
+    listeningRequest = null;
+    listeningLoad.value = "";
+    const restored = listeningUndoState.size;
+    for (const [card, {note, pitch}] of listeningUndoState) writeListeningAnswer(card, note, pitch);
+    setListeningUndo(new Map());
+    updateSave();
+    listeningStatus.innerHTML = `<span data-ui="tr">${restored} kartın önceki dinleme yanıtları geri yüklendi.</span><span lang="en" data-ui="en">Previous listening answers restored on ${restored} ${restored === 1 ? "card" : "cards"}.</span>`;
+    listeningLoad.focus({ preventScroll: true });
+  });
   function pitchAnswer(card) {
     return card.querySelector("[data-pitch]")?.value || "";
   }
-  function updateSave() {
-    save.disabled = !cards.some(card => card.querySelector("textarea[id]").value.trim() || pitchAnswer(card));
+  function sourceWasOpened(card) {
+    return card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"));
   }
-  document.addEventListener("input", updateSave);
-  window.addEventListener("pageshow", updateSave);
-  save.addEventListener("click", () => {
-    const source = document.querySelector("main").dataset;
+  function listeningRecords() {
     const observations = [];
     for (const card of cards) {
       const note = card.querySelector("textarea[id]").value.trim();
@@ -175,14 +713,37 @@
       if (note || pitch) observations.push({
         ...(pitch ? { firstToSecondPitch: pitch } : {}),
         clip: card.dataset.clip, wavSHA256: card.dataset.sha, note,
-        sourceTextOpened: card.dataset.revealed === "true" || Boolean(card.querySelector(".reference[open]"))
+        sourceTextOpened: sourceWasOpened(card)
       });
     }
+    return observations;
+  }
+  function updateSave() {
+    const observations = listeningRecords();
+    save.disabled = observations.length === 0;
+    const names = observations.map(({clip}) =>
+      document.getElementById(clip).querySelector('[data-ui="' + language.value + '"]').textContent
+    );
+    const summary = names.length ? " · " + names.join(", ") : "";
+    const text = observations.length + " / " + cards.length + summary;
+    const selection = document.querySelector("#listening-selection");
+    if (selection.textContent !== text) selection.textContent = text;
+  }
+  language.addEventListener("change", updateSave);
+  document.addEventListener("input", updateSave);
+  window.addEventListener("pageshow", updateSave);
+  save.addEventListener("click", () => {
+    const source = document.querySelector("main").dataset;
+    const observations = listeningRecords();
     if (!observations.length) return;
     const record = {
-      schemaVersion: 1, evidence: "dry-wav-listener-observation",
+      schemaVersion: 1, evidence: "dry-wav-listener-observation", ...referenceActions,
       tihuluCommit: source.engine, upstreamCommit: source.synth, observations
     };
+    const answered = new Set(observations.map(row => row.clip));
+    const openedSources = cards.filter(card => !answered.has(card.dataset.clip) && sourceWasOpened(card))
+      .map(card => ({ clip: card.dataset.clip, wavSHA256: card.dataset.sha }));
+    if (openedSources.length) record.openedSources = openedSources;
     downloadJSON(record, "chimera-listening-notes.json");
   });
   function downloadJSON(record, filename) {
@@ -195,6 +756,181 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
+  function pauseReferences() {
+    for (const card of cards) card.querySelector("audio").pause();
+  }
+  for (const form of document.querySelectorAll(".physical form, form.logic-note")) {
+    form.addEventListener("focusin", event => {
+      if (event.target.matches("input, select, textarea, button")) pauseReferences();
+    });
+  }
+  for (const link of excerptLinks) link.addEventListener("click", pauseReferences);
+  for (const link of document.querySelectorAll("[data-component] a[download]")) {
+    link.addEventListener("click", pauseReferences);
+  }
+  const logicLoad = document.querySelector("#logic-load");
+  const logicUndo = document.querySelector("#logic-undo");
+  const logicForms = Array.from(document.querySelectorAll("form.logic-note"));
+  const logicDrafts = new Map();
+  let logicRequest = null;
+  let previousLogicNote = null;
+  function logicMessage(tr, en) {
+    const status = document.querySelector("#logic-status");
+    status.replaceChildren();
+    for (const [lang, text] of [["tr", tr], ["en", en]]) {
+      const span = document.createElement("span");
+      span.lang = span.dataset.ui = lang;
+      span.textContent = text;
+      status.append(span);
+    }
+  }
+  function updateLogicSave(form) {
+    const { hostVersion, observation } = form.elements;
+    form.querySelector("button").disabled = !(hostVersion.value.trim() && observation.value.trim());
+  }
+  function setLogicUndo(snapshot) {
+    previousLogicNote = snapshot;
+    logicUndo.hidden = snapshot === null;
+  }
+  function logicTrialKey(values) {
+    return values.mode + "/" + (values.songLanguage || "");
+  }
+  function rememberLogicTrial(form) {
+    form.dataset.draftMode = form.elements.mode.value;
+    form.dataset.draftSongLanguage = form.elements.songLanguage?.value || "";
+  }
+  function writeLogicNote(form, values) {
+    for (const [field, value] of Object.entries(values)) form.elements[field].value = value;
+    rememberLogicTrial(form);
+    updateLogicSave(form);
+  }
+  for (const form of logicForms) {
+    form.append(document.querySelector("#logic-note-fields").content.cloneNode(true));
+    const { hostVersion, observation, output, mode, songLanguage } = form.elements;
+    if (songLanguage) mode.closest("label").after(songLanguage.closest("label"));
+    logicDrafts.set(form, new Map());
+    rememberLogicTrial(form);
+    function switchTrial(event) {
+      const current = Object.fromEntries(new FormData(form));
+      const previous = { ...current, mode: form.dataset.draftMode };
+      if (songLanguage) previous.songLanguage = form.dataset.draftSongLanguage;
+      const previousKey = logicTrialKey(previous);
+      const currentKey = logicTrialKey(current);
+      if (previousKey === currentKey) return;
+      const drafts = logicDrafts.get(form);
+      // A fresh draft may acquire its first label. Imported or revisited
+      // observations stay with their saved trial, even if a label was blank.
+      const firstChoice = !previous[event.target.name] && !drafts.has(previousKey);
+      drafts.set(previousKey, previous);
+      writeLogicNote(form, drafts.get(currentKey) || {
+        ...current, observation: firstChoice ? current.observation : ""
+      });
+    }
+    mode.addEventListener("input", switchTrial);
+    songLanguage?.addEventListener("input", switchTrial);
+    const saveNote = form.querySelector("button");
+    const details = form.querySelector("details");
+    details.querySelector("summary").addEventListener("click", () => {
+      if (!details.open) pauseReferences();
+    });
+    form.addEventListener("input", () => {
+      if (previousLogicNote?.form === form) setLogicUndo(null);
+      if (logicRequest) {
+        logicRequest = null;
+        logicLoad.value = "";
+        logicMessage("Yeni notun korundu. İçe aktarma durduruldu.", "Your edit was kept. Import stopped.");
+      }
+      updateLogicSave(form);
+    });
+    window.addEventListener("pageshow", () => {
+      rememberLogicTrial(form);
+      updateLogicSave(form);
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      updateLogicSave(form);
+      if (saveNote.disabled) return;
+      const { component, componentSha256 } = form.closest("[data-component]").dataset;
+      const { midi, midiSha256 } = form.dataset;
+      const filename = [midi.slice(0, -4), mode.value, songLanguage?.value, "logic-note.json"]
+        .filter(Boolean).join("-");
+      downloadJSON({
+        schemaVersion: 1, evidence: "logic-host-user-observation",
+        component, componentSHA256: componentSha256, midi, midiSHA256: midiSha256,
+        hostVersion: hostVersion.value.trim(), observation: observation.value.trim(),
+        ...(output.value.trim() ? { output: output.value.trim() } : {}),
+        ...(mode.value ? { mode: mode.value } : {}),
+        ...(songLanguage?.value ? { songLanguage: songLanguage.value } : {})
+      }, filename);
+    });
+  }
+  logicLoad?.addEventListener("change", async () => {
+    const file = logicLoad.files[0];
+    const request = {};
+    logicRequest = file ? request : null;
+    if (!file) return;
+    try {
+      const note = await readReceipt(file);
+      if (logicRequest !== request) return;
+      const fields = new Set(["schemaVersion", "evidence", "component", "componentSHA256",
+        "midi", "midiSHA256", "hostVersion", "observation"]);
+      if (note && Object.hasOwn(note, "output")) fields.add("output");
+      const hasMode = note && Object.hasOwn(note, "mode");
+      if (hasMode) fields.add("mode");
+      const hasLanguage = note && Object.hasOwn(note, "songLanguage");
+      if (hasLanguage) fields.add("songLanguage");
+      if (!hasOnlyFields(note, fields) || note.schemaVersion !== 1 || note.evidence !== "logic-host-user-observation") {
+        throw new Error("invalid note");
+      }
+      const form = logicForms.find(item => item.dataset.midi === note.midi && item.dataset.midiSha256 === note.midiSHA256);
+      const kit = form?.closest("[data-component]").dataset;
+      if (!kit || note.component !== kit.component || note.componentSHA256 !== kit.componentSha256) throw new Error("wrong kit");
+      if (hasMode && !(note.mode === "Sing" || note.mode === "Play")) throw new Error("invalid mode");
+      const songLanguage = form.elements.songLanguage;
+      if (hasLanguage && (!songLanguage || !["tr", "en"].includes(note.songLanguage))) throw new Error("invalid sung language");
+      const values = {
+        mode: hasMode ? note.mode : "",
+        ...(songLanguage ? { songLanguage: hasLanguage ? note.songLanguage : "" } : {}),
+        hostVersion: importedText(note, "hostVersion", 160, true),
+        observation: importedText(note, "observation", 2000, true, true),
+        output: importedText(note, "output", 160, false)
+      };
+      const previous = Object.fromEntries(new FormData(form));
+      const drafts = logicDrafts.get(form);
+      if (Object.keys(values).some(key => values[key] !== previous[key])) {
+        setLogicUndo({ form, values: previous, drafts: new Map(drafts) });
+        if (logicTrialKey(previous) !== logicTrialKey(values)) drafts.set(logicTrialKey(previous), previous);
+        writeLogicNote(form, values);
+      }
+      // A reopened note belongs to its recorded trial, including blank labels.
+      drafts.set(logicTrialKey(values), values);
+      form.closest("details").open = true;
+      form.querySelector("details").open = true;
+      pauseReferences();
+      form.elements.observation.focus();
+      logicMessage("Logic prova notu açıldı.", "Logic rehearsal note loaded.");
+    } catch (_) {
+      if (logicRequest === request) logicMessage("Dosya bu Logic provasıyla eşleşmiyor.", "File does not match this Logic rehearsal.");
+    } finally {
+      if (logicRequest === request) {
+        logicRequest = null;
+        logicLoad.value = "";
+      }
+    }
+  });
+  logicUndo?.addEventListener("click", () => {
+    if (!previousLogicNote) return;
+    logicRequest = null;
+    logicLoad.value = "";
+    const { form, values, drafts } = previousLogicNote;
+    logicDrafts.set(form, drafts);
+    writeLogicNote(form, values);
+    setLogicUndo(null);
+    form.closest("details").open = true;
+    form.querySelector("details").open = true;
+    form.elements.observation.focus();
+    logicMessage("Önceki Logic prova notun geri yüklendi.", "Your previous Logic rehearsal fields were restored.");
+  });
 </script>
 </body>
 </html>

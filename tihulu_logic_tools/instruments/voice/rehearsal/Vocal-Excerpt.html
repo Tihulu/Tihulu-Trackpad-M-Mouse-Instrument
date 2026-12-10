@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHIMERA · Vokal kesiti / Vocal excerpt</title>
+<style>
+*{box-sizing:border-box}body{max-width:42rem;margin:auto;padding:2rem 1rem;font:1rem/1.5 system-ui;color:#172625;background:#f7f5ef}input,button{font:inherit;max-width:100%}label{display:block;margin:1rem 0}input{display:block}button{padding:.5rem 1rem}audio{display:block;width:100%;margin:1rem 0}[hidden]{display:none}
+#personal-trial { margin-top:1.5rem }
+#personal-note input,#personal-note textarea { display:block; font:inherit; width:100%; box-sizing:border-box }
+#download-name { display:block; overflow-wrap:anywhere }
+.repeat-control { display:flex; align-items:center; gap:.3rem; width:fit-content; cursor:pointer }
+html[data-ui=tr] [lang=en], html[data-ui=en] [lang=tr], html[data-ui] .separator { display:none }
+</style>
+<main>
+<h1><span lang="tr">Vokal kesiti</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Vocal excerpt</span></h1>
+<p lang="tr">Logic’ten tek vokal izini WAV olarak dışa aktar. Başlangıcı ve süreyi seç. Dosya bu cihazda işlenir.</p>
+<p lang="en">Bounce one isolated vocal from Logic as a WAV. Select a start time and duration. Your file stays on this device.</p>
+<p lang="tr">Önceki bir provaya dönmek için indirdiğin kesit WAV’ını seç. Başlangıcı 0 ve süreyi 30 saniyede bırakıp kesiti hazırla. Ardından fiziksel prova notu bölümünde kayıtlı JSON dosyanı aç.</p>
+<p lang="en">To resume a trial, choose the WAV excerpt you downloaded. Leave the start at 0 and the duration at 30 seconds, then prepare the excerpt. Open your saved JSON in the physical trial note section.</p>
+<p id="opening-source" hidden></p>
+<form id="selection">
+<label>WAV · mono/stereo · PCM 16/24/32 bit · float32<input id="file" type="file" accept=".wav,.wave,audio/wav" required></label>
+<section id="cue" hidden>
+<label for="source"><span lang="tr">Kaydı dinle</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Listen to source</span></label>
+<audio id="source" controls preload="metadata"></audio>
+<button type="button" id="mark-start" disabled><span lang="tr">Buradan başlat</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Set start here</span></button>
+<button type="button" id="mark-end" disabled><span lang="tr">Burada bitir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Set end here</span></button>
+</section>
+<label><span lang="tr">Başlangıç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start</span> (s)<input id="start" type="number" min="0" step=".001" value="0" required></label>
+<label><span lang="tr">Azami süre</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Maximum duration</span> (s)<input id="length" type="number" min=".001" max="30" step=".001" value="30" required></label>
+<button id="prepare-excerpt" type="submit"><span lang="tr">Kesiti hazırla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Prepare excerpt</span></button>
+</form>
+<p id="status" role="status"></p>
+<div id="result" hidden>
+<div id="excerpt-player-label"><span lang="tr">Kesiti dinle</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Listen to excerpt</span></div>
+<audio id="excerpt-player" aria-labelledby="excerpt-player-label" controls></audio>
+<label class="repeat-control"><input type="checkbox" id="repeat-excerpt" aria-controls="excerpt-player"><span lang="tr">Kesiti tekrarla</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Repeat excerpt</span></label>
+<button type="button" id="replay-source" aria-controls="source" disabled><span lang="tr">Kaynağı kesitin başından çal</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Play source from excerpt start</span></button>
+<a id="download" aria-describedby="download-name" download><span lang="tr">WAV’ı indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download WAV</span></a>
+<span id="download-name" dir="auto"></span>
+<button type="button" id="next-phrase" hidden><span lang="tr">Sonraki kesite geç</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Start next excerpt</span></button>
+<p lang="tr">Studio’da Audio File bölümünde konuşma için Voice, şarkı için Singing Voice profilini seç. Ardından Open Audio or MIDI File… ile WAV’ı aç.</p>
+<p lang="en">In Studio’s Audio File panel, select Voice for speech or Singing Voice for song. Choose Open Audio or MIDI File… to load your WAV.</p>
+<details id="personal-trial">
+<summary><span lang="tr">Bu kesit için fiziksel prova notu</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Physical trial note for this excerpt</span></summary>
+<p lang="tr">Studio’da bu kesiti denedikten sonra çıkışı, profili ve en az bir gözlemini yaz. Kaynağı değiştirmeden veya sayfayı kapatmadan önce notunu indir.</p>
+<p lang="en">After trying this excerpt in Studio, enter the output, profile and at least one observation. Download your note before changing the source file or closing the page.</p>
+<label><span lang="tr">Bu kesitin kayıtlı prova notunu aç (.json)</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Open a saved trial note for this excerpt (.json)</span><input id="personal-load" type="file" accept=".json,application/json"></label>
+<button id="personal-undo" type="button" hidden><span lang="tr">Önceki alanları geri getir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Restore previous fields</span></button>
+<form id="personal-note">
+<label><span lang="tr">Kullandığın çıkış</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Output used</span><input name="output" maxlength="160" required></label>
+<label><span lang="tr">Studio’da kullandığın profil</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Profile used in Studio</span><input name="profile" maxlength="160" required></label>
+<label><span lang="tr">Duyduğun ses</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Sound you heard</span><textarea name="heard" maxlength="2000" rows="2"></textarea></label>
+<label><span lang="tr">Hissettiğin titreşim</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Vibration you felt</span><textarea name="felt" maxlength="2000" rows="2"></textarea></label>
+<label><span lang="tr">Stop sonrasında ne oldu?</span><span class="separator" aria-hidden="true"> / </span><span lang="en">What happened after Stop?</span><textarea name="afterStop" maxlength="2000" rows="2"></textarea></label>
+<button id="personal-save" disabled><span lang="tr">Kesitin prova notunu indir</span><span class="separator" aria-hidden="true"> / </span><span lang="en">Download excerpt trial note</span></button>
+<span id="personal-status" role="status"></span>
+</form>
+</details>
+</div>
+</main>
+<script type="application/json" id="opening-wavs">{}</script>
+<script>
+const excerptLanguage = globalThis.location && new URLSearchParams(location.search).get("lang");
+function bilingual(tr, en) {
+  if (excerptLanguage === "tr") return tr;
+  if (excerptLanguage === "en") return en;
+  return tr + " / " + en;
+}
+function cueValue(position, duration, start, markingEnd, wav) {
+  if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || position > duration)
+    throw new Error(bilingual("Kayıttan bir konum seç", "Choose a position in the recording"));
+  const point = Math.round(position * 1000);
+  if (!markingEnd) {
+    if (position >= duration || point / 1000 >= duration) throw new Error(bilingual("Dosya sonundan önce başlat", "Choose a start before the end"));
+    return point / 1000;
+  }
+  // The final cue must cover the last frame even when EOF falls between milliseconds.
+  let end = point;
+  if (position === duration) {
+    if (wav) {
+      // Browser duration may be rounded. Use the same millisecond-to-frame rounding as the export.
+      end = Math.round(wav.frames * 1000 / wav.rate);
+      if (Math.round(end * wav.rate / 1000) < wav.frames) end++;
+    } else if (point / 1000 < duration) end++;
+  }
+  const span = end - Math.round(start * 1000);
+  if (!Number.isFinite(start) || start < 0 || span <= 0 || span > 30000)
+    throw new Error(bilingual("Bitişi başlangıçtan en fazla 30 sn sonrasına koy", "Set the end within 30 s after the start"));
+  return span / 1000;
+}
+
+function recuedStart(position, duration, markedEnd, wav) {
+  const start = cueValue(position, duration, 0, false);
+  const length = markedEnd === null ? null : cueValue(markedEnd, duration, start, true, wav);
+  return {start, length};
+}
+
+function readFloatAsPCM24(samples, offset) {
+  const sample = samples.getFloat32(offset, true);
+  if (!Number.isFinite(sample))
+    throw new Error(bilingual("Geçersiz ses örneği", "Non-finite audio sample"));
+  if (Math.abs(sample) > 1)
+    throw new Error(bilingual("Kesit tam ölçeği aşıyor. Kazancı azaltıp dışa aktar.", "Excerpt exceeds full scale. Lower the gain and bounce again."));
+  return Math.min(8388607, Math.round(sample * 8388608));
+}
+
+function readPaddedPCM24(samples, offset) {
+  // WAVE_FORMAT_EXTENSIBLE stores the valid bits on the left of the container.
+  if (samples.getUint8(offset) !== 0)
+    throw new Error(bilingual("24 bit PCM örneğinde dolgu baytı sıfır değil.", "Nonzero padding in a 24-bit PCM sample."));
+  return samples.getInt32(offset, true) >> 8;
+}
+
+async function convertToPCM24(selection, isCurrent, readSample) {
+  const blocks = [];
+  for (let at = 0; at < selection.size; at += 262144) {
+    const samples = new DataView(await selection.slice(at, at + 262144).arrayBuffer());
+    if (!isCurrent()) throw new Error(bilingual("İşlem iptal edildi", "Selection changed"));
+    const pcm = new Uint8Array(samples.byteLength / 4 * 3);
+    for (let i = 0, dest = 0; i < samples.byteLength; i += 4, dest += 3) {
+      const value = readSample(samples, i);
+      pcm[dest] = value;
+      pcm[dest + 1] = value >> 8;
+      pcm[dest + 2] = value >> 16;
+    }
+    blocks.push(pcm);
+  }
+  return new Blob(blocks);
+}
+
+function rejectWav() { throw new Error(bilingual("Desteklenmeyen veya eksik PCM WAV", "Unsupported or incomplete PCM WAV")); }
+
+async function readWavInfo(file, isCurrent = () => true) {
+  async function view(at, bytes) {
+    return new DataView(await file.slice(at, at + bytes).arrayBuffer());
+  }
+  function tag(v, at) { return String.fromCharCode(...new Uint8Array(v.buffer, at, 4)); }
+  if (file.size < 44) rejectWav();
+  const head = await view(0, 12);
+  const end = head.getUint32(4, true) + 8;
+  if (tag(head, 0) !== "RIFF" || tag(head, 8) !== "WAVE" || end > file.size) rejectWav();
+  let format, data, pos = 12, chunks = 0;
+  while (pos < end) {
+    if (!isCurrent()) throw new Error(bilingual("İşlem iptal edildi", "Selection changed"));
+    if (++chunks > 4096 || pos + 8 > end) rejectWav();
+    const h = await view(pos, 8);
+    const id = tag(h, 0), size = h.getUint32(4, true);
+    pos += 8;
+    // Some writers omit the RIFF pad after a complete final audio payload.
+    const payloadEnd = pos + size;
+    const nextChunk = id === "data" && payloadEnd === end ? end : payloadEnd + size % 2;
+    if (nextChunk > end) rejectWav();
+    if (id === "fmt ") {
+      if (format || size < 16) rejectWav();
+      format = await view(pos, Math.min(size, 40));
+      if (format.getUint16(0, true) === 0xfffe && size !== 40) rejectWav();
+    } else if (id === "data") {
+      if (data) rejectWav();
+      data = {offset:pos, size};
+    }
+    pos = nextChunk;
+  }
+  if (!format || !data) rejectWav();
+  const channels = format.getUint16(2,true), rate = format.getUint32(4,true);
+  const align = format.getUint16(12,true), bits = format.getUint16(14,true);
+  let encoding = format.getUint16(0, true);
+  let validBits = bits;
+  if (encoding === 0xfffe) {
+    // Only drop extensible metadata when ordinary mono/stereo PCM preserves its meaning.
+    const speakerMask = format.getUint32(20, true);
+    validBits = format.getUint16(18, true);
+    if (format.getUint16(16, true) !== 22 ||
+        (speakerMask !== 0 && speakerMask !== (channels === 1 ? 4 : 3))) rejectWav();
+    // PCM and IEEE float share the GUID suffix 0000-0010-8000-00aa00389b71.
+    const guidSuffix = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+    if (!guidSuffix.every((byte, i) => format.getUint8(28 + i) === byte)) rejectWav();
+    encoding = format.getUint32(24, true);
+  }
+  const isFloat = encoding === 3;
+  const paddedPCM24 = encoding === 1 && validBits === 24 && bits === 32;
+  if (validBits !== bits && !paddedPCM24) rejectWav();
+  if (encoding !== 1 && !isFloat) rejectWav();
+  if ((isFloat && bits !== 32) || ![1,2].includes(channels) || ![16,24,32].includes(bits) || rate < 8000 || rate > 192000 ||
+      align !== channels * bits / 8 || format.getUint32(8,true) !== rate * align || data.size % align) rejectWav();
+  return {format, data, frames:data.size / align, channels, align, rate, bits, isFloat, paddedPCM24};
+}
+
+async function excerpt(file, start, duration, isCurrent = () => true, knownWav) {
+  const {format, data, channels, align, rate, bits, isFloat, paddedPCM24} = knownWav || await readWavInfo(file, isCurrent);
+  // Restore exact millisecond cue values before rounding their absolute frame boundaries.
+  // Sub-millisecond selections also work for direct sample-level callers.
+  const frameAt = seconds => {
+    const milliseconds = seconds * 1000;
+    const nearest = Math.round(milliseconds);
+    if (Math.abs(milliseconds - nearest) <= Number.EPSILON * Math.max(1, milliseconds) * 2)
+      return Math.round(nearest * rate / 1000);
+    return Math.round(seconds * rate);
+  };
+  const first = frameAt(start);
+  if (!Number.isFinite(start) || start < 0 || first >= data.size / align ||
+      !Number.isFinite(duration) || duration <= 0 || duration > 30)
+    throw new Error(bilingual("Başlangıcı ve süreyi denetle", "Check start time and duration"));
+  const frames = Math.min(frameAt(start + duration), data.size / align) - first;
+  if (!frames) rejectWav();
+  const at = data.offset + first * align;
+  const selection = file.slice(at, at + frames * align);
+  const repack = isFloat || paddedPCM24;
+  const payload = repack
+    ? await convertToPCM24(selection, isCurrent, isFloat ? readFloatAsPCM24 : readPaddedPCM24)
+    : selection;
+  const bytes = payload.size, pad = bytes % 2;
+  const header = new DataView(new ArrayBuffer(44));
+  const raw = new Uint8Array(header.buffer);
+  for (const [at, text] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])
+    for (let i=0; i<text.length; i++) raw[at+i] = text.charCodeAt(i);
+  header.setUint32(4,36+bytes+pad,true);
+  header.setUint32(16,16,true);
+  raw.set(new Uint8Array(format.buffer, 0, 16), 20);
+  header.setUint16(20, 1, true);
+  header.setUint32(40,bytes,true);
+  if (repack) {
+    header.setUint32(28, rate * channels * 3, true);
+    header.setUint16(32, channels * 3, true);
+    header.setUint16(34, 24, true);
+  }
+  const endFrame = first + frames;
+  const nextTime = endFrame < data.size / align ? endFrame / rate : null;
+  return {blob:new Blob([raw,payload,new Uint8Array(pad)],{type:"audio/wav"}),pcm:payload,frames,rate,bits:repack ? 24 : bits,nextTime,firstFrame:first,endFrame};
+}
+</script>
+<script>
+if (excerptLanguage === "tr" || excerptLanguage === "en") {
+  document.documentElement.lang = excerptLanguage;
+  document.documentElement.dataset.ui = excerptLanguage;
+  document.title = "CHIMERA · " + bilingual("Vokal kesiti", "Vocal excerpt");
+}
+const form = document.querySelector("#selection"), result = document.querySelector("#result");
+const player = result.querySelector("audio"), link = result.querySelector("a"), message = document.querySelector("#status");
+const nextPhrase = document.querySelector("#next-phrase");
+const downloadName = document.querySelector("#download-name");
+const repeatExcerpt = document.querySelector("#repeat-excerpt");
+const replaySource = document.querySelector("#replay-source");
+let preparedStart = null;
+let nextTime = null;
+let firstDownloadRange = null;
+let preparedRange = null;
+
+const personalForm = document.querySelector("#personal-note");
+const personalTrial = document.querySelector("#personal-trial");
+const personalSave = document.querySelector("#personal-save");
+const personalStatus = document.querySelector("#personal-status");
+const personalLoad = document.querySelector("#personal-load");
+const personalUndo = document.querySelector("#personal-undo");
+const personalDrafts = new Map();
+let previousFields = null;
+let personalWav = null;
+let personalHash = null;
+let pendingNote = null;
+
+function observationFields() {
+  const values = {};
+  for (const [field, raw] of new FormData(personalForm)) {
+    const value = raw.trim();
+    if (value) values[field] = value;
+  }
+  return values;
+}
+
+function updateNoteButton() {
+  const fields = observationFields();
+  personalSave.disabled = !(personalWav && !pendingNote && fields.output && fields.profile &&
+    (fields.heard || fields.felt || fields.afterStop)) || Object.values(fields).some(value => value.includes("\0"));
+}
+
+function wavDigest() {
+  if (!personalHash) {
+    const wav = personalWav;
+    personalHash = wav.arrayBuffer()
+      .then(bytes => crypto.subtle.digest("SHA-256", bytes))
+      .then(hash => Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""))
+      .catch(error => {
+        if (personalWav === wav) personalHash = null;
+        throw error;
+      });
+  }
+  return personalHash;
+}
+
+function readTrialFields(note) {
+  const keys = ["schemaVersion", "evidence", "wavName", "wavSHA256", "output", "profile", "heard", "felt", "afterStop"];
+  if (!note || note.schemaVersion !== 1 || note.evidence !== "personal-excerpt-trackpad-user-observation" ||
+      typeof note.wavName !== "string" || !note.wavName.toLowerCase().endsWith(".wav") ||
+      typeof note.wavSHA256 !== "string" || !/^[a-f0-9]{64}$/.test(note.wavSHA256) ||
+      Object.keys(note).some(key => !keys.includes(key))) throw new Error("invalid receipt");
+  const fields = {};
+  for (const [name] of new FormData(personalForm)) {
+    const control = personalForm.elements[name];
+    const value = note[name];
+    if (value === undefined && !control.required) {
+      fields[name] = "";
+    } else {
+      if (typeof value !== "string" || !value || value !== value.trim() || value.length > control.maxLength ||
+          value.includes("\0") || value.includes("\r") || (control.tagName === "INPUT" && value.includes("\n"))) {
+        throw new Error("invalid field");
+      }
+      fields[name] = value;
+    }
+  }
+  if (!(fields.heard || fields.felt || fields.afterStop)) throw new Error("missing observation");
+  return fields;
+}
+
+function setUndo(fields) {
+  previousFields = fields;
+  personalUndo.hidden = !fields;
+}
+
+function writeTrialFields(fields) {
+  for (const [name, value] of Object.entries(fields)) personalForm.elements[name].value = value;
+  updateNoteButton();
+}
+
+personalLoad.addEventListener("change", async () => {
+  const file = personalLoad.files[0];
+  personalLoad.value = "";
+  if (!file || !personalWav) return;
+  const request = {};
+  pendingNote = request;
+  updateNoteButton();
+  try {
+    if (file.size > 160 * 1024) throw new Error("oversized note");
+    const text = new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer());
+    if (pendingNote !== request) return;
+    const note = JSON.parse(text);
+    const fields = readTrialFields(note);
+    const hash = await wavDigest();
+    if (pendingNote !== request) return;
+    if (note.wavSHA256 !== hash) {
+      personalStatus.textContent = bilingual("Bu not farklı bir WAV kesitine ait.", "This note belongs to a different WAV excerpt.");
+      return;
+    }
+    const before = Object.fromEntries(new FormData(personalForm));
+    if (Object.entries(fields).some(([name, value]) => before[name] !== value)) {
+      setUndo(before);
+      writeTrialFields(fields);
+    }
+    personalStatus.textContent = bilingual("Kesitin prova notu açıldı.", "Excerpt trial note loaded.");
+  } catch {
+    if (pendingNote === request) personalStatus.textContent = bilingual(
+      "Prova notu açılamadı. Bu kesitin JSON dosyasını seç.", "Could not open the trial note. Choose this excerpt’s JSON file.");
+  } finally {
+    if (pendingNote === request) {
+      pendingNote = null;
+      updateNoteButton();
+    }
+  }
+});
+
+personalUndo.addEventListener("click", () => {
+  if (!previousFields) return;
+  pendingNote = null;
+  writeTrialFields(previousFields);
+  setUndo(null);
+  personalForm.elements.output.focus();
+  personalStatus.textContent = bilingual("Önceki prova alanları geri yüklendi.", "Previous trial fields restored.");
+});
+
+personalForm.addEventListener("input", () => {
+  pendingNote = null;
+  setUndo(null);
+  personalStatus.textContent = "";
+  updateNoteButton();
+});
+
+personalForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  updateNoteButton();
+  if (personalSave.disabled) return;
+  const request = {};
+  pendingNote = request;
+  updateNoteButton();
+  try {
+    const fields = observationFields();
+    const hash = await wavDigest();
+    if (pendingNote !== request) return;
+    const note = {schemaVersion: 1, evidence: "personal-excerpt-trackpad-user-observation",
+      wavName: link.download, wavSHA256: hash,
+      ...fields};
+    const anchor = document.createElement("a");
+    const noteUrl = URL.createObjectURL(new Blob([JSON.stringify(note, null, 2) + "\n"], {type: "application/json"}));
+    anchor.href = noteUrl;
+    anchor.download = link.download.replace(/\.wav$/i, "-trackpad-note.json");
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(noteUrl), 1000);
+  } catch {
+    if (pendingNote === request) {
+      personalStatus.textContent = bilingual("WAV özeti hesaplanamadı. Notu yeniden indirmeyi dene.",
+        "The WAV checksum could not be calculated. Try downloading the note again.");
+    }
+  } finally {
+    if (pendingNote === request) {
+      pendingNote = null;
+      updateNoteButton();
+    }
+  }
+});
+
+function cueSeconds(frame, rate) {
+  const seconds = (frame / rate).toFixed(6);
+  // Keep milliseconds visible; show sub-millisecond digits for rounded frame boundaries.
+  return seconds.slice(0, -3) + seconds.slice(-3).replace(/0+$/, "") + "s";
+}
+
+repeatExcerpt.addEventListener("change", () => { player.loop = repeatExcerpt.checked; });
+new MutationObserver(() => { repeatExcerpt.checked = player.loop; }).observe(player, {
+  attributes: true, attributeFilter: ["loop"]
+});
+
+function updateSourceReplay() {
+  replaySource.disabled = preparedStart === null || source.currentSrc !== sourceURL ||
+    source.readyState < source.HAVE_METADATA || Boolean(source.error);
+}
+
+replaySource.addEventListener("click", async () => {
+  if (replaySource.disabled) return;
+  const token = generation;
+  player.pause();
+  try {
+    source.currentTime = preparedStart;
+    await source.play();
+  } catch (error) {
+    if (token === generation && error.name !== "AbortError")
+      message.textContent = bilingual("Kaynak çalınamadı.", "The source could not be played.");
+  }
+});
+
+function pauseAudition() {
+  source.pause();
+  player.pause();
+}
+
+personalTrial.querySelector("summary").addEventListener("click", () => {
+  if (!personalTrial.open) pauseAudition();
+});
+personalTrial.addEventListener("focusin", event => {
+  if (event.target.matches("input, textarea, button")) pauseAudition();
+});
+link.addEventListener("click", () => {
+  pauseAudition();
+  if (firstDownloadRange === null) firstDownloadRange = preparedRange;
+});
+let generation = 0, url;
+function clearResult() {
+  if (personalWav) {
+    const draft = Object.fromEntries(new FormData(personalForm));
+    if (Object.values(draft).some(Boolean)) personalDrafts.set(preparedRange, draft);
+    else personalDrafts.delete(preparedRange);
+  }
+  personalForm.reset();
+  setUndo(null);
+  personalTrial.open = false;
+  personalWav = null;
+  personalHash = null;
+  pendingNote = null;
+  personalSave.disabled = true;
+  personalStatus.textContent = "";
+  generation++;
+  nextTime = null;
+  preparedStart = null;
+  replaySource.disabled = true;
+  preparedRange = null;
+  nextPhrase.hidden = true;
+  player.pause();
+  repeatExcerpt.checked = player.loop = false;
+  player.removeAttribute("src");
+  player.load();
+  if (url) URL.revokeObjectURL(url);
+  url = null;
+  link.removeAttribute("href");
+  result.hidden = true;
+  message.textContent = "";
+}
+const source = document.querySelector("#source"), cue = document.querySelector("#cue");
+const fileInput = form.querySelector("#file"), start = form.querySelector("#start"), lengthField = form.querySelector("#length");
+const markStart = form.querySelector("#mark-start"), markEnd = form.querySelector("#mark-end");
+const openingSource = document.querySelector("#opening-source");
+let bundledFile = null;
+let sourceURL, sourceWav;
+let markedEnd = null;
+fileInput.addEventListener("change", () => {
+  clearResult();
+  personalDrafts.clear();
+  firstDownloadRange = null;
+  markedEnd = null;
+  source.pause();
+  source.removeAttribute("src");
+  if (sourceURL) URL.revokeObjectURL(sourceURL);
+  const file = fileInput.files[0];
+  openingSource.hidden = file !== bundledFile || !file;
+  sourceWav = null;
+  sourceURL = file ? URL.createObjectURL(file) : "";
+  cue.hidden = !file;
+  markStart.disabled = markEnd.disabled = true;
+  start.value = "0";
+  lengthField.value = "30";
+  if (sourceURL) source.src = sourceURL;
+  source.load();
+});
+source.addEventListener("loadedmetadata", updateSourceReplay);
+source.addEventListener("error", updateSourceReplay);
+source.addEventListener("loadedmetadata", async () => {
+  const current = source.currentSrc;
+  if (current !== sourceURL || !Number.isFinite(source.duration)) return;
+  let info;
+  try { info = await readWavInfo(fileInput.files[0], () => sourceURL === current); } catch { /* The browser may preview other formats. */ }
+  if (sourceURL !== current || source.error) return;
+  sourceWav = info;
+  markStart.disabled = markEnd.disabled = false;
+});
+source.addEventListener("error", () => {
+  if (!source.error || !sourceURL) return;
+  markStart.disabled = markEnd.disabled = true;
+  message.textContent = bilingual("Önizleme açılamadı. Süreleri elle girebilirsin.", "Preview unavailable. Enter times manually.");
+});
+let activeAudio = null;
+for (const audio of [source, player]) {
+  audio.addEventListener("play", () => {
+    if (audio.paused) return;
+    if (activeAudio && activeAudio !== audio) activeAudio.pause();
+    activeAudio = audio;
+  });
+  audio.addEventListener("pause", () => {
+    if (activeAudio === audio) activeAudio = null;
+  });
+}
+function mark(markingEnd) {
+  try {
+    const position = source.currentTime;
+    if (markingEnd) {
+      const length = cueValue(position, source.duration, start.valueAsNumber, true, sourceWav);
+      markedEnd = position;
+      lengthField.value = String(length);
+    } else {
+      const next = recuedStart(position, source.duration, markedEnd, sourceWav);
+      start.value = String(next.start);
+      if (next.length !== null) lengthField.value = String(next.length);
+    }
+    clearResult();
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+markStart.addEventListener("click", () => mark(false));
+markEnd.addEventListener("click", () => mark(true));
+nextPhrase.addEventListener("click", () => {
+  if (nextTime === null) return;
+  const boundary = nextTime;
+  clearResult();
+  markedEnd = null;
+  // Manual and marked cues use the millisecond grid. Seeking uses the actual sample time.
+  start.value = String(Math.round(boundary * 1000) / 1000);
+  source.pause();
+  if (!markStart.disabled) source.currentTime = boundary;
+  start.focus();
+  message.textContent = bilingual("Sonraki kesitin bitişini işaretle veya kesiti hazırla.", "Set the next end or prepare the excerpt.");
+});
+function selectionEdited(event) {
+  if (event.target === start || event.target === lengthField) markedEnd = null;
+  clearResult();
+}
+form.addEventListener("input", selectionEdited);
+form.addEventListener("change", selectionEdited);
+async function hasSignal(pcm, token) {
+  // All supported export formats use signed PCM. Digital silence is all zero bytes.
+  const blockSize = 256 * 1024;
+  for (let offset = 0; offset < pcm.size && token === generation; offset += blockSize) {
+    const bytes = new Uint8Array(await pcm.slice(offset, offset + blockSize).arrayBuffer());
+    if (bytes.some(byte => byte !== 0)) return true;
+  }
+  return false;
+}
+async function prepareExcerpt(openTrial = false) {
+  source.pause();
+  clearResult();
+  const token = generation, file = form.querySelector("#file").files[0];
+  try {
+    const take = await excerpt(file, form.querySelector("#start").valueAsNumber, form.querySelector("#length").valueAsNumber, () => token === generation, sourceWav);
+    if (token !== generation) return;
+    const signal = await hasSignal(take.pcm, token);
+    if (token !== generation) return;
+    url = URL.createObjectURL(take.blob);
+    link.href = player.src = url;
+    preparedStart = take.firstFrame / take.rate;
+    updateSourceReplay();
+    preparedRange = cueSeconds(take.firstFrame, take.rate) + "-" + cueSeconds(take.endFrame, take.rate);
+    const suffix = firstDownloadRange === null || preparedRange === firstDownloadRange ? "" : "-" + preparedRange;
+    const completeOpening = file === bundledFile && take.firstFrame === 0 && take.nextTime === null;
+    link.download = completeOpening ? file.name : file.name.replace(/\.wave?$/i, "") + "-excerpt" + suffix + ".wav";
+    downloadName.textContent = link.download;
+    personalWav = take.blob;
+    const draft = personalDrafts.get(preparedRange);
+    if (draft) {
+      for (const [field, value] of Object.entries(draft)) personalForm.elements[field].value = value;
+      personalTrial.open = true;
+    }
+    updateNoteButton();
+    nextTime = take.nextTime;
+    nextPhrase.hidden = nextTime === null;
+    result.hidden = false;
+    if (openTrial) personalTrial.open = true;
+    message.textContent = (take.frames / take.rate).toFixed(3) + " s · " + take.rate + " Hz · PCM" + take.bits;
+    if (!signal) message.textContent += " · " + bilingual(
+      "Bu kesitteki tüm ses örnekleri sıfır. Başka bir aralık seçebilir veya Logic çıkışını kontrol edebilirsin.",
+      "Every audio sample in this excerpt is zero. Try another range or check the Logic output."
+    );
+  } catch (error) {
+    if (token === generation) message.textContent = error.message;
+  }
+}
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  prepareExcerpt();
+});
+
+const openingKey = new URLSearchParams(location.search).get("opening");
+if (openingKey === "tr-song" || openingKey === "en-song") {
+  try {
+    const encoded = JSON.parse(document.querySelector("#opening-wavs").textContent)[openingKey];
+    if (typeof encoded !== "string" || !encoded.length) throw new Error();
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    bundledFile = new File([bytes], openingKey + "-first-two.wav", {type: "audio/wav"});
+    const transfer = new DataTransfer();
+    transfer.items.add(bundledFile);
+    fileInput.files = transfer.files;
+    bundledFile = fileInput.files[0];
+    openingSource.textContent = openingKey === "tr-song"
+      ? bilingual("Türkçe şarkı · ilk iki hece", "Turkish song · first two syllables")
+      : bilingual("İngilizce şarkı · ilk iki hece", "English song · first two syllables");
+    fileInput.dispatchEvent(new Event("change", {bubbles: true}));
+    prepareExcerpt(true);
+  } catch {
+    message.textContent = bilingual("Bu pakette kesit açılamadı. İndirdiğin kısa WAV dosyasını seç.",
+      "Could not open the cut in this kit. Choose the short WAV you downloaded.");
+  }
+}
+</script>
+</html>
