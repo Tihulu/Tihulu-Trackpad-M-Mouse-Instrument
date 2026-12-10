@@ -119,7 +119,7 @@ export function midiTuningOptions(lang) {
   const say=(en,turkish)=>tr(lang,en,turkish);
   return [
     ['melody',say('Melody · one channel','Melodi · tek kanal')],
-    ['mpe',say('Chords · Logic MIDI Mono / MPE','Akorlar · Logic MIDI Mono / MPE')],
+    ['mpe',say('Chords · MPE / MIDI Mono','Akorlar · MPE / MIDI Mono')],
     ['voices',say('Separate channels for tuned voices','Komalı sesler ayrı kanallarda')],
     ['nearest',say('Nearest semitone · 12-TET','En yakın yarım ses · 12-TET')]
   ];

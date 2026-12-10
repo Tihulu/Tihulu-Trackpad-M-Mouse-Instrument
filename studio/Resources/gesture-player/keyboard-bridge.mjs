@@ -127,6 +127,9 @@ export function bridgeKeyboard(engine, {input, port, channel, controllers, onNot
   input.addEventListener("statechange",state);
   return {
     releaseKeyboardNotes(){releaseKeys();onNotes?.([]);},
+    adoptControl(control){
+      for(const [id,cc] of forwarded)if(control==='pitch'?id==='pitch':id!=='pitch'&&cc===control)forwarded.delete(id);
+    },
     update(pitches,values,options={}) {
       if (stopped) throw Error("Keyboard input closed.");
       cameraPitches=pitches;camera=values;cameraOptions=options;return render();

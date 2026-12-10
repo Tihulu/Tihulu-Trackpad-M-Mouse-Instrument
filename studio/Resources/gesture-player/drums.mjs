@@ -9,13 +9,19 @@ export const drumKit = Object.freeze([
   {id:"crash", name:"Crash", key:"k"}
 ]);
 
-/** A strike needs a quiet interval and a fresh acceleration crossing. */
+/**
+ * A quiet baseline starts a session. Flowing strokes then alternate a measured
+ * return along the first strike's axis and a fresh forward threshold crossing.
+ * The return itself never sounds; changing grip still needs a quiet baseline.
+ */
 export class AirDrumGesture {
-  constructor(threshold = 8) { this.configure(threshold); }
+  constructor(threshold = 8, options = {}) { this.configure(threshold, options); }
 
-  configure(threshold) {
+  configure(threshold, {response = this.response ?? "rebound"} = {}) {
     if (![6,8,11].includes(threshold)) throw Error("Choose a supported strike sensitivity.");
+    if (!["rebound","quiet"].includes(response)) throw Error("Choose a supported strike response.");
     this.threshold = threshold;
+    this.response = response;
     this.reset();
   }
 
@@ -24,6 +30,13 @@ export class AirDrumGesture {
     this.lastSample = null;
     this.lastStrike = -Infinity;
     this.ready = false;
+    this.phase = "arming";
+    this.axis = null;
+    this.previousProjection = null;
+    this.returnStart = null;
+    this.returnLast = null;
+    this.returnImpulse = 0;
+    this.returnConfirmed = false;
   }
 
   sample(acceleration, now) {
@@ -31,21 +44,95 @@ export class AirDrumGesture {
     if (!Number.isFinite(now) || now < 0 || !axes ||
         !axes.every(value => Number.isFinite(value) && Math.abs(value) <= 100)) {
       this.reset();
-      return {state:"invalid"};
+      return {state:"invalid",phase:this.phase};
     }
     if (this.lastSample !== null && (now < this.lastSample || now - this.lastSample > 400)) this.reset();
+    // Replayed samples cannot supply the second observation of a return stroke.
+    if (now === this.lastSample) return {state:this.ready ? "ready" : "waiting",phase:this.phase};
     this.lastSample = now;
     const magnitude = Math.hypot(...axes);
     if (magnitude <= 3) {
       this.quietSince ??= now;
-      if (now - this.quietSince >= 70 && now - this.lastStrike >= 130) this.ready = true;
-      return {state:this.ready ? "ready" : "waiting"};
+      if (now - this.quietSince >= 70 && now - this.lastStrike >= 130) {
+        this.ready = true;
+        this.phase = "ready";
+        // A settled phone can choose a new strike direction without inheriting
+        // the previous grip, rebound or momentum.
+        this.axis = null;
+        this.returnConfirmed = false;
+      }
+    } else this.quietSince = null;
+    if (this.ready) {
+      if (magnitude >= this.threshold) return this.strike(axes, magnitude, now);
+      return {state:"ready",phase:"ready"};
     }
-    this.quietSince = null;
-    if (!this.ready || magnitude < this.threshold) return {state:this.ready ? "ready" : "waiting"};
+
+    if (this.response !== "rebound" || !this.axis) return {state:"waiting",phase:this.phase};
+    // A long pause or turning the phone cannot reuse an old stroke axis. The
+    // sample delivery watchdog remains independent of this gesture deadline.
+    if (now - this.lastStrike > 650) {
+      this.axis = null;
+      this.phase = "arming";
+      return {state:"waiting",phase:this.phase};
+    }
+    const projection = axes.reduce((sum, value, i) => sum + value * this.axis[i], 0);
+    const previous = this.previousProjection;
+    this.previousProjection = projection;
+    const aligned = Math.abs(projection) >= magnitude * .72;
+    const returning = aligned && projection <= -Math.max(2.4, this.threshold * .30);
+    if (returning) {
+      // Require actual reverse travel evidence across fresh samples, not one
+      // noisy sign flip or the negative half of a very short vibration.
+      if (this.returnLast === null || now - this.returnLast > 90) {
+        this.returnStart = now;
+        this.returnImpulse = 0;
+        this.returnConfirmed = false;
+      } else {
+        this.returnImpulse += -projection * Math.min(45, now - this.returnLast) / 1000;
+      }
+      this.returnLast = now;
+      if (now - this.returnStart >= 12 && this.returnImpulse >= this.threshold * .009) {
+        this.returnConfirmed = true;
+        this.phase = "rebound";
+      }
+    } else if (magnitude >= this.threshold && !aligned) {
+      // Strong sideways movement invalidates this return rather than priming a
+      // hit when the player next changes direction.
+      this.returnStart = this.returnLast = null;
+      this.returnImpulse = 0;
+      this.returnConfirmed = false;
+      this.phase = "strike";
+    }
+    if (this.returnLast !== null && now - this.returnLast > 180) {
+      this.returnStart = this.returnLast = null;
+      this.returnImpulse = 0;
+      this.returnConfirmed = false;
+      this.phase = "strike";
+    }
+    const crossing = aligned && projection >= this.threshold && previous < this.threshold;
+    if (crossing && this.returnConfirmed) {
+      // Consume a crossing even when it is too early: a sustained acceleration
+      // must not become a delayed hit when the minimum interval elapses.
+      const deliberate = now - this.lastStrike >= 75 && now - this.returnStart >= 24;
+      this.returnStart = this.returnLast = null;
+      this.returnImpulse = 0;
+      this.returnConfirmed = false;
+      this.phase = "strike";
+      if (deliberate) return this.strike(axes, magnitude, now);
+    }
+    return {state:"waiting",phase:this.phase};
+  }
+
+  strike(axes, magnitude, now) {
     this.ready = false;
     this.lastStrike = now;
-    return {state:"hit", velocity:Math.min(1, .45 + (magnitude - this.threshold) / 22)};
+    this.phase = "strike";
+    this.axis = axes.map(value => value / magnitude);
+    this.previousProjection = magnitude;
+    this.returnStart = this.returnLast = null;
+    this.returnImpulse = 0;
+    this.returnConfirmed = false;
+    return {state:"hit",phase:this.phase,velocity:Math.min(1, .45 + (magnitude - this.threshold) / 22)};
   }
 }
 

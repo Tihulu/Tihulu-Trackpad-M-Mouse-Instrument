@@ -42,7 +42,10 @@ jobs:
       - name: Check the editor bridge and instrument asset references
         run: |
           node --test studio/scripts/test-gamepad-drum-kits.mjs
+          node --test studio/scripts/test-song-import.mjs
           node daw-plugins/studios/test-bridge.mjs
+          node --test daw-plugins/studios/gamepad/test-mac-controller.mjs
+          node --test daw-plugins/studios/pocket/test-bluetooth.mjs
           python3 -m unittest discover -s daw-plugins/studios/hand -p 'test_*.py'
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -56,9 +59,27 @@ jobs:
           "$RUNNER_TEMP/tihulu-playwright/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/tihulu-playwright/bin/python" -m playwright install --with-deps chromium
           "$RUNNER_TEMP/tihulu-playwright/bin/python" studio/scripts/test-gamepad-drum-preset-ui.py
+          "$RUNNER_TEMP/tihulu-playwright/bin/python" studio/scripts/test-studio-song-library.py
           "$RUNNER_TEMP/tihulu-playwright/bin/python" daw-plugins/studios/pocket/test-pairing.py
       - name: Configure the instrument and controllers
         run: cmake -S daw-plugins -B build-daw -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Verify the Scale VST host and song editor before the remaining bundles
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S daw-plugins -B build-daw -DTIHULU_HOST_CHECK_SCALE_ONLY=ON
+          cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluScaleSongCheck
+          python3 daw-plugins/tests/report-scale-symbols.py build-daw
+          set +e
+          ctest --test-dir build-daw -C Release --output-on-failure -R '^(ScaleHostRoundTrip|scale_song_library)$'
+          result=$?
+          if [ "$result" -ne 0 ]; then python3 daw-plugins/tests/report-host-crash.py build-daw; fi
+          cmake -S daw-plugins -B build-daw -DTIHULU_HOST_CHECK_SCALE_ONLY=OFF || exit $?
+          exit "$result"
+      - name: Verify native Pocket MIDI and Gamepad editor cleanup
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build build-daw --config Release --target TihuluPocketSystemMidiCheck TihuluMacGamepadViewCheck
+          ctest --test-dir build-daw -C Release --verbose -R '^(pocket_system_midi|mac_gamepad_editor_lease)$'
       - name: Build the plug-in bundles and test host
         run: cmake --build build-daw --config Release
       - name: Play the camera and Xbox editors from the packaged assets
@@ -71,7 +92,20 @@ jobs:
         run: xvfb-run -a ctest --test-dir build-daw -C Release --output-on-failure
       - name: Play the VST3 bundles on macOS
         if: runner.os == 'macOS'
-        run: ctest --test-dir build-daw -C Release --output-on-failure
+        run: |
+          set +e
+          ctest --test-dir build-daw -C Release --output-on-failure
+          result=$?
+          if [ "$result" -ne 0 ]; then python3 daw-plugins/tests/report-host-crash.py build-daw; fi
+          exit "$result"
+      - name: Preserve native test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-Plugin-Test-Diagnostics-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            build-daw/Testing/Temporary/*.log
+          if-no-files-found: warn
       - name: Validate Audio Units
         if: runner.os == 'macOS'
         run: |
@@ -98,4 +132,40 @@ jobs:
         with:
           name: Tihulu-DAW-Plugins-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/tihulu-plugins/*.zip
+          if-no-files-found: error
+
+  windows-studios:
+    name: Build and play Pocket and Gamepad VST3 · Windows x64
+    runs-on: windows-2025
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: cmake -S daw-plugins -B build-daw -A x64 -DBUILD_TESTING=ON
+      - run: cmake --build build-daw --config Release --target TihuluPluginHostCheck TihuluGamepadReturnCheck TihuluPocketSystemMidiCheck --parallel 3
+      - run: ctest --test-dir build-daw -C Release -R "StudioPairHostRoundTrip|gamepad_daw_rumble_return|pocket_system_midi" --output-on-failure
+      - name: Package the two VST3 instruments
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/studio-pair"
+          foreach ($kind in 'Pocket','Gamepad') {
+            $bundle = "build-daw/Tihulu${kind}StudioFX_artefacts/Release/VST3/Tihulu $kind Studio FX.vst3"
+            if (!(Test-Path "$bundle/Contents/Resources/tihulu-editor.zip")) { throw "Missing $kind editor" }
+            Copy-Item -Recurse $bundle "$env:RUNNER_TEMP/studio-pair"
+          }
+          $pair = "$env:RUNNER_TEMP/studio-pair"
+          Copy-Item 'daw-plugins/README.md','daw-plugins/README.tr.md','LICENSE','LICENSE-MIT','LICENSING.md' $pair
+          Copy-Item -Recurse 'studio/Resources/gesture-player/licenses' "$pair/Third-Party"
+          Copy-Item 'studio/Resources/gesture-player/SONG_DATA_LICENSE.md' "$pair/Third-Party"
+          git rev-parse HEAD | Set-Content "$pair/BUILD.txt"
+          git archive --format=zip --prefix=Tihulu-Plugin-Source/ -o "$pair/Tihulu-Plugin-Source.zip" HEAD daw-plugins .github/workflows/daw-plugins.yml LICENSE LICENSE-MIT LICENSING.md studio/Resources/gesture-player studio/Resources/mobile-studio studio/Resources/gamepad-studio studio/Resources/shared studio/Resources/published-studio-camera studio/scripts/prepare-hand-landmarker.py studio/Package.swift studio/Sources studio/Tests
+          Compress-Archive "$env:RUNNER_TEMP/studio-pair/*" "$env:RUNNER_TEMP/Tihulu-Studio-VST3-Windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tihulu-Studio-VST3-Windows-x64
+          path: ${{ runner.temp }}/Tihulu-Studio-VST3-Windows-x64.zip
           if-no-files-found: error

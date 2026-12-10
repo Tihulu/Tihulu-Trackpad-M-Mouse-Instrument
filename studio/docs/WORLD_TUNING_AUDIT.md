@@ -6,7 +6,7 @@ Audited on 2026-12-05. The scope covers all 74 existing World records, six added
 
 The 74 existing numeric recipes were checked against the selected tables, raw data rows and mathematical definitions listed below, with their finite or periodic treatment recorded explicitly. Existing presets retain their original numeric pitches. The changes expand the Nihavend vocabulary, separate 53-EDO from exact AEU ratios, and describe each source's evidence more precisely.
 
-The catalog now contains 80 World records and the camera catalog contains 113 entries including classical and jazz scales. Eight references remain finite. The other 105 camera entries repeat at the octave. All degrees, including every degree of 128-EDO, are covered by independent reference fixtures and per-voice routing tests.
+The catalog now contains 100 World records and the camera catalog contains 133 entries including classical and jazz scales. Eight references remain finite. The other 125 camera entries repeat at the octave. All degrees, including every degree of 128-EDO, are covered by independent reference fixtures and per-voice routing tests.
 
 The checks establish numeric transcription and model implementation for the selected references. Performance interpretation also depends on melodic direction, tonal hierarchy, attraction, ornamentation and the intonation of a particular performer or ensemble. Those aspects require evidence beyond a fixed pitch collection. Approximate, theoretical, source-specific and mathematical records keep distinct labels.
 
@@ -200,3 +200,26 @@ Refresh the camera data with `UPDATE_HAND_STUDIO_SCALES=1 swift test --filter ha
 - **D**: McBride, Passmore and Tlusty (2023), [DaMuSc paper](https://doi.org/10.1371/journal.pone.0284851) and the raw [measured scales](https://github.com/jomimc/DaMuSc/blob/c5efe878075d872ca59437d9853cde7642f5ea7f/Data/measured_scales.csv), with individual source IDs retained above.
 - **T**: Jay Rahn (2019), *Equiheptatonic Tuning in Thai Classical Music: Strict Propriety and Step Sizes*.
 - **S**: M. Kemal Karaosmanoglu (2012), SymbTr, and the [individual text score](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/nihavent--sarki--kapali_curcuna--kimseye_etmem--kemani_sarkis_efendi.txt). The separate [MusicXML](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/MusicXML/nihavent--sarki--kapali_curcuna--kimseye_etmem--kemani_sarkis_efendi.xml) was compared for pitch-conversion differences.
+
+
+## December 2026 repertoire extension
+
+Twenty additional source-labelled records are covered by the same independent
+native fixture and generated-camera parity checks:
+
+- Seventeen `gr.*` records transcribe Grifsas (2016), Table 1, p.10, as fixed-fret
+  12-TET bouzouki models. Distinct names and ascending/descending Rast forms are
+  retained. Turkish makam and Eastern Rome chant models are unchanged.
+- `az.bayati-shiraz` folds Hajibeyov example 161 to a contextual pitch-class
+  collection. The lower leading tone and alternative sixths are explicitly
+  documented; it is a theoretical comparison, not measured mugham tuning.
+- `az.ayriliq-symbtr53` preserves Koma53 pitch classes from the immutable Turkish
+  transcription of Ayriliq. The separate Bayati-Shiraz identity comes from the
+  Azerbaijani conservatory analysis.
+- `ge.score-diatonic` is an explicitly approximate 12-TET notation comparison
+  for six named Georgian examples. No universal Georgian tuning is inferred.
+
+Full provenance, exact tempo beat-unit conversions, variant handling and musical
+limits are recorded in `Resources/gesture-player/SONG_DATA_LICENSE.md`. Group
+labels changed to Turkish / Anatolian and Eastern Rome while all existing IDs
+remain stable. These additions do not claim new physical-device validation.

@@ -42,6 +42,9 @@ inline std::optional<double> pitchForKey(Tuning tuning, int key) {
 class Engine {
 public:
     static constexpr int keyboardLane = 16; // The editor never releases a host MIDI voice.
+    static constexpr int firstPadLane = 17;
+    static constexpr int padCount = 5;
+    static constexpr int laneCount = firstPadLane + padCount;
     static constexpr int maxVoices = 32;
     void prepare(double rate) {
         sampleRate = std::max(1000.0, rate);
@@ -70,12 +73,20 @@ public:
     void setPanelSustain(bool held) {
         if (panelSustain == held) return;
         panelSustain = held;
-        if (!held) for (int lane = 0; lane <= keyboardLane; ++lane) releaseTails(lane);
+        if (!held) for (int lane = 0; lane < laneCount; ++lane) releaseTails(lane);
     }
     void noteOn(int lane, int key, int velocity, Tuning tuning) {
         if (velocity == 0) { noteOff(lane, key); return; }
         auto pitch = pitchForKey(tuning, key);
-        if (!pitch || !panel.contains(*pitch)) return;
+        if (!pitch) return;
+        noteOnPitch(lane, key, velocity, *pitch);
+    }
+    // Pad keys identify voices within their own lane. The stored pitch already
+    // contains each song note's cents and must bypass keyboard scale remapping.
+    void noteOnPitch(int lane, int key, int velocity, double pitch) {
+        if (!validLane(lane) || key < 0 || key > 127 || velocity < 0 || velocity > 127) return;
+        if (velocity == 0) { noteOff(lane, key); return; }
+        if (!std::isfinite(pitch) || pitch < 0 || pitch > 127 || !panel.contains(pitch)) return;
         auto it = std::find_if(voices.begin(), voices.end(), [](const Voice& v){ return !v.active; });
         if (it == voices.end()) {
             it = std::min_element(voices.begin(), voices.end(), [](const Voice& a, const Voice& b) {
@@ -88,12 +99,13 @@ public:
         it->active = it->down = true;
         it->key = key;
         it->lane = lane;
-        it->pitch = *pitch;
+        it->pitch = pitch;
         it->order = ++serial;
         it->level = velocity / 127.0;
         tune(*it);
     }
     void noteOff(int lane, int key) {
+        if (!validLane(lane) || key < 0 || key > 127) return;
         Voice* held = nullptr;
         for (auto& voice : voices)
             if (voice.active && voice.down && voice.lane == lane && voice.key == key &&
@@ -104,10 +116,12 @@ public:
         }
     }
     void wheel(int lane, int value) {
+        if (!validLane(lane)) return;
         channels[lane].wheel = value;
         retune(lane);
     }
     void controller(int lane, int cc, int value) {
+        if (!validLane(lane)) return;
         auto& channel = channels[lane];
         switch (cc) {
         case 1:
@@ -148,11 +162,12 @@ public:
         }
     }
     void silenceLane(int lane) {
+        if (!validLane(lane)) return;
         for (auto& voice : voices) if (voice.lane == lane) voice.active = false;
     }
     std::array<std::uint32_t, 4> heldHostKeys() const {
         std::array<std::uint32_t, 4> bits{};
-        for (const auto& voice : voices) if (voice.active && voice.down && voice.lane != keyboardLane)
+        for (const auto& voice : voices) if (voice.active && voice.down && voice.lane < keyboardLane)
             bits[static_cast<size_t>(voice.key / 32)] |= std::uint32_t{1} << (voice.key % 32);
         return bits;
     }
@@ -217,10 +232,11 @@ private:
         double sinPhase = 0, cosPhase = 1, sinStep = 0, cosStep = 1;
         double filter1 = 0, filter2 = 0;
     };
-    std::array<Channel, 17> channels{};
+    std::array<Channel, laneCount> channels{};
     std::array<Voice, maxVoices> voices{};
     std::uint64_t serial = 0;
     double sampleRate = 44100, attackStep = 0, decayFactor = 1, releaseFactor = 1;
+    static bool validLane(int lane) { return lane >= 0 && lane < laneCount; }
     PanelSettings panel;
     bool panelSustain = false, filterActive = false;
     double vibratoHz = 5, filterB0 = 1, filterB1 = 0, filterA1 = 0, filterA2 = 0;

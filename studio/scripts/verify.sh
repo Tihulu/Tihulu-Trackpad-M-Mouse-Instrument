@@ -16,7 +16,7 @@ echo "==> Verifying shared MIDI panel assets"
 python3 scripts/sync-midi-panel.py --check
 
 echo "==> Testing Hand Studio gesture, tuning and output lifecycles"
-node --test scripts/test-gesture-*.mjs
+node --test scripts/test-gesture-*.mjs scripts/test-gamepad-rumble.mjs scripts/test-song-import.mjs
 
 echo "==> Running shared-core tests"
 swift test

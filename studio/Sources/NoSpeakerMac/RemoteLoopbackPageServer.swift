@@ -234,12 +234,13 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             case .classic:
                 self.respondWithClassicPage(id)
             case .studioWorldScales:
-                guard let directory = self.gamepadStudioDirectory,
+                guard let directory = self.gamepadStudioDirectory ?? self.handStudioDirectory,
                       let data = try? Data(contentsOf: directory.deletingLastPathComponent()
                           .appendingPathComponent("shared/world-scales.js")) else { self.close(id); return }
                 self.respond(id, body: data, type: "text/javascript; charset=utf-8", handStudio: false, gamepad: true)
             case .published(let asset):
-                guard self.isStandalone, let directory = self.publishedDirectory,
+                guard self.isStandalone || asset.isSharedSongAsset,
+                      let directory = self.publishedDirectory ?? self.handStudioDirectory?.deletingLastPathComponent(),
                       let data = try? Data(contentsOf: directory.appendingPathComponent(asset.resource), options: .mappedIfSafe)
                 else { self.close(id); return }
                 self.respond(id, body: data, type: asset.contentType, handStudio: false, published: true)
@@ -282,7 +283,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
             page = page.replacingOccurrences(of: "<h1>Mac Camera</h1>",
                                              with: "<h1>Mac Camera</h1><a href=\"/\">Back to Hand Studio</a>")
         } else if pairedHandsAvailable {
-            page = page.replacingOccurrences(of: "<body>", with: "<body data-hand-studio=\"true\">")
+            page = page.replacingOccurrences(of: "<body>", with: "<body data-hand-studio=\"true\" data-air-drums=\"\(drumsAvailable)\">")
                 .replacingOccurrences(of: "<!-- local-hand-studio -->", with: Self.mobileHandStudio)
                 .replacingOccurrences(of: "<!-- end-keyboard-tools -->", with: "</details>")
         }
@@ -325,13 +326,14 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private func respond(_ id: UUID, body: Data, type: String, handStudio: Bool, gamepad: Bool = false, published: Bool = false) {
         guard let connection = connections[id] else { return }
         var connectSources = isStandalone ? "'none'" : "wss://\(endpoint.socketAuthority)"
-        if handStudio { connectSources = "'self'" }
+        let songImportSource = "https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com"
+        if handStudio { connectSources = "'self' \(songImportSource)" }
         else if pairedHandsAvailable { connectSources += " 'self'" }
         let scripts = handStudio || pairedHandsAvailable ? "'self' 'wasm-unsafe-eval'" : "'self'"
         let styles = handStudio ? "'self' 'unsafe-inline'" : "'unsafe-inline'"
         let workers = handStudio || pairedHandsAvailable ? "'self'" : "'none'"
-        let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",
@@ -642,7 +644,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
 <label for="kitSize">Element size</label><input id="kitSize" type="range" min="12" max="24" step="1">
 <button id="kitSave" type="button">Save layout on this browser</button><button id="kitReset" type="button">Reset kit</button><p id="kitStatus" role="status"></p>
 <small>Drag a visible element or adjust its position and size. Add/remove changes presentation only; the Mac owns MIDI assignments. Only assigned pads can be added.</small></div>
-<label for="airStickPad">Assigned strike pad</label><select id="airStickPad"></select><button id="airStickStart" type="button" disabled>Enable air stick</button><button id="airStickStop" type="button" disabled>Stop air stick</button><p id="airStickStatus" role="status">Off.</p><small>Select a mapped pad between strikes, then hold still before striking it. Gravity-free motion triggers the selected pad at fixed velocity. Hold securely, use small movements and never hit a surface.</small></div></section>
+<label for="airStickPad">Assigned strike pad</label><select id="airStickPad"></select><label for="airStickSensitivity">Strike sensitivity</label><select id="airStickSensitivity"><option value="6">Soft strokes</option><option value="8" selected>Normal strokes</option><option value="11">Firm strokes</option></select><label for="airStickResponse">Stroke response</label><select id="airStickResponse"><option value="rebound">Natural rebound</option><option value="quiet">Quiet reset</option></select><button id="airStickStart" type="button" disabled>Enable air stick</button><button id="airStickStop" type="button" disabled>Stop air stick</button><p id="airStickStatus" role="status">Off.</p><small>Select a mapped pad, hold still briefly to arm, then make small strokes. Natural rebound prepares the next stroke without holding still each time. The paired connection waits for each note to release before another hit; velocity is set by the Mac. Stop the air stick to change its sensitivity or response.</small></div></section>
 <section id="pianoSection" hidden aria-labelledby="piano-title"><h2 id="piano-title">Piano</h2>
 <button id="pianoEnable" disabled>Enable piano</button><button id="pianoRelease" disabled>Release keys &amp; pedal</button>
 <p id="pianoStatus" role="status">Off.</p>
@@ -1111,21 +1113,21 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     let hint;
     if (role === "synth") {
       hint = solo && !standaloneWebcam
-        ? "Sound plays on this device. To send notes or Helper to Logic through the Mac, choose Back to connection and pair."
-        : "Sound plays on this device. An optional MIDI input plays this synth. To send camera MIDI to Logic, choose Notes only or Helper only.";
+        ? "Sound plays on this device. To send notes or Helper to your DAW through the Mac, choose Back to connection and pair."
+        : "Sound plays on this device. An optional MIDI input plays this synth. To send camera MIDI to your DAW, choose Notes only or Helper only.";
     } else if (direct && !canScan) {
-      hint = standaloneWebcam ? "In Tihulu Instrument, open Webcam Music → "+(role === "notes" ? "Mac camera → Logic notes" : "Mac camera → Logic keyboard Helper")+". This browser has no Web MIDI output." :
+      hint = standaloneWebcam ? "In Tihulu Instrument, open Webcam Music → "+(role === "notes" ? "Mac camera → DAW notes" : "Mac camera → DAW keyboard Helper")+". This browser has no Web MIDI output." :
         "Choose Back to connection and pair with your Mac invitation. Then open Play → Webcam Music to send MIDI through the Mac.";
     } else if (direct) {
       const port = webcamMIDI?.outputs.get(wm.Output.value);
       if (port?.state !== "connected") {
-        hint = "Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination for another instrument.";
+        hint = "Choose your DAW’s MIDI destination. For Logic, choose Use Logic Pro Virtual In.";
       } else if (isHapticInput(port)) {
-        hint = "This destination controls trackpad vibration. To play a Logic instrument, choose Use Logic Pro Virtual In.";
+        hint = "This destination controls trackpad vibration. To play a DAW instrument, choose its MIDI destination.";
       } else if (isLogicInput(port) || /^IAC (Driver|Bus)\b/i.test(port.name || "")) {
         hint = role === "helper"
-          ? "In Logic, select All as the instrument track’s MIDI input. Use the same MIDI channel for the keyboard and the camera Helper."
-          : "In Logic, record-enable a software instrument and set its MIDI input to "+port.name+". Match the track’s MIDI channel to the camera.";
+          ? "In your DAW, enable both keyboard and camera MIDI inputs on the same instrument track. Use the same MIDI channel for the keyboard and the camera Helper."
+          : "In your DAW, record-enable a software instrument and set its MIDI input to "+port.name+". Match the track’s MIDI channel to the camera.";
       } else {
         hint = role === "helper"
           ? "The camera sends controls to this destination. Play the notes on your keyboard using the same MIDI channel."
@@ -1133,8 +1135,8 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       }
     } else {
       hint = "The paired Mac sends camera MIDI. In the Mac’s DAW Setup, find this player’s output and channel. "+
-        (role === "notes" ? "Select that input and channel on a record-enabled Logic software instrument track." :
-          "For a separate keyboard, set the Logic instrument track’s MIDI In Port to All and use the same channel for the keyboard and camera. Your keyboard supplies the notes.");
+        (role === "notes" ? "Select that input and channel on a record-enabled DAW instrument track." :
+          "For a separate keyboard, enable both MIDI inputs on the DAW instrument track and use the same channel for the keyboard and camera. Your keyboard supplies the notes.");
     }
     textIfChanged("wmHint",hint);
     const stage = get("wmVideoStage");
@@ -2747,6 +2749,37 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   const drumFrameMS=25,drumMaxAgeMS=150;
   let drumEnabled=false,drumOwners=new Map(),drumQueue=[],drumDesired=0,drumSent=0,lastDrumSend=-Infinity,drumEmergency=false;
   let stickState="idle",stickEpoch=0,stickPad=0,stickKey="",stickAt=0,stickReady=false,stickPulseAt=null,stickLast=-Infinity;
+  // The full Mac bundle shares the same stroke detector as the local Air Drums
+  // page. Minimal/older pairing hosts retain their self-contained quiet detector.
+  const sharedStickGesture=document.body?.dataset?.airDrums==="true";
+  const stickSettingsKey="tihulu.remote.air-stick.v1";
+  let stickGesture=null,stickThreshold=8,stickResponse=sharedStickGesture?"rebound":"quiet";
+  try{
+    const raw=window.localStorage?.getItem(stickSettingsKey);
+    if(typeof raw==="string"&&raw.length<128){
+      const saved=JSON.parse(raw);
+      if(saved&&saved.version===1&&[6,8,11].includes(saved.threshold)&&["rebound","quiet"].includes(saved.response)){
+        stickThreshold=saved.threshold;if(sharedStickGesture)stickResponse=saved.response;
+      }
+    }
+  }catch{}
+  function syncStickSettings(){
+    get("airStickSensitivity").value=String(stickThreshold);
+    get("airStickResponse").value=stickResponse;
+    const idle=currentView==="play"&&playMode==="stick"&&admitted&&stickState==="idle"&&!releasingAll&&!drumBusy();
+    get("airStickSensitivity").disabled=!idle;
+    get("airStickResponse").disabled=!idle||!sharedStickGesture;
+  }
+  function configureStick(){
+    if(currentView==="play"&&playMode==="stick"&&admitted&&stickState==="idle"&&!releasingAll&&!drumBusy()){
+      const threshold=Number(get("airStickSensitivity").value),response=get("airStickResponse").value;
+      if([6,8,11].includes(threshold)&&["rebound","quiet"].includes(response)&& (sharedStickGesture||response==="quiet")){
+        stickThreshold=threshold;stickResponse=response;
+        try{window.localStorage?.setItem(stickSettingsKey,JSON.stringify({version:1,threshold,response}));}catch{}
+      }
+    }
+    syncStickSettings();
+  }
   const kitKey="tihulu.remote.drum-kit.v1";
   const kitNames=["Kick","Snare","Closed hi-hat","Open hi-hat","Low tom","High tom","Crash","Ride"];
   const kitDefault=()=>[[50,78],[25,53],[16,24],[84,50],[63,43],[39,35],[38,15],[77,15]].map(([x,y])=>({x,y,size:18,visible:true}));
@@ -2874,7 +2907,8 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if(canChooseStrikePad()&&within(index,0,7)&&stickSlots().includes(index)&&index!==stickPad){
       stickPad=index;
       if(stickState!=="idle"){
-        stickReady=false;
+        stickReady=false;stickGesture?.reset();
+        if(stickGesture){stickState="waiting";stickAt=performance.now();}
         get("airStickStatus").textContent="New pad selected. Hold still before the next strike.";
       }
     }
@@ -2937,10 +2971,11 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     get("airStickSection").hidden=playMode!=="stick";
     select.disabled=!canChooseStrikePad()||!slots.length;
     get("airStickStart").disabled=playMode!=="stick"||!admitted||!slots.length||releasingAll||stickState!=="idle"||drumBusy();
-    get("airStickStop").disabled=stickState==="idle";syncKit();
+    get("airStickStop").disabled=stickState==="idle";syncKit();syncStickSettings();
   }
   function resetStick(message="Off."){
     stickEpoch++;stickState="idle";stickReady=false;stickPulseAt=null;stickLast=-Infinity;
+    stickGesture?.reset();stickGesture=null;
     textIfChanged("stickLastHit","");
     get("airStickStatus").textContent=message;syncInertialListener();
   }
@@ -2957,6 +2992,17 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       }
     }catch{if(epoch===stickEpoch){resetStick("Motion permission unavailable.");drumEnabled=false;syncControls();}return;}
     if(epoch!==stickEpoch||!admitted||stickState!=="requesting"||playMode!=="stick")return;
+    if(sharedStickGesture){
+      get("airStickStatus").textContent="Preparing air stick controls…";
+      try{
+        const {AirDrumGesture}=await import("/gesture/drums.mjs");
+        if(epoch!==stickEpoch||!admitted||stickState!=="requesting"||playMode!=="stick")return;
+        stickGesture=new AirDrumGesture(stickThreshold,{response:stickResponse});
+      }catch{
+        if(epoch===stickEpoch){resetStick("Air stick controls could not load. Try enabling the air stick again.");drumEnabled=false;syncControls();}
+        return;
+      }
+    }
     stickState="waiting";stickAt=performance.now();stickReady=false;syncInertialListener();syncControls();
     get("airStickStatus").textContent="Hold still to arm.";
   }
@@ -2969,20 +3015,33 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     const now=performance.now(),magnitude=Math.hypot(...axes);
     stickAt=now;
     const coolingDown=now-stickLast<150||drumBusy();
-    if(magnitude<=3){
-      stickReady=true;stickState="active";
-      textIfChanged("airStickStatus",coolingDown?"Hold still while the previous strike clears.":"Motion armed · make a small controlled strike.");
-      return;
+    if(stickGesture){
+      const stroke=stickGesture.sample(v,now);
+      stickReady=stroke.state==="ready";
+      if(stickReady)stickState="active";
+      if(stroke.state!=="hit"){
+        const message=stickReady
+          ? coolingDown?"Gesture ready · waiting for the previous strike to clear.":"Motion armed · make a small controlled strike."
+          : stickResponse==="rebound"&&stroke.phase!=="arming"?"Let the phone rebound, then strike again.":"Hold still briefly to arm.";
+        textIfChanged("airStickStatus",message);return;
+      }
+      stickState="active";
+    }else{
+      if(magnitude<=3){
+        stickReady=true;stickState="active";
+        textIfChanged("airStickStatus",coolingDown?"Hold still while the previous strike clears.":"Motion armed · make a small controlled strike.");
+        return;
+      }
+      if(stickState!=="active"||!stickReady||magnitude<stickThreshold)return;
     }
-    if(stickState!=="active"||!stickReady||magnitude<8)return;
     stickReady=false;
     // A heartbeat owns no notes. The scheduler can send this onset after its ACK,
     // only within the original pulse window. A drum release always takes priority.
     if(coolingDown||(pending&&pendingKind!=="heartbeat")||releasingAll){
-      textIfChanged("airStickStatus","Strike skipped. Hold still before the next strike.");
+      textIfChanged("airStickStatus",stickGesture?"Strike skipped · the previous strike is still clearing.":"Strike skipped. Hold still before the next strike.");
       return;
     }
-    textIfChanged("airStickStatus","Hold still before the next strike.");
+    textIfChanged("airStickStatus",stickGesture&&stickResponse==="rebound"?"Let the phone rebound, then strike again.":"Hold still before the next strike.");
     stickLast=now;stickPulseAt=now;drumDown("air-stick",stickPad);
   }
   function stopStick(){if(playMode!=="stick"||stickState==="idle")return;resetStick();drumEnabled=false;releaseDrums();}
@@ -3487,7 +3546,10 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if(pianoQueue.length&&now-lastPianoSend>=25)ready.push({last:lastPianoSend,edge:pianoQueue[0].at,run:()=>sendPiano(pianoQueue.shift().mask)});
     else if(pianoSent!==0&&!pianoQueue.length&&now-lastPianoSend>=50)ready.push({last:lastPianoSend,run:()=>sendPiano(pianoSent)});
     if(drumQueue.length&&now-lastDrumSend>=drumFrameMS)ready.push({last:lastDrumSend,edge:drumQueue[0].at,run:()=>sendQueuedDrums(now)});
-    else if(drumSent!==0&&!drumQueue.length&&now-lastDrumSend>=50)ready.push({last:lastDrumSend,run:()=>sendDrum(drumSent)});
+    // Air Stick already owns an 80 ms release deadline. Refreshing its held
+    // mask at 50 ms consumes another ACK and can delay that release; ordinary
+    // held touch pads keep their existing refresh schedule.
+    else if(drumSent!==0&&!drumQueue.length&&stickPulseAt===null&&now-lastDrumSend>=50)ready.push({last:lastDrumSend,run:()=>sendDrum(drumSent)});
     if(touchQueue.length)ready.push({last:lastTouchSend,edge:touchQueue[0].at,run:sendTouchEdge});
     else if(pointer!==null&&position&&touchSent&&now-lastTouchSend>=50)ready.push({last:lastTouchSend,run:()=>send("touch",position)});
     if(mode==="waiting"&&sample&&now-sampleAt<150)ready.push({last:-Infinity,arm:waitingSince,run:()=>{
@@ -3778,6 +3840,8 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   for(const [id,action] of [["kitAdd","add"],["kitRemove","remove"],["kitSave","save"],["kitReset","reset"]])get(id).addEventListener("click",()=>editKit(action));
   get("kitSize").addEventListener("input",()=>editKit("size"));
   get("kitX").addEventListener("input",()=>editKit("x"));get("kitY").addEventListener("input",()=>editKit("y"));
+  get("airStickSensitivity").addEventListener("change",configureStick);
+  get("airStickResponse").addEventListener("change",configureStick);
   get("airStickStart").addEventListener("click",startStick);
   get("airStickStop").addEventListener("click",stopStick);
   releaseAll.addEventListener("click",releaseMyControls);

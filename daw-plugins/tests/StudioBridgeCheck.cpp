@@ -21,8 +21,9 @@ struct Client
     explicit Client(const juce::String& url) : entry(url)
     {
         require(entry.getDomain() == "127.0.0.1" && entry.getPort() > 0, "No loopback editor");
-        base = url.substring(entry.getOrigin().length()).upToLastOccurrenceOf("/camera/", false, false) + "/";
-        const auto page = request("GET", base + "camera/index.html");
+        const auto path = url.substring(entry.getOrigin().length());
+        base = path.upToLastOccurrenceOf("/", false, false).upToLastOccurrenceOf("/", false, false) + "/";
+        const auto page = request("GET", path);
         require(page.contains("boot.js") && page.contains("bridge.js"), "Actual bundled editor lacks its bridge");
         const auto body = request("GET", base + "boot.js");
         boot = juce::JSON::parse(body.fromFirstOccurrenceOf("=", false, false).dropLastCharacters(1));
@@ -87,6 +88,53 @@ Events render(juce::AudioProcessor& fx, bool withHostNote = false)
     return result;
 }
 
+#if TIHULU_TEST_GAMEPAD_RETURN
+void run(const juce::File& archive)
+{
+    std::unique_ptr<juce::AudioProcessor> fx(createPluginFilter());
+    fx->prepareToPlay(48000, 512);
+    auto& session = dynamic_cast<StudioSession&>(*fx);
+    Client editor(session.openStudioForArchive(archive));
+    require(bool(editor.boot["gamepadRumble"]), "Missing Gamepad FX return capability");
+    const auto poll = R"({"rumbleChannels":[10,2]})";
+    auto attack = [&](bool bypass = false) {
+        juce::AudioBuffer<float> audio(2, 512);
+        audio.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(10,36,juce::uint8(26)), 23);
+        midi.addEvent(juce::MidiMessage::noteOn(2,41,juce::uint8(114)), 118);
+        midi.addEvent(juce::MidiMessage::noteOn(1,63,juce::uint8(99)), 130);
+        midi.addEvent(juce::MidiMessage::noteOff(10,36), 240);
+        midi.addEvent(juce::MidiMessage::controllerEvent(10,21,91), 310);
+        if (bypass) fx->processBlockBypassed(audio,midi); else fx->processBlock(audio,midi);
+        std::vector<int> offsets;
+        for (auto event : midi) offsets.push_back(event.samplePosition);
+        require(offsets == std::vector<int>{23,118,130,240,310}, "Host track input or timing changed");
+    };
+    attack();
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Notes before opt-in replayed");
+    attack();
+    const auto reply = juce::JSON::toString(editor.post(poll)["rumbleNotes"],true).removeCharacters(" ");
+    require(reply == "[[153,36,26],[145,41,114]]", "Return velocity, channel or attack filter changed: " + reply);
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Host notes were replayed");
+    editor.post(R"({"midi":[[153,42,99]]})");
+    render(*fx);
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Local editor note echoed into return");
+    editor.post(R"({"rumbleChannels":[17,2]})",400);
+    editor.post(R"({"midi":[[137,42,0]]})");
+    render(*fx);
+    attack(true);
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Bypassed track vibrated");
+    attack();
+    editor.post(R"({"op":"panic"})");
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Pending vibration survived panic");
+    editor.post(R"({"rumbleChannels":[0,0]})");
+    attack();
+    require(editor.post(poll)["rumbleNotes"].size() == 0, "Disabled track retained notes");
+    session.stopStudio();
+    fx->releaseResources();
+}
+#else
 void run(const juce::File& archive)
 {
     std::unique_ptr<juce::AudioProcessor> fx(createPluginFilter());
@@ -185,6 +233,7 @@ void run(const juce::File& archive)
     second->releaseResources();
     fx->releaseResources();
 }
+#endif
 }
 
 int main(int argc, char** argv)
@@ -194,7 +243,11 @@ int main(int argc, char** argv)
         require(argc == 2, "Pass the packaged editor ZIP");
         juce::ScopedJuceInitialiser_GUI init;
         run(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
+       #if TIHULU_TEST_GAMEPAD_RETURN
+        std::cout << "PASS Gamepad FX DAW returns: velocity, channel filtering, single delivery, passthrough, bypass and panic\n";
+       #else
         std::cout << "PASS native HTTP editor to processor: microtonal MIDI, track passthrough, project recall, isolation and disconnect\n";
+       #endif
     }
     catch (const std::exception& e)
     {

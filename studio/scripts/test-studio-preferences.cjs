@@ -6,7 +6,7 @@ const {resolve} = require('node:path');
 
 const swift = readFileSync(resolve(__dirname, '../Sources/NoSpeakerStudio/StudioWebPreferences.swift'), 'utf8');
 const injected = swift.split('let script = #"""')[1].split('"""#')[0];
-function open({studio, port, actualPort = port, saved = {}, pathname, frame = true}) {
+function open({studio, port, actualPort = port, saved = {}, pathname, frame = true, stored = {}}) {
   const writes = [];
   class Storage {
     getItem(key) { return Object.hasOwn(this,key) ? this[key] : null; }
@@ -15,6 +15,7 @@ function open({studio, port, actualPort = port, saved = {}, pathname, frame = tr
     clear() { for (const key of Object.keys(this)) delete this[key]; }
   }
   const localStorage = new Storage(), sessionStorage = new Storage();
+  for (const [key, value] of Object.entries(stored)) localStorage.setItem(key,value);
   const win = {localStorage, webkit:{messageHandlers:{studioPreferences:{
     postMessage({key,value}) { writes.push(key); if(value === null) delete saved[key]; else saved[key] = value; }
   }}}};
@@ -23,6 +24,7 @@ function open({studio, port, actualPort = port, saved = {}, pathname, frame = tr
   const [exact, prefixes] = [...definition.matchAll(/\[[^\]]*\]/gs)].map(match => JSON.parse(match[0]));
   const source = injected.replaceAll('\\#(port)',port).replaceAll('\\#(studio)',studio)
     .replaceAll('\\#(exact)',JSON.stringify(exact)).replaceAll('\\#(prefixes)',JSON.stringify(prefixes))
+    .replaceAll('\\#(Self.songImportInstallation)','one-native-app')
     .replaceAll('\\#(installation)','one-window').replaceAll('\\#(payload)',Buffer.from(JSON.stringify(saved)).toString('base64'));
   const context = {window:win, Storage, localStorage, sessionStorage, TextDecoder, TextEncoder, DOMException, Uint8Array, atob,
     location:{origin:'http://127.0.0.1:'+actualPort,pathname}};
@@ -161,4 +163,31 @@ test('Pocket and Scale persist only their own musical controls across window ses
     wrong.local.setItem(keys[0],'ignored');
     assert.deepEqual(wrong.writes,[]);
   }
+});
+
+test('imported songs persist in every studio and a new window keeps the current shared library', () => {
+  const key = 'tihulu.songImport.v1.zombie';
+  const value = JSON.stringify({title:'Zombie',bpm:83,chords:['Em','C','G','D']});
+  for (const [studio, pathname] of [
+    ['camera','/gesture/index.html'], ['gamepad','/gamepad-studio/index.html'],
+    ['pocket','/mobile-studio/index.html'], ['scale','/scale-piano/index.html']
+  ]) {
+    const saved = {}, first = open({studio,pathname,port:42010,saved});
+    first.local.setItem(key,value);
+    assert.deepEqual(first.writes,[key]);
+    const next = open({studio,pathname,port:51001,saved});
+    assert.equal(next.local.getItem(key),value);
+    next.local.removeItem(key);
+    assert.equal(open({studio,pathname,port:51002,saved}).local.getItem(key),null);
+  }
+  const current = open({studio:'gamepad',pathname:'/gamepad-studio/index.html',port:42001});
+  current.local.setItem(key,value);
+  const stored = {...current.local};
+  const updated = open({studio:'pocket',pathname:'/mobile-studio/index.html',port:42001,
+    stored,saved:{[key]:'older saved song'}});
+  assert.equal(updated.local.getItem(key),value);
+  updated.local.removeItem(key);
+  const reopened = open({studio:'camera',pathname:'/gesture/index.html',port:42001,
+    stored:{...updated.local},saved:{[key]:value}});
+  assert.equal(reopened.local.getItem(key),null);
 });

@@ -32,8 +32,8 @@ In **Play Setup → Webcam Music**, choose your camera and destination.
 
 | Camera and destination | How to start |
 |---|---|
-| Mac camera playing a Logic instrument | Choose **Mac camera → Logic notes**, then **Start Mac camera**. Record-enable a Logic software instrument receiving **TIHULU Instrument Builder**, channel 1. Pinch to play note 60 and open your fingers to release. |
-| Mac camera controlling a keyboard's Logic instrument | Choose **Mac camera → Logic keyboard Helper**, then **Start Mac camera**. Set the receiving Logic track's MIDI In Port to **All** and use channel 1 on the keyboard. Notes come from the keyboard, right-hand height sends modulation and left-hand horizontal movement sends pitch bend. |
+| Mac camera playing a DAW instrument | Choose **Mac camera → DAW notes**, then **Start Mac camera**. Record-enable a DAW instrument receiving **TIHULU Instrument Builder**, channel 1. Pinch to play note 60 and open your fingers to release. |
+| Mac camera controlling a keyboard's DAW instrument | Choose **Mac camera → DAW keyboard Helper**, then **Start Mac camera**. Enable both keyboard and camera MIDI inputs on the receiving DAW instrument track and use channel 1 on the keyboard. Notes come from the keyboard, right-hand height sends modulation and left-hand horizontal movement sends pitch bend. |
 | Mac camera playing a local synth | Choose **Open Mac camera player**, select **Synth** and start Webcam Music. |
 | Phone or tablet camera sending notes or Helper through the Mac | Choose **Connect one phone or tablet…** on the Mac. Follow the [private network setup](REMOTE_R9_USER_GUIDE.md#set-up-https-for-the-first-phone-or-tablet), open the displayed HTTPS address on the mobile device, enter the invitation and choose **Play → Webcam Music**. |
 

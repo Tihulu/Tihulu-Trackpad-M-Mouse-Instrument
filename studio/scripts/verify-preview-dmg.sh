@@ -58,7 +58,9 @@ python3 "$(dirname "$0")/prepare-hand-landmarker.py" --verify --output "$HAND/ve
 # and the bridge injected by the two native Studio windows.
 RESOURCE_SOURCE="$(cd "$(dirname "$0")/../Resources" && pwd)"
 diff -qr "$RESOURCE_SOURCE/gamepad-studio" "$APP/Contents/Resources/gamepad-studio" || fail "Gamepad Studio differs from source"
-cmp -s "$RESOURCE_SOURCE/shared/world-scales.js" "$APP/Contents/Resources/shared/world-scales.js" || fail "missing or changed Gamepad world scales"
+for module in world-scales.js performance-embed.js pitch-check.js song-import.mjs song-import-core.mjs song-import.css song-search.mjs; do
+    cmp -s "$RESOURCE_SOURCE/shared/$module" "$APP/Contents/Resources/shared/$module" || fail "missing or changed shared $module"
+done
 cmp -s "$RESOURCE_SOURCE/gesture-player/scale-catalog.mjs" "$HAND/scale-catalog.mjs" || fail "missing or changed shared scale catalog"
 for module in camera-language.mjs camera-presets.mjs song-repertoire.mjs pen-tracker.mjs pen-shaft-vision.mjs pen-color-shafts.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
     cmp -s "$RESOURCE_SOURCE/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"

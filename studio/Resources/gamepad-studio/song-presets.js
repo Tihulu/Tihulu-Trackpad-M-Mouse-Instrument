@@ -2,7 +2,9 @@
 import {sanitizePlayer} from './core.js';
 import {normalizeBank} from './world-bank.js';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
-import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
+import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs?v=song-tempos-1';
+import {matchesSongSearch} from '../shared/song-search.mjs';
+import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
 const keyPrefix = 'tihulu-gamepad-song-v1:';
 const validId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -94,7 +96,7 @@ export function saveSong(storage, name, player, replaceId) {
 
 export function openSongPresets({player, lang, storage, showModal, escapeHTML, options, mappingName, apply}) {
   const say = (en, tr) => lang === 'tr' ? tr : en;
-  const factory = new Map(SONG_REPERTOIRE.map(song => [song.id, song]));
+  const factory = new Map();
   let personal = personalSongs(storage);
   let selected = '';
   const slot = player.id + 1;
@@ -109,13 +111,15 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const group = (label, items) => items.length
     ? '<optgroup label="' + escapeHTML(label) + '">' + options(items, selected) + '</optgroup>' : '';
   const $ = selector => document.querySelector(selector);
-  const body = `<div class="world-fields song-filters">
+  const body = `<label class="field" for="song-search">${say('Search songs','Şarkı ara')}
+    <input id="song-search" type="search" autocomplete="off" placeholder="${say('Title, artist or makam','Eser, sanatçı veya makam')}"></label>
+    <div id="song-import"></div><div class="world-fields song-filters">
     <label>${say('Collection','Koleksiyon')}<select id="song-collection"></select></label>
     <label id="song-tradition-row" hidden>${say('Country or tradition','Ülke veya gelenek')}<select id="song-tradition"></select></label>
     <label id="song-jazz-row" hidden>${say('Jazz style','Caz türü')}<select id="song-jazz"></select></label>
     <label id="song-scale-row" hidden>${say('Scale / makam','Dizi / makam')}<select id="song-scale"></select></label>
     </div><div class="field" id="song-choice-row" hidden><label for="song-choice">${say('Preset','Preset')}</label>
-    <select id="song-choice"></select></div><div id="song-preview"></div>
+    <select id="song-choice"></select></div><p id="song-results" class="field-help" role="status" aria-live="polite"></p><div id="song-preview"></div>
     <div class="song-actions song-delete" hidden><button class="button ghost small" type="button" id="song-delete">${say('Delete selected preset','Seçili preseti sil')}</button>
       <button class="button subtle small" type="button" id="song-delete-confirm" hidden>${say('Confirm deletion','Silmeyi onayla')}</button></div>
     <details class="world-bank song-save"><summary>${saveLabel}</summary>
@@ -132,36 +136,52 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
   const collection = $('#song-collection'), tradition = $('#song-tradition'), scale = $('#song-scale');
   let family = personal.length ? 'mine' : '', region = '', scaleId = '', jazzStyle = '';
   function populate() {
-    const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['mine',say('My presets','Presetlerim')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')],['popular',say('Rock / synth / electronic','Rock / synth / elektronik')]];
+    const catalog=[...SONG_REPERTOIRE,...readImportedSongs(storage)];
+    factory.clear();for(const song of catalog)factory.set(song.id,song);
+    const familyOptions = [['',say('Choose a collection','Koleksiyon seç')],['all',say('All songs','Tüm eserler')],['mine',say('My presets','Presetlerim')],['imported',say('Imported songs','İçe aktarılan eserler')],['world',say('World','Dünya')],['jazz',say('Jazz','Caz')],['popular',say('Rock / synth / electronic','Rock / synth / elektronik')]];
     if (SONG_REPERTOIRE.some(song=>song.category==='experimental')) familyOptions.push(['experimental',say('Experimental','Deneysel')]);
     collection.innerHTML = options(familyOptions,family);
-    const candidates = SONG_REPERTOIRE.filter(song=>collectionOf(song)===family);
+    const query=$('#song-search').value.trim();
+    const candidates = catalog.filter(song=>family==='all' || (!family && query) || (family==='imported'?song.origin==='imported':collectionOf(song)===family));
     const world = family==='world';
     const traditions = [...new Set(candidates.map(traditionOf))];
-    tradition.innerHTML = options([['',say('Choose a tradition','Gelenek seç')],...traditions.map(id=>[id,traditionName(id)])],region);
+    tradition.innerHTML = options([['',say('All traditions','Tüm gelenekler')],...traditions.map(id=>[id,traditionName(id)])],region);
     $('#song-tradition-row').hidden = !world;
     const jazz = family==='jazz' && candidates.some(song=>song.style==='microtonal-jazz');
     $('#song-jazz-row').hidden = !jazz;
     $('#song-jazz').innerHTML = options([['',say('All jazz','Tüm caz')],['standards',say('Jazz standards','Caz standartları')],['microtonal-jazz',say('Microtonal jazz','Mikrotonal caz')]],jazzStyle);
-    let regional = world ? candidates.filter(song=>traditionOf(song)===region) : candidates;
+    let regional = world && region ? candidates.filter(song=>traditionOf(song)===region) : candidates;
     if (jazz && jazzStyle) regional = regional.filter(song=>(song.style || 'standards')===jazzStyle);
     const scales = [...new Set(regional.map(song=>song.scaleId))];
     scale.innerHTML = options([['',say('All scales','Tüm diziler')],...scales.map(id=>[id,scaleLabel(getScale(id),lang)])],scaleId);
     $('#song-scale-row').hidden = scales.length<2;
-    const songs = regional.filter(song=>!scaleId || song.scaleId===scaleId);
+    const songs = regional.filter(song=>(!scaleId || song.scaleId===scaleId) && matchesSongSearch(song,query));
+    const savedSongs = personal.filter(song=>matchesSongSearch(song,query));
     const songOptions = list=>list.map(song=>[song.id,localizedTitle(song)]);
     choice.innerHTML = options([['',family==='mine' && !personal.length ? say('No saved presets','Kayıtlı preset yok') : say('Choose a preset','Preset seç')]], selected) +
-      (family==='mine' ? options(personal.map(s=>[s.id,s.name]),selected) :
+      (family==='mine' ? options(savedSongs.map(s=>[s.id,s.name]),selected) :
         group(say('Songs','Eserler'),songOptions(songs.filter(s=>!s.kind || s.kind==='song'))) +
         group(say('Song arrangements','Eser düzenlemeleri'),songOptions(songs.filter(s=>s.kind==='arrangement'))) +
         group(say('Practice studies','Çalım etütleri'),songOptions(songs.filter(s=>s.kind==='study'))));
-    $('#song-choice-row').hidden = !family || (world && !region);
+    $('#song-choice-row').hidden = !family && !query;
+    const count=family==='mine'?savedSongs.length:songs.length;
+    $('#song-results').textContent=count ? count+' '+say('results','sonuç') : !family && !query ? '' : say('No matching presets.','Eşleşen preset bulunamadı.');
     choice.value = selected;
   }
   collection.addEventListener('change',()=>{ family=collection.value;region='';jazzStyle='';scaleId='';selected='';populate();update(); });
   tradition.addEventListener('change',()=>{ region=tradition.value;scaleId='';selected='';populate();update(); });
   $('#song-jazz').addEventListener('change',()=>{ jazzStyle=$('#song-jazz').value;scaleId='';selected='';populate();update(); });
   scale.addEventListener('change',()=>{ scaleId=scale.value;selected='';populate();update(); });
+  $('#song-search').addEventListener('input',()=>{selected='';populate();update();});
+  const importer=mountSongImport($('#song-import'),{language:()=>lang,onImported(song){
+    family='imported';region='';scaleId='';jazzStyle='';selected=song.id;
+    $('#song-search').value='';populate();update();
+  }});
+  const importedChanged=()=>{populate();if(family!=='mine'&&!factory.has(selected)){selected='';choice.value='';}update();};
+  window.addEventListener('tihulu-song-import-changed',importedChanged);
+  $('#song-import').closest('dialog').addEventListener('close',()=>{
+    window.removeEventListener('tihulu-song-import-changed',importedChanged);importer.destroy();
+  },{once:true});
   function update() {
     selected = choice.value;
     const song = factory.get(selected), saved = personal.find(s => s.id === selected);
@@ -175,7 +195,7 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
     status.textContent = '';
     preview.innerHTML = '';
     if (!mapped) return;
-    const info = song ? [song.root, song.meter, songTempoLabel(song,lang), song.description[lang]].filter(Boolean).join(' · ') :
+    const info = song ? [scaleLabel(getScale(song.scaleId),lang),song.root, song.meter, songTempoLabel(song,lang), song.description?.[lang] || song.description?.en].filter(Boolean).join(' · ') :
       say('Saved assignments, controller gestures and playing settings.', 'Kayıtlı tuş atamaları, kol hareketleri ve çalım ayarları.');
     const labels = buttonNames.slice(0, song ? song.chords.length : 8).map((button,i) =>
       '<li><kbd>' + button + '</kbd><span>' + escapeHTML(mappingName(mapped.buttons[i])) + '</span></li>');
@@ -193,11 +213,12 @@ export function openSongPresets({player, lang, storage, showModal, escapeHTML, o
       );
       preview.append(hint);
     }
-    if (song) {
+    for (const [info,label] of [[song?.source,say('Source · ', 'Kaynak · ')],[song?.tempoSource,say('Tempo source · ','Tempo kaynağı · ')]]) if (info?.url) {
       const source = document.createElement('a');
-      source.href = song.source.url;
+      source.href = info.url;
       source.target = '_blank'; source.rel = 'noopener noreferrer'; source.className = 'field-help';
-      source.textContent = say('Source · ', 'Kaynak · ') + song.source.label;
+      source.textContent = label + info.label;
+      source.style.display='block';
       preview.append(source);
     }
   }

@@ -35,15 +35,15 @@ class DocumentLinks(HTMLParser):
 def verify_tree(root):
     root = root.resolve()
     for file in root.rglob("*"):
-        if "vendor" in file.relative_to(root).parts:
+        if file.relative_to(root).parts[:2] == ("camera", "vendor"):
             continue  # The pinned preparer verifies runtime-generated WASM paths by digest.
         if file.suffix in (".js", ".mjs"):
-            paths = JS_PATH.findall(file.read_text())
+            paths = JS_PATH.findall(file.read_text(encoding='utf-8'))
         elif file.suffix == ".css":
-            paths = CSS_PATH.findall(file.read_text())
+            paths = CSS_PATH.findall(file.read_text(encoding='utf-8'))
         elif file.suffix == ".html":
             parser = DocumentLinks()
-            parser.feed(file.read_text())
+            parser.feed(file.read_text(encoding='utf-8'))
             paths = parser.paths
         else:
             continue
@@ -56,7 +56,7 @@ def verify_tree(root):
             target = (file.parent / parts.path).resolve()
             if root not in target.parents or not target.exists():
                 raise FileNotFoundError(f"{file.relative_to(root)} requires {url}")
-    manifest = json.loads((root / "camera/source.json").read_text())
+    manifest = json.loads((root / "camera/source.json").read_text(encoding='utf-8'))
     tracker = manifest["versionedAssets"]["standalone-tracker.mjs"]
     if tracker != f'standalone-tracker.{manifest["sourceRevision"]}.mjs':
         raise ValueError("Pocket camera revision and tracker filename differ")
@@ -65,10 +65,10 @@ def verify_tree(root):
 
 
 def rewrite(file, old, new):
-    contents = file.read_text()
+    contents = file.read_text(encoding='utf-8')
     if contents.count(old) != 1:
         raise ValueError(f"Expected one {old!r} in {file}")
-    file.write_text(contents.replace(old, new))
+    file.write_text(contents.replace(old, new), encoding="utf-8")
 
 
 def pack(root, vendor):
@@ -76,12 +76,15 @@ def pack(root, vendor):
     for source, target in (("gesture-player", "camera"), ("published-studio-camera", "camera"),
                            ("mobile-studio", "mobile-studio"), ("gamepad-studio", "gamepad-studio"),
                            ("shared", "shared")):
+        # MediaPipe is prepared and digest-checked separately. Pocket's offline
+        # QR codecs and their license files are ordinary required editor assets.
+        ignored = ("vendor", ".DS_Store") if target == "camera" else (".DS_Store",)
         shutil.copytree(RESOURCES / source, root / target, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("vendor", ".DS_Store"))
+                        ignore=shutil.ignore_patterns(*ignored))
     # This published shim normally points to /gesture on the Mac helper. Both
     # implementations share the same directory inside the plug-in.
     camera = root / "camera"
-    manifest = json.loads((camera / "source.json").read_text())
+    manifest = json.loads((camera / "source.json").read_text(encoding='utf-8'))
     tracker = camera / manifest["versionedAssets"]["standalone-tracker.mjs"]
     rewrite(tracker, "../gesture/standalone-tracker.mjs", "./standalone-tracker.mjs")
     rewrite(camera / "index.html", 'href="/gesture/drums.html"', 'href="./drums.html"')
@@ -92,7 +95,7 @@ def pack(root, vendor):
             f'href="{PUBLIC_SITE}studios/" rel="noreferrer" target="_blank"')
     # Enable the same optional tuning diagnostic used in the public Hand editor.
     rewrite(camera / "index.html", '<p id="route">', '<div id="midiPitchCheck" data-module="../shared/pitch-check.js" hidden></div>\n<p id="route">')
-    with (camera / "player.mjs").open("a") as player:
+    with (camera / "player.mjs").open("a", encoding="utf-8") as player:
         player.write("\nwindow.TihuluHandFX?.attach({scan: () => findPorts(false), "
                      "capture: capturePerformancePreset, restore: loadPerformancePreset});\n")
     gamepad = HERE.parent / "gamepad"

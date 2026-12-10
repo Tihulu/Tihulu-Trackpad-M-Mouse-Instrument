@@ -579,18 +579,352 @@ const popularSongs = [
   practicePhrase: phrase.map(finger => [finger,4])
 }));
 
+// Original keyboard palettes for named standards and pop songs. Sources identify
+// the work, its harmonic vocabulary and the stated key or teaching transposition.
+// These five independent pads do not reproduce an ordered chart or melody.
+const paletteVoicings = {
+  ...popularVoicings,
+  "Gm": [43, 55, 58, 62], "Gm7": [43, 53, 58, 62], "Cm7": [48, 55, 58, 63], "C7": [48, 55, 58, 64],
+  "F7": [41, 57, 60, 63], "B♭maj7": [46, 53, 57, 62], "D7": [50, 57, 60, 66],
+  "Dm7♭5": [50, 56, 60, 65], "G7": [43, 55, 59, 65], "D♭maj7": [49, 56, 60, 65],
+  "Am7": [45, 55, 60, 64], "Dm7": [50, 57, 60, 65], "Cmaj7": [48, 55, 59, 64],
+  "E7": [40, 52, 56, 62], "Fm7": [41, 56, 60, 63], "B♭m7": [46, 53, 56, 61],
+  "E♭7": [51, 58, 61, 67], "A♭maj7": [44, 55, 60, 63], "Bm7♭5": [47, 53, 57, 62],
+  "E♭m7": [51, 58, 61, 66], "A♭m7": [44, 54, 59, 63], "D♭7": [49, 56, 59, 65],
+  "B♭7": [46, 53, 56, 62], "A7": [45, 52, 55, 61], "B♭7/F": [41, 46, 56, 62],
+  "E♭7/B♭": [46, 51, 61, 67], "Em7": [52, 55, 59, 62], "E♭maj7": [51, 58, 62, 67],
+  "Fmaj7": [41, 57, 60, 64], "Em/B": [47, 52, 55, 64], "B7": [47, 54, 57, 63],
+  "E♭": [51, 58, 63, 67], "Bm": [47, 54, 59, 62], "Bm/F♯": [42, 47, 59, 62],
+  "Esus4": [40, 52, 57, 59], "B7sus4": [47, 54, 57, 64], "Dadd9": [50, 57, 64, 66],
+  "C/G": [43, 55, 60, 64], "Badd11": [47, 54, 63, 64], "Emaj7": [40, 52, 56, 63],
+  "F♯": [42, 54, 58, 61], "G♯m": [44, 56, 59, 63]
+};
+
+function concertPalette({id, title, artist, composer, aliases = [], tonic, mode, pads, source,
+  en, tr, meter = "4/4", category = "jazz", tradition = "Jazz standards", country,
+  bpm = practiceTempo, tempoKind = "arrangement", tempoSource}) {
+  return {
+    id, title: artist ? title + " · " + artist : title, artist, composer, aliases, country,
+    category, tradition, kind: "song", style: category === "jazz" ? "standard-palette" : "pop-palette",
+    tonicMidi: tonic, root: pitchNames[tonic % 12], scaleId: "classical." + mode, meter,
+    bpm, tempoKind, source: {label: source[0], url: source[1]}, ...(tempoSource ? {tempoSource} : {}),
+    description: {
+      en: en + " Original editable voicing palette; use the linked lesson for the complete form. " + (tempoKind === "recording"
+        ? "The loaded tempo follows the recording identified in the tempo source."
+        : "The 90 BPM setting is a practice tempo, not a measured recording tempo."),
+      tr: tr + " Özgün ve düzenlenebilir akor seslendirmeleri; tam biçim için bağlantıdaki derse bak. " + (tempoKind === "recording"
+        ? "Yüklenen tempo, tempo kaynağında belirtilen kaydı izler."
+        : "90 BPM çalışma temposudur, ölçülmüş kayıt temposu değildir.")
+    },
+    chords: bank(concert, pads.map(label => [label, ...paletteVoicings[label]]))
+  };
+}
+
+const additionalJazzSongs = [
+  {id:"jazz-autumn-leaves", title:"Autumn Leaves", composer:"Joseph Kosma", aliases:["Les Feuilles mortes"], tonic:55, mode:"Natural Minor",
+    pads:["Gm7","Cm7","F7","B♭maj7","D7"],
+    en:"A G-minor reference palette. Compare the shared tones of the relative major chords, then hear F-sharp in D7 lead back to G.",
+    tr:"Sol minör referanslı eşlik. İlgili majör akorların ortak seslerini karşılaştır; Re yedilideki Fa diyez sesinin Sol’e yönelmesini dinle.",
+    source:["Learn Jazz Standards · Autumn Leaves analysis","https://www.learnjazzstandards.com/blog/autumn-leaves-chords/"]},
+  {id:"jazz-blue-bossa", title:"Blue Bossa", composer:"Kenny Dorham", tonic:48, mode:"Natural Minor",
+    pads:["Cm7","Fm7","Dm7♭5","G7","D♭maj7"],
+    en:"A C-minor palette with a contrasting D-flat major colour. Compare the half-diminished chord and dominant before returning to C minor.",
+    tr:"Do minör eşliğine Re bemol majör rengi ekle. Do minöre dönmeden yarım eksilmiş akorla dominantın farkını dinle.",
+    source:["Learn Jazz Standards · Kenny Dorham / Blue Bossa","https://www.learnjazzstandards.com/jazz-standards/jazz-originals/blue-bossa/"]},
+  {id:"jazz-fly-me-to-the-moon", title:"Fly Me to the Moon", composer:"Bart Howard", aliases:["In Other Words"], tonic:48, mode:"Major",
+    pads:["Am7","Dm7","G7","Cmaj7","E7"],
+    en:"Work in the lesson's C-major reference key. Sustain the upper notes and move the bass between the major and relative-minor areas.",
+    tr:"Dersteki Do majör referans tonunda çalış. Üst sesleri tutarak bası majör ve ilgili minör bölgeler arasında taşı.",
+    source:["Learn Jazz Standards · Fly Me to the Moon analysis","https://www.learnjazzstandards.com/blog/fly-me-to-the-moon-chords/"]},
+  {id:"jazz-all-the-things-you-are", title:"All the Things You Are", composer:"Jerome Kern", tonic:56, mode:"Major",
+    pads:["Fm7","B♭m7","E♭7","A♭maj7","Cmaj7"],
+    en:"Start from the A-flat-major reference. Compare the C-natural shared by F minor and A-flat major with the E-natural colour of C major.",
+    tr:"La bemol majör referansından başla. Fa minör ile La bemol majörde ortak Do sesini, Do majörün Mi natürel rengiyle karşılaştır.",
+    source:["Learn Jazz Standards · concert-pitch lead sheet","https://cdn.learnjazzstandards.com/wp-content/uploads/2015/11/All-The-Things-You-Are.pdf"]},
+  {id:"jazz-summertime", title:"Summertime", composer:"George Gershwin", tonic:57, mode:"Natural Minor",
+    pads:["Am7","Dm7","F7","Bm7♭5","E7"],
+    en:"An A-minor teaching-key palette. Explore the contrast between the minor home chord, F7 and the half-diminished dominant approach.",
+    tr:"La minör öğretim tonunda eşlik. Minör karar akorunu, Fa yediliyi ve yarım eksilmiş akorun dominanta yönelişini karşılaştır.",
+    source:["Learn Jazz Standards · Summertime harmonic guide","https://www.learnjazzstandards.com/blog/summertime-chords/"]},
+  {id:"jazz-take-five", title:"Take Five", composer:"Paul Desmond", tonic:51, mode:"Natural Minor", meter:"5/4",
+    pads:["E♭m7","B♭m7","A♭m7","D♭7","B♭7"],
+    en:"Count five quarter notes as 3+2. Compare the E-flat-minor and B-flat-minor colours, then explore the contrasting dominant sounds.",
+    tr:"Beş dörtlüğü 3+2 olarak say. Mi bemol minörle Si bemol minör renklerini karşılaştır, ardından dominant sesleri dene.",
+    source:["Paul Desmond · Take Five reference score","https://www.keymusiclessons.com/uploads/5/0/1/7/5017516/take_five.pdf"]},
+  {id:"jazz-all-of-me", title:"All of Me", composer:"Gerald Marks / Seymour Simons", tonic:48, mode:"Major",
+    pads:["Cmaj7","E7","A7","Dm7","G7"],
+    en:"This palette uses the teaching chart's C-major transposition. Listen for the chromatic thirds in E7 and A7 before returning to the home-key chords.",
+    tr:"Bu eşlik, öğretim notasının Do majör transpozisyonunu kullanır. Ana tonun akorlarına dönmeden Mi yedili ve La yedilideki kromatik üçlüleri dinle.",
+    source:["Learn Jazz Standards · All of Me concert chart","https://www.learnjazzstandards.com/wp-content/uploads/chord_charts/All_Of_Me_C_Instruments.pdf"]},
+  {id:"jazz-blue-monk", title:"Blue Monk", composer:"Thelonious Monk", tonic:58, mode:"Mixolydian",
+    pads:["B♭7","E♭7","F7","B♭7/F","E♭7/B♭"],
+    en:"A B-flat blues palette. Pads 4 and 5 keep the same chord identities while moving the fifth into the bass for your own accompaniment.",
+    tr:"Si bemol blues eşliği. 4 ve 5. padler aynı akorları koruyup beşliyi basa taşır; kendi eşliğinde bu çevrimleri dene.",
+    source:["Learn Jazz Standards · Blue Monk","https://www.learnjazzstandards.com/jazz-standards/blue-monk/"]},
+  {id:"jazz-satin-doll", title:"Satin Doll", composer:"Duke Ellington / Billy Strayhorn", tonic:48, mode:"Major",
+    pads:["Cmaj7","Dm7","G7","Em7","A7"],
+    en:"A C-major palette with a secondary dominant. Compare D minor with E minor and let the C-sharp of A7 add a brighter approach colour.",
+    tr:"İkincil dominant içeren Do majör eşlik. Re minörle Mi minörü karşılaştır; La yedilinin Do diyez sesini yaklaşım rengi olarak kullan.",
+    source:["Learn Jazz Standards · Satin Doll","https://www.learnjazzstandards.com/jazz-standards/satin-doll/"]},
+  {id:"jazz-misty", title:"Misty", composer:"Erroll Garner", tonic:51, mode:"Major",
+    pads:["E♭maj7","B♭m7","E♭7","A♭maj7","Fm7"],
+    en:"An E-flat-major palette for sustained ballad voicings. Compare D-natural in the tonic major seventh with D-flat in E-flat dominant seventh.",
+    tr:"Uzun tutulan balad akorları için Mi bemol majör eşlik. Karar majör yedilideki Re natürel ile Mi bemol dominant yedilideki Re bemolü karşılaştır.",
+    source:["Learn Jazz Standards · Erroll Garner / Misty","https://www.learnjazzstandards.com/jazz-standards/misty/"]},
+  {id:"jazz-georgia-on-my-mind", title:"Georgia on My Mind", composer:"Hoagy Carmichael", tonic:53, mode:"Major",
+    pads:["Fmaj7","A7","Dm7","Gm7","C7"],
+    en:"An F-major reference with its relative-minor area. Try gentle arpeggios and compare C-natural in the home key with C-sharp in A7.",
+    tr:"İlgili minör bölgesiyle Fa majör eşlik. Yumuşak arpejler çal; ana tondaki Do natürel ile La yedilideki Do diyezi karşılaştır.",
+    source:["Learn Jazz Standards · Georgia on My Mind concert chart","https://cdn.learnjazzstandards.com/wp-content/uploads/chord_charts/Georgia_On_My_Mind_C_Instruments.pdf"]},
+  {id:"jazz-on-green-dolphin-street", title:"On Green Dolphin Street", composer:"Bronisław Kaper", tonic:48, mode:"Major",
+    pads:["Cmaj7","Cm7","D7","D♭maj7","Dm7"],
+    en:"Use C as the reference and compare major, minor and chromatic neighbouring colours. These five pads are a flexible harmonic study, not the complete pedal-point arrangement.",
+    tr:"Do’yu referans alıp majör, minör ve kromatik komşu renkleri karşılaştır. Beş pad esnek bir armoni çalışmasıdır; tam pedal-bas düzenlemesi değildir.",
+    source:["Learn Jazz Standards · On Green Dolphin Street","https://www.learnjazzstandards.com/jazz-standards/on-green-dolphin-street/"]}
+].map(concertPalette);
+
+// Quarter-note pulse of the identified studio recording / digital issue.
+// Keep harmonic teaching sources separate from recording-tempo provenance.
+const popularRecordingTempos = {
+  "baris-manco-gulpembe": [79, "GetSongBPM · Barış Manço · Sözüm Meclisten Dışarı (1991 issue, 4:48)", "https://getsongbpm.com/song/guelpembe/PZJkEn"],
+  "baris-manco-donence": [115, "SongBPM · Barış Manço · Dönence (long studio version, 6:51)", "https://songbpm.com/%40baris-manco/donence-oyk79"],
+  "mfo-ele-gune-karsi": [148, "Tunebat · MFÖ · Ele Güne Karşı Yapayalnız (2013 digital issue, 3:09)", "https://tunebat.com/Info/Ele-G-ne-Kar-MF-/3Sy3MuMeVhCd2QwDwy0W6Q"],
+  "sezen-aksu-gulumse": [97, "Tunebat · Sezen Aksu · Gülümse (1991, 5:04)", "https://tunebat.com/Info/G-l-mse-Sezen-Aksu/46G2MhMAjdgds5K7iaQtQJ"],
+  "mor-ve-otesi-bir-derdim-var": [119, "Tunebat · mor ve ötesi · Dünya Yalan Söylüyor (2004, 3:24)", "https://tunebat.com/Info/Bir-Derdim-Var-mor-ve-tesi/5oecOcmSEHs7MZiB0NPbFu"],
+  "oasis-wonderwall": [87, "GetSongBPM · Oasis · (What's the Story) Morning Glory? (1995)", "https://getsongbpm.com/song/wonderwall/Jqn3VJ"],
+  "metallica-nothing-else-matters": [71, "Klangio · Metallica · Metallica (1991, 6:26)", "https://songs.klang.io/en/s/Metallica/Nothing%20Else%20Matters/tAGnKpE4NCI"],
+  "beatles-let-it-be": [72, "GetSongBPM · The Beatles · Let It Be (1970 album version, 4:03)", "https://getsongbpm.com/song/let-it-be/mwB9mO"],
+  "rem-everybody-hurts": [94, "GetSongBPM · R.E.M. · Automatic for the People (1992, 5:20)", "https://getsongbpm.com/song/everybody-hurts/Nkvov"],
+  "coldplay-yellow": [87, "Drumeo / Brandon Toews · Coldplay · Parachutes (2000)", "https://drumeoblog.s3.amazonaws.com/beat/wp-content/uploads/2021/11/08134404/7.-Yellow.pdf"]
+};
+
+const additionalPopularSongs = [
+  {id:"baris-manco-gulpembe", title:"Gülpembe", artist:"Barış Manço", composer:"Ahmet Güvenç", aliases:["Gulpembe"], tonic:52, mode:"Natural Minor", tradition:"Turkish / Anatolian", country:"Turkey",
+    pads:["Em","Am","D","G","F"],
+    en:"The source lesson identifies E minor for the 1981 recording. Explore the borrowed F-major colour alongside the E-minor family using your own pad order.",
+    tr:"Kaynak ders 1981 kaydı için Mi minör tonunu belirtir. Kendi pad sıranla Mi minör ailesinin yanında Fa majör rengini keşfet.",
+    source:["Musa Çetiner · Gülpembe lesson and notation","https://www.gitaregitim.net/gulpembe-nota-tab/"]},
+  {id:"baris-manco-donence", title:"Dönence", artist:"Barış Manço", aliases:["Donence"], tonic:52, mode:"Phrygian", tradition:"Turkish / Anatolian", country:"Turkey",
+    pads:["Em","F","G","Am","Em/B"],
+    en:"An E-Phrygian reference for the source's E-minor/F-major colour. Add the G and A-minor colours from the instrumental section; pad 5 changes the E-minor bass.",
+    tr:"Kaynağın Mi minör–Fa majör rengi için Mi Frigyen referansı. Çalgısal bölümdeki Sol ve La minör renklerini ekle; 5. pad Mi minörün basını değiştirir.",
+    source:["Musa Çetiner · Dönence notation","https://www.gitaregitim.net/wp-content/uploads/2020/12/Donence_nota.pdf"]},
+  {id:"mfo-ele-gune-karsi", title:"Ele Güne Karşı", artist:"MFÖ", aliases:["MFO","Ele Güne Karşı Yapayalnız","Ele Gune Karsi"], tonic:52, mode:"Natural Minor", meter:"9/8", tradition:"Turkish / Anatolian", country:"Turkey",
+    pads:["Em","Am","D","B7","C"],
+    en:"The cited notation is in E minor and 9/8. Keep its nine-eighth-note grouping in mind while exploring the major dominant B7 against the minor home chord.",
+    tr:"Belirtilen nota Mi minör ve 9/8’liktir. Dokuz sekizlik gruplamasını koruyarak majör dominant Si yedili ile minör karar akorunu karşılaştır.",
+    source:["Musa Çetiner · Ele Güne Karşı lesson and notation","https://www.gitaregitim.net/ele-gune-karsi-yapayalniz-nota-tab/"]},
+  {id:"sezen-aksu-gulumse", title:"Gülümse", artist:"Sezen Aksu", composer:"Arto Tunçboyacıyan", aliases:["Gulumse"], tonic:55, mode:"Natural Minor", tradition:"Turkish / Anatolian", country:"Turkey",
+    pads:["Gm","F","E♭","Cm","Cm7"],
+    en:"The teacher's A-minor notation is transposed down a tone to G minor, the recording key identified in the lesson. Pad 5 adds a seventh to the C-minor response.",
+    tr:"Öğretmenin La minör notası, derste belirtilen kayıt tonu Sol minöre bir tam ses indirilmiştir. Beşinci pad Do minör cevabına yedili ekler.",
+    source:["Musa Çetiner · Gülümse key and notation","https://www.gitaregitim.net/sezen-aksu-gulumse-gitar-tab/"]},
+  {id:"mor-ve-otesi-bir-derdim-var", title:"Bir Derdim Var", artist:"mor ve ötesi", aliases:["Mor ve Otesi"], tonic:47, mode:"Natural Minor", tradition:"Turkish / Anatolian", country:"Turkey",
+    pads:["Bm","A","Em","G","Bm/F♯"],
+    en:"A B-minor reference palette. Try the root-position chords first, then use pad 5 to hear the B-minor chord over F-sharp in the bass.",
+    tr:"Si minör referanslı eşlik. Önce akorları kök durumda dene; sonra 5. padle Si minörü basta Fa diyez üzerinde dinle.",
+    source:["Musa Çetiner · Bir Derdim Var notation","https://www.gitaregitim.net/wp-content/uploads/2020/04/Bir_Derdim_Var_nota.pdf"]},
+  {id:"oasis-wonderwall", title:"Wonderwall", artist:"Oasis", composer:"Noel Gallagher", tonic:54, mode:"Natural Minor",
+    pads:["F♯m7","A","Esus4","B7sus4","Dadd9"],
+    en:"These are sounding concert-pitch chords for the familiar capo-2 guitar shapes. Keep the suspended and added notes ringing as you explore your own rhythm.",
+    tr:"Bunlar bilinen kapo-2 gitar şekillerinin duyulan konser sesleridir. Kendi ritmini denerken askılı ve eklenmiş sesleri tınlat.",
+    source:["Fender Play · Wonderwall chord vocabulary","https://www.fender.com/play/lessons/wonderwall-intro-verse"]},
+  {id:"metallica-nothing-else-matters", title:"Nothing Else Matters", artist:"Metallica", tonic:52, mode:"Natural Minor", meter:"6/8",
+    pads:["Em","D","C","G","B7"],
+    en:"An E-minor palette for six-eighth-note fingerstyle practice. Arpeggiate slowly and compare D-natural in the minor collection with D-sharp in B7.",
+    tr:"Altı sekizlik parmak stili çalışması için Mi minör eşlik. Yavaş arpejle minör kümedeki Re natürel ile Si yedilideki Re diyezi karşılaştır.",
+    source:["Justin Sandercoe · Nothing Else Matters lesson","https://www.justinguitar.com/songs/metallica-nothing-else-matters-2-3-chords-tabs-guitar-lesson-bs-8212"]},
+  {id:"beatles-let-it-be", title:"Let It Be", artist:"The Beatles", composer:"John Lennon / Paul McCartney", tonic:48, mode:"Major",
+    pads:["C","G","Am","F","C/G"],
+    en:"A C-major accompaniment palette. Pad 5 keeps the C-major upper voices and places G in the bass for an alternative landing.",
+    tr:"Do majör eşlik. Beşinci pad Do majörün üst seslerini koruyup Sol’ü basa yerleştirerek farklı bir varış sunar.",
+    source:["Justin Sandercoe · Let It Be lesson","https://www.justinguitar.com/songs/the-beatles-let-it-be-chords-tabs-guitar-lesson-bs-910"]},
+  {id:"rem-everybody-hurts", title:"Everybody Hurts", artist:"R.E.M.", aliases:["REM"], tonic:50, mode:"Major", meter:"6/8",
+    pads:["D","G","Em","A","Bm"],
+    en:"A D-major palette with the lesson's 6/8 feel. Try two groups of three eighth notes and alternate a low bass note with soft upper chord tones.",
+    tr:"Dersin 6/8 hissiyle Re majör eşlik. Üçer sekizlik iki grup sayarak pes bas sesini yumuşak üst akor sesleriyle değiştir.",
+    source:["Justin Sandercoe · Everybody Hurts lesson","https://www.justinguitar.com/songs/r-e-m-everybody-hurts-chords-tabs-guitar-lesson-bs-920"]},
+  {id:"coldplay-yellow", title:"Yellow", artist:"Coldplay", tonic:59, mode:"Major",
+    pads:["Badd11","Emaj7","F♯","G♯m","B"],
+    en:"A concert B-major keyboard palette inspired by the lesson's open-string colours. Compare E over the B chord with D-sharp over E major, then simplify to plain B.",
+    tr:"Dersteki açık tel renklerinden esinlenen, konser Si majörde klavye eşliği. Si akoru üstündeki Mi ile Mi majör üstündeki Re diyezi karşılaştır, sonra yalın Si’ye dön.",
+    source:["Justin Sandercoe · Yellow tuning and chord lesson","https://www.justinguitar.com/songs/coldplay-yellow-chords-tabs-guitar-lesson-sb-124"]}
+].map(row => {
+  const tempo = popularRecordingTempos[row.id];
+  return concertPalette({...row, category:"popular", tradition:row.tradition ?? "Rock / synth / electronic",
+    ...(tempo ? {bpm:tempo[0], tempoKind:"recording", tempoSource:{label:tempo[1], url:tempo[2]}} : {})});
+});
+
+
+// Expanded named repertoire: original response voicings, not complete score or
+// recording transcriptions. Tempo references retain their written beat unit.
+const symbtrRevision = "246bbe362ef17cf9d200b5296e06473f29768be3";
+const symbtrSource = (slug, title) => ({label: "SymbTr score · " + title,
+  url: "https://github.com/MTG/SymbTr/blob/" + symbtrRevision + "/mu2/" + slug + ".mu2"});
+const modalResponseDegrees = {
+  "tr.nihavend-yeden53": [[-8,-4,0],[0,2,4],[-5,0,2],[-4,-1,1],[-3,0,2]],
+  "tr.hicaz-a": [[-7,-3,0],[0,2,4],[3,5,7],[1,3,5],[-7,0,4]],
+  "tr.ussak": [[-7,-3,0],[0,1,4],[2,4],[3,7],[0,2,4]],
+  "tr.huseyni": [[-7,-3,0],[0,1,4],[3,5],[4,6,8],[0,2,4]],
+  "tr.rast": [[-7,-3,0],[0,2,4],[3,5,7],[4,6,8],[-7,0,2]],
+  "tr.kurdilihicazkar": [[-7,-3,0],[0,1,4],[2,4,6],[3,5,7],[-7,0,4]]
+};
+function namedPreset({id, aliases = [], composer, makam: makamName, country, ...settings}) {
+  return {...degreePreset(settings), id, aliases, ...(composer ? {composer} : {}),
+    ...(makamName ? {makam: makamName} : {}), ...(country ? {country} : {})};
+}
+const anatolianScoreRows = [
+  ["ah-bir-atas-ver-score-10-4","Ah Bir Ataş Ver · 10/4 score variant","tr.nihavend-yeden53",55,"Ağır Aksaksemâî · 10/4",54,"nihavent--turku--agir_aksaksemai--bir_ates_ver--","",["Ah Bir Ateş Ver","Bir Ataş Ver Cıgaramı Yakayım"]],
+  ["bir-demet-yasemen","Bir Demet Yasemen","tr.nihavend-yeden53",55,"Düyek · 8/8",75,"nihavent--sarki--duyek--bir_demet--zeki_muren","Zeki Müren",[]],
+  ["bir-ihtimal-daha-var","Bir İhtimal Daha Var","tr.nihavend-yeden53",55,"Düyek · 8/8",72,"nihavent--sarki--duyek--bir_ihtimal--osman_nihat_akin","Osman Nihat Akın",[]],
+  ["sarkilar-seni-soyler","Şarkılar Seni Söyler","tr.nihavend-yeden53",55,"Düyek · 8/8",72,"nihavent--sarki--duyek--sarkilar_seni--muzaffer_ilkar","Muzaffer İlkar",[]],
+  ["unutturamaz-seni-hicbir-sey","Unutturamaz Seni Hiçbir Şey","tr.nihavend-yeden53",55,"Düyek · 8/8",78,"nihavent--sarki--duyek--unutturamaz_seni--ekrem_guyer","Ekrem Güyer",[]],
+  ["bekledim-de-gelmedin","Bekledim de Gelmedin","tr.nihavend-yeden53",55,"Semâî · 3/4",132,"nihavent--sarki--semai--bekledim_de--yesari_asim_arsoy","Yesârî Âsım Arsoy",[]],
+  ["hatirla-ey-peri","Hatırla Ey Peri","tr.nihavend-yeden53",55,"Semâî · 3/4",162,"nihavent--sarki--semai--hatirla_ey_peri--muhlis_sabahaddin_ezgi","Muhlis Sabahaddin Ezgi",[]],
+  ["anla-artik-anla-beni","Anla Artık Anla Beni","tr.nihavend-yeden53",55,"Sofyan · 4/4",138,"nihavent--sarki--sofyan--anla_artik--yildirim_gurses","Yıldırım Gürses",[]],
+  ["koklasam-saclarini","Koklasam Saçlarını","tr.nihavend-yeden53",55,"Aksak · 9/8",66,"nihavent--sarki--aksak--koklasam_saclarini--artaki_candan","Artaki Candan",[]],
+  ["ben-gamli-hazan-sense-bahar","Ben Gamlı Hazan Sense Bahar","tr.hicaz-a",57,"Aksak · 9/8",66,"hicaz--sarki--aksak--ben_gamli_hazan--melahat_pars","Melahat Pars",[]],
+  ["bir-bahar-aksami","Bir Bahar Akşamı","tr.hicaz-a",57,"Aksak · 9/8",78,"hicaz--sarki--aksak--bir_bahar--selahattin_pinar","Selahaddin Pınar",[]],
+  ["gonul-penceresinden","Gönül Penceresinden","tr.hicaz-a",57,"Nîmsofyan · 2/4",72,"hicaz--sarki--nimsofyan--gonul_penceresinden--muzaffer_ilkar","Muzaffer İlkar",[]],
+  ["kirmizi-gulun-ali-var","Kırmızı Gülün Alı Var","tr.hicaz-a",57,"Sofyan · 4/4",78,"hicaz--rumeliturkusu--sofyan--kirmizi_gulun--rumeli","",[]],
+  ["gemilerde-talim-var","Gemilerde Talim Var","tr.hicaz-a",57,"Aksak · 9/8",69,"hicaz--turku--aksak--gemilerde_talim--","",[]],
+  ["cayeli-nden-oteye","Çayeli'nden Öteye","tr.hicaz-a",57,"Devr-i Hindî (7/8) · 7/8",120,"hicaz--turku--devrihindi--cayelinden_oteye--rize","",[]],
+  ["erkilet-guzeli","Erkilet Güzeli","tr.hicaz-a",57,"Nîmsofyan · 2/4",78,"hicaz--turku--nimsofyan--erkilet_guzeli--","",[]],
+  ["zuluf-dokulmus-yuze","Zülüf Dökülmüş Yüze","tr.hicaz-a",57,"Müsemmen II · 8/8",48,"hicaz--turku--musemmen_ii--zuluf_dokulmus_yuze--kirsehir","",[]],
+  ["aksam-oldu-huzunlendim","Akşam Oldu Hüzünlendim","tr.ussak",57,"Düyek · 8/8",60,"ussak--sarki--duyek--aksam_oldu_huzunlendim--semahat_ozdenses","Semahat Özdenses",[]],
+  ["her-mevsim-icimden-gelir-gecersin","Her Mevsim İçimden Gelir Geçersin","tr.ussak",57,"Düyek · 8/8",66,"ussak--sarki--duyek--her_mevsim--semahat_ozdenses","Semahat Özdenses",[]],
+  ["bu-aksam-gun-batarken-gel","Bu Akşam Gün Batarken Gel","tr.ussak",57,"Aksak · 9/8",120,"ussak--sarki--aksak--bu_aksam--tatyos_efendi","Tatyos Efendi",[]],
+  ["kizilciklar-oldu-mu","Kızılcıklar Oldu mu","tr.ussak",57,"Aksak · 9/8",111,"ussak--turku--aksak--kizilciklar_oldu--edirne-kesan","",[]],
+  ["kadifeden-kesesi","Kadifeden Kesesi","tr.ussak",57,"Nîmsofyan · 2/4",87,"ussak--turku--nimsofyan--kadifeden_kesesi--","",[]],
+  ["uzun-ince-bir-yoldayim","Uzun İnce Bir Yoldayım","tr.ussak",57,"Sofyan · 4/4",72,"ussak--turku--sofyan--uzun_ince--asik_veysel","Âşık Veysel",[]],
+  ["drama-koprusu","Drama Köprüsü","tr.ussak",57,"Türkaksağı · 5/8",84,"ussak--turku--turkaksagi--drama_koprusu--","",[]],
+  ["evrese-yollari","Evreşe Yolları","tr.rast",55,"Evfer · 9/8",90,"rast--turku--evfer--evrese_yollari--","",[]],
+  ["adana-nin-yollari-taslik","Adana'nın Yolları Taşlık","tr.rast",55,"Sofyan · 4/4",72,"rast--turku--sofyan--adananin_yollari--","",[]],
+  ["beni-kor-kuyularda","Beni Kör Kuyularda","tr.kurdilihicazkar",55,"Sofyan · 4/4",66,"kurdilihicazkar--sarki--sofyan--beni_kor_kuyularda--munir_nurettin_selcuk","Münir Nurettin Selçuk",[]],
+  ["gecti-omrun-nevbahari","Geçti Ömrün Nevbaharı","tr.kurdilihicazkar",55,"Müsemmen · 8/8",60,"kurdilihicazkar--sarki--musemmen--gecti_omrun--sadi_hosses","Sadi Hoşses",[]],
+  ["hicran-oku-sinem-deler","Hicrân Oku Sînem Deler","tr.huseyni",57,"Türkaksağı · 5/8",66,"huseyni--sarki--turkaksagi--hicran_oku--sevki_bey","Şevki Bey",[]],
+  ["bursa-nin-ufak-tefek-taslari","Bursa'nın Ufak Tefek Taşları","tr.huseyni",57,"Aksak · 9/8",90,"huseyni--turku--aksak--bursanin_ufak--bursa","",[]],
+  ["yuksek-yuksek-tepelere","Yüksek Yüksek Tepelere","tr.huseyni",57,"Aksak · 9/8",108,"huseyni--turku--aksak--yuksek_yuksek--","",[]],
+  ["coban-kizi","Çoban Kızı","tr.huseyni",57,"Curcuna · 10/8",108,"huseyni--turku--curcuna--coban_kizi--","",[]],
+  ["sari-gelin","Sarı Gelin · Erzurum Çarşı Pazar","tr.huseyni",57,"Curcuna · 10/8",81,"huseyni--turku--curcuna--sari_gelin--erzurum","",["Erzurum Çarşı Pazar","Sari Gelin"]],
+  ["dere-geliyor-dere","Dere Geliyor Dere","tr.huseyni",57,"Evfer · 9/8",142,"huseyni--turku--evfer--dere_geliyor--","",[]],
+  ["havada-bulut-yok","Havada Bulut Yok","tr.huseyni",57,"K. Curcuna · 10/8",90,"huseyni--turku--kapali_curcuna--havada_bulut--","",["Yemen Türküsü","Yemen Turkusu"]],
+  ["hey-onbesli-onbesli","Hey Onbeşli Onbeşli","tr.huseyni",57,"Sofyan · 4/4",78,"huseyni--turku--sofyan--hey_onbesli--tokat","",[]],
+  ["keklik-daglarda-sagilar","Keklik Dağlarda Şağılar","tr.huseyni",57,"Sofyan · 4/4",84,"huseyni--turku--sofyan--keklik_daglarda--","",[]]
+];
+const anatolianSongs = anatolianScoreRows.map(([id,title,scaleId,tonicMidi,meter,bpm,slug,composer,aliases]) => namedPreset({
+  id, title, ...(id === "ah-bir-atas-ver-score-10-4" ? {titleTR: "Ah Bir Ataş Ver · 10/4 nota çeşidi"} : {}),
+  scaleId, tonicMidi, meter, bpm, composer, aliases, country: "Turkey",
+  makam: studioScales[scaleId].label.split(" · ")[0], tempoKind: "score",
+  degrees: modalResponseDegrees[scaleId], source: symbtrSource(slug, title),
+  en: "An original five-pad accompaniment and response bank in the cited makam. Start with the tonic drone, answer on the inner degrees, then return to pad 1. The fixed 53-EDO reference preserves each note's cents; the tempo is the cited score's pulse, converted to quarter notes per minute.",
+  tr: "Kaynakta belirtilen makamda beş padlik özgün eşlik ve cevap sesleri. Karar demiyle başla, iç perdelerle cevap ver ve birinci pade dön. Sabit 53-EDO referansında her notanın sent değeri korunur; BPM, kaynak notanın dörtlük vuruşa çevrilmiş temposudur."
+}));
+const ahBirAtasVer = namedPreset({
+  id: "ah-bir-atas-ver", title: "Ah Bir Ataş Ver", aliases: ["Ah Bir Ateş Ver", "Bir Ataş Ver", "TRT 63"],
+  scaleId: "tr.nihavend-yeden53", tonicMidi: 55, makam: "Nihavent", country: "Turkey",
+  meter: "9/4", bpm: practiceTempo, tempoKind: "arrangement", degrees: modalResponseDegrees["tr.nihavend-yeden53"],
+  source: {label: "MEB · İzmir folk-song analysis · TRT 63, Table 4",
+    url: "https://dergipark.org.tr/tr/download/article-file/2839856#page=11"},
+  en: "The İzmir/TRT 63 version is documented in G, Nihavent, 9/4. These original voicings include the lower leading tone in the studio's 53-EDO reference. Its source gives no metronome mark: 90 BPM is a practice setting. The separate 10/4 score variant retains its documented 54 BPM.",
+  tr: "İzmir/TRT 63 biçimi kaynakta Sol karar, Nihavent ve 9/4 olarak belirtilir. Özgün eşlik sesleri stüdyonun 53-EDO referansındaki yedeni içerir. Kaynakta metronom sayısı yoktur; 90 BPM çalışma ayarıdır. Ayrı 10/4 nota çeşidinde belgelenmiş 54 BPM korunur."
+});
+const ayriliqTempoSource = symbtrSource("buselik--turku--semai--fikrimden_geceler--", "Fikrimden Geceler Yatabilmirem / Ayrılıq");
+// Koma53 in the pinned TXT gives these nine pitch classes relative to A=305:
+// 0,9,13,17,22,31,35,44,48. Keep C/C#4 and G/G#4 available throughout the
+// score. ARANAĞME marks its opening; the same file also contains the vocals
+// and later SAZ passages. The pads below are our accompaniment arrangement.
+function ayriliqScorePreset(settings) {
+  const song = namedPreset({
+    aliases: ["Ayrilik", "Ayrılıg", "Ayriliq", "Ayrılık", "Fikrindən Gecələr", "Fikrimden Geceler Yatabilmirem"],
+    composer: "Əli Səlimi", country: "Azerbaijan",
+    scaleId: "az.ayriliq-symbtr53", tonicMidi: 57, meter: "Semâî · 3/4", bpm: 132, tempoKind: "score",
+    degrees: [[0,5],[0,2,5],[4,9],[5,8,10],[0,3,5]], source: ayriliqTempoSource,
+    ...settings
+  });
+  // Use the source's leading-tone spelling without changing its MIDI anchor.
+  return {...song, chords: song.chords.map(chord => ({...chord, label: chord.label.replaceAll("A♭", "G♯")}))};
+}
+const ayriliqSongs = [
+  {...ayriliqScorePreset({
+    id: "ayriliq", title: "Ayrılıq · 53-EDO score tuning", titleTR: "Ayrılıq (Ayrılık) · 53-EDO nota akordu",
+    makam: "Bayatı-Şiraz · Bûselik-labelled Turkish score",
+    en: "Ali Salimi's Bayati-Shiraz song, played here with the exact Koma53 pitch collection of the linked Buselik-labelled Turkish score. ARANAĞME labels only its instrumental opening; the file continues with the vocal sections and later SAZ passages. C and C-sharp, and G and G-sharp, keep their individual cents. These five pads are an original accompaniment, not the complete melody. The separate 12-TET comparison is explicitly labelled.",
+    tr: "Əli Səlimi'nin Bayatı-Şiraz eserini, bağlantıdaki Bûselik başlıklı Türkçe notanın Koma53 perdeleriyle çal. ARANAĞME yalnız çalgısal girişin etiketidir; dosya sözlü bölümler ve sonraki SAZ bölümleriyle devam eder. Do–Do diyez ve Sol–Sol diyez kendi sent değerlerini korur. Beş pad özgün bir eşlik düzenlemesidir; tam melodinin kaydı değildir. Ayrı 12-TET karşılaştırması açıkça adlandırılmıştır."
+  }), tempoSource: ayriliqTempoSource},
+  {...namedPreset({
+    id: "ayriliq-bayati-shiraz-12tet", title: "Ayrılıq · Bayatı-Şiraz · 12-TET comparison", titleTR: "Ayrılıq · Bayatı-Şiraz · 12-TET karşılaştırması", aliases: ["Ayrilik", "Ayrılıg", "Ayriliq", "Fikrindən Gecələr", "Fikrimden Geceler"],
+    composer: "Əli Səlimi", makam: "Bayatı-Şiraz", country: "Azerbaijan",
+    scaleId: "az.bayati-shiraz", tonicMidi: 57, meter: "3/4", bpm: 132, tempoKind: "score",
+    degrees: [[0,4],[0,2,4],[3,8],[4,7,9],[0,1,4]],
+    source: {label: "Fəthi Məhbub · Konservatoriya 2016/2 · Əli Səlimi", url: "https://konservatoriya.az/?p=1592"},
+    en: "Ali Salimi's song is identified as Bayati-Shiraz in Azerbaijani scholarship. This original bank uses the shared tonic, third, fourth, fifth and leading-tone vocabulary of Hajibeyov's notation model, set in A. The 12-TET comparison does not fix a singer's intonation. 132 BPM follows the cited Turkish score reference, not a universal recording tempo.",
+    tr: "Əli Səlimi'nin eseri Azerbaycan kaynağında Bayatı-Şiraz olarak tanımlanır. Bu özgün bank La üzerinde Hacıbeyli'nin nota modelindeki ortak karar, üçlü, dörtlü, beşli ve yeden seslerini kullanır. 12-TET karşılaştırması icracının entonasyonunu sabitlemez. 132 BPM, belirtilen Türkçe nota referansına aittir; bütün kayıtlar için tek bir özgün tempo değildir."
+  }), tempoSource: ayriliqTempoSource},
+  ayriliqScorePreset({
+    id: "ayriliq-buselik-score53", title: "Ayrılıq · Bûselik transcription · 53-EDO", titleTR: "Ayrılıq · Bûselik nota çeşidi · 53-EDO",
+    makam: "Bûselik · Turkish transcription",
+    en: "An alternate bank using the exact Koma53 pitch collection of SymbTr's Buselik-labelled Turkish transcription. Compare the minor and raised third on pads 2 and 5, and the leading tone on pad 4. This notation variant does not rename the Azerbaijani song's Bayati-Shiraz identity or claim its performed intonation.",
+    tr: "SymbTr'deki Bûselik başlıklı Türkçe yazımın Koma53 seslerini kullanan alternatif bank. 2 ve 5 ile küçük ve yükseltilmiş üçlüyü, 4 ile yedeni karşılaştır. Bu nota çeşidi, Azerbaycan eserinin Bayatı-Şiraz kimliğini değiştirmez ve icradaki entonasyonun ölçümü değildir."
+  })
+];
+const greekSource = {label: "George Grifsas · Athens to Adelaide (2016), pp.18–19, 44",
+  url: "https://digital.library.adelaide.edu.au/server/api/core/bitstreams/2e7916b5-e538-495d-82ae-a9a7cd74215a/content"};
+const greekSongs = [
+  ["frangosyriani","Frangosyriani","Markos Vamvakaris","armoniko-minore",50,"Hasapiko · 4/4",["Frangosiriani","Φραγκοσυριανή"]],
+  ["kapetanaki","Kapetanaki","Leonardos Bournellis","ousak",50,"Sirto · 4/4",["Kapetanakis","Καπετανάκη"]],
+  ["evdokia","Evdokia","Manolis Loizos","diatoniko-minore",50,"Zeimbekiko · 9/8",["Evthokia","Ευδοκία"]],
+  ["synnefiasmeni-kyriaki","Synnefiasmeni Kyriaki","Vassilis Tsitsanis","matzore",50,"Zeimbekiko · 9/4",["Sinefiasmeni Kiriaki","Cloudy Sunday","Συννεφιασμένη Κυριακή"]],
+  ["itia","Itia","","diatoniko-minore",55,"Tsamiko · 3/4",["Ιτιά"]],
+  ["enas-aetos","Enas Aetos","","diatoniko-minore",55,"Tsamiko · 3/4",["Aetos","Ένας αετός"]],
+  ["siko-horepse-koukli-mou","Siko Horepse Koukli Mou","Stelios Kazantzidis","matzore",50,"Sirto · 4/4",["Siko Chorepse Koukli Mou"]],
+  ["to-paploma","To Paploma","George Mitsakis","diatoniko-minore",50,"Sirto · 4/4",["Το πάπλωμα"]],
+  ["o-vangelis-ehi-kefia","O Vangelis Ehi Kefia","Vangelis Perpiniathis","matzore",50,"Tsifteteli · 4/4",["O Vangelis Ehei Kefia"]],
+  ["psaropoula","Psaropoula","Dimitris Gogos","matzore",55,"Sirto · 4/4",["Ψαροπούλα"]],
+  ["nyhtose-horis-feggari","Nyhtose Horis Feggari","Apostolos Kaldaras","hitzaz",50,"Zeimbekiko · 9/4",["Nihtose Horis Fengari","Νύχτωσε χωρίς φεγγάρι"]],
+  ["samiotissa","Samiotissa","","matzore",55,"Kalamatiano · 7/4",["Samiotisa","Σαμιώτισσα"]]
+].map(([id,title,composer,dromos,tonicMidi,meter,aliases]) => namedPreset({
+  id, title, composer, aliases, scaleId: "gr." + dromos, tonicMidi, meter, country: "Greece",
+  degrees: [[-7,-3,0],[0,2,4],[3,5,7],[4,6,8],[0,1,4]], source: greekSource,
+  en: "Original five-pad response voicings in the dromos identified for Grifsas's first recital. The bank is transposed to this studio root and uses the fixed-fret bouzouki reference. Hold the tonic drone, then answer with the other pads. 90 BPM is a practice setting; no original-recording tempo is asserted.",
+  tr: "Grifsas'ın ilk resitali için belirttiği dromosta özgün beş padlik cevap sesleri. Bank stüdyodaki karar sesine taşınır ve sabit perdeli buzuki referansını kullanır. Karar demini tut, sonra diğer padlerle cevap ver. 90 BPM çalışma ayarıdır; özgün kaydın temposu olarak sunulmaz."
+}));
+const greekDromosStudies = Object.entries(studioScales).filter(([id]) => id.startsWith("gr.")).map(([id, scale]) => namedPreset({
+  id: "study-" + id, title: scale.label.split(" · ")[0] + " · dromos responses", titleTR: scale.label.split(" · ")[0] + " · dromos cevapları",
+  aliases: ["dromoi", "bouzouki", "buzuki"], scaleId: id, tonicMidi: 50, kind: "study", country: "Greece",
+  degrees: [[0,4],[1,4],[2,5],[3,6],[0,2,4]], source: {...greekSource, label: "George Grifsas (2016) · Table 1, p.10"},
+  en: "A short original response exercise for this named bouzouki dromos. Compare the inner intervals over D. The 12-TET model follows the source's terminology; other teachers and instruments may use different names or intonation.",
+  tr: "Bu buzuki dromosu için kısa özgün cevap alıştırması. Re üzerinde iç aralıkları karşılaştır. 12-TET model kaynakta kullanılan adlandırmayı izler; başka ekoller ve çalgılar farklı adlar veya entonasyon kullanabilir."
+}));
+const georgianSongs = [
+  ["alilo-imereti","Alilo · Imereti",53,"Changing meter",80,2,["ალილო"],[[0,4],[1,4,6],[2,5],[3,7],[0,2,4]]],
+  ["erekles-mravalzhamier","Erekles Mravalzhamier",48,"4/4",80,14,["ერეკლეს მრავალჟამიერი"],[[0,4],[2,6],[1,4,6],[0,3,5],[0,2,4]]],
+  ["iavnana-kakheti","Iavnana · Kakheti",48,"6/4",80,20,["იავნანა"],[[0,4],[0,3],[0,2],[0,1],[0,2,4]]],
+  ["lile-svaneti","Lile · Svaneti",48,"4/4",60,28,["ლილე"],[[0,4],[1,4],[2,5],[3,6],[0,2,4]]],
+  ["shen-khar-venakhi","Shen Khar Venakhi",55,"4/4",60,39,["Shen Xar Venaxi","შენ ხარ ვენახი"],[[0,4],[1,5],[2,6],[3,7],[0,2,4]]],
+  ["tsmindao-ghmerto","Tsmindao Ghmerto",48,"2/4",80,42,["წმინდაო ღმერთო"],[[0,4],[0,2],[1,4],[2,5],[0,2,4]]]
+].map(([id,title,tonicMidi,meter,bpm,page,aliases,degrees]) => namedPreset({
+  id, title, aliases, tonicMidi, meter, bpm, tempoKind: "score", scaleId: "ge.score-diatonic", country: "Georgia", degrees,
+  source: {label: "Frank Scherbaum · Georgian score collection (2024), p." + page,
+    url: "https://www.uni-potsdam.de/fileadmin/projects/soundscapelab/Harmonygrams/__OUT__Scores-Merge.pdf#page=" + page},
+  en: "Original interval-response voicings within the cited Western score's diatonic pitch collection. The root is a keyboard reference for that collection. The tempo follows its printed quarter-note mark. This 12-TET comparison does not reproduce the adaptive tuning of Georgian vocal polyphony; listen to the sung tradition and compare the source's harmonygrams.",
+  tr: "Belirtilen Batı notasyonundaki diyatonik ses kümesinde özgün aralık-cevap eşliği. Kök ses, bu küme için klavye referansıdır. Tempo notada basılı dörtlük metronom işaretini izler. Bu 12-TET karşılaştırması Gürcü vokal çoksesliliğindeki değişken entonasyonu yeniden üretmez; söylenen geleneği dinle ve kaynaktaki armoni çizimlerini karşılaştır."
+}));
+
 export const SONG_REPERTOIRE = [
   ...originalSongs.map(song => ({
     ...song, kind: "song", tradition: originalTraditions[song.id] ?? studioScales[song.scaleId].group
   })),
   katibimOpening, ...ottoman, ...ottomanVariants, ...radif, ...arabicRepertoire, ...byzantine,
   ...worldExamples.map(entry=>({...entry,country:exampleCountries[entry.scaleId]})),
-  ...jazzExamples, ...microtonalJazz, ...comparisonBanks, ...popularSongs
+  ...jazzExamples, ...microtonalJazz, ...comparisonBanks, ...popularSongs, ...additionalJazzSongs, ...additionalPopularSongs,
+  ahBirAtasVer, ...anatolianSongs, ...ayriliqSongs, ...greekSongs, ...greekDromosStudies, ...georgianSongs
 ];
 
 const tempoLabels = {
-  en: {recording: "Recording tempo", score: "Score tempo", arrangement: "Practice tempo"},
-  tr: {recording: "Kayıt temposu", score: "Nota temposu", arrangement: "Çalışma temposu"}
+  en: {recording: "Recording tempo", score: "Score tempo", arrangement: "Practice tempo", source: "Source BPM"},
+  tr: {recording: "Kayıt temposu", score: "Nota temposu", arrangement: "Çalışma temposu", source: "Kaynak BPM"},
+  de: {recording: "Aufnahmetempo", score: "Notentempo", arrangement: "Übungstempo", source: "Quellen-BPM"}
 };
 
 export function songTempoLabel(song, lang = "en") {

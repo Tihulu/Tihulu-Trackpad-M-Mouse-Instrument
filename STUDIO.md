@@ -10,7 +10,7 @@ NoSpeaker Studio is based on **nospeaker by Cody Collier (os6)** and preserves t
 - Physical Touch Instrument
 - Note Sequencer
 - Drum Sequencer
-- CoreMIDI / Logic Pro bridge
+- CoreMIDI / DAW bridge
 - Standard MIDI File import
 - Audio drag/drop conversion
 - Live system-audio Trackpad Speaker Mode

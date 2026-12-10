@@ -39,7 +39,7 @@ export function releaseOnStudioBlur(releaseInputs) {
 
 // Install after the studio load event. The Hand Studio player is independently
 // published, so use the public controls shared by its live and packaged versions.
-export function mountPerformanceStudio(frame, key, {onPanic} = {}) {
+export function mountPerformanceStudio(frame, key, {onPanic, onSongTempo} = {}) {
   const doc = frame.contentDocument;
   if (!doc || !Object.hasOwn(studioPaths, key)) return null;
   const url = new URL(doc.URL);
@@ -102,6 +102,10 @@ export function mountPerformanceStudio(frame, key, {onPanic} = {}) {
       }
     }, 0);
   };
+  const songTempo = event => {
+    if (frame.contentDocument === doc) onSongTempo?.(event.detail?.bpm);
+  };
+  win.addEventListener('tihulu-song-tempo', songTempo);
   win.addEventListener('keydown', escape, true);
   doc.addEventListener('click', keepInstrumentOpen, true);
   host.addEventListener('blur', leaveDesk);
@@ -109,6 +113,7 @@ export function mountPerformanceStudio(frame, key, {onPanic} = {}) {
   return {panic, dispose() {
     clearTimeout(blurTimer);
     host.removeEventListener('blur', leaveDesk);
+    win.removeEventListener('tihulu-song-tempo', songTempo);
     win.removeEventListener('keydown', escape, true);
     doc.removeEventListener('click', keepInstrumentOpen, true);
     if (key === 'hand') win.removeEventListener('tihulu-performance-language', setHandLanguage);

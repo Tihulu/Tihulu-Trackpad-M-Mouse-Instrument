@@ -2,6 +2,8 @@
 import {getScale, groupLabel, scaleLabel} from '../shared/world-scales.js';
 import {DRUM_NOTES} from './music.js';
 import {DEFAULT_DRUMS, DRUM_KITS, SONG_REPERTOIRE, readPresets, songBank, songTempoLabel, validDrum, writePreset} from './pad-library.js';
+import {matchesSongSearch} from '../shared/song-search.mjs';
+import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
 const el = id => document.getElementById(id);
 const options = (element, entries, preferred) => {
@@ -36,6 +38,7 @@ export function makeDrumEditor({t, read, assign}) {
 export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded, setLoaded}) {
   const dialog=el('pad-presets'), family=el('library-family'), tradition=el('library-tradition'), scale=el('library-scale'), item=el('library-item'), style=el('library-style');
   let part='chords', personal=[], factory=[];
+  const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
   const traditionName = group => t(group)!==group ? t(group) : groupLabel(group,language());
   function current() {
     return (family.value==='mine'?personal:factory).find(r=>r.id===item.value);
@@ -43,21 +46,28 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
   function describe() {
     const row=current(), source=el('library-source');
     el('library-load').disabled=!row;
-    el('library-description').textContent=[row?.bpm && songTempoLabel(row,language()),row?.description?.[language()]].filter(Boolean).join(' · ');
-    source.hidden=!row?.source;
-    if (row?.source) {source.href=row.source.url;source.textContent=row.source.label;} else source.removeAttribute('href');
+    el('library-description').textContent=[row?.scaleId && scaleLabel(getScale(row.scaleId),language()),row?.root,row?.meter,
+      row?.bpm && songTempoLabel(row,language()),row?.description?.[language()] || row?.description?.en].filter(Boolean).join(' · ');
+    source.hidden=!row?.source?.url;
+    if (row?.source?.url) {source.href=row.source.url;source.textContent=row.source.label;} else source.removeAttribute('href');
+    const tempoSource=el('library-tempo-source');tempoSource.hidden=!row?.tempoSource?.url;
+    if(row?.tempoSource?.url){tempoSource.href=row.tempoSource.url;tempoSource.textContent=t('tempoSource')+' · '+row.tempoSource.label;}
+    else {tempoSource.removeAttribute('href');tempoSource.textContent='';}
   }
   function fillItems(preferred) {
     const personalView=family.value==='mine';
-    const rows=personalView?personal:factory.filter(song=>!scale.value || song.scaleId===scale.value);
+    const rows=(personalView?personal:factory.filter(song=>!scale.value || song.scaleId===scale.value))
+      .filter(row=>matchesSongSearch(row,el('library-search').value));
     const pairs=rows.map(row=>[row.id,personalView?row.name:language()==='tr'?(row.titleTR||row.title):row.title]);
     options(item,[['',t(personalView&&!rows.length?'noPresets':'choosePreset')],...pairs],preferred);
+    el('library-results').textContent=rows.length?rows.length+' '+t('results'):t('noMatches');
     describe();
   }
   function fillScales() {
-    factory = family.value==='kits' ? DRUM_KITS : SONG_REPERTOIRE.filter(song=>family.value==='world'
-      ? ['turkish','world'].includes(song.category) && (song.country||song.tradition)===tradition.value
-      : song.category===family.value);
+    factory = family.value==='kits' ? DRUM_KITS : songs().filter(song=>family.value==='all' || (family.value==='imported'
+      ? song.origin==='imported' : family.value==='world'
+        ? ['turkish','world'].includes(song.category) && (!tradition.value || (song.country||song.tradition)===tradition.value)
+        : song.category===family.value));
     if (family.value==='jazz' && style.value) {
       factory=factory.filter(song=>(song.style==='microtonal-jazz')===(style.value==='microJazz'));
     }
@@ -72,17 +82,20 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
     options(style,[['',t('allJazz')],...asOptions(['jazzStandards','microJazz'],t)]);
     el('library-tradition-row').hidden=family.value!=='world';
     if (family.value==='world') {
-      const groups=[...new Set(SONG_REPERTOIRE.filter(song=>['turkish','world'].includes(song.category)).map(song=>song.country||song.tradition))];
-      options(tradition,[['',t('chooseTradition')],...asOptions(groups,traditionName)]);
+      const groups=[...new Set(songs().filter(song=>['turkish','world'].includes(song.category)).map(song=>song.country||song.tradition))];
+      options(tradition,[['',t('allTraditions')],...asOptions(groups,traditionName)]);
     }
     fillScales();
   }
-  function open(partToOpen=getPart(),familyToOpen='mine') {
+  function open(partToOpen=getPart(),familyToOpen) {
+    importer.refresh();
     el('library-close').setAttribute('aria-label',t('close'));
     part=partToOpen;
     if (part!=='chords' && part!=='drums') return;
     try {personal=readPresets(localStorage,part);} catch {personal=[];}
-    options(family,asOptions(part==='drums'?['mine','kits']:['mine','world','jazz','popular','experimental'],t),familyToOpen);
+    options(family,asOptions(part==='drums'?['mine','kits']:['all','mine','imported','world','jazz','popular','experimental'],t),
+      familyToOpen ?? (personal.length?'mine':part==='drums'?'kits':'all'));
+    el('library-search').value='';el('library-import').hidden=part!=='chords';
     el('library-family-row').hidden=false;
     groupChanged();
     const active=loaded(part);
@@ -93,6 +106,14 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
     dialog.showModal();
   }
   el('open-pad-library').onclick=()=>open();
+  el('library-search').oninput=()=>fillItems();
+  const importer=mountSongImport(el('library-import'),{language,onImported(song){
+    part='chords';family.value='imported';el('library-search').value='';groupChanged();fillItems(song.id);
+  }});
+  window.addEventListener('tihulu-song-import-changed',()=>{
+    if(!dialog.open || part!=='chords')return;
+    const selected=item.value,selectedScale=scale.value;fillScales();scale.value=selectedScale;fillItems(selected);
+  });
   family.onchange=groupChanged;tradition.onchange=style.onchange=fillScales;scale.onchange=()=>fillItems();item.onchange=describe;
   el('library-load').onclick=()=>{
     const row=current();if(!row)return;

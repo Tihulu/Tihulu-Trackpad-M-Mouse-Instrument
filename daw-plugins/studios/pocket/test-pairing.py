@@ -20,6 +20,40 @@ class SilentHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_trackpad_guides(page):
+    page.locator('[data-tab="trackpad"]').click()
+    guide = page.locator("#play-guide")
+    for mode, instruction in [
+        ("fretted", "Touch a note and slide across the scale."),
+        ("fretless", "Slide right to raise the pitch, or left to lower it."),
+        ("drums", "Tap with several fingers to play the kit."),
+    ]:
+        page.locator("#trackpad-mode").select_option(mode)
+        expect(guide).to_contain_text(instruction)
+
+    page.locator("#trackpad-mode").select_option("fretted")
+    page.locator("#trackpad-vibrato").uncheck()
+    expect(guide).not_to_contain_text("Slide up from where you touched")
+    page.locator("#lang").click()
+    expect(guide).to_contain_text("Bir notaya dokun ve dizinin sesleri arasında kaydır.")
+    page.locator("#trackpad-vibrato").check()
+    expect(guide).to_contain_text("Vibratoyu artırmak için")
+    page.locator("#lang").click()
+
+    page.locator('[data-tab="chords"]').click()
+    chord_guide = guide.inner_text()
+    panel = page.locator("#pocket-midi-panel")
+    panel.locator(":scope > summary").click()
+    page.locator("#panel-part").select_option("trackpad")
+    page.locator("#panel-lowest").select_option("48")
+    expect(page.locator("#trackpad-note-low")).to_have_value("48")
+    expect(guide).to_have_text(chord_guide)
+    page.locator("#panel-reset-range").click()
+    page.locator("#panel-part").select_option("auto")
+    panel.locator(":scope > summary").click()
+    print("Trackpad guides follow fretted, fretless, drums, vibrato and language; shared-panel ranges preserve the active chord guide.")
+
+
 def check_midi_panel(player, desktop):
     panel = player.locator("#pocket-midi-panel")
     panel.locator(":scope > summary").click()
@@ -92,6 +126,56 @@ def check_midi_panel(player, desktop):
     desktop.evaluate("received.length = 0")
 
 
+def check_system_midi(page, instrument):
+    """Drive the shipped mixer against a recording host-device transport."""
+    page.locator("#fx-daw-pair").click()
+    expect(page.locator("#daw-pairing")).to_have_attribute("open", "")
+    page.locator("#daw-system-pair").click()
+    expect(page.locator("#daw-system-pair")).to_be_enabled()
+    assert instrument["setup_requests"] == 1
+    destination = page.locator("#daw-output")
+    channel = page.locator("#daw-channel")
+    destination.select_option("tihulu-daw")
+    channel.select_option("4")
+    page.locator("#daw-test").click()
+    page.wait_for_function("received.some(m => m.join() === '147,60,96') && received.some(m => m.join() === '131,60,0')")
+    page.locator("#daw-system-midi").click()
+    input_field, output_field = page.locator("#fx-midi-input"), page.locator("#fx-midi-output")
+    input_field.select_option("keys")
+    output_field.select_option("synth")
+    page.locator("#fx-midi-connect").click()
+    expect(page.locator("#fx-midi-status")).to_contain_text("Connected")
+    expect(page.locator("#receiver-output")).to_have_value("tihulu-daw")
+    instrument["incoming"].append([0x92, 63, 105])
+    page.wait_for_function("received.some(m => m.join() === '146,63,105')")
+    part = page.locator("#route-chords-output")
+    destination.select_option("system-midi:synth")
+    channel.select_option("5")
+    page.locator("#daw-test").click()
+    page.wait_for_function("hardwareSent.some(m => m.join() === '148,60,96') && hardwareSent.some(m => m.join() === '132,60,0')")
+    page.evaluate("hardwareSent.length = 0")
+    page.locator('[data-daw-part="chords"]').check()
+    page.locator("#daw-apply").click()
+    expect(part).to_have_value("system-midi:synth")
+    expect(page.locator("#route-bass-output")).to_have_value("tihulu-daw")
+    page.locator("#mixer-close").click()
+    pad = page.locator('[data-chord="0"]:visible').first
+    pad.hover()
+    page.mouse.down()
+    page.wait_for_function("hardwareSent.some(m => (m[0] & 240) === 144 && m[2] > 0)")
+    page.mouse.up()
+    page.wait_for_function("hardwareSent.some(m => (m[0] & 240) === 128)")
+    assert not any(m[:2] == [0x92, 63] for m in page.evaluate("hardwareSent"))
+    page.locator("#mixer-open").click()
+    page.locator("#fx-midi-close").click()
+    page.wait_for_function("received.some(m => m.join() === '130,63,0')")
+    expect(page.locator("#fx-midi-connect")).to_be_enabled()
+    part.select_option("tihulu-daw")
+    page.locator("#mixer-close").click()
+    page.evaluate("received.length=0")
+    print("Logic / DAW panel: Bluetooth setup, test-note attacks and releases on DAW and hardware, selective chord routing, keyboard input and unplug cleanup.")
+
+
 def check_host_profile(player, desktop, host_context):
     # Native StudioBridgeCheck proves the AU/VST3 callback and MIDI input source.
     # This fixture feeds that same response shape through the shipped bridge and,
@@ -135,13 +219,14 @@ def run(browser, origin, desktop_only):
     phone_context = browser.new_context(permissions=["microphone"])
     storage = {}
     retired = False
+    instrument = {"incoming": [], "connected": False, "setup_requests": 0}
     host_context = {"trackName": "Vintage Mellotron", "programs": []}
 
     # Stand-in for the native track. The page uses the production bridge, including
     # its real JSON batches and project-backed localStorage API.
     def load_editor(route):
         response = route.fetch()
-        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage,
+        boot = json.dumps({"client": "pocket-test", "revision": 1, "storage": storage, "pocketBluetoothSetup": True,
                            "hostContext": host_context}).replace("<", "\\u003c")
         scripts = (f"<script>window.__TihuluBoot={boot}</script>"
                    '<script src="../bridge.js"></script><script src="../adapter.js"></script>')
@@ -153,13 +238,39 @@ def run(browser, origin, desktop_only):
             return
         body = route.request.post_data_json
         assert body["client"] == "pocket-test" and body["revision"] == 1
+        if "systemMidi" in body:
+            req = body["systemMidi"]
+            op = req["op"]
+            if op == "pairBluetooth":
+                instrument["setup_requests"] += 1
+                route.fulfill(json={"ok": True})
+            elif op == "list":
+                route.fulfill(json={"ok": True, "inputs": [{"id":"keys", "name":"Test keyboard"}],
+                                    "outputs": [{"id":"synth", "name":"Test synthesizer"}]})
+            elif op == "open":
+                assert req["input"] == "keys" and req["output"] == "synth"
+                instrument["connected"] = True
+                route.fulfill(json={"ok": True, "token":"test-system-lease"})
+            elif op == "exchange" and instrument["connected"]:
+                assert req["token"] == "test-system-lease"
+                desktop.evaluate("batch => hardwareSent.push(...batch)", req["messages"])
+                messages = instrument["incoming"].copy()
+                instrument["incoming"].clear()
+                route.fulfill(json={"ok": True, "messages":messages, "reset":False})
+            elif op == "close":
+                assert req["token"] == "test-system-lease"
+                instrument["connected"] = False
+                route.fulfill(json={"ok": True})
+            else:
+                route.fulfill(status=409, json={})
+            return
         if "storage" in body:
             storage.clear()
             storage.update(body["storage"])
         if body["midi"]:
             desktop.evaluate("batch => received.push(...batch)", body["midi"])
         route.fulfill(json={"ok": True, "hostContext": host_context})
-    desktop_context.add_init_script("window.received = []")
+    desktop_context.add_init_script("window.received = []; window.hardwareSent = []")
     desktop_context.route("**/mobile-studio/index.html", load_editor)
     desktop_context.route("**/event", event)
     desktop = desktop_context.new_page()
@@ -173,6 +284,10 @@ def run(browser, origin, desktop_only):
         except Exception as error:
             raise AssertionError(f"Pocket startup failed with browser errors {errors}") from error
 
+    assert phone.evaluate("typeof window.TihuluPocketDaw === 'undefined'")
+    check_trackpad_guides(desktop)
+    check_system_midi(desktop, instrument)
+
     desktop.locator("#fx-pair-phone").click()
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
     expect(desktop.locator("#route-chords-output")).to_have_value("tihulu-daw")
@@ -181,13 +296,17 @@ def run(browser, origin, desktop_only):
     if not desktop_only:
         desktop.locator("#peer-offer").click()
         desktop.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.O.')")
+        # Decode the production invite and reply QR images inside each editor.
+        # This also exercises the camera-free fallback used by embedded hosts.
+        expect(desktop.locator("#peer-qr-card")).to_be_visible()
+        invite_png = desktop.locator("#peer-qr").screenshot()
         phone.locator("#mixer-open").click()
         phone.locator("#pairing > summary").click()
-        phone.locator("#peer-paste").fill(desktop.locator("#peer-code").input_value())
-        phone.locator("#peer-join").click()
+        phone.locator("#peer-image-file").set_input_files({"name":"invite.png", "mimeType":"image/png", "buffer":invite_png})
         phone.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.A.')")
-        desktop.locator("#peer-paste").fill(phone.locator("#peer-code").input_value())
-        desktop.locator("#peer-accept").click()
+        expect(phone.locator("#peer-qr-card")).to_be_visible()
+        reply_png = phone.locator("#peer-qr").screenshot()
+        desktop.locator("#peer-image-file").set_input_files({"name":"reply.png", "mimeType":"image/png", "buffer":reply_png})
         expect(desktop.locator("#peer-status")).to_have_text("Receiving MIDI", timeout=20000)
         phone.locator("#route-chords-mode").select_option("midi")
         phone.locator("#route-chords-output").select_option("peer-midi")
@@ -198,7 +317,7 @@ def run(browser, origin, desktop_only):
     check_midi_panel(player, desktop)
     check_host_profile(player, desktop, host_context)
     player.locator("#scale-family").select_option("world")
-    player.locator("#scale-tradition").select_option("Turkish / Ottoman")
+    player.locator("#scale-tradition").select_option("Turkish / Anatolian")
     player.locator("#scale").select_option("tr.hicaz-a")
     pad = player.locator('[data-chord="0"]:visible').first
     pad.scroll_into_view_if_needed()
@@ -261,6 +380,7 @@ if __name__ == "__main__":
         web_root = Path(temp)
         (web_root / "bridge.js").symlink_to(directory.parent / "bridge.js")
         (web_root / "adapter.js").symlink_to(directory / "adapter.js")
+        (web_root / "pocket-system-midi.js").symlink_to(directory / "system-midi.js")
         for name, source in (("mobile-studio", "mobile-studio"), ("camera", "gesture-player"), ("shared", "shared")):
             (web_root / name).symlink_to(resources / source, target_is_directory=True)
         server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SilentHandler, directory=temp))

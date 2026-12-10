@@ -34,6 +34,7 @@ private struct NativeInputControls: View {
     @AppStorage("TIHULU.controller.channel.v1") private var controllerChannel = 1
     @AppStorage("TIHULU.hand.output.v1") private var handOutput = StudioNoteDestination.midi
     @AppStorage("TIHULU.gamepad.output.v1") private var padOutput = StudioNoteDestination.midi
+    @AppStorage("TIHULU.gamepad.drumVibration.v1") private var drumVibration = false
     @State private var attempted = false
     @State private var panelExpanded = false
     private var camera: Bool { room == .hand }
@@ -104,13 +105,52 @@ private struct NativeInputControls: View {
         }.pickerStyle(.menu).disabled(settingsLocked)
     }
 
+    @ViewBuilder private var controllerFeedback: some View {
+        if !camera && selected == .drums {
+            Toggle(t("Vibrate the controller on drum hits"), isOn: Binding(
+                get: { drumVibration },
+                set: { value in drumVibration = value; session.setControllerVibration(value) }
+            ))
+            if drumVibration {
+                Toggle(t("Share drum hits with selected controllers"), isOn: Binding(
+                    get: { session.sharesDrumVibration },
+                    set: { value in
+                        session.setDrumSharing(value, input: studio.gamepadChoice(for: .gamepad1), enabled: drumVibration)
+                    }
+                ))
+                if session.sharesDrumVibration {
+                    Menu {
+                        ForEach(studio.gamepadChoices) { choice in
+                            let selected = session.drumVibrationRecipients.contains(choice.id)
+                            Toggle(choice.name, isOn: Binding(
+                                get: { session.drumVibrationRecipients.contains(choice.id) },
+                                set: { value in session.setDrumRecipient(choice.id, selected: value, enabled: drumVibration) }
+                            )).disabled(!selected && session.drumVibrationRecipients.count >= 4)
+                        }
+                    } label: {
+                        Text(t("Vibration recipients") + " · \(session.drumVibrationRecipients.count)/4")
+                    }
+                    if session.drumVibrationRecipients.isEmpty {
+                        Text(t("Select the controllers that should vibrate.")).font(.caption)
+                    }
+                }
+                if !session.unavailableVibrationRecipients.isEmpty {
+                    let names = studio.gamepadChoices.filter { session.unavailableVibrationRecipients.contains($0.id) }.map(\.name)
+                    Text(t("Vibration unavailable") + " · " + names.joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     private var startButton: some View {
         Button {
             if canStop { studio.stopNativeStudio(selected) }
             else {
                 attempted = true
                 studio.startNativeStudio(selected,root:root,channel:chosenChannel - 1,
-                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics,drumGenre:drumGenre)
+                                         sendMIDI:destination.sendsMIDI,haptics:destination.sendsHaptics,drumGenre:drumGenre,
+                                         controllerVibration:!camera && selected == .drums && drumVibration)
             }
         } label: {
             Label(t(actionName),
@@ -131,6 +171,7 @@ private struct NativeInputControls: View {
                 }
                 if selected == .drums { drumGenrePicker }
                 outputPicker
+                controllerFeedback
                 if !camera {
                     HStack {
                         GamepadBindingPicker(slot: .gamepad1, required: [.gamepad1], nativeRoom: true)
@@ -184,6 +225,7 @@ private struct NativeInputControls: View {
                     }
                     if selected == .drums { drumGenrePicker }
                     outputPicker
+                    controllerFeedback
                     if destination.sendsMIDI { Text(session.midiPortName).font(.callout.monospaced()).textSelection(.enabled) }
                     if destination.sendsHaptics { Text(t(studio.trackpadOutputName)).font(.callout) }
                     HStack {

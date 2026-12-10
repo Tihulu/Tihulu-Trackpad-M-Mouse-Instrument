@@ -5,6 +5,7 @@ on:
     branches: [agents/camera-standalone-ensemble]
     paths:
       - studio/Resources/gesture-player/**
+      - studio/Resources/shared/**
       - studio/scripts/prepare-hand-landmarker.py
       - studio/scripts/package-hand-studio.py
       - studio/scripts/stage-hand-studio-pages.py

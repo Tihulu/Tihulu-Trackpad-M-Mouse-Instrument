@@ -28,7 +28,7 @@ if [ "${2:-}" = "--with-stage-assets" ]; then
     assets="$bundle/Contents/Resources"
     mkdir -p "$assets"
     cp -R "$src/Resources/mobile-studio" "$src/Resources/scale-piano" "$src/Resources/published-studio-camera" "$src/Resources/gamepad-studio" "$src/Resources/gesture-player" "$src/Resources/shared" "$assets/"
-    cp "$src/Resources/studio-midi.js" "$src/Resources/MacStudio-tr.json" "$assets/"
+    cp "$src/Resources/studio-midi.js" "$src/Resources/MacStudio-tr.json" "$src/Resources/PocketDAW-de.json" "$assets/"
     if [ ! -d "$assets/gesture-player/vendor" ]; then
         python3 "$src/scripts/prepare-hand-landmarker.py" \
             --from-player-zip "$src/../downloads/hand-studio/Tihulu-Mac-Kamera-Canli-Takip.zip" \

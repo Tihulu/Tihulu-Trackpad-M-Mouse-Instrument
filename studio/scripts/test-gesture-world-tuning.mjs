@@ -23,8 +23,8 @@ function audio() {
 }
 
 test("every native-exported World degree retains an independent synth frequency and MIDI bend",async()=>{
-  assert.equal(world.length,80);
-  assert.equal(Object.keys(studioScales).length,113);
+  assert.equal(world.length,100);
+  assert.equal(Object.keys(studioScales).length,133);
   for(const [id,scale] of world) {
     for(let start=0;start<scale.steps.length;start+=12) {
       const pitches=scale.steps.slice(start,start+12).map(step=>48+step);

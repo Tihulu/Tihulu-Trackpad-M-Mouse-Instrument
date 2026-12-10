@@ -7,6 +7,8 @@ public enum QuickWorkspace: String, CaseIterable, Identifiable, Sendable {
     case drums = "GM Drum Kit"
 
     public var id: String { rawValue }
+    /// Keep the legacy raw value as the stable identifier; present the shared DAW workflow by name.
+    public var displayTitle: String { self == .logic ? "DAW Instrument" : rawValue }
     public var usesDAW: Bool { self == .logic || usesExpressionHelper }
     public var usesExpressionHelper: Bool { self == .hybrid || self == .reverse }
     public var instrumentUsesMouse: Bool { self == .reverse }

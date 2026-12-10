@@ -33,8 +33,8 @@ final class StudioController: ObservableObject {
         if sequenceOwnsHaptics { return "Stop the haptic Sequencer." }
         if speakerBusy { return "Stop Trackpad Speaker and wait for capture to finish." }
         if touchRunning { return "Stop the Trackpad & Magic Mouse instrument." }
-        if midiHelperRunning { return "Stop MIDI Helper in MIDI / Logic." }
-        if midiRunning { return "Stop the MIDI Bridge in MIDI / Logic." }
+        if midiHelperRunning { return "Stop MIDI Helper in MIDI / DAW." }
+        if midiRunning { return "Stop the MIDI Bridge in MIDI / DAW." }
         if liveHingeEnabled { return "Stop the live Lid Sensor." }
         if captureArmed || pointerCaptured { return "Release pointer capture and disarm Capture." }
         if isPlaying { return "Stop the current haptic playback." }
@@ -304,6 +304,7 @@ final class StudioController: ObservableObject {
     func refreshBuilderGamepads() {
         guard builderCanShareNativeInputs, nativeGamepad.run == nil, !groupGamepadsRunning else { return }
         gamepadChoices = builderGamepads.refresh()
+        nativeGamepad.pruneDrumRecipients(connected: Set(gamepadChoices.map(\.id)))
         for source in GamepadFrame.orderedSources {
             if let choice = gamepadChoice(for:source), !gamepadChoices.contains(where:{ $0.id == choice }) {
                 setGamepadChoice(nil,for:source)
@@ -1097,6 +1098,7 @@ final class StudioController: ObservableObject {
         groupGamepadStatus = closed ? "Group MIDI ports closed." : "Group close refused or disposal failed; retry cleanup."
     }
 
+    private(set) lazy var pocketDAW = PocketRoomDAW(logicSource:patchMIDI)
     private var pocketPanelGestures = MIDIPanelControlState()
     private var pocketPanelLedger = MIDIPanelOutputLedger()
     private lazy var pocketPanelRanges: [String: MIDIPanelNoteRange] = {
@@ -1205,6 +1207,10 @@ final class StudioController: ObservableObject {
     }
 
     private func sendBuilderMIDI(_ command: SensorCommand) -> Bool {
+        if pocketPanelSession != nil, let run = nativeStudioRun, let source = run.preset.mobile?.source,
+           run.patch.routes.contains(where:{ $0.source == source && $0.destination.channel == command.destination.channel }) {
+            pocketDAW.mirror(command)
+        }
         if let plan = airTunedPlan {
             guard let wire = plan.translate(command) else { return false }
             return airTunedMIDI.send(wire)
@@ -1893,7 +1899,8 @@ final class StudioController: ObservableObject {
     }
 
     func startNativeStudio(_ preset: StudioInstrumentPreset, root: Int, channel: Int,
-                           sendMIDI: Bool, haptics: Bool, drumGenre: GamepadDrumGenre? = nil) {
+                           sendMIDI: Bool, haptics: Bool, drumGenre: GamepadDrumGenre? = nil,
+                           controllerVibration: Bool = false) {
         let session = preset.isCamera ? nativeHand : nativeGamepad
         guard session.run == nil else { return }
         guard !uiInspection else { session.refuse("Hardware is disabled in interface inspection mode."); return }
@@ -1919,6 +1926,7 @@ final class StudioController: ObservableObject {
             }
             nativeGamepad.startGamepad(configuration, midiEnabled: sendMIDI,
                                        input: builderGamepads.independentInput(), choice: choice,
+                                       controllerVibration: controllerVibration,
                                        reserveMotor: haptics ? { try self.reserveStudioRouteOutput() } : nil)
         }
     }
@@ -2950,6 +2958,7 @@ final class StudioController: ObservableObject {
             // Fence publication before any wire cleanup.
             patchRunning = false
             pocketPanelGestures = MIDIPanelControlState()
+            pocketDAW.stop()
             patchNativeToken = nil
             patchWatchdog?.cancel()
             patchWatchdog = nil
@@ -5696,7 +5705,7 @@ final class StudioController: ObservableObject {
         if midi?.hasUnconfirmedOutgoingCleanup == true {
             lastError = midi?.requiresManualDAWReset == true
                 ? "Reset DAW controllers and quit/relaunch this app."
-                : "MIDI cleanup remains unconfirmed. Open MIDI / Logic and choose Retry MIDI Bridge Stop."
+                : "MIDI cleanup remains unconfirmed. Open MIDI / DAW and choose Retry MIDI Bridge Stop."
         }
     }
 

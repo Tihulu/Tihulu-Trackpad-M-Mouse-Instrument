@@ -80,9 +80,9 @@
 <label><span data-t="internalVoice">Built-in voice</span><select id="drum-voice"></select></label><label><span data-t="wireNote">MIDI note</span><input id="drum-midi" type="number" min="0" max="127" step="1" required></label></div>
 <div class="edit-actions"><button type="button" class="outline" id="drum-reset" data-t="restorePad">Restore pad</button><button type="submit" class="start" id="drum-save" data-t="savePad">Save pad</button></div></form></dialog>
 <dialog class="padBankDialog" id="pad-presets" aria-labelledby="pad-presets-heading"><div class="modal-heading"><h2 id="pad-presets-heading" data-t="padPresets">Pad presets</h2><button type="button" class="close" id="library-close" aria-label="Close">×</button></div>
-<div class="modal-body"><div class="editor-grid"><label id="library-family-row"><span data-t="collection">Collection</span><select id="library-family"></select></label><label id="library-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="library-tradition"></select></label>
+<div class="modal-body"><label class="recipe"><span data-t="searchPresets">Search presets</span><input id="library-search" type="search" autocomplete="off"></label><div id="library-import"></div><div class="editor-grid"><label id="library-family-row"><span data-t="collection">Collection</span><select id="library-family"></select></label><label id="library-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="library-tradition"></select></label>
 <label id="library-style-row" hidden><span data-t="style">Style</span><select id="library-style"></select></label><label id="library-scale-row" hidden><span data-t="scale">Scale</span><select id="library-scale"></select></label><label><span data-t="preset">Preset</span><select id="library-item"></select></label></div>
-<p class="help" id="library-description"></p><a id="library-source" target="_blank" rel="noopener" hidden></a>
+<p class="help" id="library-results" role="status" aria-live="polite"></p><p class="help" id="library-description"></p><a id="library-source" target="_blank" rel="noopener" hidden></a><a id="library-tempo-source" target="_blank" rel="noopener" hidden></a>
 <div class="edit-actions"><button id="library-load" type="button" class="outline" data-t="loadBank">Load preset</button></div>
 <form id="library-save-form"><label class="recipe"><span data-t="presetName">Preset name</span><input id="library-name" maxlength="80" required></label>
 <div class="edit-actions"><button type="submit" id="library-save" class="start" data-t="saveNew">Save new preset</button><button type="button" id="library-update" class="outline" data-t="updateBank" hidden>Update loaded preset</button></div></form>
@@ -91,7 +91,7 @@
 <label class="volume"><span data-t="volume">Master volume</span><input type="range" id="volume" min="0" max="100" value="72"><output id="vol-value">72%</output></label>
 <div class="midi-head"><h3 data-t="midiDevices">MIDI devices</h3><button class="outline" id="midi-connect" data-t="connectMidi">Connect MIDI</button></div><p class="help" id="midi-status" role="status"></p><label class="midi-input"><span data-t="keyboard">Keyboard input</span><select id="midi-input"></select></label><p class="help" id="midi-note"></p>
 <details id="daw-pairing" class="daw-pair">
-<summary data-daw-t="title">Pair with Logic / DAW over Bluetooth MIDI</summary>
+<summary data-daw-t="title">Pair with DAW over Bluetooth MIDI</summary>
 <div class="daw-body">
   <label class="daw-locale"><span data-daw-t="language">Setup language</span><select id="daw-language"><option value="" data-daw-t="auto">Follow studio</option><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option></select></label>
   <div class="daw-block"><h4 data-daw-t="direct">Connect over Bluetooth</h4><div class="daw-buttons"><button type="button" class="outline" id="ble-connect" data-daw-t="scan">Find a Bluetooth MIDI device</button><button type="button" class="outline" id="ble-close" data-daw-t="disconnect">Disconnect</button></div><p class="help" id="ble-status" role="status"></p></div>
@@ -101,9 +101,10 @@
   <fieldset><legend data-daw-t="parts">Send selected parts to this output</legend><p class="help" data-daw-t="chooseParts"></p><div id="daw-parts"></div><button type="button" id="daw-apply" class="outline" data-daw-t="apply">Apply routing</button></fieldset>
   <p class="help" role="status" id="daw-status"></p>
 </div></details>
-<details id="pairing"><summary data-t="pairTitle">Pair with a MIDI receiver</summary><div id="pair-panel"></div></details>
+<details id="pairing"><summary data-t="pairTitle">Pair over Wi-Fi · QR</summary><div id="pair-panel"></div></details>
 <h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><button id="tune-pitched-parts" type="button" class="outline" data-t="tunePitchedParts">Enable tuning for chords, arp and bass</button><p id="tune-setup-status" class="help" role="status"></p><div id="routes"></div><p class="help" data-t="memberHelp"></p>
 <label class="midi-input"><span data-t="testPart">Test MIDI part</span><select id="pitch-check-part"></select></label><div id="midi-pitch-check"></div>
+
 
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>

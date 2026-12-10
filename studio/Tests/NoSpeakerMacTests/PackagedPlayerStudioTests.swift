@@ -1,9 +1,12 @@
 #if os(macOS)
 import AppKit
+import CoreMIDI
 import Foundation
 import Testing
 @preconcurrency import WebKit
 @testable import NoSpeakerMac
+@testable import NoSpeakerStudio
+import NoSpeakerCore
 
 // The product workflow runs this after signing the Preview, against its actual resources.
 // Use isolated web data so exercising the preset menus cannot change an existing jam.
@@ -24,7 +27,7 @@ import Testing
     let bridge = try String(contentsOf: resources.appendingPathComponent("studio-midi.js"), encoding: .utf8)
     let gamepadPort = StudioFixturePort(name: "Tihulu WK Fixture Gamepad")
     let cameraPort = StudioFixturePort(name: "Tihulu WK Fixture Camera")
-    let pocketPort = StudioFixturePort(name: "Tihulu WK Fixture Pocket")
+    let pocketPort = StudioFixturePort(name: "Tihulu WK Fixture Pocket", pocket: true)
     let scalePort = StudioFixturePort(name: "Tihulu WK Fixture Scale")
     defer {
         gamepadPort.midi.close(); cameraPort.midi.close()
@@ -33,6 +36,7 @@ import Testing
     func makeView(_ route: String, port: StudioFixturePort) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
+        if port === pocketPort { config.userContentController.addScriptMessageHandler(port,contentWorld:.page,name:"tihuluPocketPairing") }
         config.userContentController.addScriptMessageHandler(port, contentWorld: .page, name: "tihuluMIDI")
         config.userContentController.addUserScript(WKUserScript(
             source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true
@@ -91,6 +95,7 @@ import Testing
     }
 
     #expect(try await studioBool(pocket, "Boolean(document.getElementById('pocket-midi-panel') && document.getElementById('panel-sustain'))"))
+    try await verifyPocketDAWDestination(pocket,port:pocketPort)
     try await verifyPackagedPairedMIDIPanel(root: root, store: store)
 
     let changePreset = """
@@ -127,7 +132,7 @@ import Testing
             pads[6].click();
             const pedal = field('modal').open && field('modal').querySelector('h2').textContent.includes('LT');
             field('modal').querySelector('[data-close-modal]').click();
-            return scales.size >= 113 && scales.has('tr.nihavend-song53') && pads.length === 8 && pedal;
+            return scales.size === 133 && scales.has('tr.nihavend-song53') && pads.length === 8 && pedal;
         })()
         """))
     #expect(try await studioBool(gamepad, "(\(changePreset))('bass-seq')"))
@@ -168,7 +173,7 @@ import Testing
     _ = try await studioBool(camera, """
         (() => {
             document.getElementById('openPresets').click();
-            for (const [id,value] of [['presetGroup','world'],['presetTradition','Turkish / Ottoman'],['presetChoice','kimseye-etmem-sikayet']]) {
+            for (const [id,value] of [['presetGroup','world'],['presetTradition','Turkish / Anatolian'],['presetChoice','kimseye-etmem-sikayet']]) {
                 const field=document.getElementById(id); field.value=value; field.dispatchEvent(new Event('change'));
             }
             document.getElementById('songWorkspace').click();
@@ -229,7 +234,7 @@ import Testing
     try await waitForStudio(camera, "document.getElementById('songPanel').hidden")
     try await act(camera, """
         click('openPresets');
-        select('presetGroup', 'world'); select('presetTradition', 'Turkish / Ottoman');
+        select('presetGroup', 'world'); select('presetTradition', 'Turkish / Anatolian');
         select('presetChoice', 'yine-bir-gulnihal'); click('loadPreset');
         """)
     try await waitForStudio(camera, cameraBank)
@@ -247,7 +252,7 @@ import Testing
 
     try await act(gamepad, """
         click('song-presets'); select('song-collection', 'world');
-        select('song-tradition', 'Turkish / Ottoman'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');
+        select('song-tradition', 'Turkish / Anatolian'); select('song-choice', 'yine-bir-gulnihal'); click('song-load');
         """)
     try await waitForStudio(gamepad, gamepadBank)
     try await act(gamepad, """
@@ -412,10 +417,17 @@ import Testing
 @MainActor private final class StudioFixturePort: NSObject, WKScriptMessageHandlerWithReply {
     let midi: NativeStudioMIDIBridge
     var sent: [[Int]] = []
-    init(name: String) { midi = NativeStudioMIDIBridge(outputName: name) }
+    var bluetoothSetupRequests = 0
+    init(name: String, pocket: Bool = false) {
+        midi = NativeStudioMIDIBridge(outputName: name, pocketSystemOutputs: pocket, tracksPocketPrograms: pocket)
+    }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        if message.name == "tihuluPocketPairing", message.frameInfo.isMainFrame, message.body as? String == "open" {
+            bluetoothSetupRequests += 1
+            replyHandler(true,nil); return
+        }
         guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else {
             replyHandler(nil, "Invalid fixture request")
             return
@@ -430,6 +442,91 @@ import Testing
             replyHandler(nil, error.localizedDescription)
         }
     }
+}
+
+// A unique virtual destination stands in for a connected DAW or BLE device.
+private final class PocketWireRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var received: [UInt32] = []
+    func append(_ list: UnsafePointer<MIDIEventList>) {
+        guard let batch = LegacyMIDIEventReader.boundedMIDI1(in:list) else { return }
+        lock.lock(); defer { lock.unlock() }; received += batch
+    }
+    func words() -> [UInt32] {
+        lock.lock(); defer { lock.unlock() }; return received
+    }
+}
+
+@MainActor private func verifyPocketDAWDestination(_ view: WKWebView, port: StudioFixturePort) async throws {
+    let client = try MIDIProcessClient.shared.acquire()
+    let wire = PocketWireRecorder(), label = "Pocket test " + UUID().uuidString
+    var sink = MIDIEndpointRef()
+    let result = MIDIDestinationCreateWithProtocol(client,label as CFString,._1_0,&sink) { @Sendable packets,_ in
+        wire.append(packets)
+    }
+    try #require(result == noErr)
+    defer { MIDIEndpointDispose(sink) }
+    var uid: MIDIUniqueID = 0
+    try #require(MIDIObjectGetIntegerProperty(sink,kMIDIPropertyUniqueID,&uid) == noErr)
+    let id = "destination-\(uid)"
+    _ = try await studioBool(view,"""
+        document.querySelector('#mixer-open').click();
+        document.querySelector('#daw-pairing').open=true;
+        document.querySelector('#daw-system-pair').click(); true
+        """)
+    try await waitForStudio(view,"document.querySelector('#daw-system-midi').disabled === false")
+    _ = try await studioBool(view,"document.querySelector('#daw-system-midi').click();true")
+    try await waitForStudio(view,"Array.from(document.querySelector('#daw-output').options).some(o=>o.value==='\(id)')")
+    #expect(port.bluetoothSetupRequests == 1)
+    _ = try await studioBool(view,"""
+        const picker=document.getElementById('daw-output'), ch=document.getElementById('daw-channel');
+        picker.value='\(id)';picker.dispatchEvent(new Event('change'));
+        ch.value='4';ch.dispatchEvent(new Event('change'));
+        document.getElementById('daw-test').click(); true
+        """)
+    let deadline = ContinuousClock.now.advanced(by:.seconds(5))
+    while wire.words().count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(wire.words() == [0x20933c60,0x20833c00])
+
+    // The Swift Play Setup room uses the same physical destination. Verify its
+    // own test-note gate and the cleanup of a playing phone/tablet performance.
+    let defaultSource = ChordMIDIOutput(name:"Pocket Logic test " + UUID().uuidString)
+    let room = PocketRoomDAW(logicSource:defaultSource)
+    room.prepareLogicSource()
+    let defaultWire = PocketWireRecorder()
+    var defaultInput = MIDIPortRef()
+    let createInput = MIDIInputPortCreateWithProtocol(client,"Pocket Logic receiver" as CFString,._1_0,&defaultInput) { @Sendable packets,_ in
+        defaultWire.append(packets)
+    }
+    try #require(createInput == noErr && defaultInput != 0 && defaultSource.registeredEndpoint != 0)
+    defer { MIDIPortDispose(defaultInput) }
+    try #require(MIDIPortConnectSource(defaultInput,defaultSource.registeredEndpoint,nil) == noErr)
+    room.testNote()
+    let defaultDeadline = ContinuousClock.now.advanced(by:.seconds(4))
+    while defaultWire.words().count < 2 && ContinuousClock.now < defaultDeadline { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(defaultWire.words() == [0x20903c60,0x20803c00])
+    // Switching to an external output during a default-source test releases
+    // only the original source/channel. The new destination receives no note.
+    room.testNote()
+    room.output.refresh()
+    try #require(room.output.destinations.contains(where: { $0.id == id }))
+    room.select(id,channel:8)
+    let switched = ContinuousClock.now.advanced(by:.seconds(4))
+    while defaultWire.words().count < 4 && ContinuousClock.now < switched { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(defaultWire.words() == [0x20903c60,0x20803c00,0x20903c60,0x20803c00])
+    #expect(wire.words() == [0x20933c60,0x20833c00])
+    #expect(pocketDAWText("Send test note",language:"de") == "Testnote senden")
+    #expect(pocketDAWText("Send test note",language:"tr") == "Test notas\u{0131} g\u{00F6}nder")
+    room.testNote()
+    let released = ContinuousClock.now.advanced(by:.seconds(4))
+    while wire.words().count < 4 && ContinuousClock.now < released { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(Array(wire.words().suffix(2)) == [0x20973c60,0x20873c00])
+    room.mirror(.init(.init(.note,channel:0,number:65),value:109))
+    room.stop()
+    let silenced = ContinuousClock.now.advanced(by:.seconds(4))
+    while wire.words().count < 6 && ContinuousClock.now < silenced { try await Task.sleep(for:.milliseconds(15)) }
+    #expect(Array(wire.words().suffix(2)) == [0x2097416d,0x20874100])
+    _ = try await studioBool(view,"document.querySelector('#mixer-close').click();true")
 }
 
 @MainActor private func studioBool(_ view: WKWebView, _ script: String) async throws -> Bool {

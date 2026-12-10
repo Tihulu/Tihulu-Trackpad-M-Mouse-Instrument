@@ -163,7 +163,7 @@ struct PerformanceStageView: View {
                 PocketHapticRoutePanel(routes: studio.liveRoutes)
                 HStack {
                     Button(label("Play Setup"), action: openSetup)
-                    Button(label("MIDI / Logic"), action: openMIDI)
+                    Button(label("MIDI / DAW"), action: openMIDI)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

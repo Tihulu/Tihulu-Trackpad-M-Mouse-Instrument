@@ -137,7 +137,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   margin-bottom:4px;
 }
 
-select,input[type=number] {
+select,input[type=number],input[type=search] {
   background:#fdfdf7;
   color:var(--ink);
   border:1px solid #b8c5b9;
@@ -532,7 +532,93 @@ footer a {
   display:none!important;
 }
 
+.intro-actions {
+  display:flex;
+  align-items:end;
+  gap:12px;
+}
+
+.song-performance {
+  margin-top:16px;
+}
+.song-tempo-source {
+  display:block;
+  margin-top:8px;
+}
+
+.song-pads {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:9px;
+  margin:12px 0 8px;
+}
+
+.song-pads button {
+  min-height:92px;
+  touch-action:none;
+  user-select:none;
+  text-align:left;
+  padding:12px;
+  overflow-wrap:anywhere;
+}
+
+.song-pads small {
+  display:block;
+  color:var(--muted);
+  font-size:.72rem;
+  font-weight:400;
+  line-height:1.5;
+  margin-top:8px;
+}
+
+.song-pads button.active {
+  background:var(--accent);
+  border-color:var(--green);
+}
+
+#songLibrary {
+  width:min(660px,calc(100% - 24px));
+  max-height:calc(100dvh - 32px);
+  overflow:auto;
+  color:var(--ink);
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:22px;
+}
+
+#songLibrary::backdrop {
+  background:#10251da6;
+}
+
+#songLibrary .song-filters {
+  grid-template-columns:1fr 1fr;
+  margin:14px 0;
+}
+
+#songVoices {
+  line-height:1.8;
+  padding-left:22px;
+}
+
+.song-library-actions {
+  display:flex;
+  justify-content:flex-end;
+  margin-top:18px;
+}
+
 @media(max-width:760px) {
+  .intro-actions {
+    flex-direction:column;
+    align-items:stretch;
+    width:42%;
+  }
+  .intro-actions .sound {
+    width:100%;
+  }
+  .song-pads {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
   .wrap {
     width:calc(100% - 26px);
   }
@@ -581,6 +667,17 @@ footer a {
 }
 
 @media(max-width:480px) {
+  .intro-actions {
+    width:100%;
+    flex-direction:row;
+    align-items:center;
+  }
+  .intro-actions .sound {
+    flex:1;
+  }
+  #songLibrary .song-filters {
+    grid-template-columns:1fr;
+  }
   .intro {
     display:grid;
     grid-template-columns:1fr;

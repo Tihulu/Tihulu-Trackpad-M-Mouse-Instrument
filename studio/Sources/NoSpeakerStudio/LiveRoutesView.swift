@@ -127,7 +127,7 @@ private struct LiveRouteControls: View {
                 Spacer()
                 Menu(label("Other connections")) {
                     Button(label("Play Setup"), action: openSetup)
-                    Button(label("MIDI / Logic"), action: openMIDI)
+                    Button(label("MIDI / DAW"), action: openMIDI)
                     Button(label("Open motor diagnostics"), action: openDiagnostics)
                 }.fixedSize()
             }

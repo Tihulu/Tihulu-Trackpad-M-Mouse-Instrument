@@ -63,6 +63,13 @@ export class ControllerRumble {
     this.pending=new Map(); this.motors=new Map(); this.timer=null;
   }
   update(raw) { this.stop(); this.config=settings(raw); }
+  disconnect(slot) {
+    this.pending.delete(slot);
+    this.requests.delete(slot);
+    const motor = this.motors.get(slot);
+    this.motors.delete(slot);
+    try { Promise.resolve(motor?.reset ? motor.reset() : motor?.pulse?.(0,0)).catch(()=>{}); } catch { /* detached */ }
+  }
   stop() {
     this.timers.clearTimeout(this.timer); this.timer=null; this.pending.clear(); this.requests.clear();
     for (const actuator of this.motors.values()) {
@@ -165,6 +172,11 @@ export function attachRumble(getPad) {
     tr:['Kol titreşimi','Davul ve bas titreşimi','Vuruşları seçili kollara paylaş','Şiddet','MIDI In üzerinden davul ve bas al','Davul kanalı','Bas kanalı','Dönüş MIDI’si seçili kolları kullanır. Girişi Yönlendirme bölümünden seç.','Seçili kolları dene'],
     de:['Controller-Vibration','Schlagzeug und Bass vibrieren','Lokale Schläge mit ausgewählten Controllern teilen','Stärke','Schlagzeug und Bass vom MIDI-Eingang empfangen','Schlagzeugkanal','Basskanal','MIDI-Rückwege verwenden die ausgewählten Controller. Eingang im Routing wählen.','Ausgewählte Controller testen']
   };
+  const fxWords = {
+    en:['Receive drum and bass from the DAW track','Start the studio and route MIDI to this plug-in on the selected channels. Track input drives only the selected motors.'],
+    tr:['Davulu ve bası DAW kanalından al','Stüdyoyu başlat ve MIDI’yi seçilen kanallardan eklentiye gönder. Kanal girişi yalnızca seçili motorları çalıştırır.'],
+    de:['Schlagzeug und Bass von der DAW-Spur empfangen','Studio starten und MIDI auf den gewählten Kanälen zum Plug-in routen. Der Spureingang steuert nur die ausgewählten Motoren.']
+  };
   const messages={
     en:{none:'Select at least one player.',testing:'Testing…',submitted:'Vibration command sent. The browser returned no confirmation.',sent:'Browser accepted the vibration command.',preempted:'The browser interrupted the test. Try again.',silent:'Intensity is zero. Raise it and test again.',disconnected:'No controller available. Press a button on the controller, then test again.',unsupported:'Controller detected. No supported vibration output is available. Try a USB connection or another browser.',blocked:'The browser blocked vibration. Focus the studio and test again.',failed:'The vibration command failed. Reconnect the controller and test again.'},
     tr:{none:'En az bir oyuncu seç.',testing:'Deneniyor…',submitted:'Titreşim komutu gönderildi. Tarayıcı sonuç bildirmedi.',sent:'Tarayıcı titreşim komutunu kabul etti.',preempted:'Tarayıcı testi yarıda kesti. Yeniden dene.',silent:'Şiddet sıfır. Yükseltip yeniden dene.',disconnected:'Kol algılanmadı. Koldaki bir tuşa basıp yeniden dene.',unsupported:'Kol algılandı. Tarayıcı bu kol için titreşim çıkışı sunmuyor. USB bağlantısını veya başka bir tarayıcıyı dene.',blocked:'Tarayıcı titreşimi engelledi. Stüdyo penceresine dönüp yeniden dene.',failed:'Titreşim komutu başarısız oldu. Kolu yeniden bağlayıp dene.'},
@@ -178,7 +190,8 @@ export function attachRumble(getPad) {
   }
   function render(lang) {
     language=lang; statusText();
-    const labels=words[lang] || words.en;
+    const labels=[...(words[lang] || words.en)];
+    if (window.TihuluFX?.attachRumbleReturn) [labels[4],labels[7]]=fxWords[lang] || fxWords.en;
     panel.querySelectorAll('[data-word]').forEach(el=>{el.textContent=labels[el.dataset.word];});
     for (const el of panel.querySelectorAll('input')) {
       const field=el.name;

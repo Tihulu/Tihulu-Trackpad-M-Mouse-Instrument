@@ -2,6 +2,7 @@
 #include "ScaleEngine.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -59,6 +60,23 @@ int main() {
 
     Engine engine;
     engine.prepare(48000);
+    // Both contextual thirds and both sevenths occur in the linked Ayriliq
+    // score. They must be distinct sounding pitches, not generic Buselik or 12-TET.
+    const Tuning ayriliq {presetIndex("az.ayriliq-symbtr53"), 9, true, false};
+    const Tuning buselik {presetIndex("tr.buselik"), 9, true, false};
+    const std::array<int, 9> ayriliqKeys {57,59,60,61,62,64,65,67,68};
+    const std::array<int, 9> ayriliqCommas {0,9,13,17,22,31,35,44,48};
+    for (size_t i = 0; i < ayriliqKeys.size(); ++i) {
+        const double expected = 57 + 12.0 * ayriliqCommas[i] / 53;
+        const auto pitch = pitchForKey(ayriliq, ayriliqKeys[i]);
+        check(pitch && std::abs(*pitch - expected) < 1e-10, "Ayriliq score collection lost a contextual pitch");
+        engine.reset(); engine.noteOn(0, ayriliqKeys[i], 96, ayriliq);
+        check(std::abs(frequency(engine) - 440 * std::exp2((expected - 69) / 12)) < .01,
+              "Ayriliq rendered keyboard lost the source's per-note cents");
+    }
+    check(!pitchForKey(buselik, 61) && !pitchForKey(buselik, 68),
+          "Song-specific accidentals changed the generic Buselik reference");
+    engine.reset();
     engine.noteOn(3, 61, 96, hicaz);
     check(std::abs(frequency(engine) - 440 * std::exp2((*tuned - 69.0) / 12.0)) < 0.01, "audible microtonal frequency");
     engine.reset();
@@ -102,6 +120,73 @@ int main() {
     engine.reset();
     check(engine.activeVoices() == 0, "Panic");
 
+    const double songPitch = 58.0 - 5.66037735849056 / 100.0;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, songPitch);
+    check(std::abs(frequency(engine) - 440 * std::exp2((songPitch - 69) / 12)) < 0.01,
+          "song pad rounded its independent cents or remapped through the keyboard scale");
+    engine.reset();
+    engine.noteOn(0, 60, 100, incoming);
+    engine.noteOn(Engine::keyboardLane, 62, 100, incoming);
+    auto hostAndEditor = engine;
+    Engine padA, padB;
+    padA.prepare(48000); padB.prepare(48000);
+    const double pitchA = 60.23125, pitchB = 59.84624877;
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    engine.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    padA.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    padB.noteOnPitch(Engine::firstPadLane + 1, 0, 96, pitchB);
+    auto together = render(engine, 4096), hostPart = render(hostAndEditor, 4096);
+    auto partA = render(padA, 4096), partB = render(padB, 4096);
+    for (size_t i = 0; i < together.size(); ++i)
+        check(std::abs(together[i] - (hostPart[i] + partA[i] + partB[i])) < 1e-6,
+              "overlapping chord owners did not retain both independently tuned pitches");
+    check(engine.activeVoices() == 4, "pads collided with a host or editor key");
+    const auto hostKeys = engine.heldHostKeys();
+    check(hostKeys[0] == 0 && hostKeys[1] == (std::uint32_t{1} << 28) && hostKeys[2] == 0 && hostKeys[3] == 0,
+          "pad voice IDs leaked into the host keyboard display");
+    engine.silenceLane(Engine::firstPadLane);
+    check(engine.activeVoices() == 3 && engine.heldHostKeys() == hostKeys,
+          "retriggering one pad cut another pad or DAW key");
+    engine.controller(Engine::firstPadLane + 1, 123, 0);
+    render(engine, 48000);
+    check(engine.activeVoices() == 2 && engine.heldHostKeys() == hostKeys,
+          "releasing song pads cut a host or editor note");
+    engine.silenceLane(Engine::keyboardLane);
+    check(engine.activeVoices() == 1, "closing the editor cut a DAW-owned note after a song");
+    engine.reset();
+    for (const double invalid : {-0.01, 127.01, std::numeric_limits<double>::quiet_NaN(),
+                                 std::numeric_limits<double>::infinity()})
+        engine.noteOnPitch(Engine::firstPadLane, 0, 96, invalid);
+    engine.noteOnPitch(-1, 0, 96, 60);
+    engine.noteOnPitch(Engine::laneCount, 0, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 128, 96, 60);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 128, 60);
+    check(engine.activeVoices() == 0, "invalid song pitch, voice or lane was admitted");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 96, 0);
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 1, 96, 127);
+    check(engine.activeVoices() == 2, "valid boundary pitches or the fifth pad lane were rejected");
+    engine.noteOnPitch(Engine::firstPadLane + Engine::padCount - 1, 0, 0, 0);
+    engine.noteOff(Engine::firstPadLane + Engine::padCount - 1, 1);
+    render(engine, 48000);
+    check(engine.activeVoices() == 0, "zero velocity or explicit pad note-off retained a sounding voice");
+    PanelSettings songPanel;
+    songPanel.pitch = 4096;
+    engine.setPanel(songPanel);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    check(std::abs(frequency(engine) - 440 * std::exp2((pitchA + 2.0 * 4096 / 8191.0 - 69) / 12)) < 0.02,
+          "song pad lost its exact cents when the MIDI panel bent it");
+    engine.setPanelSustain(true);
+    engine.noteOff(Engine::firstPadLane, 0);
+    render(engine, 48000);
+    check(engine.activeVoices() == 1, "panel sustain did not hold an exact-pitch song pad");
+    engine.setPanelSustain(false);
+    render(engine, 48000);
+    check(engine.activeVoices() == 0, "panel sustain release did not retire a song-pad lane");
+    songPanel.low = 70; songPanel.high = 80; engine.setPanel(songPanel);
+    engine.noteOnPitch(Engine::firstPadLane, 0, 96, pitchA);
+    check(engine.activeVoices() == 0, "song pad bypassed the panel's sounding-note bounds");
+    engine.setPanel(PanelSettings{});
+    std::cout << "Scale Piano tuning, polyphony, pedal, channel ownership, exact song-pad pitches and rendered frequencies pass\n";
     // A global panel bend is a separate layer over every host channel's tuning.
     PanelSettings panel;
     panel.pitch = 4096;

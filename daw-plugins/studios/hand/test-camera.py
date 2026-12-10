@@ -62,10 +62,19 @@ def play(browser, server):
     assert [144, 60, 90] in server.midi
     assert [128, 60, 0] in server.midi
 
+    page.locator("#openPresets").click()
+    page.select_option("#presetGroup", "popular")
+    page.select_option("#presetChoice", "cranberries-zombie")
+    page.locator("#songWorkspace").click()
+    expect(page.locator("#songTempo")).to_have_value("83")
+    expect(page.locator("#accompanimentBpm")).to_have_value("83")
+    page.locator("#freeWorkspace").click()
+    expect(page.locator("#songPanel")).to_be_hidden()
+
     def open_score_preset():
         page.locator("#openPresets").click()
         page.select_option("#presetGroup", "world")
-        page.select_option("#presetTradition", "Turkish / Ottoman")
+        page.select_option("#presetTradition", "Turkish / Anatolian")
         page.select_option("#presetScaleFilter", "tr.nihavend-song53")
 
     open_score_preset()
@@ -123,6 +132,44 @@ def play(browser, server):
             break
         page.wait_for_timeout(30)
     assert any(m[0:2] == [0x99, 36] for m in server.midi) and [0x89, 36, 0] in server.midi
+
+    # The same editor's kit mixer and named setups belong to this DAW project.
+    page.select_option("#penSurface", "kit")
+    page.locator("#penEdit").click()
+    page.select_option("#zoneChoice", "snare")
+    page.locator("#zoneLevel").fill("50")
+    page.locator("#zoneLevel").dispatch_event("change")
+    page.locator("#zoneMute").check()
+    page.locator("#drumDynamics").evaluate("node => node.open = true")
+    page.select_option("#drumCurve", "fixed")
+    page.locator("#drumFixedVelocity").fill("100")
+    page.locator("#drumFixedVelocity").dispatch_event("input")
+    page.locator("#penPlay").click()
+    server.midi.clear()
+    page.locator('[data-zone="snare"]').click()
+    page.wait_for_timeout(120)
+    assert not [m for m in server.midi if m[0] == 0x99 and m[2]], server.midi
+    page.locator("#penEdit").click()
+    page.locator("#zoneMute").uncheck()
+    page.locator("#penPresetLibrary").evaluate("node => node.open = true")
+    page.locator("#penKitName").fill("DAW drum kit")
+    page.locator("#savePenKit").click()
+    page.locator("#penPlay").click()
+    page.locator('[data-zone="snare"]').click()
+    for _ in range(100):
+        if ([0x99, 38, 50] in server.midi and
+                "DAW drum kit" in server.storage.get("tihulu.airDrums.savedKits.v1", "")):
+            break
+        page.wait_for_timeout(30)
+    assert [0x99, 38, 50] in server.midi, server.midi
+    assert "DAW drum kit" in server.storage["tihulu.airDrums.savedKits.v1"]
+    page.reload()
+    expect(page.locator("#drumPort")).to_have_value("tihulu-daw")
+    expect(page.locator("#drumCurve")).to_have_value("fixed")
+    expect(page.locator("#savedPenKit option")).to_have_count(2)
+    page.locator("#penEdit").click()
+    page.select_option("#zoneChoice", "snare")
+    expect(page.locator("#zoneLevel")).to_have_value("50")
     assert not errors, errors
     context.close()
 
