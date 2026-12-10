@@ -271,7 +271,7 @@ function makePanel(s) {
           }
           const css=doc.createElement('link');
           css.rel='stylesheet';
-          css.href=new URL('./embed.css?v=0cdb184f95ff',import.meta.url).href;
+          css.href=new URL('./embed.css?v=be245f2cab87',import.meta.url).href;
           doc.head.append(css);
         }
       }

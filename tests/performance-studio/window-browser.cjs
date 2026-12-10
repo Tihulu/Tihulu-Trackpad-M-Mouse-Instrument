@@ -132,8 +132,13 @@ async function playStageTrackpad(page, touch) {
     await tick(page);
     await page.click('#window-arrange');
     await page.click(dock('pocket'));
-    for (const mode of ['drums','fretless']) {
+    for (const side of [4,3,5,null]) {
+      const mode=side?'drums':'fretless';
       await frame.selectOption('#trackpad-mode',mode);
+      if(side){
+        await frame.click('#grid-size-trackpad [data-size="'+side+'"]');
+        assert.equal(await surface.locator('.trackpad-drum').count(),side*side);
+      }
       await frame.evaluate(()=>scrollTo(0,0));
       await tick(page);
       const fits=await frame.evaluate(()=>['#trackpad-mode','#trackpad-surface'].every(id=>{
@@ -141,7 +146,7 @@ async function playStageTrackpad(page, touch) {
         return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1;
       }));
       const geometry=await frame.evaluate(()=>[innerWidth,innerHeight,document.getElementById('trackpad-surface').getBoundingClientRect().bottom]);
-      assert.ok(fits,geometry.join('/')+' Stage must show both the playing surface and mode selector at '+width+' × '+height+' in '+mode);
+      assert.ok(fits,geometry.join('/')+' Stage must show both the playing surface and mode selector at '+width+' × '+height+' in '+mode+' '+(side||''));
     }
   }
   assert.equal(await frame.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-pocket-instrument-v1')).tabletop.enabled),true);

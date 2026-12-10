@@ -81,7 +81,7 @@
 .trackpad-drum-grid {
   display: grid;
   grid-template-columns: repeat(var(--trackpad-columns, 4), minmax(0, 1fr));
-  grid-auto-rows: clamp(56px, 9vw, 78px);
+  grid-auto-rows: max(52px, calc(clamp(224px, 36vw, 312px) / var(--trackpad-columns, 4)));
   gap: 4px;
 }
 .trackpad-drum {
