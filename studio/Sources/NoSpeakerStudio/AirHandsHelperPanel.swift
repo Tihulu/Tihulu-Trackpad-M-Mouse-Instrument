@@ -111,7 +111,7 @@ struct WebcamMusicLauncher: View {
         } label: {
             Text("Webcam Music")
         }
-            .help("Play camera notes with this device's synth, send gestures to Logic, or pair a phone or tablet.")
+            .help("Play camera notes with this device's synth, send gestures to your DAW, or pair a phone or tablet.")
     }
 }
 #endif

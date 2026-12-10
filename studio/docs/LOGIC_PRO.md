@@ -4,7 +4,7 @@ NoSpeaker Studio exposes a CoreMIDI virtual destination named **NoSpeaker Haptic
 
 ## Live Logic Pro workflow
 
-1. Open NoSpeaker Studio and select **MIDI / Logic Pro**.
+1. Open NoSpeaker Studio and select **MIDI / DAW**.
 2. Press **Enable MIDI Bridge**.
 3. In Logic Pro, route MIDI output from the desired track to **NoSpeaker Haptic MIDI**.
 4. Play the project or a MIDI controller.
@@ -16,7 +16,7 @@ The virtual destination uses CoreMIDI's protocol-aware API and declares MIDI 1.0
 
 ## Standard MIDI Files
 
-The **MIDI / Logic Pro** page can load `.mid` / `.midi` files. NoSpeakerCore includes its own Standard MIDI File parser for format 0 and format 1 files with PPQN timing. Tempo meta events are respected. SMPTE time division is intentionally rejected rather than guessed.
+The **MIDI / DAW** page can load `.mid` / `.midi` files. NoSpeakerCore includes its own Standard MIDI File parser for format 0 and format 1 files with PPQN timing. Tempo meta events are respected. SMPTE time division is intentionally rejected rather than guessed.
 
 ## Drum mapping
 

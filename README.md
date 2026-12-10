@@ -6,7 +6,7 @@
 
 An open-source, local-first musical platform for beginners, performers, composers and developers. Turn touch surfaces into instruments and expressive MIDI controllers; explore new sounds, extend your existing gear and play together. Native macOS is the host. Phones, tablets, game controllers, cameras and motion sensors are part of the expanding experimental platform.
 
-[Download stable](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/latest) · [User guide](#install) · [Logic Pro](#logic-pro-setup) · [Developer SDK](docs/DEVELOPER_SDK_AI_INDEX.md) · [Local RAG guide](docs/LOCAL_RAG_SDK.md) · [Roadmap](studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md) · [Report an issue](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/issues)
+[Download stable](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/releases/latest) · [User guide](#install) · [DAW setup](#daw-setup) · [Developer SDK](docs/DEVELOPER_SDK_AI_INDEX.md) · [Local RAG guide](docs/LOCAL_RAG_SDK.md) · [Roadmap](studio/docs/UNIVERSAL_INSTRUMENT_MASTER_PLAN.md) · [Report an issue](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/issues)
 
 > **Release status:** the existing published app uses the previous name, Tihulu Trackpad & M. Mouse Instrument. New branding and advanced features are under development. Install stable for the published experience; preview and planned features below are not promises of physical compatibility.
 
@@ -29,7 +29,7 @@ To play camera chords with Xbox accompaniment:
 1. In Hand Studio select a chord layout, choose MIDI output and click **Use Hand Studio MIDI Out**.
 2. In Gamepad Studio set P3 to **Note / Chord pads → Bass sequencer**, with P3 as its own chord source. Set P4 to **Synth sequencer**, with P3 as its chord source.
 3. Connect MIDI in Gamepad Studio. In **Mixer** choose **Tihulu Hand Studio Out** as the MIDI input and **P3** as its target. Start playing in both studios. A held camera chord now drives the two patterns. A connected Xbox controller can play drums on P1 at the same time.
-4. For a Logic jam, use **Tihulu Gamepad Studio Out** as the track input for the drum, bass and synth parts, with a different channel on each track. To hear the original camera instrument use **Tihulu Hand Studio Out** on its own track. The Gamepad and Hand Studio MIDI ports appear when MIDI is connected in their windows. The built-in instruments also play without a DAW.
+4. For a DAW jam, use **Tihulu Gamepad Studio Out** as the track input for the drum, bass and synth parts, with a different channel on each track. To hear the original camera instrument use **Tihulu Hand Studio Out** on its own track. The Gamepad and Hand Studio MIDI ports appear when MIDI is connected in their windows. The built-in instruments also play without a DAW.
 
 The camera can send individually tuned notes with its own pitch bends. The Gamepad chord follower builds its patterns from incoming MIDI note numbers. Use the camera's direct output for its original microtonal voicing.
 
@@ -37,7 +37,7 @@ The camera can send individually tuned notes with its own pitch bends. The Gamep
 
 | I want to… | Start here |
 | --- | --- |
-| Play notes, chords or drums with my Mac | [Touch and expressive controls](studio/EXPRESSIVE_CONTROLS.md), [Logic setup](#logic-pro-setup) |
+| Play notes, chords or drums with my Mac | [Touch and expressive controls](studio/EXPRESSIVE_CONTROLS.md), [DAW setup](#daw-setup) |
 | Enhance my keyboard or organ without extra controllers | [MIDI Helper](studio/LOGIC_DRUMS_MAGIC_MOUSE.md), [DAW setup](docs/PERFORMANCE_STUDIO_DAW_SETUP.md) |
 | Explore microtonal music | [Tuned MIDI export](docs/TUNED_MIDI_EXPORT.md), [Anatolia MPE candidate](docs/ANATOLIA_MELODIC_MPE.md) |
 | Play with a phone or tablet | [Remote preview guide](docs/REMOTE_R9_USER_GUIDE.md), [iOS](studio/mobile-ios/README.md), [Android](studio/mobile-android/README.md) |
@@ -114,7 +114,7 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | --- | --- |
 | **Voice** | English, Turkish and German speech sent to the Force Touch haptic motor. Lists installed macOS `say` and additional Apple Speech enhanced/premium voices when available. Local voice generation. |
 | **Touch Instrument** | Fretted (scale-quantized) or Fretless (continuous pitch) controller, live finger map even before starting, configurable scale/root/zone width. **Fretted and Fretless size use the same 0.50×–2.00× range**. Touch or contact-size threshold triggers, fixed/size-derived velocity, multi-touch and optional local haptic sound. |
-| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, Logic MIDI, or both. |
+| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, DAW MIDI, or both. |
 | **Expressive MIDI** | CoreMIDI in/out, held notes, MIDI sustain CC64, pitch bend, mod wheel CC1, expression CC11, channel volume CC7, aftertouch, MPE finger channels, and GM drum pads on **MIDI channel 10**. |
 | **MIDI Helper** | Independently combine Vibrato, Pitch Bend, Expression and Sustain checkboxes; use Trackpad/Magic Mouse/Both while playing chords on a separate keyboard; route CC64 on a chosen MIDI channel. |
 | **Sustain** | Switchable Trackpad Touch Hold, Tap Toggle, Click Hold, Click Toggle, or Contact Threshold (Contact Size vs experimental Click Pressure). Magic Mouse Touch/Click Hold or Toggle. Local haptic and MIDI sustain in Touch Instrument. |
@@ -124,16 +124,18 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | **Trackpad Speaker** | Audio-file haptics and optional ScreenCaptureKit system audio conversion; **not** a virtual audio output driver. |
 | **Diagnostics** | Frequency test, sweep, device reconnect, hard stop. |
 
-## Logic Pro setup
+<a id="logic-pro-setup"></a>
+
+## DAW setup
 
 1. Open **Touch Instrument**; select **Trackpad**, **Magic Mouse** or **Both** and choose `MIDI Instrument` or `Both` output.
-2. In Logic Pro, enable the NoSpeaker virtual CoreMIDI source as input to a Software Instrument track.
+2. In your DAW, enable the NoSpeaker virtual CoreMIDI source as input to a software-instrument track.
 3. For fretless independent multi-finger pitch, choose **MPE** and an MPE-compatible instrument.
 4. For percussion, select the **Drums** surface map and a General MIDI-compatible drum kit. GM notes (Kick 36, Snare 38, Closed Hat 42, etc.) are sent on channel 10. Channel 10 alone does not select a drum kit.
-5. In the Preview, open **Scales & Tuning**, choose your physical keyboard and select **Show keyboard MIDI port in DAW**. In Logic, select **Tihulu Keyboard Scale Out** on the receiving track and start the keyboard in Tihulu. The track receives the notes, pitch wheel, modulation and sustain on the selected keyboard channel.
+5. In the Preview, open **Scales & Tuning**, choose your physical keyboard and select **Show keyboard MIDI port in DAW**. In your DAW, select **Tihulu Keyboard Scale Out** on the receiving track and start the keyboard in Tihulu. The track receives the notes, pitch wheel, modulation and sustain on the selected keyboard channel.
 6. To add trackpad or Magic Mouse expression, open **MIDI Helper**, select **Use active Standard keyboard**, choose **Hybrid Preset** for bend, vibrato and expression, then **Start MIDI Helper**. Enable **Sustain CC64** to share the surface with the pedal. For a controller, choose **Play Setup → Gamepad**, prepare **Gamepad MIDI helper** or **Gamepad drums + Helper**, bind the controller and select **Standard keyboard** under **Helper output**. With the combined preset, route the drum track to **TIHULU Instrument Builder**, channel 10. For World tuning, select the named World port and receive all channels so the track gets both the master controls and the member notes.
 
-See [Logic & Magic Mouse guide](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](studio/EXPRESSIVE_CONTROLS.md).
+See [DAW & Magic Mouse guide](studio/LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](studio/EXPRESSIVE_CONTROLS.md).
 
 ## Global capture and permissions
 
@@ -200,7 +202,7 @@ See [Remote preview user guide](docs/REMOTE_R9_USER_GUIDE.md), [isolated package
 
 - macOS 13 or newer; SwiftUI native app.
 - A Force Touch trackpad for local haptic output; Magic Mouse gesture support depends on macOS private multitouch support.
-- Logic Pro or another DAW is optional, only required for software-instrument audio.
+- A DAW is optional, only required for software-instrument audio.
 - Haptic output stays within the source project's conservative motor bounds. Emergency Panic Stop is available.
 - Private `MultitouchSupport` APIs can change across macOS versions; Mac hardware acceptance is **not** implied by a passing CI build.
 - The first public DMG may be **ad-hoc signed and not notarized** until Developer ID and Apple notarization credentials are configured. Gatekeeper may require a manual review/open; do not bypass security warnings blindly.

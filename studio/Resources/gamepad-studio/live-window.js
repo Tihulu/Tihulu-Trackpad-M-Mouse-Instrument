@@ -11,8 +11,8 @@ export function createLiveWindow({ getState, onSource, onToggle, onPanic }) {
     current.document.documentElement.lang = state.lang;
     q('h1').textContent = tr('Live window', 'Canlı pencere');
     q('[data-live-instructions]').textContent = floating
-      ? tr('Press a button on each controller here, then switch to Logic or another tab.', 'Bu penceredeyken her kolda bir tuşa bas, sonra Logic’e veya başka bir sekmeye geç.')
-      : tr('Press a button on each controller here. Keep this window visible beside Logic.', 'Bu penceredeyken her kolda bir tuşa bas. Pencereyi Logic’in yanında görünür tut.');
+      ? tr('Press a button on each controller here, then switch to your DAW or another tab.', 'Bu penceredeyken her kolda bir tuşa bas, sonra DAW’a veya başka bir sekmeye geç.')
+      : tr('Press a button on each controller here. Keep this window visible beside your DAW.', 'Bu penceredeyken her kolda bir tuşa bas. Pencereyi DAW’ın yanında görünür tut.');
     q('[data-live-status]').textContent = state.running
       ? tr('Playing', 'Oturum canlı') : tr('Stopped', 'Durdu');
     q('[data-live-status]').classList.toggle('running', state.running);

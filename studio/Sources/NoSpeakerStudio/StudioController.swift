@@ -33,8 +33,8 @@ final class StudioController: ObservableObject {
         if sequenceOwnsHaptics { return "Stop the haptic Sequencer." }
         if speakerBusy { return "Stop Trackpad Speaker and wait for capture to finish." }
         if touchRunning { return "Stop the Trackpad & Magic Mouse instrument." }
-        if midiHelperRunning { return "Stop MIDI Helper in MIDI / Logic." }
-        if midiRunning { return "Stop the MIDI Bridge in MIDI / Logic." }
+        if midiHelperRunning { return "Stop MIDI Helper in MIDI / DAW." }
+        if midiRunning { return "Stop the MIDI Bridge in MIDI / DAW." }
         if liveHingeEnabled { return "Stop the live Lid Sensor." }
         if captureArmed || pointerCaptured { return "Release pointer capture and disarm Capture." }
         if isPlaying { return "Stop the current haptic playback." }
@@ -5691,7 +5691,7 @@ final class StudioController: ObservableObject {
         if midi?.hasUnconfirmedOutgoingCleanup == true {
             lastError = midi?.requiresManualDAWReset == true
                 ? "Reset DAW controllers and quit/relaunch this app."
-                : "MIDI cleanup remains unconfirmed. Open MIDI / Logic and choose Retry MIDI Bridge Stop."
+                : "MIDI cleanup remains unconfirmed. Open MIDI / DAW and choose Retry MIDI Bridge Stop."
         }
     }
 

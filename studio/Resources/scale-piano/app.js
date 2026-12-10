@@ -6,12 +6,24 @@ import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
-import {PianoEngine, PIANO_PRESETS, parseMIDI} from './engine.js';
+import {PianoEngine, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from './engine.js';
 
 const $ = id => document.getElementById(id);
 const strings = {
   panic:['All notes off','Tüm sesleri kes'],intro:['Play and tune individual keys, or lock the keyboard to a scale.','Tuşları ayrı ayrı akort et veya klavyeyi seçtiğin diziye kilitle.'],
-  sound:['Instrument','Enstrüman'], keyboard:['Keyboard','Klavye'], inScale:['Scale note','Dizi sesi'],muted:['Locked key','Kilitli tuş'],
+  findSound:['Find a sound','Ses ara'],searchAllSounds:['Search all sounds','Tüm seslerde ara'],
+  noMatchingSounds:['No matching sounds.','Eşleşen ses bulunamadı.'],closeFinder:['Close','Kapat'],
+  favorites:['Favorites','Favoriler'],emptyFavorites:['No favorites yet. Use the star beside a sound.','Henüz favori yok. Sesin yanındaki yıldıza dokun.'],
+  previewSound:['Preview','Dinle'],stopPreview:['Stop preview','Dinlemeyi durdur'],
+  previewUnavailable:['Preview unavailable.','Önizleme kullanılamıyor.'],
+  addFavorite:['Add to favorites','Favorilere ekle'],removeFavorite:['Remove from favorites','Favorilerden çıkar'],
+  sound:['Built-in sound','Dahili ses'],soundBank:['Sound bank','Ses bankası'],allSounds:['All sounds','Tüm sesler'],
+  modeled:['Instrument model','Enstrüman modeli'],recorded:['Recorded instrument','Kayıtlı enstrüman'],
+  decaying:['Naturally fades while a key is held.','Tuş basılı kalsa da doğal olarak söner.'],
+  continuous:['Sustains while a key is held.','Tuş basılıyken ses devam eder.'],
+  receiverSound:['Choose the MIDI destination’s sound in that instrument.','MIDI hedefinin sesini o enstrümanda seç.'],
+  midiSound:['Your MIDI instrument supplies the sound. Choose built-in sound or both to play this bank.','Sesi MIDI enstrümanın üretir. Bu bankayı çalmak için dahili ses veya iki çıkışı birlikte seç.'],
+  keyboard:['Keyboard','Klavye'], inScale:['Scale note','Dizi sesi'],muted:['Locked key','Kilitli tuş'],
   edit:['Edit a key','Tuş düzenle'],done:['Finish editing','Çalıma dön'],tuneKey:['Key tuning','Tuş akordu'],
   editorHelp:['Select a piano key, including a locked one, to edit its tuning.','Akordunu düzenlemek için piyanodan bir tuş seç. Kilitli tuşları da seçebilirsin.'],
   whichKey:['Physical key','Fiziksel tuş'],scope:['Apply to','Uygulama alanı'],only:['Only this key','Yalnız bu tuş'],
@@ -21,14 +33,13 @@ const strings = {
   scale:['Scale / makam','Dizi / makam'],tradition:['Tradition','Gelenek'],tonic:['Tonic','Karar sesi'],performance:['Performance','Çalım'],
   sustain:['Sustain','Sustain'],bend:['Pitch bend','Perde bükme'],expression:['Expression','İfade'],vibrato:['Vibrato','Vibrato'],
   routing:['Sound & MIDI','Ses ve MIDI'],connect:['Connect MIDI','MIDI bağla'],refresh:['Refresh MIDI','MIDI’yi yenile'],route:['Play through','Çıkış'],
-  internal:['Instrument only','Yalnız enstrüman'],both:['Instrument + MIDI','Enstrüman + MIDI'],midi:['MIDI only','Yalnız MIDI'],input:['Keyboard input','Klavye girişi'],output:['MIDI destination','MIDI hedefi'],
+  internal:['Built-in sound','Dahili ses'],both:['Built-in sound + MIDI','Dahili ses + MIDI'],midi:['MIDI only','Yalnız MIDI'],input:['Keyboard input','Klavye girişi'],output:['MIDI destination','MIDI hedefi'],
   local:['Tuning edits are saved on this device.','Tuş akortları bu cihazda saklanır.'],credits:['Kanun recording credits','Kanun kayıt kaynağı'],
-  keys:['Keys','Klavye sesleri'],turkish:['Turkish instruments','Türk enstrümanları'],synth:['Synths','Synth sesleri'],
   noIn:['On-screen keyboard','Ekran klavyesi'],noOut:['Select a MIDI destination','MIDI hedefi seç'],
-  port:['Connect MIDI to choose a physical keyboard or Logic destination.','Fiziksel klavyeyi veya Logic hedefini seçmek için MIDI bağla.'],
+  port:['Connect MIDI to choose a physical keyboard or DAW destination.','Fiziksel klavyeyi veya DAW hedefini seçmek için MIDI bağla.'],
   midiTuning:['MIDI tuning','MIDI akordu'],poly:['Per-note chords (MPE)','Nota başına akor (MPE)'],melody:['Single-channel melody (CH 1)','Tek kanallı melodi (Kanal 1)'],
-  routeInfo:['For chords in Logic, set the track input channel to All. In the instrument, turn on MIDI Mono Mode with common channel 1 and set Mono Mode Bend Range to 12.','Logic’te akor çalmak için izin MIDI giriş kanalını All yap. Enstrümanda MIDI Mono Mode’u ortak kanal 1 ile aç ve Mono Mode Bend Range değerini 12 yap.'],
-  melodyInfo:['Each key keeps its tuning on channel 1. The last held key plays. Select your MIDI destination as the track input in Logic and set the instrument’s ordinary pitch bend range to ±2 semitones.','Her tuş kendi akorduyla kanal 1’de çalar. Basılı tuşlardan en son bastığın duyulur. Logic izinin girişinde MIDI hedefini seç ve enstrümanın normal pitch bend aralığını ±2 yarım ses yap.'],
+  routeInfo:['For chords, route all note channels to one DAW instrument. Enable MPE with master channel 1 and a per-note bend range of ±12 semitones. In Logic Pro, use MIDI Mono Mode with common channel 1 and set Mono Mode Bend Range to 12.','Akorlar için tüm nota kanallarını DAW’da aynı enstrümana yönlendir. MPE’yi ana kanal 1 ve nota başına ±12 yarım ses bend aralığıyla aç. Logic Pro’da MIDI Mono Mode’u ortak kanal 1 ile aç ve Mono Mode Bend Range değerini 12 yap.'],
+  melodyInfo:['Each key keeps its tuning on channel 1. The last held key plays. Select your MIDI destination as the track input in your DAW and set the instrument’s ordinary pitch bend range to ±2 semitones.','Her tuş kendi akorduyla kanal 1’de çalar. Basılı tuşlardan en son bastığın duyulur. DAW izinin girişinde MIDI hedefini seç ve enstrümanın normal pitch bend aralığını ±2 yarım ses yap.'],
   unsupported:['Web MIDI is unavailable in this browser. The built-in instruments work without MIDI.','Bu tarayıcı Web MIDI sunmuyor. Dahili enstrümanlar MIDI olmadan çalışır.'],
   denied:['MIDI access was not granted. Allow MIDI in the browser’s site permissions and reconnect.','MIDI izni alınamadı. Tarayıcının site izinlerinden MIDI’ye izin verip yeniden bağlan.'],
   inputFail:['The MIDI input could not open. Reconnect the keyboard and refresh MIDI.','MIDI girişi açılamadı. Klavyeyi bağlayıp MIDI’yi yenile.'],
@@ -48,8 +59,11 @@ const state={noteRange:normalizeNoteRange(saved.noteRange) ?? null,lang:saved.la
   lock:saved.lock!==false, mode:['internal','both','midi'].includes(saved.mode)?saved.mode:'internal',
   midiTuning:saved.midiTuning==='melody'?'melody':'poly',
   preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
+  favoriteSounds:PIANO_PRESETS.filter(p=>Array.isArray(saved.favoriteSounds) && saved.favoriteSounds.includes(p.id)).map(p=>p.id),
+  soundBank:PIANO_GROUPS.some(g=>g.id===saved.soundBank)?saved.soundBank:'all',
   inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
   profiles:Object.create(null)};
+if(state.soundBank!=='all' && !PIANO_PRESETS.some(p=>p.id===state.preset && p.group===state.soundBank))state.soundBank='all';
 for(const [key,v] of Object.entries(saved.profiles ?? {})) {
   const [id,num]=key.split('@');if(getScale(id) && isKey(Number(num)))state.profiles[key]=cleanEdits(v);
 }
@@ -101,6 +115,7 @@ function applyRoute(){
 }
 function paintRoute(){
   midiPanel?.refresh();
+  paintSound();
   $('tuningField').hidden=state.mode==='internal';$('midiTuning').value=state.midiTuning;
   $('mode').value=state.mode;$('connect').textContent=t(access?'refresh':'connect');
   let text=access?'':t('port');
@@ -110,6 +125,140 @@ function paintRoute(){
   }
   $('routeHint').textContent=text.trim();pitchCheck.refresh();
 }
+function paintSound(){
+  const sound=PIANO_PRESETS.find(p=>p.id===state.preset);
+  const local=state.mode!=='midi';
+  $('preset').disabled=!local;$('soundBank').disabled=!local;$('openSoundFinder').disabled=!local;
+  if(!local && soundFinder.open)soundFinder.close();
+  if(!local){$('soundInfo').textContent=t('midiSound');return;}
+  const kind=t(sound.kind==='sample'?'recorded':'modeled');
+  const behavior=t(sound.kind==='sample' || sound.naturalDecay>0 ? 'decaying':'continuous');
+  $('soundInfo').textContent=kind+' · '+behavior+(state.mode==='both'?' '+t('receiverSound'):'');
+}
+function buildSoundChoices(){
+  options($('soundBank'),[['all',t('allSounds')+' · '+PIANO_PRESETS.length],...PIANO_GROUPS.map(g=>
+    [g.id,g.name[displayLanguage]+' · '+PIANO_PRESETS.filter(p=>p.group===g.id).length])],state.soundBank);
+  const groups=PIANO_GROUPS.filter(g=>state.soundBank==='all' || g.id===state.soundBank).map(g=>{
+    const opt=document.createElement('optgroup');opt.label=g.name[displayLanguage];
+    for(const sound of PIANO_PRESETS.filter(p=>p.group===g.id))opt.append(new Option(sound.name[displayLanguage],sound.id));
+    return opt;
+  });
+  $('preset').replaceChildren(...groups);$('preset').value=state.preset;paintSound();
+}
+function chooseSound(id){
+  if(!PIANO_PRESETS.some(p=>p.id===id) || id===state.preset)return;
+  abortNotes();state.preset=id;engine.configure({preset:id});
+  if(state.mode!=='midi')void engine.startAudio();
+  paintSound();midiPanel?.refresh();save();
+}
+// Search both language labels and common keyboard spellings in every bank.
+// Only the name button commits a change. Auditions do not retune the keyboard.
+const soundFinder=$('soundFinder'), soundResults=$('soundResults');
+const foldSound=text=>text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'')
+  .replaceAll('ı','i').replace(/[^a-z0-9]+/g,' ').trim();
+const soundGroups=new Map(PIANO_GROUPS.map(group=>[group.id,group]));
+const soundEntries=PIANO_GROUPS.flatMap(group=>PIANO_PRESETS.filter(sound=>sound.group===group.id));
+let favoriteFilter=false;
+let previewButton=null, previewTicket=0;
+function previewState(button,playing){
+  const sound=PIANO_PRESETS.find(s=>s.id===button.dataset.preview);
+  const label=t(playing?'stopPreview':'previewSound')+' · '+sound.name[displayLanguage];
+  button.setAttribute('aria-label',label);button.title=label;
+  button.textContent=playing?'■':'▶\uFE0E';
+  button.setAttribute('aria-pressed',String(playing));
+}
+function stopFinderPreview(){
+  previewTicket++;previewButton=null;engine.stopPreview();
+}
+function markFavorite(button,sound){
+  const active=state.favoriteSounds.includes(sound.id);
+  const label=t(active?'removeFavorite':'addFavorite')+' · '+sound.name[displayLanguage];
+  button.setAttribute('aria-pressed',String(active));button.title=label;
+  button.setAttribute('aria-label',label);button.textContent=active?'★':'☆';
+}
+function renderSounds(){
+  stopFinderPreview();
+  const query=$('soundSearch').value.trim();
+  const words=foldSound(query).split(' ').filter(Boolean);
+  const visible=new Map(Array.from($('preset').options,o=>[o.value,o.textContent]));
+  const texts=name=>Object.values(name).join(' ');
+  const matches=soundEntries.filter(sound=>{
+    if(favoriteFilter&&!state.favoriteSounds.includes(sound.id))return false;
+    const group=soundGroups.get(sound.group);
+    const index=foldSound([texts(sound.name),sound.id,texts(group.name),visible.get(sound.id),
+      ...[sound.name.en,group.name.en].map(name=>window.tihuluScaleSoundLabel?.(name)),
+      sound.kind==='sample'?'recorded kayıt':'model modeled'].join(' '));
+    return (!query || words.length>0) && words.every(word=>index.includes(word));
+  });
+  $('favoriteFilter').setAttribute('aria-pressed',String(favoriteFilter));
+  $('soundCount').textContent=matches.length?String(matches.length)+' / '+PIANO_PRESETS.length:
+    t(favoriteFilter&&!state.favoriteSounds.length?'emptyFavorites':'noMatchingSounds');
+  const nodes=document.createDocumentFragment();
+  for(const sound of matches){
+    const row=document.createElement('div');row.className='sound-item';
+    const preview=document.createElement('button');preview.type='button';
+    preview.dataset.preview=sound.id;previewState(preview,false);
+    const choice=document.createElement('button');choice.type='button';choice.className='sound-choice';
+    choice.dataset.sound=sound.id;choice.setAttribute('aria-pressed',String(sound.id===state.preset));
+    const label=document.createElement('strong');label.textContent=sound.name[displayLanguage];
+    const detail=document.createElement('small');detail.textContent=soundGroups.get(sound.group).name[displayLanguage];
+    choice.append(label,detail);
+    const star=document.createElement('button');star.type='button';star.dataset.favorite=sound.id;markFavorite(star,sound);
+    row.append(preview,choice,star);nodes.append(row);
+  }
+  soundResults.replaceChildren(nodes);soundResults.scrollTop=0;
+}
+$('openSoundFinder').onclick=()=>{
+  if(state.mode==='midi')return;
+  $('soundSearch').value='';favoriteFilter=false;renderSounds();soundFinder.showModal();$('soundSearch').focus();
+};
+$('closeSoundFinder').onclick=()=>soundFinder.close();
+soundFinder.onclose=stopFinderPreview;
+$('soundSearch').oninput=renderSounds;
+$('soundSearch').onkeydown=event=>{
+  if(event.key==='Enter'&&!event.isComposing){
+    event.preventDefault();soundResults.querySelector('[data-sound]')?.click();
+  }else if(event.key==='ArrowDown'){
+    event.preventDefault();soundResults.querySelector('[data-sound]')?.focus();
+  }
+};
+$('favoriteFilter').onclick=()=>{favoriteFilter=!favoriteFilter;renderSounds();};
+soundResults.onclick=async event=>{
+  const button=event.target.closest('button');
+  if(!button || state.mode==='midi' || !soundFinder.open)return;
+  const {sound:id,preview,favorite}=button.dataset;
+  if(preview){
+    const alreadyPlaying=previewButton===button;
+    stopFinderPreview();
+    if(alreadyPlaying)return;
+    const request=++previewTicket;previewButton=button;previewState(button,true);
+    // Keep the selected tonic's pitch class in a useful listening register.
+    const patch=PIANO_PRESETS.find(p=>p.id===preview);
+    const tonic=(patch.group==='bass'?36:60)+state.tonic%12;
+    const ok=await engine.previewSound(preview,tonic,()=>{
+      previewState(button,false);
+      if(previewButton===button)previewButton=null;
+    });
+    if(!ok && soundFinder.open && button.isConnected && request===previewTicket){
+      $('soundCount').textContent=t('previewUnavailable');
+    }
+    return;
+  }
+  if(favorite){
+    const list=state.favoriteSounds,at=list.indexOf(favorite);
+    if(at<0)list.push(favorite);else list.splice(at,1);
+    save();markFavorite(button,PIANO_PRESETS.find(p=>p.id===favorite));
+    if(favoriteFilter){renderSounds();$('favoriteFilter').focus();}
+    return;
+  }
+  const sound=PIANO_PRESETS.find(p=>p.id===id);
+  if(!sound)return;
+  stopFinderPreview();
+  if(state.soundBank!=='all')state.soundBank=sound.group;
+  chooseSound(sound.id);buildSoundChoices();save();soundFinder.close();
+};
+window.addEventListener('blur',stopFinderPreview);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFinderPreview();});
 function paintScale(){
   const list=WORLD_SCALES.filter(s=>familyOf(s)===family()), group=map.scale.group;
   for(const b of document.querySelectorAll('[data-family]'))b.setAttribute('aria-pressed',String(b.dataset.family===family()));
@@ -217,6 +366,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])$('keys').a
 });
 function keyDown(e) {
   if(e.key==='Escape'){abortNotes();return;}
+  if(soundFinder.open)return;
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('input,select,textarea'))return;
   const b=e.target.closest('#keys .key'),i=codes.indexOf(e.code);
   const k=b && ['Enter','Space'].includes(e.code)?Number(b.dataset.note):i<0?null:base()+i;
@@ -250,7 +400,17 @@ for(const id of ['pitch','modulation','expression'])$(id).oninput=e=>{pitchCheck
 function centerPitch(){engine.control('pitch',0);}
 for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEventListener(event,centerPitch);
 $('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
-$('preset').onchange=e=>{abortNotes();state.preset=e.target.value;engine.configure({preset:state.preset});if(state.mode!=='midi')void engine.startAudio();save();};
+$('preset').onchange=e=>chooseSound(e.target.value);
+$('soundBank').onchange=e=>{
+  const group=e.target.value;
+  if(group!=='all' && !PIANO_GROUPS.some(g=>g.id===group))return;
+  state.soundBank=group;
+  if(group!=='all' && !PIANO_PRESETS.some(p=>p.id===state.preset && p.group===group)){
+    const first=PIANO_PRESETS.find(p=>p.group===group);
+    if(first)chooseSound(first.id);
+  }
+  buildSoundChoices();save();
+};
 $('mode').onchange=e=>{state.mode=e.target.value;applyRoute();if(state.mode!=='midi')void engine.startAudio();save();};
 
 $('midiTuning').onchange=e=>{state.midiTuning=e.target.value;applyRoute();save();};
@@ -309,11 +469,8 @@ function language(){
   document.documentElement.lang=displayLanguage;$('lang').textContent=say('Türkçe','English');$('lang').lang=say('tr','en');
   for(const el of document.querySelectorAll('[data-i]'))el.textContent=t(el.dataset.i);
   $('octDown').setAttribute('aria-label',t('prev'));$('octUp').setAttribute('aria-label',t('next'));
-  const groups=['keys','turkish','synth'].map(g=>{
-    const opt=document.createElement('optgroup');opt.label=t(g);
-    for(const p of PIANO_PRESETS.filter(p=>p.group===g))opt.append(new Option(p.name[displayLanguage],p.id));return opt;
-  });
-  $('preset').replaceChildren(...groups);$('preset').value=state.preset;
+  $('soundLibrary').setAttribute('aria-label',t('sound'));
+  buildSoundChoices();if(soundFinder.open)renderSounds();
   options($('editKey'),Array.from({length:128},(_,i)=>[i,name(i)]),selected);
   paintScale();
   paintEditor(true);paintPerformance();

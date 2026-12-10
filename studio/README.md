@@ -1,6 +1,6 @@
 # Tihulu Trackpad & M. Mouse Instrument — Studio
 
-**Turn a Force Touch trackpad and a Magic Mouse into expressive musical controllers for macOS and Logic Pro.**
+**Turn a Force Touch trackpad and a Magic Mouse into expressive musical controllers for macOS and your DAW.**
 
 ![TIHULU Trackpad & M. Mouse Instrument icon](Resources/TihuluTrackpadMouseIcon.svg)
 
@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | --- | --- |
 | **Voice** | English, Turkish and German speech sent to the Force Touch haptic motor. Lists installed macOS `say` and additional Apple Speech enhanced/premium voices when available. Local voice generation. |
 | **Touch Instrument** | Fretted (scale-quantized) or Fretless (continuous pitch) controller, live finger map even before starting, configurable scale/root/zone width. **Fretted and Fretless size use the same 0.50×–2.00× range**. Touch or contact-size threshold triggers, fixed/size-derived velocity, multi-touch and optional local haptic sound. |
-| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, Logic MIDI, or both. |
+| **Independent surfaces** | Trackpad and Magic Mouse can each play **Melodic** or **GM Drums** and route output to the trackpad haptic motor, DAW MIDI, or both. |
 | **Expressive MIDI** | CoreMIDI in/out, held notes, MIDI sustain CC64, pitch bend, mod wheel CC1, expression CC11, channel volume CC7, aftertouch, MPE finger channels, and GM drum pads on **MIDI channel 10**. |
 | **MIDI Helper** | Independently combine Vibrato, Pitch Bend, Expression and Sustain checkboxes; use Trackpad/Magic Mouse/Both while playing chords on a separate keyboard; route CC64 on a chosen MIDI channel. |
 | **Sustain** | Switchable Trackpad Touch Hold, Tap Toggle, Click Hold, Click Toggle, or Contact Threshold (Contact Size vs experimental Click Pressure). Magic Mouse Touch/Click Hold or Toggle. Local haptic and MIDI sustain in Touch Instrument. |
@@ -54,15 +54,17 @@ curl -fsSL https://raw.githubusercontent.com/Tihulu/Tihulu-Trackpad-M-Mouse-Inst
 | **Trackpad Speaker** | Audio-file haptics and optional ScreenCaptureKit system audio conversion; **not** a virtual audio output driver. |
 | **Diagnostics** | Frequency test, sweep, device reconnect, hard stop. |
 
-## Logic Pro setup
+<a id="logic-pro-setup"></a>
+
+## DAW setup
 
 1. Open **Touch Instrument**; select **Trackpad**, **Magic Mouse** or **Both** and choose `MIDI Instrument` or `Both` output.
-2. In Logic Pro, enable the NoSpeaker virtual CoreMIDI source as input to a Software Instrument track.
+2. In your DAW, enable the NoSpeaker virtual CoreMIDI source as input to a software-instrument track.
 3. For fretless independent multi-finger pitch, choose **MPE** and an MPE-compatible instrument.
 4. For percussion, select the **Drums** surface map and a General MIDI-compatible drum kit. GM notes (Kick 36, Snare 38, Closed Hat 42, etc.) are sent on channel 10. Channel 10 alone does not select a drum kit.
-5. For live expression alongside an external keyboard, open **MIDI Helper**, enable your desired CC mappings and set its target MIDI channel to your Logic instrument.
+5. For live expression alongside an external keyboard, open **MIDI Helper**, enable your desired CC mappings and set its target MIDI channel to your DAW instrument.
 
-See [Logic & Magic Mouse guide](LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](EXPRESSIVE_CONTROLS.md).
+See [DAW & Magic Mouse guide](LOGIC_DRUMS_MAGIC_MOUSE.md) and [Expressive Controls guide](EXPRESSIVE_CONTROLS.md).
 
 ## Global capture and permissions
 
@@ -74,7 +76,7 @@ macOS may require Accessibility and Input Monitoring grants. Pointer interceptio
 
 - macOS 13 or newer; SwiftUI native app.
 - A Force Touch trackpad for local haptic output; Magic Mouse gesture support depends on macOS private multitouch support.
-- Logic Pro or another DAW is optional, only required for software-instrument audio.
+- A DAW is optional, only required for software-instrument audio.
 - Haptic output stays within the source project's conservative motor bounds. Emergency Panic Stop is available.
 - Private `MultitouchSupport` APIs can change across macOS versions; Mac hardware acceptance is **not** implied by a passing CI build.
 - The first public DMG may be **ad-hoc signed and not notarized** until Developer ID and Apple notarization credentials are configured. Gatekeeper may require a manual review/open; do not bypass security warnings blindly.

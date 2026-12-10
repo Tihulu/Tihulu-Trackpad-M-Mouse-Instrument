@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
+import {PIANO_PRESETS,PIANO_GROUPS} from './sound-bank.js';
+import {CHORD_PATCHES} from '../mobile-studio/pad-sounds.js';
+export {PIANO_PRESETS,PIANO_GROUPS};
+export const CHORD_PRESETS=Object.freeze([...CHORD_PATCHES,...PIANO_PRESETS]);
+const chordPresets = new Map(CHORD_PRESETS.map(p=>[p.id,p]));
 // Member channels carry a single tuned pitch. Channel 1 carries common expression.
 export const PIANO_CHANNELS = Object.freeze([2,3,4,5,6,7,8,9,11,12,13,14,15,16]);
 export const MIDI_BEND_RANGE = 12;
@@ -11,28 +16,6 @@ const initialControl=name=>normal[name] ?? 0;
 const ccNumber = { ...controlCC, expression:11, modulation:1, sustain:64 };
 const controlNumber=name=>ccNumber[name] ?? (customAction(name)?Number(name.slice(3)):null);
 
-// Harmonic series, envelope times (s), brightness (Hz), string pairs (cents),
-// and the breath/pick transient describe synthesized instruments, not recordings.
-const patch = (id,group,en,tr,partials,adsr,cutoff,extras={}) => ({
-  id,group,name:{en,tr},partials,adsr,cutoff,...extras,
-});
-export const PIANO_PRESETS = Object.freeze([
-  patch('grand-piano','keys','Grand piano','Kuyruklu piyano',[1,.64,.30,.27,.12,.09,.06,.04],[.006,1.35,.12,.46],7200,{pair:2.3,noise:.12}),
-  patch('electric-piano','keys','Electric piano','Elektrik piyano',[1,.14,.41,.03,.09,.02,.13],[.008,1.15,.20,.55],5900,{pair:.8}),
-  patch('drawbar-organ','keys','Drawbar organ','Çekme çubuklu org',[1,.68,.5,.33,0,.3,0,.2],[.012,.10,.83,.09],7900),
-  patch('baglama','turkish','Bağlama','Bağlama',[1,.72,.29,.48,.20,.30,.10,.17,.07,.09],[.004,.78,.13,.27],6100,{pair:4.8,noise:.27}),
-  patch('oud','turkish','Oud','Ud',[1,.6,.32,.18,.07,.05,.025],[.005,.59,.075,.30],3350,{pair:2,noise:.30}),
-  patch('kanun-sampled','turkish','Kanun · recorded','Kanun · kayıt',[],[],0),
-  patch('kanun','turkish','Kanun','Kanun',[1,.75,.58,.35,.39,.23,.30,.13,.15,.09,.08],[.002,1.05,.08,.57],9600,{pair:7,noise:.12}),
-  patch('ney','turkish','Ney','Ney',[1,.06,.21,.025,.09,.016,.04],[.13,.30,.78,.19],3700,{air:.24,noise:.16}),
-  patch('tanbur','turkish','Tanbur','Tanbur',[1,.54,.35,.21,.19,.15,.12,.07,.05,.05,.04,.035],[.005,1.52,.13,.67],5400,{pair:1.2,noise:.17}),
-  patch('kemence','turkish','Kemençe','Kemençe',[1,.79,.57,.33,.40,.21,.16,.14,.09,.07],[.07,.20,.80,.16],4150,{air:.065}),
-  patch('mey','turkish','Mey','Mey',[1,.08,.69,.04,.38,.03,.20,.02,.09],[.05,.16,.72,.15],2550,{air:.085}),
-  patch('analog-lead','synth','Analog lead','Analog solo',[1,.53,.34,.25,.20,.17,.14,.13,.11,.10,.09,.08],[.012,.24,.70,.14],6100,{pair:5.5}),
-  patch('warm-pad','synth','Warm pad','Sıcak pad',[1,.42,.26,.12,.10,.065,.036,.019],[.36,.70,.71,.92],2950,{pair:7}),
-  patch('pulse-keys','synth','Pulse keys','Darbe dalgası tuşları',[1,.58,.12,.36,.29,.10,.20,.17,.085],[.014,.43,.38,.24],5300),
-  patch('sub-bass','synth','Sub bass','Derin bas',[1,.23,.065,.018],[.014,.24,.64,.18],1450),
-]);
 const presets = new Map(PIANO_PRESETS.map(item=>[item.id,item]));
 
 export function parseMIDI(data) {
@@ -120,10 +103,13 @@ class Synth {
     };
     source.start(t);this.register(voice);return voice;
   }
+  get atCapacity(){return this.live.size>=64;}
   register(voice) {
     // Long release envelopes remain audible without admitting unbounded polyphony.
-    if(this.live.size>=64){
-      const previous=this.live.values().next().value;
+    if(this.atCapacity){
+      // An audition must yield to the next live key, even during release.
+      const previous=[...this.live].find(v=>v.audition) || this.live.values().next().value;
+      previous.audition?.();
       previous.stop(true);this.live.delete(previous);
     }
     this.live.add(voice);
@@ -133,17 +119,25 @@ class Synth {
     const amp=ctx.createGain(), filter=ctx.createBiquadFilter();
     filter.type='lowpass'; filter.Q.value=.6;
     const strength=velocity/127, nyquist=ctx.sampleRate*.46;
-    filter.frequency.value=Math.min(nyquist,Math.max(2*freq,sound.cutoff*(.55+.45*strength)));
+    const baseCutoff=Math.max(2*freq,sound.cutoff*(.55+.45*strength));
     filter.connect(amp); amp.connect(this.volume);
     const factor=id=>2**(6*((this.values?.[id] ?? 64)-64)/127);
     const [a,d,sustain,r]=sound.adsr,attack=a*factor('attack'),decay=d*factor('decay'),release=r;
-    const peak=.29*strength**.72,baseCutoff=filter.frequency.value;
+    const peak=.29*strength**.72*sound.gain;
+    const natural=age=>sound.naturalDecay ? Math.exp(-Math.max(0,age-attack)/sound.naturalDecay) : 1;
     const level=amp.gain;
     level.setValueAtTime(.00001,t); level.linearRampToValueAtTime(peak,t+attack);
-    level.exponentialRampToValueAtTime(Math.max(.00001,peak*sustain),t+attack+decay);
-    if (!this.waves.has(sound.id)) {
+    const body=Math.max(.00001,peak*sustain*natural(attack+decay));
+    level.exponentialRampToValueAtTime(body,t+attack+decay);
+    // A held piano or plucked string still loses energy. Continue the natural
+    // decay after its ADSR body instead of sustaining an organ-like plateau.
+    const naturalEnd=sound.naturalDecay ? t+attack+decay+sound.naturalDecay*Math.max(.001,Math.log(body/.00001)) : null;
+    if(naturalEnd)level.exponentialRampToValueAtTime(.00001,naturalEnd);
+    const normalization=1/sound.partials.reduce((sum,n)=>sum+Math.abs(n),0);
+    if (sound.kind==='harmonic' && !this.waves.has(sound.id)) {
       const imaginary=Float32Array.from([0,...sound.partials]);
-      this.waves.set(sound.id,ctx.createPeriodicWave(new Float32Array(imaginary.length),imaginary));
+      // Use the same explicit partial normalization as the native renderers.
+      this.waves.set(sound.id,ctx.createPeriodicWave(new Float32Array(imaginary.length),imaginary,{disableNormalization:true}));
     }
     const oscillators=[], nodes=[filter,amp], sources=[];
     let releaseStage=null;
@@ -154,15 +148,24 @@ class Synth {
       for (const [osc] of oscillators) { try {this.depth.disconnect(osc.detune);} catch {} }
       for (const node of nodes) node.disconnect();
     };
-    const string=(detune,volume)=>{
+    const oscillator=(detune,volume,ratio=1)=>{
       const osc=ctx.createOscillator(), blend=ctx.createGain();
-      osc.setPeriodicWave(this.waves.get(sound.id));osc.frequency.value=freq;
-      osc.detune.value=wheel*100+detune; blend.gain.value=volume;
+      if(sound.kind==='harmonic')osc.setPeriodicWave(this.waves.get(sound.id));
+      else osc.type='sine';
+      osc.frequency.value=freq*ratio;
+      osc.detune.value=wheel*100+detune; blend.gain.value=volume*normalization;
       osc.connect(blend);blend.connect(filter);this.depth.connect(osc.detune);
       sources.push(osc);oscillators.push([osc,detune]);nodes.push(osc,blend);osc.start(t);
     };
-    string(sound.pair?-sound.pair*.32:0,sound.pair ? .68 : 1);
-    if (sound.pair) string(sound.pair*.68,.32);
+    if(sound.kind==='inharmonic'){
+      // Bells and struck bars need their own noninteger modes. The catalog
+      // bounds this to eight sine sources, and modes above Nyquist are omitted.
+      for(let i=0;i<sound.ratios.length;i++)if(freq*sound.ratios[i]<nyquist && sound.partials[i])
+        oscillator(0,sound.partials[i],sound.ratios[i]);
+    }else{
+      oscillator(sound.pair?-sound.pair*.32:0,sound.pair ? .68 : 1);
+      if (sound.pair) oscillator(sound.pair*.68,.32);
+    }
     if (sound.air || sound.noise) {
       const noise=ctx.createBufferSource(), color=ctx.createBiquadFilter(), gain=ctx.createGain();
       noise.buffer=this.noise;noise.loop=true;
@@ -173,18 +176,31 @@ class Synth {
       sources.push(noise);nodes.push(noise,color,gain);
     }
     const voice={
-      shape:values=>{later(filter.frequency,Math.min(nyquist,baseCutoff*2**(5*(values.brightness-104)/127)),ctx.currentTime);later(filter.Q,.6+12*values.resonance/127,ctx.currentTime);},
+      shape:values=>{
+        const now=ctx.currentTime,age=Math.max(0,now-t);
+        const bodyCutoff=baseCutoff*2**(5*(values.brightness-104)/127);
+        const transient=sound.brightnessDecay ? 1+1.5*Math.exp(-age/sound.brightnessDecay) : 1;
+        filter.frequency.cancelScheduledValues(now);
+        if(age<.001)filter.frequency.setValueAtTime(Math.min(nyquist,bodyCutoff*transient),now);
+        else filter.frequency.linearRampToValueAtTime(Math.min(nyquist,bodyCutoff*transient),now+.013);
+        if(sound.brightnessDecay)filter.frequency.setTargetAtTime(Math.min(nyquist,bodyCutoff),now+(age<.001?0:.013),sound.brightnessDecay);
+        later(filter.Q,.6+12*values.resonance/127,now);
+      },
       bend:semitones=>{for (const [osc,detune] of oscillators) later(osc.detune,semitones*100+detune,ctx.currentTime,.007);},
       stop:(immediate=false)=>{
         if (finished || (releaseStage && !immediate)) return;
         const now=ctx.currentTime, age=Math.max(0,now-t);
-        const current=age<attack?peak*age/attack:peak*sustain**Math.min(1,(age-attack)/decay);
+        const current=(age<attack?peak*age/attack:peak*sustain**Math.min(1,(age-attack)/decay))*natural(age);
         const end=now+(immediate ? .006 : release*factor('release'));
         releaseStage=envelopeRelease(level,now,end,current,releaseStage);
         for(const source of sources)source.stop(end+.004);
       },
     };
+    // At a reduced device sample rate, the top MIDI notes may have no audible
+    // modes. Keep note ownership valid without leaking an empty audio graph.
+    if(!sources.length){detach();return voice;}
     sources[0].onended=detach;
+    if(naturalEnd)for(const source of sources)source.stop(naturalEnd+.004);
     voice.shape(this.values ?? normal);this.register(voice);return voice;
   }
 }
@@ -198,7 +214,7 @@ export class PianoEngine {
     this.bendRange=2;this.channels=[...PIANO_CHANNELS];this.controls={...normal};
     this.voices=new Set();this.held=new Map();this.controlOwners=new Map();this.controlClaims=new Map();this.controlOrder=0;this.noteRange=null;this.used=new Map();this.serial=0;
     this.debts=new Map();this.controlDebts=new Map();this.initialized=new Set();this.synth=null;this.starting=null;
-    this.sampleTask=null;this.sampleBank=null;this.full=false;
+    this.sampleTask=null;this.sampleBank=null;this.full=false;this.soundGeneration=0;this.audioGeneration=0;
   }
   get melodyOutput(){return this.mode!=='internal' && this.midiTuning==='melody';}
   get receiverRange(){return this.melodyOutput?2:Math.max(MIDI_BEND_RANGE,Math.ceil(this.bendRange+.5));}
@@ -221,7 +237,9 @@ export class PianoEngine {
     const midiTuning=options.midiTuning??this.midiTuning;
     if (!['poly','melody'].includes(midiTuning)) throw new RangeError('Choose an available MIDI tuning mode.');
     const routeChanged=mode!==this.mode || midiTuning!==this.midiTuning || output!==this.output || channels.join()!==this.channels.join();
-    if (routeChanged) this.panic();
+    const soundChanged=preset!==this.preset;
+    if (routeChanged || soundChanged) this.panic();
+    if(soundChanged)this.soundGeneration++;
     this.mode=mode;this.midiTuning=midiTuning;this.output=output;this.channels=channels;this.preset=preset;
     if (routeChanged) {this.initialized.clear();this.used.clear();this.flushDebt();}
     const previousRange=this.receiverRange, wheelChanged=range!==this.bendRange;
@@ -236,32 +254,65 @@ export class PianoEngine {
   }
   startAudio(){
     if (this.mode==='midi') return Promise.resolve(true);
-    if (this.starting) return this.starting;
+    if (this.starting && this.startingContext===this.synth?.ctx && this.synth.ctx.state!=='closed') return this.starting;
     try {
       if (!this.synth || this.synth.ctx.state==='closed') {
         this.synth=new Synth(this.createContext());this.synth.controls(this.controls);
-        this.sampleTask=null;this.sampleBank=null;
+        this.sampleTask=null;this.sampleBank=null;this.audioGeneration++;
       }
       if(this.preset==='kanun-sampled') void this.preloadSamples();
       if (this.synth.ctx.state==='running') return Promise.resolve(true);
       const ctx=this.synth.ctx;
-      this.starting=Promise.resolve(ctx.resume()).then(()=>ctx.state==='running')
-        .catch(()=>{this.onStatus('Audio could not start.');return false;})
-        .finally(()=>{this.starting=null;});
-      return this.starting;
+      const task=Promise.resolve(ctx.resume()).then(()=>this.synth?.ctx===ctx && ctx.state==='running')
+        .catch(()=>{if(this.synth?.ctx===ctx)this.onStatus('Audio could not start.');return false;})
+        .finally(()=>{if(this.starting===task){this.starting=null;this.startingContext=null;}});
+      this.starting=task;this.startingContext=ctx;
+      return task;
     } catch {this.onStatus('Audio could not start.');return Promise.resolve(false);}
+  }
+  // Auditions share the existing graph and recordings, but never claim a
+  // performance key, reconfigure the selected sound, or send anything to MIDI.
+  stopPreview(immediate=true){
+    const pending=this.preview;
+    if(!pending)return;
+    this.preview=null;clearTimeout(pending.timer);
+    pending.voice?.stop(immediate);pending.onEnd();
+  }
+  async previewSound(id,pitch=60,onEnd=()=>{}){
+    const sound=presets.get(id);
+    if(!sound || this.mode==='midi' || !Number.isFinite(pitch) || pitch<0 || pitch>127)return false;
+    this.stopPreview();
+    const pending=this.preview={onEnd};
+    const ready=await this.startAudio();
+    if(this.preview!==pending)return false;
+    if(!ready){this.stopPreview();return false;}
+    const synth=this.synth;
+    const bank=sound.kind==='sample'?await this.preloadSamples():null;
+    if(this.preview!==pending)return false;
+    if(synth!==this.synth || synth.atCapacity || synth.ctx.state!=='running' || (sound.kind==='sample'&&!bank)){
+      this.stopPreview();return false;
+    }
+    try{
+      pending.voice=bank?synth.playSample(bank,pitch,100,0):synth.play(sound,pitch,100,0);
+      pending.voice.audition=()=>{if(this.preview===pending)this.stopPreview();};
+      pending.timer=setTimeout(()=>{if(this.preview===pending)this.stopPreview(false);},1050);
+      return true;
+    }catch{this.stopPreview();return false;}
   }
   preloadSamples() {
     if (this.sampleTask) return this.sampleTask;
     if (!this.synth) return Promise.resolve(null);
-    const synth=this.synth;
+    const synth=this.synth,generation=this.audioGeneration;
     this.sampleTask=Promise.resolve().then(()=>this.loadSamples(synth.ctx)).then(bank=>{
       if (!Array.isArray(bank) || !bank.length || !bank.every(x=>Number.isFinite(x.midi)&&x.buffer?.duration>0))
         throw Error('No playable samples.');
-      if (this.synth===synth) this.sampleBank=bank;
-      return bank;
+      if (this.synth!==synth || this.audioGeneration!==generation)return null;
+      this.sampleBank=bank;return bank;
     }).catch(()=>{
-      if (this.synth===synth) {this.sampleTask=null;this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');}
+      if (this.synth===synth && this.audioGeneration===generation) {
+        this.sampleTask=null;
+        if(this.mode!=='midi' && (this.preset==='kanun-sampled' || [...this.voices].some(v=>v.preset==='kanun-sampled')))this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');
+      }
       return null;
     });
     return this.sampleTask;
@@ -298,8 +349,8 @@ export class PianoEngine {
     }
     this.controlDebts.delete(id);return true;
   }
-  remember(member){
-    const id=this.output?.id??this.output;
+  remember(member,port=this.output){
+    const id=port?.id??port;
     if (!id) return;
     if(!this.debts.has(id))this.debts.set(id,new Set());
     this.debts.get(id).add(member);
@@ -373,26 +424,29 @@ export class PianoEngine {
     for(const voice of [...this.voices])if(!noteInRange(voice.pitch,next))this.retire(voice,true);
     this.syncMelody();this.onChange();return true;
   }
-  noteOn(owner,pitch,velocity=96){
+  noteOn(owner,pitch,velocity=96,padPreset=this.preset){
+    const instrument=chordPresets.get(padPreset) ?? presets.get(this.preset);
     if (!Number.isFinite(pitch)||pitch<0||pitch>127 || !Number.isFinite(velocity)) return false;
     if (velocity<=0) return this.noteOff(owner);
     if (!noteInRange(pitch,this.noteRange)) {this.noteOff(owner);return false;}
     owner=String(owner);
     if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
     if (this.voices.size>=96) return false;
-    const voice={owner,pitch,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
+    const voice={owner,pitch,preset:instrument.id,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
     this.voices.add(voice);this.held.set(owner,voice);
     if (this.melodyOutput) this.syncMelody();
     else if (this.mode!=='internal') this.startMember(voice);
     if (this.mode!=='midi') {
       void this.startAudio();
-      if (this.synth && this.preset==='kanun-sampled') {
+      const synth=this.synth,soundGeneration=this.soundGeneration,audioGeneration=this.audioGeneration;
+      if (synth && instrument.kind==='sample') {
         const play=bank=>{
-          if (bank && this.voices.has(voice) && voice.down)
-            voice.sound=this.synth.playSample(bank,pitch,voice.velocity,this.wheelSemitones);
+          if (bank && this.voices.has(voice) && voice.down && this.synth===synth &&
+              this.soundGeneration===soundGeneration && this.audioGeneration===audioGeneration)
+            voice.sound=synth.playSample(bank,pitch,voice.velocity,this.wheelSemitones);
         };
         if (this.sampleBank) play(this.sampleBank);else void this.preloadSamples().then(play);
-      } else if (this.synth) voice.sound=this.synth.play(presets.get(this.preset),pitch,voice.velocity,this.wheelSemitones);
+      } else if (synth) voice.sound=synth.play(instrument,pitch,voice.velocity,this.wheelSemitones);
     }
     this.onChange();return true;
   }
@@ -470,6 +524,7 @@ export class PianoEngine {
     return message;
   }
   panic(){
+    this.stopPreview();
     if(this.mode!=='internal' && this.output){
       const pedalReset=this.sendControl(64,0);
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);

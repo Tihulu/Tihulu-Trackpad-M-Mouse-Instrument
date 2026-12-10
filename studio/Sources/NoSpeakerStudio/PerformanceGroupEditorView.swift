@@ -696,7 +696,7 @@ struct PerformanceGroupEditorView: View {
                     Text("Live MPE is disabled in this build; the tuning editor is offline only.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Text("In Logic Pro select the exact port and appropriate channel or entire MPE zone. Arm tracks and manually verify notes and pedals. Registered does not mean sound is verified.")
+                Text("In your DAW, select the exact port and appropriate channel or entire MPE zone. Arm tracks and manually verify notes and pedals. Registered does not mean sound is verified.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

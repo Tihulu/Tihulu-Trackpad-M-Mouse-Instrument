@@ -431,7 +431,7 @@ struct ContentView: View {
             get: { pendingWorkspace != nil },
             set: { if !$0 { pendingWorkspace = nil } }
         ), titleVisibility: .visible, presenting: pendingWorkspace) { template in
-            Button("Prepare " + template.rawValue) {
+            Button("Prepare " + template.displayTitle) {
                 prepareWorkspace(template)
                 pendingWorkspace = nil
             }
@@ -807,7 +807,7 @@ struct ContentView: View {
         touchDraft = instrument
         helperDraft = helper
         preparedWorkspace = template
-        workspaceName = template.rawValue
+        workspaceName = template.displayTitle
         workspaceMessage = template.nextStep
         mode = .touch
     }
@@ -816,7 +816,7 @@ struct ContentView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "info.circle").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(template.rawValue + " · Quick start").font(.headline)
+                Text(template.displayTitle + " · Quick start").font(.headline)
                 Text(template.nextStep).font(.caption).foregroundStyle(.secondary)
                 Text("These are the prepared defaults; changes you make in the editor take precedence.")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -1202,7 +1202,7 @@ private struct PerformanceOverview: View {
                             ForEach(QuickWorkspace.allCases) { template in
                                 Button { choose(template) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(text(template.rawValue)).font(.headline)
+                                        Text(text(template.displayTitle)).font(.headline)
                                         Text(text(template.detail)).font(.caption).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .padding(8)
@@ -1767,7 +1767,7 @@ private struct TouchInstrumentView: View {
             }
         }
         if configuration.hasMIDIOutput || separateMouseMIDIChannel != nil {
-            GroupBox("Logic Pro / DAW MIDI Out") {
+            GroupBox("DAW MIDI Out") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 14) {
                         if hasMelodic || hasChords || hasGuitar {
@@ -1807,7 +1807,7 @@ private struct TouchInstrumentView: View {
                                     get:{ independentDAWSustain ?? false },
                                     set:{ independentDAWSustain = $0 }
                                 )).disabled(studio.touchRunning)
-                                Text("Logic MIDI Input: NoSpeaker Touch MIDI Out · Trackpad Ch \(midiChannel) · Magic Mouse Ch \(mouse). " +
+                                Text("DAW MIDI Input: NoSpeaker Touch MIDI Out · Trackpad Ch \(midiChannel) · Magic Mouse Ch \(mouse). " +
                                     ((independentDAWSustain ?? false) ? "Each enabled surface pedal targets its own MIDI channel." : "Either enabled pedal sustains both MIDI channels.") +
                                     " Local haptic sustain remains shared. Choose the Helper target channel explicitly.")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -1816,7 +1816,7 @@ private struct TouchInstrumentView: View {
                     }
 
                     if hasDrums {
-                        Text("Drum pads send actual GM percussion notes, not pitched scale notes. In Logic Pro, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
+                        Text("Drum pads send actual GM percussion notes, not pitched scale notes. In your DAW, use a drum instrument/kit with matching MIDI note assignments. Channel 10 by itself does not select a drum instrument.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -3027,7 +3027,7 @@ private struct MIDIHelperView: View {
                                     if target != nil && !studio.midiHelperRunning { configureKeyboardOutput() }
                                 }
                                 if keyboardTarget != nil {
-                                    Text("Absolute control · CC1/4/7/11/74 · receiver bend range set in Logic. Settings changes require Stop and Start.")
+                                    Text("Absolute control · CC1/4/7/11/74 · receiver bend range set in your DAW. Settings changes require Stop and Start.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Toggle("Local Trackpad Sound for Incoming MIDI", isOn: $localSound)
@@ -3592,7 +3592,7 @@ private struct MIDIModeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader(title: text("MIDI routing"), subtitle: text("Choose where the notes should go."))
+                PageHeader(title: text("MIDI / DAW"), subtitle: text("Choose where the notes should go."))
                 Picker(text("Signal direction"), selection: $direction) {
                     ForEach(MIDIRouteDirection.allCases, id: \.self) { Text(text($0.rawValue)).tag($0) }
                 }
@@ -3702,7 +3702,7 @@ private struct MIDIModeView: View {
                     port(touchPort)
                     Text(text("Select this MIDI input on a software-instrument track. In Touch Instrument, choose MIDI Instrument or Both for the surface you play, then start it."))
                     Button(text("Choose touch instrument output")) { open(.touch) }
-                    DisclosureGroup(text("Drums, expression and Logic add-ons")) {
+                    DisclosureGroup(text("Drums, expression and DAW add-ons")) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(text("Choose a kit on the receiving instrument for GM percussion on channel 10. Match its note assignments to the pads. Melodic and MPE modes use the output selected for each surface."))
                             Text(text("Send the track to its instrument output. Routing the same notes back to the haptic input can cause feedback."))
@@ -4753,7 +4753,7 @@ private struct DiagnosticsView: View {
                 }
                 GroupBox("Touch performance · native timing") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Reset before each pass, then refresh and copy the result after idle navigation, local playing or Logic MIDI. Live playback may continue on this page.")
+                        Text("Reset before each pass, then refresh and copy the result after idle navigation, local playing or DAW MIDI. Live playback may continue on this page.")
                             .font(.callout)
                         HStack {
                             Button("Reset timing") {
@@ -4798,7 +4798,7 @@ private struct AboutView: View {
                     }.padding(6)
                 }
                 GroupBox("Studio additions") {
-                    Text("Independent Voice, Touch Instrument, Note Sequencer, Drum Sequencer, CoreMIDI / Logic Pro bridge, MIDI-file import, audio drag-and-drop, live system-audio haptic speaker mode, safety controls and a native SwiftUI interface.")
+                    Text("Independent Voice, Touch Instrument, Note Sequencer, Drum Sequencer, CoreMIDI / DAW bridge, MIDI-file import, audio drag-and-drop, live system-audio haptic speaker mode, safety controls and a native SwiftUI interface.")
                         .padding(6)
                 }
                 Spacer()
