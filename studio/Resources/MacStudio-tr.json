@@ -1,4 +1,11 @@
 {
+  "Show phone pairing QR": "Telefon eşleştirme QR kodunu göster",
+  "Scan with the phone camera and open the link within 60 seconds. This private QR works once.": "Telefon kamerasıyla tarayıp bağlantıyı 60 saniye içinde aç. Bu özel QR kodu tek kullanımlıktır.",
+  "Pair manually": "Elle eşleştir",
+  "Copy address only": "Yalnızca adresi kopyala",
+  "Test this address on this Mac": "Bu adresi bu Mac’te dene",
+  "Open this address and enter the one-time invitation on the phone.": "Telefonda bu adresi açıp tek kullanımlık davet kodunu gir.",
+  "Cancel invitation": "Daveti iptal et",
   "Drum layout": "Davul düzeni",
   "Original native layout (8 controls)": "İlk yerel düzen (8 kontrol)",
   "Play the face buttons, shoulders, triggers, stick clicks and D-pad on MIDI channel 10.": "Ön ve omuz düğmeleri, tetikler, çubuk tıklamaları ve yön tuşlarıyla MIDI kanal 10’da çal.",
