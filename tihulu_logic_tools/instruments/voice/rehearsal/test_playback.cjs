@@ -109,6 +109,39 @@ describe('switching rehearsal audio', { skip: !enabled }, () => {
       assert.equal(await page.locator('.reference[open]').count(), 0);
     });
   }
+  for (const [ui, from, to, short, label] of [
+    ['tr', 'tr', 'en', true, 'Aynı bölümü İngilizce dinle'],
+    ['en', 'en', 'tr', false, 'Hear this part in Turkish']
+  ]) {
+    test(ui + ' compares the same song range in the other language from its start', async () => {
+      await page.selectOption('#language', ui);
+      const song = page.locator('article[data-clip="' + from + '-song"]');
+      const other = page.locator('article[data-clip="' + to + '-song"]');
+      await song.locator('.opening-control input').setChecked(short);
+      await other.locator('.opening-control input').setChecked(!short);
+      await other.locator('.loop-control input').check();
+      await other.locator('textarea[id]').fill('Synthetic listening draft');
+      await song.locator('.restart-reference').click();
+      const compare = song.getByRole('button', { name: label, exact: true });
+      assert.equal(await compare.count(), 1);
+      await compare.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(id => {
+        const a = document.getElementById(id);
+        return document.activeElement === a && !a.paused && a.currentTime > 0;
+      }, to + '-song-player');
+      const state = await other.locator('audio').evaluate(a => [a.duration, a.loop, a.currentTime]);
+      assert.equal(state[0] === 2.3, short);
+      assert.equal(state[1], true);
+      assert.ok(state[2] < 1);
+      assert.equal(await song.locator('audio').evaluate(a => a.paused && !a.loop), true);
+      assert.equal(await other.locator('.opening-control input').isChecked(), short);
+      assert.equal(await other.locator('.opening-download').isVisible(), short);
+      assert.equal(await other.locator('textarea[id]').inputValue(), 'Synthetic listening draft');
+      assert.equal(await page.locator('article .reference[open], article[data-revealed="true"]').count(), 0);
+      assert.equal(await page.locator('#referenceMidiRequested').isVisible(), false);
+    });
+  }
   test('short mode in a standalone page has no Logic kit shortcut', async () => {
     await page.goto(pathToFileURL(standalone).href);
     const card = page.locator('article[data-clip="tr-song"]');

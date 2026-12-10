@@ -173,13 +173,18 @@
     referenceActions[field] = true;
     document.getElementById(field).hidden = false;
   }
-  const scoreTarget = document.querySelector("#reference-melody .score-target");
-  if (scoreTarget) {
-    // The open and close events can coalesce. Keep the first opening.
-    new MutationObserver(changes => {
-      if (changes.some(change => change.oldValue === null)) rememberReferenceAction("referenceScoreOpened");
-    }).observe(scoreTarget, { attributes: true, attributeOldValue: true, attributeFilter: ["open"] });
+  function onFirstDisclosure(details, remember) {
+    // A native toggle event can coalesce an opening and closing into one closed state.
+    const observer = new MutationObserver(changes => {
+      if (changes.some(change => change.oldValue === null)) {
+        remember();
+        observer.disconnect();
+      }
+    });
+    observer.observe(details, { attributes: true, attributeOldValue: true, attributeFilter: ["open"] });
   }
+  const scoreTarget = document.querySelector("#reference-melody .score-target");
+  if (scoreTarget) onFirstDisclosure(scoreTarget, () => rememberReferenceAction("referenceScoreOpened"));
   for (const link of document.querySelectorAll("#reference-melody a[download], #reference-opening a[download]")) {
     link.addEventListener("click", () => rememberReferenceAction("referenceMidiRequested"));
   }
@@ -304,10 +309,10 @@
       updateSave();
     });
     const details = card.querySelector("details");
-    if (details) details.classList.add("reference");
-    if (details) details.addEventListener("toggle", () => {
-      if (details.open) card.dataset.revealed = "true";
-    });
+    if (details) {
+      details.classList.add("reference");
+      onFirstDisclosure(details, () => { card.dataset.revealed = "true"; });
+    }
     card.append(document.querySelector("#physical-form").content.cloneNode(true));
     const physical = card.querySelector(".physical");
     physical.querySelector("summary").addEventListener("click", () => {
@@ -341,6 +346,31 @@
         ...observation
       }, card.dataset.clip + "-trackpad-note.json");
     });
+  }
+  const turkishSong = cards.find(card => card.dataset.clip === "tr-song");
+  const englishSong = cards.find(card => card.dataset.clip === "en-song");
+  if (turkishSong?.querySelector(".opening-control") && englishSong?.querySelector(".opening-control")) {
+    addSongComparison(turkishSong, englishSong, "Aynı bölümü İngilizce dinle", "Hear this part in English");
+    addSongComparison(englishSong, turkishSong, "Aynı bölümü Türkçe dinle", "Hear this part in Turkish");
+  }
+  function addSongComparison(from, to, tr, en) {
+    const button = document.createElement("button");
+    button.type = "button";
+    const target = to.querySelector("audio");
+    button.setAttribute("aria-controls", target.id);
+    for (const [lang, text] of [["tr", tr], ["en", en]]) {
+      const caption = document.createElement("span");
+      caption.lang = caption.dataset.ui = lang;
+      caption.textContent = text;
+      button.append(caption);
+    }
+    button.addEventListener("click", () => {
+      const targetOpening = to.querySelector(".opening-control input");
+      if (targetOpening.checked !== from.querySelector(".opening-control input").checked) targetOpening.click();
+      target.focus();
+      to.querySelector(".restart-reference").click();
+    });
+    from.querySelector(".restart-reference").after(button);
   }
   function physicalObservation(form) {
     const values = {};

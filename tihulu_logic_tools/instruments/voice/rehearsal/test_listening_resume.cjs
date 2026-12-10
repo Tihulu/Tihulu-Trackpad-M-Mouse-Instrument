@@ -114,6 +114,29 @@ describe('resume dry listening notes', { skip: !enabled }, () => {
       assert.equal(await page.locator('.source-status:visible').count(), 1);
     });
   }
+  for (const language of ['tr', 'en']) {
+    test(language + ' retains brief lyric disclosure on a partial listening export', async () => {
+      await page.selectOption('#language', language);
+      const card = page.locator('article[data-clip="' + language + '-song"]');
+      const other = page.locator('#' + language + '-speech-note');
+      await other.fill('Synthetic listening answer');
+      // Keep native disclosure activations in one task to reproduce a coalesced toggle.
+      await card.locator('.reference summary').evaluate(summary => {
+        summary.click();
+        summary.click();
+      });
+      const partial = await save();
+      assert.equal(await card.locator('.reference').getAttribute('open'), null);
+      assert.deepEqual((partial.openedSources || []).map(row => row.clip), [language + '-song']);
+      assert.deepEqual(partial.observations.map(row => row.sourceTextOpened), [false]);
+
+      await card.locator('textarea[id]').fill('Synthetic after disclosure');
+      await card.locator('.reference summary').click();
+      const answered = await save();
+      assert.equal(answered.observations.find(row => row.clip === language + '-song').sourceTextOpened, true);
+      assert.equal(answered.openedSources, undefined);
+    });
+  }
   test('partial download keeps unanswered source disclosure across import and undo', async () => {
     const answered = page.locator('#tr-speech-note');
     const source = song.locator('.reference summary');

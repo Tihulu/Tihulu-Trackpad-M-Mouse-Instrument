@@ -448,6 +448,31 @@ describe('next vocal excerpt', { skip: !enabled }, () => {
   }
 
   for (const [language, label] of [['tr', 'Kesiti tekrarla'], ['en', 'Repeat excerpt']]) {
+    test(language + ' keeps the excerpt checkbox in sync with native loop changes', async () => {
+      await openExcerpt(language);
+      await page.locator('#length').fill('0.300');
+      await prepare();
+      const repeat = page.getByRole('checkbox', { name: label, exact: true });
+      const preview = page.locator('#result audio');
+      await preview.evaluate(audio => { audio.loop = true; });
+      assert.equal(await repeat.isChecked(), true);
+      await repeat.focus();
+      await repeat.press('Space');
+      assert.deepEqual(await preview.evaluate(audio => [audio.loop, audio.paused]), [false, true]);
+
+      await repeat.check();
+      await preview.evaluate(audio => { audio.loop = false; });
+      assert.equal(await repeat.isChecked(), false);
+      // A pending native update must not carry repeat over to a newly prepared cut.
+      await preview.evaluate(audio => {
+        audio.loop = true;
+        document.querySelector('#next-phrase').click();
+      });
+      await prepare();
+      assert.equal(await repeat.isChecked(), false);
+      assert.deepEqual(await preview.evaluate(audio => [audio.loop, audio.paused]), [false, true]);
+    });
+
     test(language + ' repeats only the prepared excerpt and leaves the next cut paused', async () => {
       await openExcerpt(language);
       await page.locator('#length').fill('0.300');

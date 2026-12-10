@@ -412,6 +412,9 @@ function cueSeconds(frame, rate) {
 }
 
 repeatExcerpt.addEventListener("change", () => { player.loop = repeatExcerpt.checked; });
+new MutationObserver(() => { repeatExcerpt.checked = player.loop; }).observe(player, {
+  attributes: true, attributeFilter: ["loop"]
+});
 
 function updateSourceReplay() {
   replaySource.disabled = preparedStart === null || source.currentSrc !== sourceURL ||
