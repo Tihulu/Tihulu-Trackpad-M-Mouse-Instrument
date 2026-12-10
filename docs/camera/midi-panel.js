@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {panelControls,assignableCCs} from './panel-controls.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.js';
-import {instrumentFamilies} from './instrument-profiles.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.js';
-import {midiPanelMarkup} from './panel-template.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.js';
+import {panelControls,assignableCCs} from './panel-controls.406e5f512e994e1ca619a7a1bb044f1ea95fb556.js';
+import {instrumentFamilies} from './instrument-profiles.406e5f512e994e1ca619a7a1bb044f1ea95fb556.js';
+import {midiPanelMarkup} from './panel-template.406e5f512e994e1ca619a7a1bb044f1ea95fb556.js';
 import {panelGroups,MAX_PANEL_PRESETS,MAX_PRESET_FILE_BYTES,normalizePanelRange,normalizePanelPreset,
-  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.js';
-export {createMidiPanel} from './panel-template.a1e5b638b2d4c47fcc233fca7b3ff56a30391059.js';
+  parsePanelPresetFile,panelPresetFile,newPanelPresetID,mergePanelPresets} from './panel-presets.406e5f512e994e1ca619a7a1bb044f1ea95fb556.js';
+export {createMidiPanel} from './panel-template.406e5f512e994e1ca619a7a1bb044f1ea95fb556.js';
 
 const labels = {
   ...instrumentFamilies,
