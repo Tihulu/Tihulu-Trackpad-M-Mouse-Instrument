@@ -15,6 +15,6 @@ The project intentionally preserves upstream attribution and the [original MIT l
 
 ## What NoSpeaker Studio adds
 
-NoSpeaker Studio is an independent extension layer adding a native macOS GUI and separately selectable modes for text/voice, touch performance, note sequencing, drum sequencing, MIDI/Logic integration, dropped audio/MIDI files, and experimental trackpad-speaker workflows.
+NoSpeaker Studio is an independent extension layer adding a native macOS GUI and separately selectable modes for text/voice, touch performance, note sequencing, drum sequencing, MIDI/DAW integration, dropped audio/MIDI files, and experimental trackpad-speaker workflows.
 
 NoSpeaker Studio is not presented as an Apple product, and the upstream author is not implied to endorse downstream modifications.

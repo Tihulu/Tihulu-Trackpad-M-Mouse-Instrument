@@ -2822,7 +2822,7 @@ test("Logic shortcut selects its unique named input and waits for an explicit te
     assert.equal(e.wmOutput.value, api.out2.id);
     assert.equal(e.wmTestOutput.hidden, role === "helper");
     assert.equal(e.webCameraStart.disabled, false);
-    assert.match(e.wmHint.textContent, role === "helper" ? /All.*same MIDI channel/ : /record-enable.*instrument/i);
+    assert.match(e.wmHint.textContent, role === "helper" ? /both keyboard and camera MIDI inputs.*same MIDI channel/ : /record-enable.*instrument/i);
     assert.deepEqual(api.messages, []);
     assert.equal(player.camera.requests, 0);
   }
@@ -2877,10 +2877,10 @@ for (const change of ["role", "destination"]) {
   });
 }
 
-test("Mac players without Web MIDI can discover the native Logic path for each camera role",async()=>{
+test("Mac players without Web MIDI can discover the native DAW path for each camera role",async()=>{
   const a=webcamPlayer({solo:true,api:{AudioContext:musicAPI().AudioContext}}), {e}=a;
   assert.deepEqual(e.wmRole.children.map(o=>o.value),["synth","notes","helper"]);
-  for(const [role,entry] of [["notes","Mac camera → Logic notes"],["helper","Mac camera → Logic keyboard Helper"]]){
+  for(const [role,entry] of [["notes","Mac camera → DAW notes"],["helper","Mac camera → DAW keyboard Helper"]]){
     e.wmRole.value=role;e.wmRole.emit("change");
     assert.ok(e.wmHint.textContent.includes(entry));assert.equal(e.wmKeyboard.hidden,true);
     assert.equal(e.webCameraStart.disabled,true);await e.webCameraStart.emit("click");assert.equal(a.camera.requests,0);
@@ -2901,7 +2901,7 @@ test("Paired Webcam Helper offers the mapped sustain switch without Web MIDI and
   const a=webcamPlayer({manifest:{...fullManifest,piano:0,pedals:8},api:{}}), {e}=a;
   assert.deepEqual(e.wmRole.children.map(o=>o.value),["helper","synth"]);
   assert.equal(e.wmLane.value,"3");assert.match(e.wmLane.children[0].textContent,/Sustain/);
-  assert.match(e.wmHint.textContent,/paired Mac/);assert.match(e.wmHint.textContent,/Port to All/);
+  assert.match(e.wmHint.textContent,/paired Mac/);assert.match(e.wmHint.textContent,/enable both MIDI inputs on the DAW instrument track/);
   await a.arm("helper");a.frame([6,3]);a.frame([6,3]);
   const active=a.socket.frames.filter(f=>f.kind==="pedalboard").at(-1);
   assert.equal(active.mask,8);assert.deepEqual(active.levels,[0,0,0,1,0,0]);

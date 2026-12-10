@@ -2,7 +2,7 @@
 
 [English](README.md#guide-english) · Türkçe
 
-DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad veya Magic Mouse’la, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde Logic Pro için dokuz Audio Unit ve VST3 destekleyen programlar için aynı dokuz eklentinin VST3 sürümleri bulunur. Linux paketi dokuz VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
+DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad veya Magic Mouse’la, Touch Bar’la veya kapak pedalıyla çalabilirsin. Mac paketinde uyumlu DAW’lar için dokuz Audio Unit ve aynı dokuz eklentinin VST3 sürümleri bulunur. Linux paketi dokuz VST3 içerir. Bağımsız Mac uygulaması ve web stüdyoları da MIDI kaynağı olarak kullanılabilir.
 
 | Eklenti | DAW’daki yeri | Kullanım |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ QR kodları cihazda üretilip okunur. Bluetooth için uygulamanın sağladığı
 
 ## Kurulum
 
-**Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. Logic’i yeniden aç. Eksik bir giriş varsa **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.
+**Mac.** DAW’ı kapat, bilgisayarının mimarisine uygun macOS ZIP’inin tamamını çıkar ve içindeki **Install Tihulu.command** dosyasına çift tıkla. **Components**, **VST3** ve sağlama toplamı dosyası kurucuyla aynı klasörde kalsın. Kurucu dosyaları doğrular, eklentileri kullanıcı Library klasörüne kurar ve Apple’ın Audio Unit doğrulamasını çalıştırır. DAW’ını yeniden aç. Logic Pro kullanıyorsan ve bir giriş eksikse **Logic Pro → Settings → Plug-in Manager → Tihulu → Reset & Rescan Selection** seç. Önizleme paketleri Mac’te geçici imzayla (ad hoc) dağıtılır.
 
 Elle kurmak için **Components** içindeki dokuz `.component` paketini `~/Library/Audio/Plug-Ins/Components`, **VST3** içindeki dokuz `.vst3` paketini `~/Library/Audio/Plug-Ins/VST3` içine kopyala. Gerekirse klasörleri oluştur. Linux’ta Linux ZIP’inden çıkan dokuz VST3’ü `~/.vst3` içine yerleştir ve DAW’ın eklentileri yeniden taramasını sağla.
 
@@ -62,13 +62,13 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
-### Bluetooth MIDI ile Logic veya başka bir DAW’a bağlanma
+### Bluetooth MIDI ile DAW’a bağlanma
 
-Logic’te bir yazılım enstrümanı kanalının MIDI FX yuvasına **Tihulu Pocket Studio FX** ekle ve düzenleyiciden **Bluetooth → Logic / DAW**’ı aç. Aynı eklenti kanalını çalmak için **Hedef çıkış → DAW track** seç. Bir test kanalı seçip **Test notası gönder**’e bas. Pocket, orta Do’yu çalar ve bırakır. Bu kanala yollamak istediğin partileri işaretleyip **Yönlendirmeyi uygula**’ya bas.
+Logic’te bir yazılım enstrümanı kanalının MIDI FX yuvasına **Tihulu Pocket Studio FX** ekle ve düzenleyiciden **Bluetooth → DAW**’ı aç. Aynı eklenti kanalını çalmak için **Hedef çıkış → DAW track** seç. Bir test kanalı seçip **Test notası gönder**’e bas. Pocket, orta Do’yu çalar ve bırakır. Bu kanala yollamak istediğin partileri işaretleyip **Yönlendirmeyi uygula**’ya bas.
 
 Başka bir Mac’e Bluetooth ile göndermek için alıcı Mac’te Ses MIDI Ayarları’nın Bluetooth MIDI penceresinde **Advertise (Yayınla)** seç. Gönderen cihazda **Bluetooth MIDI ayarlarını aç** ile Mac’e bağlan. **MIDI çıkışlarını etkinleştir / yenile**’ye bas, sistem çıkışında Mac’i seç ve **Bağlan**’a bas. Mac’in adını **Hedef çıkış** olarak seçip test notasını gönder. Aynı bağlantıyı harici bir BLE MIDI synth’le de kullanabilirsin. macOS’ta sistem düğmesi CoreMIDI’nin Bluetooth MIDI penceresini, Windows’ta Bluetooth ayarlarını, desteklenen Linux masaüstlerinde kurulu Bluetooth yöneticisini açar. Yayın yapan bir Mac veya standart BLE MIDI aygıtı, Web Bluetooth destekleyen harici tarayıcılarda **Bluetooth MIDI aygıtı bul** ile doğrudan da seçilebilir. Wi-Fi üzerinden telefonu eşleştirme seçeneği mikserde ayrıca bulunur.
 
-Eşleştirme paneli bağımsız web sayfasında, Performance Stage'de, Electron Pocket pencerelerinde ve eski Mac uygulamasının tam ve kompakt Pocket görünümlerinde de bulunur. Kompakt Mac görünümündeki yerel test notası **TIHULU Instrument Builder** girişini kullanır. Logic'te bu girişi seçebilir veya Pocket'tan bağlı bir harici MIDI hedefine gönderebilirsin. Eşleştirme kontrollerinde **English**, **Türkçe** ve **Deutsch** seçenekleri vardır.
+Eşleştirme paneli bağımsız web sayfasında, Performance Stage'de, Electron Pocket pencerelerinde ve eski Mac uygulamasının tam ve kompakt Pocket görünümlerinde de bulunur. Kompakt Mac görünümündeki yerel test notası **TIHULU Instrument Builder** girişini kullanır. DAW’ında bu girişi seçebilir veya Pocket'tan bağlı bir harici MIDI hedefine gönderebilirsin. Eşleştirme kontrollerinde **English**, **Türkçe** ve **Deutsch** seçenekleri vardır.
 
 ### Enstrüman setini DAW’dan izle
 

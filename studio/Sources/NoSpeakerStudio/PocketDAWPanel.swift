@@ -100,7 +100,7 @@ struct PocketDAWPanel: View {
                 Button(t("Refresh outputs")) { output.refresh() }
             }
             Picker(t("Pocket MIDI destination"),selection:Binding(get:{route.destination},set:{route.select($0,channel:route.channel)})) {
-                Text(t("Use existing Logic / DAW input only")).tag("")
+                Text(t("Use existing DAW input only")).tag("")
                 ForEach(output.destinations) { item in Text(item.name).tag(item.id) }
                 if !route.destination.isEmpty && !output.destinations.contains(where:{$0.id == route.destination}) {
                     Text(t("Selected output unavailable")).tag(route.destination)
@@ -110,7 +110,7 @@ struct PocketDAWPanel: View {
             Button(t("Send test note")) { route.testNote() }
                 .disabled(!route.destination.isEmpty && !output.destinations.contains(where:{$0.id == route.destination}))
             if !route.status.isEmpty { Text(t(route.status)).font(.caption) }
-            Text(t("The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in Logic. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above."))
+            Text(t("The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in your DAW. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above."))
                 .font(.caption).foregroundStyle(.secondary)
         }.onDisappear { route.endTest() }.task {
             route.prepareLogicSource()

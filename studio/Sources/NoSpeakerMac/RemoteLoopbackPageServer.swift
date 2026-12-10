@@ -1113,21 +1113,21 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     let hint;
     if (role === "synth") {
       hint = solo && !standaloneWebcam
-        ? "Sound plays on this device. To send notes or Helper to Logic through the Mac, choose Back to connection and pair."
-        : "Sound plays on this device. An optional MIDI input plays this synth. To send camera MIDI to Logic, choose Notes only or Helper only.";
+        ? "Sound plays on this device. To send notes or Helper to your DAW through the Mac, choose Back to connection and pair."
+        : "Sound plays on this device. An optional MIDI input plays this synth. To send camera MIDI to your DAW, choose Notes only or Helper only.";
     } else if (direct && !canScan) {
-      hint = standaloneWebcam ? "In Tihulu Instrument, open Webcam Music → "+(role === "notes" ? "Mac camera → Logic notes" : "Mac camera → Logic keyboard Helper")+". This browser has no Web MIDI output." :
+      hint = standaloneWebcam ? "In Tihulu Instrument, open Webcam Music → "+(role === "notes" ? "Mac camera → DAW notes" : "Mac camera → DAW keyboard Helper")+". This browser has no Web MIDI output." :
         "Choose Back to connection and pair with your Mac invitation. Then open Play → Webcam Music to send MIDI through the Mac.";
     } else if (direct) {
       const port = webcamMIDI?.outputs.get(wm.Output.value);
       if (port?.state !== "connected") {
-        hint = "Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination for another instrument.";
+        hint = "Choose your DAW’s MIDI destination. For Logic, choose Use Logic Pro Virtual In.";
       } else if (isHapticInput(port)) {
-        hint = "This destination controls trackpad vibration. To play a Logic instrument, choose Use Logic Pro Virtual In.";
+        hint = "This destination controls trackpad vibration. To play a DAW instrument, choose its MIDI destination.";
       } else if (isLogicInput(port) || /^IAC (Driver|Bus)\b/i.test(port.name || "")) {
         hint = role === "helper"
-          ? "In Logic, select All as the instrument track’s MIDI input. Use the same MIDI channel for the keyboard and the camera Helper."
-          : "In Logic, record-enable a software instrument and set its MIDI input to "+port.name+". Match the track’s MIDI channel to the camera.";
+          ? "In your DAW, enable both keyboard and camera MIDI inputs on the same instrument track. Use the same MIDI channel for the keyboard and the camera Helper."
+          : "In your DAW, record-enable a software instrument and set its MIDI input to "+port.name+". Match the track’s MIDI channel to the camera.";
       } else {
         hint = role === "helper"
           ? "The camera sends controls to this destination. Play the notes on your keyboard using the same MIDI channel."
@@ -1135,8 +1135,8 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
       }
     } else {
       hint = "The paired Mac sends camera MIDI. In the Mac’s DAW Setup, find this player’s output and channel. "+
-        (role === "notes" ? "Select that input and channel on a record-enabled Logic software instrument track." :
-          "For a separate keyboard, set the Logic instrument track’s MIDI In Port to All and use the same channel for the keyboard and camera. Your keyboard supplies the notes.");
+        (role === "notes" ? "Select that input and channel on a record-enabled DAW instrument track." :
+          "For a separate keyboard, enable both MIDI inputs on the DAW instrument track and use the same channel for the keyboard and camera. Your keyboard supplies the notes.");
     }
     textIfChanged("wmHint",hint);
     const stage = get("wmVideoStage");

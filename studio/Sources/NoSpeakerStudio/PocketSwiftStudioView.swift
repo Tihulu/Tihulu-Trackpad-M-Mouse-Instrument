@@ -46,7 +46,7 @@ struct PocketSwiftStudioView: View {
                 StudioRoomHeading(room:.pocket,language:language,goBack:back)
                 DisclosureGroup(isExpanded:$showsDAW) {
                     PocketDAWPanel(route:studio.pocketDAW,language:language,languageOverride:$dawLanguage)
-                } label: { Text(pocketDAWText("Bluetooth MIDI pairing with Logic / DAW",language:dawLanguage.isEmpty ? language : dawLanguage)) }
+                } label: { Text(pocketDAWText("Bluetooth MIDI pairing with DAW",language:dawLanguage.isEmpty ? language : dawLanguage)) }
                 if isTile { tabPicker.pickerStyle(.menu) }
                 else { tabPicker.pickerStyle(.segmented) }
                 switch tab {

@@ -463,7 +463,7 @@ private struct KeyboardScaleSessionControls: View {
                       ? "My receiving instrument uses native MPE, master and member ranges ±2, and no Scripter."
                       : "My track uses Tihulu World Live or an MPE instrument set to ±2 semitones."), isOn: $mpeReady)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("In Logic, set MIDI Input to \(port), and MIDI In Channel and MIDI Out Channel to All (not Round Robin). Select only this input to avoid doubled notes.")
+            Text("In your DAW, select \(port) as the track’s only MIDI input and preserve incoming MIDI channels. In Logic, set MIDI In Channel and MIDI Out Channel to All (not Round Robin).")
                 .font(.caption)
             if !performanceMPESelected {
             Text("For a diagnostic take, use a polyphonic Apple instrument and Equal Tempered project tuning with no Hermode Tuning or other pitch processors. Tihulu still applies each note’s cent offset. The updated Scripter offers Trace routing to identify missing tuning bends, wrong channels and occupied members.")

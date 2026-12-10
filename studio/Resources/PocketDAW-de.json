@@ -1,16 +1,16 @@
 {
-  "Bluetooth MIDI pairing with Logic / DAW": "Bluetooth-MIDI mit Logic / einer DAW koppeln",
+  "Bluetooth MIDI pairing with DAW": "Bluetooth-MIDI mit einer DAW koppeln",
   "Panel language": "Sprache dieses Bedienfelds",
   "App language": "App-Sprache",
   "To connect to this Mac, advertise MIDI on the phone or controller and click Connect in Bluetooth MIDI Setup. To let the other device connect to this Mac, click Advertise on the Mac. Once paired, MIDI works in both directions.": "Schalte das Telefon oder den Controller für Bluetooth-MIDI sichtbar und klicke auf dem Mac im Bluetooth-MIDI-Fenster auf „Verbinden“. Soll das andere Gerät den Mac finden, aktiviere auf dem Mac „Anbieten“. Nach der Verbindung funktioniert MIDI in beide Richtungen.",
   "Open Bluetooth MIDI Setup": "Bluetooth-MIDI-Konfiguration öffnen",
   "Refresh outputs": "Ausgänge aktualisieren",
   "Pocket MIDI destination": "MIDI-Ziel für Pocket",
-  "Use existing Logic / DAW input only": "Vorhandenen Logic-/DAW-Eingang verwenden",
+  "Use existing DAW input only": "Vorhandenen DAW-Eingang verwenden",
   "Selected output unavailable": "Der gewählte Ausgang ist nicht verfügbar",
   "MIDI channel": "MIDI-Kanal",
   "Send test note": "Testnote senden",
   "Sending test note": "Testnote wird gesendet",
   "Test note released": "Testnote beendet",
-  "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in Logic. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": "Die lokale Testnote kommt von TIHULU Instrument Builder. Wähle diesen Eingang in Logic auf einer aufnahmebereiten Software-Instrument-Spur. Beim Spielen kannst du auch den separaten Telefon- oder Tablet-Anschluss nutzen. Für ein anderes Gerät wählst du oben dessen MIDI-Ziel und Kanal."
+  "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in your DAW. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": "Die lokale Testnote kommt von TIHULU Instrument Builder. Wähle diesen Eingang in deiner DAW auf einer aufnahmebereiten Software-Instrument-Spur. Beim Spielen kannst du auch den separaten Telefon- oder Tablet-Anschluss nutzen. Für ein anderes Gerät wählst du oben dessen MIDI-Ziel und Kanal."
 }

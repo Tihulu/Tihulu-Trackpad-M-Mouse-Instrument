@@ -4,7 +4,7 @@ Open **Mixer → Pair over Wi-Fi · QR** in Pocket, including the Pocket window 
 
 ## Wi-Fi with two QR codes
 
-1. Connect the phone and computer to the same local network. On the receiving computer, enable MIDI and choose the receiving output. In a Studio FX plug-in choose its DAW track; for a separate Logic setup choose an enabled IAC bus and listen to that bus in Logic.
+1. Connect the phone and computer to the same local network. On the receiving computer, enable MIDI and choose the receiving output. In a Studio FX plug-in choose its DAW track; for a separate DAW on a Mac, choose an enabled IAC bus and listen to that bus in the DAW.
 2. Choose **Create invite QR** on the computer. Scan the invitation with the phone camera, open its Pocket link, and choose **Create reply QR**. You can also use **Scan QR** inside an already open Pocket window.
 3. Keep the computer's original window open. Choose **Scan QR** there and show it the reply on the phone. **Read QR image** accepts a clear screenshot when a camera is unavailable.
 4. Wait for **Receiving MIDI** on the computer and **Paired** on the phone. Choose **Paired MIDI receiver** as the output for the parts you want to send and keep their intended MIDI channels.

@@ -47,7 +47,7 @@
     dawButton.id = 'fx-daw-pair';
     dawButton.type = 'button';
     dawButton.className = 'outline';
-    dawButton.textContent = 'Bluetooth → Logic / DAW';
+    dawButton.textContent = 'Bluetooth → DAW';
     dawButton.setAttribute('aria-controls', 'daw-pairing');
     pairButton.before(dawButton);
     dawButton.onclick = () => {
