@@ -32,11 +32,17 @@
 <div class="deck-header"><div class="device-label"><b class="led"></b><span id="deck-label">POLYPHONIC</span></div><div class="device-label"><span id="deck-right">Built-in sound</span><button type="button" id="air-speaker" hidden data-t="enableBuiltIn">Enable built-in sound</button></div></div>
 <div class="deck-content"><div class="deck-title-row"><h2 id="play-title">Chord bank</h2><div class="readout" id="note-readout" aria-live="off">—</div></div>
 <div id="keys-pane"><label class="table-setting-label table-bank-select"><span data-t="padGroup">Edit pad set</span><select id="table-bank-group"><option value="0" data-t="padSet1">Chord &amp; drum pads 1</option><option value="1" data-t="padSet2">Chord &amp; drum pads 2</option></select></label><h3 class="table-setting-label" data-t="chordPads">Chord pads</h3><div id="key-controls" class="selectors"><label><span data-t="collection">Collection</span><select id="scale-family"></select></label><label id="scale-tradition-row" hidden><span data-t="tradition">Tradition</span><select id="scale-tradition"></select></label><label><span data-t="root">Root</span><select id="root"></select></label><label><span data-t="scale">Scale</span><select id="scale"></select></label><button id="latch" type="button" aria-pressed="false"><i data-icon="lock"></i><span data-t="latch">Latch</span></button></div>
-<div id="bank-options"><label id="voicing-row"><span data-t="voicing">Voicing</span><select id="voicing"></select></label><button type="button" id="pad-edit" data-t="editPads">Edit pads</button><button type="button" id="drum-edit" data-t="editDrums" hidden>Edit drums</button><button type="button" id="open-pad-library" data-t="padPresets">Pad presets</button><button type="button" id="return-scale" data-t="scalePads" hidden>Use scale pads</button><button type="button" id="chord-direct" aria-pressed="true" data-t="directSound">Chord sound</button></div>
+<div id="bank-options">
+<label id="voicing-row"><span data-t="voicing">Voicing</span><select id="voicing"></select></label>
+<label id="chord-sound-row" class="instrument-choice"><span data-t="padInstrument">Pad instrument</span><select id="chord-sound"></select></label>
+<label id="drum-tone-row" class="instrument-choice" hidden><span data-t="kitTone">Kit tone</span><select id="drum-tone"></select></label>
+<div class="bank-actions"><button type="button" id="pad-edit" data-t="editPads">Edit pads</button><button type="button" id="drum-edit" data-t="editDrums" hidden>Edit drums</button><button type="button" id="open-pad-library" data-t="padPresets">Pad presets</button><button type="button" id="return-scale" data-t="scalePads" hidden>Use scale pads</button><button type="button" id="chord-direct" aria-pressed="true" data-t="directSound">Chord sound</button></div></div>
 <div id="pads" class="pad-grid"></div></div>
 <div id="trackpad-pane" hidden>
 <div class="selectors" id="trackpad-controls">
 <label><span data-t="airMode">Playing mode</span><select id="trackpad-mode"><option value="fretted" data-t="fretted">Fretted</option><option value="fretless" data-t="fretless">Fretless</option><option value="drums" data-t="drums">Drums</option></select></label>
+<label class="instrument-choice"><span data-t="internalVoice">Built-in voice</span><select id="trackpad-sound"></select></label>
+<label class="instrument-choice" hidden><span data-t="kitTone">Kit tone</span><select id="trackpad-tone"></select></label>
 <label><span data-t="root">Root</span><select id="trackpad-root"></select></label>
 <label><span data-t="octave">Octave</span><select id="trackpad-octave"></select></label>
 <label class="trackpad-scale-field"><span data-t="scale">Scale</span><select id="trackpad-scale"></select></label>
@@ -66,12 +72,16 @@
 <div id="axis-fields"></div><div id="mapping-fields" hidden></div></div>
 <div class="deck-footer"><i data-icon="hand"></i><span id="play-guide"></span></div></div>
 </section>
-<aside class="sequencing"><div class="side-heading"><h2 data-t="accompaniment">Accompaniment</h2><i data-icon="steps"></i></div><div id="lanes"></div><div id="drum-pattern"></div><details class="loop-panel"><summary data-t="performanceLoop">Performance loop</summary><div id="performance-loop" class="loop-controls"></div></details><p class="side-note"><i data-icon="link"></i><span data-t="follow">Hold or latch a chord to play its accompaniment.</span></p></aside>
+<aside class="sequencing"><div class="side-heading"><h2 data-t="accompaniment">Accompaniment</h2><i data-icon="steps"></i></div><div id="lanes"></div>
+<label class="groove-picker"><span data-t="kitTone">Kit tone</span><select id="rhythm-tone"></select></label>
+<div id="drum-pattern"></div><details class="loop-panel"><summary data-t="performanceLoop">Performance loop</summary><div id="performance-loop" class="loop-controls"></div></details><p class="side-note"><i data-icon="link"></i><span data-t="follow">Hold or latch a chord to play its accompaniment.</span></p></aside>
 </div>
 <section class="signal"><div class="signal-title"><i data-icon="activity"></i><span data-t="signal">Signal</span></div><span id="signal-value" role="status" data-t="ready">Ready to play</span><div class="signal-track" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></section>
 </main>
 <dialog class="padBankDialog" id="pad-editor" aria-labelledby="pad-editor-heading"><div class="modal-heading"><h2 id="pad-editor-heading" data-t="editPads">Edit pads</h2><button id="pad-editor-close" class="close" aria-label="Close">×</button></div>
 <form class="modal-body"><p class="help" data-t="editInfo"></p><div class="editor-grid"><label><span data-t="padSlot"></span><select id="pad-slot"></select></label><label><span data-t="padName"></span><input id="pad-name" maxlength="32"></label></div>
+<label><span data-t="padInstrument">Pad instrument</span><select id="pad-sound" aria-describedby="pad-sound-info"></select></label>
+<p id="pad-sound-info" class="help" data-t="localSoundInfo"></p>
 <label class="recipe"><span data-t="shape"></span><select id="pad-recipe"></select></label>
 <div class="voice-row voice-heading"><span data-t="note"></span><span data-t="cents"></span></div><div id="voice-rows"></div><button class="outline" id="voice-add" type="button" data-t="addVoice"></button><p class="help" id="pad-error" role="status"></p>
 <div class="edit-actions"><button class="outline" id="pad-reset" data-t="resetPad" type="button"></button><button class="start" id="pad-save" data-t="savePad" type="submit"></button></div></form></dialog>
@@ -104,7 +114,6 @@
 <details id="pairing"><summary data-t="pairTitle">Pair over Wi-Fi · QR</summary><div id="pair-panel"></div></details>
 <h3 data-t="partRoutes">Part outputs</h3><p class="help" data-t="routeGuide"></p><button id="tune-pitched-parts" type="button" class="outline" data-t="tunePitchedParts">Enable tuning for chords, arp and bass</button><p id="tune-setup-status" class="help" role="status"></p><div id="routes"></div><p class="help" data-t="memberHelp"></p>
 <label class="midi-input"><span data-t="testPart">Test MIDI part</span><select id="pitch-check-part"></select></label><div id="midi-pitch-check"></div>
-
 
 </div></dialog>
 <div id="depth-overlay"><div id="xr-readout"></div><button type="button" id="xr-camera-fallback" data-t="useCamera" hidden>Use hand camera</button><button type="button" id="xr-stop" data-t="stopSensor">Stop sensor</button></div>
