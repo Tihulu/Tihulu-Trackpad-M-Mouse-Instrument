@@ -3068,7 +3068,7 @@ test("Webcam keyboard wheel and CC1 vibrato follow their channel and leave camer
   midi(0xe1,0,0);assert.equal(second.detune.target,-200);
   midi(0xb1,121,0);assert.equal(second.detune.target,0);assert.equal(second.detune.source.gain.target,0);assert.ok(!hand.stopped);
   api.k2.state="disconnected";api.io.emit("statechange");assert.ok(lfo.stopped);assert.ok(!hand.stopped);
-  assert.match(e.wmInputStatus.textContent,/camera is still playing/i);
+  assert.match(e.wmInputStatus.textContent,/camera session stays active/i);
   e.webCameraStop.emit("click");assert.ok(hand.stopped);
 });
 
@@ -3477,4 +3477,40 @@ test('shared Air Stick pad retargeting clears rebound history before sounding a 
   a.motion(0,5);a.motion(0,70);a.motion(12,5);
   assert.equal(a.socket.frames.at(-1).mask,2);
   a.elements.airStickStop.emit('click');a.ack();assert.equal(a.socket.frames.at(-1).mask,0);
+});
+
+for (const camera of [false,true]) {
+  test("MIDI open failure explains the surviving session, camera="+camera,async()=>{
+    const a=webcamPlayer({solo:true}), {e,api}=a;
+    let rejectOpen;
+    api.k1.open=()=>new Promise((_,reject)=>{rejectOpen=reject;});
+    await e.wmFindInput.emit("click");
+    e.wmInput.value="keys-A";e.wmInput.emit("change");
+    if (camera) await a.arm("synth"); else e.wmInputPlay.emit("click");
+    rejectOpen(Error("unavailable"));await Promise.resolve();
+    assert.match(e.wmInputStatus.textContent,/MIDI input could not open/);
+    if (camera) {
+      assert.match(e.wmInputStatus.textContent,/Stop Webcam Music/);
+      assert.equal(a.camera.track.stops,0);
+      a.frame([3,5]);a.frame([3,5]);assert.ok(api.notes.length>0);
+      e.webCameraStop.emit("click");
+    } else {
+      assert.match(e.wmInputStatus.textContent,/Select another MIDI input/);
+      assert.ok(api.contexts[0].closed);assert.equal(a.camera.requests,0);
+    }
+  });
+}
+test("A retired MIDI open rejection leaves a replacement keyboard playing",async()=>{
+  const a=webcamPlayer({solo:true}), {e,api}=a;
+  let rejectOpen;
+  api.k1.open=()=>new Promise((_,reject)=>{rejectOpen=reject;});
+  await e.wmFindInput.emit("click");
+  e.wmInput.value="keys-A";e.wmInput.emit("change");e.wmInputPlay.emit("click");
+  e.wmInputPlay.emit("click");
+  e.wmInput.value="keys-B";e.wmInput.emit("change");e.wmInputPlay.emit("click");
+  const status=e.wmInputStatus.textContent;
+  rejectOpen(Error("retired"));await Promise.resolve();
+  api.k2.emit("midimessage",{data:[0x90,64,100]});
+  assert.equal(e.wmInputStatus.textContent,status);assert.ok(api.notes.length>0);
+  assert.equal(a.camera.requests,0);e.wmInputPlay.emit("click");
 });
