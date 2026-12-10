@@ -4,9 +4,11 @@ Run with Python Playwright + Chromium. CHROMIUM_PATH optionally selects a system
 The desktop MIDI output is a recording port. No physical MIDI or network peer is needed.
 """
 import argparse
+import base64
 import functools
 import json
 import os
+import re
 import tempfile
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -212,11 +214,56 @@ def check_host_profile(player, desktop, host_context):
     panel.locator(":scope > summary").click()
 
 
-def run(browser, origin, desktop_only):
+def open_camera_link(phone, origin, png):
+    # Decode actual rendered pixels, as a phone camera would. Keep the public
+    # URL off the network by opening its fragment on our identical local copy.
+    link = phone.evaluate("""async data => {
+        const {decodeQRImage} = await import('./pairing-qr.js');
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        return decodeQRImage(image);
+    }""", base64.b64encode(png).decode())
+    public = "https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/"
+    assert link and link.startswith(public + "#pair=TQ1.")
+    assert re.search(r"&auto=\d{10}\.[A-Za-z0-9_-]{43}$", link)
+    phone.goto("about:blank")
+    phone.goto(origin + "/mobile-studio/index.html#" + link.split("#", 1)[1])
+    phone.wait_for_selector('body[data-pocket-ready="true"]')
+    assert phone.url == origin + "/mobile-studio/index.html#pairing"
+
+
+def run(browser, origin, desktop_only, offline=False):
     # On a loopback-only CI runner Chromium needs permission to enumerate the
     # local host candidate. Neither studio starts a microphone or camera here.
     desktop_context = browser.new_context(permissions=["microphone"])
     phone_context = browser.new_context(permissions=["microphone"])
+    # Only the relay is simulated. The editors still use their own Web Crypto,
+    # QR encoder/decoder, WebRTC, MIDI routing, and DAW bridge.
+    listeners, replies = {}, []
+
+    def listen(ws):
+        assert not desktop_only and not offline and not listeners
+        match = re.fullmatch(r"wss://ntfy\.sh/(tihulu-[0-9a-f]{48})/ws", ws.url)
+        assert match
+        topic = match.group(1)
+        listeners[topic] = ws
+        ws.send(json.dumps({"event":"open", "topic":topic}))
+
+    def relay(route):
+        request = route.request
+        topic, = listeners
+        assert request.method == "POST" and request.url == f"https://ntfy.sh/{topic}?cache=no&firebase=no"
+        assert not request.headers.get("referer") and not request.headers.get("cookie")
+        message = request.post_data
+        assert re.fullmatch(r"TA1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+", message)
+        replies.append(message)
+        route.fulfill(status=200, body="{}", headers={"Access-Control-Allow-Origin":"*"})
+        listeners[topic].send(json.dumps({"event":"message", "topic":topic, "message":message}))
+
+    for context in (desktop_context, phone_context):
+        context.route_web_socket("wss://ntfy.sh/**", listen)
+        context.route("https://ntfy.sh/**", relay)
     storage = {}
     retired = False
     instrument = {"incoming": [], "connected": False, "setup_requests": 0}
@@ -288,12 +335,18 @@ def run(browser, origin, desktop_only):
     check_trackpad_guides(desktop)
     check_system_midi(desktop, instrument)
 
-    desktop.locator("#fx-pair-phone").click()
+    assert not listeners and not replies
+    if desktop_only or offline:
+        desktop.locator("#mixer-open").click()
+        desktop.locator("#pairing > summary").click()
+    else:
+        desktop.locator("#fx-pair-phone").click()
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
     expect(desktop.locator("#route-chords-output")).to_have_value("tihulu-daw")
     expect(desktop.locator("#tuned-chords")).to_be_checked()
     player = desktop if desktop_only else phone
-    if not desktop_only:
+    if offline:
+        desktop.locator("#peer-backup > summary").click()
         desktop.locator("#peer-offer").click()
         desktop.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.O.')")
         # Decode the production invite and reply QR images inside each editor.
@@ -302,12 +355,23 @@ def run(browser, origin, desktop_only):
         invite_png = desktop.locator("#peer-qr").screenshot()
         phone.locator("#mixer-open").click()
         phone.locator("#pairing > summary").click()
+        phone.locator("#peer-backup > summary").click()
         phone.locator("#peer-image-file").set_input_files({"name":"invite.png", "mimeType":"image/png", "buffer":invite_png})
         phone.wait_for_function("document.getElementById('peer-code').value.startsWith('TM1.A.')")
         expect(phone.locator("#peer-qr-card")).to_be_visible()
         reply_png = phone.locator("#peer-qr").screenshot()
         desktop.locator("#peer-image-file").set_input_files({"name":"reply.png", "mimeType":"image/png", "buffer":reply_png})
+    elif not desktop_only:
+        expect(desktop.locator("#peer-qr-card")).to_be_visible(timeout=15000)
+        expect(desktop.locator("#peer-offer")).to_be_hidden()
+        # Opening the mixer again must not create a second invitation.
+        desktop.locator("#mixer-close").click()
+        desktop.locator("#fx-pair-phone").click()
+        open_camera_link(phone, origin, desktop.locator("#peer-qr").screenshot())
+    if not desktop_only:
         expect(desktop.locator("#peer-status")).to_have_text("Receiving MIDI", timeout=20000)
+        expect(desktop.locator("#peer-qr-card")).to_be_hidden()
+        expect(phone.locator("#peer-qr-card")).to_be_hidden()
         phone.locator("#route-chords-mode").select_option("midi")
         phone.locator("#route-chords-output").select_option("peer-midi")
         phone.locator("#tuned-chords").check()
@@ -336,7 +400,7 @@ def run(browser, origin, desktop_only):
     # Break the receiver with the phone still holding the chord.
     if desktop_only:
         player.mouse.up()
-        desktop.locator("#fx-pair-phone").click()
+        desktop.locator("#mixer-open").click()
     else:
         desktop.locator("#peer-close").click()
     desktop.wait_for_function("received.filter(([s]) => (s & 240) === 128).length >= 3")
@@ -353,7 +417,7 @@ def run(browser, origin, desktop_only):
     desktop.wait_for_timeout(100)
     assert "DAW test chord bank" in json.dumps(storage)
     desktop.reload()
-    desktop.locator("#fx-pair-phone").click()
+    desktop.locator("#mixer-open").click()
     expect(desktop.locator("#route-chords-mode")).to_have_value("internal")
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
     assert desktop.evaluate("Array.from({length:localStorage.length}, (_, i) => localStorage.getItem(localStorage.key(i))).some(v => v.includes('DAW test chord bank'))")
@@ -364,7 +428,10 @@ def run(browser, origin, desktop_only):
     desktop.wait_for_url("blob:**", timeout=6000)
     expect(desktop.get_by_role("heading", name="Studio session ended")).to_be_visible()
     assert not errors, json.dumps(errors)
-    print(("Played a Pocket FX editor" if desktop_only else "Paired two Pocket Studios") +
+    assert len(replies) == len(listeners) == (0 if desktop_only or offline else 1)
+    print(("Played a Pocket FX editor" if desktop_only else
+           "Paired two Pocket Studios with two offline QR codes" if offline else
+           "Paired two Pocket Studios with one QR and an encrypted reply") +
           f", received {len(on)} notes with independent bends, checked note-offs and restored the mixer and named preset.")
     desktop_context.close()
     phone_context.close()
@@ -393,6 +460,8 @@ if __name__ == "__main__":
                                                    "--allow-loopback-in-peer-connection",
                                                    "--disable-features=WebRtcHideLocalIpsWithMdns"])
                 run(browser, f"http://127.0.0.1:{server.server_port}", options.desktop_only)
+                if not options.desktop_only:
+                    run(browser, f"http://127.0.0.1:{server.server_port}", False, offline=True)
                 browser.close()
         finally:
             server.shutdown()

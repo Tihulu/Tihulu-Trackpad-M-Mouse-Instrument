@@ -95,6 +95,27 @@ import NoSpeakerCore
     }
 
     #expect(try await studioBool(pocket, "Boolean(document.getElementById('pocket-midi-panel') && document.getElementById('panel-sustain'))"))
+    // Exercise the screenshot fallback with WebKit's actual document policy.
+    // This never requests a camera or creates a pairing subscription.
+    _ = try await studioBool(pocket, """
+        window.fixtureQR = null;
+        (async () => {
+            const qr = await import(new URL('./pairing-qr.js', document.baseURI).href);
+            const canvas = document.createElement('canvas');
+            await qr.drawPairingQR(canvas, 'Pocket offline fixture');
+            const file = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            const url = URL.createObjectURL(file);
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                window.fixtureQR = (await qr.decodeQRImage(image)) === 'Pocket offline fixture';
+            } finally { URL.revokeObjectURL(url); }
+        })().catch(() => { window.fixtureQR = false; });
+        true
+        """)
+    try await waitForStudio(pocket, "typeof window.fixtureQR === 'boolean'")
+    #expect(try await studioBool(pocket, "window.fixtureQR && Boolean(document.getElementById('peer-quick'))"))
     try await verifyPocketDAWDestination(pocket,port:pocketPort)
     try await verifyPackagedPairedMIDIPanel(root: root, store: store)
 

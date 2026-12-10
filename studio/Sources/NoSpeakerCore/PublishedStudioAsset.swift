@@ -41,6 +41,7 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/paired-panel.html",
         "mobile-studio/paired-panel.js",
         "mobile-studio/panel-controls.js",
+        "mobile-studio/pairing-auto.js",
         "mobile-studio/pairing-panel.js",
         "mobile-studio/pairing-qr.js",
         "mobile-studio/peer.js",

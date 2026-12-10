@@ -36,6 +36,10 @@ The generated identity covers the Mac-only address `127.0.0.1` and the selected 
 
 ## Connect a phone or tablet before playing
 
+In the compact Mac Pocket Studio, start the private LAN listener with a trusted TLS identity. Choose **Show phone pairing QR** and open the link with your phone’s camera within 60 seconds. This QR carries a single-use invitation in the URL fragment. The browser removes the fragment, then submits the invitation over the authenticated connection. Keep this QR private. **Pair manually** shows the address and invitation separately. Copying the address leaves out the invitation.
+
+Builder and group sessions retain their address-only QR codes. For the Builder diagnostic, follow these steps.
+
 1. Use the [isolated Preview](REMOTE_R9_PREVIEW_ACCEPTANCE.md). On the Mac prepare a valid patch with a phone or tablet touch route, choose native inputs, and keep MIDI output off for the first check. Open **Phone & Tablet Connection** and select the matching mapping.
 2. Load a dedicated trusted Keychain identity for loopback. Choose **Start Mac-only listener**, then **Run TLS + source diagnostic**. The listener uses your current draft for this session. Choose **Save changes** in the instrument editor if you want to keep those mappings. The diagnostic checks pairing and source capabilities. It checks touch/release acknowledgments for mapped XY, or an idle heartbeat otherwise. The loopback address works only on the Mac.
 3. After the check passes, choose **Stop diagnostic instrument and set up LAN**. Refresh local addresses and select the Mac's private IPv4 interface on the same network as the phone or tablet. Select an identity trusted for that address and confirm trust on the device. Start the private LAN listener.
