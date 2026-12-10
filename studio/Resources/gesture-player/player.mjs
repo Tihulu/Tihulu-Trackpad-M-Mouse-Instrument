@@ -789,13 +789,13 @@ function refreshForm() {
   for (const area of [ui.playingTip,ui.destination,ui.stage.querySelector(".guideHints"),ui.cameraEffects,ui.fingerEditorDetails,ui.synthControls,ui.stop,ui.setupMIDI,ui.channelLabel,ui.rootLabel]) translateControls(area);
   if(!midiMode)return;
   let route;
-  if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → Logic preset.";
+  if(!hasMIDI)route="Web MIDI is unavailable here. On a phone or tablet, pair with the Mac and choose Play → Webcam Music. On this Mac, use the native camera → DAW preset.";
   else if(!validPort)route=nativeMIDI?"Choose Use Hand Studio MIDI Out, then select Tihulu Hand Studio Out on your receiving track.":"Choose Use Logic Pro Virtual In for Logic, or find a MIDI destination.";
   else if(drumConflict)route="Channel 10 is reserved for drums. Choose another melody channel.";
   else if(!validChannel)route="Choose a MIDI channel from 1 to 16.";
-  else if(isHaptics(port))route="This destination drives trackpad vibration. Choose Use Logic Pro Virtual In to play a Logic instrument.";
+  else if(isHaptics(port))route="This destination drives trackpad vibration. Choose a DAW MIDI destination to play an instrument.";
   else if(onlyHelper())route=ui.keyboardInput.value ?
-    "In Logic, listen to "+(port.name||"this destination")+" only. The selected keyboard and camera share channel "+ch+"; the camera adds your selected effects." :
+    "In your DAW, listen to "+(port.name||"this destination")+" only. The selected keyboard and camera share channel "+ch+"; the camera adds your selected effects." :
     "Send the selected camera effects to your instrument on channel "+ch+". To route your keyboard through Hand Studio too, choose its input here.";
   else if(melody) {
     route="Play one tuned note on the selected channel. A chord plays its highest note. Set the instrument’s pitch bend range to ±2 semitones.";
@@ -806,13 +806,13 @@ function refreshForm() {
   }
   else if(independentVoiceChannels()) {
     route=isLogic(port) || /^IAC (Driver|Bus)\b/i.test(port.name||"")
-      ? "For chords in Logic, set the primary channel to 1 and the track’s MIDI In Channel and MIDI Out Channel to All. In the instrument, enable MIDI Mono Mode (common channel 1) with Mono Mode Pitch Range 2."
+      ? "For chords, set the primary channel to 1 and route all note channels unchanged to one DAW instrument, with a per-note bend range of ±2 semitones. In Logic Pro, set MIDI In Channel and MIDI Out Channel to All and use MIDI Mono Mode (common channel 1) with Mono Mode Pitch Range 2."
       : "Each note uses its own channel. Set the instrument’s per-channel pitch bend range to ±2 semitones.";
     route+=" · For a single-channel instrument, choose Melody.";
     if (helperTarget==="camera" && selectedControllers()?.includes("pitch"))
       route+=" · The selected pitch movement bends all camera notes together by up to 150 cents.";
   }
-  else if(isLogic(port)||/^IAC (Driver|Bus)\b/i.test(port.name||""))route="In Logic, arm a software instrument, select "+port.name+" as its MIDI input, and match channel "+ch+".";
+  else if(isLogic(port)||/^IAC (Driver|Bus)\b/i.test(port.name||""))route="In your DAW, arm an instrument track, select "+port.name+" as its MIDI input, and match channel "+ch+".";
   else route="Camera MIDI goes to "+(port.name||"this destination")+" on channel "+ch+".";
   if(route!==lastRoute){putCameraText(ui.route,route);lastRoute=route;}
 }

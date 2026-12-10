@@ -183,7 +183,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         if studio == .camera {
             let pin = NSButton(checkboxWithTitle: "Keep visible", target: self, action: #selector(pinCamera(_:)))
             pinButton = pin
-            pin.toolTip = "Keep the camera visible while using Gamepad Studio or Logic."
+            pin.toolTip = "Keep the camera visible while using Gamepad Studio or your DAW."
             pin.sizeToFit()
             let accessory = NSTitlebarAccessoryViewController()
             accessory.layoutAttribute = .right

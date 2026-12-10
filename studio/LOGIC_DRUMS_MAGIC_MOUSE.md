@@ -1,4 +1,4 @@
-# Logic Pro percussion and Magic Mouse routing
+# DAW percussion and Magic Mouse routing
 
 NoSpeaker Studio uses the NoSpeaker Touch MIDI Out CoreMIDI virtual source.
 Touch Instrument can now assign an **instrument and destination independently**
@@ -11,7 +11,7 @@ to the Force Touch trackpad and the Magic Mouse.
 3. Set **Magic Mouse → Instrument: Melodic**, **Output: MIDI Instrument**
    (or **Both** to also drive the Mac's Force Touch haptic motor).
 4. Choose **GM Drum Pads: 8 / 12 / 16 Pads** and a melodic scale/root.
-5. In Logic, create a drum-instrument track and a separate software-instrument
+5. In your DAW, create a drum-instrument track and a separate software-instrument
    track. Use **NoSpeaker Touch MIDI Out** as the MIDI input source.
 6. Route/listen to **MIDI Channel 10** for drums and select another MIDI
    channel for the melodic instrument (default Channel 1), or configure
@@ -20,7 +20,7 @@ to the Force Touch trackpad and the Magic Mouse.
    but no MIDI/haptic output is emitted until Start.
 
 **Important:** MIDI Channel 10 and a GM percussion note map are not sufficient
-to make an arbitrary Logic software-instrument track play drum sounds. You must
+to make an arbitrary DAW software-instrument track play drum sounds. You must
 load a drum sampler/kit (e.g. one that understands General MIDI percussion)
 and ensure its note assignments match the map. Logic Drum Machine Designer
 patches can use different note/pad assignments. If they do, choose a matching
@@ -62,8 +62,7 @@ drum (35), electric snare (40), pedal hi-hat (44), and tambourine (54).
 
 - **Trackpad Haptic:** Magic Mouse finger positions play the Mac's Force Touch
   haptic motor. Magic Mouse itself is not the haptic output device.
-- **MIDI Instrument:** Magic Mouse finger positions send notes to Logic or
-  another MIDI-capable DAW.
+- **MIDI Instrument:** Magic Mouse finger positions send notes to a MIDI-capable DAW.
 - **Both:** Send the same Magic Mouse notes to the DAW and Force Touch motor.
 - **Active Surfaces → Both:** Trackpad and Magic Mouse can have different
   instrument mappings and different output destinations.
@@ -81,7 +80,7 @@ multi-touch frames on that macOS version.
 Before calling the feature hardware-ready, verify all of these on a physical Mac:
 
 1. Trackpad drum preview maps X positions to GM pad labels.
-2. Logic receives Kick 36 and Snare 38 on MIDI Channel 10, and the loaded
+2. The DAW receives Kick 36 and Snare 38 on MIDI Channel 10, and the loaded
    drum kit produces the expected drum samples.
 3. Magic Mouse preview detects one finger and two fingers (if supported),
    with distinct positions, while Trackpad → Drums is running.
@@ -110,12 +109,12 @@ Expression or Hybrid mode is selected.
 - **Both:** either surface may keep CC64 active. Releasing one surface does not
   turn it off while the other still holds/latches sustain.
 - **Routing:** enable **Send Helper to DAW**, and set **Target Channel** to the
-  instrument's MIDI channel in Logic. The Helper sends CC64 on its virtual
+  instrument's MIDI channel in your DAW. The Helper sends CC64 on its virtual
   `NoSpeaker Touch MIDI Out` source, not on the separate keyboard device.
 - **Safety:** selecting another helper channel/surface/sustain mode resets the
   previous latch, and Stop MIDI Helper, Stop MIDI Bridge, and Panic Stop emit
   a release on the old channel. The feature does not modify external hardware
   keyboard pedal state.
 
-The UI shows the combined `CC64 ON / OFF` status. A Logic instrument must
+The UI shows the combined `CC64 ON / OFF` status. A DAW instrument must
 respond to MIDI sustain pedal CC64 for the note-hold behavior to be audible.

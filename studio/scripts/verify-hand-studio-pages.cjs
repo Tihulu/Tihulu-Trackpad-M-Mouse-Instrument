@@ -46,7 +46,7 @@ async function verifyPitchCheck(browser, url) {
     await page.locator("#channel").dispatchEvent("change");
     await audition(4);
     await page.locator("#cameraLanguage").click();
-    assert.equal(await test.innerText(),"Logic’te akordu test et");
+    assert.equal(await test.innerText(),"DAW’da akordu test et");
     await page.reload();
     assert.equal(await mode.inputValue(),"melody","An ordinary instrument stays on its selected tuning route after reload.");
   } finally { await context.close(); }

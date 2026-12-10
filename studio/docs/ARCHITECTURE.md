@@ -9,7 +9,7 @@ SwiftUI Studio
    +-- Touch Instrument
    +-- Note Sequencer
    +-- Drum Sequencer
-   +-- MIDI / Logic Pro
+   +-- MIDI / DAW
    +-- Audio File
    +-- Trackpad Speaker
    +-- Diagnostics
@@ -67,7 +67,7 @@ The physical touch callback returns normalized X/Y and contact size. Studio maps
 
 Note and drum sequences are represented by cross-platform `NoSpeakerCore` types. Timing is rendered into `ScheduledHapticEvent` values and executed by `HapticPlaybackEngine`.
 
-## MIDI / Logic Pro
+## MIDI / DAW
 
 CoreMIDI exposes a virtual destination named `NoSpeaker Haptic MIDI` and an input port connected to current system MIDI sources. MIDI 1.0 UMP channel-voice messages are decoded locally. Channel 10 follows the built-in General MIDI drum map.
 
