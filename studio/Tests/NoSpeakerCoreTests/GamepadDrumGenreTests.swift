@@ -10,7 +10,7 @@ private func genreFrame(_ held: Set<SensorSignal> = []) throws -> GamepadFrame {
 @Test func nativeDrumGenresPlayEveryMappedControlOnChannelTen() throws {
     let signals = Set(GamepadFrame.buttons + GamepadFrame.triggers)
     #expect(signals.count == 14)
-    #expect(GamepadDrumGenre.all.count == 10)
+    #expect(GamepadDrumGenre.all.count == 22)
     #expect(Set(GamepadDrumGenre.all.map(\.id)).count == GamepadDrumGenre.all.count)
     let rest = try genreFrame()
     for genre in GamepadDrumGenre.all {

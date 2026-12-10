@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {DRUMS} from './drum-kits.js';
 export const copy = {
+  ...Object.fromEntries(DRUMS.map(({id,name,tr,de})=>[id,[name,tr,de]])),
+  bankSound:['Use bank sound','Banka sesini kullan','Bankklang verwenden'],
+  kitTone:['Kit tone','Set tınısı','Schlagzeugklang'],
+  padInstrument:['Pad instrument','Pad enstrümanı','Pad-Instrument'],
+  localSoundInfo:['Built-in sounds only. MIDI uses the instrument on the receiving track.','Sadece iç sesi değiştirir. MIDI, alıcı kanaldaki enstrümanı çalar.','Nur interne Klänge. MIDI verwendet das Instrument der empfangenden Spur.'],
   trackpad:['Trackpad','Trackpad'],fretted:['Fretted','Perdeli'],fretless:['Fretless','Perdesiz'],
   trackpadVibrato:['Y vibrato','Y vibratosu'],trackpadKits:['Drum kits','Davul setleri'],
   trackpadVibratoGuide:['Slide up from where you touched to add vibrato. Return to that height for a steady note.','Vibratoyu artırmak için ilk dokunduğun yerden yukarı kaydır. Aynı yüksekliğe dönünce nota düz çalar.'],

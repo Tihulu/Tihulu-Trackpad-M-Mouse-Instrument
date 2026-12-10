@@ -1,5 +1,6 @@
 import {normalizeAccompaniment} from './gamepad-accompaniment.js';
 import {normalizeNoteRange} from '../mobile-studio/note-range.js';
+import {isPadSound} from '../mobile-studio/pad-sounds.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {normalizeBank} from './world-bank.js';
 import { sequencePart, sequenceSettings } from './sequence-settings.js';
@@ -81,6 +82,7 @@ export function createPlayer(index = 0) {
   const role = roles[id];
   return {
     id, name: `Player ${id + 1}`, role, kit: id === 1 ? 'electronic' : 'studio',
+    noteSound: 'keys', chordSound: '',
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,
     inputChannel: channels[id], midiThru: false,
@@ -116,6 +118,7 @@ function sanitizeButton(value, fallback) {
     result = { type: 'control', action: value.action, mode: enumValue(value.mode, ['hold', 'toggle'], 'hold') };
     if (isFiniteNumber(value.value)) result.value = clamp(value.value, 0, 1);
   } else result = copy(fallback);
+  if ((result.type === 'note' || result.type === 'chord') && isPadSound(value.sound)) result.sound = value.sound;
   if (label) result.label = label;
   return result;
 }
@@ -238,6 +241,8 @@ export function sanitizePlayer(raw, index = 0) {
     ...(knownPreset ? {drumKitPreset:source.drumKitPreset} : {}),
     ...(typeof source.followDrumStyle === 'boolean' ? {followDrumStyle:source.followDrumStyle} : {}),
     kit: enumValue(source.kit, toneIds, defaults.kit),
+    noteSound: isPadSound(source.noteSound) ? source.noteSound : defaults.noteSound,
+    chordSound: isPadSound(source.chordSound) ? source.chordSound : defaults.chordSound,
     output: enumValue(source.output, ['both', 'internal', 'midi'], defaults.output),
     midiOutput: text(source.midiOutput, '', 512), channel: integer(source.channel, 1, 16, defaults.channel),
     volume: clamp(source.volume, 0, 1, defaults.volume),

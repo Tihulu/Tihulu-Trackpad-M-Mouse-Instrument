@@ -141,6 +141,29 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #bank-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 #bank-options label,#bank-options button{display:flex;align-items:center;gap:7px;min-height:34px;padding:3px 8px;border:1px solid #516056;border-radius:5px;color:#edf2ec;background:#303b35;font-size:12px}
 #bank-options label span{color:#b9c7bd}#bank-options select{min-width:0;max-width:100%;font-weight:650;background:#303b35;color:#edf2ec;border:0}#bank-options button{margin-left:auto}.pad:disabled{opacity:.48}
+#bank-options .instrument-choice,#trackpad-controls .instrument-choice{flex:1 1 15rem;min-width:0;max-width:100%}
+#bank-options #voicing-row{flex:1 1 13rem;min-width:0}
+#voicing{flex:1}
+.bank-actions{display:flex;flex:1 1 auto;gap:6px;flex-wrap:wrap}
+#bank-options .bank-actions button{flex:1 1 auto;justify-content:center;margin:0}
+#bank-options #chord-direct[aria-pressed=true]{background:#d1e9d0;color:#193826}
+#instrument[data-mode=drums] #bank-options{margin-top:12px}
+.pad[data-drum] .pad-degree{letter-spacing:.25px}
+#pads .pad[data-drum] strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;font-size:clamp(16px,2.05vw,27px);line-height:1.04;margin:3px 0 2px}
+@media(max-width:690px){
+  #pads .pad[data-drum] strong{font-size:clamp(13px,3.95vw,19px);margin:1px 0}
+  #pads .pad[data-drum]{min-height:clamp(67px,18vw,92px)}
+  #pads .pad[data-drum] .pad-degree{font-size:9px}
+  #bank-options .bank-actions button{padding-inline:5px;flex:1 1 4.7rem}
+}
+#trackpad-controls .instrument-choice{grid-column:1/-1;order:1}
+.instrument-choice span{flex-shrink:0}
+.instrument-choice select{flex:1;min-width:0;text-overflow:ellipsis}
+#bank-options .instrument-choice select{min-height:29px}
+.lane-settings label.sound-option{grid-column:1/-1;min-width:0}
+.lane-settings .sound-option select{min-width:0;text-overflow:ellipsis}
+.instrument-choice optgroup,.sound-option optgroup,#pad-sound optgroup{background:#edf1ea;color:#364836}
+#pad-sound-info{margin:-6px 0 0}
 .padBankDialog .modal-body{display:grid;gap:12px}.padBankDialog label{display:grid;gap:4px;min-width:0;font-size:12px;color:#46564a}.padBankDialog input,.padBankDialog select,.route-tuning input[type=text]{width:100%;min-width:0;padding:7px;border:1px solid #bdc6b8;border-radius:5px;background:#fafbf5;color:#26362c}
 .editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.voice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,.55fr) 34px;gap:7px;align-items:center;margin-bottom:6px}.voice-heading{color:#526154;font-size:12px;margin:0}.voice-row button{height:34px;background:#e2e8dd;border:1px solid #bdc6b8;border-radius:5px}.edit-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}#voice-add{justify-self:start}.route-tuning,.route-warning{grid-column:1/-1}.route-tuning{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.route-tuning label{display:inline-flex;flex-direction:row;align-items:center}.route-tuning input[type=text]{max-width:98px;font:inherit}.route-warning{font-size:12px;color:#8b3625}.pad strong,.pad small{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
