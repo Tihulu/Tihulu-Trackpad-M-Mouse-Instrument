@@ -13,7 +13,8 @@ if(TIHULU_HAND_VENDOR)
 endif()
 add_custom_command(OUTPUT "${editor_archive}"
     COMMAND "${Python3_EXECUTABLE}" "${editor_dir}/bundle_editor.py" --out "${editor_archive}" ${vendor_args}
-    DEPENDS ${editor_sources} "${CMAKE_CURRENT_SOURCE_DIR}/../studio/scripts/prepare-hand-landmarker.py"
+    DEPENDS ${editor_sources} "${studio_resources}/scale-piano/sound-bank.js"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../studio/scripts/prepare-hand-landmarker.py"
     VERBATIM)
 add_custom_target(TihuluStudioEditors DEPENDS "${editor_archive}")
 
