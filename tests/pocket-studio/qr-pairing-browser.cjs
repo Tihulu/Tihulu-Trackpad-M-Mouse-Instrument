@@ -27,6 +27,7 @@ async function run(url) {
     await computer.goto(url+'#pairing');
     await computer.waitForSelector('body[data-pocket-ready="true"]');
     await computer.click('#peer-backup > summary');
+    await computer.uncheck('#peer-bank');
     await computer.click('#peer-offer');
     assert.match(await computer.textContent('#peer-status'),/Connect MIDI/);
     assert.equal(await computer.locator('#peer-qr-card').isHidden(),true);

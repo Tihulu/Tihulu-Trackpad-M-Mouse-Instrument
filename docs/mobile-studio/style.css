@@ -445,3 +445,18 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #peer-backup { border-top:1px solid #cdd4c9; padding-top:.3rem; }
 #peer-scan-slot { margin-top:.5rem; }
 #peer-qr-card .outline { margin-inline:auto; }
+
+/* Pocket phone playback and network choice */
+#pair-panel .peer-toggle { display:flex; align-items:center; gap:9px; color:#203e2c; font-size:13px; font-weight:700; line-height:1.4; padding:10px 12px; background:#e1eddf; border-radius:8px; cursor:pointer }
+#pair-panel .peer-toggle[hidden],#peer-bank-info[hidden],#peer-midi-options[hidden],#peer-backup[hidden],#peer-relay-info[hidden] { display:none }
+.peer-toggle input { width:18px; height:18px; margin:0; flex-shrink:0; accent-color:#254633 }
+.peer-networks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,194px),1fr)); gap:9px; margin-block:12px; }
+.peer-networks section { display:flex; flex-direction:column; gap:9px; border:1px solid #cbd1c6; border-radius:10px; padding:12px; min-width:0; }
+.peer-networks strong { font-size:12px; letter-spacing:.02em; }
+.peer-networks button { width:100%; justify-content:center; min-height:43px; font-size:13px; white-space:normal; }
+.peer-networks .pair-help { margin:0; overflow-wrap:anywhere }
+#peer-bank-info { display:flex; align-items:center; gap:10px; background:#253b2e; border-radius:8px; padding:12px; font-size:14px; color:#fff; margin-block:8px }
+#peer-bank-info::before { content:''; width:8px; height:8px; border-radius:50%; flex:none; background:#b4edb6 }
+#peer-bank-name { font-weight:700; color:inherit }
+#peer-monitor-row { margin-block:10px }
+#peer-networks[hidden],#peer-port-field[hidden] { display:none }
