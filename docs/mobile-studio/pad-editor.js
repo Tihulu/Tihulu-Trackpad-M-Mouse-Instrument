@@ -2,7 +2,7 @@
 import {PAD_COUNT} from './pad-library.js';
 import {pitchName,validPad,soundOptions,soundName} from './pad-bank.js';
 
-export function makePadEditor({settings,t,getPad,onSave,onReset}) {
+export function makePadEditor({settings,t,getPad,getCount=()=>PAD_COUNT,onSave,onReset}) {
   const $=id=>document.getElementById(id), dialog=$('pad-editor'), rows=$('voice-rows');
   const recipes={single:[0],major:[0,4,7],minor:[0,3,7],dim:[0,3,6],power:[0,7],sus4:[0,5,7],major7:[0,4,7,11],minor7:[0,3,7,10]};
   function inputPitch(row) {
@@ -42,7 +42,7 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   }
   $('pad-edit').onclick=()=>{
     const slot=$('pad-slot'),select=$('pad-recipe');slot.replaceChildren();select.replaceChildren(new Option(t('chooseShape'),''));
-    for(let i=0;i<PAD_COUNT;i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
+    for(let i=0;i<getCount();i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
     for(const v of Object.keys(recipes))select.add(new Option(t(v),v));
     $('pad-editor-close').setAttribute('aria-label',t('close'));
     load(0);dialog.showModal();

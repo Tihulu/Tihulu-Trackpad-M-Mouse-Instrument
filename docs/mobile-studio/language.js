@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {DRUMS} from './drum-kits.js';
 export const copy = {
+  chordGrid:['Chord pad grid','Akor pad düzeni','Akkord-Pad-Raster'],
+  drumGrid:['Drum pad grid','Davul pad düzeni','Drum-Pad-Raster'],
+  gridLarge:['9 large pads','9 büyük pad','9 große Pads'],
+  gridMedium:['16 medium pads','16 orta boy pad','16 mittelgroße Pads'],
+  gridSmall:['25 small pads','25 küçük pad','25 kleine Pads'],
+  drumPadKeys:['Play with {keys}, or focus a pad and press Space.','{keys} tuşlarıyla çalabilir veya bir pad seçip Boşluk’a basabilirsin.','Spiele mit {keys} oder drücke die Leertaste auf einem Pad.'],
   oneBeat:['beat','vuruş','Schlag'],beatCount:['beats','vuruş','Schläge'],
   ...Object.fromEntries(DRUMS.map(({id,name,tr,de})=>[id,[name,tr,de]])),
   bankSound:['Use bank sound','Banka sesini kullan','Bankklang verwenden'],

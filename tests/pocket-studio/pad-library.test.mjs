@@ -36,16 +36,18 @@ test('saving a named bank preserves pad sixteen and does not overwrite other ban
   assert.throws(()=>writePreset(storage,'chords','',bank,'id3'));
 });
 
-test('each genre kit loads sixteen independent pads and its edited copy round-trips without changing the factory kit',()=>{
+test('each genre kit loads 25 independent pads and its edited copy round-trips without changing the factory kit',()=>{
   const map=new Map(),storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:key=>map.get(key),setItem:(k,v)=>map.set(k,v)};
   for(const kit of DRUM_KITS){
     const editable=drumBank(kit.bank);
-    assert.equal(kit.bank.length,16);assert.deepEqual(editable,kit.bank);
+    assert.equal(kit.bank.length,25);assert.deepEqual(editable,kit.bank);
     assert.ok(kit.titleTR && kit.description.tr);
     editable[15].note=113;editable[15].name='Final';
+    editable[24].note=115;editable[24].name='Encore';
     writePreset(storage,'drums','Edit '+kit.id,editable,kit.id);
     assert.deepEqual(readPresets(storage,'drums').find(row=>row.id===kit.id).bank,editable);
     assert.notEqual(kit.bank[15].note,113);
+    assert.notEqual(kit.bank[24].note,115);
   }
   assert.equal(new Set(DRUM_KITS.map(k=>JSON.stringify(k.bank))).size,DRUM_KITS.length);
 });

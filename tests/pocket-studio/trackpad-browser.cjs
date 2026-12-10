@@ -194,7 +194,74 @@ async function checkExpressionAndKit(page) {
     trackpadTest.drumPackets.filter(([status]) => (status & 0xf0) === 0x90));
   assert.deepEqual(hits.map(([status,note]) => [status,note]), [[0x99,77],[0x99,38]]);
   assert.equal((await notes()).length,0,'A drum hit only uses the percussion route');
+
+  const drumKeys = 'asdfghjkzxcvbnm,qwertyuio';
+  const drumNotes = () => page.evaluate(() => trackpadTest.drumPackets
+    .filter(([status,,velocity]) => status === 0x99 && velocity > 0).map(([,note]) => note));
+  const gridButton = size => page.locator('#grid-size-trackpad button[data-size="' + size + '"]');
+  const checkGrid = async size => {
+    const count = size * size;
+    assert.equal(await pads.count(),count);
+    const columns = await surface.locator('.trackpad-drum-grid').evaluate(el =>
+      getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    assert.equal(columns,size);
+    assert.deepEqual(await pads.evaluateAll(buttons => buttons.map(el => el.getAttribute('aria-keyshortcuts'))),
+      [...drumKeys.slice(0,count).toUpperCase()]);
+    assert.match(await pads.first().innerText(),/Custom bell/);
+  };
+  await checkGrid(4);
+  await output.selectOption('midi');
+  await gridButton(3).click();
+  await checkGrid(3);
+  await pads.last().focus();
+  await clear();
+  for (const key of ['x',',','q','o']) await page.keyboard.press(key);
+  assert.deepEqual(await drumNotes(),[],'Shortcuts beyond a 3×3 kit do not trigger hidden drums');
+  await page.keyboard.press('z');
+  assert.equal((await drumNotes()).length,1);
+
+  await gridButton(5).click();
+  await checkGrid(5);
+  await page.click('#trackpad-edit-drums');
+  await page.selectOption('#drum-slot','24');
+  await page.fill('#drum-name','Last bell');
+  await page.selectOption('#drum-voice','cowbell');
+  await page.fill('#drum-midi','88');
+  await page.click('#drum-save');
+  assert.match(await pads.last().innerText(),/Last bell/);
+  const expected = await pads.locator('small').evaluateAll(labels => labels.map(el => Number(el.textContent.match(/\d+/)[0])));
+  assert.equal(expected.at(-1),88);
+  await pads.first().focus();
+  await clear();
+  for (const key of drumKeys) await page.keyboard.press(key);
+  assert.deepEqual(await drumNotes(),expected,'All 25 keys trigger their displayed assignments exactly once');
+  assert.deepEqual(await notes(),[],'Extra drums stay on the percussion route');
+
+  await pads.last().scrollIntoViewIfNeeded();
+  await clear();
+  await send('touchStart',[await at(24,1)]);
+  assert.equal(await surface.locator('.trackpad-drum.active').count(),1);
+  await gridButton(4).evaluate(button => button.click());
+  await send('touchEnd',[]);
+  await checkGrid(4);
+  assert.equal(await surface.locator('.trackpad-drum.active').count(),0);
+  assert.equal(await readout.textContent(),'—');
+  await pads.first().focus();
+  await page.keyboard.press('o');
+  assert.deepEqual(await drumNotes(),[88],'A resize during a touch clears the hold without a second hit');
+  await gridButton(5).click();
+  await checkGrid(5);
+  assert.match(await pads.last().innerText(),/Last bell/);
+  await page.click('button[data-tab=drums]');
+  await page.click('#drum-edit');
+  await page.selectOption('#drum-slot','24');
+  assert.equal(await page.inputValue('#drum-name'),'Last bell');
+  assert.equal(await page.inputValue('#drum-midi'),'88');
+  await page.click('#drum-close');
+  await page.click('button[data-tab=trackpad]');
+  await checkGrid(5);
   await mode.selectOption('fretted');
+  assert.equal(await page.locator('#grid-size-trackpad').isVisible(),false);
   assert.equal(await port.inputValue(),'trackpad-test');
 }
 
