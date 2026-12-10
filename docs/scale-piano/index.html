@@ -1,14 +1,25 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a4038"><meta name="description" content="Play a microtonal piano with world scales, per-key tuning, Turkish instruments and expressive MIDI.">
-<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=4ea09ff60cf46831"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
+<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=9e9f05b3eec8fa6b"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
+<link rel="stylesheet" href="../camera/song-sets.css?v=8b32092a41adf51c">
 <!-- Shared panel application module revisions -->
 <script type="importmap">
 {
   "imports": {
+    "../camera/eastern-events.mjs": "../camera/eastern-events.mjs?v=fb4f36fb97282fdd",
+    "../camera/jazz-study-events.mjs": "../camera/jazz-study-events.mjs?v=d408d0a2c18a9b1c",
+    "../camera/makam-events.mjs": "../camera/makam-events.mjs?v=efe88ab558b6e188",
+    "../camera/performance-timers.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs": "../camera/performance-timers.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs?v=4a72fdae8184d8ef",
+    "../camera/pop-events.mjs": "../camera/pop-events.mjs?v=370aafd9f34d5aec",
     "../camera/scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs": "../camera/scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs?v=e8d18c06fe0a98b0",
     "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
-    "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=efd91a33b7f1cc91",
+    "../camera/song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs": "../camera/song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs?v=d15396b94421d324",
+    "../camera/song-order.mjs": "../camera/song-order.mjs?v=29d9ab0bb73ae2a7",
+    "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=5a05c10707dc78dc",
+    "../camera/song-sets.mjs": "../camera/song-sets.mjs?v=2ccd0587c8ac7b69",
+    "../camera/standard-events.mjs": "../camera/standard-events.mjs?v=e2cc3932095b6f40",
+    "../camera/world-events.mjs": "../camera/world-events.mjs?v=4301949c7d9021cc",
     "../mobile-studio/audio.js": "../mobile-studio/audio.js?v=3739a7e41cd563dc",
     "../mobile-studio/drum-engine.js": "../mobile-studio/drum-engine.js?v=f9524b2b92cbf59e",
     "../mobile-studio/drum-kits.js": "../mobile-studio/drum-kits.js?v=b22e1da5fa8500e9",
@@ -25,7 +36,7 @@
     "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
     "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
-    "./app.js": "./app.js?v=671605a5ecac1d5c",
+    "./app.js": "./app.js?v=ab624fab37373c07",
     "./engine.js": "./engine.js?v=7aa4c17a9ce0e699",
     "./samples.js": "./samples.js?v=a128c792f3d1adf2",
     "./sound-bank.js": "./sound-bank.js?v=f9f3578e5d01ff2f",
@@ -57,7 +68,13 @@
 <div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Close song pads</button></div>
 <p id="loadedSongDetails" class="detail"></p><a id="loadedSongSource" class="detail" target="_blank" rel="noopener noreferrer" hidden></a>
 <a id="loadedSongTempoSource" class="detail song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
+<div class="song-tools">
 <label class="chord-instrument"><span data-i="chordInstrument">Chord pad sound</span><select id="chordInstrument"></select></label>
+<div class="song-views" role="group" aria-labelledby="loadedSongTitle">
+<button id="songPalette" type="button" data-i="songPalette" aria-pressed="true" aria-controls="songPads">Preset pads</button>
+<button id="songOrder" type="button" data-i="songOrder" aria-pressed="false" aria-controls="pianoSets songPads">Song order</button>
+</div></div>
+<div id="pianoSets" hidden></div>
 <div id="songPads" class="song-pads" role="group" aria-label="Song chord pads"></div>
 <p class="detail" data-i="songPadHelp">Hold a chord pad to play its individual note tunings.</p></section>
 <section class="editor card" id="keyEditor" hidden aria-labelledby="editorTitle">
@@ -117,4 +134,4 @@
 <p id="songPreview" class="detail"></p><ol id="songVoices"></ol><a id="songSource" target="_blank" rel="noopener noreferrer" hidden></a><a id="songTempoSource" class="song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
 <div class="song-library-actions"><button id="loadSong" type="button" data-i="loadSong" disabled>Load song</button></div>
 </dialog>
-<script type="module" src="./app.js?v=671605a5ecac1d5c"></script></body></html>
+<script type="module" src="./app.js?v=ab624fab37373c07"></script></body></html>

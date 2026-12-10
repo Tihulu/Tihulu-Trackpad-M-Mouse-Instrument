@@ -1,4 +1,4 @@
-import {SONG_REPERTOIRE} from "./song-repertoire.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {SONG_REPERTOIRE} from "./song-repertoire.mjs";
 import {studioScales} from "./scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 import {normalizeChordSlot, maximumChordNotes} from "./music.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 import {kimseyeScore} from "./kimseye-score.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";

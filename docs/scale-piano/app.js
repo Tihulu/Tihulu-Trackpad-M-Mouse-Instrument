@@ -8,6 +8,7 @@ import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-sc
 import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
 import {PianoEngine, CHORD_PRESETS, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from './engine.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
+import {mountSongSets} from '../camera/song-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
@@ -67,6 +68,8 @@ const strings = {
   allScales:['All scales','Tüm diziler'],songChoice:['Song or chord bank','Şarkı veya akor bankası'],
   chooseSong:['Choose a song','Bir eser seç'],loadSong:['Load song','Eseri yükle'],clearSong:['Close song pads','Eser padlerini kapat'],
   songPadHelp:['Hold a chord pad to play its individual note tunings.','Her notanın kendi akorduyla çalması için akor padini basılı tut.'],
+  songPalette:['Preset pads','Hazır padler'],songOrder:['Song order','Şarkı sırası'],
+  beat:['beat','vuruş'],beats:['beats','vuruş'],
   songPads:['Song chord pads','Eserin akor padleri'],results:['results','sonuç'],noSongs:['No matching songs.','Eşleşen eser bulunamadı.'],
   tempoSource:['Tempo source','Tempo kaynağı'],
 };
@@ -116,6 +119,8 @@ let drumGeneration=0;
 const drumsById=new Map(DRUMS.map(d=>[d.id,d]));
 const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 let activeSong=songs().find(song=>song.id===state.songId) || null, songAudition=0;
+let songSets=null;
+const autoSongOwner='song:auto';
 const short=window.matchMedia('(max-width:480px)');
 const statusTR = {
   'Audio could not start.':'Ses başlatılamadı.',
@@ -197,6 +202,7 @@ $('drumPads').onpointerdown=e=>{
 };
 $('drumPads').onclick=e=>{if(e.detail===0)hitDrum(e.target.closest('[data-hit]')?.dataset.hit);};
 function abortNotes(){
+  songSets?.stop();
   stopDrums();
   midiPanel?.reset();pitchCheck.stop();localPresses.clear();keyOwners.clear();songPresses.clear();engine.panic();
 }
@@ -463,26 +469,68 @@ function songSource(element,song,tempo=false) {
 }
 function paintSong() {
   $('songPerformance').hidden=!activeSong;
-  $('songPads').replaceChildren();
-  if(!activeSong)return;
+  if(!activeSong){
+    songSets?.destroy();songSets=null;
+    $('songPads').replaceChildren();
+    return;
+  }
+  $('songPalette').setAttribute('aria-pressed',String(!songSets));
+  $('songOrder').setAttribute('aria-pressed',String(Boolean(songSets)));
+  $('pianoSets').hidden=!songSets;
+  songSets?.refresh();
   $('loadedSongTitle').textContent=songTitle(activeSong);
   $('loadedSongDetails').textContent=songDetails(activeSong);
   songSource($('loadedSongSource'),activeSong);
   songSource($('loadedSongTempoSource'),activeSong,true);
   $('songPads').setAttribute('aria-label',t('songPads'));
-  for(const [index,chord] of activeSong.chords.entries()) {
+  paintSongPads(songSets?.chords ?? activeSong.chords);
+}
+function paintSongPads(chords) {
+  $('songPads').replaceChildren();
+  for(const [index,chord] of chords.entries()) {
     const button=document.createElement('button');
     button.type='button';button.dataset.songChord=String(index);button.setAttribute('aria-pressed','false');
     const label=document.createElement('strong'),notes=document.createElement('small');
     label.textContent=chord.label;
     notes.textContent=chord.notes.map(note=>name(note.midi)+(note.cents?' '+signed(note.cents):'')).join(' · ');
-    button.append(label,notes);$('songPads').append(button);
+    button.append(label);
+    const beats=songSets?.steps[index]?.[1];
+    if(beats) {
+      const duration=document.createElement('span');duration.className='song-duration';
+      duration.textContent=Number(beats.toFixed(2))+' '+t(beats===1?'beat':'beats');
+      button.append(duration);
+    }
+    button.append(notes);$('songPads').append(button);
   }
   paintPerformance();
 }
+function releaseSongPads(){
+  for(const owner of songPresses.keys())liftSong(owner);
+  engine.releaseSource('song:');
+}
+function switchSongView(ordered){
+  if(!activeSong || ordered===Boolean(songSets))return;
+  songSets?.destroy();songSets=null;
+  releaseSongPads();
+  if(ordered){
+    songSets=mountSongSets($('pianoSets'),{
+      song:activeSong,scope:'scale-piano',size:5,language:()=>displayLanguage,
+      onPage(chords){releaseSongPads();paintSongPads(chords);},
+      onPlay(index){pressSong(autoSongOwner,index);},
+      onRelease(){
+        liftSong(autoSongOwner);
+        if(engine.controls.sustain>=64)engine.releaseSource(autoSongOwner+':');
+      }
+    });
+  }
+  paintSong();
+}
+$('songPalette').onclick=()=>switchSongView(false);
+$('songOrder').onclick=()=>switchSongView(true);
 function pressSong(owner,index) {
-  const chord=activeSong?.chords[index];
+  const chord=(songSets?.chords ?? activeSong?.chords)?.[index];
   if(!chord || songPresses.has(owner))return;
+  if(owner!==autoSongOwner)songSets?.hit(index);
   pitchCheck.stop();
   const press={index,voices:[]};songPresses.set(owner,press);
   for(const [voice,note] of chord.notes.entries()) {
@@ -540,8 +588,7 @@ $('songCollection').onchange=()=>{$('songScale').value='';listSongs();};
 $('songScale').onchange=()=>listSongs();$('songChoice').onchange=previewSong;
 $('loadSong').onclick=()=>{const song=songs().find(item=>item.id===$('songChoice').value);if(song)loadSong(song);};
 $('clearSong').onclick=()=>{
-  for(const owner of songPresses.keys())liftSong(owner);
-  engine.releaseSource('song:');activeSong=null;state.songId='';save();paintSong();
+  releaseSongPads();activeSong=null;state.songId='';save();paintSong();
 };
 const songImporter=mountSongImport($('songImport'),{language:()=>displayLanguage,onImported(song){
   $('songCollection').value='imported';$('songScale').value='';$('songSearch').value='';listSongs(song.id);
@@ -573,7 +620,7 @@ function releaseManual(){
   stopDrums();
   for(const owner of localPresses.keys())lift(owner);
   localPresses.clear();
-  for(const owner of songPresses.keys())liftSong(owner);
+  for(const owner of songPresses.keys())if(owner!==autoSongOwner)liftSong(owner);
 }
 $('keys').addEventListener('pointerdown',e=>{
   const b=e.target.closest('.key');if(!b||e.button!==0)return;
@@ -634,7 +681,7 @@ for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEv
 $('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
 $('preset').onchange=e=>chooseSound(e.target.value);
 $('chordInstrument').onchange=e=>{
-  for(const owner of songPresses.keys())liftSong(owner);
+  songSets?.stop();releaseSongPads();
   state.chordInstrument=e.target.value;save();
   if(state.chordInstrument==='kanun-sampled' && state.mode!=='midi')
     void engine.startAudio().then(ok=>{if(ok)void engine.preloadSamples();});

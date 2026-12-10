@@ -26,7 +26,7 @@ test('switching from an untouched layout restores edits and the queue for the ta
   resizeSong(bank,song,0,5);
   const larger=readOrder(song,25,'pocket-0');
   assert.deepEqual(larger.rows,steps);
-  assert.deepEqual(larger.order,[0,1]);
+  assert.deepEqual(larger.order,[0,1,2]);
   assert.ok(larger.loop && larger.follow);
   resizeSong(bank,song,0,4);
   assert.deepEqual(readOrder(song,16,'pocket-0').order,[2,0,2]);

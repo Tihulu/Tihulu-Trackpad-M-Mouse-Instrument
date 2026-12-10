@@ -1,9 +1,9 @@
 import {cameraLanguage, cameraText, putCameraText} from "./camera-language.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
 import {matchesSongSearch} from "./song-search.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 import {mountSongImport, readImportedSongs} from "./song-import.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 import {normalizeChordSlot} from "./music.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);

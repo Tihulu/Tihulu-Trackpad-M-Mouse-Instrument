@@ -182,7 +182,7 @@ export function resizeSong(bank,song,group,side) {
     // Visiting a fresh grid must not erase edits made on a different grid
     // when this song is opened again after playing another preset.
     if(storage?.getItem(old.key)){
-      storage.setItem(next.key,JSON.stringify({steps:old.rows,loop:old.loop,follow:old.follow,
+      storage.setItem(next.key,JSON.stringify({revision:2,steps:old.rows,loop:old.loop,follow:old.follow,
         order:queue.length?queue:Array.from({length:pages},(_,i)=>i)}));
     }
   } catch { /* Storage can be disabled. The factory order remains playable. */ }

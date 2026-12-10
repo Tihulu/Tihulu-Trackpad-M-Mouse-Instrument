@@ -198,7 +198,7 @@ function comparisonBank(scaleId, scale) {
 const pitchNames = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
 const originalTraditions = {"auld-lang-syne": "Scotland", greensleeves: "England", "la-bamba": "Mexico"};
 
-function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR, practicePhrase, bpm = practiceTempo, tempoKind = "arrangement"}) {
+function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, en, tr, kind = "arrangement", titleTR, practicePhrase, bpm = practiceTempo, tempoKind = "arrangement", tempoSource}) {
   const scale = studioScales[scaleId];
   const chords = degrees.map(degreeOrChord => {
     const degrees = Array.isArray(degreeOrChord) ? degreeOrChord : [degreeOrChord];
@@ -216,7 +216,7 @@ function degreePreset({scaleId, title, tonicMidi, source, meter = "", degrees, e
   return {
     id: "repertoire-" + scaleId, title, titleTR, tonicMidi, root: pitchNames[tonicMidi % 12], scaleId,
     category: scaleId.startsWith("tr.") ? "turkish" : scaleId.startsWith("jazz.") ? "jazz" : "world",
-    tradition: scale.group, kind, meter, bpm, tempoKind, source, description: {en, tr}, chords,
+    tradition: scale.group, kind, meter, bpm, tempoKind, source, ...(tempoSource ? {tempoSource} : {}), description: {en, tr}, chords,
     ...(practicePhrase ? {practicePhrase} : {})
   };
 }
@@ -552,9 +552,10 @@ const popularSongs = [
     tr:"Synth bölümüne La minör ve Mi minörü değiştirerek gir. Fa ve Sol’e geç, ardından döngüye dönmeden Mi minörü tut.",
     source:["VChords","https://vchords.com/en/chords/daft-punk/giorgio-by-moroder-22941"]},
   {id:"daft-punk-veridis-quo", bpm:107, artist:"Daft Punk", title:"Veridis Quo", tonic:57, mode:"Natural Minor",
-    pads:["Dm","G","Am","F","E"], phrase:[1,2,3,4],
-    en:"Play the repeating four-chord synth accompaniment. Try short arpeggios on 1 and 2 and sustained chords on 3 and 4.",
-    tr:"Tekrarlanan dört akorlu synth eşliğini çal. 1 ve 2’de kısa arpejler, 3 ve 4’te uzun akorlar dene.",
+    pads:["Dm","G","Am","F","E"], phrase:[1,2,3,4,5],
+    voices:{Dm:[38,50,57,62,65], E:[40]}, lengths:[4,4,4,2,2],
+    en:"The bass descends F–E–D. Pad 5 plays E alone. In this four-bar loop F and E each take two beats.",
+    tr:"Bas Fa–Mi–Re iner. 5. pad tek başına Mi çalar. Bu dört ölçülük döngüde Fa ve Mi ikişer vuruş sürer.",
     source:["Chordlines","https://www.chordlines.com/daft-punk/veridis-quo"]},
   {id:"a-ha-take-on-me", bpm:169, artist:"a-ha", title:"Take On Me", tonic:57, mode:"Major",
     pads:["A","C♯m7/G♯","F♯m7","D","E"], phrase:[1,2,3,4],
@@ -571,12 +572,12 @@ const popularSongs = [
     en:"Cycle 1–4 and play short offbeat chords over the bass. Pad 5 is an alternate E chord with G-sharp in the bass.",
     tr:"1–4 döngüsünde basın üzerine kısa akorlarla ters vuruşlar çal. Beşinci pad basta Sol diyez bulunan Mi majör akorudur.",
     source:["RSL Awards · Bass Grade 5","https://cloud.rslawards.com/file/download/bass-grade-five-2018-sample.pdf"]}
-].map(({id,bpm,artist,title,tonic,mode,pads,phrase,en,tr,source}) => ({
+].map(({id,bpm,artist,title,tonic,mode,pads,phrase,en,tr,source,voices,lengths}) => ({
   id, bpm, tempoKind: "recording", title: title + " · " + artist, category: "popular", tradition: "Rock / synth / electronic",
   kind: "song", tonicMidi: tonic, root: pitchNames[tonic % 12], scaleId: "classical." + mode, meter: "4/4",
   source: {label: source[0], url: source[1]}, description: {en,tr},
-  chords: bank(concert, pads.map(label => [label, ...popularVoicings[label]])),
-  practicePhrase: phrase.map(finger => [finger,4])
+  chords: bank(concert, pads.map(label => [label, ...(voices?.[label] ?? popularVoicings[label])])),
+  practicePhrase: phrase.map((finger,i) => [finger,lengths?.[i] ?? 4])
 }));
 
 // Original keyboard palettes for named standards and pop songs. Sources identify
@@ -823,7 +824,8 @@ const anatolianSongs = anatolianScoreRows.map(([id,title,scaleId,tonicMidi,meter
 const ahBirAtasVer = namedPreset({
   id: "ah-bir-atas-ver", title: "Ah Bir Ataş Ver", aliases: ["Ah Bir Ateş Ver", "Bir Ataş Ver", "TRT 63"],
   scaleId: "tr.nihavend-yeden53", tonicMidi: 55, makam: "Nihavent", country: "Turkey",
-  meter: "9/4", bpm: practiceTempo, tempoKind: "arrangement", degrees: modalResponseDegrees["tr.nihavend-yeden53"],
+  meter: "9/4", bpm: 54, tempoKind: "score", degrees: modalResponseDegrees["tr.nihavend-yeden53"],
+  tempoSource: {label:"TRT 63 · ♩ = 54",url:"https://www.repertukul.com/AH-BIR-ATES-VER-SIGARAMI-YAKAYIM-63"},
   source: {label: "MEB · İzmir folk-song analysis · TRT 63, Table 4",
     url: "https://dergipark.org.tr/tr/download/article-file/2839856#page=11"},
   en: "The İzmir/TRT 63 version is documented in G, Nihavent, 9/4. These original voicings include the lower leading tone in the studio's 53-EDO reference. Its source gives no metronome mark: 90 BPM is a practice setting. The separate 10/4 score variant retains its documented 54 BPM.",

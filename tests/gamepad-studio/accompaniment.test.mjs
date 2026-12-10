@@ -4,32 +4,41 @@ import assert from 'node:assert/strict';
 import {Sequencer} from '../../docs/gamepad-studio/sequencer.js';
 import {normalizeAccompaniment,syncAccompaniment,lanePlayer} from '../../docs/gamepad-studio/gamepad-accompaniment.js';
 import {normalizeDrumPattern,drumsAtStep} from '../../docs/gamepad-studio/drum-pattern.mjs';
-import {applyRepertoire,saveSong,applyPersonal} from '../../docs/gamepad-studio/song-presets.js';
+import {songPage} from '../../docs/camera/song-sets.mjs';
+import {songButtons,songSlots,applyRepertoire,saveSong,applyPersonal} from '../../docs/gamepad-studio/song-presets.js';
 import {SONG_REPERTOIRE} from '../../docs/camera/song-repertoire.mjs';
 import {createPlayer,sanitizePlayer} from '../../docs/gamepad-studio/core.js';
 import {Performance} from '../../docs/gamepad-studio/performance.js';
 import {MidiManager} from '../../docs/gamepad-studio/midi.js';
 const nihavend=SONG_REPERTOIRE.find(song=>song.id==='kimseye-etmem-sikayet');
 const chord=nihavend.chords[2].notes.map(({midi,cents})=>midi+cents/100);
+// G minor now comes after the vocal pickup, on the second page.
+function nihavendChords(player){
+  const p=applyRepertoire(player,nihavend), slots=songSlots(p);
+  p.songPage=1;
+  p.buttons=songButtons(p,slots,songPage(nihavend,slots.length,1),1);
+  assert.deepEqual(p.buttons[7].notes,chord);
+  return p;
+}
 const dummyTime={clock:()=>0,setTimer:()=>0,clearTimer:()=>{}};
 
 test('independent pad voices survive tuned chords, dry mute and live loop replay without changing MIDI or accompaniment',()=>{
   const players=[0,1,2,3].map(createPlayer);
-  const p=players[1]=applyRepertoire(players[1],nihavend);
+  const p=players[1]=nihavendChords(players[1]);
   p.noteSound='ney';p.chordSound='oud';p.output='internal';
-  p.buttons[2].sound='kanun';
+  p.buttons[7].sound='kanun';
   const played=[],released=[],events=[];
   const perf=new Performance({getPlayers:()=>players,midi:{noteOn:()=>assert.fail('unexpected MIDI')},
     audio:{noteOn:(pitch,velocity,slot,key,sound)=>played.push([pitch,sound,key]),noteOff:(pitch,slot,key)=>released.push(key)}});
   perf.looper={noteOn:(_,event)=>events.push(event),noteOff(){}};
   perf.running=true;
-  perf.button(1,2,true);
+  perf.button(1,7,true);
   assert.deepEqual(played.map(([pitch,sound])=>[pitch,sound]),chord.map(pitch=>[pitch,'kanun']));
   p.accompaniment={source:1,dry:false};perf.setDryChord(1);
   assert.deepEqual(released,played.map(row=>row[2]));
   p.accompaniment.dry=true;perf.setDryChord(1);
   assert.deepEqual(played.slice(chord.length),played.slice(0,chord.length));
-  perf.button(1,2,false);
+  perf.button(1,7,false);
   perf.replayGesture('take',events[0]);
   assert.deepEqual(played.slice(-chord.length).map(row=>row[1]),chord.map(()=>'kanun'));
   perf.releaseLoopGesture('take',events[0]);
@@ -61,7 +70,7 @@ test('two players independently follow each tuned Nihâvend chord voice; CC64, d
   const msg=[];const port={id:'shared',state:'connected',send(bytes){msg.push([...bytes]);}};
   const midi=new MidiManager();midi.access={outputs:new Map([['shared',port]]),inputs:new Map()};
   const audio={noteOn:(note,v,slot,owner)=>tones.push({note,slot,owner}),noteOff(){},playDrum:(id,v,slot)=>hits.push([id,slot]),releasePrefix(){},setControl(){},panic(){}};
-  ps[0]=applyRepertoire(ps[0],nihavend);
+  ps[0]=nihavendChords(ps[0]);
   for (let id=0;id<2;id++)Object.assign(ps[id],{
     output:'both',midiOutput:'shared',channel:id+1,
     worldBank:{midi:'voices',members:id===0?[4,5,6]:[7,8,9]},
@@ -71,7 +80,7 @@ test('two players independently follow each tuned Nihâvend chord voice; CC64, d
   const clock=new Sequencer({...dummyTime,slotCount:12,onNoteOn:(lane,n,v,o)=>perf.sequenceNoteOn(lanePlayer(lane),n,v,o,lane%2?'bass':'synth'),
     onNoteOff:(lane,n,o)=>perf.sequenceNoteOff(lanePlayer(lane),n,o),onGrid:step=>{for(const p of ps)for(const hit of drumsAtStep(p.accompaniment?.drums,step))perf.drumStep(p.id,hit);}});
   perf.setSequenceTransport(clock);syncAccompaniment(clock,ps);clock.start();
-  perf.button(0,2,true);
+  perf.button(0,7,true);
   assert.deepEqual(tones.filter(t=>t.slot===0).map(t=>t.note),chord);
   assert.equal(tones.find(t=>t.slot===1).note,43);
   assert.deepEqual(chord.map(n=>Number(((n-Math.round(n))*100).toFixed(2))),[0,-5.66,1.89]);
@@ -85,7 +94,7 @@ test('two players independently follow each tuned Nihâvend chord voice; CC64, d
     assert.ok(Math.abs(voice.note + (bend[1]+128*bend[2]-8192)/4096 - pitch)<.00013);
   }
   perf.control(0,'sustain',1,'pedal');
-  perf.button(0,2,false);assert.deepEqual(clock.state(7).chord,[]);
+  perf.button(0,7,false);assert.deepEqual(clock.state(7).chord,[]);
   assert.equal(owners.size,2);perf.control(0,'sustain',0,'pedal');assert.equal(owners.size,0);
   perf.stopPlayer(0,true);
   assert.equal(perf.mutedDrums.has(0),true);assert.equal(perf.mutedDrums.has(1),false);

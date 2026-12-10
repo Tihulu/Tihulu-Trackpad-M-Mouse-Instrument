@@ -89,8 +89,13 @@ test('Pocket and Gamepad persist the exact source bank through their real saniti
   const main = song('ayriliq');
   const pocket = chordBank(JSON.parse(JSON.stringify(songBank(main))));
   assert.equal(pocket.scale, scaleID);
-  exactBank(Array.from({length:5}, (_, i) => pocket.pads[i].notes));
+  const expected=[expectedBank[1],expectedBank[1],[57+22*12/53],expectedBank[1],expectedBank[3]];
+  const checkOpening=actual=>actual.forEach((notes,i)=>{
+    assert.equal(notes.length,expected[i].length);
+    notes.forEach((n,j)=>near(n,expected[i][j],'arranged pitch'));
+  });
+  checkOpening(Array.from({length:5}, (_, i) => pocket.pads[i].notes));
   const gamepad = sanitizePlayer(JSON.parse(JSON.stringify(applyRepertoire(createPlayer(0), main))), 0);
   assert.equal(gamepad.worldBank.scale, scaleID);
-  exactBank(Array.from({length:5}, (_, i) => gamepad.buttons[i].notes ?? [gamepad.buttons[i].note]));
+  checkOpening(Array.from({length:5}, (_, i) => gamepad.buttons[i].notes ?? [gamepad.buttons[i].note]));
 });

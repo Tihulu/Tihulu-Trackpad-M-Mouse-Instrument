@@ -71,7 +71,7 @@ test('Veridis Quo replaces unrelated pitches, keeps controls and round trips the
   source.buttons[14].sound='oud';
   const p=applyRepertoire(source,song), slots=songSlots(p);
   assert.deepEqual(slots,[0,1,2,3,4,5,6,12,13,14,15]);
-  assert.deepEqual(slots.slice(0,8).map(i=>p.buttons[i].label),['Dm','G','Am','F','Dm','G','Am','F']);
+  assert.deepEqual(slots.slice(0,8).map(i=>p.buttons[i].label),['Dm','G','Am','F','E','Dm','G','Am']);
   p.buttons[13].mode='toggle';
   p.buttons=songButtons(p,slots,songPage(song,slots.length,1),1);
   p.songPage=1;
@@ -96,7 +96,7 @@ test('pencil edits follow a single step through set switches and recall, without
   rememberSongEdits(p,[1]);
   p.buttons=songButtons(p,slots,songPage(song,slots.length,1),1);
   p.songPage=1;
-  assert.equal(p.buttons[1].label,'G');
+  assert.equal(p.buttons[1].label,'F');
   const copy=applyPersonal(createPlayer(3),saveSong(memoryStorage(),'Edited step',p));
   const first=songPage(song,slots.length);
   const restored=songButtons(copy,slots,first,0);

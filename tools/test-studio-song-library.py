@@ -477,6 +477,10 @@ def check_ayriliq_other_hosts(page, base):
                 expect(page.locator("#scale")).to_have_value(scale)
             elif host == "pocket":
                 expect(page.locator("#tempo")).to_have_value("132")
+            # The five-pad palette and the arranged first set have different orders.
+            # Row 703 is a brief D, tuned to step 22/53 in the score variant.
+            passing_d = 62 if song_id == AYRILIQ_COMPARISON else 57 + 22 * 12 / 53
+            expected = [expected[1], expected[1], [passing_d], expected[1], expected[3]]
             actual_scale, notes = read_ayriliq_bank(page, host)
             assert actual_scale == scale, (host, song_id, actual_scale)
             assert_bank(notes, expected)

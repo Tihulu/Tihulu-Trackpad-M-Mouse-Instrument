@@ -129,15 +129,15 @@ async function main(url) {
     const after = (await config()).players;
     assert.deepEqual(after.slice(0,3),before.slice(0,3));
     assert.equal(after[3].padPreset,'custom'); assert.equal(after[3].sequence,undefined);
-    assert.equal(await label(2),'G–B–D');
+    assert.equal(await label(4),'G–B–D');
     await page.waitForTimeout(220);
     assert.ok(await page.evaluate(hz=>fixture.tones.some(t=>Math.abs(t.hz-hz)<.01&&!t.ended),p3Hz), 'Other player kept sustaining C4');
     await page.evaluate(()=>fixture.controllers[2].buttons[0]=0);
     await page.waitForFunction(hz=>fixture.tones.filter(t=>Math.abs(t.hz-hz)<.01).every(t=>t.ended),p3Hz);
     const frequencies = [55,55+17*12/53,55+31*12/53].map(n=>440*2**((n-69)/12));
-    await page.evaluate(()=>fixture.controllers[3].buttons[2]=1);
+    await page.evaluate(()=>fixture.controllers[3].buttons[4]=1);
     await page.waitForFunction(list=>fixture.audible() && list.every(hz=>fixture.tones.some(t=>Math.abs(t.hz-hz)<.01&&!t.ended)),frequencies);
-    await page.evaluate(()=>fixture.controllers[3].buttons[2]=0);
+    await page.evaluate(()=>fixture.controllers[3].buttons[4]=0);
     await page.waitForFunction(list=>list.every(hz=>fixture.tones.filter(t=>Math.abs(t.hz-hz)<.01).every(t=>t.ended)),frequencies);
     await page.click('#song-presets');
     await page.click('.song-save summary');
@@ -147,11 +147,11 @@ async function main(url) {
     const id = await page.locator('#song-choice').inputValue();
     await page.click('[data-close-modal]');
     await page.reload();
-    assert.equal(await label(2),'G–B–D');
+    assert.equal(await label(4),'G–B–D');
     await player(1); await choose(id); await page.click('#song-load');
-    assert.equal(await label(2),'G–B–D');
+    assert.equal(await label(4),'G–B–D');
     const recalled = (await config()).players;
-    assert.deepEqual(recalled[1].buttons[2].notes,after[3].buttons[2].notes);
+    assert.deepEqual(recalled[1].buttons[4].notes,after[3].buttons[4].notes);
     assert.deepEqual(recalled[3],after[3]);
     await choose(id);
     await page.click('.song-save summary');
@@ -218,9 +218,9 @@ async function main(url) {
     assert.equal(await page.locator('#route-channel-3').isDisabled(),true);
     assert.equal(await page.inputValue('#route-channel-3'),'1');
     await page.click('#start-button');
-    const pitches=afterJam[3].buttons[2].notes;
+    const pitches=afterJam[3].buttons[4].notes;
     const bent=pitches.map(n=>8192+Math.round((n-Math.round(n))*4096));
-    const chord=wireNotes(await playXbox(2,3));
+    const chord=wireNotes(await playXbox(4,3));
     assert.equal(new Set(chord.map(n=>n.channel)).size,3);
     assert.deepEqual(chord.map(n=>[n.note,n.bend]),pitches.map((n,i)=>[Math.round(n),bent[i]]));
     assert.ok(chord.every(n=>n.channel!==1 && n.channel!==10));
@@ -235,7 +235,7 @@ async function main(url) {
     await page.selectOption('#pad-tuning-3','melody');
     assert.equal(await page.inputValue('#midi-channel'),String(afterJam[3].channel));
     const top=pitches.length-1;
-    assert.deepEqual(wireNotes(await playXbox(2,1)),[{channel:afterJam[3].channel,note:Math.round(pitches[top]),bend:bent[top]}]);
+    assert.deepEqual(wireNotes(await playXbox(4,1)),[{channel:afterJam[3].channel,note:Math.round(pitches[top]),bend:bent[top]}]);
     await page.locator('.pad-card [data-edit-button="0"]').click();
     await page.selectOption('#mapping-type','note');
     await page.fill('#mapping-note','69');await page.fill('#mapping-cents','40');
@@ -264,8 +264,8 @@ async function main(url) {
     assert.equal(await page.locator('.ss-source').getAttribute('target'),'_blank');
     assert.match(await page.locator('#gamepad-song-sets h3').innerText(),/Veridis Quo/);
     const padLabels=()=>page.locator('.song-pads .pad-label').allTextContents();
-    const firstCycle=['Dm','G','Am','F'];
-    assert.deepEqual(await padLabels(),[...firstCycle,...firstCycle,...firstCycle]);
+    const firstCycle=['Dm','G','Am','F','E'];
+    assert.deepEqual(await padLabels(),[...firstCycle,...firstCycle,'Dm','G']);
     assert.deepEqual(await page.locator('.song-position').allTextContents(),Array.from({length:12},(_,i)=>String(i+1)));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
@@ -317,7 +317,7 @@ async function main(url) {
     await page.fill('#pad-label','My second set');
     await page.click('#save-mapping');
     await page.click('.ss-prev');
-    assert.equal(await label(13),'G');
+    assert.equal(await label(13),'E');
     await page.click('.ss-next');
     assert.equal(await label(13),'My second set');
     await page.reload();

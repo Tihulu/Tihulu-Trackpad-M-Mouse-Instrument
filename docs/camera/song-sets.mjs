@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {performanceTimers} from './performance-timers.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
 import {safeSourceURL} from './song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
-import {readOrder,pageChords,stepLimit} from './song-order.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
-export {songPage, readOrder} from './song-order.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
+import {readOrder,pageChords,stepLimit} from './song-order.mjs';
+export {songPage, readOrder} from './song-order.mjs';
 
 // The host owns all sound, note-off and MIDI routing. This component owns only
 // the ordered turns of the score and a single cancellable playback deadline.
@@ -25,7 +25,7 @@ export function mountSongSets(element, options) {
   const allPages=()=>Array.from({length:pages()},(_,i)=>i);
   function keep() {
     try {
-      if(plan.key) globalThis.localStorage?.setItem(plan.key,JSON.stringify({steps:rows,order,loop,follow}));
+      if(plan.key) globalThis.localStorage?.setItem(plan.key,JSON.stringify({revision:2,steps:rows,order,loop,follow}));
       storageFull=false;
     } catch {storageFull=true;}
   }
@@ -108,7 +108,9 @@ export function mountSongSets(element, options) {
     root.dataset.step=String(cursor);
     const name=cursor<0?'':labels?.()?.[cursor] || chords()[cursor]?.label;
     const count=cursor>=0 && cursor<length()? (page*size+cursor+1)+' / '+rows.length:'';
-    find('.ss-position').textContent=[setName(page)+' / '+pages(),name,count].filter(Boolean).join(' · ');
+    const single=cursor>=0 && chords()[cursor]?.notes.length===1;
+    const cue=single && name?t('Note ','Nota ','Ton ')+name:name;
+    find('.ss-position').textContent=[setName(page)+' / '+pages(),cue,count].filter(Boolean).join(' · ');
     const next=turn+1<order.length?order[turn+1]:loop?order[0]:undefined;
     find('.ss-upcoming').textContent=next===undefined?'':'→ '+setName(next);
     root.querySelectorAll('.ss-queue-item').forEach(button=>button.setAttribute('aria-current',String(+button.dataset.turn===turn)));
@@ -184,7 +186,8 @@ export function mountSongSets(element, options) {
       go(target);
     };
     const choices=find('.ss-symbol'), beats=find('.ss-beats');
-    plan.palette.forEach((c,i)=>choices.add(new Option(c.label,i)));
+    const noteName=c=>c.notes.length===1?t('Note ','Nota ','Ton ')+c.label:c.label;
+    plan.palette.forEach((c,i)=>choices.add(new Option(noteName(c),i)));
     const selectStep=i=>{
       activeEdit=i;
       const pair=rows[page*size+i];
@@ -193,7 +196,11 @@ export function mountSongSets(element, options) {
     };
     preview.slice(0,length()).forEach((chord,i)=>{
       const b=button((i+1)+' '+(names[i]||chord.label),'ss-chord',()=>selectStep(i));
-      b.dataset.step=i;current.append(b);
+      b.dataset.step=i;
+      const beats=Number(rows[page*size+i][1].toFixed(3));
+      b.title=noteName(chord)+' · '+beats+' '+t('beats','vuruş','Schläge');
+      b.setAttribute('aria-label',(i+1)+' '+b.title);
+      current.append(b);
     });
     selectStep(Math.min(activeEdit,length()-1));
     const readStep=()=>{
@@ -223,7 +230,9 @@ export function mountSongSets(element, options) {
     // links always go through textContent, Option and validated https URLs.
     root.innerHTML=`
       <div class="ss-top"><strong class="ss-position" aria-live="off"></strong><span class="ss-upcoming"></span>
-        <a class="ss-source" target="_blank" rel="noopener noreferrer" hidden></a></div>
+        <span class="ss-kind"></span>
+        <a class="ss-source" target="_blank" rel="noopener noreferrer" hidden></a>
+        <a class="ss-reference" target="_blank" rel="noopener noreferrer" hidden></a></div>
       <div class="ss-nav">
         <button type="button" class="ss-prev" aria-label="${t('Previous set','Önceki set','Vorheriges Set')}">‹</button>
         <div class="ss-sets"></div>
@@ -267,6 +276,21 @@ export function mountSongSets(element, options) {
       a.title=song.source.label||new URL(url).hostname;
       a.textContent=(song.category==='popular'||song.origin==='imported'?t('Chords','Akorlar','Akkorde'):t('Source','Kaynak','Quelle'))+' ↗';
     }
+    const reference=safeSourceURL(plan.reference);
+    if(reference && plan.reference!==song.source?.url) {
+      const a=find('.ss-reference');
+      a.href=plan.reference;a.hidden=false;
+      a.textContent=t('Changes ↗','Geçişler ↗','Wechsel ↗');
+      a.title=new URL(reference).hostname;
+    }
+    find('.ss-kind').textContent=plan.kind!=='import' && !plan.timed
+      ?t('Practice bank','Çalışma bankası','Übungsbank'):({
+      import:t('Imported','İçe aktarılan','Import'),
+      excerpt:t('Excerpt','Kesit','Ausschnitt'),
+      phrase:t('Phrase','Cümle','Phrase'),
+      cycle:t('Cycle','Döngü','Zyklus'),
+      study:t('Study','Çalışma','Übung')
+    })[plan.kind];
     const sets=find('.ss-sets');
     allPages().forEach(n=>{
       const b=button(setName(n),'ss-set',()=>go(n));
@@ -291,11 +315,15 @@ export function mountSongSets(element, options) {
     };
     find('.ss-note').textContent=[
       plan.kind==='import'?t('Imported chord order.','İçe aktarılan akor sırası.','Importierte Akkordfolge.'):
-      plan.kind==='cycle'?t('Intro and repeating cycle. E is a passing note.','Giriş ve tekrarlanan döngü. Mi geçiş notasıdır.','Intro und Wiederholung. E ist ein Durchgangston.'):
+      !plan.timed?t('Five reference sounds. The source does not establish a timed performance sequence.','Beş referans sesi. Eserin zamanlaması ve geçiş sırası doğrulanamadı.','Fünf Referenztöne. Der zeitliche Ablauf ist nicht belegt.'):
+      song.id==='daft-punk-veridis-quo'?t('The factory loop gives F and the single bass note E two beats each.','Hazır döngüde Fa akoru ve tek bas notası Mi ikişer vuruş sürer.','Im Werkszyklus dauern F und der Basston E je zwei Schläge.'):
+      plan.kind==='cycle'?t('Accompaniment cycle.','Eşlik döngüsü.','Begleitzyklus.'):
+      plan.kind==='excerpt'?t('Short excerpt in the preset tuning.','Preset akorduyla kısa kesit.','Kurzer Ausschnitt in der gewählten Stimmung.'):
       t('Editable practice arrangement.','Düzenlenebilir çalışma eşliği.','Editierbare Übungsbegleitung.'),
       length()<size?t('Extra pads repeat the start and are skipped by Play.','Artan pad’ler baştan tekrar eder. Otomatik çalım bu pad’leri atlar.','Übrige Pads wiederholen den Anfang und werden übersprungen.'):'',
       storageFull?t('Session only. Storage full.','Depolama dolu. Bu oturumda geçerli.','Speicher voll. Nur für diese Sitzung.'):''
     ].filter(Boolean).join(' ');
+    if(plan.evidence && language()==='en')find('.ss-note').textContent+=' '+plan.evidence;
     renderEditor();paint();
   }
   function attach(host) {if(!disposed && root.parentNode!==host)host.replaceChildren(root);}

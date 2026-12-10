@@ -12,7 +12,9 @@
 }
 .song-sets .ss-position{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .song-sets .ss-upcoming{color:#b2beb9;font-size:12px}
-.song-sets .ss-source {margin-left:auto;color:var(--ss-key);font-size:12px;font-weight:650;white-space:nowrap;text-underline-offset:3px}
+.song-sets .ss-kind{font-size:11px;color:#ceded8;border:1px solid #53665f;border-radius:5px;padding:1px 5px}
+.song-sets .ss-source {margin-left:auto}
+.song-sets :is(.ss-source,.ss-reference){color:var(--ss-key);font-size:12px;font-weight:650;white-space:nowrap;text-underline-offset:3px}
 .song-sets .ss-nav{flex-wrap:nowrap}
 .song-sets .ss-sets,.song-sets .ss-order { position:relative; overflow:auto; flex-wrap:nowrap; scrollbar-width:thin; flex:1; padding:2px 0; scrollbar-color:var(--ss-line) transparent }
 .song-sets button,.song-sets select,.song-sets input[type=number],.song-sets summary {

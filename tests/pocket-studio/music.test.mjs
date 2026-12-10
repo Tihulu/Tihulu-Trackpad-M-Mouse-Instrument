@@ -491,7 +491,7 @@ test('two chord pads drive their own arp, bass and drum tracks on one transport'
   };
   engine.setDrumPattern(0,pattern('kick'));engine.setDrumPattern(1,pattern('lowTom'));
   const song=SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53');
-  const tuned=songBank(song).pads[0].notes;
+  const tuned=songBank(song,0,5).pads[19].notes;
   engine.setDirectChords(false,1);
   engine.chordOn('first',tuned,100,0);engine.chordOn('second',[64.25,67],100,1);
   advance(126);
@@ -514,8 +514,8 @@ test('two pad banks preserve separate per-voice bends, sustain and note owners',
   const {engine,wire,route}=setup(t);
   await engine.start();route('chords','helper');
   engine.setRoute('chords',{tuned:true,members:'5-9,11-13'});
-  const bank=songBank(SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53'));
-  const notes=bank.pads[0].notes;
+  const bank=songBank(SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53'),0,5);
+  const notes=bank.pads[19].notes;
   assert.ok(notes.length>=3);
   engine.chordOn('one',notes,100,0);engine.chordOn('two',[notes[0],61.125],100,1);
   engine.control('helper','sustain',1,'pedal');

@@ -20,7 +20,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.goto(process.argv[2]);
     await click('#lang');
     await load('daft-punk-veridis-quo');
-    const cycle=Array(4).fill(['Dm','G','Am','F']).flat();
+    const order=Array(12).fill(['Dm','G','Am','F','E']).flat();
+    const cycle=order.slice(0,16);
     assert.deepEqual(await labels(),cycle);
     assert.equal(await page.getAttribute('.ss-source','href'),'https://www.chordlines.com/daft-punk/veridis-quo');
     assert.deepEqual(await page.locator('#pads .pad-degree span').allTextContents(),cycle.map((_,i)=>String(i+1)));
@@ -29,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await click('#pad-save');await click('.ss-prev');assert.deepEqual(await labels(),cycle);
     await click('.ss-next');assert.equal((await labels())[1],'G solo');
     await click('#pad-edit');await page.selectOption('#pad-slot','1');await click('#pad-reset');
-    assert.deepEqual(await labels(),cycle);
+    assert.deepEqual(await labels(),order.slice(16,32));
     await click('.ss-edit summary');
     for(const width of [320,375,820,1220]){
       await page.setViewportSize({width,height:850});

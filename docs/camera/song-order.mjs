@@ -4,6 +4,24 @@
 import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
 import {studioScales} from './scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
 
+import {popEvents} from './pop-events.mjs';
+import {standardEvents} from './standard-events.mjs';
+import {makamEvents} from './makam-events.mjs';
+import {jazzStudyEvents} from './jazz-study-events.mjs';
+import {easternEvents} from './eastern-events.mjs';
+import {hymnEvents} from './hymn-events.mjs';
+import {worldEvents} from './world-events.mjs';
+
+const reviewed = {
+  ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,
+  'daft-punk-veridis-quo':{
+    status:'cycle',source:'https://www.basstabz.com/veridis-quo/',
+    evidence:'Chordlines identifies the passing E. The bass tab puts F and E together at the turn. Two beats each is the studio timing.',
+    events:Array(12).fill('#1:4 #2:4 #3:4 #4:2 #5:2').join(' ')
+  }
+};
+
+// Previous factory data stays available to recognize saved, unedited queues.
 // Original short accompaniment arrangements in the key of each Tihulu preset.
 // Digits refer to the existing, explicitly tuned voicings. A space separates
 // phrases for readability. No melody, tablature, lyrics or copied song charts.
@@ -51,7 +69,7 @@ const harmonicStudies = {
   'jazz-on-green-dolphin-street':'Cmaj7 Cmaj7 Cm7 Cm7 D7 Dbmaj7 Cmaj7 Cmaj7 Dm7 G7 Cmaj7 Cmaj7 Fm7 Bb7 Ebmaj7 G7'
 };
 export const stepLimit = 2048;
-export function arrangement(song) {
+function previousPlan(song) {
   const palette = [...song.chords];
   const match = String(song.meter || '').match(/(\d+)\/(\d+)/);
   const bar = match ? 4 * Number(match[1]) / Number(match[2]) : 4;
@@ -82,8 +100,6 @@ export function arrangement(song) {
     }
   } else if (Object.hasOwn(studies,song.id)) {
     for (const digit of studies[song.id].replaceAll(' ','')) add(Number(digit)-1);
-    // The descent into the returning Dm is a passing E, not a bar of E major.
-    if (song.id==='daft-punk-veridis-quo') palette[4]={label:'E',notes:[{midi:52,cents:0}]};
   } else if (song.practicePhrase?.length) {
     for (const [finger,length] of song.practicePhrase) add(finger-1,length);
   }
@@ -96,6 +112,67 @@ export function arrangement(song) {
   return {palette,steps,beats,kind:data?.sequence?.length?'import':song.id==='daft-punk-veridis-quo'?'cycle':'study'};
 }
 
+
+const pitchNames=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+// A written single pitch is never passed to the chord parser. Reuse the
+// exact tuned voicing for every #n cue, including microtonal instruments.
+function pitchedCue(symbol) {
+  const notes=symbol.slice(1).split(',').map(spec=>{
+    const [,m,c]=/^(\d{1,3})([+-]\d+(?:\.\d+)?)?$/.exec(spec)??[];
+    return {midi:Number(m),cents:Number(c??0)};
+  });
+  const label=notes.map(({midi})=>pitchNames[midi%12]+(Math.floor(midi/12)-1)).join('–');
+  return {label,notes};
+}
+function writtenChord(symbol) {
+  const chord=chordVoicing(symbol);
+  if(!chord)return null;
+  // Keep new roots near the factory bass register. A slash bass is already
+  // voiced below its chord, and a literal single note always keeps its octave.
+  if(chord.notes[0].midi>=(symbol.includes('/') ? 53 : 55))chord.notes[0].midi-=12;
+  return chord;
+}
+export function arrangement(song) {
+  const prior=previousPlan(song);
+  if(song.importData?.sequence?.length)return prior;
+  const entry=Object.hasOwn(reviewed,song.id)?reviewed[song.id]:undefined;
+  const plan={...prior,kind:entry?.status??(song.practicePhrase?'phrase':'study'),
+    reference:entry?.source, evidence:entry?.evidence, timed:!!(entry?.events||song.practicePhrase?.length)};
+  if(!entry?.events){
+    // Do not invent a universal response after the five available tones.
+    if(!song.practicePhrase && !Object.hasOwn(studies,song.id) && !Object.hasOwn(harmonicStudies,song.id))
+      plan.steps=plan.steps.slice(0,song.chords.length);
+    return plan;
+  }
+  // Keep old palette slots stable, including generated jazz extensions, so a
+  // saved custom step continues to point to the instrument the player chose.
+  const {palette,beats}=plan;
+  const slots=new Map();
+  palette.forEach(({label},i)=>{
+    const symbol=normalizeChordSymbol(label);
+    if(symbol && !slots.has(symbol))slots.set(symbol,i);
+  });
+  plan.steps=entry.events.trim().split(/\s+/).map(token=>{
+    const [raw,duration]=token.split(':');
+    const length=Number(duration??beats);
+    let index;
+    if(/^#[1-5]$/.test(raw))index=Number(raw.slice(1))-1;
+    else {
+      const symbol=raw.startsWith('@')?raw:normalizeChordSymbol(raw);
+      index=slots.get(symbol);
+      if(index===undefined && symbol){
+        const item=symbol.startsWith('@')?pitchedCue(symbol):writtenChord(symbol);
+        if(item){
+          index=palette.length;palette.push(item);slots.set(symbol,index);
+        }
+      }
+    }
+    if(!palette[index] || !(length>=.0625 && length<=32))throw Error('Invalid preset event '+song.id+' '+token);
+    return [index,length];
+  });
+  return plan;
+}
+
 export function readOrder(song, size, scope) {
   const plan=arrangement(song), key=scope ? 'tihulu.songOrder.v1:'+scope+':'+size+':'+song.id : '';
   let saved;
@@ -103,9 +180,15 @@ export function readOrder(song, size, scope) {
   const valid = Array.isArray(saved?.steps) && saved.steps.length>0 && saved.steps.length<=stepLimit &&
     saved.steps.every(pair=>Array.isArray(pair) && pair.length===2 && Number.isInteger(pair[0]) && plan.palette[pair[0]] &&
       Number.isFinite(pair[1]) && pair[1]>=.0625 && pair[1]<=32);
-  const rows = valid ? saved.steps : plan.steps;
+  // The first release stored the entire factory phrase even when the only
+  // user action was turning on Loop. Upgrade those rows and keep real edits.
+  const upgrade=valid && !saved.revision && !song.importData &&
+    JSON.stringify(saved.steps)===JSON.stringify(previousPlan(song).steps);
+  const rows = valid && !upgrade ? saved.steps : plan.steps;
   const pages=Math.ceil(rows.length/size);
-  const order = valid && Array.isArray(saved.order) && saved.order.length && saved.order.length<=stepLimit &&
+  const wasFull=upgrade && Array.isArray(saved.order) && saved.order.length===Math.ceil(saved.steps.length/size)
+    && saved.order.every((v,i)=>v===i);
+  const order = valid && !wasFull && Array.isArray(saved.order) && saved.order.length && saved.order.length<=stepLimit &&
     saved.order.every(i=>Number.isInteger(i) && i>=0 && i<pages) ? saved.order : Array.from({length:pages},(_,i)=>i);
   return {...plan,key,rows,order,loop:saved?.loop===true,follow:saved?.follow===true};
 }

@@ -8,6 +8,16 @@ The reusable player, tuning editor and performance controls follow the
 repository's downstream AGPL-3.0-only licensing policy. Original upstream
 material retains its applicable MIT notice.
 
+## Score-based transitions
+
+The same CC BY-NC-SA 4.0 attribution and source revision apply to SymbTr
+adaptations in `makam-events.mjs`. Each entry identifies its source and
+score rows. The short linking notes retain their individual durations and
+tuning against original accompaniment voicings. Pad reductions omit parts
+of the melody and may hold a drone across a rest. Timings follow the
+identified edition or a studio arrangement. The web app identifies these
+as studies, cycles or excerpts.
+
 ## Kimseye Etmem Şikâyet
 
 Composition by Kemânî Sarkis Efendi (1885–1944).
@@ -135,7 +145,8 @@ tempo interpretations; an unspecified original BPM is not invented.
 
 The main `ah-bir-atas-ver` entry follows **TRT 63 / İzmir**, identified as
 **Nihavent, G, 9/4** in Table 4 of the MEB journal analysis (2024), printed p.803.
-Its source gives no metronome number, so **90 BPM is labelled Practice tempo**.
+The [printed TRT 63 score](https://www.repertukul.com/AH-BIR-ATES-VER-SIGARAMI-YAKAYIM-63)
+supplies the separate **quarter = 54** marking for this 9/4 version.
 The voicings use the existing theoretical 53-EDO Nihavend model with the lower
 leading tone; they are not a measurement of a particular singer.
 
