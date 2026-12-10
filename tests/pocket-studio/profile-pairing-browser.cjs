@@ -71,10 +71,12 @@ async function checkApp(browser,url) {
   await desktop.click('#midi-connect');
   await desktop.waitForFunction(()=>document.querySelector('#receiver-output').value==='test');
   await desktop.locator('#pairing > summary').click();
+  await desktop.locator('#peer-backup > summary').click();
   await desktop.click('#peer-offer');
   await desktop.waitForFunction(()=>document.querySelector('#peer-code').value.startsWith('TM1.O.'));
   await phone.click('#mixer-open');
   await phone.locator('#pairing > summary').click();
+  await phone.locator('#peer-backup > summary').click();
   await phone.locator('#peer-manual > summary').click();
   await phone.fill('#peer-paste',await desktop.inputValue('#peer-code'));
   await phone.click('#peer-join');

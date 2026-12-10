@@ -26,6 +26,7 @@ async function run(url) {
     for(const page of [computer,phone])page.on('pageerror',error=>errors.push(String(error)));
     await computer.goto(url+'#pairing');
     await computer.waitForSelector('body[data-pocket-ready="true"]');
+    await computer.click('#peer-backup > summary');
     await computer.click('#peer-offer');
     assert.match(await computer.textContent('#peer-status'),/Connect MIDI/);
     assert.equal(await computer.locator('#peer-qr-card').isHidden(),true);
