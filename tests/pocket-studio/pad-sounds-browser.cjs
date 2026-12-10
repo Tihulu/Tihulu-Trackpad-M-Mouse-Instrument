@@ -47,7 +47,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       return result;
     });
     assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
-    assert.ok(rows.length>=64);
+    assert.equal(rows.length,110);
     for(const r of rows) {
       assert.ok(Number.isFinite(r.rms)&&r.rms>.001,JSON.stringify(r));
       assert.ok(r.peak>0&&r.peak<=1,JSON.stringify(r));

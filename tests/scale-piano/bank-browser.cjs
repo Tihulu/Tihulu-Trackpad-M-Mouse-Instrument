@@ -3,8 +3,15 @@
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
-const legacy = ['grand-piano','electric-piano','drawbar-organ','baglama','oud','kanun-sampled',
-  'kanun','ney','tanbur','kemence','mey','analog-lead','warm-pad','pulse-keys','sub-bass'];
+const legacy = `
+  grand-piano electric-piano drawbar-organ baglama oud kanun-sampled kanun ney
+  tanbur kemence mey analog-lead warm-pad pulse-keys sub-bass bright-piano
+  upright-piano reed-electric-piano clavinet harpsichord church-organ reed-organ accordion nylon-guitar
+  steel-guitar muted-guitar harp mandolin violin viola cello string-ensemble
+  flute clarinet oboe bassoon trumpet french-horn trombone marimba
+  vibraphone glockenspiel tubular-bell celesta finger-bass picked-bass acoustic-bass glass-pad
+  soft-lead saw-pad
+`.trim().split(/\s+/);
 const storeKey = 'tihulu-scale-piano-v1';
 
 function midiFixture() {
@@ -38,9 +45,9 @@ async function run(url,stageURL) {
       if(!response.ok)throw Error('Sound catalogue HTTP '+response.status);
       return response.json();
     });
-    assert.equal(catalog.presets.length,50);assert.equal(catalog.groups.length,10);
-    assert.deepEqual(catalog.presets.slice(0,15).map(p=>p.id),legacy,'existing sound IDs and order remain stable');
-    assert.equal(await page.locator('#soundBank option').count(),11);
+    assert.equal(catalog.presets.length,96);assert.equal(catalog.groups.length,14);
+    assert.deepEqual(catalog.presets.slice(0,50).map(p=>p.id),legacy,'existing sound IDs and order remain stable');
+    assert.equal(await page.locator('#soundBank option').count(),15);
     assert.equal(await page.inputValue('#preset'),'grand-piano');
     await checkChoices(page,catalog);
 
@@ -68,15 +75,48 @@ async function run(url,stageURL) {
     await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
     assert.equal(await page.inputValue('#soundBank'),'turkish');assert.equal(await page.inputValue('#preset'),'oud');
     assert.equal(await page.locator('html').getAttribute('lang'),'tr');
+    // Search works across banks and languages, even with an ASCII keyboard.
+    await page.click('#openSoundFinder');
+    assert.equal(await page.locator('[data-sound]').count(),96);
+    assert.equal(await page.locator('#soundSearch').evaluate(n=>n===document.activeElement),true);
+    for(const [query,count] of [['turk',16],['Turkish',16],['KAYIT',1],['zzzxxx',0],['yayli tanbur',1],['CUMBUS',1]]){
+      await page.fill('#soundSearch',query);
+      assert.equal(await page.locator('[data-sound]').count(),count,query);
+    }
+    assert.equal(await page.innerText('[data-sound=cumbus] strong'),'Cümbüş');
+    await page.click('[data-favorite=cumbus]');
+    await page.click('[data-preview=cumbus]');
+    await page.waitForSelector('[data-preview=cumbus][aria-pressed=true]');
+    assert.equal(await page.inputValue('#preset'),'oud');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#soundFinder',{state:'hidden'});
+    assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).preset,storeKey),'oud');
+    await page.reload();await page.click('#openSoundFinder');await page.click('#favoriteFilter');
+    assert.deepEqual(await page.locator('[data-sound]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sound)),['cumbus']);
+    await page.click('[data-favorite=cumbus]');
+    assert.equal(await page.locator('[data-sound]').count(),0);
+    await page.click('#favoriteFilter');await page.fill('#soundSearch','music box');
+    await page.press('#soundSearch','Enter');
+    assert.equal(await page.inputValue('#preset'),'music-box');assert.equal(await page.inputValue('#soundBank'),'percussion');
+    await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
+    assert.equal(await page.inputValue('#preset'),'music-box');
     await page.click('#lang');await page.selectOption('#soundBank','all');
 
     // A built-in sound must never pretend to select an external instrument patch.
     await page.click('#connect');await page.selectOption('#output','bank-test');
     await page.selectOption('#mode','midi');
     assert.equal(await page.isDisabled('#preset'),true);assert.equal(await page.isDisabled('#soundBank'),true);
+    assert.equal(await page.isDisabled('#openSoundFinder'),true);
     assert.match(await page.innerText('#soundInfo'),/MIDI instrument supplies the sound/);
     await page.selectOption('#mode','both');assert.equal(await page.isDisabled('#preset'),false);
     await page.evaluate(()=>soundBankMessages.length=0);
+    await page.click('#openSoundFinder');
+    await page.fill('#soundSearch','zurna');await page.click('[data-preview=zurna]');
+    await page.waitForSelector('[data-preview=zurna][aria-pressed=true]');
+    await page.waitForSelector('[data-preview=zurna][aria-pressed=false]');
+    assert.deepEqual(await page.evaluate(()=>soundBankMessages),[],'auditions do not send any MIDI');
+    await page.click('[data-sound=zurna]');
+    assert.equal(await page.inputValue('#preset'),'zurna');
     await page.selectOption('#preset','drawbar-organ');await page.selectOption('#preset','kanun-sampled');
     assert.match(await page.innerText('#soundInfo'),/Choose the MIDI destination/);
     assert.equal(await page.evaluate(()=>soundBankMessages.some(([s,c])=>(s&240)===192||((s&240)===176&&(c===0||c===32)))),false,
@@ -85,6 +125,12 @@ async function run(url,stageURL) {
 
     for(const width of [320,390,480,768,1280]) {
       await page.setViewportSize({width,height:900});
+      await page.click('#openSoundFinder');
+      assert.ok(await page.evaluate(()=>['soundFinder','soundResults','soundSearch'].every(id=>{
+        const element=document.getElementById(id),box=element.getBoundingClientRect();
+        return element.scrollWidth<=element.clientWidth+1 && box.left>=0 && box.right<=innerWidth+1;
+      })), 'finder fits '+width);
+      await page.click('#closeSoundFinder');
       const sizes=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,
         controls:['soundBank','preset'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,width:r.width};})}));
       assert.ok(sizes.overflow<=1,'no page overflow at '+width);
@@ -92,7 +138,8 @@ async function run(url,stageURL) {
     }
     // Existing saved sounds survive the new grouping. Inconsistent/obsolete filters recover.
     for(const preset of legacy) {
-      await page.evaluate(({key,preset})=>localStorage.setItem(key,JSON.stringify({preset,soundBank:'mallets'})),{key:storeKey,preset});
+      const soundBank=catalog.presets.find(p=>p.id===preset).group==='mallets'?'keys':'mallets';
+      await page.evaluate(({key,preset,soundBank})=>localStorage.setItem(key,JSON.stringify({preset,soundBank})),{key:storeKey,preset,soundBank});
       await page.reload();await page.waitForSelector('#preset option',{state:'attached'});
       assert.equal(await page.inputValue('#preset'),preset,'saved '+preset);
       assert.equal(await page.inputValue('#soundBank'),'all');
@@ -113,7 +160,9 @@ async function run(url,stageURL) {
       const frame=await element.contentFrame();await frame.waitForSelector('#preset option',{state:'attached'});
       await checkChoices(frame,catalog);
       await frame.selectOption('#soundBank','mallets');
-      const selected=catalog.presets.filter(p=>p.group==='mallets').at(-1).id;
+      await checkChoices(frame,catalog,'en','mallets');
+      await frame.selectOption('#soundBank','percussion');
+      const selected=catalog.presets.filter(p=>p.group==='percussion').at(-1).id;
       await frame.selectOption('#preset',selected);
       assert.equal(await frame.inputValue('#preset'),selected,'Stage uses the same sound bank');
       await page.reload();
@@ -122,7 +171,7 @@ async function run(url,stageURL) {
       assert.equal(await reloaded.inputValue('#preset'),selected,'Stage restores the stable selected sound');
     }
     assert.deepEqual(errors,[],'no application exceptions');
-    console.log('Scale sound banks passed: 50 named sounds, 10 filters, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
+    console.log('Scale sound banks passed: 96 named sounds, 14 filters, auditions, favorites and search, recorded/model behavior, saved IDs, TR/EN, MIDI-only routing and 320–1280 px'+(stageURL?', embedded Stage and reload.':'.'));
     await context.close();
   } finally {await browser.close();}
 }
