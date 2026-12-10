@@ -1,11 +1,11 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.733771ee9bc73cee6de173886aa89f550238f4fd.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.733771ee9bc73cee6de173886aa89f550238f4fd.mjs";
-import {matchesSongSearch} from "./song-search.733771ee9bc73cee6de173886aa89f550238f4fd.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.733771ee9bc73cee6de173886aa89f550238f4fd.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {matchesSongSearch} from "./song-search.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.733771ee9bc73cee6de173886aa89f550238f4fd.mjs";
+import {studioScales} from "./scale-catalog.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";

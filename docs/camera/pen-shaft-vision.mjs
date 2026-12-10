@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {findColorShafts} from './pen-color-shafts.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs';
+import {findColorShafts} from './pen-color-shafts.33741e00779f7290767c12852936c378bb28a33d.mjs';
 
 // Coordinates are always relative to the unmirrored camera frame.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));

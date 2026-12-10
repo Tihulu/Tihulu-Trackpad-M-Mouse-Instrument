@@ -1,7 +1,7 @@
-import {performanceTimers} from './performance-timers.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs';
-import {cameraLanguage} from "./camera-language.7b8beb28b55fde99c1f0ce516369e905b24fbc9d.mjs";
+import {performanceTimers} from './performance-timers.33741e00779f7290767c12852936c378bb28a33d.mjs';
+import {cameraLanguage} from "./camera-language.33741e00779f7290767c12852936c378bb28a33d.mjs";
 
-const notes = {kick:36, snare:38, hat:42, openHat:46, highTom:50, midTom:47, lowTom:45, crash:49, clap:39, rim:37, ride:51, cowbell:56};
+import {drumVoices} from "./drums.33741e00779f7290767c12852936c378bb28a33d.mjs";
 const preference = "tihulu.handStudio.drumOutput.v1";
 
 // All percussion uses GM channel 10. Release just the notes this page owns.
@@ -96,8 +96,8 @@ export function mountDrumMidi(onChange) {
     get ready(){const port=selected();return mode.value!=="synth" && port!==null && !debt.has(port.id);},
     get held(){return sounding.size>0;},
     hit(id,velocity,owner) {
-      if (!this.ready || !Object.hasOwn(notes,id) || !Number.isFinite(velocity)) return false;
-      const port=selected(),note=notes[id];
+      if (!this.ready || typeof id!=="string" || !Object.hasOwn(drumVoices,id) || !Number.isFinite(velocity)) return false;
+      const port=selected(),note=drumVoices[id].note;
       release(note);
       if (debt.has(port.id)) return false;
       try {
