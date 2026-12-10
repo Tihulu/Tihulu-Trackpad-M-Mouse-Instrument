@@ -1,4 +1,11 @@
 {
+  "Show phone pairing QR": "Telefon eşleştirme QR kodunu göster",
+  "Scan with the phone camera and open the link within 60 seconds. This private QR works once.": "Telefon kamerasıyla tarayıp bağlantıyı 60 saniye içinde aç. Bu özel QR kodu tek kullanımlıktır.",
+  "Pair manually": "Elle eşleştir",
+  "Copy address only": "Yalnızca adresi kopyala",
+  "Test this address on this Mac": "Bu adresi bu Mac’te dene",
+  "Open this address and enter the one-time invitation on the phone.": "Telefonda bu adresi açıp tek kullanımlık davet kodunu gir.",
+  "Cancel invitation": "Daveti iptal et",
   "Drum layout": "Davul düzeni",
   "Original native layout (8 controls)": "İlk yerel düzen (8 kontrol)",
   "Play the face buttons, shoulders, triggers, stick clicks and D-pad on MIDI channel 10.": "Ön ve omuz düğmeleri, tetikler, çubuk tıklamaları ve yön tuşlarıyla MIDI kanal 10’da çal.",
@@ -629,5 +636,17 @@
   "Test note released": "Test notası bırakıldı",
   "Panel language": "Panel dili",
   "App language": "Uygulamanın dili",
-  "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in your DAW. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": "Yerel test notası TIHULU Instrument Builder girişinden gelir. DAW’da yazılım enstrümanı kanalını kayda hazırlayıp bu girişi seç. Çalarken telefonun veya tabletin ayrı MIDI bağlantı noktasını da kullanabilirsin. Başka bir cihaza göndermek için yukarıdan cihazın MIDI hedefini ve kanalı seç."
+  "The local test note uses TIHULU Instrument Builder. Select that input on a record-enabled software instrument track in your DAW. A performance can also use its separate phone or tablet port. To send your performance to another device, select its connected MIDI destination and channel above.": "Yerel test notası TIHULU Instrument Builder girişinden gelir. DAW’da yazılım enstrümanı kanalını kayda hazırlayıp bu girişi seç. Çalarken telefonun veya tabletin ayrı MIDI bağlantı noktasını da kullanabilirsin. Başka bir cihaza göndermek için yukarıdan cihazın MIDI hedefini ve kanalı seç.",
+  "Brush trio": "Fırçalı caz üçlüsü",
+  "808 · sub & snap": "808 · bas ve şıklatma",
+  "909 · club": "909 · kulüp",
+  "Synthwave · gated": "Synthwave · kesik yankı",
+  "Metal · double kick": "Metal · çift pedal",
+  "Breakbeat · chopped": "Breakbeat · kesik ritim",
+  "Davul & darbuka": "Davul ve darbuka",
+  "Bendir & kudum": "Bendir ve kudüm",
+  "Tabla · bayan & dayan": "Tabla · bayan ve dayan",
+  "Cajón · unplugged": "Cajón · akustik",
+  "Samba · batucada": "Samba · batucada",
+  "Taiko & gong": "Taiko ve gong"
 }

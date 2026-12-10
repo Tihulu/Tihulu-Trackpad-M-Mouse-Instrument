@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sequencePart } from './sequence-settings.js';
 export const isPitched = binding => binding?.type === 'note' || binding?.type === 'chord';
+// An empty chord choice follows the note sound, even after the player changes instruments.
+export const padSoundFor = (player, chord = false, override) =>
+  override || (chord && player?.chordSound) || player?.noteSound || 'keys';
 export const isPedal = binding => binding?.type === 'control' && ['sustain', 'cc:64'].includes(binding.action);
 
 export function padDuration(player) {

@@ -7,6 +7,7 @@ import NoSpeakerMac
 
 struct RemoteLoopbackPanel: View {
     @EnvironmentObject private var studio: StudioController
+    @AppStorage("macStudioLanguage") private var language = "en"
     let patch: InstrumentPatch
     @Binding var sendMIDI: Bool
     var syntheticSource: SensorSource? = nil
@@ -141,7 +142,8 @@ struct RemoteLoopbackPanel: View {
                         }
                         do {
                             let transport = try choice.makeLoopbackTransport(endpoint: endpoint)
-                            let page = try choice.makeLoopbackPageServer(endpoint: endpoint)
+                            let page = try choice.makeLoopbackPageServer(endpoint: endpoint,
+                                                                         pocketInvitationQR: pocketPreset != nil)
                             studio.startInstrumentPatch(sendMIDI: sendMIDI, physical: true, remoteTransport: transport,
                                                         remotePage: page, remoteDraft: patch, synthetic: syntheticSource,
                                                         separateRemoteMIDI: separatePlayerMIDI,
@@ -229,10 +231,15 @@ struct RemoteLoopbackPanel: View {
         }
     }
 
+    private func pocketText(_ text: String) -> String {
+        pocketDAWText(text, language: language)
+    }
+
     private func browserPairing(for endpoint: RemoteEndpoint) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let pocketQR = pocketPreset != nil && !endpoint.isLoopback
+        return VStack(alignment: .leading, spacing: 7) {
             Text(studio.patchRemotePageReady ? "HTTPS controller ready" : "HTTPS controller not ready").font(.caption)
-            if studio.patchRemotePageReady {
+            if studio.patchRemotePageReady && !pocketQR {
                 Text(endpoint.isLoopback ? "Test address for this Mac" : "Scan or open this address on the phone or tablet")
                     .font(.subheadline.bold())
                 Text(endpoint.pageURL).font(.caption.monospacedDigit()).textSelection(.enabled)
@@ -257,7 +264,7 @@ struct RemoteLoopbackPanel: View {
                 Text("Off by default. If enabled, the paired device can read its mapped MIDI channels, notes and controls. Other device mappings and patch names are not shared. Disconnect the peer to withdraw access; already disclosed information cannot be recalled.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Button("Create one-time browser invitation") {
+            Button(pocketQR ? pocketText("Show phone pairing QR") : "Create one-time browser invitation") {
                 let consent = shareMappingDetails
                 let labels = consent && shareMappingLabels
                 clearInvitation()
@@ -277,10 +284,35 @@ struct RemoteLoopbackPanel: View {
                 Text(invitationSharesMapping ? "This invitation shares MIDI destination details." : "This invitation keeps MIDI destination details hidden.")
                     .font(.caption)
                 Text(invitationSharesLabels ? "Custom labels shared." : "Custom labels hidden.").font(.caption)
-                Text(invitation).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                Text("Enter into the controller page within 60 seconds. Treat this invitation as a password.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Cancel invitation") { clearInvitation() }
+                if pocketQR {
+                    Text(pocketText("Scan with the phone camera and open the link within 60 seconds. This private QR works once."))
+                        .font(.callout)
+                    RemoteAddressCode(address: endpoint.pageURL + "#pocket=" + invitation, isInvitation: true)
+                        .id(invitation)
+                        .privacySensitive()
+                    DisclosureGroup(pocketText("Pair manually")) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            RemoteAddressCode(address: endpoint.pageURL)
+                            Text(endpoint.pageURL).font(.caption.monospacedDigit()).textSelection(.enabled)
+                            Button(pocketText("Copy address only")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(endpoint.pageURL, forType: .string)
+                            }
+                            Button(pocketText("Test this address on this Mac")) {
+                                if let url = URL(string: endpoint.pageURL) { NSWorkspace.shared.open(url) }
+                            }
+                            Text(pocketText("Open this address and enter the one-time invitation on the phone."))
+                                .font(.caption)
+                            Text(invitation).font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled).privacySensitive()
+                        }
+                    }
+                } else {
+                    Text(invitation).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    Text("Enter into the controller page within 60 seconds. Treat this invitation as a password.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button(pocketQR ? pocketText("Cancel invitation") : "Cancel invitation") { clearInvitation() }
             }
         }
     }
@@ -307,14 +339,16 @@ struct RemoteLoopbackPanel: View {
 
 private struct RemoteAddressCode: View {
     let address: String
+    var isInvitation = false
     @State private var image: NSImage?
 
     var body: some View {
         Group {
             if let image {
                 Image(nsImage: image).interpolation(.none).resizable()
-                    .frame(width: 160, height: 160)
-                    .accessibilityLabel("QR code for controller page address")
+                    .frame(width: isInvitation ? 200 : 160, height: isInvitation ? 200 : 160)
+                    .padding(isInvitation ? 20 : 0).background(Color.white)
+                    .accessibilityLabel(isInvitation ? "One-time Pocket pairing QR code" : "QR code for controller page address")
             } else {
                 Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
             }

@@ -86,6 +86,7 @@ export function applyBank(player,bank) {
     if(buttons[i]?.type==='control')continue;
     const notes=tonesForDegree(bank,i), mode=['hold','oneshot','toggle'].includes(buttons[i]?.mode)&&buttons[i]?.type!=='drum'?buttons[i].mode:'hold';
     buttons[i]=notes.length===0?{type:'off'}:notes.length===1?{type:'note',note:notes[0],mode}:{type:'chord',notes,mode};
+    if (notes.length && player.buttons[i]?.sound) buttons[i].sound = player.buttons[i].sound;
   }
   return {...player,worldBank:bank,buttons,padPreset:player.sequence?player.padPreset:'custom'};
 }

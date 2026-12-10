@@ -35,7 +35,7 @@ export function makeDrumEditor({t, read, assign}) {
   return open;
 }
 
-export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded, setLoaded}) {
+export function makePadLibrary({t, language, getPart, getBank, getDrumTone, loadBank, loaded, setLoaded}) {
   const dialog=el('pad-presets'), family=el('library-family'), tradition=el('library-tradition'), scale=el('library-scale'), item=el('library-item'), style=el('library-style');
   let part='chords', personal=[], factory=[];
   const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
@@ -119,14 +119,14 @@ export function makePadLibrary({t, language, getPart, getBank, loadBank, loaded,
     const row=current();if(!row)return;
     const mine=family.value==='mine';
     const song=!mine && part==='chords';
-    loadBank(part,song?songBank(row):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined);
+    loadBank(part,song?songBank(row):row.bank,{id:mine?row.id:'',name:mine?row.name:language()==='tr'?(row.titleTR||row.title):row.title},song?row.bpm:undefined,row.kit);
     dialog.close();
   };
   function saveBank(id) {
     const name=el('library-name').value.trim();
     if(!name){el('library-name').focus();return;}
     try {
-      const activeId=writePreset(localStorage,part,name,getBank(part),id);
+      const activeId=writePreset(localStorage,part,name,getBank(part),id,getDrumTone());
       setLoaded(part,{id:activeId,name});
       personal=readPresets(localStorage,part);
       family.value='mine';groupChanged();fillItems(activeId);

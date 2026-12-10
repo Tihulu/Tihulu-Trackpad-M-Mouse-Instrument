@@ -95,7 +95,7 @@ export function mountDawPairing(root,{midi,parts,language,connectMidi,routeParts
     }
     pairing.open=true;
     pairing.scrollIntoView({block:'start'});
-    const control=['peer-scan','peer-offer'].map(id=>document.getElementById(id)).find(node=>node&&!node.disabled&&!node.hidden);
+    const control=['peer-quick','peer-scan','peer-offer'].map(id=>document.getElementById(id)).find(node=>node&&!node.disabled&&!node.hidden);
     control?.focus({preventScroll:true});
   };
   copyAddress.onclick=async()=>{

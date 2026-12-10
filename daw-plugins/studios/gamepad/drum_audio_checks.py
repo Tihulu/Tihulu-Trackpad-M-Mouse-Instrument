@@ -5,7 +5,7 @@
 def check_drum_audio(page):
     return page.evaluate("""async () => {
       const {SoundEngine} = await import('./audio.js');
-      const {DRUMS} = await import('./drum-kits.js');
+      const {DRUMS,DRUM_KIT_TONES} = await import('./drum-kits.js');
       const {normalizeDrumPattern, chooseDrumStyle, drumsAtStep} = await import('./drum-pattern.mjs');
       function assert(value, reason) { if (!value) throw new Error(reason); }
       async function render(voice, kit='studio', velocity=110, player=0) {
@@ -50,7 +50,7 @@ def check_drum_audio(page):
           assert(difference(loud,sound) > .0005, 'Indistinguishable voices '+id+' / '+other);
         voices.push([id,loud]);
       }
-      const kits=['studio','electronic','lofi','jazz','funk','rock','house','hiphop','reggae','latin','hand','anatolian'];
+      const kits=DRUM_KIT_TONES.map(kit=>kit.id);
       const kicks=[];
       for (const kit of kits) {
         const sound=await render('kick',kit);

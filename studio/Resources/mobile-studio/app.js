@@ -3,12 +3,13 @@ import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
-import {bankKey,pitchName,resolvePad,voicings,validPad} from './pad-bank.js';
+import {bankKey,pitchName,resolvePad,voicings,validPad,soundOptions,soundName} from './pad-bank.js';
 import {PAD_COUNT,chordBank,drumBank,scaleFamily} from './pad-library.js';
+import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
-import {MusicEngine, PATTERNS, DEFAULT_CHANNELS} from './music.js';
+import {MusicEngine, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone} from './music.js';
 import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
@@ -35,6 +36,7 @@ function padProfile(raw={}) {
   const profile={
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
     voicing:choices(raw.voicing,voicings,'stack'), customBanks:{}, latch:raw.latch===true,
+    sound:partSound('chords',raw.sound ?? raw.activeBank?.sound), drumTone:drumTone(raw.drumTone),
     drums:drumBank(raw.drums),activeBank:chordBank(raw.activeBank),directChords:raw.directChords!==false,
     loadedBanks:{chords:raw.loadedBanks?.chords??null,drums:raw.loadedBanks?.drums??null},
     sequences:{},drumPattern:normalizeDrumPattern(raw.drumPattern),
@@ -46,7 +48,7 @@ function padProfile(raw={}) {
   }
   for(const part of sequenceParts) {
     const old=raw.sequences?.[part];
-    profile.sequences[part]={enabled:old?.enabled===true, rate:choices(old?.rate,['1/4','1/8','1/16'],'1/8'),
+    profile.sequences[part]={enabled:old?.enabled===true, sound:partSound(part,old?.sound), rate:choices(old?.rate,['1/4','1/8','1/16'],'1/8'),
       pattern:choices(old?.pattern,PATTERNS[part],part==='arp'?'up':'groove')};
   }
   return profile;
@@ -59,6 +61,7 @@ savedNoteRanges.air = normalizeNoteRange(Object.hasOwn(saved.noteRanges || {},'a
 const settings = {
   ...padProfile(saved), secondPads:padProfile(saved.secondPads||{}), tabletop:tablePreferences(saved.tabletop),
   trackpad:{
+    sound:partSound('trackpad',saved.trackpad?.sound),
     mode:choices(saved.trackpad?.mode,['fretted','fretless','drums'],'fretted'),
     vibrato:saved.trackpad?.vibrato!==false,
     root:choices(saved.trackpad?.root ?? saved.root,[...Array(12).keys()],0),
@@ -156,6 +159,25 @@ function selectOptions(el,values,selected,label=t) {
   el.replaceChildren(...values.map(v=>new Option(label(v),v)));
   el.value=String(selected);
 }
+function fillTones(select,selected) {
+  select.replaceChildren(...DRUM_KIT_TONES.map(({id,name})=>new Option(name[displayLanguage]||name.en,id)));
+  select.value=selected;
+  select.title=t('localSoundInfo');
+}
+function setKitTone(value) {
+  const pads=editProfile();
+  pads.drumTone=drumTone(value);
+  engine.setDrumTone(pads.drumTone,editGroup());
+  for(const id of ['drum-tone','trackpad-tone','rhythm-tone'])$('#'+id).value=pads.drumTone;
+  save();
+}
+$('#rhythm-tone').onchange=$('#drum-tone').onchange=e=>setKitTone(e.target.value);
+$('#chord-sound').onchange=e=>{
+  const pads=editProfile();
+  pads.sound=partSound('chords',e.target.value);
+  engine.setPartSound('chords',pads.sound,editGroup());
+  save();
+};
 function signal(key) { signalKey=key; $('#signal-value').textContent=t(key); }
 let observedAudioContext;
 function audioUI() {
@@ -244,6 +266,13 @@ function renderTrackpad(languageOnly=false) {
   $('#trackpad-vibrato').checked=prefs.vibrato;
   for(const id of ['root','octave','scale','vibrato'])$('#trackpad-'+id).closest('label').hidden=drums;
   $('#trackpad-kits').hidden=$('#trackpad-edit-drums').hidden=!drums;
+  $('#trackpad-sound').closest('label').hidden=drums;
+  $('#trackpad-tone').closest('label').hidden=!drums;
+  if(drums)fillTones($('#trackpad-tone'),settings.drumTone);
+  else {
+    soundOptions($('#trackpad-sound'),prefs.sound,displayLanguage);
+    $('#trackpad-sound').title=t('localSoundInfo');
+  }
   selectOptions($('#trackpad-root'),[...Array(12).keys()],prefs.root,n=>noteNames[displayLanguage][n]);
   selectOptions($('#trackpad-octave'),trackpadOctaves,prefs.octave,String);
   const explicitRange=engine.getNoteRange('trackpad'),range=explicitRange ?? trackpadDefaultRange(prefs);
@@ -305,6 +334,12 @@ vibratoLabel.addEventListener('click',event=>{
   }
 },true);
 $('#trackpad-controls').addEventListener('change',event=>{
+  if(event.target.id==='trackpad-tone') {setKitTone(event.target.value);return;}
+  if(event.target.id==='trackpad-sound') {
+    settings.trackpad.sound=partSound('trackpad',event.target.value);
+    engine.setPartSound('trackpad',settings.trackpad.sound);save();
+    return;
+  }
   if(event.target.id==='trackpad-note-low' || event.target.id==='trackpad-note-high') {
     const range=engine.getNoteRange('trackpad') ?? trackpadDefaultRange(settings.trackpad),n=Number(event.target.value);
     engine.setNoteRange('trackpad',event.target.id.endsWith('-low') ? {low:n,high:Math.max(n,range.high)} : {low:Math.min(n,range.low),high:n});
@@ -356,15 +391,19 @@ function playPad(owner,i,part=mode) {
   held.set(owner,item);
   if(kind==='drums') {
     const drum=pads.drums[i], revision=drumRevision[group];
-    perform(()=>{if(revision===drumRevision[group] && drum===pads.drums[i])engine.drum(drum);});
+    perform(()=>{if(revision===drumRevision[group] && drum===pads.drums[i])engine.drum(drum,110,'live',group);});
   } else if(pads.latch) {
     if(latched[group]===i) unlatch(group);
     else {
       latched[group]=i;
-      perform(()=>{if(latched[group]===i)engine.chordOn(seatPart('latch',group),chord(i,group).notes,100,group);});
+      perform(()=>{if(latched[group]===i)playChord(seatPart('latch',group),i,group);});
     }
-  } else perform(()=>{if(held.get(owner)===item)engine.chordOn(owner,chord(i,group).notes,100,group);});
+  } else perform(()=>{if(held.get(owner)===item)playChord(owner,i,group);});
   lightPads();
+}
+function playChord(owner,index,group) {
+  const pad=chord(index,group);
+  engine.chordOn(owner,pad.notes,100,group,false,pad.sound);
 }
 // Touch contacts on different windows must remain independent even if DOM
 // focus moves or the browser releases implicit pointer capture early.
@@ -399,7 +438,7 @@ function labelPad(el,part,i,c,d) {
   const isChord=basePart(part)==='chords';
   el.querySelector('.pad-degree span').textContent=isChord?c.degree:'MIDI '+d.note;
   el.querySelector('strong').textContent=isChord?c.name:d.name||t(d.voice);
-  el.querySelector('small').textContent=isChord?t(c.quality):shortcuts[i].toUpperCase();
+  el.querySelector('small').textContent=isChord?(c.sound?soundName(c.sound,displayLanguage):t(c.quality)):shortcuts[i].toUpperCase();
 }
 function makePads(grid=$('#pads'),part=mode) {
   grid.replaceChildren();
@@ -418,6 +457,7 @@ function makePads(grid=$('#pads'),part=mode) {
 const patternLabel=id=>t(({root:'rootPattern',octave:'octavePattern',arp:'arpPattern'})[id]||id);
 function renderLanes() {
   const group=editGroup(),pads=profile(group);
+  fillTones($('#rhythm-tone'),pads.drumTone);
   const host=$('#lanes');host.replaceChildren();
   for(const part of sequenceParts) {
     const lane=document.createElement('section'),state=pads.sequences[part];lane.className='lane '+part;
@@ -434,6 +474,13 @@ function renderLanes() {
       selectOptions(sel,key==='rate'?['1/4','1/8','1/16']:PATTERNS[part],state[key],key==='rate'?v=>v:patternLabel);
       sel.onchange=()=>{state[key]=sel.value;engine.setSequence(part,state,group);save();};
     }
+    const field=document.createElement('label'),caption=document.createElement('span'),sound=document.createElement('select');
+    field.className='sound-option';caption.textContent=t('internalVoice');sound.id=part+'-sound';
+    sound.title=t('localSoundInfo');
+    soundOptions(sound,state.sound,displayLanguage);
+    sound.onchange=()=>{state.sound=partSound(part,sound.value);engine.setPartSound(part,state.sound,group);save();};
+    field.append(caption,sound);
+    lane.querySelector('.lane-settings').append(field);
     host.append(lane);
   }
   if(drumPatternView)drumPatternView.set(pads.drumPattern,displayLanguage);
@@ -664,6 +711,14 @@ function renderInstrument(languageOnly=false) {
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
   $('#drum-edit').hidden=mode!=='drums'&&!ensemble;paintDirect();
+  $('#chord-sound-row').hidden=!chordSettings;
+  $('#drum-tone-row').hidden=mode!=='drums'&&!ensemble;
+  $('#open-pad-library').textContent=t(mode==='drums'?'trackpadKits':'padPresets');
+  if(chordSettings) {
+    soundOptions($('#chord-sound'),pads.sound,displayLanguage);
+    $('#chord-sound').title=t('localSoundInfo');
+  }
+  if(mode==='drums'||ensemble)fillTones($('#drum-tone'),pads.drumTone);
   const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad',trackpad:'trackpad'};
   $('#return-scale').hidden=!chordSettings||!pads.activeBank;
   $('#play-title').textContent=pads.loadedBanks[mode]?.name||t(title[mode]);$('#deck-label').textContent=t(({chords:'poly',drums:'perc',air:'continuous',helper:'controller',trackpad:'poly'})[mode]);
@@ -715,9 +770,14 @@ function renderText(languageOnly=false){
 for(const el of all('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 for(const group of [0,1]){
   const pads=profile(group);
-  for(const part of sequenceParts)engine.setSequence(part,pads.sequences[part],group);
+  engine.setPartSound('chords',pads.sound,group);engine.setDrumTone(pads.drumTone,group);
+  for(const part of sequenceParts) {
+    engine.setPartSound(part,pads.sequences[part].sound,group);
+    engine.setSequence(part,pads.sequences[part],group);
+  }
   engine.setDrumPattern(group,pads.drumPattern);engine.setDirectChords(pads.directChords,group);
 }
+engine.setPartSound('trackpad',settings.trackpad.sound);
 $('#table-bank-group').onchange=e=>{settings.tabletop.editGroup=Number(e.target.value)===1?1:0;save();renderInstrument();renderLanes();};
 function setTempo(bpm) {
   settings.tempo=bpm;
@@ -746,7 +806,7 @@ for(const btn of all('[data-tab]'))btn.onclick=()=>{
   if(settings.tabletop.enabled || mode===btn.dataset.tab)return;
   stopSensor();releaseHands();mode=btn.dataset.tab;syncHelperKeyboard();renderInstrument();
 };
-makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;}},t,getPad:chord,
+makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;},get sound(){return editProfile().sound;}},t,getPad:chord,
   onSave(i,pad){clearPadHolds(seatPart('chords'));const bank=editablePads();bank[i]=pad;save();renderInstrument();},
   onReset(i){clearPadHolds(seatPart('chords'));delete editablePads()[i];save();renderInstrument();},
 });
@@ -775,17 +835,27 @@ function currentPadBank(part) {
   const pads=editProfile();
   if(part==='drums')return drumBank(pads.drums);
   return chordBank({scale:pads.scale,tonic:pads.activeBank?.tonic??(60+pads.root),
-    voicing:pads.voicing,pads:pads.activeBank?.pads??pads.customBanks[currentBank(pads)]});
+    sound:pads.sound,voicing:pads.voicing,pads:pads.activeBank?.pads??pads.customBanks[currentBank(pads)]});
 }
 const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getPart:()=>mode,getBank:currentPadBank,
+  getDrumTone:()=>editProfile().drumTone,
   loaded:part=>editProfile().loadedBanks[part],
   setLoaded(part,info){editProfile().loadedBanks[part]=info;if(mode===part)$('#play-title').textContent=info.name;save();},
-  loadBank(part,bank,info,songBpm){
+  loadBank(part,bank,info,songBpm,kit){
     const pads=editProfile();
     clearPadHolds(seatPart(part));
-    if(part==='drums')pads.drums=drumBank(bank);
+    if(part==='drums') {
+      pads.drums=drumBank(bank);
+      pads.drumTone=drumTone(kit);engine.setDrumTone(pads.drumTone,editGroup());
+      $('#rhythm-tone').value=pads.drumTone;
+    }
     else {
       pads.activeBank=chordBank(bank);pads.root=bank.tonic%12;pads.scale=bank.scale;pads.voicing=bank.voicing;
+      // Imported songs and old presets without an instrument use the active bank sound.
+      if(pads.activeBank.sound) {
+        pads.sound=pads.activeBank.sound;
+        engine.setPartSound('chords',pads.sound,editGroup());
+      }
     }
     if(Number.isFinite(songBpm))setTempo(songBpm);
     pads.loadedBanks[part]=info;save();renderInstrument();

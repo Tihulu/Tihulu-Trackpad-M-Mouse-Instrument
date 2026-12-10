@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {PAD_COUNT} from './pad-library.js';
-import {pitchName,validPad} from './pad-bank.js';
+import {pitchName,validPad,soundOptions,soundName} from './pad-bank.js';
 
 export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   const $=id=>document.getElementById(id), dialog=$('pad-editor'), rows=$('voice-rows');
@@ -37,6 +37,7 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   function load(i) {
     const pad=getPad(i);
     $('pad-slot').value=i;$('pad-name').value=pad.customName??'';
+    soundOptions($('pad-sound'),pad.sound||'',settings.lang,t('bankSound')+' · '+soundName(settings.sound,settings.lang));
     $('pad-recipe').value='';replace(pad.notes.length?pad.notes:[60+settings.root]);
   }
   $('pad-edit').onclick=()=>{
@@ -67,7 +68,7 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   $('pad-editor-close').onclick=()=>dialog.close();
   dialog.querySelector('form').onsubmit=e=>{
     e.preventDefault();inspect();if($('pad-save').disabled)return;
-    const pad=validPad({name:$('pad-name').value,notes:[...rows.children].map(inputPitch)});
+    const pad=validPad({name:$('pad-name').value,notes:[...rows.children].map(inputPitch),sound:$('pad-sound').value});
     if(pad){onSave(Number($('pad-slot').value),pad);dialog.close();}
   };
 }
