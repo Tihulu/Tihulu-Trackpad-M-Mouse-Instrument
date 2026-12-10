@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {degreePitch, getScale} from '../shared/world-scales.js';
 import {pitchName} from './pad-bank.js';
-import {expandedDrums, gridSize, padKeys as drumKeys} from './pad-library.js';
+import {expandedDrums, placeDrum, gridSize, padKeys as drumKeys} from './pad-library.js';
 import {translator} from './language.js';
 import {normalizeNoteRange} from './note-range.js';
 
@@ -142,7 +142,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       button.type = 'button';
       button.className = 'trackpad-drum';
       button.dataset.trackpadDrum = index;
-      button.dataset.column = index % size;
+      button.dataset.column = placeDrum(button,index,size,layout.drumLayout);
       const name = drum.name || t(drum.voice);
       button.title = name;
       button.setAttribute('aria-keyshortcuts', drumKeys[index].toUpperCase());
@@ -357,7 +357,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   function configure(config) {
     release();
     const drums = config.mode === 'drums';
-    layout = drums ? {mode:'drums',gridSize:gridSize(config.gridSize)} : trackpadLayout(config);
+    layout = drums ? {mode:'drums',gridSize:gridSize(config.gridSize),drumLayout:config.drumLayout} : trackpadLayout(config);
     lang = ['tr','de'].includes(config.lang) ? config.lang : 'en';
     useVibrato = config.vibrato !== false;
     surface.dataset.mode = layout.mode;

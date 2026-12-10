@@ -846,3 +846,52 @@ test('resetting a family macro preserves a legacy CC claim, other macros and hel
   assert.ok(isMessage(wire,[0xb6,104,72]));
   assert.equal(wire.some(bytes=>bytes[1]===103),false);
 });
+
+test('song changes preserve the timing of the arp, bass and note-triggered drums through short passing notes',async t=>{
+  const {engine,wire,steps,advance,route}=setup(t);
+  await engine.start();route('chords','arp','bass','drums');
+  engine.setTempo(120);
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'});
+  engine.setDrumPattern(0,{enabled:true,trigger:'notes',latch:false});
+  const partSteps=id=>steps.filter(([part,step])=>part===id && step>=0).map(([,step])=>step);
+  const change=async notes=>{
+    engine.chordOff('order:0',true);
+    if(notes)engine.chordOn('order:0',notes);
+    await Promise.resolve();
+  };
+  engine.chordOn('order:0',[41,53,57,60]);
+  advance(245);
+  await change([40]);
+  assert.ok(isMessage(wire,[0x80,41,0]),'old chord stopped immediately');
+  advance(125);
+  await change([38,50,53,57]);
+  advance(10);
+  for(const id of ['arp','bass','rhythm'])assert.deepEqual(partSteps(id),[0,1,2,3],id);
+  assert.deepEqual(notesFor(wire,0x92),[41,41,40,38]);
+  await change(null);
+  assert.equal(engine.seq.origin,null);
+  assert.equal(engine.voices.size,0);
+  advance(600);
+  assert.deepEqual(partSteps('rhythm'),[0,1,2,3]);
+});
+
+test('Helper keyboard plays a solo above the backing chord and its notes keep their own channel',async t=>{
+  const {engine,wire,advance,route}=setup(t);
+  await engine.start();route('chords','helper','bass','arp');
+  engine.setTempo(120);
+  engine.setRoute('helper',{channel:7});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'});
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'});
+  engine.chordOn('latch',[60,64,67]);
+  engine.setHelperKeyboardThrough(true);
+  engine._input([0x90,74,100]);
+  advance(126);
+  assert.deepEqual(notesFor(wire,0x96),[74]);
+  assert.deepEqual(notesFor(wire,0x92),[36,36]);
+  assert.deepEqual(notesFor(wire,0x91),[60,64]);
+  engine._input([0x80,74,0]);
+  assert.deepEqual(notesFor(wire,0x86),[74]);
+  engine.chordOff('latch');
+  assert.equal(engine.voices.size,0);
+});

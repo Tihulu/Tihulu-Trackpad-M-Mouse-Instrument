@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {DRUMS} from './drum-kits.js';
 export const copy = {
+  stopSong:['Stop song','Şarkıyı durdur'],releaseLatch:['Release chord','Akoru bırak'],stopPerformance:['Stop loop','Döngüyü durdur'],
+  kitLayoutInfo:['Factory pads follow the kit. Your pad edits and saved layouts are kept.','Hazır padler seçtiğin sete uyar. Pad düzenlemelerin ve kayıtlı dizilimlerin korunur.'],
   chordGrid:['Chord pad grid','Akor pad düzeni','Akkord-Pad-Raster'],
   drumGrid:['Drum pad grid','Davul pad düzeni','Drum-Pad-Raster'],
   gridLarge:['9 large pads','9 büyük pad','9 große Pads'],
@@ -63,7 +65,7 @@ export const copy = {
   chordBank:['Chord bank','Akor bankası'],drumBank:['Drum kit','Davul seti'],theremin:['Theremin','Teremin'],expressionPad:['Expression pad','İfade pedi'],
   poly:['POLYPHONIC','ÇOK SESLİ'],perc:['PERCUSSION','VURMALI'],continuous:['AIR INSTRUMENT','HAVA ENSTRÜMANI'],controller:['MIDI CONTROL','MIDI KONTROLÜ'],
   root:['Root','Kök'],scale:['Scale','Dizi'],major:['Major','Majör'],minor:['Minor','Minör'],dim:['Diminished','Eksilmiş'],latch:['Latch','Kilitle'],
-  octave:['Octave','Oktav'],accompaniment:['Accompaniment','Eşlik'],follow:['Hold or latch a chord to play its accompaniment.','Eşliği çalmak için akoru basılı tut ya da kilitle.'],
+  octave:['Octave','Oktav'],accompaniment:['Accompaniment','Eşlik'],follow:['Latch a chord or start a song to keep the accompaniment playing when you switch instruments.','Enstrüman değiştirirken eşliğin sürmesi için bir akoru kilitle ya da şarkıyı başlat.'],
   arp:['Arpeggiator','Arpejatör'],bass:['Bass sequencer','Bas sekansörü'],chords:['Chords','Akorlar'],drums:['Drums','Davul'],air:['Air instrument','Hava enstrümanı'],helper:['Helper','Yardımcı'],
   style:['Style','Stil'],rate:['Step length','Adım süresi'],signal:['Signal','Sinyal'],ready:['Ready to play','Çalmaya hazır'],
   up:['Rising','Yükselen'],down:['Falling','Alçalan'],updown:['Up & down','Çıkış ve iniş'],pulse:['Chord pulse','Akor vuruşu'],house:['House offbeat','House ters vuruş'],synthwave:['Synthwave','Synthwave'],

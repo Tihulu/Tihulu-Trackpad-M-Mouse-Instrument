@@ -49,6 +49,16 @@ async function check(url) {
       assert.ok(view.overflow<=1 && view.w>=minimum && view.h>=minimum,context);
       return view;
     }
+    // Use rendered coordinates inside the seat so that a rotated Tabletop
+    // player sees the very same layout as the standalone drum grid.
+    async function bottomRow(selector,expected=['kick','snare','closedhat','openhat']) {
+      const row=await page.locator(selector).evaluate(el=>{
+        const pads=[...el.children], bottom=Math.max(...pads.map(p=>p.offsetTop));
+        return pads.filter(p=>p.offsetTop===bottom).sort((a,b)=>a.offsetLeft-b.offsetLeft)
+          .map(p=>[p.dataset.drum,p.getAttribute('aria-keyshortcuts')]);
+      });
+      assert.deepEqual(row.slice(0,4),expected.slice(0,row.length).map((voice,i)=>[voice,'ASDF'[i]]));
+    }
     async function hold(selector) {
       const target=page.locator(selector+' .pad:not(:disabled)').last();
       await target.scrollIntoViewIfNeeded();
@@ -75,12 +85,25 @@ async function check(url) {
         for (const side of [3,4,5]) {
           await choose(part,side);
           const next=await grid('#pads',side);
+          if(part==='drums')await bottomRow('#pads');
           if (prior) assert.ok(next.w<prior.w && next.h<prior.h,part+' '+width+'px '+side+'×'+side);
           prior=next;
           if(width===320 || width===1024) await hold('#pads');
         }
       }
     }
+    await page.selectOption('#drum-tone','deep808');
+    await bottomRow('#pads',['subkick','snare','closedhat','openhat']);
+    await page.click('#drum-edit');
+    await page.selectOption('#drum-voice','gong');
+    await page.fill('#drum-midi','82');
+    await page.click('#drum-save');
+    await page.selectOption('#drum-tone','anatolian');
+    await bottomRow('#pads',['gong','darbukatek','darbukaka','tambourine']);
+    await page.click('#drum-edit');await page.click('#drum-reset');
+    await bottomRow('#pads',['darbukadum','darbukatek','darbukaka','tambourine']);
+    await page.selectOption('#drum-tone','studio');
+    await bottomRow('#pads');
     await page.setViewportSize({width:320,height:680});
     await page.click('#lang');
     await choose('drums',5);
@@ -105,6 +128,7 @@ async function check(url) {
       for(const [part,side] of Object.entries({chords:5,drums:3,chords2:4,drums2:5})){
         const selector='#table-'+part+'-pads';
         await grid(selector,side,width===320 ? 44 : 28);
+        if(part.startsWith('drums'))await bottomRow(selector);
         if (width===768) await hold(selector);
       }
     }

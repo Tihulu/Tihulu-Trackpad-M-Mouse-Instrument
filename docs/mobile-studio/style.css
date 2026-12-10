@@ -49,6 +49,16 @@ h1,h2,h3,p { margin:0 }h1 { font:600 clamp(52px,5.6vw,82px)/.98 var(--headline);
 .instrument { --light:#b5edcc; --key:#c1e3c8; --key2:#aed8bc; background:var(--frame); border:1px solid #17211e; color:#f0f3ed; border-radius:15px; box-shadow:0 3px 0 #a9b1a5; overflow:hidden }
 .instrument[data-mode=drums] {--light:#f7c698;--key:#efc197;--key2:#e7b184}.instrument[data-mode=helper] {--light:#d1b9ee}.instrument[data-mode=air]{--light:#aacedf}
 .deck-header { min-height:39px;display:flex;justify-content:space-between;align-items:center;padding:0 23px; background:#1d2522;border-bottom:1px solid #3a433e }
+#backing-stop:not([hidden]) + .device-label {display:none}
+body[data-performance-studio="pocket"] #instrument[data-mode="trackpad"] .deck-header:has(#backing-stop:not([hidden])) { display:flex }
+#backing-stop {
+  display:flex;align-items:center;gap:5px;max-width:62%;min-width:0;min-height:32px;
+  background:#30483e;color:#d8f4e3;border:1px solid #547a66;border-radius:6px;
+  font-size:12px;font-weight:600;line-height:1.1;padding:3px 8px 3px 4px;margin-right:8px;
+}
+#backing-stop:hover { background:#3b574b }
+#backing-stop strong {font:600 12px var(--mono);color:var(--mint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:2ch}
+#backing-stop:not([hidden]) ~ .device-label { min-width:0;letter-spacing:.65px;overflow-wrap:anywhere }
 .device-label {font-size:10px;line-height:1;letter-spacing:1.4px;color:#c4d1c7;gap:8px}
 .led {display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--light);box-shadow:0 0 7px #b2e8c64d}
 .deck-content { padding:19px 22px 0 }
@@ -169,6 +179,8 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #bank-options #chord-direct[aria-pressed=true]{background:#d1e9d0;color:#193826}
 #instrument[data-mode=drums] #bank-options{margin-top:12px}
 .pad[data-drum] .pad-degree{letter-spacing:.25px}
+#pads .pad[data-drum] small {display:flex;width:100%;justify-content:space-between;align-items:center}
+#pads .pad[data-drum] small::after {content:attr(data-slot);font:600 1em/1 var(--mono);font-variant-numeric:tabular-nums}
 #pads .pad[data-drum] strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;font-size:clamp(16px,2.05vw,27px);line-height:1.04;margin:3px 0 2px}
 @media(max-width:690px){
   #pads .pad[data-drum] strong{font-size:clamp(13px,3.95vw,19px);margin:1px 0}

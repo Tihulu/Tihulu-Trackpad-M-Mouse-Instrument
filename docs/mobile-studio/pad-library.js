@@ -16,7 +16,7 @@ const presetPrefix = 'tihulu-pocket-pad-library-v1:';
 const cleanName = text => typeof text === 'string' ? text.trim().slice(0,80) : '';
 
 const kit = ['kick','snare','closedhat','openhat','clap','tomlow','crash','ride','tommid','tomhigh','rim','cowbell','kick','snare','closedhat','ride'];
-export const DEFAULT_DRUMS = kit.map((voice,i) => ({
+const oldDefaults = kit.map((voice,i) => ({
   voice, note: i < 12 ? DRUM_NOTES[voice] : [35,40,44,53][i-12], name: ''
 }));
 
@@ -58,33 +58,22 @@ function kitPreset({id,name,kit,voices,extras}) {
   const layout=[...voices,...extras].map(key=>percussion.get(key));
   return {
     id, kit, title:name.en, titleTR:name.tr, titleDE:name.de,
-    description:{
-      en:'Pads 1–4 · '+layout.slice(0,4).map(d=>d.name).join(' / '),
-      tr:'İlk dört pad · '+layout.slice(0,4).map(d=>d.tr).join(' / '),
-      de:'Pads 1–4 · '+layout.slice(0,4).map(d=>d.de).join(' / '),
-    },
     bank:kitPads(layout.map(d=>[d.id,DRUM_NOTES[d.id]]))
   };
 }
 
-export const DRUM_KITS = [
+const oldKits = [
   {
     id:'gm-studio', kit:'studio', title:'Studio kit · General MIDI', titleTR:'Stüdyo seti · General MIDI',
-    description:{en:'Kick, snare, hats and cymbals on pads 1–8. Pads 13–16 use MIDI 35, 40, 44 and 53 with the built-in kick, snare, closed hat and ride voices.',
-      tr:'İlk sekiz padde kick, trampet, hi-hat ve ziller bulunur. 13–16. padler MIDI 35, 40, 44 ve 53 ile dahili kick, trampet, kapalı hi-hat ve ride seslerini eşler.'},
-    bank:DEFAULT_DRUMS
+    bank:oldDefaults
   },
   {
     id:'toms-cymbals', kit:'studio', title:'Toms & cymbals · General MIDI', titleTR:'Tomlar ve ziller · General MIDI',
-    description:{en:'Six GM tom notes (41, 43, 45, 47, 48, 50) use the low, mid and high built-in toms. Pads 7–8 play rim and cowbell. Pads 9–16 play hats, splash, crashes and rides.',
-      tr:'Altı GM tom notası (41, 43, 45, 47, 48, 50) dahili pes, orta ve tiz tomları kullanır. 7–8. padlerde kasnak ve inek çanı var. 9–16. padler hi-hat, splash, crash ve ride zillerini çalar.'},
     bank:kitPads([['tomlow',41],['tomlow',43],['tommid',45],['tommid',47],['tomhigh',48],['tomhigh',50],['rim',37],['cowbell',56],
       ['closedhat',42],['pedalhat',44],['openhat',46],['splash',55],['crash',49],['crash',57],['ride',51],['ride',59]])
   },
   {
     id:'house', kit:'house', title:'House · four on the floor', titleTR:'House · dört vuruş',
-    description:{en:'Pads 1–4 pair kick, clap, closed and open hi-hat. Pads 5–8 add an alternate kick, electric snare, pedal hat and ride.',
-      tr:'İlk dört padde bas davul, alkış, kapalı ve açık hi-hat var. 5–8. padlerde alternatif bas davul, elektronik trampet, pedal hi-hat ve ride çalınır.'},
     bank:kitPads([['kick',36],['clap',39],['closedhat',42],['openhat',46],
       ['punchkick',35],['gatesnare',40],['pedalhat',44],['ride',51],
       ['rim',37],['tomlow',41],['tommid',47],['tomhigh',50],
@@ -92,8 +81,6 @@ export const DRUM_KITS = [
   },
   {
     id:'jazz-ride', kit:'jazz', title:'Jazz · ride and cross-stick', titleTR:'Caz · ride ve kasnak',
-    description:{en:'Pads 1–4 put ride, ride bell, pedal hi-hat and side stick under four fingers. Pads 5–8 hold the acoustic kit.',
-      tr:'İlk dört padde ride, ride göbeği, pedal hi-hat ve kasnak bulunur. 5–8. padlerde akustik davul seti vardır.'},
     bank:kitPads([['ride',51],['ridebell',53],['pedalhat',44],['rim',37],
       ['kick',35],['snare',38],['closedhat',42],['openhat',46],
       ['tomlow',43],['tommid',47],['tomhigh',48],['tomhigh',50],
@@ -101,8 +88,6 @@ export const DRUM_KITS = [
   },
   {
     id:'funk-percussion', kit:'funk', title:'Funk · kit and hand percussion', titleTR:'Funk · davul ve el perküsyonu',
-    description:{en:'Play kick, snare, side stick and cowbell on pads 1–4. Pads 9–12 play high and low bongos and congas (MIDI 60, 61, 63, 64).',
-      tr:'İlk dört padde bas davul, trampet, kasnak ve inek çanı çalınır. 9–12. padlerde ince ve kalın bongo ve konga sesleri var (MIDI 60, 61, 63, 64).'},
     bank:kitPads([['kick',36],['snare',38],['rim',37],['cowbell',56],
       ['closedhat',42],['pedalhat',44],['openhat',46],['clap',39],
       ['bongohigh',60],['bongolow',61],['congaopen',63],['congalow',64],
@@ -113,14 +98,119 @@ export const DRUM_KITS = [
 ].map(row=>{
   const extra=kitExtensions[row.id].map(key=>Array.isArray(key)?key:[key,DRUM_NOTES[key]]);
   const bank=[...row.bank.map(pad=>({...pad})),...kitPads(extra)];
-  return {...row,bank,aliases:[row.titleDE,...bank.flatMap(({voice})=>{
-    const d=percussion.get(voice);return [d.name,d.tr,d.de];
-  })]};
+  return {...row,bank};
 });
+
+// The controller-friendly order is local to Pocket. Keep the shared instrument
+// lists (including their General MIDI substitutions) intact for other studios.
+// Within each string read left to right from the lowest row up. The first
+// nine slots also make up the compact 3×3. A 5×5 adds a column and a row.
+const fingerRows = {
+  'gm-studio':       'kick snare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh cowbell   kick snare closedhat ride',
+  'toms-cymbals':    'tomlow tommid tomhigh rim   tomlow tommid tomhigh cowbell   crash ride closedhat openhat   crash ride pedalhat splash',
+  house:             'kick clap closedhat openhat   punchkick gatesnare crash ride   tomlow tommid tomhigh cowbell   rim pedalhat splash ridebell',
+  'jazz-ride':       'kick snare closedhat openhat   rim pedalhat ride ridebell   tomlow tommid tomhigh tomhigh   crash crash splash ride',
+  'funk-percussion': 'kick snare closedhat openhat   clap rim crash ride   congalow congaopen bongolow bongohigh   kick snare pedalhat cowbell',
+  rock:              'kick snare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh cowbell   tambourine shaker china splash',
+  hiphop:            'kick snare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh cowbell   subkick snap tambourine shaker',
+  funk:              'kick snare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh cowbell   tambourine shaker pedalhat ridebell',
+  reggae:            'kick rim closedhat openhat   snare shaker crash splash   tomlow tommid tomhigh cowbell   bongolow bongohigh tambourine woodblock',
+  bossa:             'kick rim shaker ride   snare claves closedhat cowbell   congalow congaopen bongolow bongohigh   surdo pandeiro tambourine agogo',
+  jazzfunk:          'kick snare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh cowbell   brushtap brushsweep shaker tambourine',
+  hand:              'congalow congaopen bongolow bongohigh   cajonbass cajonslap shaker tambourine   clap rim claves cowbell   tomlow tomhigh closedhat agogo',
+  turkish:           'darbukadum darbukatek darbukaka tambourine   bendirdum fingerzils clap shaker   bongolow bongohigh claves cowbell   tomlow rim closedhat crash',
+  brushes:           'kick brushtap brushsweep ride   snare rim pedalhat ridebell   tomlow tommid tomhigh shaker   closedhat openhat crash splash',
+  deep808:           'subkick snare closedhat openhat   clap rim crash ride   tomlow tommid synthtom cowbell   kick snap shaker triangle',
+  club909:           'punchkick clap closedhat openhat   snare rim crash ride   tomlow tommid tomhigh synthtom   subkick shaker pedalhat ridebell',
+  synthwave:         'kick gatesnare closedhat openhat   clap rim crash ride   tomlow tommid tomhigh synthtom   subkick snap cowbell splash',
+  metal:             'punchkick snare closedhat openhat   kick rim crash ride   tomlow tommid tomhigh gatesnare   china splash pedalhat ridebell',
+  breakbeat:         'kick snare closedhat openhat   clap rim splash ride   punchkick gatesnare synthtom cowbell   subkick snap shaker brushtap',
+  davul:             'davuldum davultak fingerzils tambourine   darbukadum darbukatek darbukaka clap   bendirdum bendirtek kudumlow kudumhigh   woodblock rim shaker crash',
+  frame:             'bendirdum bendirtek kudumlow kudumhigh   darbukadum darbukatek darbukaka tambourine   davuldum davultak fingerzils triangle   clap rim shaker woodblock',
+  tabla:             'tablabayan tabladayan fingerzils clap   bendirdum bendirtek shaker tambourine   congalow congaopen bongolow bongohigh   snap woodblock triangle gong',
+  cajon:             'cajonbass cajonslap shaker clap   snap rim woodblock tambourine   congalow congaopen bongolow bongohigh   brushtap brushsweep claves pandeiro',
+  samba:             'surdo pandeiro timbale agogo   snare clap shaker tambourine   congalow congaopen bongolow bongohigh   claves cowbell woodblock triangle',
+  cinematic:         'taiko davuldum davultak gong   tomlow tommid tomhigh crash   kudumlow kudumhigh fingerzils triangle   woodblock ridebell splash china'
+};
+
+export const DRUM_KITS=oldKits.map(row=>{
+  const remaining=row.bank.slice(0,PAD_COUNT);
+  const bank=fingerRows[row.id].split(/ +/).map(voice=>{
+    const index=remaining.findIndex(d=>d.voice===voice);
+    if(index<0)throw new Error('Invalid drum layout '+row.id+' '+voice);
+    return remaining.splice(index,1)[0];
+  });
+  // Give General MIDI's alternate hits their own sound and label. Keep each
+  // external note number, including the original GM 35, 40, 44 and 53.
+  if(row.id==='gm-studio'||row.id==='funk-percussion'){
+    const variants={35:'subkick',40:'gatesnare',44:'pedalhat',53:'ridebell'};
+    for(const [i,pad] of bank.entries())if(variants[pad.note])bank[i]={...pad,voice:variants[pad.note]};
+  }
+  bank.push(...row.bank.slice(PAD_COUNT));
+  const voices=bank.map(p=>percussion.get(p.voice));
+  const description={};
+  for(const [lang,key] of [['en','name'],['tr','tr'],['de','de']]){
+    const label={en:'Pads 1–4',tr:'İlk dört pad',de:'Pads 1–4'}[lang];
+    description[lang]=label+' · '+voices.slice(0,4).map(d=>d[key]).join(' / ');
+  }
+  return {...row,bank,description,aliases:[row.titleDE,...voices.flatMap(d=>[d.name,d.tr,d.de])]};
+});
+export const DEFAULT_DRUMS=DRUM_KITS[0].bank.slice(0,PAD_COUNT);
+const layoutById=new Map(DRUM_KITS.map(row=>[row.id,row]));
+const layoutForTone=value=>{
+  const tone=drumTone(value);
+  const preferred={electronic:'breakbeat',lofi:'hiphop',funk:'funk'}[tone];
+  return layoutById.get(preferred) ?? DRUM_KITS.find(row=>row.kit===tone) ?? DRUM_KITS[0];
+};
+const layoutId=id=>layoutById.has(id)?id:null;
+export function originalDrum(layout,index){
+  return {...(layoutById.get(layout) ?? oldKits[0]).bank[index]};
+}
+
+// Pads 1–16 retain their lower-left positions when the extra nine are shown.
+// Explicit legacy grids have their original top-left origin.
+export function placeDrum(button,index,size,layout) {
+  if(!layout)return index%size;
+  const core=Math.min(size,4);
+  const row=index<16 ? Math.floor(index/core) : index<20 ? index-16 : 4;
+  const column=index<16 ? index%core : index<20 ? 4 : index-20;
+  button.style.gridRow=String(size-row);
+  button.style.gridColumn=String(column+1);
+  return column;
+}
+
+const sameHit=(pad,other)=>pad.voice===other.voice && pad.note===other.note;
+export function drumProfile(raw={}){
+  // A missing layout ID predates bottom-up pads. Only migrate an exact,
+  // unnamed factory bank. A single edited name, voice or MIDI note protects
+  // all positions in that player's old kit, including hidden pads.
+  if(!Array.isArray(raw.drums)||!raw.drums.length){
+    const row=layoutForTone(raw.drumTone);
+    return {drums:expandedDrums(row.bank),drumLayout:row.id};
+  }
+  const drums=expandedDrums(raw.drums);
+  if(Object.hasOwn(raw,'drumLayout') || raw.loadedBanks?.drums?.id)
+    return {drums,drumLayout:layoutId(raw.drumLayout)};
+  const match=oldKits.find(row=>drums.every((d,i)=>sameHit(d,row.bank[i])&&!d.name&&!d.custom));
+  if(!match)return {drums,drumLayout:null};
+  const row=match.id==='gm-studio'&&!raw.loadedBanks?.drums ? layoutForTone(raw.drumTone) : layoutById.get(match.id);
+  return {drums:expandedDrums(row.bank),drumLayout:row.id};
+}
+
+export function switchDrumLayout(profile,tone) {
+  const before=layoutById.get(profile.drumLayout);
+  const next=layoutForTone(tone);
+  if(!before || profile.loadedBanks?.drums?.id || before.id===next.id)return false;
+  profile.drums=profile.drums.map((pad,i)=>pad.custom || pad.name || !sameHit(pad,before.bank[i])
+    ? {...pad,custom:true} : {...next.bank[i]});
+  profile.drumLayout=next.id;
+  if(profile.loadedBanks)profile.loadedBanks.drums=null;
+  return true;
+}
 
 export function validDrum(input) {
   if (typeof input?.voice!=='string' || !Object.hasOwn(DRUM_NOTES,input.voice) || !Number.isInteger(input.note) || input.note < 0 || input.note > 127) return null;
-  return {voice:input.voice, note:input.note, name:cleanName(input.name).slice(0,32)};
+  return {voice:input.voice, note:input.note, name:cleanName(input.name).slice(0,32),...(input.custom===true?{custom:true}:{})};
 }
 
 function legacyDrums(input) {
@@ -131,8 +221,8 @@ export function expandedDrums(input) {
   const bank=legacyDrums(input);
   // Old saves did not include a factory ID. A renamed kit can still recover
   // its own accents when the original voice and MIDI assignments match.
-  const factory=DRUM_KITS.find(row=>bank.every(({voice,note},i)=>
-    row.bank[i].voice===voice && row.bank[i].note===note)) ?? DRUM_KITS[0];
+  const matches=row=>bank.every((d,i)=>sameHit(d,row.bank[i]));
+  const factory=DRUM_KITS.find(matches) ?? oldKits.find(matches) ?? DRUM_KITS[0];
   for(let i=PAD_COUNT;i<MAX_PAD_COUNT;i++)bank.push(validDrum(input?.[i]) ?? {...factory.bank[i]});
   return bank;
 }
@@ -213,7 +303,7 @@ export function readPresets(storage,part) {
       const entry=JSON.parse(storage.getItem(key));
       if (entry?.part!==part || key!==presetPrefix+entry.id || !cleanName(entry.name)) continue;
       const bank=part==='chords'?chordBank(entry.bank):Array.isArray(entry.bank)?drumBank(entry.bank):null;
-      if (bank) entries.push({id:entry.id, name:entry.name, part, bank,...(part==='drums'?{kit:drumTone(entry.kit)}:{})});
+      if (bank) entries.push({id:entry.id, name:entry.name, part, bank,...(part==='drums'?{kit:drumTone(entry.kit),drumLayout:layoutId(entry.drumLayout)}:{})});
     } catch {}
   }
   return entries.sort((a,b)=>a.name.localeCompare(b.name));
@@ -228,10 +318,10 @@ function newId() {
   return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
 }
 
-export function writePreset(storage,part,name,bank,id=newId(),kit='studio') {
+export function writePreset(storage,part,name,bank,id=newId(),kit='studio',drumLayout=null) {
   name=cleanName(name);
   const clean = part==='chords'?chordBank(bank):part==='drums' && Array.isArray(bank)?drumBank(bank):null;
   if (!name || !clean) throw new Error('Invalid pad bank');
-  storage.setItem(presetPrefix+id, JSON.stringify({id,name,part,bank:clean,...(part==='drums'?{kit:drumTone(kit)}:{})}));
+  storage.setItem(presetPrefix+id, JSON.stringify({id,name,part,bank:clean,...(part==='drums'?{kit:drumTone(kit),drumLayout:layoutId(drumLayout)}:{})}));
   return id;
 }

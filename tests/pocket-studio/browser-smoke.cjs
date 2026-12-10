@@ -249,8 +249,12 @@ async function verifyPadPresets(browser,url) {
     await page.selectOption('#bass-sound','jazz-hollow');
     await page.click('#pad-edit');await page.selectOption('#pad-slot','2');
     const voices=page.locator('#voice-rows .voice-row');
-    assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[55,58,62]);
-    assert.deepEqual(await voices.locator('input').evaluateAll(list=>list.map(s=>Number(s.value))),[0,-5.66,1.89]);
+    // The new performance opens with a single C-sharp on pad 3. Use the
+    // three-note response on pad 9 for the voicing and direct MIDI checks.
+    assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[61]);
+    await page.selectOption('#pad-slot','8');
+    assert.deepEqual(await voices.locator('select').evaluateAll(list=>list.map(s=>Number(s.value))),[50,54,57]);
+    assert.deepEqual(await voices.locator('input').evaluateAll(list=>list.map(s=>Number(s.value))),[1.89,-13.21,3.77]);
     await page.selectOption('#pad-slot','15');await page.fill('#pad-name','Finale');
     await page.selectOption('#pad-sound','bouzouki');
     await page.click('#pad-save');await page.click('#open-pad-library');
@@ -283,7 +287,7 @@ async function verifyPadPresets(browser,url) {
     assert.equal(await page.inputValue('#drum-tone'),'frame');assert.equal(await page.inputValue('#rhythm-tone'),'frame');
     assert.equal(await page.locator('#pads [data-index="0"]').getAttribute('data-drum'),'bendirdum');
     await page.click('#open-pad-library');await page.selectOption('#library-family','kits');
-    for(const [id,note] of [['toms-cymbals',41],['house',36],['funk-percussion',36],['jazz-ride',51]]) {
+    for(const [id,note] of [['toms-cymbals',41],['house',36],['funk-percussion',36],['jazz-ride',35]]) {
       await page.selectOption('#library-item',id);await page.click('#library-load');
       assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),new RegExp(String(note)));
       if(id!=='jazz-ride') {await page.click('#open-pad-library');await page.selectOption('#library-family','kits');}
@@ -299,7 +303,8 @@ async function verifyPadPresets(browser,url) {
     await page.click('#library-load');await page.reload();await page.click('[data-tab=drums]');
     assert.equal(await page.locator('#pads [data-index="15"] strong').innerText(),'Final hit');
     assert.equal(await page.inputValue('#drum-tone'),'brushes');
-    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/51/);
+    assert.match(await page.locator('#pads [data-index="0"] .pad-degree').innerText(),/36/);
+    assert.equal(await page.locator('#pads [data-index="1"]').getAttribute('data-drum'),'brushtap');
     assert.match(kit,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
     await page.click('#mixer-open');await page.click('#midi-connect');
     for(const part of ['drums','chords','arp','bass']) {
@@ -312,11 +317,11 @@ async function verifyPadPresets(browser,url) {
     await page.click('[data-tab=chords]');await page.click('#latch');
     await page.click('#arp-enabled');await page.click('#bass-enabled');
     await page.click('#chord-direct');await page.evaluate(()=>{probe.packets.length=0;});
-    await page.locator('#pads [data-index="2"]').click();
+    await page.locator('#pads [data-index="8"]').click();
     await page.waitForFunction(()=>[145,146].every(s=>probe.packets.some(b=>b[0]===s&&b[2]>0)));
     assert.equal(await page.evaluate(()=>probe.packets.some(b=>b[0]===144&&b[2]>0)),false);
-    await page.click('#chord-direct');await page.waitForFunction(()=>[55,58,62].every(n=>probe.packets.some(b=>b[0]===144&&b[1]===n)));
-    await page.locator('#pads [data-index="2"]').click();await page.waitForFunction(()=>[55,58,62].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
+    await page.click('#chord-direct');await page.waitForFunction(()=>[50,54,57].every(n=>probe.packets.some(b=>b[0]===144&&b[1]===n)));
+    await page.locator('#pads [data-index="8"]').click();await page.waitForFunction(()=>[50,54,57].every(n=>probe.packets.some(b=>b[0]===128&&b[1]===n)));
     assert.deepEqual(errors,[]);
   } finally {await ctx.close();}
 }

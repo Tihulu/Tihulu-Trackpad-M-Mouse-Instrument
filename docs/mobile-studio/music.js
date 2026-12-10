@@ -224,6 +224,7 @@ export class MusicEngine {
     }
     this.helperKeyboardThrough = enabled;
     this._restoreKeyboard();
+    if (this.keys.size) this._follow();
   }
 
   _cut(prefix) {
@@ -430,13 +431,17 @@ export class MusicEngine {
     this._follow();
   }
 
-  chordOff(owner) {
+  chordOff(owner, changingStep = false) {
     const id = String(owner), gesture = this.gestures.get(id);
     if (!gesture) return;
     this.gestures.delete(id);
     if (!gesture.fromLoop) this.loop.noteOff('chord:'+id);
     for (const note of gesture.notes) this._off('chords', touchPrefix(gesture.seat) + id, note);
-    this._follow();
+    // The automatic player releases each chord immediately before starting
+    // its successor. Never reset the arp/bass/drum clock in that tiny gap.
+    // The final step still releases followers even if no next attack arrives.
+    if (changingStep) queueMicrotask(()=>this._follow());
+    else this._follow();
   }
 
   helperTestOn(owner, note = 60) {
@@ -532,7 +537,14 @@ export class MusicEngine {
   _follow(deferAttack = false) {
     // USB and the first manual bank share a source. The second bank only
     // influences its own followers, including when both play the same pitches.
-    const sources = [this.keys.size ? {usb:true,fromLoop:[...this.keys.values()].every(k=>k.fromLoop),notes:[...new Set([...this.keys.values()].map(key=>key.note))].sort((a,b)=>a-b),order:this.keyOrder} : null, null];
+    // In Helper mode a live keyboard can solo over a pad or a recorded
+    // keyboard part. Keep the harmony of that accompaniment while it plays.
+    const keys=[...this.keys.values()];
+    const recorded=this.helperKeyboardThrough ? keys.filter(key=>key.fromLoop) : [];
+    const harmony=recorded.length ? recorded : keys;
+    const sources = [harmony.length ? {usb:true,fromLoop:harmony.every(k=>k.fromLoop),
+      notes:[...new Set(harmony.map(key=>key.note))].sort((a,b)=>a-b),
+      order:this.helperKeyboardThrough ? -1 : this.keyOrder} : null, null];
     for (const gesture of this.gestures.values()) {
       if (!sources[gesture.seat] || gesture.order > sources[gesture.seat].order) sources[gesture.seat]=gesture;
     }
