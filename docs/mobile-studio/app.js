@@ -302,6 +302,10 @@ function performanceReady() {
   return engine.running && (!engine.audio.context || engine.audio.ready);
 }
 function unlock() {
+  // Set the playback category in the initiating gesture, before Safari
+  // opens or resumes Web Audio. Tabletop has independent output routes.
+  const part=mode==='trackpad'?trackpadPart():mode;
+  if (!settings.tabletop.enabled && part!=='helper' && engine.routes[part].mode!=='midi') engine.audio.preparePlayback();
   if (performanceReady()) return Promise.resolve(true);
   if (!pendingStart) {
     const current=epoch;
@@ -313,6 +317,16 @@ function unlock() {
   }
   return pendingStart;
 }
+// On iOS a resume requested on pointerdown can wait for touchend. Retry
+// that same context in the trusted gesture without replaying a lifted key.
+function resumePendingAudio() {
+  const context=engine.audio.context;
+  if(pendingStart && (context?.state==='suspended' || context?.state==='interrupted')) {
+    context.resume().catch(()=>{});
+  }
+}
+document.addEventListener('touchend',resumePendingAudio,{capture:true,passive:true});
+$('#audio-start').addEventListener('click',resumePendingAudio);
 function perform(callback) {
   if(performanceReady()) {callback();return;}
   const current=epoch;
@@ -544,6 +558,24 @@ function playChord(owner,index,group) {
   const pad=chord(index,group);
   engine.chordOn(owner,pad.notes,100,group,false,pad.sound);
 }
+// A long press on iOS can invoke the text loupe even with touch-action:none.
+// Only these surfaces use pointer events for play. Leave native controls,
+// page scrolling, text editing and assistive button clicks alone.
+function protectPlaySurface(el) {
+  const prevent = event => { if(event.cancelable)event.preventDefault(); };
+  el.addEventListener('touchstart',prevent,{passive:false});
+  el.addEventListener('selectstart',prevent);
+  el.addEventListener('contextmenu',prevent);
+  el.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    const selection=document.getSelection();
+    if(selection && !selection.isCollapsed && el.closest('.instrument,#table-stage')?.contains(selection.anchorNode)) {
+      selection.removeAllRanges();
+    }
+  },true);
+}
+all('#trackpad-surface, #surface, #table-helper-surface').forEach(protectPlaySurface);
+
 // Touch contacts on different windows must remain independent even if DOM
 // focus moves or the browser releases implicit pointer capture early.
 const contactEnds=new Map();
@@ -553,6 +585,7 @@ function endContact(e) {
 }
 for(const event of ['pointerup','pointercancel'])document.addEventListener(event,endContact,true);
 function bindHold(el,down,up) {
+  protectPlaySurface(el);
   el.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
     e.preventDefault();endContact(e);

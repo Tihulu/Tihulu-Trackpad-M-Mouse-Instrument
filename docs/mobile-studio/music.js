@@ -37,10 +37,37 @@ const keyOf = (...parts) => JSON.stringify(parts);
 const internal = route => route.mode !== 'midi';
 const external = route => route.mode !== 'internal' && Boolean(route.output);
 
+// Safari can treat Web Audio as ambient sound and mute it with the ringer.
+// Keep this policy local to Pocket, including its paired sound bank.
+export class PocketAudio extends SoundEngine {
+  preparePlayback() {
+    if (!this._monitor || !this.masterVolume) return;
+    try {
+      const session = globalThis.navigator?.audioSession;
+      const type = session?.type;
+      if (session && (!type || type === 'auto' || type === 'ambient')) {
+        session.type = 'playback';
+      }
+    } catch { /* Some embedded browsers expose a read-only session. */ }
+  }
+
+  // MIDI can start the engine without a speaker. Recheck at actual local
+  // attacks for later routing changes, accompaniment and Tabletop seats.
+  _voice(...args) {
+    this.preparePlayback();
+    return super._voice(...args);
+  }
+
+  setMaster(value) {
+    super.setMaster(value);
+    if (this.activeVoiceCount) this.preparePlayback();
+  }
+}
+
 /** Touch, USB and optical/gyro input share one clock and independently routed buses. */
 export class MusicEngine {
   constructor({onNotice = () => {}, onStep = () => {}, onPorts = () => {}, onInput = () => {}, onMidiContext = () => {}, onNoteRangeChange = () => {}, noteRanges = {}, audio, requestMIDIAccess, clock = {}} = {}) {
-    this.audio = audio ?? new SoundEngine();
+    this.audio = audio ?? new PocketAudio();
     this.routes = Object.fromEntries(Object.entries(DEFAULT_CHANNELS).map(([part, channel]) =>
       [part, {mode: 'internal', channel, output: ''}]));
     this.noteRanges = Object.fromEntries(Object.keys(DEFAULT_CHANNELS).filter(part => part !== 'drums').map(part =>

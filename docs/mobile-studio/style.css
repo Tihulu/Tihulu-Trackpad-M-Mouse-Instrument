@@ -47,6 +47,14 @@ h1,h2,h3,p { margin:0 }h1 { font:600 clamp(52px,5.6vw,82px)/.98 var(--headline);
 .tabs button:hover {background:#e3e6dc}.tabs button[aria-pressed=true] { background:#dae6d9;color:#1d3727;border-color:#bacbbd }
 .workspace { display:grid; grid-template-columns:minmax(0,1.95fr) minmax(280px,1fr);align-items:start; gap:18px }
 .instrument { --light:#b5edcc; --key:#c1e3c8; --key2:#aed8bc; background:var(--frame); border:1px solid #17211e; color:#f0f3ed; border-radius:15px; box-shadow:0 3px 0 #a9b1a5; overflow:hidden }
+/* A long slide in iOS can select a nearby label even when the playing
+   surface itself is unselectable. Keep editors and links outside this rule. */
+#trackpad-pane, #sensor-pane, #table-helper-controls, .pad-grid,
+.deck-footer, .deck-title-row, .pad-size-picker {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
 .instrument[data-mode=drums] {--light:#f7c698;--key:#efc197;--key2:#e7b184}.instrument[data-mode=helper] {--light:#d1b9ee}.instrument[data-mode=air]{--light:#aacedf}
 .deck-header { min-height:39px;display:flex;justify-content:space-between;align-items:center;padding:0 23px; background:#1d2522;border-bottom:1px solid #3a433e }
 #backing-stop:not([hidden]) + .device-label {display:none}

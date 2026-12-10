@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Bank events are separate from channel MIDI. A voice retains its exact pitch,
 // owner, seat and patch even when the MIDI output only accepts rounded notes.
-import {SoundEngine} from './audio.js';
-import {BUS,MIX_PARTS} from './music.js';
+import {BUS,MIX_PARTS,PocketAudio} from './music.js';
 import {PAD_SOUNDS,isPadSound} from './pad-sounds.js';
 import {DRUMS,DRUM_KIT_TONES} from './drum-kits.js';
 import {controlRest} from './panel-controls.js';
@@ -42,7 +41,7 @@ export function validSoundEvent(event) {
 }
 
 export class PeerSound {
-  constructor(engine,onSound=()=>{},language=()=>'en',createAudio=()=>new SoundEngine()) {
+  constructor(engine,onSound=()=>{},language=()=>'en',createAudio=()=>new PocketAudio()) {
     this.engine=engine;
     this.onSound=onSound;
     this.language=language;

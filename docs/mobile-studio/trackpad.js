@@ -278,7 +278,6 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   }, true);
   for (const name of ['pointerup', 'pointercancel']) doc.addEventListener(name, e => end(pointerOwner(e)), true);
   surface.addEventListener('lostpointercapture', e => end(pointerOwner(e)));
-  surface.addEventListener('contextmenu', e => e.preventDefault());
 
   // A screen reader can activate a native button directly without pointer or key events.
   drumGrid.addEventListener('click', e => {

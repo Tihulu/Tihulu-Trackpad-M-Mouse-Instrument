@@ -141,14 +141,20 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             executable = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
         with browser_type.launch(headless=True, executable_path=executable) as browser:
             verify(browser, f"http://127.0.0.1:{server.server_port}/")
-        if engine == "chromium":
+        if engine in ("chromium", "webkit"):
             driver = Path(playwright.__file__).resolve().parent / "driver"
             env = {**os.environ, "PLAYWRIGHT_MODULE": str(driver / "package")}
             if executable:
                 env["CHROME_BIN"] = executable
-            for script in ["performance-studio/ensemble-browser.cjs", "performance-studio/window-browser.cjs",
-                           "pocket-studio/daw-pairing-browser.cjs"]:
+            base = f"http://127.0.0.1:{server.server_port}/"
+            checks = [("pocket-studio/play-selection-browser.cjs", "mobile-studio/"),
+                      ("pocket-studio/media-playback-browser.cjs", "mobile-studio/")]
+            if engine == "chromium":
+                checks.extend([("performance-studio/ensemble-browser.cjs", ""),
+                               ("performance-studio/window-browser.cjs", ""),
+                               ("pocket-studio/daw-pairing-browser.cjs", "")])
+            for script, path in checks:
                 subprocess.run([str(driver / "node"), str(root.parent / "tests" / script),
-                                f"http://127.0.0.1:{server.server_port}/"], env=env, check=True)
+                                base + path], env=env, check=True)
         print(f"PASS {engine}: four live panels, persistent layouts, tempo, language, mobile and independent recovery")
     server.shutdown()
