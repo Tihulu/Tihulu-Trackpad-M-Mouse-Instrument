@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {PAD_COUNT} from './pad-library.js';
-import {pitchName,validPad} from './pad-bank.js';
+import {pitchName,validPad,soundOptions,soundName} from './pad-bank.js';
 
-export function makePadEditor({settings,t,getPad,onSave,onReset}) {
+export function makePadEditor({settings,t,getPad,getCount=()=>PAD_COUNT,onSave,onReset}) {
   const $=id=>document.getElementById(id), dialog=$('pad-editor'), rows=$('voice-rows');
   const recipes={single:[0],major:[0,4,7],minor:[0,3,7],dim:[0,3,6],power:[0,7],sus4:[0,5,7],major7:[0,4,7,11],minor7:[0,3,7,10]};
   function inputPitch(row) {
@@ -37,11 +37,12 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   function load(i) {
     const pad=getPad(i);
     $('pad-slot').value=i;$('pad-name').value=pad.customName??'';
+    soundOptions($('pad-sound'),pad.sound||'',settings.lang,t('bankSound')+' · '+soundName(settings.sound,settings.lang));
     $('pad-recipe').value='';replace(pad.notes.length?pad.notes:[60+settings.root]);
   }
   $('pad-edit').onclick=()=>{
     const slot=$('pad-slot'),select=$('pad-recipe');slot.replaceChildren();select.replaceChildren(new Option(t('chooseShape'),''));
-    for(let i=0;i<PAD_COUNT;i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
+    for(let i=0;i<getCount();i++)slot.add(new Option((i+1)+' · '+getPad(i).name,i));
     for(const v of Object.keys(recipes))select.add(new Option(t(v),v));
     $('pad-editor-close').setAttribute('aria-label',t('close'));
     load(0);dialog.showModal();
@@ -67,7 +68,7 @@ export function makePadEditor({settings,t,getPad,onSave,onReset}) {
   $('pad-editor-close').onclick=()=>dialog.close();
   dialog.querySelector('form').onsubmit=e=>{
     e.preventDefault();inspect();if($('pad-save').disabled)return;
-    const pad=validPad({name:$('pad-name').value,notes:[...rows.children].map(inputPitch)});
+    const pad=validPad({name:$('pad-name').value,notes:[...rows.children].map(inputPitch),sound:$('pad-sound').value});
     if(pad){onSave(Number($('pad-slot').value),pad);dialog.close();}
   };
 }

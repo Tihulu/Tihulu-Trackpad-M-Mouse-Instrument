@@ -18,9 +18,13 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 ## Pocket telefonu QR ile eşleştirme
 
-Pocket Studio FX içinde **Telefonu eşleştir** bölümünü aç. DAW kanalını veya etkin MIDI alıcısı çıkışını seçip **Davet oluştur** düğmesine bas. Davetin QR kodunu telefonla tara ve **Yanıt QR’ı oluştur** seçeneğine dokun. Bilgisayarda aynı alıcı penceresinde **QR tara** düğmesine basıp telefonun yanıtını kameraya göster. Kamera yoksa **QR görseli oku** ile ekran görüntüsü kullan; **Kodla eşleştir** bölümünde önceki davet/yanıt kodları da çalışır. İki pencereyi açık tut ve telefonda çalacağın partiler için **Eşleşen MIDI alıcısı** çıkışını seç.
+**Bilgisayarın ses bankası.** Pocket Studio FX editöründe **Mikser → Telefon eşleştir · Wi-Fi / İnternet QR** bölümünü aç. **Bu bilgisayarın ses bankasından çal** seçeneğini işaretle. Telefondan bir enstrüman veya davul seti seçtiğinde editör aynı sesi bilgisayarda üretir. İki cihazdan da duymak için telefonda **Telefonda da ses çal** seçeneğini aç. Editörün sesini bilgisayarın ses çıkışından duyarsın. DAW kanalına kaydetmek için aşağıdaki MIDI yönlendirmesini kullan.
 
-QR kodları cihazda üretilip okunur. Bluetooth için uygulamanın sağladığı sistem eşleştirme düğmesini kullan, MIDI çıkışlarını yenile ve seçtiğin hedefe test notası gönder. Tarayıcı doğrudan Bluetooth erişimi sunmuyorsa QR ile Wi-Fi eşleştirmesi kullanılabilir.
+**Aynı ağ.** **Telefon bağla** düğmesine bas. Şifrelenmiş eşleşme yanıtı ntfy.sh üzerinden döner. Sonrasında iki cihaz yerel ağda doğrudan haberleşir. İnternet erişimi yoksa önceden açtığın iki Pocket ekranında **İki QR veya kodla eşleştir** seçeneğini kullan.
+
+**Farklı ağlar.** **İnternet QR · Beta** seçeneğini kullan. İki cihazda da internet bağlantısı açık kalmalı. Şifrelenmiş notalar, ses seçimleri ve kontroller herkese açık EMQX test sunucusundan geçer. Ses kaydı gönderilmez. Hizmet kesilebilir ve gecikme değişebilir.
+
+QR kodunu özel tut. İki dakika içinde telefonun kamerasıyla tara ve bağlantıyı aç. İki pencereyi de açık tut.
 
 ## Kurulum
 
@@ -55,10 +59,10 @@ Metin ve çalma ayarları DAW projesiyle kaydedilir. Alan 4096 karakter saklar, 
 
 Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords · automatic channels** seç. Tihulu Scale Piano’da **Pitch source → Incoming MIDI** kullan. Başka bir synth kullanıyorsan gelen nota kanallarını kabul etmesini sağla ve pitch bend aralığını **±2 yarım ses** yap veya RPN ile pitch bend hassasiyeti alımını aç. Böylece aynı akordaki iki nota farklı sent değerleriyle çalabilir. Düzenlediğin akor bankasını **Song presets → Save this setup** ile adlandırarak **My presets** içine kaydet. Hand editörünün üstündeki davul ve kalem kamerası bağlantısından açılan sayfa, GM davul notalarını 10. kanala gönderir.
 
-### Telefonu Pocket Studio ile bağla
+### Aynı ağda Pocket Studio ile DAW kanalına MIDI gönder
 
-1. Bilgisayarı ve telefonu aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç**, ardından **Telefonu eşleştir → Davet oluştur** seç.
-2. Telefonda Pocket Studio’nun web sayfasını aç. **Mikser → MIDI alıcısıyla eşleştir** bölümüne daveti yapıştır ve **Davete yanıt ver**’e dokun. Telefondaki yanıtı bilgisayardaki eşleştirme ekranına yapıştırıp **Yanıtı kabul et**’i seç. [Telefonda Pocket Studio’yu aç](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/)
+1. Telefonu ve bilgisayarı aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç → Telefonu eşleştir**’i seç. Gerekirse bir MIDI çıkışı seçip **Telefon bağla**’ya bas.
+2. İki dakika içinde QR kodunu telefonun kamerasıyla tara ve bağlantıyı aç. Bilgisayarda MIDI alıcısının bağlandığını doğrula. İnternet erişimi yoksa önceden açtığın [Pocket Studio](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/) ile **İki QR veya kodla eşleştir** seçeneğini kullan.
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 

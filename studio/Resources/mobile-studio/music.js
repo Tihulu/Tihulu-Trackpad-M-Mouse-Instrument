@@ -4,21 +4,27 @@ import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
 import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
 import { panelControls, controlRest, customAction, canonicalPanelAction } from './panel-controls.js';
 import { SoundEngine } from './audio.js';
+import { isPadSound } from './pad-sounds.js';
+import { DRUMS, DRUM_KIT_TONES } from './drum-kits.js';
 import { MidiManager } from './midi.js';
 import { TunedMidi, defaultMembers, parseMembers, validateRoutes } from './tuned-midi.js';
 import {normalizeNoteRange, noteInRange, sameNoteRange} from './note-range.js';
 
 export const PATTERNS = Object.freeze({arp: SEQUENCE_PATTERNS.synth, bass: SEQUENCE_PATTERNS.bass});
 export const DEFAULT_CHANNELS = Object.freeze({chords: 1, arp: 2, bass: 3, drums: 10, air: 4, helper: 1, trackpad: 1});
-export const DRUM_NOTES = Object.freeze({
-  kick: 36, snare: 38, clap: 39, closedhat: 42, openhat: 46, tomlow: 45,
-  tommid: 48, tomhigh: 50, crash: 49, ride: 51, rim: 37, cowbell: 56,
-});
-
-const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).map(([name, pitch]) => [pitch, name]));
-const BUS = {chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 5};
+// Keep the original Pocket mid-tom assignment; several new instruments
+// intentionally share a GM substitute, but have distinct local sounds.
+export const DRUM_NOTES = Object.freeze(Object.fromEntries(DRUMS.map(({id,note})=>[id,id==='tommid'?48:note])));
+const DRUM_IDS = new Map(Object.entries(DRUM_NOTES).reverse().map(([name, pitch]) => [pitch, name]));
+const toneIds = new Set(DRUM_KIT_TONES.map(({id})=>id));
+export const drumTone = id => toneIds.has(id)?id:'studio';
+const defaults = {chords:'keys',arp:'synth',bass:'bass',trackpad:'keys'};
+export const partSound = (part,id) => isPadSound(id)?id:defaults[part];
+export const BUS = Object.freeze({chords: 0, arp: 1, bass: 2, drums: 3, air: 4, helper: 0, trackpad: 5});
+export const MIX_PARTS = Object.freeze(['chords', 'arp', 'bass', 'rhythm']);
 const SEQUENCE_PART = ['arp','arp','bass','bass'];
 const FOLLOWERS = [{source:0, arp:1, bass:2}, {source:3, arp:0, bass:3}];
+const SEQUENCE_SEAT = SEQUENCE_PART.map((part,slot)=>FOLLOWERS.findIndex(lane=>lane[part]===slot));
 const touchPrefix = seat => seat === 1 ? 'touch2:' : 'touch:';
 const CONTROL = {...Object.fromEntries(panelControls.map(({action})=>[action,action])), pitch: 'pitch', vibrato: 'modulation', filter: 'brightness', expression: 'expression', sustain: 'sustain'};
 const AIR_EFFECTS = ['filter', 'vibrato', 'sustain'];
@@ -48,6 +54,9 @@ export class MusicEngine {
     this.gestures = new Map();
     this.directChords = true;
     this.secondDirectChords = true;
+    this.sounds = FOLLOWERS.map(()=>({...defaults}));
+    this.drumTones = FOLLOWERS.map(()=>'studio');
+    this.rhythmTones = FOLLOWERS.map(()=>null);
     this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
     this.chordActive = [false,false];
     this.chordSource = [null,null];
@@ -63,7 +72,12 @@ export class MusicEngine {
     this.controls = new Map();
     this.drumTimers = new Map();
     this.airAnchor = null;
+    this.airVoice = null;
     this.peerSender = null;
+    // A paired sound bank follows the performance before channel rounding or
+    // MIDI routing. Receiver playback never enters this event stream.
+    this.mirror = null;
+    this.remoteAudio = null;
     this.midi = new MidiManager({
       requestMIDIAccess,
       onChange: ports => {
@@ -86,19 +100,19 @@ export class MusicEngine {
       onGrid: step => {
         for (const [seat,pattern] of this.drumPatterns.entries()) {
           if (!this._drumActive(seat)) continue;
-          for (const {id,note,velocity} of drumsAtStep(pattern,step)) {
-            this.drum({voice:({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] ?? id,note},velocity,'backing');
+          for (const {id,note,velocity,sendMidi} of drumsAtStep(pattern,step)) {
+            this.drum({voice:({hat:'closedhat',openHat:'openhat',highTom:'tomhigh',midTom:'tommid',lowTom:'tomlow'})[id] ?? id,note},velocity,'backing',seat,sendMidi);
           }
           onStep(seat===1?'rhythm2':'rhythm',step,[]);
         }
       },
-      onNoteOn: (slot, note, velocity, owner) => this._on(SEQUENCE_PART[slot], owner, note, velocity),
+      onNoteOn: (slot, note, velocity, owner) => this._on(SEQUENCE_PART[slot], owner, note, velocity, false, SEQUENCE_SEAT[slot]),
       onNoteOff: (slot, note, owner) => this._off(SEQUENCE_PART[slot], owner, note),
     });
     this.loop = new PerformanceLoop({transport:this.seq,
       noteOn:(owner,event)=>this._loopInput(owner,event,true),
       noteOff:(owner,event)=>this._loopInput(owner,event,false),
-      drum:hit=>this.drum(hit,hit.velocity,'loop'),
+      drum:hit=>this.drum(hit,hit.velocity,'loop',hit.seat),
       release:()=>this._releaseLoop(),
     });
     this.setSequence('arp', {enabled: false, pattern: 'up'});
@@ -133,7 +147,7 @@ export class MusicEngine {
     this.tuned.clear(part);
     // Dispose this part's local pedal tails without resetting another part's
     // controls on the shared chords/helper bus or sending channel-wide panic.
-    this.audio.releasePrefix?.(part === 'air' ? 'air:local' : '["' + part + '",');
+    this._cut(part === 'air' ? 'air:local' : '["' + part + '",');
     this.noteRanges[part] = range;
     this.onNoteRangeChange(part, this.getNoteRange(part));
     return true;
@@ -177,7 +191,7 @@ export class MusicEngine {
       if (!key.fromLoop) this._off(part, 'usb:' + id, key.note);
     }
     // Release the old local voices even if another performer still owns sustain.
-    this.audio.releasePrefix?.('["' + part + '","usb:');
+    this._cut('["' + part + '","usb:');
   }
 
   _routeKeyboardControl(key, claim) {
@@ -212,10 +226,55 @@ export class MusicEngine {
     this._restoreKeyboard();
   }
 
+  _cut(prefix) {
+    this.audio.releasePrefix?.(prefix);
+    this.mirror?.(['cut',prefix]);
+  }
+
   setVolume(value) {
-    if (Number.isFinite(value)) this.audio.setMaster(bound(value, 0, 1));
+    if (!Number.isFinite(value)) return;
+    this.audio.setMaster(bound(value, 0, 1));
+    this.remoteAudio?.setMaster(bound(value, 0, 1));
+  }
+  setPartLevel(part, value, seat = 0) {
+    if (!MIX_PARTS.includes(part) || !FOLLOWERS[seat] || !Number.isFinite(value)) return;
+    const bus=part==='rhythm' ? BUS.drums : BUS[part];
+    this.audio.setMixLevel(bus, seat, bound(value,0,1));
+    this.mirror?.(['mix',bus,seat,bound(value,0,1)]);
   }
   setTempo(bpm) { return this.seq.setBpm(bpm); }
+  setPartSound(part, id, seat = 0) {
+    if (!owns(defaults,part) || !this.sounds[seat] || !isPadSound(id)) return false;
+    if (this.sounds[seat][part]===id) return true;
+    this.sounds[seat][part]=id;
+    this.mirror?.(['patch',part,seat,id]);
+    // A latched chord can audition a new bank immediately. Keep note owners,
+    // sustained tails, pad-specific sounds and external MIDI fully independent.
+    if (part==='chords') for (const [key,voice] of this.voices) {
+      if (voice.part!==part || voice.seat!==seat || voice.override) continue;
+      if (voice.local) this.audio.noteOn(voice.note,voice.velocity,voice.bus,key,id,seat);
+      this.mirror?.(['on',part,key,voice.note,voice.velocity,id,seat]);
+    }
+    if (part==='trackpad' && !seat) for (const voice of this.trackpadVoices.values()) {
+      if (voice.local) {
+        this.audio.noteOn(voice.pitch,voice.velocity,BUS.trackpad,voice.key,id);
+        if (voice.depth) this.audio.setNoteVibrato(voice.depth,BUS.trackpad,voice.key);
+      }
+      this.mirror?.(['on',part,voice.key,voice.pitch,voice.velocity,id,0]);
+      if (voice.depth) this.mirror?.(['move',voice.key,voice.pitch,voice.depth]);
+    }
+    return true;
+  }
+  setDrumTone(id, seat = 0) {
+    if (!FOLLOWERS[seat] || !toneIds.has(id) || this.drumTones[seat]===id) return;
+    this.drumTones[seat]=id;
+    this.mirror?.(['patch','drums',seat,id]);
+  }
+  setRhythmTone(id, seat = 0) {
+    if (!FOLLOWERS[seat] || (id!==null && !toneIds.has(id)) || this.rhythmTones[seat]===id) return;
+    this.rhythmTones[seat]=id;
+    this.mirror?.(['patch','rhythm',seat,id??this.drumTones[seat]]);
+  }
   setSequence(part, settings = {}, seat = 0) {
     if (!owns(PATTERNS, part) || !FOLLOWERS[seat]) return false;
     const lane=FOLLOWERS[seat];
@@ -280,10 +339,12 @@ export class MusicEngine {
     if (part === 'drums') this._clearDrums();
     if (part === 'chords' || part === 'helper') {
       // These parts share a synth bus, but either one can be rerouted on its own.
-      this.audio.releasePrefix?.('["' + part + '",');
+      this._cut('["' + part + '",');
     } else {
       this.audio.stopPlayer(BUS[part]);
-      for (const action of Object.keys(NEUTRAL)) this._applyLocal(BUS[part], action);
+      this.mirror?.(['stop',BUS[part]]);
+      // The single stop packet reset the remote player, including its controls.
+      for (const action of Object.keys(NEUTRAL)) this._restoreLocal(BUS[part], action);
     }
     this.tuned.clear(part);
     this.routes[part] = next;
@@ -291,20 +352,34 @@ export class MusicEngine {
     return true;
   }
 
-  _on(part, owner, note, velocity, localOnly = false) {
+  _on(part, owner, note, velocity, localOnly = false, seat = 0, override = null) {
     if (!this.running || !noteInRange(note, this.noteRanges[part])) return;
     const key = keyOf(part, owner, note);
-    if (this.voices.has(key)) return;
+    const timbre = override || this.sounds[seat]?.[part] || 'keys';
+    const mixSeat = MIX_PARTS.includes(part) ? seat : null;
+    const held = this.voices.get(key);
+    if (held) {
+      // Switching latched pads may retain a common note with a new instrument.
+      if (held.override !== override) {
+        if ((held.override || this.sounds[seat][part])!==timbre) {
+          if (held.local) this.audio.noteOn(note,velocity,held.bus,key,timbre,mixSeat);
+          this.mirror?.(['on',part,key,note,velocity,timbre,seat]);
+        }
+        held.override=override;
+        held.velocity=velocity;
+      }
+      return;
+    }
     const route = this.routes[part], bus = BUS[part];
     const local = internal(route), wire = !localOnly && external(route);
-    const timbre = part === 'arp' ? 'synth' : part === 'bass' ? 'bass' : 'keys';
-    if (local) this.audio.noteOn(note, velocity, bus, key, timbre);
+    if (local) this.audio.noteOn(note, velocity, bus, key, timbre, mixSeat);
+    this.mirror?.(['on',part,key,note,velocity,timbre,seat]);
     if (wire && route.tuned) this.tuned.start(key,part,route,note,velocity);
     else if(wire) {
       if(!Number.isInteger(note))this.notice('roundedWire');
       this.midi.noteOn(route.output,route.channel,Math.round(note),velocity,key);
     }
-    this.voices.set(key, {part, owner, note, local, wire, bus, output: route.output, channel: route.channel,tuned:route.tuned});
+    this.voices.set(key, {part, owner, note, local, wire, bus, seat, velocity, override, output: route.output, channel: route.channel,tuned:route.tuned});
   }
 
   _off(part, owner, note) {
@@ -312,6 +387,7 @@ export class MusicEngine {
     if (!voice) return;
     this.voices.delete(key);
     if (voice.local) this.audio.noteOff(note, voice.bus, key);
+    this.mirror?.(['off',voice.bus,key]);
     if(voice.wire && voice.tuned)this.tuned.off(key);
     else if (voice.wire) this.midi.noteOff(voice.output, voice.channel, Math.round(note), key);
   }
@@ -322,22 +398,22 @@ export class MusicEngine {
     if (this[field] === enabled) return;
     this[field] = enabled;
     const prefix = touchPrefix(seat);
-    for (const [id, {notes, velocity, seat:group}] of this.gestures) {
+    for (const [id, {notes, velocity, seat:group, sound}] of this.gestures) {
       if (group !== seat) continue;
       for (const note of notes) {
-        if (enabled) this._on('chords', prefix + id, note, velocity);
+        if (enabled) this._on('chords', prefix + id, note, velocity, false, seat, sound);
         else this._off('chords', prefix + id, note);
       }
     }
     if (!enabled) {
       // Release sustained pad voices without touching USB keys on the same synth.
       const ownedKeys = '["chords","' + prefix;
-      this.audio.releasePrefix?.(ownedKeys);
+      this._cut(ownedKeys);
       this.tuned.clear('chords',ownedKeys);
     }
   }
 
-  chordOn(owner, notes, velocity = 100, seat = 0, fromLoop = false) {
+  chordOn(owner, notes, velocity = 100, seat = 0, fromLoop = false, sound = null) {
     if (!this.running || !Array.isArray(notes) || owner == null) return;
     const next = [...new Set(notes.filter(isPitch))];
     if (!next.length || velocity <= 0) { this.chordOff(owner); return; }
@@ -347,9 +423,10 @@ export class MusicEngine {
     const prior = this.gestures.get(id)?.notes ?? [];
     for (const note of prior) if (!next.includes(note)) this._off('chords', voiceOwner, note);
     this.drumMuted[seat]=false;
-    this.gestures.set(id, {notes:next,velocity,seat,fromLoop,order:++this.stepOrder});
-    if (!fromLoop) this.loop.noteOn('chord:'+id,{kind:'chord',notes:next,velocity,seat});
-    if (seat === 1 ? this.secondDirectChords : this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity);
+    if(!isPadSound(sound))sound=null;
+    this.gestures.set(id, {notes:next,velocity,seat,fromLoop,sound,order:++this.stepOrder});
+    if (!fromLoop) this.loop.noteOn('chord:'+id,{kind:'chord',notes:next,velocity,seat,sound});
+    if (seat === 1 ? this.secondDirectChords : this.directChords) for (const note of next) this._on('chords', voiceOwner, note, velocity, false, seat, sound);
     this._follow();
   }
 
@@ -385,8 +462,10 @@ export class MusicEngine {
     const voice = {key, pitch, depth, velocity:bound(Math.round(velocity), 1, 127), local:internal(route),
       wire:false, rounded:false, output:route.output, tuned:route.tuned, channel:route.channel};
     this.trackpadVoices.set(owner, voice);
+    this.mirror?.(['on','trackpad',key,pitch,voice.velocity,this.sounds[0].trackpad,0]);
+    if (depth) this.mirror?.(['move',key,pitch,depth]);
     if (voice.local) {
-      this.audio.noteOn(pitch, voice.velocity, BUS.trackpad, key, 'keys');
+      this.audio.noteOn(pitch, voice.velocity, BUS.trackpad, key, this.sounds[0].trackpad);
       if (depth) this.audio.setNoteVibrato(depth, BUS.trackpad, key);
     }
     if (external(route) && this.midi.outputs.some(port => port.id === route.output)) {
@@ -415,6 +494,7 @@ export class MusicEngine {
     if (!noteInRange(pitch, this.noteRanges.trackpad)) { this.trackpadOff(owner); return; }
     depth = Number.isFinite(depth) ? bound(depth, 0, 1) : 0;
     if (pitch === voice.pitch && depth === voice.depth) return;
+    this.mirror?.(['move',voice.key,pitch,depth]);
     if (voice.local) {
       if (pitch !== voice.pitch) this.audio.glideNote(pitch, BUS.trackpad, voice.key);
       if (depth !== voice.depth) this.audio.setNoteVibrato(depth, BUS.trackpad, voice.key);
@@ -441,6 +521,7 @@ export class MusicEngine {
     if (!voice) return;
     this.trackpadVoices.delete(owner);
     if (voice.local) this.audio.noteOff(voice.pitch, BUS.trackpad, voice.key);
+    this.mirror?.(['off',BUS.trackpad,voice.key]);
     if (voice.tuned) this.tuned.off(voice.key);
     else if (voice.wire) {
       this.midi.releaseOwner(voice.key);
@@ -466,16 +547,23 @@ export class MusicEngine {
     for (const [seat,active] of sources.entries()) this.seq.setChord(FOLLOWERS[seat].source,active?.notes ?? [],{gridEnabled,deferAttack});
   }
 
-  drum(pitch, velocity = 110, source = 'live') {
+  drum(pitch, velocity = 110, source = 'live', seat = 0, sendMidi = true) {
     const assignment = pitch && typeof pitch === 'object' ? pitch : null;
     const note = assignment ? assignment.note : typeof pitch === 'string' ? DRUM_NOTES[pitch] : pitch;
-    const name = assignment ? assignment.voice : DRUM_IDS.get(note);
+    const name = assignment ? assignment.voice : typeof pitch==='string'?pitch:DRUM_IDS.get(note);
     if (!owns(DRUM_NOTES, name) || !Number.isInteger(note) || !isPitch(note) || velocity <= 0 || !this.running) return;
     const route = this.routes.drums;
-    if (source==='live') this.loop.drum({voice:name,note,velocity});
+    if (source==='live') this.loop.drum({voice:name,note,velocity,seat});
     const owner = (source==='loop' ? 'loop:drum:' : 'drum:') + note;
-    if (internal(route)) this.audio.playDrum(name, velocity, BUS.drums,owner);
-    if (!external(route)) return;
+    if (internal(route)) {
+      const tone=this.drumTones[seat];
+      if (source==='backing') this.audio.playDrum(name,velocity,BUS.drums,owner,this.rhythmTones[seat]??tone,seat,true);
+      else if (seat===1) this.audio.playDrum(name,velocity,BUS.drums,owner,tone,seat);
+      else if (tone==='studio') this.audio.playDrum(name,velocity,BUS.drums,owner);
+      else this.audio.playDrum(name,velocity,BUS.drums,owner,tone);
+    }
+    this.mirror?.(['hit',name,velocity,owner,source==='backing' ? this.rhythmTones[seat]??this.drumTones[seat] : this.drumTones[seat],seat,source==='backing']);
+    if (!external(route) || !sendMidi) return;
     // A second hit must articulate even if it arrives within the previous gate.
     this.seq.clearTimer(this.drumTimers.get(owner));
     this.midi.releaseOwner(owner);
@@ -496,7 +584,7 @@ export class MusicEngine {
 
   _loopInput(owner,event,down) {
     if (event.kind==='chord') {
-      if (down) this.chordOn(owner,event.notes,event.velocity,event.seat,true);
+      if (down) this.chordOn(owner,event.notes,event.velocity,event.seat,true,event.sound);
       else this.chordOff(owner);
     } else if (event.kind==='usb') {
       if (down) {
@@ -520,9 +608,9 @@ export class MusicEngine {
     }
     this._syncDrumClock();
     this._clearDrums('loop:drum:');
-    this.audio.releasePrefix?.('loop:drum:');
+    this._cut('loop:drum:');
     for (const prefix of ['["chords","touch:loop:', '["chords","touch2:loop:', '["chords","loop:']) {
-      this.audio.releasePrefix?.(prefix); this.tuned.clear('chords',prefix);
+      this._cut(prefix); this.tuned.clear('chords',prefix);
     }
   }
 
@@ -538,7 +626,7 @@ export class MusicEngine {
       if (wasDown && normalized<.5) this.loop.noteOff(key);
     }
     this.controls.set(key, {part, owner, action, bus, fromLoop, neutral, local: internal(route), value: normalized, order: ++this.stepOrder});
-    if (internal(route)) this._applyLocal(bus, action);
+    this._applyLocal(bus, action, undefined, internal(route));
     if (external(route)) {
       this.midi.control(route.output, route.channel, action, normalized, key, neutral);
       if(part==='air' && owner==='panel-'+action) this._writeAirControl(action);
@@ -556,14 +644,27 @@ export class MusicEngine {
     }
     return values;
   }
-  _applyLocal(bus, action, neutral = NEUTRAL[action]) {
+  _controlValue(bus, action, neutral, localOnly) {
     let value = neutral, order = -1;
     for (const claim of this.controls.values()) {
-      if (!claim.local || claim.bus !== bus || claim.action !== action) continue;
+      if ((localOnly && !claim.local) || claim.bus !== bus || claim.action !== action) continue;
       if (action === 'sustain') value = Math.max(value, claim.value);
       else if (claim.order > order) { value = claim.value; order = claim.order; }
     }
-    this.audio.setControl(bus, action, action === 'sustain' ? value >= .5 : value);
+    return value;
+  }
+  _restoreLocal(bus, action, neutral = NEUTRAL[action]) {
+    const value=this._controlValue(bus,action,neutral,true);
+    this.audio.setControl(bus,action,action==='sustain' ? value>=.5 : value);
+  }
+  _applyLocal(bus, action, neutral = NEUTRAL[action], local = true) {
+    if (local) this._restoreLocal(bus, action, neutral);
+    this.sendBankControl(bus,action,neutral);
+  }
+  sendBankControl(bus,action,neutral=NEUTRAL[action]) {
+    if (this.mirror && owns(NEUTRAL,action)) {
+      this.mirror(['cc',bus,action,this._controlValue(bus,action,neutral,false)]);
+    }
   }
 
   releaseControl(part, owner = 'touch') {
@@ -573,7 +674,7 @@ export class MusicEngine {
       if (claim.action==='sustain' && !claim.fromLoop) this.loop.noteOff(key);
       this.midi.releaseOwner(key);
       if(part==='air' && owner==='panel-'+claim.action) this._writeAirControl(claim.action);
-      if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
+      this._applyLocal(claim.bus, claim.action, claim.neutral, claim.local);
     }
     this.tuned.update();
   }
@@ -599,6 +700,8 @@ export class MusicEngine {
       }
     }
     if (internal(route)) this.audio.glideAir(pitch, level, BUS.air, 'air:local');
+    this.airVoice={pitch,level};
+    this.mirror?.(['air',pitch,level]);
     if (!wired) return;
     const begin = this.airAnchor === null || Math.abs(pitch - this.airAnchor) > 2;
     if (begin) {
@@ -628,7 +731,9 @@ export class MusicEngine {
   }
 
   airOff() {
+    this.airVoice=null;
     this.audio.noteOff(0, BUS.air, 'air:local');
+    this.mirror?.(['off',BUS.air,'air:local']);
     this.midi.releaseOwner('air:key');
     for (const target of AIR_EFFECTS) {
       const owner = 'air:' + target;
@@ -692,7 +797,7 @@ export class MusicEngine {
         if (claim.action==='sustain') this.loop.noteOff(key);
         this.controls.delete(key);
         this.midi.releaseOwner(key);
-        if (claim.local) this._applyLocal(claim.bus, claim.action, claim.neutral);
+        this._applyLocal(claim.bus, claim.action, claim.neutral, claim.local);
       }
     }
     for (const [id, key] of this.keys) {
@@ -701,7 +806,7 @@ export class MusicEngine {
       this._off(this.keyboardPart, 'usb:' + id, key.note);
       this.keys.delete(id);
     }
-    if (resetControls) this.audio.releasePrefix?.('["' + this.keyboardPart + '","usb:[' + (channel ? channel + ',' : ''));
+    if (resetControls) this._cut('["' + this.keyboardPart + '","usb:[' + (channel ? channel + ',' : ''));
     this.drumLatched[0].delete('usb');
     this._follow();
   }
@@ -718,6 +823,8 @@ export class MusicEngine {
     this.midi.panic();
     this.voices.clear(); this.trackpadVoices.clear(); this.controls.clear();
     this.audio.panic();
+    this.remoteAudio?.panic();
+    this.mirror?.(['panic']);
     if (this.running) this.seq.start();
   }
 }

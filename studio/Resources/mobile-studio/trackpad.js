@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {degreePitch, getScale} from '../shared/world-scales.js';
 import {pitchName} from './pad-bank.js';
-import {drumBank} from './pad-library.js';
+import {expandedDrums, gridSize, padKeys as drumKeys} from './pad-library.js';
 import {translator} from './language.js';
 import {normalizeNoteRange} from './note-range.js';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const colors = ['#c3ffde', '#ffc693', '#a7d9ff', '#dfbaff', '#ffe093', '#ffb1ca'];
 const keyboardOwner = 'trackpad:keyboard';
-const drumKeys = 'asdfghjkzxcvbnm,';
 
 export function vibratoDepth(startY, y) {
   // Ignore finger jitter. Full depth needs a deliberate upward slide.
@@ -135,11 +134,15 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   }
   function renderDrums(bank) {
     const t = translator(lang);
-    drumGrid.replaceChildren(...drumBank(bank).map((drum, index) => {
+    const size = layout.gridSize;
+    drumGrid.style.setProperty('--trackpad-columns',size);
+    drumGrid.dataset.size = size;
+    drumGrid.replaceChildren(...expandedDrums(bank).slice(0,size * size).map((drum, index) => {
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'trackpad-drum';
       button.dataset.trackpadDrum = index;
+      button.dataset.column = index % size;
       const name = drum.name || t(drum.voice);
       button.title = name;
       button.setAttribute('aria-keyshortcuts', drumKeys[index].toUpperCase());
@@ -160,10 +163,14 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     onReadout(names.length ? names.join(' · ') : '—');
   }
   function strike(owner, pad, velocity) {
-    if (!pad || drumHolds.has(owner)) return;
+    if (!pad || layout?.mode !== 'drums' || drumHolds.has(owner)) return;
+    // Resizing removes the previous buttons. A delayed event from an old
+    // button must never play the new pad occupying the same position.
+    const index = Number(pad.dataset.trackpadDrum);
+    if (drumGrid.children[index] !== pad) return;
     drumHolds.set(owner, pad);
     pad.classList.add('active');
-    onDrum(Number(pad.dataset.trackpadDrum), velocity);
+    onDrum(index, velocity);
     readout();
   }
   function place(dot, x, y) {
@@ -285,7 +292,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       const key = e.key.toLowerCase();
       const pad = key === ' ' || key === 'enter'
         ? e.target.closest('.trackpad-drum')
-        : drumGrid.children[drumKeys.indexOf(key)];
+        : key.length === 1 ? drumGrid.children[drumKeys.indexOf(key)] : null;
       if (pad) {
         e.preventDefault();
         if (!e.repeat) strike('drum-key:' + key, pad, 96);
@@ -335,9 +342,9 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   function setLanguage(next,bank) {
     lang=next;
     if(layout.mode==='drums'){
-      const t=translator(lang);
+      const t=translator(lang), drums=expandedDrums(bank);
       for(const button of drumGrid.children){
-        const drum=bank[Number(button.dataset.trackpadDrum)];
+        const drum=drums[Number(button.dataset.trackpadDrum)];
         button.title=drum.name || t(drum.voice);
         button.querySelector('strong').textContent=button.title;
       }
@@ -350,7 +357,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   function configure(config) {
     release();
     const drums = config.mode === 'drums';
-    layout = drums ? {mode:'drums'} : trackpadLayout(config);
+    layout = drums ? {mode:'drums',gridSize:gridSize(config.gridSize)} : trackpadLayout(config);
     lang = ['tr','de'].includes(config.lang) ? config.lang : 'en';
     useVibrato = config.vibrato !== false;
     surface.dataset.mode = layout.mode;

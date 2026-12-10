@@ -67,6 +67,12 @@ struct PocketSwiftStudioView: View {
                 case .haptics:
                     PocketHapticRoutePanel(routes:studio.liveRoutes)
                 case .remote:
+                    Button {
+                        PerformanceStudioWindow.openPocketPairing()
+                    } label: {
+                        Label(pocketDAWText("Sound bank and Internet QR", language: dawLanguage.isEmpty ? language : dawLanguage),
+                              systemImage: "qrcode")
+                    }
                     HStack {
                         Picker(t("Device"),selection:$source) {
                             Text(t("Phone")).tag(SensorSource.phone); Text(t("Tablet")).tag(SensorSource.tablet)

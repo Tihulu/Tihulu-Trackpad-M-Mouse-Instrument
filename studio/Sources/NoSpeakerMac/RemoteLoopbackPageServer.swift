@@ -59,12 +59,14 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private let parameters: NWParameters
     public let endpoint: RemoteEndpoint
     public let groupNeutralHandshake: Bool
+    private let pocketInvitationQR: Bool
     private var connectionBudget: RemotePageConnectionBudget
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
     private var stopped = false
 
-    public init(identity: SecIdentity, endpoint: RemoteEndpoint = .loopback, groupNeutralHandshake:Bool = false) throws {
+    public init(identity: SecIdentity, endpoint: RemoteEndpoint = .loopback, groupNeutralHandshake:Bool = false,
+                pocketInvitationQR: Bool = false) throws {
         publishedDirectory = nil
         gamepadStudioDirectory = nil
         handStudioDirectory = Self.completeHandStudio(at: Self.bundledHandStudio)
@@ -72,6 +74,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         self.isStandalone = false
         self.endpoint = endpoint
         self.groupNeutralHandshake = groupNeutralHandshake
+        self.pocketInvitationQR = pocketInvitationQR && !endpoint.isLoopback && !groupNeutralHandshake
         guard let localIdentity = sec_identity_create(identity) else { throw RemoteLoopbackTransport.Failure.identity }
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
@@ -102,6 +105,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         isStandalone = true
         endpoint = .loopback
         groupNeutralHandshake = false
+        pocketInvitationQR = false
         parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(endpoint.host), port: .any)
     }
@@ -243,7 +247,8 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                       let directory = self.publishedDirectory ?? self.handStudioDirectory?.deletingLastPathComponent(),
                       let data = try? Data(contentsOf: directory.appendingPathComponent(asset.resource), options: .mappedIfSafe)
                 else { self.close(id); return }
-                self.respond(id, body: data, type: asset.contentType, handStudio: false, published: true)
+                self.respond(id, body: data, type: asset.contentType, handStudio: false, published: true,
+                             pocketEditor: self.isStandalone && asset.path == "mobile-studio/index.html")
             case .gamepad(let asset):
                 guard let directory = self.gamepadStudioDirectory,
                       let data = try? Data(contentsOf: directory.appendingPathComponent(asset.rawValue)) else {
@@ -257,6 +262,7 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
                     .replacingOccurrences(of: "__REMOTE_ORIGIN__", with: self.endpoint.origin)
                     .replacingOccurrences(of: "__REMOTE_SOCKET__", with: self.endpoint.socketURL)
                     .replacingOccurrences(of: "__GROUP_NEUTRAL__", with: self.groupNeutralHandshake ? "enabled" : "disabled")
+                    .replacingOccurrences(of: "__POCKET_INVITE_QR__", with: self.pocketInvitationQR ? "enabled" : "disabled")
                 self.respond(id, content: body, type: "text/javascript; charset=utf-8")
             case .rejected: self.close(id)
             }
@@ -323,7 +329,8 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
     private func respond(_ id: UUID, content: String, type: String) {
         respond(id, body: Data(content.utf8), type: type, handStudio: false)
     }
-    private func respond(_ id: UUID, body: Data, type: String, handStudio: Bool, gamepad: Bool = false, published: Bool = false) {
+    private func respond(_ id: UUID, body: Data, type: String, handStudio: Bool, gamepad: Bool = false,
+                         published: Bool = false, pocketEditor: Bool = false) {
         guard let connection = connections[id] else { return }
         var connectSources = isStandalone ? "'none'" : "wss://\(endpoint.socketAuthority)"
         let songImportSource = "https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com"
@@ -333,7 +340,12 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let styles = handStudio ? "'self' 'unsafe-inline'" : "'unsafe-inline'"
         let workers = handStudio || pairedHandsAvailable ? "'self'" : "'none'"
         let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        // Only the full Pocket editor may exchange a one-scan reply or use
+        // the optional encrypted remote performance connection.
+        let pairingSources = pocketEditor ? " wss://ntfy.sh https://ntfy.sh wss://broker.emqx.io:8084/mqtt" : ""
+        // The offline QR reader decodes a local File via URL.createObjectURL.
+        let imageSources = pocketEditor ? "'self' data: blob:" : "'self' data:"
+        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src \(imageSources); media-src 'self' blob:; connect-src 'self' \(songImportSource)\(pairingSources); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",
@@ -685,6 +697,18 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     private static let script = #"""
 "use strict";
 (() => {
+  // A compact Pocket browser invitation is single-use and expires on the Mac.
+  // Remove the fragment immediately. It never enters the HTTPS request or saved settings.
+  let scannedInvitation = (() => {
+    const fragment = typeof location !== "undefined" && location.hash;
+    if (typeof fragment !== "string" || !fragment.startsWith("#pocket=")) return null;
+    const hasQuery = Boolean(location.search);
+    try { history.replaceState(null, "", location.pathname); } catch { return null; }
+    if ("__POCKET_INVITE_QR__" !== "enabled" || "__GROUP_NEUTRAL__" === "enabled" ||
+        !window.isSecureContext || window.top !== window || location.pathname !== "/" ||
+        hasQuery || document.hidden) return null;
+    return /^#pocket=[0-9a-f]{64}$/.test(fragment) ? fragment.slice(8) : "";
+  })();
   const get = id => document.getElementById(id);
   const pad=get("pad"), dot=get("dot"), secret=get("secret"), connect=get("connect"), disconnect=get("disconnect"), status=get("status");
   let ws=null, admitted=false, pending=false, sequence=0, pointer=null, position=null, timer=null, deadline=null, lastSend=0;
@@ -3576,10 +3600,9 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if(ready.length){const rank=x=>[x.edge!==undefined?0:x.arm!==undefined?1:2,x.edge??x.arm??x.last];ready.reduce((a,b)=>{const x=rank(a),y=rank(b);return x[0]<y[0]||(x[0]===y[0]&&x[1]<=y[1])?a:b;}).run();return;}
     if(!touchBusy()&&pedalSentMask===0&&!pedalQueue.length&&pianoSent===0&&!pianoQueue.length&&drumSent===0&&!drumQueue.length&&mode!=="active"&&mode!=="arming"&&!streams.some(s=>s.mode==="active"||s.mode==="arming")&&now-lastSend>=500)send("heartbeat");
   }
-  connect.addEventListener("click",()=>{
+  function connectWithInvitation(value){
     if(ws||standaloneWebcam)return;
     soloWebcam=false;stopCamera("Camera off · pairing.");
-    const value=secret.value.trim();secret.value="";
     if(!/^[0-9a-fA-F]{64}$/.test(value)){status.textContent="Enter a valid invitation.";return;}
     const key=new Uint8Array(32);for(let i=0;i<32;i++)key[i]=parseInt(value.slice(i*2,i*2+2),16);
     if(location.origin!=="__REMOTE_ORIGIN__"){key.fill(0);close("Wrong origin. Open the local HTTPS page from the Mac app.");return;}
@@ -3638,6 +3661,10 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     };
     socket.onerror=()=>{key.fill(0);if(ws===socket)closeForRecovery(admitted?"Connection lost.":"TLS or connection failed. Do not bypass certificate validation.");};
     socket.onclose=()=>{key.fill(0);if(ws===socket)closeForRecovery("Disconnected.");};
+  }
+  connect.addEventListener("click",()=>{
+    const value=secret.value.trim();secret.value="";
+    connectWithInvitation(value);
   });
   function move(e){
     const rect=pad.getBoundingClientRect();
@@ -3863,6 +3890,10 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   window.addEventListener("pagehide",()=>{if(ws)close("Page hidden.");else stopCamera("Page hidden.");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){if(ws)close("Page hidden. Reconnect explicitly.");else stopCamera("Page hidden.");}else syncCamera();});
   applyLayout();syncControls();
+  if(scannedInvitation!==null){
+    connectWithInvitation(scannedInvitation);
+    scannedInvitation=null;
+  }
 })();
 """#
 }

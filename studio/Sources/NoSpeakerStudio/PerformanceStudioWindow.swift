@@ -36,7 +36,8 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
     private weak var dock: PerformanceStudioDock?
     private var isDetached = false
     private var hasStarted = false
-    private var wantsPocketMIDIPanel = false
+    private enum PocketPanel: String { case midi = "pocket-midi-panel", pairing = "pairing" }
+    private var pendingPocketPanel: PocketPanel?
     private(set) var keepsPlayingInBackground: Bool
     private weak var backgroundButton: NSButton?
     private var backgroundActivity: NSObjectProtocol?
@@ -104,26 +105,38 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
         if !controller.hasStarted || tuning != nil { controller.load(tuning: tuning) }
     }
 
-    static func openPocketMIDIPanel() {
+    static func openPocketMIDIPanel() { openPocketPanel(.midi) }
+    static func openPocketPairing() { openPocketPanel(.pairing) }
+
+    private static func openPocketPanel(_ panel: PocketPanel) {
         let controller = session(for: .pocket)
-        controller.wantsPocketMIDIPanel = true
+        controller.pendingPocketPanel = panel
         open(.pocket)
-        controller.revealPocketMIDIPanel()
+        controller.revealPocketPanel()
     }
 
-    private func revealPocketMIDIPanel(finishedLoading: Bool = false) {
-        guard wantsPocketMIDIPanel, let web = view, activeDocument, finishedLoading || !web.isLoading else { return }
+    private func revealPocketPanel(finishedLoading: Bool = false) {
+        guard let target = pendingPocketPanel, let web = view, activeDocument,
+              finishedLoading || !web.isLoading else { return }
         let script = """
-            const panel = document.getElementById('pocket-midi-panel');
+            const panel = document.getElementById(targetID);
             if (!panel) return false;
+            // Show the existing session without generating or replacing an invitation.
+            if (targetID === 'pairing' && !document.getElementById('mixer').open) {
+                document.getElementById('mixer-open').click();
+            }
             panel.open = true;
-            panel.scrollIntoView({block:'start'});
+            const card = document.getElementById('peer-qr-card');
+            const showQR = targetID === 'pairing' && card && !card.hidden;
+            if (showQR) card.scrollIntoView({block:'center'});
+            else panel.scrollIntoView({block:'start'});
             panel.querySelector('summary')?.focus({preventScroll:true});
             return true;
             """
-        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self, weak web] result in
-            guard let self, view === web, case .success(let value) = result, value as? Bool == true else { return }
-            wantsPocketMIDIPanel = false
+        web.callAsyncJavaScript(script, arguments: ["targetID": target.rawValue], in: nil, in: .page) { [weak self, weak web] result in
+            guard let self, view === web, pendingPocketPanel == target,
+                  case .success(let value) = result, value as? Bool == true else { return }
+            pendingPocketPanel = nil
         }
     }
 
@@ -415,7 +428,7 @@ final class PerformanceStudioWindow: NSWindowController, NSWindowDelegate, WKNav
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === view, activeDocument else { return }
-        if studio == .pocket { revealPocketMIDIPanel(finishedLoading: true); return }
+        if studio == .pocket { revealPocketPanel(finishedLoading: true); return }
         guard studio == .gamepad else { return }
         let input = StudioGamepadInput(web: webView)
         gamepads?.stop()

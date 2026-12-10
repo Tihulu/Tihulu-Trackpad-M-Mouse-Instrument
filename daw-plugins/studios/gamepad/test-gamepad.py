@@ -127,7 +127,7 @@ def run(page, origin):
     players = json.loads(project[session_key])["players"]
     assert all(p["midiOutput"] == "tihulu-daw" for p in players)
     assert [p["output"] for p in players] == ["internal", "midi", "midi", "midi"]
-    assert check_drum_audio(page) == {"voices": 23, "kits": 12}
+    assert check_drum_audio(page) == {"voices": 52, "kits": 24}
     assert not errors, errors
 
 
@@ -147,4 +147,4 @@ if __name__ == "__main__":
         finally:
             server.shutdown()
             server.server_close()
-    print("PASS packaged Gamepad FX: four Xbox slots, selective local and DAW vibration, MIDI velocity, no feedback, 23 drum voices, 12 kits and preset recall.")
+    print("PASS packaged Gamepad FX: four Xbox slots, selective local and DAW vibration, MIDI velocity, no feedback, 52 drum voices, 24 kits and preset recall.")

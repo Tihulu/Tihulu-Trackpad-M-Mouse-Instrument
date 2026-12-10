@@ -65,15 +65,30 @@
       const tr = document.documentElement.lang === 'tr';
       pairButton.textContent = tr ? 'Telefonu eşleştir' : 'Pair phone';
       routing.textContent = tr
-        ? 'Telefonda Mikser → Parti çıkışları bölümünde çalacağın her parti için MIDI ve “Eşleşen MIDI alıcısı”nı seç. Mikrotonal akorlar için akort seçeneğini aç ve synth’in pitch bend aralığını ±2 yarım ses yap. Bu pencereyi ve telefondaki stüdyoyu açık tut.'
-        : 'On the phone, open Mixer → Part outputs. Set each part you want to send to MIDI and “Paired MIDI receiver”. For microtonal chords, enable tuning and set your synth’s pitch-bend range to ±2 semitones. Keep this window and the phone studio open.';
+        ? 'DAW için telefonda MIDI ve “Eşleşen MIDI alıcısı”nı seç. Mikrotonal akorlarda akordu aç ve synth’in pitch bend aralığını ±2 yarım ses yap. Telefonun seçtiği sesi bilgisayarın hoparlöründen de duymak için ses bankasını aç. Bu pencereyi açık tut.'
+        : 'For DAW output, choose MIDI and “Paired MIDI receiver” on the phone. For microtonal chords, enable tuning and set the synth bend range to ±2 semitones. Enable the sound bank to hear the phone’s selected sound through the computer’s speakers. Keep this editor open.';
     }
     language();
     new MutationObserver(language).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
     pairButton.onclick = () => {
-      byId('mixer-open').click();
+      if (!byId('mixer').open) byId('mixer-open').click();
       byId('pairing').open = true;
-      byId('peer-offer').focus();
+      const output = byId('receiver-output');
+      const quick = byId('peer-quick');
+      // Reopening the mixer must leave a pending invitation or live performance intact.
+      if (!byId('peer-close').disabled) {
+        if (!byId('peer-qr-card').hidden) {
+          byId('peer-link').focus({preventScroll:true});
+          byId('peer-qr').scrollIntoView({block:'center'});
+        } else {
+          byId('peer-close').focus();
+        }
+      } else if ((output.value || byId('peer-bank')?.checked) && !quick.disabled) {
+        quick.focus();
+        quick.click();
+      } else {
+        output.focus();
+      }
     };
     // The FX endpoint is provided by the host and needs no physical-port permission.
     byId('midi-connect').click();

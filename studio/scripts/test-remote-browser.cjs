@@ -22,10 +22,12 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
   const document=Object.assign(target(),{hidden:false,getElementById:id=>elements[id],createElement:tag=>tag==="canvas"?{getContext:()=>({drawImage(){},getImageData(){return {data:typeof pixel==="number"?new Uint8Array(768).fill(pixel):pixel}}})}:target()});
   const window=Object.assign(target(),{AudioContext:apis.AudioContext,isSecureContext:apis.secure!==false,DeviceOrientationEvent:{requestPermission:async()=>permission},DeviceMotionEvent:{requestPermission:async()=>permission},screen:{orientation:target()},localStorage:{
     getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)}});
+  window.top=apis.embedded?{}:window;
+  document.hidden=!!apis.hidden;
   class WS{
     static OPEN=1;
-    constructor(){socket=this;this.readyState=1;this.bufferedAmount=0;this.protocol="tihulu-touch-v1";this.frames=[];}
-    send(data){if(typeof data==="string"){this.frames.push(JSON.parse(data));this.sentAt=time;(this.sendTimes??=[]).push(time);}}
+    constructor(url,protocol){socket=this;this.url=url;this.readyState=1;this.bufferedAmount=0;this.protocol=protocol;this.frames=[];}
+    send(data){if(typeof data==="string"){this.frames.push(JSON.parse(data));this.sentAt=time;(this.sendTimes??=[]).push(time);}else this.invitation=Array.from(data);}
     close(){this.closed=true;}
   }
   // Inject only the opted-in model fixture. The actual player imports same-origin ES modules.
@@ -39,7 +41,8 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
     document.body={dataset:{handStudio:"true",airDrums:"true"}};
     clientScript=clientScript.replace('import("/gesture/drums.mjs")',"fixtureAirDrumModule");
   }
-  vm.runInNewContext(clientScript.replaceAll("__WEBCAM_STANDALONE__",apis.solo?"yes":"no").replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled"),{fixtureModules:apis.pairedModules,fixtureAirDrumModule:apis.airDrumModule,document,window,navigator:{mediaDevices,requestMIDIAccess:apis.requestMIDIAccess},location:{origin:"https://local.test"},WebSocket:WS,performance:{now:()=>time},
+  vm.runInNewContext(clientScript.replaceAll("__WEBCAM_STANDALONE__",apis.solo?"yes":"no").replaceAll("__GROUP_NEUTRAL__",groupNeutral?"enabled":"disabled")
+    .replaceAll("__POCKET_INVITE_QR__",apis.pocketQR?"enabled":"disabled"),{fixtureModules:apis.pairedModules,fixtureAirDrumModule:apis.airDrumModule,document,window,navigator:{mediaDevices,requestMIDIAccess:apis.requestMIDIAccess},location:{origin:"https://local.test",pathname:"/",search:"",hash:"",...apis.location},history:apis.history,WebSocket:WS,performance:{now:()=>time},
     setTimeout:(f,ms)=>{const id=++nextTimer;timers.set(id,{f,at:time+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:f=>(ticker=f,1),clearInterval(){ticker=null;}});
   function video(v,mediaTime,metadata={}){pixel=v;const cb=videoCallback;videoCallback=null;cb?.(time,{mediaTime,...metadata});}
   if(offline)return {elements,window,document,getSocket:()=>socket,step,video};
@@ -54,6 +57,47 @@ function setup(permission="granted",manifest=fullManifest,experimental=true,auto
   return {query,elements,window,document,socket,step,withheld,video,ack(ms=13){time+=ms;socket.onmessage({data:"accepted"})},
     orientation(beta=0){window.emit("deviceorientation",{alpha:0,beta,gamma:0})}};
 }
+test("compact Pocket scan consumes the fragment and uses only the existing authenticated connection",()=>{
+  const code="a7".repeat(32), paths=[], stored=new Map();
+  const a=setup("granted",fullManifest,false,true,false,stored,true,null,{
+    pocketQR:true,location:{hash:"#pocket="+code},history:{replaceState:(_,__,path)=>paths.push(path)}
+  });
+  assert.deepEqual(paths,["/"]);
+  const socket=a.getSocket();
+  assert.equal(socket.url,"wss://local.test");
+  assert.equal(socket.protocol,"tihulu-touch-v1");
+  socket.onopen();
+  assert.deepEqual(socket.invitation,new Array(32).fill(0xa7));
+  assert.deepEqual(socket.frames,[]);
+  assert.equal(a.elements.secret.value,"");
+  assert.ok(!JSON.stringify([...stored]).includes(code));
+  socket.onmessage({data:"admitted"});
+  assert.equal(socket.frames[0].kind,"capabilities");
+  assert.equal(a.window.events.has("deviceorientation"),false);
+  socket.onclose();a.step(5000);
+  assert.equal(a.getSocket(),socket);
+});
+test("compact Pocket scan requires a trusted top-level private page with one valid invitation",()=>{
+  const hash="#pocket="+"a7".repeat(32);
+  for(const {location,group,...apis} of [
+    {pocketQR:false},{group:true},{secure:false},{embedded:true},{hidden:true},{solo:true},
+    {history:{replaceState(){throw Error("blocked")}}},{location:{origin:"https://elsewhere.test"}},
+    {location:{pathname:"/classic"}},{location:{search:"?extra=1"}},
+    ...["",hash.slice(0,-1),hash+"a",hash+"&"+hash,hash.toUpperCase()].map(hash=>({location:{hash}}))
+  ]){
+    const a=setup("granted",fullManifest,false,true,group,new Map(),true,null,{
+      pocketQR:true,history:{replaceState(){}},location:{hash,...location},...apis
+    });
+    assert.equal(a.getSocket(),undefined);
+  }
+  const fallback=setup("granted",fullManifest,false,true,false,new Map(),true,null,{
+    pocketQR:true,history:{replaceState(){}},location:{hash:"#pocket=invalid"}
+  });
+  fallback.elements.secret.value="aa".repeat(32);
+  fallback.elements.connect.emit("click");
+  fallback.getSocket().onopen();
+  assert.deepEqual(fallback.getSocket().invitation,new Array(32).fill(0xaa));
+});
 test("permission denial never attaches listener or sends motion",async()=>{
   const a=setup("denied");await a.elements.motionStart.emit("click");a.orientation();a.step();
   assert.equal(a.window.events.has("deviceorientation"),false);

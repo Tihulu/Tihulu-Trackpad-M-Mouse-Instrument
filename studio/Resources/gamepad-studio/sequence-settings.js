@@ -31,6 +31,7 @@ export function enterSequencePreset(player,preset) {
   roots.forEach((root,i)=>{
     if(!['note','chord'].includes(buttons[i]?.type))return;
     buttons[i]={type:'chord',notes:[root,root+thirds[i],root+(i===6?6:7)],mode:'hold'};
+    if (player.buttons[i].sound) buttons[i].sound=player.buttons[i].sound;
   });
   return {...next,buttons};
 }

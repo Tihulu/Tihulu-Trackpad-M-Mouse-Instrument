@@ -1,13 +1,9 @@
-/* TIHULU SoundEngine. Self-contained Web Audio drums and a small polyphonic synth. */
+/* TIHULU SoundEngine. Web Audio pad instruments and percussion. */
+import {DrumEngine} from './drum-engine.js';
+import {padModel} from './pad-sounds.js';
 import {panelControls} from './panel-controls.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
-const DRUMS = new Set(['kick', 'snare', 'closedhat', 'openhat', 'clap', 'tomlow', 'tommid', 'tomhigh', 'crash', 'ride', 'rim', 'cowbell']);
-const KITS = {
-  studio: { pitch: 1, decay: 1, noise: 1, tone: 1 },
-  electronic: { pitch: .91, decay: 1.22, noise: .82, tone: 1.16 },
-  lofi: { pitch: .86, decay: .75, noise: 1.15, tone: .85 }
-};
 // Additive layers start silent. The named families can be played on any
 // pitched part; reaching their resting positions restores its original timbre.
 const familyRest = Object.fromEntries(panelControls.filter(c=>c.pitchedOnly).map(c=>[c.action,c.initial/127]));
@@ -44,16 +40,18 @@ const NOTE_VOICES = {
     filter:{open:14, close:7.5, min:850, max:9200, q:.7}},
 };
 
-export class SoundEngine {
+export class SoundEngine extends DrumEngine {
   constructor(options = {}) {
+    super();
     this.context = null;
     this.lastError = '';
     this._Context = options.AudioContext || null;
     this._masterVolume = .72;
+    this._monitor = true;
     this._starting = null;
     this._voices = new Set();
-    this._players = Array.from({ length: 6 }, () => ({
-      kit: 'studio', volume: .8, controls: freshControls(), voices: new Set(), keys: new Map(), sustained: new Set(), hats: new Set()
+    this._players = Array.from({ length: options.playerCount===1 ? 1 : 6 }, () => ({
+      kit: 'studio', volume: .8, mixLevels: [1, 1], controls: freshControls(), voices: new Set(), keys: new Map(), sustained: new Set(), hats: new Set()
     }));
   }
 
@@ -83,6 +81,7 @@ export class SoundEngine {
   }
 
   _buildGraph() {
+    this._waves = new Map();
     const ctx = this.context;
     this._masterInput = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
@@ -92,7 +91,7 @@ export class SoundEngine {
     limiter.attack.value = .002;
     limiter.release.value = .12;
     this._masterGain = ctx.createGain();
-    this._masterGain.gain.value = this._masterVolume;
+    this._masterGain.gain.value = this._monitor ? this._masterVolume : 0;
     this._masterInput.connect(limiter);
     limiter.connect(this._masterGain);
     this._masterGain.connect(ctx.destination);
@@ -110,6 +109,7 @@ export class SoundEngine {
     }
     for (const player of this._players) {
       player.input = ctx.createGain();
+      player.mixInputs = [];
       player.filter = ctx.createBiquadFilter();
       player.filter.type = 'lowpass';
       player.filter.Q.value = .5;
@@ -174,22 +174,33 @@ export class SoundEngine {
     this._smooth(player.vibrato.gain, Math.max(c.modulation, c.vibratoDepth) * 45, immediate);
   }
 
+  get masterVolume() { return this._masterVolume; }
+  getMixLevel(index, seat) { return this._players[index]?.mixLevels[seat] ?? 1; }
+
+  // Phone monitoring is independent of the user's saved volume and MIDI routing.
+  setMonitor(enabled) {
+    this._monitor=Boolean(enabled);
+    this.setMaster(this._masterVolume);
+  }
+
   setMaster(value) {
     this._masterVolume = clamp(value, 0, 1);
-    this._smooth(this._masterGain?.gain, this._masterVolume);
+    this._smooth(this._masterGain?.gain, this._monitor ? this._masterVolume : 0);
+  }
+
+  // A tabletop seat has its own level before shared bus effects, independent
+  // of MIDI volume/expression, helper notes and live percussion on that bus.
+  setMixLevel(index, seat, value) {
+    const player = this._players[index];
+    if (!player || (seat !== 0 && seat !== 1) || !Number.isFinite(value)) return;
+    player.mixLevels[seat] = clamp(value, 0, 1);
+    this._smooth(player.mixInputs?.[seat]?.gain, player.mixLevels[seat]);
   }
 
   setPlayerVolume(index, value) {
     const player = this._players[index];
     if (!player) return;
     player.volume = clamp(value, 0, 1);
-    this._updateBus(player);
-  }
-
-  setKit(index, kit) {
-    const player = this._players[index];
-    if (!player || !KITS[kit]) return;
-    player.kit = kit;
     this._updateBus(player);
   }
 
@@ -239,15 +250,25 @@ export class SoundEngine {
     return true;
   }
 
-  _voice(index, kind, key = null, note = null) {
+  _voice(index, kind, key = null, note = null, mixSeat = null) {
     const player = this._players[index];
     if (player?.voices.size >= 48 && !this._makeRoom(player.voices, index, kind)) return null;
     if (this._voices.size >= 160 && !this._makeRoom(this._voices, index, kind)) return null;
     const gain = this.context.createGain();
     gain.gain.value = .0001;
-    const voice = { player: index, kind, key, note, gain, nodes: [gain], sources: [], pitched: [], modulationTargets: [], ended: 0, disposed: false, releasing: false };
-    if (kind==='note') voice.output = this._gain(voice,player.input,1);
-    gain.connect(voice.output || player?.input || this._masterInput);
+    let destination = player?.input || this._masterInput;
+    if (player && (mixSeat === 0 || mixSeat === 1)) {
+      if (!player.mixInputs[mixSeat]) {
+        const stage = this.context.createGain();
+        stage.gain.value = player.mixLevels[mixSeat];
+        stage.connect(player.input);
+        player.mixInputs[mixSeat] = stage;
+      }
+      destination = player.mixInputs[mixSeat];
+    }
+    const voice = { player: index, kind, key, note, gain, destination, nodes: [gain], sources: [], pitched: [], modulationTargets: [], ended: 0, disposed: false, releasing: false };
+    if (kind==='note') voice.output = this._gain(voice,destination,1);
+    gain.connect(voice.output || destination);
     this._voices.add(voice);
     player?.voices.add(voice);
     return voice;
@@ -262,13 +283,15 @@ export class SoundEngine {
       if (voice.ended >= voice.sources.length) this._dispose(voice, false);
     };
     source.start(this.context.currentTime);
-    if (Number.isFinite(stopAt)) source.stop(stopAt);
+    const deadline = Math.min(stopAt ?? Infinity,voice.naturalEnd ?? Infinity);
+    if (Number.isFinite(deadline)) source.stop(deadline);
     return source;
   }
 
   _osc(voice, type, frequency, destination, stopAt, gain = 1) {
     const osc = this.context.createOscillator();
-    osc.type = type;
+    if (typeof type === 'string') osc.type = type;
+    else osc.setPeriodicWave(type);
     osc.frequency.setValueAtTime(frequency, this.context.currentTime);
     if (gain !== 1) {
       const level = this.context.createGain();
@@ -288,17 +311,17 @@ export class SoundEngine {
     return node;
   }
 
-  _noteOsc(voice, type, multiple, amplitude, destination) {
+  _noteOsc(voice, type, multiple, amplitude, destination, cents = 0) {
     const player = this._players[voice.player];
     const osc = this._osc(voice, type, voice.hz * multiple, destination, null, amplitude);
-    const now = this.context.currentTime, base = player.controls.pitch * 200;
+    const now = this.context.currentTime, base = player.controls.pitch * 200 + cents;
     const scoop = -160 * player.controls.lipAttack * Math.exp(-(now-voice.started)/.025);
     osc.detune.setValueAtTime(base+scoop,now);
     if (scoop) osc.detune.setTargetAtTime(base,now,.025);
     player.vibrato.connect(osc.detune);
     voice.noteVibrato?.connect(osc.detune);
     voice.modulationTargets.push(osc.detune);
-    const tone = {osc, multiple, cents:0};
+    const tone = {osc, multiple, cents};
     voice.pitched.push(tone);
     return tone;
   }
@@ -388,21 +411,21 @@ export class SoundEngine {
       if (!c.tapeWow && !c.tapeFlutter && !c.pluckDamping && !c.brassMute) return;
       // Each wet path has a dry counterpart so an individual reset restores
       // the original waveform, even after long tape-speed modulation.
-      voice.output.disconnect(player.input);
+      voice.output.disconnect(voice.destination);
       let input = voice.output;
       const filters = [];
       for (const [action,type,hz,q] of [['pluckDamping','lowpass',820,.7],['brassMute','bandpass',1700,1.8]]) {
-        const sum = this._gain(voice,player.input,1);
+        const sum = this._gain(voice,voice.destination,1);
         const dry = this._gain(voice,sum,1), wet = this._gain(voice,sum,0);
         const filter = ctx.createBiquadFilter();
         filter.type=type; filter.frequency.value=hz; filter.Q.value=q;
         input.connect(dry); input.connect(filter); filter.connect(wet);
         voice.nodes.push(filter);
-        sum.disconnect(player.input);
+        sum.disconnect(voice.destination);
         input = sum;
         filters.push({action,dry,wet});
       }
-      const dry = this._gain(voice,player.input,1), wet = this._gain(voice,player.input,0);
+      const dry = this._gain(voice,voice.destination,1), wet = this._gain(voice,voice.destination,0);
       const delay = ctx.createDelay(.04);
       delay.delayTime.value=.012;
       input.connect(dry); input.connect(delay); delay.connect(wet);
@@ -474,7 +497,7 @@ export class SoundEngine {
     else param.cancelScheduledValues(now);
     param.setTargetAtTime(.0001, now, Math.max(.002, seconds / 4));
     for (const source of voice.sources) {
-      try { source.stop(now + seconds + .01); } catch { /* Already ended. */ }
+      try { source.stop(Math.min(voice.naturalEnd ?? Infinity,now + seconds + .01)); } catch { /* Already ended. */ }
     }
     const player = this._players[voice.player];
     if (player?.keys.get(voice.key) === voice) player.keys.delete(voice.key);
@@ -503,117 +526,60 @@ export class SoundEngine {
     if (player?.keys.get(voice.key) === voice) player.keys.delete(voice.key);
   }
 
-  playDrum(instrument, velocity = 100, index = 0, key = null) {
-    const player = this._players[index];
-    if (!this.ready || !player || !DRUMS.has(instrument) || Number(velocity) <= 0) return false;
-    const kit = KITS[player.kit];
-    const v = Math.pow(clamp(velocity, 0, 127) / 127, 1.2);
-    const now = this.context.currentTime;
-    if (instrument === 'closedhat' || instrument === 'openhat') {
-      for (const hat of [...player.hats]) this._release(hat, .018);
-    }
-    const voice = this._voice(index, instrument, key);
-    if (!voice) return false;
-    const out = voice.gain;
-    let decay = .3;
-    if (instrument === 'kick') {
-      decay = .52 * kit.decay;
-      this._envelope(voice, v * .95, decay, .002);
-      const osc = this._osc(voice, 'sine', 155 * kit.pitch, out, now + decay + .02);
-      osc.frequency.exponentialRampToValueAtTime(47 * kit.pitch, now + .065);
-      osc.frequency.exponentialRampToValueAtTime(39 * kit.pitch, now + decay);
-      const click = this.context.createGain();
-      click.gain.setValueAtTime(.2, now);
-      click.gain.exponentialRampToValueAtTime(.0001, now + .016);
-      click.connect(out);
-      voice.nodes.push(click);
-      this._noise(voice, click, now + .025, 1700, 6500);
-    } else if (instrument === 'snare') {
-      decay = .22 * kit.decay;
-      this._envelope(voice, v * .6, decay);
-      this._noise(voice, out, now + decay + .02, 850, player.kit === 'lofi' ? 5500 : 10500, .9 * kit.noise);
-      const body = this._osc(voice, 'triangle', 187 * kit.pitch, out, now + .13, .52 * kit.tone);
-      body.frequency.exponentialRampToValueAtTime(125 * kit.pitch, now + .12);
-      this._osc(voice, 'sine', 330 * kit.pitch, out, now + .075, .14);
-    } else if (instrument === 'closedhat' || instrument === 'openhat') {
-      decay = (instrument === 'closedhat' ? .075 : .48) * kit.decay;
-      this._envelope(voice, v * (instrument === 'closedhat' ? .3 : .31), decay, .001);
-      const metallic = this.context.createBiquadFilter();
-      metallic.type = 'highpass';
-      metallic.frequency.value = 6100;
-      metallic.Q.value = .7;
-      metallic.connect(out);
-      voice.nodes.push(metallic);
-      for (const frequency of [421, 547, 781]) this._osc(voice, 'square', frequency * kit.pitch, metallic, now + decay + .02, .13);
-      this._noise(voice, out, now + decay + .02, 6500, 14500, kit.noise * .8);
-      player.hats.add(voice);
-    } else if (instrument === 'clap') {
-      decay = .21 * kit.decay;
-      const envelope = voice.gain.gain;
-      envelope.setValueAtTime(.0001, now);
-      for (let hit = 0; hit < 3; hit++) {
-        const t = now + hit * .012;
-        envelope.linearRampToValueAtTime(v * .62, t + .001);
-        envelope.exponentialRampToValueAtTime(.015, t + .009);
+  _playModel(voice, model, velocity) {
+    const ctx = this.context, now = voice.started, frequency = voice.hz;
+    const nyquist = ctx.sampleRate * .46;
+    const filter = ctx.createBiquadFilter();
+    const cutoff = Math.min(nyquist, Math.max(2*frequency,model.cutoff*(.55+.45*velocity)));
+    filter.type = 'lowpass';
+    filter.Q.value = .6;
+    filter.frequency.setValueAtTime(model.brightnessDecay ? Math.min(nyquist,2.5*cutoff) : cutoff,now);
+    if (model.brightnessDecay) filter.frequency.setTargetAtTime(cutoff,now,model.brightnessDecay);
+    filter.connect(voice.gain);
+    voice.nodes.push(filter);
+    voice.toneInput = filter;
+    // Limit both RMS and summed peak across dense, microtonal chords.
+    const norm = Math.min(1 / Math.hypot(...model.partials),1.9 / model.partials.reduce((a,b)=>a+b,0));
+    if (model.kind === 'harmonic' && ctx.createPeriodicWave) {
+      let wave = this._waves.get(model.id);
+      if (!wave) {
+        const imag = Float32Array.from([0,...model.partials]);
+        wave = ctx.createPeriodicWave(new Float32Array(imag.length),imag,{disableNormalization:true});
+        this._waves.set(model.id,wave);
       }
-      envelope.linearRampToValueAtTime(v * .42, now + .037);
-      envelope.exponentialRampToValueAtTime(.0001, now + decay);
-      this._noise(voice, out, now + decay + .02, 900, 5200, kit.noise);
-    } else if (instrument.startsWith('tom')) {
-      const frequency = ({ tomlow: 105, tommid: 150, tomhigh: 215 })[instrument] * kit.pitch;
-      decay = (instrument === 'tomlow' ? .48 : .36) * kit.decay;
-      this._envelope(voice, v * .8, decay);
-      const osc = this._osc(voice, 'sine', frequency * 1.6, out, now + decay + .02);
-      osc.frequency.exponentialRampToValueAtTime(frequency, now + .045);
-      osc.frequency.exponentialRampToValueAtTime(frequency * .85, now + decay);
-      this._osc(voice, 'triangle', frequency * 1.97, out, now + decay, .13 * kit.tone);
-      this._noise(voice, out, now + .035, 1800, 6000, .08 * kit.noise);
-    } else if (instrument === 'crash') {
-      decay = 1.22 * kit.decay;
-      this._envelope(voice, v * .43, decay, .004);
-      this._noise(voice, out, now + decay + .02, 1400, 12000, .8 * kit.noise);
-      const metallic = this.context.createBiquadFilter();
-      metallic.type = 'highpass';
-      metallic.frequency.value = 1800;
-      metallic.connect(out);
-      voice.nodes.push(metallic);
-      for (const frequency of [329, 458, 659, 1039]) this._osc(voice, 'square', frequency * kit.pitch, metallic, now + decay, .065);
-    } else if (instrument === 'ride') {
-      decay = .92 * kit.decay;
-      this._envelope(voice, v * .39, decay, .001);
-      for (const frequency of [311, 599, 953, 1519]) this._osc(voice, 'sine', frequency * kit.pitch, out, now + decay + .02, .25);
-      this._noise(voice, out, now + .11, 7000, 13500, .28);
-    } else if (instrument === 'rim') {
-      decay = .067;
-      this._envelope(voice, v * .51, decay, .001);
-      this._osc(voice, 'sine', 440 * kit.pitch, out, now + decay + .01, .7);
-      this._osc(voice, 'square', 710 * kit.pitch, out, now + decay + .01, .25);
-    } else if (instrument === 'cowbell') {
-      decay = .22 * kit.decay;
-      this._envelope(voice, v * .4, decay, .001);
-      const filter = this.context.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 3200;
-      filter.connect(out);
-      voice.nodes.push(filter);
-      this._osc(voice, 'square', 540 * kit.pitch, filter, now + decay + .01, .45);
-      this._osc(voice, 'square', 800 * kit.pitch, filter, now + decay + .01, .45);
+      this._noteOsc(voice,wave,1,norm*(model.pair ? .68 : 1),filter,-model.pair*.32);
+      if (model.pair) this._noteOsc(voice,wave,1,norm*.32,filter,model.pair*.68);
+    } else {
+      // Non-integer resonances of bells and bars cannot use a periodic wave.
+      model.ratios.forEach((ratio,i)=>{
+        if (model.partials[i] && frequency*ratio < nyquist)
+          this._noteOsc(voice,'sine',ratio,model.partials[i]*norm,filter);
+      });
     }
-    return true;
+    if (!voice.pitched.length) { this._dispose(voice); return; }
+    if (model.noise || model.air) {
+      const burst = this._gain(voice,filter,model.noise+model.air);
+      burst.gain.setValueAtTime(model.noise+model.air,now);
+      burst.gain.exponentialRampToValueAtTime(model.air+.00001,now+.045);
+      this._noise(voice,burst,model.air ? undefined : now+.065,650,Math.min(nyquist,Math.max(2000,frequency*7)));
+    }
   }
 
-  noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys') {
+  noteOn(note, velocity = 100, index = 0, key = String(note), timbre = 'keys', mixSeat = null) {
     const player = this._players[index];
     if (!this.ready || !player || !Number.isFinite(Number(note))) return false;
     note = clamp(note, 0, 127);
     if (Number(velocity) <= 0) { this.noteOff(note, index, key); return false; }
     key = String(key);
     if (player.keys.has(key)) this._release(player.keys.get(key), .015);
-    const voice = this._voice(index, 'note', key, note);
+    const voice = this._voice(index, 'note', key, note, mixSeat);
     if (!voice) return false;
     player.keys.set(key, voice);
     const now = this.context.currentTime;
-    const sound = Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
+    const model = padModel(timbre);
+    const sound = model ? {attack:model.adsr[0],decay:model.adsr[0]+model.adsr[1],
+      sustain:model.adsr[2],release:model.adsr[3],level:.255*model.gain,id:model.id}
+      : Object.hasOwn(NOTE_VOICES,timbre) ? NOTE_VOICES[timbre] : NOTE_VOICES.keys;
     const controls = player.controls;
     const attack = sound.attack * 2 ** (8 * (controls.attack - 64/127)) / (1 + 4 * controls.tongue);
     const decayEnd = attack + (sound.decay - sound.attack) * 2 ** (6 * (controls.decay - 64/127));
@@ -626,7 +592,13 @@ export class SoundEngine {
     voice.layers = new Map();
     voice.gain.gain.setValueAtTime(.0001, now);
     voice.gain.gain.linearRampToValueAtTime(level, now + attack);
-    voice.gain.gain.exponentialRampToValueAtTime(Math.max(.0001, level * sound.sustain), now + decayEnd);
+    const natural = model?.naturalDecay;
+    const body = Math.max(.0001, level * sound.sustain * (natural ? Math.exp(-(decayEnd-attack)/natural) : 1));
+    voice.gain.gain.exponentialRampToValueAtTime(body, now + decayEnd);
+    if (natural) {
+      voice.naturalEnd = now + decayEnd + Math.max(.01,natural*Math.log(body/.0001));
+      voice.gain.gain.exponentialRampToValueAtTime(.0001,voice.naturalEnd);
+    }
     let destination = voice.gain;
     if (sound.filter) {
       const filter = this.context.createBiquadFilter(), envelope = sound.filter;
@@ -635,8 +607,14 @@ export class SoundEngine {
       filter.frequency.exponentialRampToValueAtTime(clamp(frequency * envelope.close, envelope.min, envelope.max), now + decayEnd);
       filter.connect(voice.gain); voice.nodes.push(filter); destination = filter;
     }
-    voice.toneInput = destination;
-    for (const [type, multiple, amplitude] of sound.waves) this._noteOsc(voice,type,multiple,amplitude,destination);
+    if (model) {
+      this._playModel(voice,model,clamp(velocity,0,127)/127);
+      if (voice.disposed) return false;
+      destination = voice.toneInput;
+    } else {
+      voice.toneInput = destination;
+      for (const [type, multiple, amplitude] of sound.waves) this._noteOsc(voice,type,multiple,amplitude,destination);
+    }
     for (const [action,amount,decay,highpass,lowpass] of [
       ['tongue',.32,.009,1400,5400],
       ['hammerNoise',.45,.014,220,2200],
