@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {AirDrumGesture, createDrumSynth, drumKit} from "../Resources/gesture-player/drums.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit, drumBanks, drumVoices, drumName, drumSound} from "../Resources/gesture-player/drums.mjs";
 
 const motion = x => ({x, y:0, z:0});
 
@@ -263,4 +263,57 @@ test("audio suspension requires explicit resumption and blocked contexts remain 
   await assert.rejects(blockedSynth.resume(), /Allow audio/);
   await blockedSynth.close();
   assert.equal(blocked.state, "closed");
+});
+
+
+test("factory kits retain the four legacy mappings and give every new slot an audible GM route",async()=>{
+  const legacy={studio:"snare",house:"clap",jazz:"rim",hand:"clap"};
+  const kits=new Set(), quickPads=new Set(), available=new Set();
+  const context=audio(), synth=createDrumSynth(()=>context);
+  await synth.resume();
+  for(const kit of drumBanks) {
+    assert.ok(!kits.has(kit.id));kits.add(kit.id);
+    const pads=drumKit.map(({id})=>drumSound(kit.id,id));
+    assert.ok(!quickPads.has(pads.join()),"Duplicate kit: "+kit.id);
+    quickPads.add(pads.join());
+    if(Object.hasOwn(legacy,kit.id))assert.equal(pads[1],legacy[kit.id]);
+    else assert.equal(new Set(pads.map(id=>drumVoices[id].note)).size,8,kit.id+" has a duplicate pad");
+    for(const id of [...pads,...Object.values(kit.sounds)]) {
+      if(available.has(id))continue;
+      const {note}=drumVoices[id];
+      assert.ok(Number.isInteger(note)&&note>=35&&note<=81);
+      for(const lang of ["en","tr"])assert.ok(drumName(id,lang).trim().length>0);
+      const before=context.sources.length;synth.hit(id,.8);
+      const sources=context.sources.slice(before);
+      assert.ok(sources.length>0&&sources.length<=4,id);
+      assert.ok(sources.every(v=>v.started&&v.stopAt>10&&v.stopAt<11),id);
+      available.add(id);
+    }
+  }
+  assert.ok(kits.size>=20);
+  for(const key of Object.keys(legacy))assert.ok(kits.has(key));
+  assert.ok(available.size>=80);
+  assert.deepEqual(available,new Set(Object.keys(drumVoices)),"Unreachable voice");
+  assert.equal(drumSound("retired","snare"),"snare");
+  assert.throws(()=>synth.hit("constructor"),/Invalid/);
+  assert.throws(()=>synth.hit(["darbukaDum"]),/Invalid/);
+  await synth.close();
+  assert.ok(context.sources.every(v=>v.detached));
+});
+
+test("a closed hat chokes every open-hat layer after switching kits, keeping unrelated tails",async()=>{
+  const context=audio(), synth=createDrumSynth(()=>context);
+  await synth.resume();
+  synth.hit("darbukaDum");
+  const drum=[...context.sources];
+  synth.hit("metalOpen");
+  const ringing=context.sources.slice(drum.length);
+  assert.ok(ringing.length>1 && ringing.every(v=>!v.detached));
+  synth.hit("trapHat");
+  assert.ok(ringing.every(v=>v.detached));
+  assert.ok(drum.every(v=>!v.detached));
+  for(let n=0;n<60;n++)synth.hit("clap808");
+  assert.ok(context.sources.filter(v=>!v.detached).length<=24);
+  await synth.close();
+  assert.ok(context.sources.every(v=>v.detached));
 });

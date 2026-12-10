@@ -11,14 +11,14 @@
 <main>
 <h1>Drum Pads &amp; Air Drums</h1>
 <p class="studioIntro">Play with two pens, a phone or the pads. Shape a kit around your reach and keep your own setups.</p>
-<div class="transport soundTransport"><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button><p id="soundStatus" role="status">This device · percussion</p></div>
+<div class="transport soundTransport"><label class="kitBank">Kit sound<select id="penKitSound" aria-describedby="kitScope"><option value="studio">Studio kit</option></select></label><button id="enableSound" type="button">Enable sound</button><button id="stop" type="button" disabled>Stop all</button><p id="soundStatus" role="status">This device · percussion</p></div>
+<p id="kitScope" class="hint">Camera, pads and phone share this kit.</p>
 <div class="performanceStrip" aria-label="Drum performance"><output id="lastDrumHit" aria-live="off">No hits yet</output><meter id="drumVelocity" min="0" max="127" value="0" aria-label="Last hit velocity"></meter><output id="drumHitCount" aria-live="off">0</output><span>hits</span><button id="resetDrumStats" type="button">Clear count</button></div>
 <section id="penKit" aria-labelledby="penHeading">
 <div class="penHeading"><h2 id="penHeading">Two-pen camera kit</h2>
 <div class="modeSwitch" role="group" aria-label="Kit mode"><button id="penPlay" type="button" aria-pressed="true">Play kit</button><button id="penEdit" type="button" aria-pressed="false">Edit kit</button></div></div>
 <div class="kitChoices">
 <label>Playing surface<select id="penSurface"><option value="lanes">Open lanes</option><option value="kit">Movable drum kit</option></select></label>
-<label>Kit sound<select id="penKitSound"><option value="studio">Studio kit</option><option value="house">House</option><option value="jazz">Jazz trio</option><option value="hand">Hand percussion</option></select></label>
 </div>
 <div id="laneEditor" hidden><fieldset><legend>Lane sounds · left to right</legend><div id="laneAssignments"></div></fieldset></div>
 <div id="penStageView" role="group" aria-label="Air Drums">

@@ -62,7 +62,7 @@ for module in world-scales.js performance-embed.js pitch-check.js song-import.mj
     cmp -s "$RESOURCE_SOURCE/shared/$module" "$APP/Contents/Resources/shared/$module" || fail "missing or changed shared $module"
 done
 cmp -s "$RESOURCE_SOURCE/gesture-player/scale-catalog.mjs" "$HAND/scale-catalog.mjs" || fail "missing or changed shared scale catalog"
-for module in camera-language.mjs camera-presets.mjs song-repertoire.mjs pen-tracker.mjs pen-shaft-vision.mjs pen-color-shafts.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
+for module in camera-language.mjs camera-presets.mjs song-repertoire.mjs hand-voices.mjs output.mjs drums.mjs drum-player.mjs pen-tracker.mjs pen-shaft-vision.mjs pen-color-shafts.mjs pen-kit.mjs pen-camera.mjs drum-midi.mjs performance-timers.mjs drum-pattern.mjs accompaniment-clock.mjs camera-accompaniment.mjs; do
     cmp -s "$RESOURCE_SOURCE/gesture-player/$module" "$HAND/$module" || fail "missing or changed $module"
 done
 cmp -s "$RESOURCE_SOURCE/studio-midi.js" "$APP/Contents/Resources/studio-midi.js" || fail "missing or changed native MIDI bridge"

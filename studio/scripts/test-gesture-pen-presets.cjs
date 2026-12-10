@@ -40,6 +40,21 @@ test('Air Drums kit history, per-piece controls and portable presets preserve th
       // File.text resolves asynchronously; the expected state is checked by the caller.
     }
     await until(element('penZones')+'?.children.length>0 && '+element('undoKit')+'!==null');
+    assert.ok(await read(element('penKitSound')+'.options.length>=20'));
+    assert.ok(await read(element('zoneSound')+'.options.length>=80'));
+    await select('penKitSound','darbuka');
+    assert.deepEqual(await read("Array.from(document.querySelectorAll('#penZones [data-zone]'),el=>el.dataset.sound)"),
+      ['darbukaKa','darbukaTek','darbukaDum','bendirDum']);
+    await click('penEdit');
+    await read(`(()=>{const field=document.querySelector('[data-lane="1"]');field.value='davulCubuk';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await select('penKitSound','brushes');
+    assert.equal(await read("document.querySelector('[data-zone=lane-1]').dataset.sound"),'brushTap');
+    await click('undoKit');
+    assert.equal(await read("document.querySelector('[data-zone=lane-1]').dataset.sound"),'davulCubuk');
+    assert.equal(await read("document.querySelector('#pads .pad').dataset.sound"),'darbukaDum');
+    await click('redoKit');
+    assert.equal(await read("document.querySelector('#pads .pad').dataset.sound"),'jazzKick');
+    await select('penKitSound','studio');
     await select('penSurface','kit');await click('penEdit');await select('zoneChoice','snare');
     const original=await record(),originalSnare=piece(original,'snare');
     const cameraSettings=await read("localStorage.getItem('tihulu.handStudio.penCamera.v1')");

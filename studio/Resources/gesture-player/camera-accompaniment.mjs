@@ -1,20 +1,34 @@
 import {cameraLanguage} from './camera-language.mjs';
 import {Sequencer,SEQUENCE_PATTERNS} from './accompaniment-clock.mjs';
 import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.mjs';
 import {performanceTimers} from './performance-timers.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];
 const tempo = n => Number.isFinite(n) ? Math.max(30,Math.min(300,Math.round(n))) : 110;
+const validatedKit = id => drumBanks.some(bank=>bank.id===id) ? id : 'studio';
+// One kit may map two different step lanes to the same drum. Strike that
+// instrument once, leaving the optional metronome on its original channel.
+export function kitHitsAtStep(pattern,step,kit) {
+  const hits=new Map();
+  for(const hit of drumsAtStep(pattern,step)) {
+    const mapped=resolveDrumHit(kit,hit);
+    if(!hits.has(mapped.note)||hits.get(mapped.note).velocity<mapped.velocity)hits.set(mapped.note,mapped);
+  }
+  return hits.values();
+}
 export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onError}) {
   let saved;
   try {saved=JSON.parse(localStorage.getItem(preference));} catch {}
   let settings=normalizeParts(saved,SEQUENCE_PATTERNS), bpm=tempo(saved?.bpm);
   let grooveMetronome=saved?.grooveMetronome===true;
+  let kit=validatedKit(saved?.kit);
   let output=null, starting=false, generation=0, editor=null;
   const held=new Map();
   const get = id => element.querySelector('#'+id);
   const fields=get('accompanimentFields'), start=get('accompanimentStart'), stop=get('accompanimentStop'), speed=get('accompanimentBpm');
+  const kitMenu=get('accompanimentKit');
   const partsEnabled=()=>settings.arp!=='off'||settings.bass!=='off'||settings.drums.enabled;
   const say=(en,tr)=>cameraLanguage==='tr'?tr:en;
   // Any failed delivery uses the studio's existing stop/retry path for this port.
@@ -36,7 +50,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     },
     onGrid(step){
       deliver(()=>{
-        for(const hit of drumsAtStep(settings.drums,step))output?.drumHit(hit);
+        for(const hit of kitHitsAtStep(settings.drums,step,kit))output?.drumHit(hit);
         if(grooveMetronome && step%4===0)
           output?.drumHit({id:'rim',note:76,velocity:step===0?84:65});
       });
@@ -74,7 +88,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
       clock.configure(lane,{part,pattern:settings[key],enabled:settings[key]!=='off',source:0,follow:true});
     publishChord();
   }
-  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,grooveMetronome};}
+  function snapshot(){return {...normalizeParts(settings,SEQUENCE_PATTERNS),bpm,grooveMetronome,kit};}
   function save(){try{localStorage.setItem(preference,JSON.stringify(snapshot()));}catch{}}
   function setTempo(value){
     bpm=tempo(value);speed.value=String(bpm);clock.setBpm(bpm);save();
@@ -91,11 +105,17 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   }
   function render(){
     get('accompanimentTitle').textContent=say('Accompaniment','Eşlik');
+    get('accompanimentKitLabel').textContent=say('Drum kit','Davul seti');
+    populateDrumBanks(kitMenu,cameraLanguage,kit);
     get('grooveMetronome').checked=grooveMetronome;
     get('grooveMetronomeLabel').textContent=say('Drum sequencer metronome','Davul sekansörü metronomu');
     get('accompanimentTempo').textContent=say('Tempo (BPM)','Tempo (BPM)');
     start.textContent=say('Start accompaniment','Eşliği başlat');stop.textContent=say('Stop accompaniment','Eşliği durdur');
-    editor=mountPartControls(fields,{value:settings,patterns:SEQUENCE_PATTERNS,lang:cameraLanguage,onChange:value=>{
+    editor=mountPartControls(fields,{value:settings,patterns:SEQUENCE_PATTERNS,lang:cameraLanguage,
+      soundLabel:(id,original)=>{
+        const mapped=resolveDrumHit(kit,{id});
+        return mapped.id===id ? original : drumVoices[mapped.id]?.name[cameraLanguage==='tr'?1:0] ?? original;
+      },onChange:value=>{
       if(value.drums.enabled!==settings.drums.enabled || value.drums.trigger!==settings.drums.trigger)manuallyStopped=false;
       settings=value;
       if(!settings.drums.enabled || !settings.drums.latch || settings.drums.trigger!=='notes')locked=false;
@@ -124,6 +144,11 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
   });
   stop.addEventListener('click',()=>{try{manuallyStopped=true;release();void releaseIdle();}catch(error){void onError(error.message);}});
   get('grooveMetronome').addEventListener('change',event=>{grooveMetronome=event.target.checked;save();});
+  kitMenu.addEventListener('change',()=>{
+    kit=validatedKit(kitMenu.value);
+    editor.set(settings.drums,cameraLanguage);
+    save();
+  });
   speed.addEventListener('change',()=>setTempo(speed.valueAsNumber));
   window.addEventListener('tihulu-camera-language',render);render();
   return {
@@ -132,6 +157,7 @@ export function mountCameraAccompaniment({element,acquireOutput,releaseIdle,onEr
     restore(raw){
       if(!raw)return;
       locked=false;manuallyStopped=false;settings=normalizeParts(raw,SEQUENCE_PATTERNS);bpm=tempo(raw.bpm);
+      kit=validatedKit(raw.kit);
       grooveMetronome=raw.grooveMetronome===true;save();configure();render();
     },
   };

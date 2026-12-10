@@ -24,6 +24,7 @@ final class StudioWebPreferences: NSObject, WKScriptMessageHandler {
             return (["tihulu-gamepad-studio-v1", "tihulu.gamepad.rumble.v1"] + panel + nativePanel, ["tihulu-input-v1:", "tihulu-gamepad-song-v1:", "tihulu.songImport.v1."])
         case "camera":
             return (["tihulu.handStudio.fingerBank.v1", "tihulu.handStudio.chordRegister.v1", "tihulu.airDrums.penKit.v1",
+              "tihulu.handStudio.tone.v1", "tihulu.airDrums.savedKits.v1", "tihulu.airDrums.feel.v1",
               "tihulu.handStudio.penCamera.v1", "tihulu.handStudio.accompaniment.v1", "tihulu.handStudio.drumOutput.v1",
               "tihulu.handStudio.language.v1", "tihulu.handStudio.view.v1", "tihulu-hand-panel-note-range-v1"] + panel + nativePanel,
              ["tihulu.handStudio.helpers.v1.", "tihulu.handStudio.presets.v1.", "tihulu.songImport.v1."])

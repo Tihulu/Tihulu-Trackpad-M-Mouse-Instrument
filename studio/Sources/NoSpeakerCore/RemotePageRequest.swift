@@ -68,6 +68,7 @@ public enum HandStudioAsset: String, CaseIterable, Sendable {
     case scaleCatalog = "scale-catalog.mjs"
     case practiceScales = "practice-scales.mjs"
     case output = "output.mjs"
+    case handVoices = "hand-voices.mjs"
     case legend = "legend.mjs"
     case keyboardBridge = "keyboard-bridge.mjs"
     case expressiveHelpers = "expressive-helpers.mjs"

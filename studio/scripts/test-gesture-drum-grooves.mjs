@@ -52,3 +52,14 @@ test('one output update delivers a whole chord pulse, its legato change and its 
   clock.stop();
   assert.deepEqual(snapshots,[original,original.slice(4),[]]);
 });
+
+import {kitHitsAtStep} from '../Resources/gesture-player/camera-accompaniment.mjs';
+test('changing the live kit preserves the pattern and combines duplicate mapped hits',()=>{
+  const house=chooseDrumStyle(normalizeDrumPattern({enabled:true}),'house');
+  const notes=kit=>Array.from(kitHitsAtStep(house,4,kit),hit=>hit.note);
+  assert.deepEqual(notes('darbuka'),[64,63]);
+  assert.deepEqual(notes('studio'),[36,39]);
+  house.sounds.kick='snare';
+  assert.deepEqual(notes('studio'),[38,39]);
+  assert.deepEqual(notes('darbuka'),[63]);
+});

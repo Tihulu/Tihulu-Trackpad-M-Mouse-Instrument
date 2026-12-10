@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import {mountCameraLanguage,putCameraText,cameraText} from "../Resources/gesture-player/camera-language.mjs";
-import {AirDrumGesture, drumKit} from "../Resources/gesture-player/drums.mjs";
+import {cameraLanguage,mountCameraLanguage,putCameraText,cameraText} from "../Resources/gesture-player/camera-language.mjs";
+import {AirDrumGesture, drumKit, drumName, drumSound} from "../Resources/gesture-player/drums.mjs";
 
 const source = fs.readFileSync(new URL("../Resources/gesture-player/drum-player.mjs", import.meta.url), "utf8")
   .replace(/^import .*?;\n/gm, "");
@@ -38,12 +38,13 @@ function fixture() {
     hit(id,velocity){if(this.state!=="running")throw Error("Audio paused"); this.hits.push([id,velocity]);},
     silence(){this.released++;}, async resume(){this.state="running";return true;}, async close(){this.closed++;this.state="closed";}};
   let create=()=>audio;
-  const context={window,document,mountCameraLanguage,putCameraText,cameraText,
+  let sendPenHit;
+  const context={window,document,cameraLanguage,mountCameraLanguage,putCameraText,cameraText,drumName,drumSound,
     mountDrumMidi:()=>({local:true,ready:false,held:false,hit(){},silence(){}}),
-    mountPenCamera:()=>({active:false,stop(){}}),AirDrumGesture,drumKit,createDrumSynth:()=>create(),
+    mountPenCamera:({hit})=>{sendPenHit=hit;return {active:false,stop(){}};},AirDrumGesture,drumKit,createDrumSynth:()=>create(),
     performance:{now:()=>time},setInterval:callback=>intervals.push(callback),setTimeout:()=>0,clearTimeout(){}};
   vm.runInNewContext(source,context);
-  return {audio,window,document,get:document.getElementById,
+  return {audio,window,document,get:document.getElementById,sendPenHit,
     tick(){for(const callback of intervals)callback();},
     createWith(callback){create=callback;},
     motion(x,now){time=now;return window.emit("devicemotion",{acceleration:{x,y:0,z:0}});}};
@@ -132,4 +133,25 @@ test("hidden motion stays active until the page freezes", async () => {
   assert.ok(app.audio.released>0); assert.equal(app.get("motionStatus").textContent,"Motion off");
   await app.motion(0,0); await app.motion(0,70); await app.motion(20,80);
   assert.equal(app.audio.hits.length,count);
+});
+
+test("kit changes reach touch, keyboard, motion and test sound without remapping a custom pen voice twice",async()=>{
+  const app=fixture(), pads=app.get("pads").children;
+  await app.get("startMotion").emit("click");await app.motion(0,0);await app.motion(0,70);
+  app.get("penKitSound").value="darbuka";await app.window.emit("tihulu-drum-bank");
+  await app.motion(13,80);
+  assert.equal(app.audio.hits.length,0,"A kit change must stay silent and discard the armed stroke");
+  assert.equal(pads[0].dataset.sound,"darbukaDum");
+  assert.equal(app.get("strikePad").children[1].textContent,"Darbuka tek");
+  await app.get("enableSound").emit("click");
+  await pads[1].emit("pointerdown");
+  await app.document.emit("keydown",{key:"d"});
+  app.get("strikePad").value="snare";
+  await app.motion(0,100);await app.motion(0,170);await app.motion(12,180);
+  app.sendPenHit("snare",.8,"pen",.5);
+  assert.deepEqual(app.audio.hits.map(([id])=>id),["darbukaDum","darbukaTek","darbukaKa","darbukaTek","snare"]);
+  assert.equal(app.audio.hits.at(-1)[1],.4);
+  app.get("penKitSound").value="brushes";await app.window.emit("tihulu-drum-bank");
+  await pads[1].emit("click");
+  assert.equal(app.audio.hits.at(-1)[0],"brushTap");
 });

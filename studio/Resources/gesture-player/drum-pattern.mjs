@@ -57,7 +57,7 @@ export function drumsAtStep(pattern, step) {
   return [...hits.values()];
 }
 
-export function mountDrumPattern(element, {pattern,lang='en',onChange=()=>{}}={}) {
+export function mountDrumPattern(element, {pattern,lang='en',onChange=()=>{},soundLabel=(_,name)=>name}={}) {
   let state=normalizeDrumPattern(pattern), language=lang, current=-1;
   const el=tag=>document.createElement(tag);
   const enable=el('input'), caption=el('span'), label=el('label');
@@ -106,10 +106,10 @@ export function mountDrumPattern(element, {pattern,lang='en',onChange=()=>{}}={}
     latchTitle.textContent=tr?'Kilitle · son notayı bırakınca sürdür':'Latch · keep drums after release';
     caption.textContent=tr?'Davul sekansörü':'Drum sequencer';enable.checked=state.enabled;
     for(const {lane,index,voice,mute,muteTitle,cells,row} of rows){
-      voice.replaceChildren(...Object.entries(voices).map(([id,v])=>new Option(v[ix],id)));
+      voice.replaceChildren(...Object.entries(voices).map(([id,v])=>new Option(soundLabel(id,v[ix]),id)));
       voice.value=state.sounds[lane];
       voice.setAttribute('aria-label',tr?'Davul sesi '+(index+1):'Drum voice '+(index+1));
-      const name=voices[voice.value][ix];mute.checked=state.muted[lane];muteTitle.textContent=tr?'Sustur':'Mute';
+      const name=voice.selectedOptions[0].textContent;mute.checked=state.muted[lane];muteTitle.textContent=tr?'Sustur':'Mute';
       mute.setAttribute('aria-label',muteTitle.textContent+' · '+name+' · '+(index+1));
       row.classList.toggle('drum-muted',mute.checked);
       cells.forEach((button,i)=>{
@@ -144,7 +144,7 @@ export function normalizeParts(raw, patterns, slot=0, defaultTrigger='notes') {
     drums:normalizeDrumPattern(raw?.drums,defaultTrigger),
   };
 }
-export function mountPartControls(element,{value,patterns,lang,players,onChange}) {
+export function mountPartControls(element,{value,patterns,lang,players,onChange,soundLabel}) {
   let config = normalizeParts(value,patterns);
   const ix = lang === 'tr' ? 1 : 0;
   const form = document.createElement('div');
@@ -166,5 +166,5 @@ export function mountPartControls(element,{value,patterns,lang,players,onChange}
   dry.addEventListener('change',()=>save({dry:dry.checked}));
   label.append(dry,ix?'Akoru da seslendir':'Sound the played chord'); element.append(label);
   const drums=document.createElement('div'); element.append(drums);
-  return mountDrumPattern(drums,{lang,pattern:config.drums,onChange:drums=>save({drums})});
+  return mountDrumPattern(drums,{lang,pattern:config.drums,soundLabel,onChange:drums=>save({drums})});
 }
