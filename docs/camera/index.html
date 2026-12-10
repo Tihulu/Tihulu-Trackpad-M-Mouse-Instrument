@@ -163,7 +163,7 @@
 <label>5 fingers<select id="fingerSlot5"></select></label>
 </fieldset></details><p id="chordEditStatus" role="status"></p></div>
 <h2>Output</h2>
-<label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · Logic or another instrument</option></select></label>
+<label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · DAW or hardware instrument</option></select></label>
 <label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>
 <details class="proSetting" id="synthControls"><summary>Shape sound &amp; effects</summary>
 <div id="synthSections"></div>
@@ -177,7 +177,7 @@
 <label id="helperTargetBox" hidden>Helper controls<select id="helperTarget"><option value="camera">Camera notes</option><option value="keyboard">Keyboard on the primary channel</option></select></label>
 <label id="keyboardInputBox" hidden>Keyboard input to combine with camera controls<select id="keyboardInput"><option value="">Choose a keyboard input</option></select></label>
 <p id="route"></p><button type="button" id="test" disabled>Send test note</button><p role="status" id="receipt"></p>
-<div id="midiPitchCheck" data-module="../shared/pitch-check.js"></div>
+<div id="midiPitchCheck" data-module="../shared/pitch-check.js?v=97152ea412bfdb90"></div>
 </div>
 <details class="proSetting"><summary>Camera settings</summary><p id="cameraStats" aria-live="off">Video frames: 0 · Hand checks: 0</p><label>Camera<select id="device"><option value="">System default</option></select></label><label>Preferred direction<select id="facing"><option value="user">Front</option><option value="environment">Rear</option></select></label>
 <label>When a playing hand briefly disappears<select id="noteGap"><option value="0">Release immediately</option><option value="120">Hold briefly · 120 ms</option><option value="250" selected>Hold short gaps · 250 ms</option><option value="500">Hold for 500 ms</option><option value="1000">Hold for 1 second</option></select></label>

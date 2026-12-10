@@ -44,7 +44,7 @@ async function run(base) {
     await p.check('[data-daw-part="bass"]');await p.check('[data-daw-part="drums"]');await p.click('#daw-apply');
     const routes=await p.evaluate(()=>JSON.parse(localStorage.getItem('tihulu-pocket-mixer-v1')).routes);
     assert.equal(routes.bass.mode,'both');assert.equal(routes.bass.channel,3);assert.equal(routes.bass.output,'iac');assert.equal(routes.drums.channel,10);assert.equal(routes.chords.mode,'internal');
-    for(const [lang,title] of [['de','Logic / DAW über Bluetooth-MIDI koppeln'],['tr','Bluetooth MIDI ile Logic / DAW’a bağlan'],['en','Pair with Logic / DAW over Bluetooth MIDI']]){
+    for(const [lang,title] of [['de','DAW über Bluetooth-MIDI koppeln'],['tr','Bluetooth MIDI ile DAW’a bağlan'],['en','Pair with DAW over Bluetooth MIDI']]){
       await p.selectOption('#daw-language',lang);assert.equal(await p.locator('#daw-pairing > summary').textContent(),title);
     }
     await p.click('#ble-connect');assert.equal(await p.inputValue('#daw-output'),'bluetooth-midi');

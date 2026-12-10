@@ -2,22 +2,22 @@
 // Audition the receiving instrument without also sounding the browser synth.
 const words = {
   en: {
-    play: 'Test tuning in Logic', stop: 'Stop tuning test',
+    play: 'Test tuning in DAW', stop: 'Stop tuning test',
     guide: 'Listen to two A notes from your MIDI instrument. The second should be 40 cents higher. Release your keys and sustain pedal first.',
     missing: 'Select a MIDI output for this instrument first.',
     busy: 'Release the playing notes and sustain pedal, then try again.',
     reference: 'First A · 0 cents', raised: 'Second A · +40 cents',
-    done: 'Both notes sent. If they sounded identical, check the Pitch Bend input filter and the instrument’s bend range in Logic.',
+    done: 'Both notes sent. If they sounded identical, check the Pitch Bend input filter and the instrument’s bend range in your DAW.',
     error: 'Could not send to this MIDI output. Reconnect the destination and try again.',
     channel: 'Channel', range: 'bend range', semitones: 'semitones',
   },
   tr: {
-    play: 'Logic’te akordu test et', stop: 'Akort testini durdur',
+    play: 'DAW’da akordu test et', stop: 'Akort testini durdur',
     guide: 'MIDI enstrümanından iki La duyacaksın. İkinci La 40 sent daha tiz olmalı. Önce tuşları ve sustain pedalını bırak.',
     missing: 'Önce bu enstrüman için bir MIDI çıkışı seç.',
     busy: 'Çalan notaları ve sustain pedalını bırakıp yeniden dene.',
     reference: 'İlk La · 0 sent', raised: 'İkinci La · +40 sent',
-    done: 'İki nota gönderildi. Aynı duyulduysa Logic’te Pitch Bend giriş filtresini ve enstrümanın bükme aralığını kontrol et.',
+    done: 'İki nota gönderildi. Aynı duyulduysa DAW’da Pitch Bend giriş filtresini ve enstrümanın bükme aralığını kontrol et.',
     error: 'Bu MIDI çıkışına gönderilemedi. Hedefi tekrar bağlayıp dene.',
     channel: 'Kanal', range: 'bükme aralığı', semitones: 'yarım ses',
   },

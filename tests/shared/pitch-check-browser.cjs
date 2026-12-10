@@ -26,7 +26,7 @@ const {chromium} = require('playwright');
     await page.clock.runFor(3100);
     assert.deepEqual(await bytes(), [[225,0,64],[145,69,92],[129,69,0],[225,17,66],[145,69,92],[129,69,0],[225,0,64]]);
     await page.evaluate(()=>{window.messages=[];window.destination={...window.destination,channel:1,range:2};window.lang='tr';window.check.refresh();});
-    assert.equal(await page.getByRole('button').textContent(),'Logic’te akordu test et');
+    assert.equal(await page.getByRole('button').textContent(),'DAW’da akordu test et');
     await click();
     await page.clock.runFor(1700);
     assert.deepEqual((await bytes()).slice(-2),[[224,102,76],[144,69,92]]);

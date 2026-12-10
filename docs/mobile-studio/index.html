@@ -16,7 +16,7 @@
     "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
     "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=6ffd2d26b3ee674f",
     "../shared/performance-embed.js": "../shared/performance-embed.js?v=34b5e82aa5b17c48",
-    "../shared/pitch-check.js": "../shared/pitch-check.js?v=0d97d182fc0ebf79",
+    "../shared/pitch-check.js": "../shared/pitch-check.js?v=97152ea412bfdb90",
     "../shared/song-import-core.mjs": "../shared/song-import-core.mjs?v=d15396b94421d324",
     "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
@@ -25,11 +25,11 @@
     "./app.js": "./app.js?v=508f3d38dc8eb013",
     "./audio.js": "./audio.js?v=29b05dd0d83f0b14",
     "./bluetooth-midi.mjs": "./bluetooth-midi.mjs?v=533f34ad6a3fc7b0",
-    "./daw-pairing.js": "./daw-pairing.js?v=eec6c31d2af9036e",
+    "./daw-pairing.js": "./daw-pairing.js?v=d12a2d5dfdfcadab",
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=27ba28c335bcb9d4",
     "./icons.js": "./icons.js?v=cbce9ea880b4b815",
     "./instrument-profiles.js": "./instrument-profiles.js?v=6ee4dbf2f28587b8",
-    "./language.js": "./language.js?v=3a3631177393506d",
+    "./language.js": "./language.js?v=6c204c9c1abcb3eb",
     "./midi-panel.js": "./midi-panel.js?v=d079ca8156ba807c",
     "./midi.js": "./midi.js?v=4a3b74a5b4d88b6f",
     "./mixer.js": "./mixer.js?v=b388d9ef007f3e36",
@@ -140,7 +140,7 @@
 <label class="volume"><span data-t="volume">Master volume</span><input type="range" id="volume" min="0" max="100" value="72"><output id="vol-value">72%</output></label>
 <div class="midi-head"><h3 data-t="midiDevices">MIDI devices</h3><button class="outline" id="midi-connect" data-t="connectMidi">Connect MIDI</button></div><p class="help" id="midi-status" role="status"></p><label class="midi-input"><span data-t="keyboard">Keyboard input</span><select id="midi-input"></select></label><p class="help" id="midi-note"></p>
 <details id="daw-pairing" class="daw-pair">
-<summary data-daw-t="title">Pair with Logic / DAW over Bluetooth MIDI</summary>
+<summary data-daw-t="title">Pair with DAW over Bluetooth MIDI</summary>
 <div class="daw-body">
   <label class="daw-locale"><span data-daw-t="language">Setup language</span><select id="daw-language"><option value="" data-daw-t="auto">Follow studio</option><option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option></select></label>
   <div class="daw-block"><h4 data-daw-t="direct">Connect over Bluetooth</h4><div class="daw-buttons"><button type="button" class="outline" id="ble-connect" data-daw-t="scan">Find a Bluetooth MIDI device</button><button type="button" class="outline" id="ble-close" data-daw-t="disconnect">Disconnect</button></div><p class="help" id="ble-status" role="status"></p></div>
