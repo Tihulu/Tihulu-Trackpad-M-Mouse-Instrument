@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {ChordClock,transitionSettings} from '../camera/chord-timing.mjs';
+export {transitionSettings};
 /** One musical clock for four independently routed, chord-following accompaniment parts. */
 export const SEQUENCE_PATTERNS = Object.freeze({
   bass: Object.freeze(['root', 'octave', 'groove', 'arp', 'disco', 'dub']),
@@ -97,12 +99,13 @@ function voiceStep(config, chord, step) {
   return {notes, velocity};
 }
 
-export class Sequencer {
+export class Sequencer extends ChordClock {
   constructor({
     onNoteOn = () => {}, onNoteOff = () => {}, onStep = () => {}, onBeat = () => {}, onGrid = () => {}, slotCount = SLOT_COUNT,
     clock = () => globalThis.performance.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
   } = {}) {
+    super();
     this.onNoteOn = onNoteOn; this.onNoteOff = onNoteOff; this.onStep = onStep; this.onBeat = onBeat;
     this.loopClock = false; this.performanceLoop = null;
     this.onGrid = onGrid; this.gridEnabled = false; this.nextGridTick = 0; this.lastGridTick = null;
@@ -165,7 +168,7 @@ export class Sequencer {
       else if (!previous.length) this._join(part);
       else this._releaseChangedNotes(part, next);
     }
-    if (deferAttack && this.running) this._queueInputPump();
+    if (deferAttack && this.running && !this._committing) this._queueInputPump();
     else this._pump();
     return true;
   }
@@ -249,6 +252,7 @@ export class Sequencer {
     this._pump();
   }
   stop() {
+    this._resetTransitions();
     this.running = false; this.performanceLoop?.stop(); this.performanceLoop?.resetInputs();
     this._cancelTimer(); this.origin = null; this.originTick = 0;
     this.nextBeatTick = 0; this.lastBeatTick = null;
@@ -276,7 +280,8 @@ export class Sequencer {
     // Building a keyboard chord finger by finger must not clip a bass root
     // already ringing on this step. New chord tones enter on the next pulse.
     const index = part.lastTick / STRIDE[part.config.rate];
-    const {notes} = voiceStep(part.config, chord, index);
+    const {notes,velocity} = voiceStep(part.config, chord, index);
+    if(this._keepGate(part,notes,velocity))return;
     const released = part.voices.filter(voice => !notes.includes(voice.note));
     part.voices = part.voices.filter(voice => notes.includes(voice.note));
     if (!part.voices.length) part.gateEnd = null;
@@ -304,11 +309,13 @@ export class Sequencer {
     this.onStep(part.slot, part.step, [...notes]);
   }
   _pump() {
+    if(this._committing)return;
+    this._commitDue();
     const inputTime = this.pendingInputTime;
     this._cancelTimer();
     if (!this.running) return;
     const ready = this.parts.filter(part => this._ready(part));
-    if (!ready.length && !this.metronome && !this.gridEnabled && !this.loopClock) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
+    if (!this._changes.size && !ready.length && !this.metronome && !this.gridEnabled && !this.loopClock) { this.origin = null; this.originTick = 0; this.lastBeatTick = null; return; }
     const now = this.clock();
     if (this.origin === null) {
       // The first real chord starts immediately. Later parts join the same phase.
@@ -317,7 +324,7 @@ export class Sequencer {
       for (const part of ready) part.nextTick = 0;
     }
     const phase = this._phase(now), generation = this.generation;
-    let wake = Infinity;
+    let wake = this._nextChange(phase,now);
     if (this.metronome) {
       if (this.nextBeatTick <= phase + EPSILON) {
         const beatTick = Math.floor((phase + EPSILON) / 4) * 4;
@@ -329,7 +336,7 @@ export class Sequencer {
           if (generation !== this.generation) return;
         }
       }
-      wake = this.nextBeatTick;
+      wake = Math.min(wake,this.nextBeatTick);
     }
     if (this.gridEnabled) {
       if (this.nextGridTick <= phase + EPSILON) {

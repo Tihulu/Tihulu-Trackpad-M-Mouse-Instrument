@@ -1,4 +1,5 @@
 import {normalizeAccompaniment} from './gamepad-accompaniment.js?v=drum-kits-1';
+import {transitionSettings} from './sequencer.js';
 import {normalizeNoteRange} from '../mobile-studio/note-range.js';
 import {isPadSound} from '../mobile-studio/pad-sounds.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -83,6 +84,7 @@ export function createPlayer(index = 0) {
   return {
     id, name: `Player ${id + 1}`, role, kit: id === 1 ? 'electronic' : 'studio',
     noteSound: 'keys', chordSound: '',
+    transition:transitionSettings(),
     output: 'both', midiOutput: '', channel: channels[id], volume: 0.8,
     deadzone: 0.12, velocity: 100, helperTarget: id, transpose: 0,
     inputChannel: channels[id], midiThru: false,
@@ -248,6 +250,10 @@ export function sanitizePlayer(raw, index = 0) {
     ...(hasSong ? {songId:source.songId, songPage:integer(source.songPage,0,4095)} : {}),
     ...(songEdits ? {songEdits} : {}),
     ...(source.chordPadLatch===true ? {chordPadLatch:true} : {}),
+    // Earlier saved toggled chords always re-attacked shared pitches.
+    transition:transitionSettings(source.transition ?? {
+      retriggerCommon:Object.values(buttons).some(b=>b.type==='chord' && b.mode==='toggle'),
+    }),
     ...(source.accompaniment ? {accompaniment:normalizeAccompaniment(source.accompaniment,index)} : {}),
     ...(source.worldBank && typeof source.worldBank==='object'?{worldBank:normalizeBank(source.worldBank,index)}:{}),
     ...(role === 'pads' && part ? {sequence:sequenceSettings(part,source.sequence,index)} : {}),

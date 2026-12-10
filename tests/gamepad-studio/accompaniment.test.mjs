@@ -105,12 +105,104 @@ test('two players independently follow each tuned Nihâvend chord voice; CC64, d
 
 test('saved arrangements preserve the step grid and rebind a self chord source across players',()=>{
   const slot=2, player=createPlayer(slot), settings=normalizeAccompaniment({dry:false,bass:'dub',arp:'down',drums:{enabled:true}},slot);
+  player.transition={smooth:true,toleranceMs:61,retriggerCommon:true};
   settings.drums.rows.lowTom[15]=true;settings.drums=normalizeDrumPattern(settings.drums);player.accompaniment=settings;
   const memory=new Map(), store={get length(){return memory.size;},key:i=>[...memory.keys()][i],setItem:(k,v)=>memory.set(k,v),getItem:k=>memory.get(k)};
   const saved=saveSong(store,'Nihâvend trio',player);
   const other=applyPersonal(createPlayer(1),saved);
   assert.deepEqual(other.accompaniment,{...settings,source:1});
+  assert.deepEqual(other.transition,player.transition);
   assert.deepEqual(sanitizePlayer(JSON.parse(JSON.stringify(player)),2).accompaniment,settings);
+});
+
+test('a smooth source holds note-triggered drums and two followers through a gap, but releases immediately on stop',()=>{
+  const players=[0,1,2,3].map(createPlayer),src=players[1],grid=[],notes=[];
+  const c=[60,64,67],dm=[62,65,69];
+  src.transition.smooth=true;
+  src.buttons[0]={type:'chord',notes:c,mode:'hold'};
+  src.buttons[1]={type:'chord',notes:dm,mode:'hold'};
+  players[0].accompaniment=normalizeAccompaniment({source:1,arp:'up',bass:'root',drums:{enabled:true,trigger:'notes',latch:false}},0);
+  let now=0;
+  const perf=new Performance({getPlayers:()=>players,midi:new MidiManager(),audio:{noteOn(){},noteOff(){},releasePrefix(){},panic(){}}});
+  const clock=new Sequencer({...dummyTime,slotCount:12,clock:()=>now,onNoteOn:(lane,pitch)=>notes.push([lane,pitch]),
+    onGrid:step=>grid.push([step,perf.drumGateOpen(0),perf.sourceChords[1][0]])});
+  perf.running=true;perf.setSequenceTransport(clock);syncAccompaniment(clock,players);clock.setBpm(120);clock.start();
+  perf.button(1,0,true);
+  now=95;perf.button(1,0,false);
+  assert.ok(perf.drumGateOpen(0));assert.deepEqual(clock.state(4).chord,c);
+  now=108;perf.button(1,1,true);
+  assert.deepEqual(perf.sourceChords[1],c);
+  now=125;clock.refreshClock();
+  assert.deepEqual(clock.state(4).chord,dm);assert.deepEqual(clock.state(5).chord,dm);
+  now=250;clock.refreshClock();
+  assert.deepEqual(grid,[[0,true,60],[1,true,62],[2,true,62]]);
+  assert.deepEqual(notes,[[4,60],[5,36],[4,65],[5,38]]);
+  now=260;perf.button(1,1,false);assert.ok(clock.hasTransition(1));
+  perf.stopPlayer(1,true);
+  assert.equal(clock.hasTransition(1),false);assert.equal(clock.gridEnabled,false);
+  assert.deepEqual(clock.state(4).chord,[]);assert.deepEqual(clock.state(5).chord,[]);
+  perf.setChordPadLatch(1,true);
+  const tap=i=>{perf.button(1,i,true);perf.button(1,i,false);};
+  tap(0);now=360;tap(1);assert.ok(clock.hasTransition(1));
+  tap(1);assert.equal(clock.hasTransition(1),false);assert.equal(clock.gridEnabled,false);
+  tap(0);now=460;tap(1);assert.ok(clock.hasTransition(1));
+  perf.panic();now=600;clock.refreshClock();assert.deepEqual(clock.state(4).chord,[]);
+  assert.equal(clock.hasTransition(1),false);assert.equal(clock.gridEnabled,false);
+});
+
+test('early MIDI replacement lands before the due attack without a second input batch',()=>{
+  let now=0;
+  const players=[0,1,2,3].map(createPlayer),notes=[];
+  players[1].transition.smooth=true;
+  const perf=new Performance({getPlayers:()=>players,midi:new MidiManager(),audio:{noteOn(){},noteOff(){},releasePrefix(){}}});
+  const clock=new Sequencer({...dummyTime,clock:()=>now,setTimer:fn=>fn,onNoteOn:(_,n)=>notes.push(n)});
+  perf.running=true;perf.setSequenceTransport(clock);
+  clock.configure(0,{enabled:true,source:1,part:'bass',pattern:'root',rate:'1/16'});
+  clock.setBpm(120);clock.start();
+  const key=(n,v)=>perf.inputNote(1,n,v,'input:usb:'+n);
+  key(60,90);now=4;clock.pendingInputChords.get(1).timer();
+  now=95;key(60,0);now=104;key(62,90);key(65,90);key(69,90);
+  now=129;clock.refreshClock(); // first USB attack set the clock origin at 4 ms
+  assert.deepEqual(notes,[36,38]);assert.deepEqual(clock.state(0).chord,[62,65,69]);
+  assert.equal(clock.pendingInputChords.size,0);
+  now=225;key(67,90);assert.ok(clock.hasTransition(1));
+  perf.clearInputNotes('input:usb:');assert.deepEqual(clock.state(0).chord,[]);assert.equal(clock.hasTransition(1),false);
+  now=250;key(60,90);now=254;clock.pendingInputChords.get(1).timer();
+  now=270;key(60,0);assert.ok(clock.hasTransition(1));
+  perf.clearInputNotes('input:other:');assert.ok(clock.hasTransition(1));
+  perf.clearInputNotes('input:usb:');assert.equal(clock.hasTransition(1),false);
+  assert.deepEqual(clock.state(0).chord,[]);
+});
+
+test('chord latch can tie or re-strike common notes on local and MIDI outputs without stealing another owner',()=>{
+  const players=[0,1,2,3].map(createPlayer),p=players[1],events=[],wire=[],voices=new Set();
+  Object.assign(p,{role:'pads',padPreset:'custom',output:'both',midiOutput:'qa',channel:2});
+  p.buttons[0]={type:'chord',notes:[60,64,67],mode:'toggle'};
+  p.buttons[1]={type:'chord',notes:[57,60,64],mode:'toggle'};
+  assert.equal(p.transition.retriggerCommon,false);
+  assert.equal(sanitizePlayer({...p,transition:undefined},1).transition.retriggerCommon,true,'legacy saved latch keeps its old attack');
+  const midi=new MidiManager();
+  midi.access={outputs:new Map([['qa',{id:'qa',state:'connected',send:([s,n])=>wire.push([s,n])}]]),inputs:new Map()};
+  const perf=new Performance({getPlayers:()=>players,midi,audio:{
+    noteOn:(n,_,slot,key)=>{voices.add(key);events.push(n);},noteOff:(n,slot,key)=>{assert.ok(voices.delete(key));events.push(-n);}
+  }});
+  perf.running=true;
+  let pointer=0;
+  const tap=i=>{
+    const source='pointer:'+(++pointer);
+    events.length=wire.length=0;
+    perf.button(1,i,true,1,source);perf.button(1,i,false,1,source);
+  };
+  tap(0);tap(1);
+  assert.deepEqual(events,[-67,57]);assert.deepEqual(wire,[[0x81,67],[0x91,57]]);
+  p.transition.retriggerCommon=true;
+  tap(0);
+  assert.deepEqual(events,[-57,-60,-64,60,64,67]);
+  assert.deepEqual(wire,[[0x81,57],[0x81,60],[0x81,64],[0x91,60],[0x91,64],[0x91,67]]);
+  midi.noteOn('qa',2,60,100,'p2:other');
+  tap(1);assert.ok(wire.every(([,n])=>n!==60));
+  tap(1);assert.equal(voices.size,0);assert.ok(wire.every(([,n])=>n!==60));
+  midi.noteOff('qa',2,60,'p2:other');assert.deepEqual(wire.at(-1),[0x81,60]);
 });
 
 test('note-triggered grid follows the chosen player, USB input and replay, while latch reset is scoped',()=>{

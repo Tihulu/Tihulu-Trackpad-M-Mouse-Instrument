@@ -18,6 +18,13 @@ const silentSource = player => (player?.accompaniment?.dry === false && player.a
 const OCTAVES_UP = Array.from({length:10}, (_,i) => (i + 1) * 12);
 const LAYER_OFFSETS = [...OCTAVES_UP, ...OCTAVES_UP.map(offset => -offset)];
 const availablePitch = (pitch, occupied) => pitch >= 0 && pitch <= 127 && !occupied.has(pitch);
+// Only a player's single toggled chord has a stable owner across changes.
+// Other hands, notes, loop voices and players retain independent releases.
+// Touch browsers allocate a fresh pointer id for each tap. Keep the device
+// prefix (e.g. p1:pointer) so the next tap can take over the same pitches.
+const inputPrefix = key => key.split(':',2).join(':');
+const voiceKey = (record,note) => record.isChord && record.mode==='toggle'
+  ? `${inputPrefix(record.key)}:chord-latch:n${note}` : `${record.key}:n${note}`;
 
 function layeredPitch(note, chord, occupied) {
   const tones = [...new Set([...chord,note])].sort((a,b) => a-b);
@@ -50,6 +57,7 @@ export class Performance {
     this.drumLocks = new Set();
     this.loopDrumLocks = new Set();
     this.inputNotes = new Map();
+    this.delayedInputs = new Map();
     this.sourceChords = [[], [], [], []];
     this.latchedPads = new Map();
   }
@@ -71,7 +79,7 @@ export class Performance {
     }
     this.audio.releaseInputNotes?.(slot);
     player.noteRange=range;
-    this._syncChord(slot);
+    this._syncChord(slot,false,'live',true);
     for(const claim of claims)this.control(slot,claim.action,claim.value,claim.source,claim.inputSource);
     return true;
   }
@@ -137,11 +145,11 @@ export class Performance {
       const newest=held.sort((a,b)=>b.harmonyOrder-a.harmonyOrder)[0];
       if (newest) this.latchedPads.set(slot,newest);
     }
-    this._syncChord(slot);
+    this._syncChord(slot,false,'live',true);
     this.onSourceLatch?.(slot);
   }
 
-  _syncChord(slot, retrigger = false, source = 'live') {
+  _syncChord(slot, retrigger = false, source = 'live', immediate = false) {
     if (!this.sequenceTransport) return;
     const lockPads=this.getPlayers()[slot]?.chordPadLatch===true;
     let chord = lockPads ? this.latchedPads.get(slot) : null, lastSingle = -1;
@@ -156,8 +164,24 @@ export class Performance {
       }
     }
     const notes = chord && chord.harmonyOrder > lastSingle ? chord.notes : [...singles].sort((a,b) => a-b);
-    const prior = this.sourceChords[slot];
-    if (prior.length === notes.length && prior.every((note,i) => note === notes[i]) && !retrigger && !this.sequenceTransport.pendingInputChords?.has(slot)) return;
+    const prior = this.sourceChords[slot], clock=this.sequenceTransport;
+    this.delayedInputs.delete(slot);
+    if (immediate) clock.cancelTransition?.(slot);
+    if (prior.length === notes.length && prior.every((note,i) => note === notes[i]) && !retrigger &&
+        !clock.pendingInputChords?.has(slot) && !clock.hasTransition?.(slot)) return;
+    // A queued transition is already settled. A second 4 ms MIDI batch
+    // here would make the sequencer play the old chord on the due tick.
+    let batchInput=source==='midi' && !immediate;
+    const apply=next=>this._commitChord(slot,next,retrigger,source,batchInput);
+    if (!clock.transition) return apply(notes);
+    clock.transition(slot,notes,this.getPlayers()[slot]?.transition,apply,{immediate});
+    batchInput=false;
+  }
+
+  // All followers of one source, including note-triggered drum lanes on
+  // another player, must see the same harmony at the same transport position.
+  _commitChord(slot,notes,retrigger,source,batchInput) {
+    this.delayedInputs.delete(slot);
     this.sourceChords[slot] = [...notes];
     if (notes.length && retrigger) for(const player of this.getPlayers()) {
       const cfg=player.accompaniment, pattern=cfg?.drums;
@@ -166,7 +190,7 @@ export class Performance {
       if (pattern.trigger==='notes' && pattern.latch) (source === 'loop' ? this.loopDrumLocks : this.drumLocks).add(player.id);
     }
     const options = {retrigger, keepMuted:!retrigger, gridEnabled:this.anyDrumGateOpen()};
-    if (source === 'midi') this.sequenceTransport.queueInputChord(slot,notes,options);
+    if (batchInput) this.sequenceTransport.queueInputChord(slot,notes,options);
     else this.sequenceTransport.setChord(slot,notes,options);
     this.onDrumGate?.();
   }
@@ -210,7 +234,7 @@ export class Performance {
       const midi=audible && this.canMidi(player) && Boolean(record.output);
       const melodyNote=midiTuningMode(player)==='melody'?Math.max(...record.notes):null;
       for(const note of record.notes) {
-        const owner=key+':n'+note;
+        const owner=voiceKey(record,note);
         if(record.internal!==internal) {
           if(internal)this.audio.noteOn(note,record.velocity ?? 92,record.target,owner,
             padSoundFor(this.getPlayers()[record.target],record.isChord,record.sound));
@@ -275,13 +299,17 @@ export class Performance {
       this.looper?.noteOn(key,{slot,notes:[note],velocity});
       if (internal) this.audio.noteOn(note,velocity,slot,key,padSoundFor(this.getPlayers()[slot]));
     }
-    if (prior && prior.slot !== slot) this._syncChord(prior.slot);
+    if (prior && prior.slot !== slot) this._syncChord(prior.slot,false,'live',true);
     this._syncChord(slot,this.running && velocity > 0,'midi');
+    if (this.sequenceTransport?.hasTransition?.(slot)) this.delayedInputs.set(slot,key);
   }
 
   clearInputNotes(prefix = 'input:', {immediate = true} = {}) {
     if (typeof prefix !== 'string' || !prefix.startsWith('input:')) return;
     const slots = new Set();
+    // After the last key-up there may be a pending release but no physical
+    // keys in inputNotes. A disconnect or CC120 must still close that gate.
+    for (const [slot,key] of this.delayedInputs) if (key.startsWith(prefix)) slots.add(slot);
     for (const [key,record] of this.inputNotes) {
       if (!key.startsWith(prefix)) continue;
       slots.add(record.slot);
@@ -292,7 +320,7 @@ export class Performance {
     // CC123 respects the pedal and ordinary release envelopes. CC120 and
     // input disconnection also silence matching voices already held by sustain.
     if (immediate) this.audio.releasePrefix(prefix);
-    for (const slot of slots) this._syncChord(slot);
+    for (const slot of slots) this._syncChord(slot,false,'live',true);
   }
 
   button(slot, index, down, value = 1, source = 'gamepad') {
@@ -324,20 +352,31 @@ export class Performance {
     }
     const mode = mapping.type === 'drum' ? 'oneshot' : mapping.mode || 'hold';
     this.mutedDrums.delete(slot);
+    let ties;
     if (mapping.type === 'chord' && mode === 'toggle') {
       let sameChordPad = false;
       for (const [owner, record] of this.active) {
         if (record.slot !== slot || !record.isChord || record.mode !== 'toggle') continue;
         sameChordPad ||= record.index === index;
-        this._release(owner, false);
+        if (!sameChordPad && !p.transition?.retriggerCommon && record.sound===mapping.sound &&
+            inputPrefix(owner)===inputPrefix(key) &&
+            record.internal===(!silentSource(p) && this.canInternal(p)) &&
+            record.midi===(!silentSource(p) && this.canMidi(p)) &&
+            record.target===this.target(p) && record.output===p.midiOutput && record.channel===midiMainChannel(p)) {
+          const next=(mapping.notes || []).filter(n=>Number.isFinite(n) && this.allowsNote(slot,n));
+          const melody=midiTuningMode(p)==='melody';
+          ties=new Set(record.notes.filter(n=>next.includes(n) &&
+            (!melody || (n===Math.max(...record.notes))===(n===Math.max(...next)))));
+        }
+        this._release(owner, false, ties);
       }
       if (sameChordPad) {
         if (this.latchedPads.get(slot)?.index===index) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
-        this._syncChord(slot);return;
+        this._syncChord(slot,false,'live',true);return;
       }
     } else if (mode === 'toggle' && this.active.has(key)) {
       if (this.latchedPads.get(slot)?.index===index) {this.latchedPads.delete(slot);this.onSourceLatch?.(slot);}
-      this._release(key);return;
+      this._release(key,false);this._syncChord(slot,false,'live',true);return;
     }
     this._release(key);
     const vel = clamp(Math.round((p.velocity ?? 100) * (index === 6 || index === 7 ? Math.max(.4, value) : 1)), 1, 127);
@@ -347,14 +386,15 @@ export class Performance {
     if (mapping.sound) gesture.sound=mapping.sound;
     if (gesture.drum) this.looper?.drum(gesture);
     else this.looper?.noteOn(key,gesture);
-    this._startGesture(key,gesture,mode,index);
+    this._startGesture(key,gesture,mode,index,ties);
   }
 
   // Timed song notes have their own owner. A physical hit on the same pad,
   // the user's latch mode and the performance looper remain independent.
-  songButton(slot, index, down) {
+  songButton(slot, index, down, stopping = false) {
     const key = `p${slot}:song:${index}`;
-    this._release(key);
+    this._release(key,!stopping);
+    if (stopping) this._syncChord(slot,false,'live',true);
     this.onButton(slot,index,down,'song');
     if (!down || !this.running) return;
     const player = this.getPlayers()[slot], mapping = player?.buttons[index];
@@ -394,7 +434,7 @@ export class Performance {
     this.onDrumGate?.();
   }
 
-  _startGesture(key,gesture,mode,index) {
+  _startGesture(key,gesture,mode,index,ties) {
     const {slot,velocity,isChord=false,drum}=gesture, p=this.getPlayers()[slot];
     const notes=drum ? gesture.notes : gesture.notes.filter(note=>this.allowsNote(slot,note));
     if (!notes.length) return;
@@ -407,25 +447,28 @@ export class Performance {
       capture:index!==null && !drum, harmonyOrder:drum ? 0 : ++this.clock,isChord};
     const firstLatch=mode==='toggle' && !this.isPadLatched(slot,index);
     this.active.set(key,record);
+    let unlatching=false;
     if (Number.isInteger(index) && !drum && p.chordPadLatch) {
-      if (this.latchedPads.get(slot)?.index===index) this.latchedPads.delete(slot);
+      if (this.latchedPads.get(slot)?.index===index) {this.latchedPads.delete(slot);unlatching=true;}
       else this.latchedPads.set(slot,record);
       this.onSourceLatch?.(slot);
     }
     if (firstLatch) this.onPadLatch(slot,index,true);
     const tone=padSoundFor(this.getPlayers()[record.target],isChord,record.sound);
     for (const note of notes) {
+      if(ties?.has(note)) continue;
+      const owner=voiceKey(record,note);
       if (record.midi && (melodyNote===null || note===melodyNote)) {
-        if(drum)this.midi.noteOn(p.midiOutput,channel,note,velocity,`${key}:n${note}`);
-        else this.sendPitch(p,note,velocity,`${key}:n${note}`);
+        if(drum)this.midi.noteOn(p.midiOutput,channel,note,velocity,owner);
+        else this.sendPitch(p,note,velocity,owner);
       }
-      if (record.internal && !drum) this.audio.noteOn(note,velocity,record.target,`${key}:n${note}`,tone);
+      if (record.internal && !drum) this.audio.noteOn(note,velocity,record.target,owner,tone);
     }
     if (drum) this.onRhythm('drum',notes[0],velocity,slot);
     else if (!sourceOnly && p.padPreset === 'bass') this.onRhythm('bass',notes[0],velocity,slot);
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel});
-    if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live');
+    if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live',unlatching || mode==='loop');
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
     },drum ? 90 : 300);
@@ -437,16 +480,18 @@ export class Performance {
     }
     return false;
   }
-  _release(key, updateChord = true) {
+  _release(key, updateChord = true, ties) {
     const r = this.active.get(key); if (!r) return;
     performanceTimers.clearTimeout(r.timer);
     for (const note of r.notes) {
-      if (r.midi) this.midi.noteOff(r.output, r.channel, note, `${key}:n${note}`);
-      if (r.internal && !r.drum) this.audio.noteOff(note, r.target, `${key}:n${note}`);
+      if(ties?.has(note)) continue;
+      const owner=voiceKey(r,note);
+      if (r.midi) this.midi.noteOff(r.output,r.channel,note,owner);
+      if (r.internal && !r.drum) this.audio.noteOff(note,r.target,owner);
     }
     this.active.delete(key);
     if (r.capture) this.looper?.noteOff(key);
-    if (updateChord && r.harmonyOrder) this._syncChord(r.slot);
+    if (updateChord && r.harmonyOrder) this._syncChord(r.slot,false,'live',r.mode==='loop');
     if (r.mode === 'toggle' && !this.isPadLatched(r.slot, r.index)) this.onPadLatch(r.slot, r.index, false);
   }
   control(slot, action, value, source = 'manual', inputSource = 'manual') {
@@ -666,7 +711,7 @@ export class Performance {
     for (const [key, control] of this.controlButtons) {
       if (control.slot === slot && indices.includes(control.index)) this._releaseButtonControl(key);
     }
-    this._syncChord(slot);
+    this._syncChord(slot,false,'live',!keepHeld);
   }
   releaseHands() {
     const slots = new Set();
@@ -690,7 +735,7 @@ export class Performance {
       this.latchedPads.delete(slot);this.onSourceLatch?.(slot);
     }
     for (const [key,record] of this.active) if (key.startsWith(prefix) && !(keepLatchedNotes && record.mode==='toggle')) this._release(key,false);
-    this._syncChord(slot);
+    this._syncChord(slot,false,'live',!keepLatchedNotes);
     for (const key of this.downKeys) if (key.startsWith(prefix)) this.downKeys.delete(key);
     for (const key of this.toggles.keys()) if (key.startsWith(prefix)) this.toggles.delete(key);
     for (const key of this.controlButtons.keys()) if (key.startsWith(prefix)) this.controlButtons.delete(key);
@@ -722,7 +767,7 @@ export class Performance {
     else this.sequenceTransport?.stopSlot(slot);
     for (const [key,record] of this.sequenceNotes) if (record.slot === slot) this._releaseSequence(key);
     for (const [key, record] of this.active) if (record.slot === slot) this._release(key,false);
-    this._syncChord(slot);
+    this._syncChord(slot,false,'live',true);
     for (const key of this.toggles.keys()) if (key.startsWith(`p${slot}:`)) this.toggles.delete(key);
     for (const key of this.downKeys) if (key.startsWith(`p${slot}:`)) this.downKeys.delete(key);
     for (const [key, control] of this.controlButtons) if (control.slot === slot) this.controlButtons.delete(key);
@@ -749,7 +794,7 @@ export class Performance {
     for (const key of this.sequenceNotes.keys()) this._releaseSequence(key);
     for (const key of [...this.active.keys()]) this._release(key,false);
     for (const key of this.inputNotes.keys()) this.looper?.noteOff(key);
-    this.inputNotes.clear();
+    this.inputNotes.clear();this.delayedInputs.clear();
     this.sourceChords = [[], [], [], []];
     this.toggles.clear(); this.localControls.clear(); this.controlRoutes.clear(); this.controlButtons.clear(); this.downKeys.clear(); this.axisLast.clear();
     this.audio.panic(); this.midi.panic(); this._syncPedals('panic');

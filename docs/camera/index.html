@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hand Studio · Tihulu Instrument</title>
-<link rel="stylesheet" href="./style.02d1c48ce81ecb6adf2c571a8660590e30141695.css">
-<script type="module" src="./player.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs"></script>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./player.mjs"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;wasm-unsafe-eval&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; media-src &#x27;self&#x27; blob:; worker-src &#x27;self&#x27;; connect-src &#x27;self&#x27; https://tihulu.github.io https://api.github.com https://raw.githubusercontent.com; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="./pages.02d1c48ce81ecb6adf2c571a8660590e30141695.css">
@@ -200,6 +200,12 @@
 </details>
 </section></div>
 <details id="cameraAccompaniment" class="panel"><summary id="accompanimentTitle">Accompaniment</summary>
+<div class="chordTiming">
+<label class="check"><input id="accompanimentSmooth" type="checkbox" aria-describedby="accompanimentTimingHelp"><span id="accompanimentSmoothLabel">Smooth changes</span></label>
+<label><span id="accompanimentToleranceLabel">Tolerance (ms)</span><input id="accompanimentTolerance" type="number" min="10" max="120" step="1" value="50" disabled></label>
+<label class="check"><input id="accompanimentRetrigger" type="checkbox"><span id="accompanimentRetriggerLabel">Re-strike common notes</span></label>
+</div>
+<p id="accompanimentTimingHelp">Keep the rhythm through small gaps. Re-striking shared chord notes turns off legato.</p>
 <label><span id="accompanimentKitLabel">Drum kit</span><select id="accompanimentKit"></select></label>
 <div id="accompanimentFields"></div><label><span id="accompanimentTempo">Tempo (BPM)</span><input id="accompanimentBpm" type="number" min="30" max="300" value="110"></label>
 <label class="check"><input id="grooveMetronome" type="checkbox"><span id="grooveMetronomeLabel">Drum sequencer metronome</span></label>

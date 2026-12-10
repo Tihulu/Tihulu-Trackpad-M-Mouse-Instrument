@@ -11,7 +11,7 @@ import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
-import {MusicEngine, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone} from './music.js';
+import {MusicEngine, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone,transitionSettings} from './music.js';
 import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
@@ -44,7 +44,7 @@ function padProfile(raw={}) {
     gridSizes:{chords:gridSize(raw.gridSizes?.chords),drums:gridSize(raw.gridSizes?.drums)},
     ...drumProfile(raw),activeBank:chordBank(raw.activeBank),directChords:raw.directChords!==false,
     loadedBanks:{chords:raw.loadedBanks?.chords??null,drums:raw.loadedBanks?.drums??null},
-    sequences:{},drumPattern:normalizeDrumPattern(raw.drumPattern),
+    sequences:{},drumPattern:normalizeDrumPattern(raw.drumPattern),transition:transitionSettings(raw.transition),
   };
   for(const [key,bank] of Object.entries(raw.customBanks||{})) {
     if(!bank || typeof bank!=='object' || !key.includes('@'))continue;
@@ -507,10 +507,10 @@ function lightPads() {
 function lift(owner,changingStep=false) {
   if(!held.has(owner)) return;
   if(held.get(owner).mode==='test')engine.helperTestOff(owner);
-  else engine.chordOff(owner,changingStep);
+  else engine.chordOff(owner,changingStep,autoOwners.includes(owner));
   held.delete(owner);lightPads();
 }
-function unlatch(group=0) {engine.chordOff(seatPart('latch',group));latched[group]=null;lightPads();}
+function unlatch(group=0) {engine.chordOff(seatPart('latch',group),false,true);latched[group]=null;lightPads();}
 function playPad(owner,i,part=mode) {
   const kind=basePart(part), group=groupOf(part), pads=profile(group);
   if(held.has(owner)||!['drums','chords'].includes(kind)||i<0||i>=visibleCount(part))return;
@@ -634,8 +634,28 @@ function renderSizePickers(ensemble) {
   }
 }
 const patternLabel=id=>t(({root:'rootPattern',octave:'octavePattern',arp:'arpPattern'})[id]||id);
+function renderChanges() {
+  const state=editProfile().transition;
+  $('#smooth-changes').checked=state.smooth;
+  $('#restrike-common').checked=state.retriggerCommon;
+  $('#change-tolerance').disabled=!state.smooth;
+  $('#change-tolerance').value=state.toleranceMs;
+  const value=state.toleranceMs+' ms';
+  $('#change-tolerance').setAttribute('aria-valuetext',value);
+  $('#change-ms').textContent=value;
+}
+function setChange(key,value) {
+  const state=editProfile().transition;
+  state[key]=value;
+  engine.setTransition(state,editGroup());
+  renderChanges();save();
+}
+$('#smooth-changes').onchange=e=>setChange('smooth',e.target.checked);
+$('#change-tolerance').oninput=e=>setChange('toleranceMs',e.target.valueAsNumber);
+$('#restrike-common').onchange=e=>setChange('retriggerCommon',e.target.checked);
 function renderLanes() {
   const group=editGroup(),pads=profile(group);
+  renderChanges();
   bindPartSound($('#rhythm-tone'),'rhythm');
   bindRhythmLink($('#rhythm-follow'));
   bindPartLevel($('#rhythm-level-row'),'rhythm');
@@ -958,6 +978,7 @@ function renderText(languageOnly=false){
 for(const el of all('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 for(const group of [0,1]){
   const pads=profile(group);
+  engine.setTransition(pads.transition,group);
   engine.setPartSound('chords',pads.sound,group);engine.setDrumTone(pads.drumTone,group);
   engine.setRhythmTone(pads.rhythmTone,group);
   for(const part of MIX_PARTS)engine.setPartLevel(part,pads.levels[part],group);

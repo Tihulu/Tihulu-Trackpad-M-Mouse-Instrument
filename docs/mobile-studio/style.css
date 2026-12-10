@@ -96,6 +96,15 @@ select option {color:#202722;background:#fff}
 .deck-footer { min-height:49px;gap:8px;color:#c1cec2;font-size:12px;line-height:1.4 }
 .sequencing { border:1px solid #c9cfc2;background:#e8ebe2;border-radius:14px;padding:18px; color:var(--ink) }
 .side-heading {justify-content:space-between;margin-bottom:16px;color:#37463c}.side-heading h2 {font-size:29px;color:var(--ink)}
+.chord-changes {margin-bottom:12px;padding:0 2px;font-size:13px}
+.chord-changes label {display:flex;gap:8px;align-items:center;min-height:31px;font-weight:650;cursor:pointer}
+.chord-changes input {margin:0;accent-color:#356b48}
+.chord-changes input[type="checkbox"] {width:17px;height:17px;flex:none}
+.chord-changes .change-range {font-weight:500;min-height:28px;font-size:12px}
+.chord-changes input[type="range"] {flex:1;min-width:40px;max-width:100%;height:24px;cursor:pointer}
+.chord-changes output {min-width:6ch;font:600 11px var(--mono);text-align:right}
+.chord-changes p {margin:0 0 5px;font-size:11.5px;line-height:1.35;color:#505d55}
+.chord-changes:not(:has(#smooth-changes:checked)) .change-range {color:#596359}
 .lane {background:#f7f7f1;border:1px solid #c8cec1;border-radius:9px;padding:13px 14px}.lane+.lane {margin-top:11px}
 .lane-top {display:flex;align-items:center;gap:9px}.lane-icon {height:29px;width:29px;display:grid;place-items:center;border-radius:5px;background:#e3dcf5;color:#624b83}.lane.bass .lane-icon{background:#f4e3cd;color:#865d35}
 .lane h3 {font:700 15px "DM Sans",sans-serif;flex:1}

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {DRUMS} from './drum-kits.js';
 export const copy = {
+  smoothChanges:['Smooth changes','Yumuşak geçiş'],
+  changeTolerance:['Tolerance','Tolerans'],
+  smoothInfo:['Keep arp, bass and drums in time across short gaps. Pads respond immediately.','Kısa boşluklarda arpej, bas ve davul ritmi korur. Padler anında çalar.'],
+  restrikeCommon:['Re-strike common notes','Ortak notaları yeniden çal'],
+  restrikeInfo:['With Latch on, play shared notes again when the chord changes.','Kilitle açıkken akor değiştiğinde ortak notalar tekrar başlar.'],
   stopSong:['Stop song','Şarkıyı durdur'],releaseLatch:['Release chord','Akoru bırak'],stopPerformance:['Stop loop','Döngüyü durdur'],
   kitLayoutInfo:['Factory pads follow the kit. Your pad edits and saved layouts are kept.','Hazır padler seçtiğin sete uyar. Pad düzenlemelerin ve kayıtlı dizilimlerin korunur.'],
   chordGrid:['Chord pad grid','Akor pad düzeni','Akkord-Pad-Raster'],

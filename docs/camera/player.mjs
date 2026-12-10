@@ -1,11 +1,11 @@
 import {createMidiPanel,mountMidiPanel} from './midi-panel.02d1c48ce81ecb6adf2c571a8660590e30141695.js';
 import {normalizeNoteRange,noteInRange} from './note-range.02d1c48ce81ecb6adf2c571a8660590e30141695.js';
 import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.02d1c48ce81ecb6adf2c571a8660590e30141695.js';
-import {mountCameraAccompaniment} from './camera-accompaniment.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs';
+import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
 import {performanceTimers} from './performance-timers.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs';
 import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} from "./camera-language.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
 import {loadPlayerTracker} from "./standalone-tracker.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
-import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
+import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
 import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs";
@@ -1159,7 +1159,7 @@ function draw(frame,options){
 }
 function neutral(run){
   run.waitingNotes=0;run.lastFinger=null;run.mapper.reset();run.expressive?.reset();
-  cameraAccompaniment?.harmony("camera",[]);
+  cameraAccompaniment?.harmony("camera",[],[],null,true);
   if (songRun || songWorkspace?.active || cameraAccompaniment?.active || fingerSets) run.output.updateControls([],{});
   else run.output.silence();
   songWorkspace?.updateCameraPitches([]);draw(empty);renderHands(empty);
@@ -1520,6 +1520,7 @@ async function acquireSongOutput({forSets=false}={}) {
 }
 
 cameraAccompaniment=mountCameraAccompaniment({element:ui.cameraAccompaniment,acquireOutput:acquireSongOutput,
+  legato:ui.legato,onLegato:enabled=>session?.mapper.setLegato(enabled),
   releaseIdle:()=>{if(!session && !songWorkspace?.active && songRun)return stopAll();},
   onError:message=>stopAll(message,true)});
 songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraAccompaniment.harmony(source,pitches,pitches,out),element:ui.songPanel,acquireOutput:acquireSongOutput,stopAll,startCamera:start,

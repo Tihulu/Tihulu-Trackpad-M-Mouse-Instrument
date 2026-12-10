@@ -1,6 +1,7 @@
 import {PerformanceLoop} from './performance-loop.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js';
+import { Sequencer, SEQUENCE_PATTERNS, transitionSettings } from './sequencer.js';
+export {transitionSettings};
 import { normalizeDrumPattern, drumsAtStep } from './drum-pattern.mjs';
 import { panelControls, controlRest, customAction, canonicalPanelAction } from './panel-controls.js';
 import { SoundEngine } from './audio.js';
@@ -58,6 +59,7 @@ export class MusicEngine {
     this.drumTones = FOLLOWERS.map(()=>'studio');
     this.rhythmTones = FOLLOWERS.map(()=>null);
     this.drumPatterns = [normalizeDrumPattern(),normalizeDrumPattern()];
+    this.transitions=FOLLOWERS.map(()=>transitionSettings());
     this.chordActive = [false,false];
     this.chordSource = [null,null];
     this.drumLatched = [new Set(),new Set()];
@@ -281,6 +283,12 @@ export class MusicEngine {
     const lane=FOLLOWERS[seat];
     return this.seq.configure(lane[part], {...settings, part: part === 'arp' ? 'synth' : 'bass', source: lane.source, follow: true});
   }
+  setTransition(value,seat=0) {
+    if(!FOLLOWERS[seat])return;
+    const previous=this.transitions[seat];
+    this.transitions[seat]=transitionSettings(value);
+    if(previous.smooth && (!this.transitions[seat].smooth || previous.toleranceMs!==this.transitions[seat].toleranceMs))this.seq.flushTransition(FOLLOWERS[seat].source);
+  }
 
   setDrumPattern(seat, pattern) {
     if (!FOLLOWERS[seat]) return;
@@ -422,7 +430,11 @@ export class MusicEngine {
     const id = String(owner), voiceOwner = touchPrefix(seat) + id;
     if (this.gestures.has(id) && this.gestures.get(id).seat!==seat) this.chordOff(id);
     const prior = this.gestures.get(id)?.notes ?? [];
-    for (const note of prior) if (!next.includes(note)) this._off('chords', voiceOwner, note);
+    // Only this gesture's voices are replaced. The MIDI manager keeps the
+    // reference counts of USB keys and the other Tabletop seat intact.
+    const restrike=this.transitions[seat].retriggerCommon &&
+      (prior.length!==next.length || prior.some((p,i)=>p!==next[i]));
+    for (const note of prior) if (restrike || !next.includes(note)) this._off('chords', voiceOwner, note);
     this.drumMuted[seat]=false;
     if(!isPadSound(sound))sound=null;
     this.gestures.set(id, {notes:next,velocity,seat,fromLoop,sound,order:++this.stepOrder});
@@ -431,7 +443,7 @@ export class MusicEngine {
     this._follow();
   }
 
-  chordOff(owner, changingStep = false) {
+  chordOff(owner, changingStep = false, immediate = false) {
     const id = String(owner), gesture = this.gestures.get(id);
     if (!gesture) return;
     this.gestures.delete(id);
@@ -440,8 +452,8 @@ export class MusicEngine {
     // The automatic player releases each chord immediately before starting
     // its successor. Never reset the arp/bass/drum clock in that tiny gap.
     // The final step still releases followers even if no next attack arrives.
-    if (changingStep) queueMicrotask(()=>this._follow());
-    else this._follow();
+    if (changingStep) queueMicrotask(()=>{if(!this.gestures.has(id))this._follow(false,gesture.seat);});
+    else this._follow(false,immediate || gesture.fromLoop ? gesture.seat : -1);
   }
 
   helperTestOn(owner, note = 60) {
@@ -534,7 +546,7 @@ export class MusicEngine {
     }
   }
 
-  _follow(deferAttack = false) {
+  _follow(deferAttack = false, immediateSeat = -1) {
     // USB and the first manual bank share a source. The second bank only
     // influences its own followers, including when both play the same pitches.
     // In Helper mode a live keyboard can solo over a pad or a recorded
@@ -549,14 +561,18 @@ export class MusicEngine {
       if (!sources[gesture.seat] || gesture.order > sources[gesture.seat].order) sources[gesture.seat]=gesture;
     }
     for(const [seat,active] of sources.entries()) {
-      this.chordSource[seat]=!active?null:active.fromLoop?'loop':active.usb?'usb':'manual';
-      const pattern=this.drumPatterns[seat];
-      if(active && !this.drumMuted[seat] && pattern.enabled && pattern.trigger==='notes' && pattern.latch) this.drumLatched[seat].add(this.chordSource[seat]);
-      if(this.chordActive[seat] && !active && pattern.enabled && pattern.trigger!=='continuous' && !this.drumLatched[seat].size)this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
+      const source=FOLLOWERS[seat].source;
+      const kind=!active?null:active.fromLoop?'loop':active.usb?'usb':'manual';
+      this.seq.transition(source,active?.notes??[],this.transitions[seat],notes=>{
+        this.chordSource[seat]=kind;
+        const pattern=this.drumPatterns[seat];
+        if(kind && !this.drumMuted[seat] && pattern.enabled && pattern.trigger==='notes' && pattern.latch) this.drumLatched[seat].add(kind);
+        if(this.chordActive[seat] && !kind && pattern.enabled && pattern.trigger!=='continuous' && !this.drumLatched[seat].size)this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
+        this.chordActive[seat]=!!kind;
+        const gridEnabled=this.drumPatterns.some((_,seat)=>this._drumActive(seat));
+        this.seq.setChord(source,notes,{gridEnabled,deferAttack:deferAttack && seat===0});
+      },{immediate:seat===immediateSeat || !!active?.fromLoop});
     }
-    this.chordActive = sources.map(Boolean);
-    const gridEnabled=this.drumPatterns.some((_,seat)=>this._drumActive(seat));
-    for (const [seat,active] of sources.entries()) this.seq.setChord(FOLLOWERS[seat].source,active?.notes ?? [],{gridEnabled,deferAttack});
   }
 
   drum(pitch, velocity = 110, source = 'live', seat = 0, sendMidi = true) {
@@ -615,6 +631,7 @@ export class MusicEngine {
     }
   }
   _releaseLoop() {
+    for(const [seat,source] of this.chordSource.entries())if(source==='loop')this.seq.flushTransition(FOLLOWERS[seat].source);
     for (const [seat,locks] of this.drumLatched.entries()) if (locks.delete('loop')) {
       if (!this._drumActive(seat)) this.onStep(seat===1?'rhythm2':'rhythm',-1,[]);
     }
@@ -820,7 +837,7 @@ export class MusicEngine {
     }
     if (resetControls) this._cut('["' + this.keyboardPart + '","usb:[' + (channel ? channel + ',' : ''));
     this.drumLatched[0].delete('usb');
-    this._follow();
+    this._follow(false,0);
   }
 
   panic() {

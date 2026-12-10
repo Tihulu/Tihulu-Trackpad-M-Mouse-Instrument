@@ -14,7 +14,7 @@ import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,se
 import {getScale,scaleLabel} from '../shared/world-scales.js';
 import { createGamepadPolling } from './gamepad-polling.js';
 import { logicJamChannels } from './logic-jam.js?v=xbox-tuning-1';
-import { Sequencer, SEQUENCE_PATTERNS } from './sequencer.js?v=world-1';
+import { Sequencer, SEQUENCE_PATTERNS, transitionSettings } from './sequencer.js?v=world-1';
 import { sequencePart, sequenceSettings, enterSequencePreset } from './sequence-settings.js';
 import { createLiveWindow } from './live-window.js';
 import { isPitched, isPedal, padDuration, withPadDuration, editorDuration, padSoundFor } from './pad-behavior.js?v=seq-1';
@@ -624,7 +624,16 @@ function sequenceSourceHint(p,source) {
   return tr(`P${source+1} üzerinde bir nota veya akor çal. Bu dizi P${p.id+1} çıkışından duyulur.`,`Play a note or chord on P${source+1}. This pattern plays through P${p.id+1}’s output.`);
 }
 function sourceLatchControl(kind) {
-  return `<label class="sequence-dry source-latch"><input type="checkbox" data-source-latch="${kind}"><span></span></label>`;
+  return `<fieldset class="source-transitions" data-transitions="${kind}">
+    <legend></legend>
+    <label class="sequence-dry source-latch"><input type="checkbox" data-source-latch="${kind}"><span></span></label>
+    <div class="transition-window">
+      <label class="sequence-dry"><input type="checkbox" data-transition="smooth">${tr('Yumuşak geçiş','Smooth changes')}</label>
+      <label class="transition-ms">${tr('Tolerans (ms)','Tolerance (ms)')}<input type="number" min="10" max="120" inputmode="numeric" data-transition="toleranceMs"></label>
+    </div>
+    <label class="sequence-dry"><input type="checkbox" data-transition="retriggerCommon">${tr('Ortak notaları yeniden çal','Re-strike common notes')}</label>
+    <p class="field-help">${tr('Kısa boşluklarda eşlik sürer. Erken akorlar yakındaki 16’lık vuruşa oturur. Yeniden çalma açıkken kilitli akorların ortak sesleri tekrar başlar.','Keep the groove through small gaps and align early changes with the next nearby 16th note. Re-strike starts shared notes again when switching latched chords.')}</p>
+  </fieldset>`;
 }
 function refreshSourceLatches() {
   const player=players[selected];
@@ -633,6 +642,16 @@ function refreshSourceLatches() {
     el.dataset.source=source;
     el.checked=players[source].chordPadLatch===true;
     el.nextElementSibling.textContent=tr(`Sekansör için akor padlerini kilitle · P${source+1}`,`Latch chord pads for sequencer · P${source+1}`);
+    const field=el.closest('[data-transitions]'), settings=transitionSettings(players[source].transition);
+    field.querySelector('legend').textContent=tr('Akor geçişleri','Chord changes')+' · P'+(source+1);
+    for (const input of field.querySelectorAll('[data-transition]')) {
+      input.dataset.source=source;
+      if (input.type==='checkbox') input.checked=settings[input.dataset.transition];
+      else {
+        if (document.activeElement!==input) input.value=settings.toleranceMs;
+        input.disabled=!settings.smooth;
+      }
+    }
   }
   const reserved=performanceEngine.latchedPads.get(selected)?.index;
   for(const pad of $$('[data-pad]')) {
@@ -834,7 +853,7 @@ function syncSongPanel() {
       performanceEngine.songButton(slot,request.index,true);
     },
     onRelease() {
-      if (auto) performanceEngine.songButton(slot,auto.index,false);
+      if (auto) performanceEngine.songButton(slot,auto.index,false,!controller.playing);
       auto = null;
     }
   });
@@ -1497,6 +1516,14 @@ document.addEventListener('change',async e=>{
   if(el.dataset.field&&!['volume','velocity','deadzone'].includes(el.dataset.field)){changePlayer(Number(el.dataset.player),el.dataset.field,el.value);return;}
   if(el.matches('[data-source-latch]')) {
     performanceEngine.setChordPadLatch(Number(el.dataset.source),el.checked);save();return;
+  }
+  if(el.matches('[data-transition]')) {
+    const source=Number(el.dataset.source), p=players[source];
+    const next=transitionSettings({...p.transition,[el.dataset.transition]:el.type==='checkbox'?el.checked:el.valueAsNumber});
+    if(el.type==='number')el.value=next.toleranceMs;
+    p.transition=next;
+    if(!next.smooth || el.type==='number') sequencer.flushTransition(source);
+    refreshSourceLatches();save();return;
   }
   switch(el.id){
     case 'logic-port':

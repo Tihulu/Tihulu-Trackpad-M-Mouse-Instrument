@@ -7,7 +7,7 @@
   <meta name="description" content="Play up to four Xbox controllers with built-in drums and synths, editable pads and MIDI routing to your DAW.">
   <title>TIHULU — Gamepad Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=24f0f472ddf0d957">
+  <link rel="stylesheet" href="./styles.css?v=337acacf4d26c82b">
 <link rel="stylesheet" href="./calibration.css?v=398def97ac0d7e93">
 <link rel="stylesheet" href="../camera/song-sets.css?v=8b32092a41adf51c">
 
@@ -16,6 +16,7 @@
 <script type="importmap">
 {
   "imports": {
+    "../camera/chord-timing.mjs": "../camera/chord-timing.mjs?v=b38cdbe7badb82c8",
     "../camera/eastern-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs": "../camera/eastern-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs?v=6699f5722b4dab39",
     "../camera/hymn-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs": "../camera/hymn-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs?v=8b4f8be0b2edfbb9",
     "../camera/jazz-study-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs": "../camera/jazz-study-events.02d1c48ce81ecb6adf2c571a8660590e30141695.mjs?v=d408d0a2c18a9b1c",
@@ -49,7 +50,7 @@
     "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
     "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
-    "./app.js": "./app.js?v=924ef11c3fc43a49",
+    "./app.js": "./app.js?v=de3b37e34c8e87c9",
     "./audio.js": "./audio.js?v=11b4723fdbe4940a",
     "./audio.js?v=drum-kits-1": "./audio.js?v=11b4723fdbe4940a",
     "./calibration-backup.js": "./calibration-backup.js?v=a8c4719e519aff77",
@@ -58,8 +59,8 @@
     "./controller-map.js?v=map-3": "./controller-map.js?v=a06aaf815dcec627",
     "./controller-view.js": "./controller-view.js?v=de25c06008951d0e",
     "./controller-view.js?v=map-3": "./controller-view.js?v=de25c06008951d0e",
-    "./core.js": "./core.js?v=f8cf5998e59e1fbd",
-    "./core.js?v=drum-kits-1": "./core.js?v=f8cf5998e59e1fbd",
+    "./core.js": "./core.js?v=210d7915bc9fb175",
+    "./core.js?v=drum-kits-1": "./core.js?v=210d7915bc9fb175",
     "./device-profiles.js": "./device-profiles.js?v=fd01d2a86d77b3c1",
     "./drum-kits.js": "./drum-kits.js?v=01d75363fd8450af",
     "./drum-pattern.mjs": "./drum-pattern.mjs?v=603db82798c09829",
@@ -80,17 +81,17 @@
     "./pad-behavior.js?v=seq-1": "./pad-behavior.js?v=3b1dc67797d509ee",
     "./performance-loop.mjs": "./performance-loop.mjs?v=c448c70614a7b126",
     "./performance-timers.mjs": "./performance-timers.mjs?v=4a72fdae8184d8ef",
-    "./performance.js": "./performance.js?v=b5c4283ba0c8784c",
-    "./performance.js?v=drum-kits-1": "./performance.js?v=b5c4283ba0c8784c",
+    "./performance.js": "./performance.js?v=89a7577f7eb2d2d8",
+    "./performance.js?v=drum-kits-1": "./performance.js?v=89a7577f7eb2d2d8",
     "./player-display.js": "./player-display.js?v=2d456ac79c6f1988",
     "./player-display.js?v=seq-1": "./player-display.js?v=2d456ac79c6f1988",
     "./rumble.mjs": "./rumble.mjs?v=634c730b3378f053",
     "./rumble.mjs?v=rumble-max-2": "./rumble.mjs?v=634c730b3378f053",
     "./sequence-settings.js": "./sequence-settings.js?v=bf33728c6ffefbe3",
-    "./sequencer.js": "./sequencer.js?v=d4a809b8661af7ed",
-    "./sequencer.js?v=world-1": "./sequencer.js?v=d4a809b8661af7ed",
-    "./song-presets.js": "./song-presets.js?v=a36cbee8591ac269",
-    "./song-presets.js?v=song-tempos-1": "./song-presets.js?v=a36cbee8591ac269",
+    "./sequencer.js": "./sequencer.js?v=422f6beec4283983",
+    "./sequencer.js?v=world-1": "./sequencer.js?v=422f6beec4283983",
+    "./song-presets.js": "./song-presets.js?v=c240a11c6df1e5a1",
+    "./song-presets.js?v=song-tempos-1": "./song-presets.js?v=c240a11c6df1e5a1",
     "./tuned-midi.js": "./tuned-midi.js?v=12ce4ed0e55796f6",
     "./tuned-midi.js?v=xbox-tuning-1": "./tuned-midi.js?v=12ce4ed0e55796f6",
     "./world-bank.js": "./world-bank.js?v=fb449865e6740056",
@@ -134,6 +135,6 @@
   <dialog id="modal"><div id="modal-content"></div></dialog>
   <input type="file" id="import-input" accept="application/json,.json" hidden>
   <noscript><div class="noscript">Enable JavaScript to use this studio. <span lang="tr">Bu stüdyoyu kullanmak için JavaScript’i etkinleştir.</span></div></noscript>
-  <script type="module" src="./app.js?v=924ef11c3fc43a49"></script>
+  <script type="module" src="./app.js?v=de3b37e34c8e87c9"></script>
 </body>
 </html>

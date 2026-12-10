@@ -44,11 +44,32 @@ async function check(url) {
     assert.equal(await pedal.getAttribute('aria-pressed'),'false');
     await p.locator('summary').filter({hasText:/^Accompaniment$/}).click();
     assert.equal(await backing.isChecked(),true);await backing.uncheck();assert.equal(await switcher.isChecked(),false);
+    const option=(field,panel='sequence')=>p.locator(`[data-transitions=${panel}] [data-transition=${field}]`);
+    const smooth=option('smooth'), ms=option('toleranceMs'), strike=option('retriggerCommon');
+    assert.equal(await ms.inputValue(),'50');assert.ok(await ms.isDisabled());
+    assert.equal(await strike.isChecked(),false);
+    await option('retriggerCommon','accompaniment').check();
+    assert.ok(await strike.isChecked());assert.equal(await smooth.isChecked(),false);
+    await option('smooth','accompaniment').check();
+    assert.ok(await smooth.isChecked());assert.ok(await ms.isEnabled());
+    await ms.fill('62');await ms.blur();
+    assert.equal(await option('toleranceMs','accompaniment').inputValue(),'62');
+    await p.selectOption('#sequence-source','2');
+    assert.equal(await smooth.isChecked(),false);assert.equal(await strike.isChecked(),false);
+    assert.ok(await option('smooth','accompaniment').isChecked());
+    await p.selectOption('#sequence-source','1');
     await backing.check();await p.reload();assert.equal(await switcher.isChecked(),true);
+    assert.ok(await smooth.isChecked());assert.ok(await strike.isChecked());assert.equal(await ms.inputValue(),'62');
     await p.click('#midi-button');await p.click('#start-button');assert.deepEqual(await windowOfNotes(),[],'reload arms the setting without reviving sound');
     await tile(0).click();await p.click('#panic-button');assert.deepEqual(await windowOfNotes(),[]);
     assert.equal(await tile(0).getAttribute('aria-description'),null);
-    console.log('Passed held and latched bass+arp, C→Dm replacement and same-pad stop with MIDI, independent CC64 hold/latch, checkbox sync across Accompaniment and Sequence, reload and Panic.');
+    await p.setViewportSize({width:375,height:800});await p.click('#language-button');
+    const controls=p.locator('[data-transitions=sequence]');
+    assert.match(await controls.innerText(),/Yumuşak geçiş/);
+    assert.match(await controls.innerText(),/Ortak notaları yeniden çal/);
+    assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await ms.inputValue(),'62');
+    console.log('Passed held and latched bass+arp, C→Dm replacement and same-pad stop with MIDI, independent CC64, per-source transition controls in both panels, reload and Panic.');
   } finally {await browser.close();}
 }
 check(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});

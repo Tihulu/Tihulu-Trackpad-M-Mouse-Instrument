@@ -547,7 +547,7 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
       if (role === "fingerChord") pitches = selected?.pitches ?? [];
       if (pinched && role === "chord") pitches = lane.pitches;
       if (pinched && role === "note" && lane.pitch <= 127) pitches = [lane.pitch];
-      if (!legato && role === "fingerChord" && pitches.length && prior?.pitches?.length &&
+      if (!legato && (role === "fingerChord" || role === "chord") && pitches.length && prior?.pitches?.length &&
           (pitches.length !== prior.pitches.length || pitches.some(pitch=>!prior.pitches.includes(pitch)))) {
         for (const pitch of pitches) if (prior.pitches.includes(pitch)) rearticulate.push({slot,pitch});
       }
@@ -574,7 +574,10 @@ export function createGestureMapper({layout="note", scale="major", root=60, mirr
     if (attacks.length) frame.rearticulatePitches=[...new Set(attacks)];
     return frame;
   }
-  return {update, reset, expireMissing, setChordSlots};
+  // Change the next chord's articulation without discarding a tracked hand
+  // or replaying the currently stable gesture.
+  function setLegato(enabled) {legato=Boolean(enabled);}
+  return {update, reset, expireMissing, setChordSlots, setLegato};
 }
 
 // Paired clients can address only host-advertised logical keys and Helper lanes.
