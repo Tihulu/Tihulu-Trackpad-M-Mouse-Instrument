@@ -7,7 +7,7 @@
 
 USB MIDI klavyenle makam çalabilir, telefonunu davula çevirebilir ya da klavyede bir akor tutarken Mac’in trackpad’iyle sese vibrato ekleyebilirsin. Tihulu’da tarayıcıdan çalabileceğin altı web stüdyosu, Mac donanımını kullanmak için Swift ile yazılmış bir uygulama ve DAW içinde bir yazılım enstrümanı çalmak için kullanabileceğin eklentiler var.
 
-**[Web stüdyolarını aç][catalog] · [Kararlı Mac uygulamasını indir][stable-dmg] · [Logic Pro / macOS VST3 hızlı kurucusunu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
+**[Web stüdyolarını aç][catalog] · [Kararlı Mac uygulamasını indir][stable-dmg] · [macOS DAW eklentileri için hızlı kurucuyu indir][mac-quick] · [Linux VST3 paketini indir][linux-plugins]**
 
 [Web stüdyoları](#guide-tr-web-studios) · [Telefondan DAW’a MIDI](#guide-tr-phone-to-daw) · [Mac uygulaması](#guide-tr-native-mac) · [DAW eklentileri](#guide-tr-daw-plugins) · [Logic Pro kurulumu](#guide-tr-logic-plugins) · [REAPER kurulumu](#guide-tr-reaper-plugins) · [Hızlı başlangıç](#guide-tr-tr-start)
 
@@ -273,7 +273,7 @@ Homebrew yüklü bir Mac’te `brew install librsvg` komutu, birlikte verilen **
 Play a makam on a USB keyboard, drum with a phone, or use the Mac trackpad to shape a note while your hands are on the keys. Tihulu has six browser instruments, a native Swift app for Mac hardware, and plug-ins for playing a software instrument inside your DAW.
 
 
-**[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Quick install for Logic Pro / macOS VST3][mac-quick] · [Download Linux VST3][linux-plugins]**
+**[Open the web studio catalog][catalog] · [Download the stable Mac app][stable-dmg] · [Quick install for macOS DAW plug-ins (AU + VST3)][mac-quick] · [Download Linux VST3][linux-plugins]**
 
 [Web studios](#web-studios) · [Phone to DAW](#play-pocket-studio-from-a-phone-into-your-daw) · [Native Mac app](#native-mac-app) · [DAW plug-ins](#daw-plug-ins) · [Logic setup](#play-the-plug-ins-in-logic-pro) · [REAPER setup](#play-the-vst3-plug-ins-in-reaper) · [Quick start](#quick-start)
 

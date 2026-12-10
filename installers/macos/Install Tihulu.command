@@ -37,7 +37,7 @@ is_executable_bundle() {
     [[ -f "$1/Contents/MacOS/$executable" && -x "$1/Contents/MacOS/$executable" ]]
 }
 
-say_line "Tihulu · Logic Pro and VST3 quick install" "Tihulu · Logic Pro ve VST3 hızlı kurulum"
+say_line "Tihulu · DAW plug-ins quick install" "Tihulu · DAW eklentileri hızlı kurulum"
 [[ $(uname -s) == Darwin ]] || fail "This installer requires macOS." "Bu kurucu macOS gerektirir."
 [[ $(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true) == 1 ]] ||
     fail "This download is for Apple Silicon Macs." "Bu paket Apple Silicon işlemcili Mac'ler içindir."
@@ -147,7 +147,7 @@ done
 touch "$txn/complete"
 finish_transaction
 
-say_line "Registering and validating the three Audio Units for Logic…" "Logic için üç Audio Unit kaydediliyor ve doğrulanıyor…"
+say_line "Registering and validating the three Audio Units for your DAW…" "DAW için üç Audio Unit kaydediliyor ve doğrulanıyor…"
 log_dir="$HOME/Library/Logs/Tihulu"
 mkdir -p "$log_dir"
 log=$(mktemp "$log_dir/DAW-Install-$(date +%Y%m%d-%H%M%S)-XXXXXX")
