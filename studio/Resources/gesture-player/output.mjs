@@ -1,6 +1,8 @@
 import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.js';
 import {normalizeNoteRange,noteInRange} from './note-range.js';
 import {createDrumSynth} from './drums.mjs';
+import {createHandVoiceFactory,isHandTone} from './hand-voices.mjs';
+export {handTones,handToneGroups,isHandTone} from './hand-voices.mjs';
 import {performanceTimers} from './performance-timers.mjs';
 import {bridgeKeyboard} from "./keyboard-bridge.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
@@ -352,7 +354,7 @@ function makeMIDI(port, channel, microtonal, splitHelper, helpers, helperTarget,
 }
 
 function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
-  if (!["sine","triangle","sawtooth"].includes(tone)) throw Error("Choose a synth tone.");
+  if (!isHandTone(tone)) throw Error("Choose a synth tone.");
   let settings=normalizeSynthSettings(initialSettings);
   const context=audioFactory();
   let drumSynth=null;
@@ -367,6 +369,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   const mixer=context.createGain();
   let filter=context.createBiquadFilter();
   const vibrato=context.createOscillator(), depth=context.createGain();
+  const createVoice=createHandVoiceFactory(context,depth);
   filter.type=settings.filterType; filter.Q.value=settings.resonance;
   filter.frequency.value=settings.cutoff; mixer.gain.value=.085;
   vibrato.frequency.value=settings.vibratoRate; depth.gain.value=settings.vibratoDepth;
@@ -393,7 +396,20 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   function vibratoRate() {
     return Math.max(.1,settings.vibratoRate+4*((levels.get("vibratoRate") ?? 64)-64)/63);
   }
-  const envelopeTime=id=>settings[id]*2**(6*((levels.get(id) ?? 64)-64)/127);
+  const envelopeIndex={attack:0,decay:1,release:3};
+  function envelopeTime(id,voice) {
+    let seconds=settings[id];
+    if (voice.model) {
+      // The existing neutral controls play each instrument's own envelope.
+      // Both ends of the time sliders remain 0 and 4 seconds. Keep the
+      // original absolute timing on the three legacy waveforms.
+      const neutral=defaultSynthSettings[id], intrinsic=voice.model.adsr[envelopeIndex[id]];
+      seconds=seconds<=neutral ? intrinsic*(seconds/neutral)
+        : intrinsic+(seconds-neutral)*(4-intrinsic)/(4-neutral);
+    }
+    return seconds*2**(6*((levels.get(id) ?? 64)-64)/127);
+  }
+  const sustainLevel=voice=>settings.sustain*(voice.model?.adsr[2] ?? 1)*voice.velocity/90;
 
   function mixerLevel() {
     return .085*Math.min(1,voiceLimit/capacity)*(levels.get("expression") ?? 127)/127*(levels.get("volume") ?? 127)/127;
@@ -474,43 +490,44 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   function detach(voice, stopNow=false) {
     if (!fading.delete(voice)) return;
     voice.osc.onended=null;
-    if (stopNow) voice.osc.stop(context.currentTime);
-    depth.disconnect(voice.osc.detune);
-    voice.osc.disconnect(); voice.amp.disconnect();
+    if (stopNow) voice.stop(context.currentTime);
+    voice.detach();
   }
-  function release(pitch, duration=envelopeTime("release")) {
+  function release(pitch, duration) {
     const voice=voices.get(pitch);
     if (!voice) return;
+    duration ??= envelopeTime("release",voice);
     voices.delete(pitch); fading.add(voice);
     const now=context.currentTime, interrupted=context.state!=="running";
     hold(voice.amp.gain,now);
     if (interrupted || duration===0) voice.amp.gain.value=0;
     else voice.amp.gain.setTargetAtTime(0,now,duration/7);
     voice.osc.onended=()=>detach(voice);
-    voice.osc.stop(now+(interrupted ? 0 : duration));
+    voice.stop(now+(interrupted ? 0 : duration));
     if (interrupted || duration===0) detach(voice);
     while (fading.size>capacity) detach(fading.values().next().value,true);
   }
-  function releaseAll(duration=envelopeTime("release")) {
+  function releaseAll(duration) {
     for (const pitch of voices.keys()) release(pitch,duration);
   }
-  function envelope(voice, at) {
+  function envelope(voice, at, pitch) {
     // Attack/decay describe a 95% transition. The default attack retains the
     // original .004s exponential constant; unity sustain adds no extra event.
-    voice.amp.gain.setTargetAtTime(voice.velocity/90,at,Math.max(.0001,envelopeTime("attack")/3));
-    if (settings.sustain!==1)
-      voice.amp.gain.setTargetAtTime(settings.sustain*voice.velocity/90,at+envelopeTime("attack"),Math.max(.0001,envelopeTime("decay")/3));
+    const attack=envelopeTime("attack",voice);
+    voice.strike(at,attack,voice.velocity,440*2**((pitch-69)/12));
+    voice.amp.gain.setTargetAtTime(voice.velocity/90,at,Math.max(.0001,attack/3));
+    if (voice.model || settings.sustain!==1)
+      voice.amp.gain.setTargetAtTime(sustainLevel(voice),at+attack,Math.max(.0001,envelopeTime("decay",voice)/3));
   }
   function start(pitch) {
-    const osc=context.createOscillator(), amp=context.createGain(), now=context.currentTime;
-    osc.type=tone; osc.frequency.value=440*2**((pitch-69)/12);
-    osc.detune.value=((levels.get("pitch") ?? 8192)-8192)/8192*200;
-    amp.gain.value=0;
+    const now=context.currentTime;
+    const voice=createVoice(tone,pitch,((levels.get("pitch") ?? 8192)-8192)/8192*200);
     const arpStrengths=settings.arpMode!=="off" ? arpVelocities.get(pitch) : null;
-    const velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
-    const voice={osc,amp,held:true,velocity,
-      sources:new Set(arpOwners.get(pitch) ?? sourceOwners.get(pitch) ?? ["camera"])}; envelope(voice,now);
-    depth.connect(osc.detune); osc.connect(amp); amp.connect(filter); osc.start();
+    voice.velocity=arpStrengths?.size ? Math.max(...arpStrengths.values()) : velocities.get(pitch) ?? 90;
+    voice.held=true;
+    voice.sources=new Set(arpOwners.get(pitch) ?? sourceOwners.get(pitch) ?? ["camera"]);
+    envelope(voice,now,pitch);
+    voice.begin(now,filter);
     voices.set(pitch,voice);
   }
   function control(id,level) {
@@ -524,7 +541,8 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       smooth(mixer.gain,mixerLevel());
     if (id==="filter") smooth(filter.frequency,filterCutoff(level));
     if (id==="wah") setWah(level);
-    if (id==="pitch") for (const {osc} of voices.values()) smooth(osc.detune,(level-8192)/8192*200);
+    if (id==="pitch") for (const voice of voices.values())
+      for (const {osc,offset} of voice.oscillators) smooth(osc.detune,(level-8192)/8192*200+offset);
   }
   function stopArp() {
     if (arpTimer!==null) performanceTimers.clearInterval(arpTimer);
@@ -597,16 +615,27 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     // Reuse only departing voices. Common or separately-owned pitches cannot be
     // stolen by a glide, and frequency remains independent from wheel/LFO cents.
     if ((levels.get("glideTime") ?? 0)>0 && (levels.get("portamentoGate") ?? 0)>=64 && levels.get("sustain")!==127) {
-      const departing=[...voices.keys()].filter(pitch=>!wanted.has(pitch));
+      const departing=[...voices.keys()].filter(pitch=>!wanted.has(pitch) && voices.get(pitch).id===tone);
       for (const pitch of wanted) if (!voices.has(pitch) && departing.length) {
         departing.sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch));
         const old=departing.shift(),voice=voices.get(old),now=context.currentTime;
         voices.delete(old);voices.set(pitch,voice);voice.held=true;
-        const frequency=voice.osc.frequency.value;
-        hold(voice.osc.frequency,now);
-        voice.osc.frequency.setValueAtTime(frequency,now);
         const duration=.6*levels.get("glideTime")/127;
-        voice.osc.frequency.exponentialRampToValueAtTime(440*2**((pitch-69)/12),now+duration);
+        const endHz=440*2**((pitch-69)/12);
+        for (const {osc,ratio} of voice.oscillators) {
+          const frequency=osc.frequency.value;
+          hold(osc.frequency,now);
+          osc.frequency.setValueAtTime(frequency,now);
+          osc.frequency.exponentialRampToValueAtTime(Math.min(endHz*ratio,(context.sampleRate || 48000)/2),now+duration);
+        }
+        // A plucked or struck voice may have decayed entirely before the
+        // glide. Re-excite it at the start of the slide, keeping its tuning.
+        if (voice.model?.naturalDecay) {
+          voice.velocity=velocities.get(pitch) ?? 90;
+          hold(voice.amp.gain,now);
+          voice.amp.gain.setTargetAtTime(0,now,.002);
+          envelope(voice,now+.008,pitch);
+        }
       }
     }
     for (const [pitch,voice] of voices) {
@@ -621,15 +650,18 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
       const voice=voices.get(pitch);
       if (voice) {
         if (!voice.held || rearticulatePitches.has(pitch)) {
+          if (voice.id!==tone) {
+            release(pitch,.008);start(pitch);continue;
+          }
           // Rearticulate a latched pitch on its original oscillator.
           voice.held=true;voice.velocity=velocities.get(pitch) ?? 90;
           const now=context.currentTime;
           hold(voice.amp.gain,now);
           voice.amp.gain.setTargetAtTime(0,now,.002);
-          envelope(voice,now+.008);
+          envelope(voice,now+.008,pitch);
         } else if (voice.velocity!==(velocities.get(pitch) ?? 90)) {
           voice.velocity=velocities.get(pitch) ?? 90;
-          smooth(voice.amp.gain,settings.sustain*voice.velocity/90);
+          smooth(voice.amp.gain,sustainLevel(voice));
         }
         continue;
       }
@@ -675,7 +707,7 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
     if (settings.vibratoRate!==previous.vibratoRate) smooth(vibrato.frequency,vibratoRate());
     if (settings.vibratoDepth!==previous.vibratoDepth) smooth(depth.gain,vibratoDepth());
     if (settings.sustain!==previous.sustain)
-      for (const voice of voices.values()) smooth(voice.amp.gain,settings.sustain*voice.velocity/90,Math.max(.001,settings.decay/3));
+      for (const voice of voices.values()) smooth(voice.amp.gain,sustainLevel(voice),Math.max(.001,envelopeTime("decay",voice)/3));
     refreshEffects(previous);
     if (settings.arpMode!==previous.arpMode) {
       stopArp(); releaseAll(defaultSynthSettings.release);
@@ -725,6 +757,12 @@ function makeSynth(tone, helpers, audioFactory, onAudioState, initialSettings) {
   // Retain ownership while resume is pending so Stop/Enable sound remain usable.
   void resumeAudio().catch(stateChanged);
   return {update,silence,close,resumeAudio,configureSynth,
+    get tone(){return tone;},
+    setTone(id) {
+      if (!isHandTone(id)) throw Error("Choose a synth tone.");
+      // Only future attacks change. No MIDI, pedal, delay or camera restart.
+      tone=id;return tone;
+    },
     drumHit({id,velocity}){drumSynth ??= createDrumSynth(()=>context);drumSynth.hit(id,velocity/127);},
     releaseDrums(){drumSynth?.silence();},
     get synthSettings(){return settings;},get audioState(){return context.state;},get audioClock(){return context.currentTime;}};
@@ -915,6 +953,12 @@ export async function createGestureOutput({mode, port, channel=1, microtonal=fal
     drumHit(hit){assertOpen();percussion.drumHit(hit);},
     releaseDrums(){if(!closed)percussion.releaseDrums();},
     get synthSettings() {return output.synthSettings ?? null;},
+    get tone() {return output.tone ?? null;},
+    setTone(id) {
+      assertOpen();
+      if (!output.setTone) throw Error("Synth controls require the device synth output.");
+      return output.setTone(id);
+    },
     configureSynth(settings) {
       assertOpen();
       if (!output.configureSynth) throw Error("Synth controls require the device synth output.");

@@ -10,6 +10,57 @@ async function rehearse(frame, scenario) {
   const get=id=>doc.getElementById(id);
   const check=(condition,message)=>{if(!condition)throw Error(message);};
   const tick=()=>new Promise(resolve=>setTimeout(resolve,10));
+  if (scenario === "instruments") {
+    const {createGestureOutput,handTones}=await import("./output.mjs");
+    const rate=32000;
+    // SymbTr 53-step C-sharp, E, G-sharp, deliberately not rounded MIDI.
+    const pitches=[17,31,48].map(step=>57+12*step/53);
+    const expected=pitches.map(pitch=>440*2**((pitch-69)/12));
+    const rms=(data,from,to)=>{
+      let sum=0;
+      for (let i=from;i<to;i++) sum+=data[i]**2;
+      return Math.sqrt(sum/(to-from));
+    };
+    function component(data,hz) {
+      // Hann window separates the three fundamentals even when the instrument
+      // has a short plucked envelope or an unpitched breath transient.
+      const start=rate*.02, count=rate*.25;
+      let real=0,imaginary=0;
+      for (let i=0;i<count;i++) {
+        const sample=data[start+i]*(1-Math.cos(2*Math.PI*i/count));
+        const phase=2*Math.PI*i*hz/rate;
+        real+=sample*Math.cos(phase);imaginary+=sample*Math.sin(phase);
+      }
+      return 2*Math.hypot(real,imaginary)/count;
+    }
+    const results={};
+    for (const {id} of handTones) {
+      const offline=new OfflineAudioContext(1,rate,rate);
+      const context={state:"running",sampleRate:rate,destination:offline.destination,
+        get currentTime(){return offline.currentTime;},close:async()=>{}};
+      for (const method of ["createGain","createBiquadFilter","createOscillator","createPeriodicWave","createBuffer","createBufferSource"])
+        context[method]=offline[method].bind(offline);
+      const out=await createGestureOutput({mode:"synth",tone:id,helper:null,audioFactory:()=>context});
+      out.update(pitches);
+      const paused=offline.suspend(.72).then(()=>{out.silence();return offline.resume();});
+      const buffer=await offline.startRendering();
+      await paused;await out.close();
+      const data=buffer.getChannelData(0);
+      const attack=rms(data,320,3200),body=rms(data,16000,20800);
+      const components=expected.map(hz=>component(data,hz));
+      const silent=rms(data,27200,32000);
+      check(data.every(value=>Number.isFinite(value)&&Math.abs(value)<1),id+" clipped or became non-finite");
+      check(Math.min(...components)>.00025,id+" lost a member of the tuned chord: "+components);
+      check(silent<1e-7,id+" continued after panic: "+silent);
+      results[id]={attack,body,weakest:Math.min(...components)};
+    }
+    check(results.oud.attack>results.oud.body*2,"Oud did not decay like a plucked string");
+    check(results.ney.body>results.ney.attack,"Ney did not sustain after its breath attack");
+    check(results["warm-pad"].body>results["warm-pad"].attack*1.5,"Pad did not swell in");
+    document.body.dataset.measurement=JSON.stringify({tones:handTones.length,expected,
+      weakestPartial:Math.min(...Object.values(results).map(x=>x.weakest)),oud:results.oud,ney:results.ney});
+    return;
+  }
   if (scenario === "render") {
     const {createGestureOutput}=await import("./output.mjs");
     const offline=new OfflineAudioContext(1,48000,48000);
@@ -185,6 +236,7 @@ async function rehearse(frame, scenario) {
 for (const [scenario,title] of Object.entries({
   activation:"camera and test sound expose blocked audio, resume explicitly and clean up while resume is pending",
   render:"standalone synth renders an exact makam pitch and returns to silence without MIDI",
+  instruments:"every Hand Studio instrument renders a tuned three-note chord and goes quiet on panic",
   synth:"ADSR, filter, vibrato, delay and compressor render audible controls while defaults and panic remain exact"
 })) test(title,async()=>{
   const {root, directory} = gestureFixture("tihulu-audio-");

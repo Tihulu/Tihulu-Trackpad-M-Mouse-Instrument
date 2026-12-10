@@ -134,7 +134,7 @@ def main():
         "gesture/standalone-tracker.mjs", "gesture/paired-hands-worker.js",
         "gesture/music.mjs", "gesture/scale-catalog.mjs", "gesture/practice-scales.mjs",
         "gesture/legend.mjs", "gesture/expressive-helpers.mjs",
-        "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-tracker.mjs",
+        "gesture/keyboard-bridge.mjs", "gesture/output.mjs", "gesture/hand-voices.mjs", "gesture/hand-tracker.mjs",
         "gesture/drums.html", "gesture/drums.css", "gesture/drums.mjs", "gesture/drum-player.mjs",
         "gesture/pen-tracker.mjs", "gesture/pen-shaft-vision.mjs", "gesture/pen-color-shafts.mjs", "gesture/pen-kit.mjs", "gesture/pen-camera.mjs", "gesture/drum-midi.mjs", "gesture/performance-timers.mjs", "gesture/drum-pattern.mjs", "gesture/accompaniment-clock.mjs", "gesture/camera-accompaniment.mjs",
         "gesture/camera-language.mjs", "gesture/camera-presets.mjs", "gesture/song-repertoire.mjs",

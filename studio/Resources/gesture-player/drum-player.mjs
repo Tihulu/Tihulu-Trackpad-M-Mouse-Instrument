@@ -1,11 +1,11 @@
-import {AirDrumGesture, createDrumSynth, drumKit} from "./drums.mjs";
+import {AirDrumGesture, createDrumSynth, drumKit, drumName, drumSound} from "./drums.mjs";
 
 import {mountPenCamera} from "./pen-camera.mjs";
 import {mountDrumMidi} from "./drum-midi.mjs";
-import {mountCameraLanguage,putCameraText,cameraText} from "./camera-language.mjs";
+import {cameraLanguage,mountCameraLanguage,putCameraText,cameraText} from "./camera-language.mjs";
 const get = id => document.getElementById(id);
 const gesture = new AirDrumGesture();
-const buttons = new Map(), highlights = new Map();
+const buttons = new Map(), highlights = new Map(), padLabels = new Map();
 let penCamera = null, midiRoute = null, lastLocal = true;
 let synth = null, audioPending = null, audioEpoch = 0, motionState = "off", motionEpoch = 0, lastMotion = null, lastAudioState = null;
 const feelKey="tihulu.airDrums.feel.v1";
@@ -19,9 +19,8 @@ try {
 } catch { /* The instrument works without local storage. */ }
 function saveFeel() {try {localStorage.setItem(feelKey,JSON.stringify(feel));}catch { /* Session settings remain usable. */ }}
 function paintPerformance() {
-  const names={rim:"Rim click",clap:"Clap",ride:"Ride",cowbell:"Cowbell"};
-  const name=lastPlayed?(drumKit.find(drum=>drum.id===lastPlayed.id)?.name??names[lastPlayed.id]??lastPlayed.id):null;
-  if(get("lastDrumHit"))get("lastDrumHit").textContent=lastPlayed?cameraText(name)+" · "+Math.round(lastPlayed.velocity*127)+" / 127":cameraText("No hits yet");
+  const name=lastPlayed?drumName(lastPlayed.id,cameraLanguage):null;
+  if(get("lastDrumHit"))get("lastDrumHit").textContent=lastPlayed?name+" · "+Math.round(lastPlayed.velocity*127)+" / 127":cameraText("No hits yet");
   if(get("drumHitCount"))get("drumHitCount").textContent=String(hitCount);
   if(get("drumVelocity"))get("drumVelocity").value=lastPlayed?Math.round(lastPlayed.velocity*127):0;
 }
@@ -86,6 +85,10 @@ async function enableSound() {
 }
 
 function hit(id, velocity = .8, owner = "pad", gain = 1) {
+  // The camera has already resolved the active kit and any per-piece edit.
+  // Quick pads, keys and the phone keep stable slot IDs across kit changes.
+  const slot=owner==="pad" || owner==="motion"?id:null;
+  if(slot)id=buttons.get(slot)?.dataset.sound ?? slot;
   try {
     if(!Number.isFinite(velocity) || velocity<=0 || !Number.isFinite(gain) || gain<=0)return false;
     velocity=Math.min(1,velocity);
@@ -96,11 +99,11 @@ function hit(id, velocity = .8, owner = "pad", gain = 1) {
     if (local) synth.hit(id,velocity);
     if (!local && !wired) return false;
     hitCount++;lastPlayed={id,velocity};paintPerformance();
-    const button = buttons.get(id);
+    const button = slot ? buttons.get(slot) : [...buttons.values()].find(pad=>pad.dataset.sound===id);
     if (!button) return true; // The pen kit also offers voices without a quick-play pad.
-    clearTimeout(highlights.get(id));
+    clearTimeout(highlights.get(button));
     button.dataset.hit = "true";
-    highlights.set(id, setTimeout(() => { button.dataset.hit = "false"; highlights.delete(id); }, 100));
+    highlights.set(button, setTimeout(() => { button.dataset.hit = "false"; highlights.delete(button); }, 100));
     return true;
   } catch (error) { status("soundStatus", error.message); stopMotion(); sync(); return false; }
 }
@@ -120,6 +123,18 @@ for (const drum of drumKit) {
   get("pads").append(button); buttons.set(drum.id, button);
   const option = document.createElement("option"); option.value = drum.id; option.textContent = drum.name;
   get("strikePad").append(option);
+  padLabels.set(drum.id,{title,option});
+}
+
+function paintPadBank() {
+  const kit=get("penKitSound").value;
+  for(const {id} of drumKit) {
+    const sound=drumSound(kit,id), {title,option}=padLabels.get(id);
+    buttons.get(id).dataset.sound=sound;
+    title.textContent=option.textContent=drumName(sound,cameraLanguage);
+  }
+  if(get("kitScope"))get("kitScope").textContent=cameraLanguage==="tr"
+    ?"Kamera, padler ve telefon aynı seti kullanır.":"Camera, pads and phone share this kit.";
 }
 
 function stopMotion(message = "Motion off") {
@@ -232,6 +247,13 @@ setInterval(() => {
 }, 200);
 midiRoute=mountDrumMidi(sync);
 penCamera=mountPenCamera({activateSound:enableSound,hit,release:owner=>midiRoute.silence(owner),onChange:sync});
+paintPadBank();
+window.addEventListener("tihulu-drum-bank",()=>{
+  paintPadBank();
+  gesture.reset();
+  if(motionState==="on")status("motionStatus","New drum selected · hold still to arm.");
+});
+window.addEventListener("tihulu-camera-language",paintPadBank);
 window.addEventListener("tihulu-camera-pause", stopAll);
 window.addEventListener("pageshow",sync);
 sync();

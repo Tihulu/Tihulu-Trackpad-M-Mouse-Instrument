@@ -61,6 +61,11 @@ def play(browser, server):
     expect(page.locator("#test")).to_be_enabled()
     assert [144, 60, 90] in server.midi
     assert [128, 60, 0] in server.midi
+    page.select_option("#output", "synth")
+    expect(page.locator("#tone option")).to_have_count(52)
+    page.select_option("#tone", "ney")
+    page.select_option("#output", "midi")
+    expect(page.locator("#toneBox")).to_be_hidden()
 
     page.locator("#openPresets").click()
     page.select_option("#presetGroup", "popular")
@@ -170,6 +175,16 @@ def play(browser, server):
     page.locator("#penEdit").click()
     page.select_option("#zoneChoice", "snare")
     expect(page.locator("#zoneLevel")).to_have_value("50")
+    expect(page.locator("#penKitSound option")).to_have_count(20)
+    page.select_option("#penKitSound", "darbuka")
+    page.locator("#penPlay").click()
+    server.midi.clear()
+    page.locator("#pads button").first.click()
+    for _ in range(100):
+        if [0x89, 64, 0] in server.midi:
+            break
+        page.wait_for_timeout(30)
+    assert any(m[:2] == [0x99, 64] and m[2] for m in server.midi) and [0x89, 64, 0] in server.midi, server.midi
     assert not errors, errors
     context.close()
 

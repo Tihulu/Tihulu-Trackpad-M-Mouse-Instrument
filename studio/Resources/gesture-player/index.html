@@ -135,6 +135,16 @@
 <p id="helperSaveStatus" role="status" hidden>Browser storage is unavailable. Your settings will last for this session.</p>
 </fieldset>
 <label id="swapBox" class="check" hidden><input type="checkbox" id="swap">Swap melody or chord hand with Helper</label>
+<div id="toneBox">
+<div class="toneTitle"><label for="tone">Sound bank</label><span id="toneCount"></span></div>
+<select id="tone"></select>
+<div class="toneActions">
+<input id="toneSearch" type="search" autocomplete="off" maxlength="64" aria-label="Search instruments" placeholder="Search instruments" aria-controls="toneMatches">
+<button type="button" id="previewChord" aria-describedby="tonePreviewNotes">Preview chord</button>
+</div>
+<div id="toneMatches" hidden></div>
+<p id="tonePreviewNotes" role="status"></p>
+</div>
 <div id="pitchControls">
 <label>Scale collection<select id="scaleFamily"></select></label>
 <label id="scaleTraditionBox" hidden>Tradition<select id="scaleGroup"></select></label>
@@ -161,7 +171,6 @@
 </fieldset></details><p id="chordEditStatus" role="status"></p></div>
 <h2>Output</h2>
 <label>Play through<select id="output"><option value="synth">This device · synth</option><option value="midi">MIDI · DAW or hardware instrument</option></select></label>
-<label id="toneBox">Sound<select id="tone"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option></select></label>
 <details class="proSetting" id="synthControls"><summary>Shape sound &amp; effects</summary>
 <div id="synthSections"></div>
 <button id="resetSound" type="button">Reset sound settings</button>
@@ -184,6 +193,7 @@
 </details>
 </section></div>
 <details id="cameraAccompaniment" class="panel"><summary id="accompanimentTitle">Accompaniment</summary>
+<label><span id="accompanimentKitLabel">Drum kit</span><select id="accompanimentKit"></select></label>
 <div id="accompanimentFields"></div><label><span id="accompanimentTempo">Tempo (BPM)</span><input id="accompanimentBpm" type="number" min="30" max="300" value="110"></label>
 <label class="check"><input id="grooveMetronome" type="checkbox"><span id="grooveMetronomeLabel">Drum sequencer metronome</span></label>
 <div class="midiActions"><button type="button" id="accompanimentStart">Start accompaniment</button><button type="button" id="accompanimentStop">Stop accompaniment</button></div>

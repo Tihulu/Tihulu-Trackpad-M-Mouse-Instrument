@@ -1,18 +1,13 @@
-import {drumKit} from "./drums.mjs";
+import {drumBanks, drumKit, drumVoices, drumName, populateDrumBanks, populateDrumVoices} from "./drums.mjs";
 import {penStrikeTarget} from "./pen-tracker.mjs";
-import {cameraText,putCameraText} from "./camera-language.mjs";
+import {cameraLanguage,cameraText,putCameraText} from "./camera-language.mjs";
 
 const storageKey="tihulu.airDrums.penKit.v1";
 const libraryKey="tihulu.airDrums.savedKits.v1";
 const maxPieces=32;
-const sounds=new Map([...drumKit.map(drum=>[drum.id,drum.name]),
-  ["rim","Rim click"],["clap","Clap"],["ride","Ride"],["cowbell","Cowbell"]]);
-const kitSounds={
-  studio:{},
-  house:{snare:"clap",midTom:"cowbell",highTom:"rim",crash:"openHat"},
-  jazz:{snare:"rim",hat:"ride",crash:"ride",midTom:"snare"},
-  hand:{kick:"lowTom",snare:"clap",hat:"rim",openHat:"cowbell",crash:"cowbell"},
-};
+const sounds=new Set(Object.keys(drumVoices));
+const kitSounds=Object.fromEntries(drumBanks.map(item=>[item.id,item.sounds]));
+const soundName=id=>drumName(id,cameraLanguage);
 const laneDefaults=["hat","snare","kick","lowTom"];
 const dimensions=["x","y","width","height"];
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -258,7 +253,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if (stageToggle.hidden && originalScroll) setStageExpanded(false);
   }
   const kitSound=get("penKitSound");
-  kitSound.value=Object.hasOwn(kitSounds,record?.voicing) ? record.voicing : "studio";
+  populateDrumBanks(kitSound,cameraLanguage,record?.voicing);
+  let renderedBank=kitSound.value;
   const overrides=Object.create(null);
   for(const style of Object.keys(kitSounds)){
     const edits=Object.create(null);
@@ -351,7 +347,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     if(get("swapZone")) {
       const target=get("swapZone"),prior=target.value;
       target.replaceChildren(new Option(cameraText("Choose another piece"),""));
-      for(const other of pieces)if(other.id!==selected)target.add(new Option(cameraText(sounds.get(voice(other))),other.id));
+      for(const other of pieces)if(other.id!==selected)target.add(new Option(soundName(voice(other)),other.id));
       if(pieces.some(other=>other.id===prior && other.id!==selected))target.value=prior;
       target.disabled=!piece || pieces.length<2;
       get("swapPositions").disabled=target.disabled;
@@ -382,8 +378,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
       const label=document.createElement("label"),select=document.createElement("select");
       select.dataset.lane=String(i);
       label.append(cameraText("Lane")+" "+(i+1),select);
-      for(const [sound,name] of sounds)select.add(new Option(cameraText(name),sound));
-      select.value=id;laneAssignments.append(label);
+      populateDrumVoices(select,cameraLanguage,id);laneAssignments.append(label);
     }
   }
   function rebuild() {
@@ -394,8 +389,9 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     for (const [i,piece] of activePieces.entries()) {
       const node=document.createElement("button");
       node.type="button";node.className="penZone";node.dataset.zone=piece.id;node.dataset.sound=pickSound(piece);
+      node.dataset.family=drumVoices[node.dataset.sound].family;
       node.dataset.muted=String(mixer[piece.id]?.muted===true || mixer[piece.id]?.gain===0);
-      const label=document.createElement("span");label.className="partName";label.textContent=cameraText(sounds.get(pickSound(piece)));
+      const label=document.createElement("span");label.className="partName";label.textContent=soundName(pickSound(piece));
       const handle=document.createElement("span");handle.className="sizeHandle";handle.setAttribute("aria-hidden","true");
       node.append(label);
       if(!lanes())node.append(handle);
@@ -405,6 +401,12 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     }
     select(selected);
     if(lanes())paintLaneFields();
+    // Preset loading, file import and undo/redo also change the kit without
+    // dispatching a DOM change event. Update pads without firing a test note.
+    if(renderedBank!==kitSound.value) {
+      renderedBank=kitSound.value;
+      window.dispatchEvent(new Event("tihulu-drum-bank"));
+    }
   }
   function editZone(id,patch,persist=true) {
     const index=pieces.findIndex(piece=>piece.id===id);
@@ -507,7 +509,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   get("importPenKit")?.addEventListener("change",async event=>{
     const file=event.target.files?.[0];event.target.value="";if(!file)return;
     try {
-      if(file.size>65536)throw new Error("Kit files must be smaller than 64 KiB.");
+      if(file.size>524288)throw new Error(cameraLanguage==="tr"?"Set dosyası 512 KiB sınırını aşıyor.":"Kit files must be at most 512 KiB.");
       const value=JSON.parse(await file.text()),kit=validatePenPreset(value);
       setEditing(true);remember();applyKitRecord(kit);
       get("penKitName").value=typeof value.name==="string"?value.name.slice(0,80):"";
@@ -689,7 +691,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     const node=nodes.get(id);
     if (!node) return;
     if(Number.isInteger(penId) && penId>=0 && penId<2) {
-      hitCounts[penId]++;paintPenStatus(penId,"live",cameraText(sounds.get(pickSound(activePieces.find(piece=>piece.id===id)))));
+      hitCounts[penId]++;paintPenStatus(penId,"live",soundName(pickSound(activePieces.find(piece=>piece.id===id))));
     }
     if(Number.isFinite(velocity))node.dataset.velocity=String(Math.round(clamp(velocity,0,1)*127));
     const ring=impacts[penId],pen=lastTips[penId];
@@ -1023,6 +1025,7 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
     laneAssignments.querySelector('[data-lane="'+index+'"]')?.focus({preventScroll:true});
   });
   kitSound.addEventListener("change",()=>{
+    if(!Object.hasOwn(kitSounds,kitSound.value))kitSound.value="studio";
     finishDrag();remember(committedSnapshot);cancelPenMove();rebuild();save();onChange();
   });
   trackMode.addEventListener("change",()=>{cancelSampling();cancelPenMove();syncSampling();describeMode();});
@@ -1038,9 +1041,8 @@ export function mountPenKit({onStrike=()=>{},onChange=()=>{},onSample=()=>{},onM
   video.addEventListener("loadedmetadata",fitVideo);video.addEventListener("resize",fitVideo);
   function translate() {
     finishDrag();cancelPenMove();
-    const current=sound.value;
-    sound.replaceChildren(...Array.from(sounds,([id,name])=>new Option(cameraText(name),id)));
-    if (sounds.has(current))sound.value=current;
+    populateDrumBanks(kitSound,cameraLanguage,kitSound.value);
+    populateDrumVoices(sound,cameraLanguage,sound.value);
     rebuild();syncSampling();describeMode();paintSavedKits();paintHistory();
   }
   scene.dataset.mirror=String(mirror.checked);translate();setCameraActive(false);

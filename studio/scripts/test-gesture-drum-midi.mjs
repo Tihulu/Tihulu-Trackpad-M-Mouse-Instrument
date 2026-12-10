@@ -245,3 +245,21 @@ test("an unknown destination, denied access and a port rejecting note-on never c
   app.advance(85);
   assert.deepEqual(logic.sent, [on(42),off(42)]);
 });
+
+test("new percussion matches its GM equivalent and a kit switch cannot cut another owner's note",async t=>{
+  const app=fixture(t);await app.connect("Logic","both");
+  const logic=app.access.outputs.get("Logic");
+  assert.equal(app.route.hit("darbukaDum",1,"pen"),true);
+  assert.equal(app.route.hit("darbukaTek",.5,"pad"),true);
+  assert.equal(app.route.hit("darbukaKa",.25,"motion"),true);
+  app.advance(40);
+  assert.equal(app.route.hit("congaLow",.5,"pad"),true);
+  app.route.silence("pen");
+  assert.deepEqual(logic.sent,[on(64),on(63,64),on(62,32),off(64),on(64,64)]);
+  app.advance(45);
+  assert.deepEqual(logic.sent.slice(-2),[off(63),off(62)]);
+  assert.equal(app.route.held,true);
+  app.advance(40);
+  assert.deepEqual(logic.sent.at(-1),off(64));
+  assert.equal(app.route.held,false);
+});

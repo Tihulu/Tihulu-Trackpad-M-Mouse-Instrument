@@ -1,5 +1,5 @@
 import {createMidiPanel,mountMidiPanel} from './midi-panel.js';
-import {normalizeNoteRange} from './note-range.js';
+import {normalizeNoteRange,noteInRange} from './note-range.js';
 import {profilesFromHost,selectInstrumentProfile} from './instrument-profiles.js';
 import {mountCameraAccompaniment} from './camera-accompaniment.mjs';
 import {performanceTimers} from './performance-timers.mjs';
@@ -7,7 +7,7 @@ import {cameraLanguage, mountCameraLanguage, translateControls, putCameraText} f
 import {loadPlayerTracker} from "./standalone-tracker.mjs";
 import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChordOctaves, getFingerChordChoices, normalizeChordSlot, convertChordSlot, replacePersonalScales, defaultFingerSlots, jazzFingerSlots} from "./music.mjs";
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.mjs";
-import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings} from "./output.mjs";
+import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.mjs";
 import {mountCameraPresets,mountRepertoireStage,findRepertoireSong} from "./camera-presets.mjs";
 import {createSongWorkspace} from "./song-workspace.mjs";
@@ -630,6 +630,89 @@ let handRows=[], lastRoute="";
 let instrumentOutput=ui.output.value;
 const midiTuningKey="tihulu.handStudio.midiTuning.v1";
 try { if (localStorage.getItem(midiTuningKey)==="melody") ui.midiTuning.value="melody"; } catch {}
+const toneKey="tihulu.handStudio.tone.v1";
+let currentTone="triangle";
+try {
+  const saved=localStorage.getItem(toneKey);
+  if (isHandTone(saved)) currentTone=saved;
+} catch { /* Sound selection remains available in memory. */ }
+const foldSound = text => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i")
+  .replace(/[^a-z0-9]+/g," ").trim();
+const toneLabels = new Map(handToneGroups.map(group=>[group.id,group.name]));
+const searchTones = handTones.map(tone=>{
+  const group=toneLabels.get(tone.group);
+  return {tone,group,words:foldSound([tone.id, tone.name.en,tone.name.tr,group.en,group.tr].join(" "))};
+});
+function renderToneSearch() {
+  const query=foldSound(ui.toneSearch.value);
+  ui.toneMatches.replaceChildren();
+  ui.toneMatches.hidden=!query;
+  const matches=query ? searchTones.filter(({words})=>query.split(" ").every(word=>words.includes(word))) : searchTones;
+  ui.toneCount.textContent=(query ? matches.length+" / " : "")+handTones.length+(cameraLanguage==="tr"?" ses":" sounds");
+  if(!query)return;
+  if(!matches.length) {
+    const message=document.createElement("span");
+    message.setAttribute("role","status");
+    putCameraText(message,"No matching instruments");
+    ui.toneMatches.append(message);
+  }
+  for(const {tone,group} of matches) {
+    const button=document.createElement("button"),family=document.createElement("small");
+    button.type="button";button.dataset.tone=tone.id;
+    button.setAttribute("aria-pressed",String(tone.id===currentTone));
+    button.disabled=ui.tone.disabled;
+    family.textContent=group[cameraLanguage];
+    button.append(tone.name[cameraLanguage],family);
+    button.addEventListener("click",()=>{
+      ui.tone.value=tone.id;
+      ui.tone.dispatchEvent(new Event("change",{bubbles:true}));
+      ui.tone.focus({preventScroll:true});
+    });
+    ui.toneMatches.append(button);
+  }
+}
+function renderTones() {
+  ui.tone.replaceChildren();
+  for(const group of handToneGroups) {
+    const section=document.createElement("optgroup");
+    section.label=group.name[cameraLanguage];
+    for(const tone of handTones.filter(t=>t.group===group.id))
+      section.append(new Option(tone.name[cameraLanguage],tone.id));
+    ui.tone.append(section);
+  }
+  ui.tone.value=currentTone;
+  const label=cameraLanguage==="tr"?"Enstrüman ara":"Search instruments";
+  ui.toneSearch.placeholder=label;
+  ui.toneSearch.setAttribute("aria-label",label);
+  renderToneSearch();
+}
+function chooseTone(id) {
+  if(!isHandTone(id)) {ui.tone.value=currentTone;return;}
+  // A patch change applies to new attacks. Held camera, pedal and song notes
+  // retain their own envelopes and fractional pitches until their owner lets go.
+  const output=(session || songRun)?.output;
+  if(output && ui.output.value==="synth")output.setTone(id);
+  currentTone=id;ui.tone.value=id;ui.toneSearch.value="";
+  putCameraText(ui.tonePreviewNotes,"");
+  renderToneSearch();
+  try {localStorage.setItem(toneKey,id);} catch { /* Session only. */ }
+}
+ui.toneSearch.addEventListener("input",renderToneSearch);
+ui.toneSearch.addEventListener("keydown",event=>{
+  if(event.isComposing)return;
+  if(event.key==="Enter" && !ui.toneMatches.hidden) {
+    event.preventDefault();ui.toneMatches.querySelector("button")?.click();
+  } else if(event.key==="Escape") {
+    ui.toneSearch.value="";renderToneSearch();
+  }
+});
+ui.tone.addEventListener("change",()=>{
+  if(ui.tone.disabled) {ui.tone.value=currentTone;return;}
+  try {chooseTone(ui.tone.value);}
+  catch {ui.tone.value=currentTone;putCameraText(ui.tonePreviewNotes,"The sound could not be changed.");}
+});
+renderTones();
+window.addEventListener("tihulu-camera-language",renderTones);
 const roles = () => ui.swap.checked ? [...layouts[ui.layout.value].roles].reverse() : layouts[ui.layout.value].roles;
 const nextMelodicChannel = ch => (ch % 16 + 1) === 10 ? 11 : ch % 16 + 1;
 const selectedPort = () => midi?.outputs.get(ui.port.value);
@@ -703,7 +786,7 @@ function refreshForm() {
   const cameraError=cameraSettingsError();
   putCameraText(ui.cameraSettingsStatus,cameraError);
   const lockChanged=ui.layout.disabled!==locked;
-  for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.port,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
+  for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.port,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.chordBank,ui.keyboardInput,...fingerSelectors,ui.importScales,ui.editChordBank]) el.disabled=locked;
   if (lockChanged) presetLibrary?.formLockChanged(locked);
   ui.fingerSettings.hidden=!isFinger() || Boolean(songWorkspace?.active);
   ui.layout.closest("label").hidden=Boolean(songWorkspace?.active);
@@ -730,6 +813,9 @@ function refreshForm() {
   guide.configure(guideOptions());
   for (const button of ui.fingerLegend.querySelectorAll("button")) button.disabled=locked;
   ui.midiPanel.hidden=!midiMode;ui.toneBox.hidden=midiMode;ui.synthControls.hidden=midiMode;ui.pitchControls.hidden=onlyHelper() || Boolean(songWorkspace?.active);
+  ui.tone.disabled=ui.toneSearch.disabled=Boolean(midiMode||acquiring||closing||releaseDebt||testRun||songRun?.pending);
+  ui.previewChord.disabled=locked||midiMode||Boolean(chordEditError);
+  for(const button of ui.toneMatches.querySelectorAll("button"))button.disabled=ui.tone.disabled;
   for (const {input} of soundInputs.values()) input.disabled = acquiring || closing || Boolean(releaseDebt) || midiMode;
   ui.resetSound.disabled = acquiring || closing || Boolean(releaseDebt) || midiMode;
   ui.swapBox.hidden=roles().length!==2||roles()[0]===roles()[1];
@@ -840,6 +926,7 @@ function showRootMenu(entry,root) {
   ui.root.value = String(root);
 }
 function changeSettings(event) {
+  putCameraText(ui.tonePreviewNotes,"");
   let target = event?.target;
   if (target === ui.scaleFamily) {
     const group = Object.values(scales).find(entry => scaleFamily(entry.group) === ui.scaleFamily.value).group;
@@ -871,7 +958,7 @@ function changeSettings(event) {
   initHandRows();refreshForm();
   if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
 }
-for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.tone,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
+for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
 let importSequence = 0;
 function applyImportedScales(records) {
   replacePersonalScales(records);
@@ -960,6 +1047,16 @@ function refreshAudio() {
     : "Device sound is paused. Choose Enable sound.");
   if (state === "running" && testRun === run && !run.testStarted) {
     run.testStarted = true;
+    if(run.preview) {
+      run.output.update(run.preview,null);
+      putCameraText(ui.tonePreviewNotes,run.preview.map(noteName).join(" · "));
+      run.timer=setTimeout(()=>{
+        if(testRun!==run)return;
+        run.output.update([],null);
+        run.timer=setTimeout(()=>{if(testRun===run)void stopAll("Camera off");},320);
+      },960);
+      return;
+    }
     run.output.update([60],null);
     putCameraText(ui.synthReceipt,"Synth generated C4. Listen through this device’s selected audio output.");
     run.timer = setTimeout(()=>{if(testRun===run)void stopAll("Camera off");},250);
@@ -981,11 +1078,12 @@ async function closeOutput(output,portID){
   try{await output.close(midi?.outputs.get(portID));}
   catch{releaseDebt={output,portID};say("MIDI release is pending. Reconnect the original destination, then retry.",true);}
 }
-async function testDestination(){
+async function testDestination(preview=null){
   const local=ui.output.value==="synth";
+  if(preview && (!local || ui.previewChord.disabled))return;
   if(local ? ui.testSound.disabled : ui.test.disabled)return;
   const port=selectedPort(),ch=Number(ui.channel.value);
-  const run={portID:local?null:port.id};testRun=run;midiRequest++;refreshForm();
+  const run={portID:local?null:port.id,preview};testRun=run;midiRequest++;refreshForm();
   try{
     const out=await createGestureOutput(outputOptions(true));
     if(testRun!==run){await closeOutput(out,run.portID);return;}
@@ -999,6 +1097,16 @@ async function testDestination(){
   }catch{await stopAll("Could not send the test note. Check the selected destination.",true);}
 }
 ui.test.onclick=ui.testSound.onclick=()=>void testDestination();
+ui.previewChord.addEventListener("click",()=>{
+  if(ui.previewChord.disabled || ui.output.value!=="synth")return;
+  const legend=getGestureLegend(guideOptions());
+  const bank=(songWorkspace?.active || isFinger()) ? legend.fingers : legend.lanes;
+  const choices=bank.map(item=>item.pitches.filter(note=>noteInRange(note,panelNoteRange)));
+  const notes=choices.find(pitches=>pitches.length>1) ?? choices.find(pitches=>pitches.length);
+  if(!notes) {putCameraText(ui.tonePreviewNotes,"No chord in the selected note range");return;}
+  putCameraText(ui.synthReceipt,"");
+  void testDestination(notes);
+});
 const pen = (x,y) => [x*ui.overlay.width,y*ui.overlay.height];
 function draw(frame,options){
   guide.render(frame,options);
@@ -1422,7 +1530,7 @@ songWorkspace=createSongWorkspace({onAuditionNotes:(source,pitches,out)=>cameraA
 });
 
 function capturePerformancePreset() {
-  if (songWorkspace.active) return {...songWorkspace.capturePreset(),liveAccompaniment:cameraAccompaniment.snapshot()};
+  if (songWorkspace.active) return {...songWorkspace.capturePreset(),tone:currentTone,synth:{...synthSettings},liveAccompaniment:cameraAccompaniment.snapshot()};
   if (chordEditError || cameraSettingsError()) throw Error(chordEditError || cameraSettingsError());
   return {kind:"instrument",liveAccompaniment:cameraAccompaniment.snapshot(),layout:ui.layout.value,swap:ui.swap.checked,scale:ui.scale.value,root:Number(ui.root.value),
     firstDegree:Number(ui.firstDegree.value),degreeCount:Number(ui.degreeCount.value),chord:ui.chord.value,
@@ -1438,7 +1546,7 @@ function validatedInstrumentSetup(raw) {
       !Object.hasOwn(chords,raw.chord) || !validInteger(raw.octaveOffset,-10,10) || !validInteger(raw.root,0,127) ||
       !validInteger(raw.firstDegree,0,128) || !validInteger(raw.degreeCount,1,129) ||
       typeof raw.scale!=="string" || !Array.isArray(raw.assignments) || raw.assignments.length!==5 ||
-      !["sine","triangle","sawtooth"].includes(raw.tone)) throw Error("This instrument preset has invalid settings.");
+      !isHandTone(raw.tone)) throw Error("This instrument preset has invalid settings.");
   const scale=raw.personal ?? scales[raw.scale];
   if (!scale || (raw.personal && (!raw.scale.startsWith("personal.") || scale.group!==personalGroup ||
       !Array.isArray(scale.steps) || !scale.steps.length || scale.steps.length>129 ||
@@ -1466,7 +1574,12 @@ async function performFactoryPiece(item) {
 async function loadPerformancePreset(request) {
   if (request.kind==="perform") return performFactoryPiece(request.item);
   if (request.kind==="song" || request.kind==="repertoire") {
-    await songWorkspace.loadPreset(request);cameraAccompaniment.restore(request.liveAccompaniment);return;
+    if(request.tone!==undefined && !isHandTone(request.tone))throw Error("This instrument preset has invalid settings.");
+    const savedSynth=request.synth===undefined ? null : normalizeSynthSettings(request.synth);
+    await songWorkspace.loadPreset(request);
+    if(request.tone!==undefined)chooseTone(request.tone);
+    if(savedSynth)applySoundSettings(savedSynth);
+    cameraAccompaniment.restore(request.liveAccompaniment);return;
   }
   let raw=request;
   if (request.kind==="factory") {
@@ -1485,7 +1598,7 @@ async function loadPerformancePreset(request) {
   populateCollections(scales[setup.scale].group);ui.scale.value=setup.scale;showRootMenu(scales[setup.scale],setup.root);
   populatePitchRange(true);ui.firstDegree.value=String(setup.firstDegree);ui.degreeCount.value=String(setup.degreeCount);
   ui.chord.value=setup.chord;laneOffset=setup.octaveOffset;
-  ui.tone.value=setup.tone;applySoundSettings(setup.synth);
+  chooseTone(setup.tone);applySoundSettings(setup.synth);
   if (setup.helpers) {
     helperConfigurations.set(setup.layout,setup.helpers.map(entry=>({...entry,controllers:new Set(entry.controllers)})));
     if (setup.helpers.length) saveHelperConfigurations();
