@@ -1154,9 +1154,7 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
     if (outputCheck && !outputs.some(p => p.id === outputCheck.route.portID)) finishOutputCheck();
     if (s?.direct && !outputs.some(p => p.id === s.direct.portID)) stopCameraExplicit("MIDI output disconnected.");
     if (s?.port && !ports.includes(s.port)) {
-      if (s.inputOnly) stopMusic();
-      else detachMusicInput(s);
-      textIfChanged("wmInputStatus","Keyboard disconnected. Stop before choosing another input.");
+      recoverMusicInput(s,"MIDI input disconnected.");
     }
     syncCamera();
   }
@@ -1199,6 +1197,13 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
   }
   wm.FindInput.addEventListener("click",() => findMusicPorts(false));
   wm.UseLogic.addEventListener("click",() => findMusicPorts(true));
+  function recoverMusicInput(s, reason) {
+    if (s.inputOnly) stopMusic();
+    else detachMusicInput(s);
+    textIfChanged("wmInputStatus",reason + (s.inputOnly
+      ? " Select another MIDI input and press Play selected MIDI input without browser camera."
+      : " The camera session stays active. Stop Webcam Music before choosing another input."));
+  }
   function detachMusicInput(s) {
     if (!s?.port) return;
     const port = s.port; s.port = null;
@@ -1268,9 +1273,11 @@ body:has(#wmPlayHost #webcamMusicHost[data-playing=true]) #remoteFeedback{displa
         s.port = port;
         s.onMIDI = e => { if (webcamSession === s && s.port === port && (s.inputOnly || (!cameraPending && cameraStream))) s.synth.midi(e.data); };
         port.addEventListener("midimessage",s.onMIDI);
-        port.open().catch(() => { if (webcamSession === s && s.port === port) { if (s.inputOnly) { stopMusic(); syncCamera(); }
-          else detachMusicInput(s);
-          textIfChanged("wmInputStatus","Keyboard unavailable. Choose a connected MIDI input."); } });
+        port.open().catch(() => {
+          if (webcamSession !== s || s.port !== port) return;
+          recoverMusicInput(s,"MIDI input could not open.");
+          syncCamera();
+        });
       }
     }
     if (!direct && role === "notes") pianoEnabled = true;
