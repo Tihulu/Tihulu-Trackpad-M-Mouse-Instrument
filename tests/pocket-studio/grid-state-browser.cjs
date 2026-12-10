@@ -68,7 +68,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await click('#drum-edit');await select('drum-slot',24);await click('#drum-reset');
     assert.notEqual((await labels())[24],'D25');
     await tab('chords');await size('chords',3);await load('all','daft-punk-veridis-quo');
-    const expected=start=>Array.from({length:9},(_,i)=>['Dm','G','Am','F','E'][(i+start)%5]);
+    const expected=start=>Array.from({length:9},(_,i)=>['Dm','G','Am','F','Am/E'][(i+start)%5]);
     assert.deepEqual(await labels(),expected(0));
     assert.equal(await page.locator('.ss-set').count(),7);
     await click('.ss-next');assert.deepEqual(await labels(),expected(9));

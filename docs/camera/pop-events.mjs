@@ -3,7 +3,7 @@
 // colons are quarter-note beats. A single @ pitch occupies the end of the
 // preceding measure, so the next downbeat stays in place.
 const repeat = (figure, count) => Array(count).fill(figure).join(' ');
-const creep = 'G G B/F# B/F# C/G C/G Cm/G Cm/G';
+const creep = 'G:8 B/F#:8 C/G:8 Cm/G:8';
 const nightVerse = 'Am G/B F Dm';
 const nightChorus = 'F G Em F';
 const highway = 'Ab:8 Cm:8 Ab:8 Fm:8';
@@ -14,7 +14,7 @@ export const popEvents = {
   'radiohead-creep': {
     status:'cycle',
     source:'https://chordify.net/pages/pl/songs-explained/creep-radiohead-chords-piano/',
-    evidence:'Piano arrangement. Each harmony spans two bars, with F-sharp and G in the bass. The pads rearticulate each bar.',
+    evidence:'Piano arrangement. Hold each chord for eight beats. Keep the G bass steady from C/G to Cm/G.',
     events:repeat(creep,2)
   },
   'cranberries-zombie': {

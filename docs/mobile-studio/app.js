@@ -573,7 +573,7 @@ function labelPad(el,part,i,c,d) {
   el.querySelector('.pad-degree span').textContent=isChord?(control?(i<control.length?String(i+1):'↻ '+(i-control.length+1)):c.degree):'MIDI '+d.note;
   el.querySelector('strong').textContent=isChord?c.name:d.name||t(d.voice);
   el.title=(isChord?'':(i+1)+' · ')+el.querySelector('strong').textContent+' · '+shortcuts[i].toUpperCase();
-  const beats=control?.steps[i]?.[1];
+  const beats=control?.padSteps[i]?.[1];
   const detail=beats ? Number(beats.toFixed(2))+' '+t(beats===1?'oneBeat':'beatCount') : t(c.quality);
   el.querySelector('small').textContent=isChord?(c.sound?soundName(c.sound,displayLanguage):detail):shortcuts[i].toUpperCase();
 }
@@ -1040,7 +1040,7 @@ function syncSongSet(group,visible) {
   const part=seatPart('chords',group),owner=autoOwners[group];
   function show(chords,page){
     clearPadHolds(part);
-    bank.songPage=page;
+    bank.songPage=page;bank.legacyLayout=control.legacyLayout;
     if(Math.floor(bank.songAnchor/count)!==page)bank.songAnchor=page*count;
     bank.pads={};
     chords.forEach((chord,i)=>{
@@ -1054,7 +1054,7 @@ function syncSongSet(group,visible) {
     table?.refresh();save();
   }
   const control=mountSongSets(host,{
-    song,scope:pocketScope(group),size:count,page:bank.songPage,
+    song,scope:pocketScope(group),size:count,page:bank.songPage,retainLayout:bank.legacyLayout,
     bpm:()=>settings.tempo,language:()=>displayLanguage,
     labels:()=>Array.from({length:count},(_,i)=>bank.pads[i]?.name),
     onPage:show,

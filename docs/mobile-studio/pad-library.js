@@ -250,7 +250,10 @@ export function chordBank(input) {
     }
     const songAnchor=Number.isInteger(input.songAnchor) && input.songAnchor>=0 && input.songAnchor<2048 &&
       Math.floor(input.songAnchor/gridCount(songSize))===songPage?input.songAnchor:songPage*gridCount(songSize);
-    songInfo={songId:input.songId,songPage,songSize,songAnchor,overrides};
+    // Old pad edits refer to absolute unmerged positions. Keep their layout
+    // separate from an untouched factory bank until the player resets it.
+    const legacyLayout=input.legacyLayout??(Object.keys(overrides).length>0);
+    songInfo={songId:input.songId,songPage,songSize,songAnchor,overrides,legacyLayout:legacyLayout===true};
   }
   return {...songInfo,scale:getScale(input.scale).id, tonic:input.tonic, voicing:voicings.includes(input.voicing)?input.voicing:'stack', pads,
     ...(isPadSound(input.sound)?{sound:input.sound}:{})};
@@ -263,7 +266,7 @@ export function resizeSong(bank,song,group,side) {
   side=gridSize(side);
   if(side===bank.songSize)return;
   const count=gridCount(side),scope=pocketScope(group);
-  const old=readOrder(song,gridCount(bank.songSize),scope), next=readOrder(song,count,scope);
+  const old=readOrder(song,gridCount(bank.songSize),scope,{retainLayout:bank.legacyLayout}), next=readOrder(song,count,scope);
   const pages=Math.ceil(old.rows.length/count);
   const custom=next.order.length!==Math.ceil(next.rows.length/count) || next.order.some((n,i)=>n!==i);
   const queue=custom ? next.order.filter(n=>n<pages) : [];
@@ -272,7 +275,7 @@ export function resizeSong(bank,song,group,side) {
     // Visiting a fresh grid must not erase edits made on a different grid
     // when this song is opened again after playing another preset.
     if(storage?.getItem(old.key)){
-      storage.setItem(next.key,JSON.stringify({revision:2,steps:old.rows,loop:old.loop,follow:old.follow,
+      storage.setItem(next.key,JSON.stringify({revision:3,legacyLayout:old.legacyLayout,steps:old.rows,loop:old.loop,follow:old.follow,
         order:queue.length?queue:Array.from({length:pages},(_,i)=>i)}));
     }
   } catch { /* Storage can be disabled. The factory order remains playable. */ }

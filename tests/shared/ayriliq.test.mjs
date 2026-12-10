@@ -89,7 +89,7 @@ test('Pocket and Gamepad persist the exact source bank through their real saniti
   const main = song('ayriliq');
   const pocket = chordBank(JSON.parse(JSON.stringify(songBank(main))));
   assert.equal(pocket.scale, scaleID);
-  const expected=[expectedBank[1],expectedBank[1],[57+22*12/53],expectedBank[1],expectedBank[3]];
+  const expected=[expectedBank[1],[57+22*12/53],expectedBank[1],expectedBank[3],[57+13*12/53]];
   const checkOpening=actual=>actual.forEach((notes,i)=>{
     assert.equal(notes.length,expected[i].length);
     notes.forEach((n,j)=>near(n,expected[i][j],'arranged pitch'));

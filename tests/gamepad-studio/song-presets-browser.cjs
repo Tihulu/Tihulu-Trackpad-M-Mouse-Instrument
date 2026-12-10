@@ -264,8 +264,11 @@ async function main(url) {
     assert.equal(await page.locator('.ss-source').getAttribute('target'),'_blank');
     assert.match(await page.locator('#gamepad-song-sets h3').innerText(),/Veridis Quo/);
     const padLabels=()=>page.locator('.song-pads .pad-label').allTextContents();
-    const firstCycle=['Dm','G','Am','F','E'];
+    const firstCycle=['Dm','G','Am','F','Am/E'];
     assert.deepEqual(await padLabels(),[...firstCycle,...firstCycle,'Dm','G']);
+    const veridis=(await config()).players[3].buttons;
+    assert.deepEqual(veridis[0].notes,[50,57,62,65]);
+    assert.deepEqual(veridis[4].notes,[40,52,57,60]);
     assert.deepEqual(await page.locator('.song-position').allTextContents(),Array.from({length:12},(_,i)=>String(i+1)));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
@@ -317,7 +320,7 @@ async function main(url) {
     await page.fill('#pad-label','My second set');
     await page.click('#save-mapping');
     await page.click('.ss-prev');
-    assert.equal(await label(13),'E');
+    assert.equal(await label(13),'Am/E');
     await page.click('.ss-next');
     assert.equal(await label(13),'My second set');
     await page.reload();

@@ -19,10 +19,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   try{
     await page.goto(process.argv[2]);
     await click('#lang');
+    await load('radiohead-creep');
+    const creep=['G','B/F#','C/G','Cm/G'];
+    assert.deepEqual((await labels()).slice(0,8),[...creep,...creep]);
+    const beats=async()=> (await page.locator('#pads small').allTextContents()).map(n=>parseFloat(n));
+    assert.deepEqual((await beats()).slice(0,8),Array(8).fill(8));
+    assert.equal(await page.locator('#pocket-sets-0 .ss-set').count(),1);
     await load('daft-punk-veridis-quo');
-    const order=Array(12).fill(['Dm','G','Am','F','E']).flat();
+    const order=Array(12).fill(['Dm','G','Am','F','Am/E']).flat();
     const cycle=order.slice(0,16);
     assert.deepEqual(await labels(),cycle);
+    assert.deepEqual((await beats()).slice(0,5),[4,4,4,2,2]);
     assert.equal(await page.getAttribute('.ss-source','href'),'https://www.chordlines.com/daft-punk/veridis-quo');
     assert.deepEqual(await page.locator('#pads .pad-degree span').allTextContents(),cycle.map((_,i)=>String(i+1)));
     await click('.ss-next');assert.equal(await current(),'1');

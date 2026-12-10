@@ -8,7 +8,7 @@ import {performanceTimers} from './performance-timers.mjs';
 import {syncAccompaniment,mountGamepadAccompaniment,lanePlayer} from './gamepad-accompaniment.js?v=drum-kits-1';
 import {drumsAtStep} from './drum-pattern.mjs?v=drum-kits-1';
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {openSongPresets, SONG_BUTTONS, songButtons, songSlots, songScope, playerSong, rememberSongEdits} from './song-presets.js?v=song-tempos-1';
+import {openSongPresets, SONG_BUTTONS, songButtons, songSlots, songScope, playerSong, rememberSongEdits, restoreSongButtons, retainSongLayout} from './song-presets.js?v=song-tempos-1';
 import {mountSongSets} from '../camera/song-sets.mjs';
 import {normalizeBank,applyBank,tonesForDegree,renderWorld,renderDegreePicker,selectedScale,scaleFields,formatPitch,midiMembers,midiMainChannel,mpeMembers,playsPitches,midiTuningOptions,midiControlTarget,midiTuningMode} from './world-bank.js?v=xbox-tuning-1';
 import {getScale,scaleLabel} from '../shared/world-scales.js';
@@ -88,7 +88,7 @@ function refreshPlayerNames() {
 }
 
 function restorePlayer(raw, index) {
-  const player = sanitizePlayer(raw, index);
+  const player = restoreSongButtons(sanitizePlayer(raw, index));
   return restorePlayerDisplay(player, lang, raw);
 }
 
@@ -836,6 +836,7 @@ function syncSongPanel() {
   let auto = null;
   const controller = mountSongSets(root,{
     song, size:slots.length, scope:songScope(player), page:player.songPage,
+    retainLayout:retainSongLayout(player,song),
     language:()=>lang, bpm:()=>bpm, labels:()=>slots.map(i=>mappingName(players[slot].buttons[i])),
     onPage(chords,page) {
       const current = players[slot];
@@ -1250,6 +1251,7 @@ function assignButton(slot,from,to,mapping) {
     if (songPanel?.slot === slot) songPanel.controller.stop();
     const chords = songPanel?.slot === slot && songPanel.slots.join() === songSlots(p).join() ? songPanel.controller.chords : null;
     rememberSongEdits(p,indices,profileStorage,chords);
+    if (chords && p.songEdits) songPanel.controller.persist();
   }
   protectEditedKit(p);
   if (indices.some(i=>i<8) && !sequencePart(p.padPreset)) p.padPreset='custom';
@@ -1359,7 +1361,9 @@ async function importSession(file){
   try{
     if(file.size>250000)throw new Error('size');
     const data=JSON.parse(await file.text());if(data.format!=='tihulu-gamepad-studio'||data.version!==1||!Array.isArray(data.players)||data.players.length!==4)throw new Error('format');
-    const next=data.players.map(restorePlayer);stopPlaying();clearIncoming();players=next;master=clamp(data.master??.72,0,1);bpm=clamp(data.bpm??110,40,240);players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);input.setDeadzone(p.id,p.deadzone);});audio.setMaster(master);save();closeModal();render();toast(tr('Oturum yüklendi. MIDI çıkışlarını kontrol edip çalmaya başla.','Session imported. Check MIDI outputs, then start playing.'));
+    const next=data.players.map(restorePlayer);stopPlaying();clearIncoming();
+    songPanel?.controller.destroy();songPanel=null;
+    players=next;master=clamp(data.master??.72,0,1);bpm=clamp(data.bpm??110,40,240);players.forEach(p=>{audio.setPlayerVolume(p.id,p.volume);audio.setKit(p.id,p.kit);input.setDeadzone(p.id,p.deadzone);});audio.setMaster(master);save();closeModal();render();toast(tr('Oturum yüklendi. MIDI çıkışlarını kontrol edip çalmaya başla.','Session imported. Check MIDI outputs, then start playing.'));
   }catch{toast(tr('Oturum yüklenemedi. Geçerli bir TIHULU oturum JSON dosyası seç.','Could not load the session. Choose a valid TIHULU session JSON file.'));}
 }
 function openShortcuts(){modalKind='shortcuts';showModal(tr('Ellerin zaten hazır','Your hands already know the way'),tr('Seçili oyuncunun pad’lerini çalar.','These keys play the selected player’s pads.'),`<div class="shortcut-grid">${visiblePads(players[selected]).map(i=>`<div class="shortcut-row"><kbd>${KEYS[i].toUpperCase()}</kbd><span>${buttonLabel(i,lang)} · ${escapeHTML(mappingName(players[selected].buttons[i]))}</span></div>`).join('')}<div class="shortcut-row"><kbd>${tr('Boşluk','Space')}</kbd><span>${tr('Başlat / durdur','Start / stop')}</span></div><div class="shortcut-row"><kbd>Esc</kbd><span>${tr('Panik: tüm notaları bırak','Panic: release all notes')}</span></div><div class="shortcut-row"><kbd>1–4</kbd><span>${tr('Oyuncuyu seç','Select player')}</span></div></div><p class="field-help" style="margin-top:22px">${tr('Kısayollar, bir alan düzenlerken devre dışıdır.','Shortcuts are inactive while editing a form field.')}</p>`);}
@@ -1388,6 +1392,7 @@ document.addEventListener('click',async e=>{
       player: players[slot], lang, storage: profileStorage, showModal, escapeHTML, options, mappingName,
       apply(next, name, songBpm) {
         releaseController(slot);
+        if (songPanel?.slot===slot) { songPanel.controller.destroy(); songPanel=null; }
         players[slot] = withPlayerDisplay(next, lang, players[slot]);
         audio.setKit(slot, next.kit);
         primeTriggerRests(slot);

@@ -1,9 +1,9 @@
 import {cameraLanguage, cameraText, putCameraText} from "./camera-language.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
 import {matchesSongSearch} from "./song-search.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {mountSongImport, readImportedSongs} from "./song-import.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {normalizeChordSlot} from "./music.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
@@ -24,12 +24,13 @@ function savedEdits(saved) {
   }
   return edits;
 }
+const handLayout=saved=>({retainLayout:!!saved?.edits?.length && (saved.legacyLayout??true)});
 export function initialFingerBank(song,saved) {
   const edits=savedEdits(saved),page=saved?.page ?? 0;
-  return handBank(songPage(song,5,page,"hand")).map((slot,index)=>edits.get(editKey(page,index,slot)) ?? slot);
+  return handBank(songPage(song,5,page,"hand",handLayout(saved))).map((slot,index)=>edits.get(editKey(page,index,slot)) ?? slot);
 }
-export function fingerSteps(song,page) {
-  const {rows}=readOrder(song,5,"hand");
+export function fingerSteps(song,page,saved) {
+  const {rows}=readOrder(song,5,"hand",handLayout(saved));
   const start=Number.isSafeInteger(page) && page>=0 && page*5<rows.length ? page*5 : 0;
   return rows.slice(start,start+5);
 }
@@ -40,7 +41,7 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitche
   acquireOutput,releaseSetOutput,onAuditionNotes,stopAll}) {
   const edits=savedEdits(saved);
   let page=Number.isSafeInteger(saved?.page) && saved.page>=0 ? saved.page : 0;
-  let baseline=handBank(songPage(song,5,page,"hand"));
+  let baseline=handBank(songPage(song,5,page,"hand",handLayout(saved)));
   function remember() {
     const bank=read();
     baseline.forEach((slot,index)=>{
@@ -83,7 +84,7 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitche
     }
   }
   element.hidden=false;
-  const control=mountSongSets(element,{song,size:5,scope:"hand",page,language:()=>cameraLanguage,bpm,labels,
+  const control=mountSongSets(element,{song,size:5,scope:"hand",page,...handLayout(saved),language:()=>cameraLanguage,bpm,labels,
     onPage(chords,next) {
       remember();
       page=next;baseline=handBank(chords);
@@ -95,7 +96,7 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitche
     hit:index=>control.hit(index), refresh:()=>control.refresh(), stop:()=>control.stop(),
     get steps() { return control.steps; },
     get microtonal() { return [...edits.values(),...song.chords].some(slot=>slot.notes?.some(note=>note.cents)); },
-    capture() { remember();return {id:song.id,page,edits:[...edits]}; },
+    capture() { remember();return {id:song.id,page,legacyLayout:control.legacyLayout,edits:[...edits]}; },
     destroy() { control.destroy();release();element.replaceChildren();element.hidden=true; }
   };
 }

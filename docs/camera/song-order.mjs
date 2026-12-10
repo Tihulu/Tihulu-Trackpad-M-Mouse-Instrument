@@ -4,7 +4,7 @@
 import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
 import {studioScales} from './scale-catalog.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
 
-import {popEvents} from './pop-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
+import {popEvents} from './pop-events.mjs';
 import {standardEvents} from './standard-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
 import {makamEvents} from './makam-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
 import {jazzStudyEvents} from './jazz-study-events.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
@@ -15,8 +15,8 @@ import {worldEvents} from './world-events.f05dd86f0018a05327ee35309fc6d62a1330b3
 const reviewed = {
   ...popEvents,...standardEvents,...makamEvents,...jazzStudyEvents,...easternEvents,...hymnEvents,...worldEvents,
   'daft-punk-veridis-quo':{
-    status:'cycle',source:'https://www.basstabz.com/veridis-quo/',
-    evidence:'Chordlines identifies the passing E. The bass tab puts F and E together at the turn. Two beats each is the studio timing.',
+    status:'cycle',source:'https://strumfy.com/en/song/daft-punk/veridis-quo-14527',
+    evidence:'The four-voice Am/E keeps the passing E in the bass. F and Am/E share the last bar equally in this arrangement.',
     events:Array(12).fill('#1:4 #2:4 #3:4 #4:2 #5:2').join(' ')
   }
 };
@@ -132,7 +132,7 @@ function writtenChord(symbol) {
   if(chord.notes[0].midi>=(symbol.includes('/') ? 53 : 55))chord.notes[0].midi-=12;
   return chord;
 }
-export function arrangement(song) {
+function parseArrangement(song,legacy=false) {
   const prior=previousPlan(song);
   if(song.importData?.sequence?.length)return prior;
   const entry=Object.hasOwn(reviewed,song.id)?reviewed[song.id]:undefined;
@@ -152,7 +152,9 @@ export function arrangement(song) {
     const symbol=normalizeChordSymbol(label);
     if(symbol && !slots.has(symbol))slots.set(symbol,i);
   });
-  plan.steps=entry.events.trim().split(/\s+/).map(token=>{
+  const events=legacy && song.id==='radiohead-creep'
+    ? Array(2).fill('G G B/F# B/F# C/G C/G Cm/G Cm/G').join(' ') : entry.events;
+  plan.steps=events.trim().split(/\s+/).map(token=>{
     const [raw,duration]=token.split(':');
     const length=Number(duration??beats);
     let index;
@@ -173,30 +175,103 @@ export function arrangement(song) {
   return plan;
 }
 
-export function readOrder(song, size, scope) {
+// Concert-pitch voicings for specific generated chords in these arrangements.
+// These keep common tones near their neighbours. Do not transpose single cues,
+// scale degrees, microtonal chords or a player's imported chord chart.
+const registers={
+  'a-ha-take-on-me':{Bm7:[47,54,57,62],'C#m':[49,56,61,64],Bm:[47,54,59,62]},
+  'rem-everybody-hurts':{'F#':[42,54,58,61],'Bm/F#':[42,54,59,62],C:[48,55,60,64]},
+  'coldplay-yellow':{'F#m7':[42,52,57,61],Bsus4:[47,54,59,64],E:[40,52,56,59]},
+  'auld-lang-syne':{C:[48,55,64]},
+  'when-the-saints':{Fm:[41,53,56,60]},
+  'jazz-misty':{Abm7:[44,54,59,63],Bb7:[46,53,56,62],Gm7:[43,53,58,62]},
+  'jazz-autumn-leaves':{Am7b5:[45,51,55,60]},
+  'jazz-all-of-me':{Am7:[45,55,60,64]},
+  'jazz-all-the-things-you-are':{Am7:[45,55,60,64],Bb7:[46,53,56,62],Bdim7:[47,56,62,65],Gmaj7:[43,54,59,62]},
+  'jazz-on-green-dolphin-street':{'D7/C':[48,54,57,62],'Dbmaj7/C':[48,53,56,61],'Dm7/C':[48,53,57,62],'Am7/G':[43,52,57,60]},
+  'jazz-georgia-on-my-mind':{'Dm7/C':[48,53,57,62]},
+};
+const concertChord=(label,pitches)=>({label,notes:pitches.map(midi=>({midi,cents:0}))});
+
+// Revision 2 stored palette indices and absolute pad edits, even on a simple
+// Loop change. Reconstruct those exact indices only when reading old data.
+export function legacyArrangement(song) {
+  if(song.importData)return parseArrangement(song);
+  const chords=song.chords.slice();
+  if(song.id==='radiohead-creep'){
+    chords[1]=concertChord('B',[47,54,59,63]);
+    chords[2]=concertChord('C',[48,55,60,64]);
+    chords[3]=concertChord('Cm',[48,55,60,63]);
+  }else if(song.id==='daft-punk-veridis-quo'){
+    chords[0]=concertChord('Dm',[38,50,57,62,65]);
+    chords[4]=concertChord('E',[40]);
+  }else if(song.id==='daft-punk-within'){
+    chords[1]=concertChord('G♭add9',[42,54,56,58,61]);
+  }
+  return parseArrangement({...song,chords},true);
+}
+
+export function arrangement(song) {
+  const plan=parseArrangement(song);
+  if(song.importData || song.origin==='imported')return plan;
+  const voices=registers[song.id];
+  if(voices)plan.palette=plan.palette.map((c,i)=>
+    i>=song.chords.length && Object.hasOwn(voices,c.label) && c.notes.every(n=>n.cents===0)
+    ? concertChord(c.label,voices[c.label]) : c);
+  // Merge before pagination. A repeated melody note is a separate attack.
+  // Use actual MIDI pitches and cents, so like-named makam variants survive.
+  const keys=plan.palette.map(c=>c.notes.length>1 ? JSON.stringify(c.notes.map(n=>[n.midi,n.cents])) : null);
+  const rows=[];
+  for(const [index,beats] of plan.steps){
+    const last=rows.at(-1);
+    if(last && keys[index] && keys[last[0]]===keys[index] && last[1]+beats<=32)last[1]+=beats;
+    else rows.push([index,beats]);
+  }
+  plan.steps=rows;
+  return plan;
+}
+
+const validRows=(steps,palette)=>Array.isArray(steps) && steps.length>0 && steps.length<=stepLimit &&
+  steps.every(pair=>Array.isArray(pair) && pair.length===2 && Number.isInteger(pair[0]) && palette[pair[0]] &&
+    Number.isFinite(pair[1]) && pair[1]>=.0625 && pair[1]<=32);
+const sameRows=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function readOrder(song, size, scope, {retainLayout=false}={}) {
   const plan=arrangement(song), key=scope ? 'tihulu.songOrder.v1:'+scope+':'+size+':'+song.id : '';
   let saved;
   try { if(key) saved=JSON.parse(globalThis.localStorage?.getItem(key)); } catch {}
-  const valid = Array.isArray(saved?.steps) && saved.steps.length>0 && saved.steps.length<=stepLimit &&
-    saved.steps.every(pair=>Array.isArray(pair) && pair.length===2 && Number.isInteger(pair[0]) && plan.palette[pair[0]] &&
-      Number.isFinite(pair[1]) && pair[1]>=.0625 && pair[1]<=32);
-  // The first release stored the entire factory phrase even when the only
-  // user action was turning on Loop. Upgrade those rows and keep real edits.
-  const upgrade=valid && !saved.revision && !song.importData &&
-    JSON.stringify(saved.steps)===JSON.stringify(previousPlan(song).steps);
-  const rows = valid && !upgrade ? saved.steps : plan.steps;
+  const old=!song.importData && (saved?.legacyLayout===true ||
+    ((saved?.revision??0)<3 && (retainLayout || saved?.steps))) ? legacyArrangement(song) : null;
+  const valid=validRows(saved?.steps,old?.palette??plan.palette);
+  const full=valid && (!saved.order?.length || (Array.isArray(saved.order) &&
+    saved.order.length===Math.ceil(saved.steps.length/size) && saved.order.every((v,i)=>v===i)));
+  const first=valid && !saved.revision && !song.importData && sameRows(saved.steps,previousPlan(song).steps);
+  const upgrade=first || (valid && old && !retainLayout && !saved.legacyLayout && full && sameRows(saved.steps,old.steps));
+  const legacyLayout=!!old && !upgrade && (valid || retainLayout);
+  const layout=legacyLayout?old:plan;
+  const rows=valid && !upgrade && !sameRows(saved.steps,layout.steps) ? saved.steps : layout.steps;
   const pages=Math.ceil(rows.length/size);
-  const wasFull=upgrade && Array.isArray(saved.order) && saved.order.length===Math.ceil(saved.steps.length/size)
-    && saved.order.every((v,i)=>v===i);
-  const order = valid && !wasFull && Array.isArray(saved.order) && saved.order.length && saved.order.length<=stepLimit &&
+  const order = valid && !(upgrade && full) && Array.isArray(saved.order) && saved.order.length && saved.order.length<=stepLimit &&
     saved.order.every(i=>Number.isInteger(i) && i>=0 && i<pages) ? saved.order : Array.from({length:pages},(_,i)=>i);
-  return {...plan,key,rows,order,loop:saved?.loop===true,follow:saved?.follow===true};
+  return {...layout,key,rows,order,legacyLayout,loop:saved?.loop===true,follow:saved?.follow===true};
 }
 
-export function pageChords(plan,size,page=0) {
-  if (!Number.isInteger(page) || page<0 || page*size>=plan.rows.length) page=0;
-  return Array.from({length:size},(_,index)=>plan.palette[plan.rows[(page*size+index)%plan.rows.length][0]]);
+// Spare manual pads on the last page can wrap from a closing chord to the
+// same opening chord. Skip that duplicate only in the extra pads. Play keeps
+// the opening downbeat and final cadence at their original lengths.
+export function padSteps(plan,size,page=0) {
+  const rows=plan.rows, count=rows.length;
+  if (!Number.isInteger(page) || page<0 || page*size>=count) page=0;
+  const first=plan.palette[rows[0][0]];
+  const skip=Number(count>1 && rows===plan.steps && !plan.legacyLayout && plan.kind!=='import' &&
+    first.notes.length>1 && rows[0][0]===rows.at(-1)[0]);
+  return Array.from({length:size},(_,i)=>{
+    const pos=page*size+i;
+    return rows[pos<count ? pos : skip+(pos-count)%(count-skip)];
+  });
 }
-export function songPage(song,size=5,page=0,scope='') {
-  return pageChords(readOrder(song,size,scope),size,page);
+export function pageChords(plan,size,page=0) {
+  return padSteps(plan,size,page).map(([i])=>plan.palette[i]);
+}
+export function songPage(song,size=5,page=0,scope='',options) {
+  return pageChords(readOrder(song,size,scope,options),size,page);
 }

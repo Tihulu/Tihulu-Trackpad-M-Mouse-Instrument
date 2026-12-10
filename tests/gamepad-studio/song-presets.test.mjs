@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPlayer,sanitizePlayer,rolePreset} from '../../docs/gamepad-studio/core.js';
-import {applyRepertoire,applyPersonal,saveSong,personalSongs,playerSong,songSlots,songButtons,SONG_BUTTONS,rememberSongEdits} from '../../docs/gamepad-studio/song-presets.js';
+import {applyRepertoire,applyPersonal,saveSong,personalSongs,playerSong,songSlots,songButtons,SONG_BUTTONS,rememberSongEdits,restoreSongButtons,retainSongLayout} from '../../docs/gamepad-studio/song-presets.js';
 import {songPage} from '../../docs/camera/song-sets.mjs';
 import {Performance} from '../../docs/gamepad-studio/performance.js';
 import {applyBank} from '../../docs/gamepad-studio/world-bank.js';
@@ -71,7 +71,9 @@ test('Veridis Quo replaces unrelated pitches, keeps controls and round trips the
   source.buttons[14].sound='oud';
   const p=applyRepertoire(source,song), slots=songSlots(p);
   assert.deepEqual(slots,[0,1,2,3,4,5,6,12,13,14,15]);
-  assert.deepEqual(slots.slice(0,8).map(i=>p.buttons[i].label),['Dm','G','Am','F','E','Dm','G','Am']);
+  assert.deepEqual(slots.slice(0,8).map(i=>p.buttons[i].label),['Dm','G','Am','F','Am/E','Dm','G','Am']);
+  assert.deepEqual(p.buttons[slots[0]].notes,[50,57,62,65]);
+  assert.deepEqual(p.buttons[slots[4]].notes,[40,52,57,60]);
   p.buttons[13].mode='toggle';
   p.buttons=songButtons(p,slots,songPage(song,slots.length,1),1);
   p.songPage=1;
@@ -87,6 +89,13 @@ test('Veridis Quo replaces unrelated pitches, keeps controls and round trips the
   assert.equal(applyBank(restored,restored.worldBank).songId,undefined);
   assert.equal(sanitizePlayer({...restored,songId:'<script>'},1).songId,undefined);
   assert.equal(sanitizePlayer({...restored,songPage:-1},1).songPage,0);
+});
+
+test('Creep pads keep the slash bass below the raised upper voices across both cycles',()=>{
+  const song=SONG_REPERTOIRE.find(s=>s.id==='radiohead-creep');
+  const p=applyRepertoire(createPlayer(1),song), slots=songSlots(p);
+  const expected=[[43,55,59,62],[42,59,63,66],[43,60,64,67],[43,60,63,67]];
+  assert.deepEqual(slots.slice(0,8).map(i=>p.buttons[i].notes),[...expected,...expected]);
 });
 
 test('pencil edits follow a single step through set switches and recall, without masking changes in Arrange',()=>{
@@ -166,4 +175,47 @@ test('named presets survive JSON reload, preserve all button/axis settings and m
   assert.equal(personalSongs(storage)[0].name,'Evening set');
   assert.throws(()=>saveSong(undefined,'Name',first),/storage/);
   assert.throws(()=>saveSong(storage,'Missing',first,'invalid'),/gone/);
+});
+
+test('restoring all four controllers refreshes only untouched factory pages, including a removed last page',()=>{
+  const song=SONG_REPERTOIRE.find(s=>s.id==='radiohead-creep');
+  const old=[
+    ['G',[43,55,59,62]],['B/F#',[42,59,63,66]],
+    ['C/G',[43,48,52,55]],['Cm/G',[43,48,51,55]]
+  ];
+  const players=[0,1,2,3].map(id=>{
+    const p=createPlayer(id);
+    p.buttons[7]={type:'control',action:'sustain',mode:'toggle'};
+    const saved=applyRepertoire(p,song), slots=songSlots(saved);
+    saved.songPage=id%2;
+    slots.forEach((slot,i)=>{
+      const [label,notes]=old[Math.floor((saved.songPage*slots.length+i)/2)%4];
+      saved.buttons[slot]={type:'chord',notes,label,mode:'toggle',sound:'oud'};
+    });
+    return saved;
+  });
+  // A saved edit on page two still addresses the same chord in the old layout.
+  const edited=players[3], custom={type:'note',note:58.25,label:'Solo',mode:'hold'};
+  edited.songEdits={11:{base:JSON.stringify([edited.buttons[0].label,edited.buttons[0].notes]),button:custom}};
+  edited.buttons[0]=custom;
+  players[2].buttons[12]={type:'off'};
+  const original=structuredClone(players);
+  const restored=players.map(restoreSongButtons);
+  assert.deepEqual(players,original);
+  for(const p of restored.slice(0,2)){
+    assert.equal(p.songPage,0);
+    assert.deepEqual(p.buttons[7],original[p.id].buttons[7]);
+    const expected=songPage(song,11);
+    songSlots(p).forEach((slot,i)=>{
+      assert.equal(p.buttons[slot].label,expected[i].label);
+      assert.deepEqual(p.buttons[slot].notes,expected[i].notes.map(n=>n.midi));
+      assert.equal(p.buttons[slot].sound,'oud');
+      assert.equal(p.buttons[slot].mode,'toggle');
+    });
+    assert.deepEqual(restoreSongButtons(p),p);
+  }
+  assert.deepEqual(restored.slice(2),original.slice(2));
+  assert.equal(retainSongLayout(restored[3],song),true);
+  const named=saveSong(memoryStorage(),'Old setup',players[1]);
+  assert.deepEqual(applyPersonal(createPlayer(0),named).buttons,restored[1].buttons);
 });

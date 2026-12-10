@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {performanceTimers} from './performance-timers.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
 import {safeSourceURL} from './song-import-core.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-import {readOrder,pageChords,stepLimit} from './song-order.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
-export {songPage, readOrder} from './song-order.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs';
+import {readOrder,pageChords,padSteps,stepLimit,arrangement} from './song-order.mjs';
+export {songPage, readOrder, legacyArrangement} from './song-order.mjs';
 
 // The host owns all sound, note-off and MIDI routing. This component owns only
 // the ordered turns of the score and a single cancellable playback deadline.
 export function mountSongSets(element, options) {
   const {song,size=5,scope,language=()=> 'en',bpm=()=>song.bpm,labels,
     onPage=()=>{},onRelease=()=>{},onPlay=()=>{}}=options;
-  const plan=readOrder(song,size,scope);
+  let plan=readOrder(song,size,scope,{retainLayout:options.retainLayout});
   let {rows,order,loop,follow}=plan;
   const pages=()=>Math.ceil(rows.length/size);
   const length=()=>Math.min(size,rows.length-page*size);
@@ -25,7 +25,7 @@ export function mountSongSets(element, options) {
   const allPages=()=>Array.from({length:pages()},(_,i)=>i);
   function keep() {
     try {
-      if(plan.key) globalThis.localStorage?.setItem(plan.key,JSON.stringify({revision:2,steps:rows,order,loop,follow}));
+      if(plan.key) globalThis.localStorage?.setItem(plan.key,JSON.stringify({revision:3,legacyLayout:plan.legacyLayout,steps:rows,order,loop,follow}));
       storageFull=false;
     } catch {storageFull=true;}
   }
@@ -221,7 +221,9 @@ export function mountSongSets(element, options) {
     find('.ss-delete').disabled=rows.length<2;
     find('.ss-delete').onclick=()=>changedSteps(()=>rows.splice(page*size+activeEdit,1));
     find('.ss-reset').onclick=()=>{
-      stop();rows=plan.steps;order=allPages();loop=follow=false;keep();jump(0,0,true);
+      stop();
+      if(plan.legacyLayout)plan={...arrangement(song),key:plan.key,legacyLayout:false};
+      rows=plan.steps;order=allPages();loop=follow=false;keep();jump(0,0,true);
     };
   }
   function refresh() {
@@ -316,19 +318,21 @@ export function mountSongSets(element, options) {
     find('.ss-note').textContent=[
       plan.kind==='import'?t('Imported chord order.','İçe aktarılan akor sırası.','Importierte Akkordfolge.'):
       !plan.timed?t('Five reference sounds. The source does not establish a timed performance sequence.','Beş referans sesi. Eserin zamanlaması ve geçiş sırası doğrulanamadı.','Fünf Referenztöne. Der zeitliche Ablauf ist nicht belegt.'):
-      song.id==='daft-punk-veridis-quo'?t('The factory loop gives F and the single bass note E two beats each.','Hazır döngüde Fa akoru ve tek bas notası Mi ikişer vuruş sürer.','Im Werkszyklus dauern F und der Basston E je zwei Schläge.'):
+      plan.legacyLayout?t('Saved arrangement. Reset the order to use the new factory version.','Kayıtlı düzenleme. Yeni hazır sürüme geçmek için sırayı sıfırla.','Gespeicherte Fassung. Setze die Abfolge für die neue Version zurück.'):
+      song.id==='daft-punk-veridis-quo'?t('Play F and Am/E for two beats each.','F ve Am/E akorlarını ikişer vuruş çal.','Spiele F und Am/E je zwei Schläge.'):
+      song.id==='radiohead-creep'?t('Each chord lasts two bars.','Her akor iki ölçü sürer.','Jeder Akkord dauert zwei Takte.'):
       plan.kind==='cycle'?t('Accompaniment cycle.','Eşlik döngüsü.','Begleitzyklus.'):
       plan.kind==='excerpt'?t('Short excerpt in the preset tuning.','Preset akorduyla kısa kesit.','Kurzer Ausschnitt in der gewählten Stimmung.'):
       t('Editable practice arrangement.','Düzenlenebilir çalışma eşliği.','Editierbare Übungsbegleitung.'),
       length()<size?t('Extra pads repeat the start and are skipped by Play.','Artan pad’ler baştan tekrar eder. Otomatik çalım bu pad’leri atlar.','Übrige Pads wiederholen den Anfang und werden übersprungen.'):'',
       storageFull?t('Session only. Storage full.','Depolama dolu. Bu oturumda geçerli.','Speicher voll. Nur für diese Sitzung.'):''
     ].filter(Boolean).join(' ');
-    if(plan.evidence && language()==='en')find('.ss-note').textContent+=' '+plan.evidence;
+    if(!plan.legacyLayout && plan.evidence && language()==='en')find('.ss-note').textContent+=' '+plan.evidence;
     renderEditor();paint();
   }
   function attach(host) {if(!disposed && root.parentNode!==host)host.replaceChildren(root);}
   function destroy(){if(disposed)return;stop();disposed=true;root.remove();}
   attach(element);refresh();
-  return {go,hit,stop,play,destroy,refresh,attach,get page(){return page;},get chords(){return chords();},
-    get playing(){return playing;},get length(){return length();},get steps(){return rows.slice(page*size,(page+1)*size);},get count(){return pages();}};
+  return {go,hit,stop,play,destroy,refresh,attach,persist:keep,get legacyLayout(){return plan.legacyLayout;},get page(){return page;},get chords(){return chords();},
+    get playing(){return playing;},get length(){return length();},get padSteps(){return padSteps({...plan,rows},size,page);},get steps(){return rows.slice(page*size,(page+1)*size);},get count(){return pages();}};
 }

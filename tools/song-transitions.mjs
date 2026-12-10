@@ -21,8 +21,12 @@ const output=[
   'Kesit ve cümleler eserin bir bölümünü, döngüler tekrarlanan eşliği, çalışmalar ise çalma alıştırmalarını içerir. '+
   'Eşlik, akort, ton ve vuruş süreleri seçilen kayıttan farklı olabilir. “Tek ses” sütunu tek notadan oluşan adımları sayar. '+
   'Bunlar arasında geçiş, bas ve melodi notaları bulunur. Her tekrar ayrı sayılır.','',
-  'Veridis Quo döngüsünde Dm, G ve Am dörder vuruş sürer. Son ölçüde Fa akoru ile tek Mi bas notası ikişer vuruşu paylaşır. '+
-  'Bu süreler stüdyo düzenlemesine aittir.','',
+  'Ardışık aynı akorlar tek pad üzerinde toplam süreleriyle çalınır. Tek notalar, farklı oktavlar ve koma farkları korunur. '+
+  'Kontroller nota, akort, sıra ve toplam süreyi kapsar. Ses yerleşimleri ve süreler stüdyo düzenlemeleridir.','',
+  'Creep’te G, B/F♯, C/G ve Cm/G sekizer vuruş sürer. B/F♯’ten C/G’ye her ses yarım ses çıkar. '+
+  'Cm/G’de yalnızca Mi, Mi bemole iner.','',
+  'Veridis Quo’da Dm, G ve Am dörder vuruş sürer. Son ölçüde F ve Am/E ikişer vuruş çalınır. '+
+  'Arpejde bütün akorlar dört seslidir. Dm arpeji Re3’ten başlar ve bas sekansörü Re2’yi ayrıca üretir.','',
   'Kaynak, makam veya akor sayfasını da gösterebilir. Ayrı bir nota ya da geçiş kaynağı varsa ikinci bağlantıdan açılır. '+
   'Kaynak ve lisans ayrıntıları için [veri notlarına](SONG_DATA_LICENSE.md) bakabilirsiniz.',''
 ];

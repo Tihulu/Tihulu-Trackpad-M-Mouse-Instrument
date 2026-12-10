@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SONG_REPERTOIRE} from '../../docs/camera/song-repertoire.mjs';
-import {readOrder,songPage,arrangement} from '../../docs/camera/song-order.mjs';
+import {readOrder,songPage,arrangement,legacyArrangement} from '../../docs/camera/song-order.mjs';
 import {studioScales} from '../../docs/camera/scale-catalog.mjs';
 import {makeImportedSong,parseSongText,safeSourceURL} from '../../docs/camera/song-import-core.mjs';
 
@@ -19,7 +19,9 @@ test('all factory arrangements have valid sources and ordered playable steps acr
     for(const size of [5,12,16]){
       const all=Array.from({length:Math.ceil(expected.length/size)},(_,page)=>songPage(song,size,page)).flat();
       assert.deepEqual(all.slice(0,expected.length),expected);
-      all.forEach((chord,i)=>assert.deepEqual(chord,expected[i%expected.length]));
+      const skip=Number(expected.length>1 && expected[0].notes.length>1 && expected.at(-1)===expected[0]);
+      for(let i=expected.length;i<all.length;i++)
+        assert.deepEqual(all[i],expected[skip+(i-expected.length)%(expected.length-skip)],song.id);
     }
   }
 });
@@ -27,11 +29,13 @@ test('Veridis Quo cycles continuously across set boundaries, with no unrelated s
   const song=SONG_REPERTOIRE.find(s=>s.id==='daft-punk-veridis-quo');
   for(const size of [5,12,16])for(let page=0;page<3;page++){
     const pads=songPage(song,size,page);
-    assert.deepEqual(pads.map(c=>c.label),Array.from({length:size},(_,i)=>['Dm','G','Am','F','E'][(page*size+i)%5]));
+    assert.deepEqual(pads.map(c=>c.label),Array.from({length:size},(_,i)=>['Dm','G','Am','F','Am/E'][(page*size+i)%5]));
   }
   const {palette,steps}=arrangement(song);
-  assert.deepEqual(palette[4].notes,[{midi:40,cents:0}]);
-  assert.deepEqual([3,4,0].map(i=>palette[i].notes[0].midi),[41,40,38]);
+  assert.deepEqual(palette.slice(0,5).map(c=>c.notes.map(n=>n.midi)),[
+    [50,57,62,65],[43,55,59,62],[45,52,57,60],[41,53,57,60],[40,52,57,60]
+  ]);
+  assert.deepEqual([3,4,0].map(i=>palette[i].notes[0].midi),[41,40,50]);
   assert.deepEqual(steps.slice(0,5),[[0,4],[1,4],[2,4],[3,2],[4,2]]);
   assert.equal(steps.length,60);
   assert.equal(steps.reduce((n,s)=>n+s[1],0),192);
@@ -110,4 +114,68 @@ test('saved queues and custom steps survive the passing-note update',()=>{
     if(original)Object.defineProperty(globalThis,'localStorage',original);
     else delete globalThis.localStorage;
   }
+});
+
+test('Creep holds two bars per pad with smooth four-part transitions',()=>{
+  const song=SONG_REPERTOIRE.find(s=>s.id==='radiohead-creep');
+  const {palette,steps}=arrangement(song);
+  const changes=steps.map(([i,d])=>[palette[i].label,palette[i].notes.map(n=>n.midi),d]);
+  const cycle=[['G',[43,55,59,62],8],['B/F#',[42,59,63,66],8],['C/G',[43,60,64,67],8],['Cm/G',[43,60,63,67],8]];
+  assert.deepEqual(changes,[...cycle,...cycle]);
+  assert.deepEqual(song.practicePhrase,[[1,8],[2,8],[3,8],[4,8]]);
+  assert.deepEqual(song.chords.slice(0,4),palette.slice(0,4));
+});
+
+test('repeated harmonies combine across pages without changing duration, microtonal colour or melodic attacks',()=>{
+  const durations=plan=>plan.steps.reduce((sum,[,n])=>sum+n,0);
+  const singles=plan=>plan.steps.flatMap(([i,n])=>plan.palette[i].notes.length===1?[[plan.palette[i].notes,n]]:[]);
+  for(const song of SONG_REPERTOIRE) {
+    const plan=arrangement(song), before=legacyArrangement(song);
+    assert.ok(Math.abs(durations(plan)-durations(before))<1e-7,song.id);
+    if(song.id!=='daft-punk-veridis-quo')assert.deepEqual(singles(plan),singles(before),song.id);
+    const chords=plan.steps.map(([i])=>plan.palette[i]);
+    chords.forEach(({notes},i)=>{
+      if(i && notes.length>1)assert.notDeepEqual(notes,chords[i-1].notes,song.id);
+      assert.equal(new Set(notes.map(n=>n.midi+n.cents/100)).size,notes.length,song.id);
+    });
+    for(const count of [5,9,11,12,16,25]) {
+      const page=songPage(song,count,Math.ceil(chords.length/count)-1);
+      for(let i=1;i<page.length;i++)if(page[i].notes.length>1)assert.notDeepEqual(page[i-1].notes,page[i].notes,song.id);
+    }
+  }
+  const a=arrangement(SONG_REPERTOIRE.find(s=>s.id==='lost-spirit-31'));
+  assert.ok(a.steps.some(([v],i)=>i && a.palette[v].label===a.palette[a.steps[i-1][0]].label &&
+    a.palette[v].notes[1]?.cents!==a.palette[a.steps[i-1][0]].notes[1]?.cents));
+  const imported=makeImportedSong(parseSongText('C C G G F F Am Am'),{title:'Reattacks',bpm:110});
+  assert.deepEqual(arrangement(imported).steps.map(([,d])=>d),Array(8).fill(4));
+});
+
+test('revision 2 untouched charts upgrade with loop and follow, custom queues and voicings retain their original positions',t=>{
+  const orig=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  let saved;
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify(saved)}});
+  t.after(()=>{if(orig)Object.defineProperty(globalThis,'localStorage',orig);else delete globalThis.localStorage;});
+  const creep=SONG_REPERTOIRE.find(s=>s.id==='radiohead-creep');
+  const old=legacyArrangement(creep);
+  const read=options=>readOrder(creep,5,'hand',options);
+  saved={revision:2,steps:old.steps,order:[0,1,2,3],loop:true,follow:true};
+  const next=read();
+  assert.deepEqual(next.rows,arrangement(creep).steps);
+  assert.deepEqual(next.order,[0,1]);
+  assert.ok(next.loop && next.follow && !next.legacyLayout);
+  assert.deepEqual(read({retainLayout:true}).rows,old.steps);
+  saved.order=[3,1,3];
+  assert.deepEqual(read().order,[3,1,3]);
+  assert.deepEqual(read().palette,old.palette);
+  saved.order=[0,1,2,3];saved.steps=old.steps.map(s=>[...s]);saved.steps[1]=[6,1.5];
+  assert.deepEqual(read().rows,saved.steps);
+  assert.deepEqual(read().palette[6].notes.map(n=>n.midi),[43,48,52,55]);
+  saved={...saved,revision:3,legacyLayout:true};
+  assert.deepEqual(read().rows,saved.steps);
+  saved={revision:3,steps:[[0,4],[0,4],[1,8]],order:[0]};
+  assert.deepEqual(read().rows,saved.steps);
+  const veridis=SONG_REPERTOIRE.find(s=>s.id==='daft-punk-veridis-quo');
+  saved={revision:2,steps:legacyArrangement(veridis).steps,order:[0,1,2,3],loop:true};
+  assert.equal(readOrder(veridis,16,'pocket-0').palette[4].label,'Am/E');
+  assert.equal(readOrder(veridis,16,'pocket-0',{retainLayout:true}).palette[4].label,'E');
 });

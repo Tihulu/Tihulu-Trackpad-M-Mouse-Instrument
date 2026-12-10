@@ -46,21 +46,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.selectOption('#mode','midi');await page.selectOption('#midiTuning','poly');
     await load('daft-punk-veridis-quo');
     await click('#songOrder');
-    assert.deepEqual(await labels(),['Dm','G','Am','F','E']);
+    assert.deepEqual(await labels(),['Dm','G','Am','F','Am/E']);
     assert.equal(await page.locator('#pianoSets .ss-set').count(),12);
     assert.ok(await page.locator('.ss-reference').isVisible());
+    const dm=[50,57,62,65], amOverE=[40,52,57,60];
+    const sounding=()=>page.evaluate(()=>Array.from(held).map(k=>+k.split('.')[1]).sort((a,b)=>a-b));
+    await page.evaluate(()=>events.length=0);
+    await page.locator('[data-song-chord="0"]').tap();
+    assert.deepEqual(await notes(),dm);await quiet();
     await page.evaluate(()=>events.length=0);
     await page.locator('[data-song-chord="4"]').tap();
-    assert.deepEqual(await notes(),[40]);await quiet();
-    // Let a complete four-bar cycle run at its own tempo. The passing note
-    // has a single MIDI owner and retires before set two's first chord.
+    assert.deepEqual(await notes(),amOverE);await quiet();
+    // Am/E carries the upper A minor notes through the turnaround.
+    // The next downbeat must leave only the four D minor voices sounding.
     await page.evaluate(()=>events.length=0);
     await play();
     await page.waitForSelector('[data-song-chord="4"].active',{timeout:12500});
-    assert.deepEqual(await page.evaluate(()=>Array.from(held).map(k=>+k.split('.')[1])),[40]);
+    assert.deepEqual(await sounding(),amOverE);
     await page.waitForSelector('.song-sets[data-page="1"]');
-    assert.equal(await page.evaluate(()=>Array.from(held).some(k=>k.endsWith('.40'))),false);
-    assert.ok(await page.evaluate(()=>held.size>1));
+    assert.deepEqual(await sounding(),dm);
     await click('.ss-stop');await quiet();
     await click('.ss-prev');await click('.ss-next');assert.equal(await page.getAttribute('.song-sets','data-page'),'1');
     await click('#lang');assert.equal(await page.textContent('#songOrder'),'Şarkı sırası');
@@ -91,6 +95,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     assert.equal(await page.locator('.song-sets').count(),0);
     await page.waitForTimeout(950);await quiet();
     assert.deepEqual(errors,[]);
-    console.log('PASS Scale Piano · five original pads, ordered sets, E2, cents, MIDI release, panic, navigation, TR and responsive editing.');
+    console.log('PASS Scale Piano · five original pads, ordered sets, Am/E to Dm, cents, MIDI release, panic, navigation, TR and responsive editing.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

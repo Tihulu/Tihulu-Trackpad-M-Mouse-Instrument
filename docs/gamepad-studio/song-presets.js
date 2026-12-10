@@ -3,7 +3,7 @@ import {BUTTONS, sanitizePlayer} from './core.js?v=drum-kits-1';
 import {normalizeBank} from './world-bank.js?v=xbox-tuning-1';
 import {getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs?v=song-tempos-1';
-import {songPage} from '../camera/song-sets.mjs';
+import {songPage,readOrder,legacyArrangement} from '../camera/song-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
@@ -31,14 +31,14 @@ function musicalSettings(player) {
 export function applyPersonal(player, record) {
   const {scale, tonic, voicing, role, kit, transpose, velocity, buttons, axes, padPreset, sequence, accompaniment} = record.settings;
   const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
-  return sanitizePlayer({
+  return restoreSongButtons(sanitizePlayer({
     ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
     transition:record.settings.transition,
     songId:record.settings.songId, songPage:record.settings.songPage, songEdits:record.settings.songEdits,
     noteSound:record.settings.noteSound ?? player.noteSound, chordSound:record.settings.chordSound ?? player.chordSound,
     accompaniment:accompaniment && {...accompaniment,source:accompaniment.source==='self'?player.id:accompaniment.source},
     sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
-  }, player.id);
+  }, player.id));
 }
 
 // Keep View, Menu and the stick switches independent of the song. User-assigned
@@ -62,6 +62,35 @@ function chordButton(chord) {
 }
 const fingerprint = button => JSON.stringify([button.label, button.notes ?? button.note]);
 
+// Older sessions cached each physical button. Only replace a complete
+// factory page, never an unknown manual assignment or imported score.
+function matchesOldPage(player,song,slots) {
+  if (!slots.length || song.origin==='imported') return false;
+  const {steps,palette}=legacyArrangement(song);
+  const start=player.songPage*slots.length;
+  return start<steps.length && slots.every((id,i)=>{
+    const chord=palette[steps[(start+i)%steps.length][0]];
+    const original=fingerprint(chordButton(chord)), edit=player.songEdits?.[start+i];
+    return fingerprint(player.buttons[id])===(edit?.base===original ? fingerprint(edit.button) : original);
+  });
+}
+
+// Edited pages need their original indices, even for a pencil edit on a
+// different page. A saved arrangement has priority in the common reader.
+export function retainSongLayout(player,song) {
+  return Boolean(player.songEdits) && matchesOldPage(player,song,songSlots(player));
+}
+
+export function restoreSongButtons(player) {
+  if (!player.songId || player.songEdits || player.songId.startsWith('imported-')) return player;
+  const song=playerSong(player), slots=songSlots(player), size=slots.length;
+  if (!song || !matchesOldPage(player,song,slots)) return player;
+  const {rows}=readOrder(song,size,songScope(player));
+  const page=player.songPage*size<rows.length ? player.songPage : 0;
+  const chords=songPage(song,size,page,songScope(player));
+  return {...player,songPage:page,buttons:songButtons(player,slots,chords,page)};
+}
+
 // A pencil edit belongs to one step. Changing the chord at that step in
 // Arrange takes precedence. Sound and duration stay with the physical pad.
 export function rememberSongEdits(player, indices, storage, activeChords) {
@@ -69,7 +98,7 @@ export function rememberSongEdits(player, indices, storage, activeChords) {
   if (!song) return;
   const slots = songSlots(player);
   if (!slots.length) return;
-  const chords = activeChords || songPage(song, slots.length, player.songPage, songScope(player));
+  const chords = activeChords || songPage(song, slots.length, player.songPage, songScope(player),{retainLayout:retainSongLayout(player,song)});
   const edits = player.songEdits || {};
   for (const index of indices) {
     const position = slots.indexOf(index), button = player.buttons[index];

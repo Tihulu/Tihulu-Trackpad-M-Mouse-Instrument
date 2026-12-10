@@ -9,8 +9,8 @@ import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChor
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets} from "./camera-presets.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {createSongWorkspace} from "./song-workspace.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
+import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets} from "./camera-presets.mjs";
+import {createSongWorkspace} from "./song-workspace.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
 import {createStageLegend, effectGesture, effectNames, effectReadout} from "./legend.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";

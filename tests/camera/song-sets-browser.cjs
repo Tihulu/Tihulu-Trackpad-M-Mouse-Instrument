@@ -70,11 +70,12 @@ async function check(url) {
     await active(0);
     assert.match(await page.locator('.ss-source').getAttribute('href'),/^https:\/\//);
     const first=await labels();
-    assert.equal(first.length,5);
+    assert.deepEqual(first,['G','B/F#','C/G','Cm/G','G']);
+    assert.equal(await sets.locator('.ss-set').count(),2);
     await click('.ss-next');await active(1);
     const second=await labels();
-    assert.notDeepEqual(first,second);
-    await click('.ss-set[data-page="2"]');await active(2);
+    assert.deepEqual(second.slice(0,3),['B/F#','C/G','Cm/G']);
+    await click('.ss-set[data-page="0"]');await active(0);
     await click('.ss-prev');
     assert.deepEqual(await labels(),second);
 
@@ -94,8 +95,9 @@ async function check(url) {
     await chooseOutput();
     await click('.ss-play');await page.locator('.fingerChip.setPlaying').waitFor();
     assert.ok((await sounding()).length>1);
-    await click('.ss-next');await active(2);
+    await click('.ss-next');await active(0);
     assert.equal(await sets.getAttribute('data-playing'),'true');
+    assert.deepEqual(await sounding(),[43,55,59,62]);
     await click('.ss-stop');assert.deepEqual(await sounding(),[]);
     await page.locator('#layout:enabled').waitFor();
 
@@ -139,7 +141,7 @@ async function check(url) {
       return plan;
     });
     assert.ok(seed.loop && seed.follow);
-    await click('#freeWorkspace');await active(2);
+    await click('#freeWorkspace');await active(0);
     assert.equal(await page.locator('#stageSongSets').isVisible(),false);
     await click('#openStage');await click('#performPiece');await active(0);
     await click('.ss-play');await active(1);await active(2);await active(0);
@@ -168,7 +170,7 @@ async function check(url) {
     await page.evaluate(()=>window.fist=true);await page.waitForTimeout(460);
     assert.deepEqual(await sounding(),[]);
     await click('#songPanic');
-    await click('#freeWorkspace');await active(2);
+    await click('#freeWorkspace');await active(0);
     await click('#openPresets');await select('#presetGroup','all');
     await select('#presetChoice','kimseye-etmem-sikayet');await click('#songWorkspace');
     await page.locator('#songPlay').waitFor();

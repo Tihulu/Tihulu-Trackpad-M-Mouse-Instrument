@@ -1,8 +1,8 @@
 import {cameraLanguage,cameraText,putCameraText,translateControls} from "./camera-language.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
+import {SONG_REPERTOIRE,songTempoLabel} from "./song-repertoire.mjs";
 import {studioScales} from "./scale-catalog.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {createSongTransport} from "./song-player.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
-import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
+import {initialFingerBank,fingerSteps,mountFingerSets} from "./camera-presets.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
 import {createSongDraft,normalizeSongDraft,compileSong,compileRepertoireBank,songID,songStyles,songTunings,songMeters,songNotes,
   tuningOffsets,songChordDefinition,songChordPitches,setSongChord} from "./song-library.f05dd86f0018a05327ee35309fc6d62a1330b345.mjs";
@@ -561,7 +561,7 @@ export function createSongWorkspace({element,acquireOutput,releaseSetOutput,stop
       const scoreDraft=score && !setup ? {...draft,tempo:item.bpm} : draft;
       const next=score ? compileSong(scoreDraft) : compileSet(item,
         setup && !setup.handSets ? setup.assignments : initialFingerBank(item,setup?.handSets),
-        setup?.tempo,fingerSteps(item,setup?.handSets?.page));
+        setup?.tempo,fingerSteps(item,setup?.handSets?.page,setup?.handSets));
       const changed=piece.id!==item.id;
       if (active || isBusy()) {
         await stopAll("Stopped.");

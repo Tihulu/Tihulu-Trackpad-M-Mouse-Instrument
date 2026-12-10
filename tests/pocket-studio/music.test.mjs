@@ -491,7 +491,7 @@ test('two chord pads drive their own arp, bass and drum tracks on one transport'
   };
   engine.setDrumPattern(0,pattern('kick'));engine.setDrumPattern(1,pattern('lowTom'));
   const song=SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53');
-  const tuned=songBank(song,0,5).pads[19].notes;
+  const tuned=songBank(song,0,5).pads[17].notes;
   engine.setDirectChords(false,1);
   engine.chordOn('first',tuned,100,0);engine.chordOn('second',[64.25,67],100,1);
   advance(126);
@@ -515,7 +515,7 @@ test('two pad banks preserve separate per-voice bends, sustain and note owners',
   await engine.start();route('chords','helper');
   engine.setRoute('chords',{tuned:true,members:'5-9,11-13'});
   const bank=songBank(SONG_REPERTOIRE.find(s=>s.scaleId==='tr.nihavend-song53'),0,5);
-  const notes=bank.pads[19].notes;
+  const notes=bank.pads[17].notes;
   assert.ok(notes.length>=3);
   engine.chordOn('one',notes,100,0);engine.chordOn('two',[notes[0],61.125],100,1);
   engine.control('helper','sustain',1,'pedal');
@@ -864,6 +864,32 @@ test('resetting a family macro preserves a legacy CC claim, other macros and hel
   engine.chordOn('extra',[67.25]);
   assert.ok(isMessage(wire,[0xb6,104,72]));
   assert.equal(wire.some(bytes=>bytes[1]===103),false);
+});
+
+test('Veridis Quo plays four even arpeggio voices and a separate D–G–A–F–E bass across the turnaround',async t=>{
+  const {engine,wire,advance,route}=setup(t);
+  const song=SONG_REPERTOIRE.find(s=>s.id==='daft-punk-veridis-quo');
+  const {pads}=songBank(song);
+  await engine.start();route('chords','arp','bass');
+  engine.setTempo(120);
+  engine.setTransition({smooth:true,retriggerCommon:true,toleranceMs:50});
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/8'});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/8'});
+  const expected=[[50,57,62,65],[43,55,59,62],[45,52,57,60],[41,53,57,60],[40,52,57,60],[50,57,62,65]];
+  const bass=[38,43,45,41,40,38];
+  for(const [i,beats] of [4,4,4,2,2,4].entries()){
+    wire.length=0;
+    if(i)engine.chordOff('order:0',true);
+    engine.chordOn('order:0',pads[i].notes);
+    await Promise.resolve();
+    // Change 1 ms ahead of the next pulse, including at the loop boundary.
+    advance(beats*500-(i===0?1:0));
+    assert.deepEqual(notesFor(wire,0x90),expected[i]);
+    assert.deepEqual(notesFor(wire,0x91),Array(beats/2).fill(expected[i]).flat());
+    assert.deepEqual(notesFor(wire,0x92),Array(beats*2).fill(bass[i]));
+  }
+  engine.chordOff('order:0',false,true);advance(300);
+  assert.equal(engine.voices.size,0);
 });
 
 test('song changes preserve the timing of the arp, bass and note-triggered drums through short passing notes',async t=>{
