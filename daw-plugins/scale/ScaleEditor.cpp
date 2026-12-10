@@ -10,22 +10,71 @@ namespace tihulu::scale {
 // stable host/catalog order, so bind its explicit IDs in both directions.
 class SoundChoiceAttachment final : private juce::ComboBox::Listener {
 public:
-    SoundChoiceAttachment(juce::RangedAudioParameter& parameter, juce::ComboBox& menu)
-        : combo(menu), attachment(parameter, [this](float value) {
-            const juce::ScopedValueSetter<bool> guard(updating, true);
-            combo.setSelectedId(juce::roundToInt(value) + 1, juce::sendNotificationSync);
-        }) {
-        attachment.sendInitialUpdate();
+    SoundChoiceAttachment(Parameters& state, juce::ComboBox& filter, juce::ComboBox& menu)
+        : banks(filter), combo(menu),
+          baseLink(*state.getParameter("sound"), [this](float value) {
+              base = juce::roundToInt(value);
+              if (extra == 0) refresh();
+          }),
+          extraLink(*state.getParameter("extraSound"), [this](float value) { extra = juce::roundToInt(value); refresh(); }) {
+        banks.addItem("All banks", 1);
+        for (int i = 0; i < soundGroupCount; ++i)
+            banks.addItem(juce::String::fromUTF8(soundGroups[i].label), i + 2);
+        banks.setSelectedId(1, juce::dontSendNotification);
+        populate();
+        baseLink.sendInitialUpdate();
+        extraLink.sendInitialUpdate();
+        banks.addListener(this);
         combo.addListener(this);
     }
-    ~SoundChoiceAttachment() override { combo.removeListener(this); }
+    ~SoundChoiceAttachment() override {
+        banks.removeListener(this);
+        combo.removeListener(this);
+    }
 private:
+    juce::ComboBox& banks;
     juce::ComboBox& combo;
-    bool updating = false;
-    juce::ParameterAttachment attachment;
-    void comboBoxChanged(juce::ComboBox*) override {
-        if (!updating && combo.getSelectedId() > 0)
-            attachment.setValueAsCompleteGesture(static_cast<float>(combo.getSelectedId() - 1));
+    int base = 0, extra = 0;
+    juce::ParameterAttachment baseLink, extraLink;
+
+    void populate() {
+        combo.clear(juce::dontSendNotification);
+        const int filter = banks.getSelectedId() - 2;
+        for (int group = 0; group < soundGroupCount; ++group) {
+            if (filter >= 0 && filter != group) continue;
+            if (filter < 0) combo.addSectionHeading(juce::String::fromUTF8(soundGroups[group].label));
+            for (int i = 0; i < soundCount; ++i) {
+                const auto& sound = sounds[i];
+                if (std::string_view(soundGroups[group].id) != sound.group) continue;
+                combo.addItem(juce::String::fromUTF8(sound.label), i + 1);
+            }
+        }
+    }
+    void refresh(bool reveal = true) {
+        const int selected = SoundChoice::index(base, extra);
+        const auto& sound = sounds[selected];
+        // Browsing a bank is silent. Automation outside the filter must
+        // still reveal the actual playing sound and its correct menu ID.
+        const int filter = banks.getSelectedId() - 2;
+        bool visible = filter < 0 || std::string_view(soundGroups[filter].id) == sound.group;
+        if (reveal && !visible) {
+            banks.setSelectedId(1, juce::dontSendNotification);
+            populate();
+            visible = true;
+        }
+        combo.setTextWhenNothingSelected(juce::String("Current: ") + juce::String::fromUTF8(sound.label));
+        combo.setSelectedId(visible ? selected + 1 : 0, juce::dontSendNotification);
+    }
+    void comboBoxChanged(juce::ComboBox* changed) override {
+        if (changed == &banks) {
+            populate();
+            refresh(false);
+            return;
+        }
+        const int index = combo.getSelectedId() - 1;
+        if (index < 0 || index >= soundCount) return;
+        if (index < SoundChoice::baseCount) baseLink.setValueAsCompleteGesture(static_cast<float>(index));
+        extraLink.setValueAsCompleteGesture(static_cast<float>(SoundChoice::extraFor(index)));
     }
 };
 
@@ -45,9 +94,12 @@ public:
         setupLabel(scaleLabel, "Scale / makam");
         setupLabel(tonicLabel, "Tonic");
         setupLabel(levelLabel, "Output level");
-        for (auto* component : std::initializer_list<juce::Component*>{&pitch, &sounds, &scales, &roots, &lock, &level, &keys, &silence, &hint})
+        for (auto* component : std::initializer_list<juce::Component*>{&pitch, &banks, &sounds, &scales, &roots, &lock, &level, &keys, &silence, &hint})
             addAndMakeVisible(*component);
         pitch.setName("Pitch source");
+        banks.setName("Sound bank filter");
+        banks.setTooltip("Filter the list without changing the current sound.");
+        banks.setWantsKeyboardFocus(true);
         sounds.setName("Instrument / sound bank");
         sounds.setTooltip("Choose a sound. Existing notes keep their original instrument; the next note uses this selection.");
         sounds.setWantsKeyboardFocus(true);
@@ -56,20 +108,6 @@ public:
         level.setName("Output level");
         pitch.addItemList(pitchModes, 1);
         roots.addItemList(tonics, 1);
-        // The serialized order is append-only; group the editor independently
-        // so adding a bank does not change host parameter/program indices.
-        juce::StringArray soundGroups;
-        for (const auto& sound : tihulu::scale::sounds)
-            if (!soundGroups.contains(sound.group)) soundGroups.add(sound.group);
-        for (const auto& group : soundGroups) {
-            bool heading = false;
-            for (int i = 0; i < tihulu::scale::soundCount; ++i) {
-                const auto& sound = tihulu::scale::sounds[i];
-                if (group != juce::String::fromUTF8(sound.group)) continue;
-                if (!heading) { sounds.addSectionHeading(juce::String::fromUTF8(sound.groupLabel)); heading = true; }
-                sounds.addItem(juce::String::fromUTF8(sound.label), i + 1);
-            }
-        }
         juce::String previousGroup;
         for (int i = 0; i < static_cast<int>(std::size(presets)); ++i) {
             auto group = juce::String::fromUTF8(presets[i].group);
@@ -83,7 +121,7 @@ public:
         level.setTextBoxStyle(juce::Slider::TextBoxRight, false, 72, 24);
         level.setTextValueSuffix(" dB");
         pitchLink = std::make_unique<ComboLink>(p.state, "pitchSource", pitch);
-        soundLink = std::make_unique<SoundChoiceAttachment>(*p.state.getParameter("sound"), sounds);
+        soundLink = std::make_unique<SoundChoiceAttachment>(p.state, banks, sounds);
         scaleLink = std::make_unique<ComboLink>(p.state, "scale", scales);
         rootLink = std::make_unique<ComboLink>(p.state, "tonic", roots);
         lockLink = std::make_unique<Parameters::ButtonAttachment>(p.state, "lock", lock);
@@ -116,7 +154,10 @@ public:
         silence.setBounds(heading.removeFromRight(110).reduced(0, 5));
         title.setBounds(heading);
         auto soundLine = area.removeFromTop(50);
-        soundLabel.setBounds(soundLine.removeFromTop(19)); sounds.setBounds(soundLine.reduced(0, 1));
+        soundLabel.setBounds(soundLine.removeFromTop(19));
+        banks.setBounds(soundLine.removeFromLeft(220).reduced(0, 1));
+        soundLine.removeFromLeft(9);
+        sounds.setBounds(soundLine.reduced(0, 1));
         auto line = area.removeFromTop(50);
         auto left = line.removeFromLeft(156);
         modeLabel.setBounds(left.removeFromTop(19)); pitch.setBounds(left.reduced(0, 1));
@@ -140,7 +181,7 @@ private:
     juce::MidiKeyboardComponent keys;
     tihulu::scale::ScaleMidiPanel panel;
     juce::Label title, modeLabel, soundLabel, scaleLabel, tonicLabel, levelLabel, hint;
-    juce::ComboBox pitch, sounds, scales, roots;
+    juce::ComboBox pitch, banks, sounds, scales, roots;
     juce::ToggleButton lock;
     juce::TextButton silence;
     juce::Slider level;

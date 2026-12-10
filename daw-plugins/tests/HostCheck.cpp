@@ -135,7 +135,9 @@ void checkScale(Host& host, const juce::String& path)
 {
     auto player = host.open(path, "Tihulu Scale Piano");
     auto& instrument = parameter(*player, "Instrument");
-    require(instrument.getNumSteps() >= 40 && player->getNumPrograms() == instrument.getNumSteps(),
+    auto& expansion = parameter(*player, "Expansion");
+    require(instrument.getNumSteps() == 50 && expansion.getNumSteps() == 47 && expansion.getValue() == 0.0f &&
+            player->getNumPrograms() == instrument.getNumSteps() + expansion.getNumSteps() - 1,
             "Scale Piano's full sound bank is not exposed to the VST3 host");
     require(peak(render(*player, 1)) < 1.0e-6f, "Piano should start silent");
     const auto attack = juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100));
@@ -169,6 +171,21 @@ void checkScale(Host& host, const juce::String& path)
     const auto recorded = render(*recalled, 48, oneMessage(cSharp));
     require(peak(recorded) > 0.001f, "The distributed VST3 lacks its recorded-kanun audio");
     render(*recalled, 96, oneMessage(juce::MidiMessage::allSoundOff(1)));
+
+    choose(*recalled, "Expansion", "Zurna");
+    const auto chosenExpansion = parameter(*recalled, "Expansion").getValue();
+    const auto expanded = render(*recalled, 48, oneMessage(cSharp));
+    require(chosenExpansion > 0 && peak(expanded) > 0.001f && expanded != recorded,
+            "The expanded instrument did not replace the recorded Kanun");
+    render(*recalled, 96, oneMessage(juce::MidiMessage::allSoundOff(1)));
+    juce::MemoryBlock expandedState;
+    recalled->getStateInformation(expandedState);
+    choose(*recalled, "Expansion", "Use Instrument");
+    recalled->setStateInformation(expandedState.getData(), static_cast<int>(expandedState.getSize()));
+    require(std::abs(parameter(*recalled, "Expansion").getValue() - chosenExpansion) < 1.0e-5f &&
+            std::abs(parameter(*recalled, "Instrument").getValue() - selectedSound) < 1.0e-5f,
+            "Expansion recall lost a sound parameter");
+    choose(*recalled, "Expansion", "Use Instrument");
 
     // Test incoming tuning on a sustained, unpaired sound; the separately
     // checked recording has its own naturally finite recorded duration.

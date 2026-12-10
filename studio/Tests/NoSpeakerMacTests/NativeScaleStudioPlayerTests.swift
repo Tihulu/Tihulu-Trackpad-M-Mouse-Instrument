@@ -85,6 +85,27 @@ private final class ManualTestOutput {
 }
 
 @MainActor
+@Test func nativeScaleAllBankChoicesPersistByIDWithoutTouchingMIDIOrPlaying() throws {
+    let suite = "ScaleSoundChoiceTests-" + UUID().uuidString
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
+    let fixture = ManualTestOutput(), view = UUID()
+    fixture.preferences = preferences
+    let player = fixture.player
+    for group in ScaleSoundBank.groups {
+        for patch in ScaleSoundBank.patches where patch.group == group.id {
+            #expect(player.selectSound(patch.id, owner: view, session: player.panelSession))
+            #expect(player.soundID == patch.id && fixture.selectedSounds.last == patch.id)
+            let restored = ManualTestOutput()
+            restored.preferences = preferences
+            #expect(restored.player.soundID == patch.id)
+            #expect(restored.opens == 0 && restored.bytes.isEmpty && restored.localNotes.isEmpty)
+        }
+    }
+    #expect(fixture.opens == 0 && fixture.bytes.isEmpty && fixture.localNotes.isEmpty)
+}
+
+@MainActor
 @Test func nativeScaleSoundSwitchReleasesOwnedNotesWithoutChangingMIDIProgramOrTuning() throws {
     let fixture = ManualTestOutput(), view = UUID(), gesture = UUID(), other = UUID()
     let player = fixture.player, session = player.panelSession

@@ -80,7 +80,7 @@ Engine prepared(const char* id) {
 
 int main() {
     try {
-        check(soundCount >= 40, "Expanded sound bank is missing");
+        check(soundCount == 96, "Expanded sound bank is missing");
         std::set<std::string> ids, groups;
         const auto& samples = DecodedSoundSamples::shared();
         check(samples.available(0), "Bundled recorded kanun failed to decode");
@@ -116,12 +116,12 @@ int main() {
             render(engine, static_cast<int>((Engine::maximumReleaseSeconds() + 0.01) * rate));
             check(engine.activeVoices() == 0, std::string(sound.id) + " did not release within the advertised tail");
         }
-        check(groups.size() == 10, "A sound bank is missing from the generated catalog");
-        // All eight Turkish entries retain their own signal path. A plucked
+        check(groups.size() == 14, "A sound bank is missing from the generated catalog");
+        // All sixteen Turkish entries retain their own signal path. A plucked
         // name must not hold an organ-like plateau, and the wind/bowed names
         // must not inherit a pluck's automatic retirement.
-        const std::set<std::string> plucked {"baglama", "oud", "kanun", "tanbur"};
-        const std::set<std::string> sustained {"ney", "kemence", "mey"};
+        const std::set<std::string> plucked {"baglama", "oud", "kanun", "tanbur", "cura", "divan-sazi", "cumbus"};
+        const std::set<std::string> sustained {"ney", "kemence", "mey", "kabak-kemane", "yayli-tanbur", "kaval", "zurna", "tulum"};
         int turkishCount = 0;
         for (const auto& sound : sounds) if (std::string_view(sound.group) == "turkish") {
             ++turkishCount;
@@ -144,7 +144,7 @@ int main() {
                 check(sustained.count(sound.id) && sound.naturalDecay == 0 && late > rms(body, 14400) * 0.8,
                       std::string(sound.id) + " has a plucked envelope under its wind/bowed name");
         }
-        check(turkishCount == 8, "The complete Turkish instrument bank is not present");
+        check(turkishCount == 16, "The complete Turkish instrument bank is not present");
 
         auto piano = prepared("grand-piano"), organ = prepared("drawbar-organ");
         piano.noteOn(0, 69, 100, incoming); organ.noteOn(0, 69, 100, incoming);

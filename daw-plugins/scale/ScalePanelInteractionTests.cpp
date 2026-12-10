@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ScaleSoundCatalogue.h"
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -98,11 +99,16 @@ int main() {
         check(pitch->getWantsKeyboardFocus(),"Pitch control is not keyboard focusable");
         check(raw(*processor,"panelSpring") == 1 && raw(*processor,"panelPitch") == 0,"Spring bend must be the default");
         auto* sound = find<juce::ComboBox>(*editor,"Instrument / sound bank");
+        auto* banks = find<juce::ComboBox>(*editor,"Sound bank filter");
+        check(banks && banks->getNumItems() == 15 && banks->getWantsKeyboardFocus(),
+              "All banks and fourteen families must be keyboard accessible");
         check(sound && sound->getNumItems() == soundCount && sound->getWantsKeyboardFocus(),
               "Instrument selector is incomplete or inaccessible to the keyboard");
         for (int i = 0; i < soundCount; ++i) {
+            const auto base = raw(*processor,"sound");
             sound->setSelectedId(i + 1,juce::sendNotificationSync);
-            check(raw(*processor,"sound") == i,"Grouped sound menu selected a different instrument");
+            check(processor->getCurrentProgram() == i && raw(*processor,"sound") == (i < 50 ? i : base) &&
+                  raw(*processor,"extraSound") == std::max(0, i - 49), "Grouped sound menu selected a different instrument");
             const int hostChoice = (i + 17) % soundCount;
             processor->setCurrentProgram(hostChoice);
             check(sound->getSelectedId() == hostChoice + 1 &&
@@ -110,6 +116,30 @@ int main() {
                   "Host instrument choice displayed the wrong grouped menu label");
         }
         processor->setCurrentProgram(0);
+        ParameterGestureTrace extraTrace(parameter(*processor,"extraSound"));
+        std::array<bool, soundCount> visited{};
+        for (int bank = 2; bank <= banks->getNumItems(); ++bank) {
+            banks->setSelectedId(bank, juce::sendNotificationSync);
+            check(processor->getCurrentProgram() == 0 && sound->getNumItems() > 0,
+                  "Browsing a family changed the instrument or showed an empty bank");
+            for (int row = 0; row < sound->getNumItems(); ++row) {
+                const int index = sound->getItemId(row) - 1;
+                check(index >= 0 && index < soundCount && !visited[index] &&
+                      banks->getText() == juce::String::fromUTF8(sounds[index].groupLabel) &&
+                      sound->getItemText(row) == juce::String::fromUTF8(sounds[index].label),
+                      "A filtered bank duplicated, relabelled or misplaced an instrument");
+                visited[index] = true;
+            }
+        }
+        check(std::all_of(visited.begin(), visited.end(), [](bool shown) { return shown; }),
+              "A sound is missing from all filters");
+        const int filteredID = sound->getItemId(0);
+        sound->setSelectedId(filteredID, juce::sendNotificationSync);
+        check(processor->getCurrentProgram() == filteredID - 1 && extraTrace.completedAt(filteredID - 50),
+              "Filtered expansion selection did not complete its host gesture");
+        processor->setCurrentProgram(0);
+        check(banks->getSelectedId() == 1 && sound->getSelectedId() == 1 && sound->getNumItems() == soundCount,
+              "Host automation outside the filter left a stale instrument displayed");
         ParameterGestureTrace pitchTrace(parameter(*processor,"panelPitch"));
 
         // A release outside the control must centre the complete 14-bit bend.

@@ -33,6 +33,7 @@ public struct PublishedStudioAsset: Equatable, Sendable {
         "mobile-studio/pad-editor.js",
         "mobile-studio/pad-library.js",
         "mobile-studio/pad-presets.js",
+        "mobile-studio/pad-sounds.js",
         "mobile-studio/native-panel.html",
         "mobile-studio/native-panel.js",
         "mobile-studio/paired-panel.html",

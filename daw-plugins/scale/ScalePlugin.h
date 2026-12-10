@@ -8,6 +8,19 @@ namespace tihulu::scale {
 using Parameters = juce::AudioProcessorValueTreeState;
 extern const juce::StringArray tonics, pitchModes;
 
+// Keep version 2's normalized automation at exactly n/49. The additional
+// choice overrides it only when non-zero. Never renumber either range.
+struct SoundChoice {
+    static constexpr int baseCount = 50;
+    static constexpr int extraCount = 46;
+    static_assert(soundCount == baseCount + extraCount, "Add a new parameter to extend the automated bank");
+    static int index(int base, int extra) {
+        return extra > 0 ? baseCount - 1 + juce::jlimit(1, extraCount, extra)
+                         : juce::jlimit(0, baseCount - 1, base);
+    }
+    static int extraFor(int index) { return juce::jmax(0, index - baseCount + 1); }
+};
+
 struct KeyEvent {
     int key = 0, velocity = 0;
     std::uint32_t generation = 0;
@@ -84,6 +97,7 @@ private:
     const std::atomic<float>* lock = state.getRawParameterValue("lock");
     const std::atomic<float>* level = state.getRawParameterValue("level");
     const std::atomic<float>* sound = state.getRawParameterValue("sound");
+    const std::atomic<float>* extraSound = state.getRawParameterValue("extraSound");
     std::array<const std::atomic<float>*, std::size(tihulu::scale::panelControls)> panelValues{};
     const std::atomic<float>* panelLow = state.getRawParameterValue("panelLow");
     const std::atomic<float>* panelHigh = state.getRawParameterValue("panelHigh");

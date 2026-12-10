@@ -2,7 +2,10 @@
 import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 import {PIANO_PRESETS,PIANO_GROUPS} from './sound-bank.js';
+import {CHORD_PATCHES} from '../mobile-studio/pad-sounds.js';
 export {PIANO_PRESETS,PIANO_GROUPS};
+export const CHORD_PRESETS=Object.freeze([...CHORD_PATCHES,...PIANO_PRESETS]);
+const chordPresets = new Map(CHORD_PRESETS.map(p=>[p.id,p]));
 // Member channels carry a single tuned pitch. Channel 1 carries common expression.
 export const PIANO_CHANNELS = Object.freeze([2,3,4,5,6,7,8,9,11,12,13,14,15,16]);
 export const MIDI_BEND_RANGE = 12;
@@ -100,10 +103,13 @@ class Synth {
     };
     source.start(t);this.register(voice);return voice;
   }
+  get atCapacity(){return this.live.size>=64;}
   register(voice) {
     // Long release envelopes remain audible without admitting unbounded polyphony.
-    if(this.live.size>=64){
-      const previous=this.live.values().next().value;
+    if(this.atCapacity){
+      // An audition must yield to the next live key, even during release.
+      const previous=[...this.live].find(v=>v.audition) || this.live.values().next().value;
+      previous.audition?.();
       previous.stop(true);this.live.delete(previous);
     }
     this.live.add(voice);
@@ -264,6 +270,35 @@ export class PianoEngine {
       return task;
     } catch {this.onStatus('Audio could not start.');return Promise.resolve(false);}
   }
+  // Auditions share the existing graph and recordings, but never claim a
+  // performance key, reconfigure the selected sound, or send anything to MIDI.
+  stopPreview(immediate=true){
+    const pending=this.preview;
+    if(!pending)return;
+    this.preview=null;clearTimeout(pending.timer);
+    pending.voice?.stop(immediate);pending.onEnd();
+  }
+  async previewSound(id,pitch=60,onEnd=()=>{}){
+    const sound=presets.get(id);
+    if(!sound || this.mode==='midi' || !Number.isFinite(pitch) || pitch<0 || pitch>127)return false;
+    this.stopPreview();
+    const pending=this.preview={onEnd};
+    const ready=await this.startAudio();
+    if(this.preview!==pending)return false;
+    if(!ready){this.stopPreview();return false;}
+    const synth=this.synth;
+    const bank=sound.kind==='sample'?await this.preloadSamples():null;
+    if(this.preview!==pending)return false;
+    if(synth!==this.synth || synth.atCapacity || synth.ctx.state!=='running' || (sound.kind==='sample'&&!bank)){
+      this.stopPreview();return false;
+    }
+    try{
+      pending.voice=bank?synth.playSample(bank,pitch,100,0):synth.play(sound,pitch,100,0);
+      pending.voice.audition=()=>{if(this.preview===pending)this.stopPreview();};
+      pending.timer=setTimeout(()=>{if(this.preview===pending)this.stopPreview(false);},1050);
+      return true;
+    }catch{this.stopPreview();return false;}
+  }
   preloadSamples() {
     if (this.sampleTask) return this.sampleTask;
     if (!this.synth) return Promise.resolve(null);
@@ -276,7 +311,7 @@ export class PianoEngine {
     }).catch(()=>{
       if (this.synth===synth && this.audioGeneration===generation) {
         this.sampleTask=null;
-        if(this.preset==='kanun-sampled' && this.mode!=='midi')this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');
+        if(this.mode!=='midi' && (this.preset==='kanun-sampled' || [...this.voices].some(v=>v.preset==='kanun-sampled')))this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');
       }
       return null;
     });
@@ -314,8 +349,8 @@ export class PianoEngine {
     }
     this.controlDebts.delete(id);return true;
   }
-  remember(member){
-    const id=this.output?.id??this.output;
+  remember(member,port=this.output){
+    const id=port?.id??port;
     if (!id) return;
     if(!this.debts.has(id))this.debts.set(id,new Set());
     this.debts.get(id).add(member);
@@ -389,28 +424,29 @@ export class PianoEngine {
     for(const voice of [...this.voices])if(!noteInRange(voice.pitch,next))this.retire(voice,true);
     this.syncMelody();this.onChange();return true;
   }
-  noteOn(owner,pitch,velocity=96){
+  noteOn(owner,pitch,velocity=96,padPreset=this.preset){
+    const instrument=chordPresets.get(padPreset) ?? presets.get(this.preset);
     if (!Number.isFinite(pitch)||pitch<0||pitch>127 || !Number.isFinite(velocity)) return false;
     if (velocity<=0) return this.noteOff(owner);
     if (!noteInRange(pitch,this.noteRange)) {this.noteOff(owner);return false;}
     owner=String(owner);
     if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
     if (this.voices.size>=96) return false;
-    const voice={owner,pitch,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
+    const voice={owner,pitch,preset:instrument.id,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
     this.voices.add(voice);this.held.set(owner,voice);
     if (this.melodyOutput) this.syncMelody();
     else if (this.mode!=='internal') this.startMember(voice);
     if (this.mode!=='midi') {
       void this.startAudio();
       const synth=this.synth,soundGeneration=this.soundGeneration,audioGeneration=this.audioGeneration;
-      if (synth && this.preset==='kanun-sampled') {
+      if (synth && instrument.kind==='sample') {
         const play=bank=>{
           if (bank && this.voices.has(voice) && voice.down && this.synth===synth &&
               this.soundGeneration===soundGeneration && this.audioGeneration===audioGeneration)
             voice.sound=synth.playSample(bank,pitch,voice.velocity,this.wheelSemitones);
         };
         if (this.sampleBank) play(this.sampleBank);else void this.preloadSamples().then(play);
-      } else if (synth) voice.sound=synth.play(presets.get(this.preset),pitch,voice.velocity,this.wheelSemitones);
+      } else if (synth) voice.sound=synth.play(instrument,pitch,voice.velocity,this.wheelSemitones);
     }
     this.onChange();return true;
   }
@@ -488,6 +524,7 @@ export class PianoEngine {
     return message;
   }
   panic(){
+    this.stopPreview();
     if(this.mode!=='internal' && this.output){
       const pedalReset=this.sendControl(64,0);
       for(const voice of this.voices) if(voice.member && (voice.down || voice===this.melodyVoice) && !this.send([0x80+voice.member-1,voice.note,0]))this.remember(voice.member);

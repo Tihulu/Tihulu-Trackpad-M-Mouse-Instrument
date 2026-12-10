@@ -89,6 +89,10 @@ Lid Pedal’da **Expression (CC11)** seç. **Channel** değerini nota kaynağın
 
 ## Scale Piano, proje kaydı ve taşınabilir presetler
 
+Bu önizlemede **Instrument / sound bank** bölümünden 14 bankadaki 96 sesten birini seçebilirsin. **All banks** tüm sesleri gösterir. **Turkish instruments** altında 16 seçenek bulunur. **Kanun · recorded** gerçek kayıtları kullanır. Diğer 95 ses modellenmiştir. Bankaya göz atmak sesi değiştirmez. Seçtiğin ses bir sonraki notada başlar.
+
+Eski otomasyonlar için **Instrument** ilk 50 sesi aynı sırada tutar. Eklenen 46 sesi **Expansion** ile otomasyona alabilirsin. Önceki seçime dönmek için **Expansion → Use Instrument** seç.
+
 **Scale catalogue** içinde diziyi ve karar sesini seç. Kromatik düzende dizi dışı tuşları susturmak için **Scale lock**’u aç. Sık aralıklı akortlarda ardışık tuşlar ardışık dereceleri çalar. Sınırlı diziler belgelenen ses aralığının uçlarında durur. Hand Studio’nun otomatik kanalları gibi akortlu MIDI üreten bir kaynaktan çalarken **Incoming MIDI** seç. Synth; tuş şiddetini, pitch bend’i, bend hassasiyetini, expression ve sustain mesajlarını alır. **All notes off** Scale Piano’nun o andaki seslerini bırakır.
 
 DAW projesini kaydettiğinde enstrüman ve kontrolcü ayarları da saklanır. Her Hand, Pocket ve Gamepad FX örneği kendi editörünün verisini tutar. Bir ayarı başka projede kullanmak için eklentinin kendi penceresinde **Preset kaydet…** ile `.tihulu-preset` oluştur. Aynı türdeki başka bir eklentide **Preset yükle…** ile aç. Stüdyoların kendi adlandırılmış presetleri, aranjmanları ve tuş/pad düzenleyicileri de kullanılabilir. Pocket’a bağlanan telefonun kendi seçimleri telefonda saklanır. Projeye döndüğünde cihazlarını yeniden bağla ve kullanacağın kamera, kapak sensörü veya kumanda girişini başlat.
@@ -199,6 +203,10 @@ In Logic, insert **Tihulu Touch Bar** and **Tihulu Lid Pedal** in two MIDI FX sl
 In Lid Pedal, choose **Expression (CC11)**, match the note source's **Channel** (default 1), hold a note and move **Position**. Click **Start lid sensor** on compatible Macs. Keep the editor open and set **Closed angle** and **Open angle** to the lower and higher ends of your comfortable range. **Reverse lid direction** changes the direction. **Manual angle** follows the same calibration, and **Position** supports normalized DAW automation. The 13-inch M2 MacBook Pro (2022, `Mac14,7`) has a physical Touch Bar and uses manual angle or automation for this pedal. [Hardware inventory](https://github.com/Tihulu/Tihulu-Trackpad-M-Mouse-Instrument/blob/c4ee91aa7df133afc06651a93b78a91aad745038/docs/PRODUCT_ACCEPTANCE.md#L379-L382) · [LidAngleSensor compatibility research by Sam Gold](https://github.com/samhenrigold/LidAngleSensor/blob/8e023cefd1b707c008b876e203c6d3b540110915/LidAngleSensor/HardwareCompat.swift#L147-L154)
 
 ## Scale Piano, recall and portable presets
+
+In this preview, **Instrument / sound bank** offers 96 sounds in 14 banks. Choose **All banks** to show the complete list or **Turkish instruments** for its 16 sounds. **Kanun · recorded** uses actual recordings. The other 95 sounds are modeled. Browsing banks leaves the sound unchanged. A new choice starts on the next note.
+
+For automation, **Instrument** keeps the first 50 sounds in their original order. Use **Expansion** to automate the 46 additions. Select **Expansion → Use Instrument** to return to the underlying choice.
 
 Choose **Scale catalogue**, select the tuning and tonic, then enable **Scale lock** to mute out-of-scale keys in chromatic layouts. Dense tunings assign successive degrees to consecutive keys. Finite scales stop at the ends of their documented pitch set. Choose **Incoming MIDI** for a controller that already tunes the notes, including Hand Studio's automatic channels. The synth responds to velocity, pitch bend, bend sensitivity, expression and sustain. **All notes off** releases Scale Piano's voices.
 

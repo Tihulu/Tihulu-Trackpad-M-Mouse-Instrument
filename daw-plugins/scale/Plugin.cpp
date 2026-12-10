@@ -11,9 +11,12 @@ juce::StringArray scaleNames() {
     for (auto& preset : presets) names.add(juce::String::fromUTF8(preset.label));
     return names;
 }
-juce::StringArray soundNames() {
+juce::StringArray soundNames(bool expanded) {
     juce::StringArray names;
-    for (const auto& sound : tihulu::scale::sounds) names.add(juce::String::fromUTF8(sound.label));
+    if (expanded) names.add("Use Instrument");
+    const int start = expanded ? SoundChoice::baseCount : 0;
+    const int end = expanded ? soundCount : SoundChoice::baseCount;
+    for (int index = start; index < end; ++index) names.add(juce::String::fromUTF8(sounds[index].label));
     return names;
 }
 
@@ -36,7 +39,9 @@ Parameters::ParameterLayout layout() {
     params.add(std::make_unique<juce::AudioParameterInt>(id("panelHigh"), "Highest note", 0, 127, 127));
     // Append a new AU version, preserving every existing parameter's identity/order.
     params.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("sound", 2),
-        "Instrument", soundNames(), 0));
+        "Instrument", soundNames(false), 0));
+    params.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("extraSound", 3),
+        "Expansion", soundNames(true), 0));
     return params;
 }
 
@@ -82,10 +87,15 @@ int ScalePlugin::getNumPrograms() { return tihulu::scale::soundCount; }
 int ScalePlugin::getCurrentProgram() { return soundIndex(); }
 
 void ScalePlugin::setCurrentProgram(int index) {
-    if (index >= 0 && index < tihulu::scale::soundCount) {
-        auto* parameter = state.getParameter("sound");
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(index)));
-    }
+    if (index < 0 || index >= soundCount) return;
+    const auto set = [this](const char* id, int value) {
+        auto* parameter = state.getParameter(id);
+        const auto normalized = parameter->convertTo0to1(static_cast<float>(value));
+        if (parameter->getValue() != normalized) parameter->setValueNotifyingHost(normalized);
+    };
+    // Update the underlying choice before lifting the override.
+    if (index < SoundChoice::baseCount) set("sound", index);
+    set("extraSound", SoundChoice::extraFor(index));
 }
 
 const juce::String ScalePlugin::getProgramName(int index) {
@@ -107,11 +117,10 @@ void ScalePlugin::getStateInformation(juce::MemoryBlock& output) {
                                        static_cast<int>(param.getProperty("value")));
         saved.setProperty("catalogID", presets[index].id, nullptr);
     }
-    if (auto param = saved.getChildWithProperty("id", "sound"); param.isValid()) {
-        const int index = juce::jlimit(0, tihulu::scale::soundCount - 1,
-            static_cast<int>(param.getProperty("value")));
-        saved.setProperty("soundID", tihulu::scale::sounds[index].id, nullptr);
-    }
+    const auto base = static_cast<int>(saved.getChildWithProperty("id", "sound")["value"]);
+    const auto extra = static_cast<int>(saved.getChildWithProperty("id", "extraSound")["value"]);
+    saved.setProperty("baseSoundID", sounds[SoundChoice::index(base, 0)].id, nullptr);
+    saved.setProperty("soundID", sounds[SoundChoice::index(base, extra)].id, nullptr);
     if (auto xml = saved.createXml()) copyXmlToBinary(*xml, output);
 }
 
@@ -139,11 +148,14 @@ void ScalePlugin::setStateInformation(const void* data, int length) {
         for (const auto& control : tihulu::scale::panelControls) ensure(control.parameter, control.initial);
         ensure("panelSpring", 1); ensure("panelLow", 0); ensure("panelHigh", 127);
         ensure("sound", 0);
+        ensure("extraSound", 0);
         // Sound identity is independent of scale/makam identity. Legacy
         // projects and unknown IDs deliberately restore Grand piano.
-        const auto soundID = saved["soundID"].toString().toStdString();
-        saved.getChildWithProperty("id", "sound").setProperty("value",
-            tihulu::scale::soundIndexForID(soundID), nullptr);
+        const int selected = soundIndexForID(saved["soundID"].toString().toStdString());
+        const int base = selected < SoundChoice::baseCount ? selected
+            : soundIndexForID(saved["baseSoundID"].toString().toStdString());
+        saved.getChildWithProperty("id", "sound").setProperty("value", base < SoundChoice::baseCount ? base : 0, nullptr);
+        saved.getChildWithProperty("id", "extraSound").setProperty("value", SoundChoice::extraFor(selected), nullptr);
         const auto spring = saved.getChildWithProperty("id", "panelSpring");
         if (static_cast<float>(spring["value"]) >= 0.5f)
             saved.getChildWithProperty("id", "panelPitch").setProperty("value", 0, nullptr);
@@ -159,7 +171,8 @@ Tuning ScalePlugin::tuning() const {
 }
 
 int ScalePlugin::soundIndex() const {
-    return juce::jlimit(0, tihulu::scale::soundCount - 1, juce::roundToInt(sound->load()));
+    const int extra = juce::roundToInt(extraSound->load());
+    return SoundChoice::index(juce::roundToInt(sound->load()), extra);
 }
 
 void ScalePlugin::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {

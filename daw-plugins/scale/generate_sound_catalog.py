@@ -6,9 +6,22 @@ from pathlib import Path, PurePosixPath
 
 
 LEGACY_IDS = (
-    "grand-piano", "electric-piano", "drawbar-organ", "baglama", "oud",
-    "kanun-sampled", "kanun", "ney", "tanbur", "kemence", "mey",
-    "analog-lead", "warm-pad", "pulse-keys", "sub-bass",
+    "grand-piano", "electric-piano", "drawbar-organ", "baglama", "oud", "kanun-sampled", "kanun",
+    "ney", "tanbur", "kemence", "mey", "analog-lead", "warm-pad", "pulse-keys", "sub-bass",
+    "bright-piano", "upright-piano", "reed-electric-piano", "clavinet", "harpsichord", "church-organ",
+    "reed-organ", "accordion", "nylon-guitar", "steel-guitar", "muted-guitar", "harp", "mandolin",
+    "violin", "viola", "cello", "string-ensemble", "flute", "clarinet", "oboe", "bassoon", "trumpet",
+    "french-horn", "trombone", "marimba", "vibraphone", "glockenspiel", "tubular-bell", "celesta",
+    "finger-bass", "picked-bass", "acoustic-bass", "glass-pad", "soft-lead", "saw-pad",
+)
+EXPANSION_IDS = (
+    "cura", "divan-sazi", "cumbus", "kabak-kemane", "yayli-tanbur", "kaval", "zurna", "tulum",
+    "sitar", "sarod", "bouzouki-warm", "charango", "koto", "shamisen", "balalaika", "santur",
+    "clean-electric", "jazz-guitar", "funk-guitar", "chorus-guitar", "overdrive-guitar", "fuzz-guitar",
+    "choir-ah", "choir-oo", "chamber-choir", "vocal-air", "vocoder", "kalimba-bright", "handpan", "steel-pan",
+    "music-box", "wood-block", "crystal-bowl", "felt-grand", "tack-piano", "fm-keys", "harmonica",
+    "bandoneon", "pizzicato", "double-bass", "piccolo", "alto-sax", "tenor-sax", "bass-clarinet",
+    "muted-trumpet", "tuba",
 )
 MAX_PARTIALS = 16
 
@@ -37,8 +50,11 @@ def generate(source, output):
     entries = bank["presets"]
     if not entries or len(entries) > 256 or len({p["id"] for p in entries}) != len(entries):
         raise ValueError("Missing, repeated or unbounded sound IDs")
-    if tuple(p["id"] for p in entries[:len(LEGACY_IDS)]) != LEGACY_IDS:
+    automated_ids = LEGACY_IDS + EXPANSION_IDS
+    if tuple(p["id"] for p in entries[:len(automated_ids)]) != automated_ids:
         raise ValueError("The existing sound IDs/order must remain stable; append new sounds")
+    if set(groups) != {p["group"] for p in entries}:
+        raise ValueError("Empty or undefined sound group")
     sample_banks = list(bank["sampleBanks"])
     sample_rows, filenames = [], set()
     for bank_index, bank_id in enumerate(sample_banks):
@@ -91,6 +107,10 @@ def generate(source, output):
         "// Generated from studio/Resources/scale-piano/sound-bank.json. Do not edit.",
         "#pragma once", "#include <array>", "#include <cstddef>", "#include <iterator>", "#include <string_view>",
         "namespace tihulu::scale {", "enum class SoundKind { harmonic, inharmonic, sample };",
+        "struct SoundGroup { const char* id; const char* label; };",
+        "inline constexpr SoundGroup soundGroups[] = {",
+        ",\n".join("    {" + quoted(key) + ", " + quoted(name["en"]) + "}" for key, name in groups.items()),
+        "};", "inline constexpr int soundGroupCount = static_cast<int>(std::size(soundGroups));",
         f"inline constexpr int maxSoundPartials = {MAX_PARTIALS};",
         "struct SoundPreset {",
         "    const char* id; const char* label; const char* labelTR;",
