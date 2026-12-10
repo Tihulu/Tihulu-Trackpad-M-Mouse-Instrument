@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {degreePitch} from '../shared/world-scales.js';
+import {noteInRange} from '../mobile-studio/note-range.js';
 
 export function familyOf(scale) {
   if (scale.id.startsWith('classical.')) return 'classical';
@@ -41,6 +42,24 @@ export function resolveKey(map, key, locked, edits = {}) {
   const enabled = (permission ?? (!locked || tuned !== null)) && mappedPitch >= 0 && mappedPitch <= 127;
   return {key, relative, anchor, cents, originalCents, member:tuned !== null, enabled,
     pitch:enabled ? mappedPitch : null, edited:Boolean(repeated || local)};
+}
+
+// Stack thirds by scale degree, keeping disabled keys in their original slots.
+// Do not turn a muted third into the next degree or wrap a finite scale.
+export function scaleTriads(map, edits, start, range) {
+  const degrees=[];
+  for(let key=start;key<=127;key++){
+    const note=resolveKey(map,key,true,edits);
+    if(note.member)degrees.push(note);
+  }
+  const tonic=range ? -1 : degrees.findIndex(n=>n.relative===0);
+  const first=tonic>=0 && tonic+4<degrees.length ? tonic : 0;
+  const chords=[];
+  for(let i=first;i<first+map.slots.length && i+4<degrees.length;i++){
+    const pitches=[0,2,4].map(offset=>degrees[i+offset].pitch);
+    if(pitches.every(n=>noteInRange(n,range)))chords.push(pitches);
+  }
+  return chords;
 }
 
 // Properties are independent: unlocking a note never rounds a catalogue

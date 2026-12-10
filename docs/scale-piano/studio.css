@@ -561,6 +561,11 @@ footer a {
 .song-performance {
   margin-top:16px;
 }
+#pianoCustom {margin-top:12px}
+#pianoCustom .cs-step {max-width:min(100%,230px)}
+#pianoCustom:not(:has(.cs-toggle[aria-expanded=true])) #pianoCustomTools {display:none}
+#pianoCustomTools .detail {flex:1 1 16rem}
+#pianoCustomTools .chord-instrument {margin-top:0}
 .song-tools {
   display:flex;
   align-items:end;

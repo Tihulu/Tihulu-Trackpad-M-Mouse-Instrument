@@ -7,10 +7,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 // silence held notes, and stale timers must never send new notes after panic.
 function installDevices() {
   const sounding=window.sounding=new Set();
+  const bends=window.bends=new Map();
   const port=Object.assign(new EventTarget(),{name:'Hand output',id:'test',state:'connected',type:'output',
     async open(){return this;},
     send([status,pitch,value]) {
       const channel=status&15, message=status&240, key=channel*128+pitch;
+      if (message===224) bends.set(channel,(pitch+128*value-8192)/4096);
       if (message===144 && value) sounding.add(key);
       if (message===128 || message===144 && !value) sounding.delete(key);
       if (message===176 && (pitch===120 || pitch===123))
@@ -55,6 +57,7 @@ async function check(url) {
   const select=(id,v)=>page.selectOption(id,v);
   const click=id=>page.locator(id).click();
   const sounding=()=>page.evaluate(()=>[...window.sounding].map(n=>n%128).sort((a,b)=>a-b));
+  const concert=()=>page.evaluate(()=>[...window.sounding].map(n=>n%128+(window.bends.get(n>>7)||0)).sort((a,b)=>a-b));
   const labels=()=>page.locator('#fingerLegend .fingerChord').allTextContents();
   const stageLabels=()=>page.locator('#songFingerBank strong').allTextContents();
   const sets=page.locator('.song-sets');
@@ -65,6 +68,44 @@ async function check(url) {
   };
   try {
     await page.goto(url);
+    // Build a free sequence without loading a song. The camera supplies a
+    // single debounced attack even when the hand stays open for many frames.
+    await select('#layout','fingerChords');
+    await click('#proView');await click('#fingerLegend button[data-finger="1"]');
+    await page.fill('#finger1-name','My opening');await page.press('#finger1-name','Tab');
+    await select('#finger1-mode','intervals');
+    await page.fill('#finger1-notes','0, 4.125, 7');await page.press('#finger1-notes','Tab');
+    await chooseOutput();
+    const custom=page.locator('#handCustomSets');
+    const customRows=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tihulu.customSets.v1:hand')).sets[0].steps);
+    await click('.cs-toggle');
+    assert.equal(await custom.locator('.cs-pad option').count(),6);
+    await page.fill('.cs-beats','2');await click('.cs-add');
+    const opening=(await customRows())[0];
+    assert.equal(opening.label,'My opening');assert.equal(opening.beats,2);
+    assert.deepEqual(opening.notes,[60,64.125,67]);
+    await click('.cs-record');await click('#start');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tihulu.customSets.v1:hand')).sets[0].steps.length===2);
+    await page.waitForTimeout(340);
+    const saved=await customRows();
+    assert.equal(saved.length,2);assert.equal(saved[1].beats,2);assert.equal(saved[1].index,4);
+    assert.deepEqual(await sounding(),saved[1].notes);
+    await click('.cs-record');await click('.cs-play');await page.locator('.fingerChip.setPlaying').waitFor();
+    assert.deepEqual(await concert(),[...new Set([...opening.notes,...saved[1].notes])].sort((a,b)=>a-b));
+    await click('.cs-stop');assert.deepEqual(await sounding(),saved[1].notes);
+    await click('#stop');await page.locator('#layout:enabled').waitFor();
+    assert.deepEqual(await sounding(),[]);
+    await page.reload();await custom.locator('.cs-play').waitFor();
+    assert.deepEqual(await customRows(),saved);
+    await select('#layout','note');assert.ok(!await custom.isVisible());
+    // Saved pitches must still request bend channels in another layout.
+    await select('#layout','chord');assert.ok(await custom.isVisible());
+    await chooseOutput();
+    await click('.cs-play');await page.waitForFunction(()=>window.sounding.size>0);
+    assert.deepEqual(await concert(),opening.notes);
+    await click('#stop');await page.locator('#layout:enabled').waitFor();
+    assert.deepEqual(await sounding(),[]);
+    await click('#basicView');
     await click('#openPresets');await select('#presetGroup','popular');
     await select('#presetChoice','radiohead-creep');await click('#loadPreset');
     await active(0);
@@ -82,6 +123,11 @@ async function check(url) {
     // Edit this set, then leave it and restore it from both forms of storage.
     await click('#proView');await click('#fingerLegend button[data-finger="1"]');
     await page.fill('#finger1-name','My voicing');await page.press('#finger1-name','Tab');
+    await click('#switchHandSets');
+    assert.ok(await custom.isVisible());assert.deepEqual(await customRows(),saved);
+    assert.ok(!await sets.isVisible());
+    await click('#switchHandSets');await active(1);
+    assert.equal((await labels())[0],'My voicing');
     await click('.ss-prev');assert.deepEqual(await labels(),first);
     await click('.ss-next');assert.equal((await labels())[0],'My voicing');
     await click('#openPresets');await page.fill('#presetName','Set test');await click('#savePreset');
@@ -176,7 +222,7 @@ async function check(url) {
     await page.locator('#songPlay').waitFor();
     assert.equal(await sets.count(),0,'The full score retains its section banks');
     assert.deepEqual(errors,[]);
-    console.log('Hand sets: free play, stage, saved edits, imports, gestures, practice, MIDI and panic passed.');
+    console.log('Hand sets: free capture, tuned playback, stage, saved edits, imports, gestures, practice, MIDI and panic passed.');
   } catch (error) {
     console.error(errors,await page.evaluate(()=>['#songStatus','#status','#presetNotice','#stageNotice','.ss-position','#cameraStats','#hands']
       .map(s=>document.querySelector(s)?.textContent)));

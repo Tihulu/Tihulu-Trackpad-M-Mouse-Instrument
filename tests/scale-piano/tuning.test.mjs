@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WORLD_SCALES,getScale,degreePitch} from '../../docs/shared/world-scales.js';
-import {keyboardMap,resolveKey,editKey,cleanEdits,familyOf} from '../../docs/scale-piano/tuning.js';
+import {keyboardMap,resolveKey,editKey,cleanEdits,familyOf,scaleTriads} from '../../docs/scale-piano/tuning.js';
 
 test('each catalogue degree has its exact playable key, including 53-EDO and finite measured tunings',()=>{
   for (const scale of WORLD_SCALES) {
@@ -33,4 +33,22 @@ test('per-note and repeated tuning preserve unrounded makam degrees and explicit
   editKey(edo,51,dense,'repeat',{cents:6.125});
   assert.equal(resolveKey(edo,104,true,dense).cents,6.125);assert.notEqual(resolveKey(edo,63,true,dense).cents,6.125);
   assert.deepEqual(cleanEdits(JSON.parse(JSON.stringify(edits))),edits);
+});
+
+test('free piano sets stack tuned scale thirds, honoring muted keys, edited cents and finite ranges',()=>{
+  const major=keyboardMap(getScale('classical.Major'),48);
+  assert.deepEqual(scaleTriads(major,{},48).slice(0,2),[[48,52,55],[50,53,57]]);
+  assert.deepEqual(scaleTriads(major,{},60,{low:60,high:67}),[[60,64,67]]);
+  const edits={};
+  editKey(major,52,edits,'one',{cents:-13.125});
+  assert.deepEqual(scaleTriads(major,edits,48)[0],[48,51.86875,55]);
+  editKey(major,52,edits,'one',{enabled:false});
+  assert.deepEqual(scaleTriads(major,edits,48)[0],[50,53,57]);
+  const rast=keyboardMap(getScale('tr.rast'),55);
+  assert.deepEqual(scaleTriads(rast,{},48)[0],[0,2,4].map(i=>degreePitch(rast.scale,i,55)));
+  const finite=keyboardMap({steps:[0,2,3,5,6.8,10],octavePeriodic:false},50);
+  assert.deepEqual(scaleTriads(finite,{},48),[[50,53,56.8],[52,55,60]]);
+  const dense=keyboardMap(getScale('edo.53'),48);
+  assert.deepEqual(scaleTriads(dense,{},48)[0],[0,2,4].map(i=>degreePitch(dense.scale,i,48)));
+  assert.deepEqual(scaleTriads(major,{},120),[[120,124,127]]);
 });

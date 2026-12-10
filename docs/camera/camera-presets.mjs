@@ -35,10 +35,47 @@ export function fingerSteps(song,page,saved) {
   return rows.slice(start,start+5);
 }
 
+// Each transport has a distinct owner. Releasing it must leave any notes
+// still held by a hand or another source sounding on the shared output.
+export function setPlayback({source,pitches,beforePlay=()=>{},onSound=()=>{},rearticulate=()=>true,
+  acquireOutput,releaseSetOutput,onAuditionNotes,stopAll}) {
+  let output=null, generation=0;
+  function release(continuing=false) {
+    const token=++generation;
+    // A direct replacement lets accompaniment keep its clock across steps.
+    if (continuing) return;
+    queueMicrotask(()=>{ if (token===generation) releaseSetOutput?.(); });
+    const previous=output;output=null;
+    if (!previous) return;
+    onSound(-1,[]);
+    try { onAuditionNotes(source,[]);previous.releaseSource(source); }
+    catch (problem) { void stopAll(problem.message,true); }
+  }
+  async function play(step) {
+    const token=++generation;
+    try {
+      beforePlay();
+      const acquired=await acquireOutput({forSets:true});
+      if (token!==generation) return;
+      if (acquired.audioState && acquired.audioState!=="running") {
+        const ready=await acquired.resumeAudio();
+        if (token!==generation) return;
+        if (!ready) { release();return; }
+      }
+      output=acquired;
+      const notes=pitches(step);
+      output.updateSource(source,onAuditionNotes(source,notes,output),{velocity:80,rearticulate:rearticulate()});
+      onSound(step,notes);
+    } catch (problem) {
+      if (token===generation) void stopAll(problem.message,true);
+    }
+  }
+  return {onPlay:play,onRelease:release};
+}
+
 // The five editable finger slots belong to the displayed set. Keep just the
 // changed voicings, and never apply them to a different chord after a reorder.
-export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitches,beforePlay=()=>{},onSound=()=>{},
-  acquireOutput,releaseSetOutput,onAuditionNotes,stopAll}) {
+export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,...playback}) {
   const edits=savedEdits(saved);
   let page=Number.isSafeInteger(saved?.page) && saved.page>=0 ? saved.page : 0;
   let baseline=handBank(songPage(song,5,page,"hand",handLayout(saved)));
@@ -50,39 +87,7 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitche
       else edits.set(id,current);
     });
   }
-  // Give the automatic part its own source so switching sets or stopping it
-  // cannot release a held hand, a manually pressed pad, or the other hand.
-  const source="song:sets";
-  let output=null, generation=0;
-  function release() {
-    const token=++generation;
-    // A tick releases its previous note immediately before starting another.
-    // Only close an idle output after a stop or the end of the queue.
-    queueMicrotask(()=>{ if (token===generation && !control.playing) releaseSetOutput?.(); });
-    const previous=output;output=null;
-    if (!previous) return;
-    onSound(-1,[]);
-    try { onAuditionNotes(source,[]);previous.releaseSource(source); }
-    catch (problem) { void stopAll(problem.message,true); }
-  }
-  async function play(index) {
-    const token=++generation;
-    try {
-      beforePlay();
-      const acquired=await acquireOutput({forSets:true});
-      if (token!==generation) return;
-      if (acquired.audioState && acquired.audioState!=="running") {
-        const ready=await acquired.resumeAudio();
-        if (token!==generation || !ready) return;
-      }
-      output=acquired;
-      const notes=pitches(index);
-      output.updateSource(source,onAuditionNotes(source,notes,output),{velocity:80,rearticulate:true});
-      onSound(index,notes);
-    } catch (problem) {
-      if (token===generation) void stopAll(problem.message,true);
-    }
-  }
+  const voice=setPlayback({...playback,source:"song:sets"});
   element.hidden=false;
   const control=mountSongSets(element,{song,size:5,scope:"hand",page,...handLayout(saved),language:()=>cameraLanguage,bpm,labels,
     onPage(chords,next) {
@@ -90,14 +95,14 @@ export function mountFingerSets(element,{song,saved,read,apply,bpm,labels,pitche
       page=next;baseline=handBank(chords);
       apply(baseline.map((slot,index)=>edits.get(editKey(page,index,slot)) ?? slot));
     },
-    onPlay:play,onRelease:release});
+    ...voice});
   page=control.page;
   return {
     hit:index=>control.hit(index), refresh:()=>control.refresh(), stop:()=>control.stop(),
     get steps() { return control.steps; },
     get microtonal() { return [...edits.values(),...song.chords].some(slot=>slot.notes?.some(note=>note.cents)); },
     capture() { remember();return {id:song.id,page,legacyLayout:control.legacyLayout,edits:[...edits]}; },
-    destroy() { control.destroy();release();element.replaceChildren();element.hidden=true; }
+    destroy() { control.destroy();voice.onRelease();element.replaceChildren();element.hidden=true; }
   };
 }
 

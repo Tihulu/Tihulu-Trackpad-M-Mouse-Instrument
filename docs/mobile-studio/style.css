@@ -481,3 +481,5 @@ dialog::backdrop{background:#19211cc4}.modal-heading {position:sticky;top:0;z-in
 #peer-bank-name { font-weight:700; color:inherit }
 #peer-monitor-row { margin-block:10px }
 #peer-networks[hidden],#peer-port-field[hidden] { display:none }
+#pocket-switch-sets {display:block;margin:0 0 2px auto;min-height:34px;padding:5px 10px;border:1px solid #52655a;border-radius:7px;color:#afe7c6;background:#23312a;font:inherit;font-weight:600;font-size:13px}
+#pocket-switch-sets[hidden]{display:none}

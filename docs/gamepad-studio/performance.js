@@ -412,6 +412,24 @@ export class Performance {
     },'song',null);
   }
 
+  // A free-play set owns its captured notes, even if the original button is
+  // reassigned. Never feed the result back into either recorder or pad latch.
+  customSetChord(slot, chord, continuing = false) {
+    const player = this.getPlayers()[slot], key = `p${slot}:custom-set`;
+    this._release(key, false);
+    if (this.running && player?.role === 'pads' && chord) {
+      this._startGesture(key,{
+        slot, notes:chord.notes, isChord:chord.notes.length>1,
+        velocity:player.velocity, sound:chord.sound
+      },'song',null);
+      if (this.active.has(key)) return true;
+    }
+    // A new step will update harmony directly. Avoid an empty chord between
+    // steps that could restart the drums and arpeggiator on every attack.
+    if (!continuing) this._syncChord(slot,false,'live',true);
+    return false;
+  }
+
   // A recorded gesture retains its fractional pitches but uses its player's
   // current route. Loop owners never enter the capture path a second time.
   replayGesture(owner, gesture) {
@@ -475,6 +493,7 @@ export class Performance {
     if (record.internal && drum) this.audio.playDrum(drum,velocity,record.target,`${key}:drum`);
     if (!sourceOnly) this.onEvent({slot,kind:'note',notes,velocity,midi:record.midi,internal:record.internal,channel});
     if (!drum) this._syncChord(slot,true,mode==='loop' ? 'loop' : 'live',unlatching || mode==='loop');
+    if (record.capture) this.onPadStrike?.(slot,index,notes);
     if (mode==='oneshot') record.timer=performanceTimers.setTimeout(()=>{
       if (this.active.get(key)===record) this._release(key);
     },drum ? 90 : 300);

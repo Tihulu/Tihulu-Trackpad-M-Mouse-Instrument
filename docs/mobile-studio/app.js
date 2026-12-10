@@ -5,6 +5,7 @@ import {performanceTimers} from './performance-timers.mjs';
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
 import {bankKey,pitchName,resolvePad,voicings,validPad,soundOptions,soundName} from './pad-bank.js';
 import {mountSongSets} from '../camera/song-sets.mjs';
+import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {readImportedSongs} from '../shared/song-import.mjs';
 import {MAX_PAD_COUNT,padKeys as shortcuts,gridSize,gridCount,chordBank,expandedDrums,drumProfile,placeDrum,switchDrumLayout,scaleFamily,SONG_REPERTOIRE,pocketScope,asSongPad,songBank,resizeSong} from './pad-library.js';
 import {DRUM_KIT_TONES} from './drum-kits.js';
@@ -95,6 +96,7 @@ const editProfile=()=>profile(editGroup());
 const padSide=part=>profile(groupOf(part)).gridSizes[basePart(part)];
 const visibleCount=part=>gridCount(padSide(part));
 const songControls=[null,null];
+const freeSets=[null,null],showFree=[false,false];
 const autoOwners=['order:0','order:1'];
 const factoryById=new Map(SONG_REPERTOIRE.map(item=>[item.id,item]));
 function resolveSong(bank) {
@@ -478,14 +480,15 @@ function paintBacking() {
   const visible=mode!=='chords' && !settings.tabletop.enabled && (index!=null || recorded);
   backingStop.hidden=!visible;
   if(!visible)return;
-  const name=recorded?(engine.loop.bar || 1)+'/'+engine.loop.bars:chord(index,0).name;
+  const name=recorded?(engine.loop.bar || 1)+'/'+engine.loop.bars:automatic?.custom?.label??chord(index,0).name;
   backingStop.querySelector('strong').textContent=name;
   backingStop.querySelector('span').textContent=t(recorded?'stopPerformance':automatic?'stopSong':'releaseLatch');
   backingStop.title=[automatic?settings.loadedBanks.chords?.name:t(recorded?'performanceLoop':'latch'),name].filter(Boolean).join(' · ');
 }
 engine.loop.subscribe(paintBacking);
 backingStop.onclick=()=>{
-  if(held.has(autoOwners[0]))songControls[0]?.control.stop();
+  if(held.get(autoOwners[0])?.custom)freeSets[0]?.stop();
+  else if(held.has(autoOwners[0]))songControls[0]?.control.stop();
   else if(latched[0]!=null)unlatch(0);
   else if(engine.loop.state==='playing')engine.loop.stop();
 };
@@ -500,7 +503,7 @@ function lightPads() {
   if(mode==='chords'||mode==='drums') {
     const last=[...held.values()].filter(h=>h.mode===mode).at(-1);
     const index=last?.i??(mode==='chords'?latched[0]:null);
-    $('#note-readout').textContent=index==null?'—':mode==='chords'?chord(index).name:settings.drums[index].name||t(settings.drums[index].voice);
+    $('#note-readout').textContent=last?.custom?.label??(index==null?'—':mode==='chords'?chord(index).name:settings.drums[index].name||t(settings.drums[index].voice));
   }
   $('.signal').classList.toggle('hot',held.size>0||trackpadContacts.size>0||latched.some(i=>i!==null)||lastFrame?.active===true);
 }
@@ -516,7 +519,10 @@ function playPad(owner,i,part=mode) {
   if(held.has(owner)||!['drums','chords'].includes(kind)||i<0||i>=visibleCount(part))return;
   const item={mode:part,i};
   if(kind==='chords'&&!chord(i,group).notes.length)return;
-  if(kind==='chords'&&songControls[group]){
+  if(kind==='chords'&&freeSets[group]?.recording&&(!pads.latch||latched[group]!==i)){
+    freeSets[group].capture(padSnapshot(i,group));
+  }
+  if(kind==='chords'&&songControls[group]&&!showFree[group]){
     const control=songControls[group].control;
     if(i<control.length)pads.activeBank.songAnchor=control.page*visibleCount(part)+i;
     control.hit(i);
@@ -599,7 +605,7 @@ function makePads(grid=$('#pads'),part=mode) {
 function chooseGrid(part,side) {
   const group=editGroup(),pads=profile(group);
   if(side===pads.gridSizes[part])return;
-  if(part==='chords')songControls[group]?.control.stop();
+  if(part==='chords'){songControls[group]?.control.stop();freeSets[group]?.stop();}
   if(mode==='trackpad')trackpad.release();
   clearPadHolds(seatPart(part,group));
   pads.gridSizes[part]=side;
@@ -904,7 +910,14 @@ function renderInstrument(languageOnly=false) {
   const ensemble=settings.tabletop.enabled;
   const chordSettings=mode==='chords'||ensemble;
   renderSizePickers(ensemble);
-  for(const group of [0,1])syncSongSet(group,chordSettings && group===editGroup());
+  for(const group of [0,1]){
+    const visible=chordSettings && group===editGroup();
+    syncSongSet(group,visible);
+    syncFreeSets(group,visible);
+  }
+  $('#pocket-switch-sets').hidden=!chordSettings||!songControls[editGroup()];
+  $('#pocket-switch-sets').textContent=showFree[editGroup()]?
+    (displayLanguage==='tr'?'Şarkı setlerine dön':'Back to song sets'):(displayLanguage==='tr'?'Setlerim':'My sets');
   $('#helper-keyboard-row').hidden=mode!=='helper'||ensemble;
   $('#helper-keyboard-mode').value=settings.helperKeyboardMode;
   const isTrackpad=mode==='trackpad';
@@ -959,6 +972,7 @@ function releaseHands() {
   if(settings.source==='touch')releaseFrame();
 }
 function panic() {
+  for(const sets of freeSets)sets?.stop();
   for(const slot of songControls)slot?.control.stop();
   midiPanel?.reset();mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
@@ -1021,6 +1035,45 @@ makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return e
   onSave(i,pad){editSongPad(i,pad);},
   onReset(i){editSongPad(i,null);},
 });
+function padSnapshot(index,group){
+  const pad=chord(index,group);
+  return {index,label:pad.name,notes:pad.notes,sound:pad.sound};
+}
+function syncFreeSets(group,visible) {
+  const host=$('#pocket-custom-'+group),song=songControls[group];
+  if(!song)showFree[group]=false;
+  if(song && showFree[group])$('#pocket-sets-'+group).hidden=true;
+  host.hidden=!visible || !!song && !showFree[group];
+  if(host.hidden){
+    if(freeSets[group]?.recording)freeSets[group].stop();
+    return;
+  }
+  if(freeSets[group]){freeSets[group].refresh();return;}
+  const part=seatPart('chords',group),owner=autoOwners[group];
+  freeSets[group]=mountCustomSets(host,{
+    scope:pocketScope(group),language:()=>displayLanguage,bpm:()=>settings.tempo,
+    pads:()=>Array.from({length:visibleCount(part)},(_,i)=>padSnapshot(i,group)),
+    onPlay(step,control){
+      if(latched[group]!=null)unlatch(group);
+      const pad=step.index<visibleCount(part)?chord(step.index,group):null;
+      const matches=pad&&pad.notes.length===step.notes.length&&pad.notes.every((v,i)=>v===step.notes[i]);
+      const item={mode:part,i:matches?step.index:-1,custom:step};
+      held.set(owner,item);lightPads();
+      const attack=()=>{if(held.get(owner)===item)engine.chordOn(owner,step.notes,100,group,false,step.sound);};
+      if(performanceReady())attack();
+      else return unlock().then(ok=>{if(ok)attack();else if(held.get(owner)===item)control.stop();});
+    },
+    onRelease(continuing){if(held.get(owner)?.custom)lift(owner,continuing);}
+  });
+}
+$('#pocket-switch-sets').onclick=()=>{
+  const group=editGroup();
+  if(showFree[group])freeSets[group]?.stop();
+  else songControls[group]?.control.stop();
+  showFree[group]=!showFree[group];
+  renderInstrument();
+  if(showFree[group])freeSets[group].open();
+};
 function syncSongSet(group,visible) {
   const host=$('#pocket-sets-'+group), pads=profile(group), bank=pads.activeBank;
   const slot=songControls[group],side=pads.gridSizes.chords,count=gridCount(side);
@@ -1095,6 +1148,7 @@ function editablePads() {
 function clearPadHolds(part) {
   const group=groupOf(part);
   if(basePart(part)==='drums')drumRevision[group]++;
+  else if(basePart(part)==='chords')freeSets[group]?.stop();
   for(const [owner,item] of held)if(item.mode===part)lift(owner);
   if(basePart(part)==='chords')unlatch(group);
 }
@@ -1121,6 +1175,7 @@ const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getGroup:edi
   setLoaded(part,info){editProfile().loadedBanks[part]=info;if(mode===part)$('#play-title').textContent=info.name;save();},
   loadBank(part,bank,info,songBpm,kit,drumLayout){
     const pads=editProfile();
+    if(part==='chords')showFree[editGroup()]=false;
     clearPadHolds(seatPart(part));
     if(part==='drums') {
       pads.drums=expandedDrums(bank);
@@ -1243,7 +1298,7 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   },
   exit() {
     // The second bank has no controls in solo mode. Retire only that bank.
-    songControls[1]?.control.stop();unlatch(1);
+    songControls[1]?.control.stop();freeSets[1]?.stop();unlatch(1);
     stopSensor();releaseHands();mode=soloMode;syncHelperKeyboard();renderInstrument();renderLanes();
   },
   releasePart(part,reason) {

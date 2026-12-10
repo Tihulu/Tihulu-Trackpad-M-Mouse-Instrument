@@ -9,7 +9,8 @@ import {createGestureMapper, layouts, scales, chords, getGestureLegend, laneChor
 import {parsePracticeScales, parseTuningFragment, personalGroup, practiceFileLimit} from "./practice-scales.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
 import {createGestureOutput, setTwoSemitoneRange, defaultSynthSettings, normalizeSynthSettings, handTones, handToneGroups, isHandTone} from "./output.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
 import {createChordNoteEditor,createChordOctavePicker} from "./chord-note-editor.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
-import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets} from "./camera-presets.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
+import {mountCameraPresets,mountRepertoireStage,findRepertoireSong,initialFingerBank,mountFingerSets,setPlayback} from "./camera-presets.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
+import {mountCustomSets} from "./custom-sets.mjs";
 import {createSongWorkspace} from "./song-workspace.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs";
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id,el]));
@@ -495,7 +496,50 @@ function selectedChordSlots() {
       : el.value || defaultFingerSlots[i]);
   return ui.chordBank.value==="jazz" ? jazzFingerSlots : defaultFingerSlots;
 }
-let fingerSets=null;
+let fingerSets=null, customSets=null, showMine=false;
+const setSwitch=document.createElement("button"), customHost=document.createElement("div");
+setSwitch.id="switchHandSets";setSwitch.type="button";setSwitch.hidden=true;
+customHost.id="handCustomSets";customHost.hidden=true;
+ui.fingerSongSets.before(setSwitch,customHost);
+
+function customPads() {
+  const legend=getGestureLegend(guideOptions());
+  return (isFinger()?legend.fingers:legend.lanes).map((pad,index)=>({
+    index,label:pad.chordLabel??pad.label,notes:pad.pitches
+  })).filter(pad=>pad.notes.length);
+}
+function syncHandSets() {
+  const available=!songWorkspace?.active && (isFinger() || roles().includes("chord"));
+  setSwitch.hidden=!available || !fingerSets;
+  setSwitch.textContent=cameraLanguage==="tr" ? (showMine?"Şarkı setleri":"Setlerim") : (showMine?"Song sets":"My sets");
+  ui.fingerSongSets.hidden=!available || !fingerSets || showMine;
+  customHost.hidden=!available || Boolean(fingerSets && !showMine);
+  if (customHost.hidden) {
+    customSets?.destroy();customSets=null;
+  } else if (!customSets) {
+    customSets=mountCustomSets(customHost,{
+      scope:"hand",language:()=>cameraLanguage,bpm:()=>cameraAccompaniment?.snapshot().bpm ?? 110,
+      pads:customPads,
+      ...setPlayback({source:"custom:sets",pitches:chord=>chord.notes,rearticulate:()=>!ui.legato.checked,
+        acquireOutput:acquireSongOutput,releaseSetOutput,stopAll,
+        onAuditionNotes:(source,notes,out)=>cameraAccompaniment.harmony(source,notes,notes,out,!notes.length),
+        onSound(chord,notes) {
+          // A saved chord may no longer match its original finger assignment.
+          const slot=notes.length && isFinger() && customPads().find(pad=>
+            pad.index===chord.index && pad.notes.length===notes.length && pad.notes.every((n,i)=>n===notes[i]));
+          [...ui.fingerLegend.children].forEach((el,i)=>el.classList.toggle("setPlaying",slot?.index===i));
+        }})
+    });
+  }
+}
+// Keep the factory controller, page and unsaved finger edits while using
+// those same chords in an independently stored sequence.
+setSwitch.addEventListener("click",()=>{
+  fingerSets?.stop();
+  showMine=!showMine;
+  syncHandSets();
+  customSets?.open();
+});
 function setFingerBank(bank) {
   customChordDefinitions.splice(0,5,...bank.map(normalizeChordSlot));
   fingerSelectors.forEach((select,index)=>{select.value="custom";chordEditors[index].showDefinition();});
@@ -504,6 +548,7 @@ function setFingerBank(bank) {
 }
 function clearFingerSets() {
   fingerSets?.destroy();fingerSets=null;
+  showMine=false;
 }
 function loadFingerSets(saved,song=saved?.id && findRepertoireSong(saved.id)) {
   clearFingerSets();
@@ -528,7 +573,9 @@ function loadFingerSets(saved,song=saved?.id && findRepertoireSong(saved.id)) {
       [...ui.fingerLegend.children].forEach((el,i)=>el.classList.toggle("setPlaying",i===index));
     }});
 }
-window.addEventListener("tihulu-camera-language",()=>fingerSets?.refresh());
+window.addEventListener("tihulu-camera-language",()=>{
+  syncHandSets();customSets?.refresh();fingerSets?.refresh();
+});
 function saveFingerBank() {
   if (ui.chordBank.value!=="custom" && !fingerBankRestored) return;
   try {
@@ -759,7 +806,7 @@ const isHaptics = port => port?.name?.trim().toLowerCase() === "nospeaker haptic
 const helperRoles = () => roles().filter(role=>role==="helper").length;
 const onlyHelper = () => roles().every(role => role === "helper" || role === "multiHelper");
 function microtonal() {
-  if (songWorkspace?.active || fingerSets?.microtonal) return true;
+  if (songWorkspace?.active || fingerSets?.microtonal || customSets?.microtonal) return true;
   if (onlyHelper()) return false;
   if (scales[ui.scale.value].steps.some(pitch => !Number.isInteger(pitch))) return true;
   return isFinger() && getGestureLegend(guideOptions()).fingers
@@ -811,6 +858,7 @@ function initHandRows(){
   renderHands(empty);
 }
 function refreshForm() {
+  syncHandSets();
   midiPanel?.refresh();
   const locked=Boolean(session||acquiring||closing||testRun||releaseDebt||songRun),midiMode=ui.output.value==="midi";
   if (ui.midiPitchCheck) {
@@ -995,6 +1043,7 @@ function changeSettings(event) {
   else if(event?.target===ui.layout)ui.output.value=instrumentOutput;
   ui.picture.classList.toggle("mirror",ui.mirror.checked);
   initHandRows();refreshForm();
+  if (!chordEditError) customSets?.refresh();
   if(event && !songWorkspace?.active && !chordEditError && isFinger()) saveFingerBank();
 }
 for(const el of [ui.layout,ui.swap,ui.scaleFamily,ui.scaleGroup,ui.scale,ui.chord,ui.root,ui.firstDegree,ui.degreeCount,ui.output,ui.channel,ui.midiTuning,ui.helperTarget,ui.facing,ui.device,ui.noteGap,ui.fingerDebounce,ui.fingerFrames,ui.legato,ui.mirror,ui.port,ui.chordBank,ui.keyboardInput,...fingerSelectors])el.addEventListener("change",changeSettings);
@@ -1158,9 +1207,9 @@ function draw(frame,options){
   }
 }
 function neutral(run){
-  run.waitingNotes=0;run.lastFinger=null;run.mapper.reset();run.expressive?.reset();
+  run.waitingNotes=0;run.lastFinger=null;run.lastLane=null;run.mapper.reset();run.expressive?.reset();
   cameraAccompaniment?.harmony("camera",[],[],null,true);
-  if (songRun || songWorkspace?.active || cameraAccompaniment?.active || fingerSets) run.output.updateControls([],{});
+  if (songRun || songWorkspace?.active || cameraAccompaniment?.active || fingerSets || customSets?.playing) run.output.updateControls([],{});
   else run.output.silence();
   songWorkspace?.updateCameraPitches([]);draw(empty);renderHands(empty);
 }
@@ -1169,6 +1218,7 @@ async function stopAll(msg="Stopped. Start again when ready.",error=false){
   if(closing)return;
   midiPanel?.reset();
   closing=true;midiRequest++;const run=session,test=testRun,song=songRun;session=null;testRun=null;songRun=null;
+  customSets?.stop();
   fingerSets?.stop();
   if(run){
     acquiring=false;run.trackListeners?.abort();run.trackerAbort.abort();
@@ -1387,7 +1437,14 @@ async function start(){
       else if (hand.stableCount>0 && hand.stableCount!==run.lastFinger) {
         run.lastFinger=hand.stableCount;
         if (songWorkspace?.active) songWorkspace.hit(hand.stableCount-1);
+        else if (customSets) customSets.capture({index:hand.stableCount-1,label:hand.chordLabel,notes:hand.pitches});
         else fingerSets?.hit(hand.stableCount-1);
+      }
+      const lane=plan.hands.find(h=>h.role==="chord");
+      if (!lane?.pitches.length) run.lastLane=null;
+      else if (Number.isInteger(lane.degree) && lane.degree!==run.lastLane) {
+        run.lastLane=lane.degree;
+        customSets?.capture({index:lane.degree,label:lane.chordLabel,notes:lane.pitches});
       }
       // Finger chords need more than one observation even to play their first
       // note. Preserve that first count under the same deadline as a held chord.

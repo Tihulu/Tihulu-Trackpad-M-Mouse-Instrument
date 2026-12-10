@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a4038"><meta name="description" content="Play a microtonal piano with world scales, per-key tuning, Turkish instruments and expressive MIDI.">
-<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=9e9f05b3eec8fa6b"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
-<link rel="stylesheet" href="../camera/song-sets.css?v=8b32092a41adf51c">
+<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=fdf75b1fd7180612"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
+<link rel="stylesheet" href="../camera/song-sets.css?v=af93a5902da015b2">
 <!-- Shared panel application module revisions -->
 <script type="importmap">
 {
   "imports": {
+    "../camera/custom-sets.mjs": "../camera/custom-sets.mjs?v=e482359cd5555aac",
     "../camera/eastern-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/eastern-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=6699f5722b4dab39",
     "../camera/hymn-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/hymn-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=8b4f8be0b2edfbb9",
     "../camera/jazz-study-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/jazz-study-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=d408d0a2c18a9b1c",
     "../camera/makam-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/makam-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=efe88ab558b6e188",
     "../camera/performance-timers.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/performance-timers.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=4a72fdae8184d8ef",
+    "../camera/performance-timers.mjs": "../camera/performance-timers.mjs?v=4a72fdae8184d8ef",
     "../camera/pop-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/pop-events.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=854d3cbd355d7d9a",
     "../camera/scale-catalog.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/scale-catalog.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=e8d18c06fe0a98b0",
     "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
     "../camera/song-import-core.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/song-import-core.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=d15396b94421d324",
+    "../camera/song-import-core.mjs": "../camera/song-import-core.mjs?v=d15396b94421d324",
     "../camera/song-order.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs": "../camera/song-order.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs?v=8d5b24ad1bd541f2",
     "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=aa09cc04436ab28b",
     "../camera/song-sets.mjs": "../camera/song-sets.mjs?v=07743bc0634f4010",
@@ -37,11 +40,11 @@
     "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
     "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
-    "./app.js": "./app.js?v=ab624fab37373c07",
+    "./app.js": "./app.js?v=e4939f420158dea0",
     "./engine.js": "./engine.js?v=7aa4c17a9ce0e699",
     "./samples.js": "./samples.js?v=a128c792f3d1adf2",
     "./sound-bank.js": "./sound-bank.js?v=f9f3578e5d01ff2f",
-    "./tuning.js": "./tuning.js?v=9b7b189f639eb7cf"
+    "./tuning.js": "./tuning.js?v=239483b71cb20fc8"
   }
 }
 </script>
@@ -65,8 +68,12 @@
 <div id="keyScroll" class="key-scroll"><div id="keys" class="keys" role="group" aria-labelledby="keyboardTitle"></div></div>
 <div class="console-foot"><div class="legend"><i></i><span data-i="inScale">Scale note</span><i class="locked"></i><span data-i="muted">Locked key</span></div>
 <button id="editMode" type="button" aria-pressed="false" data-i="edit">Edit a key</button></div></section>
+<section id="pianoCustom" hidden>
+<div id="pianoCustomSets"></div>
+<div class="song-tools" id="pianoCustomTools"><p class="detail" data-i="captureKeys"></p></div>
+</section>
 <section class="card song-performance" id="songPerformance" hidden aria-labelledby="loadedSongTitle">
-<div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Close song pads</button></div>
+<div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Back to free play</button></div>
 <p id="loadedSongDetails" class="detail"></p><a id="loadedSongSource" class="detail" target="_blank" rel="noopener noreferrer" hidden></a>
 <a id="loadedSongTempoSource" class="detail song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
 <div class="song-tools">
@@ -135,4 +142,4 @@
 <p id="songPreview" class="detail"></p><ol id="songVoices"></ol><a id="songSource" target="_blank" rel="noopener noreferrer" hidden></a><a id="songTempoSource" class="song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
 <div class="song-library-actions"><button id="loadSong" type="button" data-i="loadSong" disabled>Load song</button></div>
 </dialog>
-<script type="module" src="./app.js?v=ab624fab37373c07"></script></body></html>
+<script type="module" src="./app.js?v=e4939f420158dea0"></script></body></html>

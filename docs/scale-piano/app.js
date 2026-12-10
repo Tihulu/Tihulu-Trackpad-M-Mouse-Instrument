@@ -5,10 +5,11 @@ import {ProgramProfiles,profilesFromHost,selectInstrumentProfile} from '../mobil
 import {mountPitchCheck} from '../shared/pitch-check.js';
 import {releaseOnStudioBlur} from '../shared/performance-embed.js';
 import {WORLD_SCALES, getScale, scaleLabel, groupLabel} from '../shared/world-scales.js';
-import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits} from './tuning.js';
+import {keyboardMap, resolveKey, editKey, isKey, familyOf, cleanEdits, scaleTriads} from './tuning.js';
 import {PianoEngine, CHORD_PRESETS, PIANO_PRESETS, PIANO_GROUPS, parseMIDI} from './engine.js';
 import {SONG_REPERTOIRE, songTempoLabel} from '../camera/song-repertoire.mjs';
 import {mountSongSets} from '../camera/song-sets.mjs';
+import {mountCustomSets} from '../camera/custom-sets.mjs';
 import {matchesSongSearch} from '../shared/song-search.mjs';
 import {mountSongImport, readImportedSongs} from '../shared/song-import.mjs';
 
@@ -66,7 +67,8 @@ const strings = {
   collection:['Collection','Koleksiyon'],allSongs:['All songs','Tüm eserler'],importedSongs:['Imported songs','İçe aktarılan eserler'],
   popular:['Rock / synth / electronic','Rock / synth / elektronik'],experimental:['Experimental','Deneysel'],
   allScales:['All scales','Tüm diziler'],songChoice:['Song or chord bank','Şarkı veya akor bankası'],
-  chooseSong:['Choose a song','Bir eser seç'],loadSong:['Load song','Eseri yükle'],clearSong:['Close song pads','Eser padlerini kapat'],
+  chooseSong:['Choose a song','Bir eser seç'],loadSong:['Load song','Eseri yükle'],clearSong:['Back to free play','Serbest çalıma dön'],
+  captureKeys:['While recording, hold the keys together. Releasing the first key adds the chord with its tuning.','Kayıt açıkken tuşlara birlikte bas. İlk tuşu bıraktığında akor kendi akorduyla eklenir.'],
   songPadHelp:['Hold a chord pad to play its individual note tunings.','Her notanın kendi akorduyla çalması için akor padini basılı tut.'],
   songPalette:['Preset pads','Hazır padler'],songOrder:['Song order','Şarkı sırası'],
   beat:['beat','vuruş'],beats:['beats','vuruş'],
@@ -121,6 +123,8 @@ const songs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 let activeSong=songs().find(song=>song.id===state.songId) || null, songAudition=0;
 let songSets=null;
 const autoSongOwner='song:auto';
+const customOwner='piano-set:';
+let customSets=null, capturePending=false;
 const short=window.matchMedia('(max-width:480px)');
 const statusTR = {
   'Audio could not start.':'Ses başlatılamadı.',
@@ -203,6 +207,7 @@ $('drumPads').onpointerdown=e=>{
 $('drumPads').onclick=e=>{if(e.detail===0)hitDrum(e.target.closest('[data-hit]')?.dataset.hit);};
 function abortNotes(){
   songSets?.stop();
+  capturePending=false;customSets?.stop();
   stopDrums();
   midiPanel?.reset();pitchCheck.stop();localPresses.clear();keyOwners.clear();songPresses.clear();engine.panic();
 }
@@ -400,6 +405,7 @@ function buildKeys(){
   }));
   $('octRange').textContent=name(start)+' – '+name(end);
   $('octDown').disabled=Boolean(state.noteRange)||state.octave<=-1;$('octUp').disabled=Boolean(state.noteRange)||state.octave>=9;
+  if(!activeSong)customSets?.refresh();
   decorateKeys();paintPerformance();
 }
 function decorateKeys(){
@@ -413,6 +419,7 @@ function decorateKeys(){
 }
 function paintPerformance(){
   const notes=new Set(keyOwners.values());
+  for(const [owner,voice] of engine.held)if(owner.startsWith(customOwner))notes.add(voice.note);
   for(const press of songPresses.values())for(const owner of press.voices){
     const voice=engine.held.get(owner);if(voice)notes.add(voice.note);
   }
@@ -449,6 +456,7 @@ function paintEditor(preserveDraft=false){
 function edit(changes){
   const key=state.scale+'@'+state.tonic;
   editKey(map,selected,state.profiles[key] ??= {keys:{},degrees:{}},$('scope').value,changes);save();paintEditor();
+  if(!activeSong)customSets?.refresh();
 }
 function newMap(id,tonic=state.tonic){
   abortNotes();activeSong=null;state.songId='';state.scale=id;state.tonic=tonic;map=keyboardMap(getScale(id),tonic);selected=tonic;
@@ -469,11 +477,32 @@ function songSource(element,song,tempo=false) {
 }
 function paintSong() {
   $('songPerformance').hidden=!activeSong;
+  $('pianoCustom').hidden=Boolean(activeSong);
+  const tools=activeSong?$('songPerformance').querySelector('.song-tools'):$('pianoCustomTools');
+  const sound=$('chordInstrument').closest('label');
+  if(sound.parentElement!==tools)tools.prepend(sound);
   if(!activeSong){
     songSets?.destroy();songSets=null;
     $('songPads').replaceChildren();
+    if(customSets)customSets.refresh();
+    else customSets=mountCustomSets($('pianoCustomSets'),{
+      scope:'scale-piano',language:()=>displayLanguage,
+      pads:()=>scaleTriads(map,profile(),state.noteRange?.low ?? base(),state.noteRange).map(keyChord),
+      onPlay(chord){
+        pitchCheck.stop();
+        chord.notes.forEach((pitch,i)=>engine.noteOn(customOwner+i,pitch,96,state.chordInstrument||state.preset));
+      },
+      onRelease(){
+        // The pedal may still be holding unrelated keyboard and USB notes.
+        if(engine.controls.sustain>=64)engine.releaseSource(customOwner);
+        else for(const id of engine.held.keys())if(id.startsWith(customOwner))engine.noteOff(id);
+      }
+    });
     return;
   }
+  // Keep the free-play arrangement in memory even when device storage is full.
+  capturePending=false;
+  if(customSets?.playing || customSets?.recording)customSets.stop();
   $('songPalette').setAttribute('aria-pressed',String(!songSets));
   $('songOrder').setAttribute('aria-pressed',String(Boolean(songSets)));
   $('pianoSets').hidden=!songSets;
@@ -605,18 +634,43 @@ $('songPads').addEventListener('click',event=>{
   const owner='song:audition:'+ ++songAudition;pressSong(owner,Number(button.dataset.songChord));
   setTimeout(()=>liftSong(owner),300);
 });
+function keyChord(notes){
+  return {label:notes.map(n=>{
+    const key=Math.round(n),offset=Math.round((n-key)*100);
+    return name(key)+(offset?(offset>0?'+':'')+offset+'¢':'');
+  }).join(' · '),notes};
+}
+// A single attack group ends on its first release, so touch, computer and
+// USB keyboards all contribute one step even when their note-offs are staggered.
+function captureKeys(owner){
+  if(!capturePending || !keyOwners.has(owner))return;
+  capturePending=false;
+  if(!customSets?.recording)return;
+  const pitches=new Set();
+  for(const id of keyOwners.keys()){
+    const voice=engine.held.get(id);
+    if(voice)pitches.add(voice.pitch);
+  }
+  if(pitches.size)customSets.capture(keyChord([...pitches].sort((a,b)=>a-b)));
+}
+function pressedKey(owner,k){
+  keyOwners.set(owner,k);
+  capturePending=Boolean(customSets?.recording);
+}
 function press(owner,k,vel=96){
   if(!isKey(k))return;
   if(editing){selectKey(k);return;}
   const v=noteData(k);
   if(!v.enabled)return;
   pitchCheck.stop();
-  if(engine.noteOn(owner,v.pitch,vel)){keyOwners.set(owner,k);paintPerformance();}
+  if(engine.noteOn(owner,v.pitch,vel)){pressedKey(owner,k);paintPerformance();}
 }
 function lift(owner){
+  captureKeys(owner);
   engine.noteOff(owner);keyOwners.delete(owner);paintPerformance();
 }
 function releaseManual(){
+  capturePending=false;
   stopDrums();
   for(const owner of localPresses.keys())lift(owner);
   localPresses.clear();
@@ -681,7 +735,7 @@ for(const event of ['pointerup','pointercancel','keyup','blur'])$('pitch').addEv
 $('sustain').onchange=e=>{pitchCheck.stop();engine.control('sustain',e.target.checked?127:0);};
 $('preset').onchange=e=>chooseSound(e.target.value);
 $('chordInstrument').onchange=e=>{
-  songSets?.stop();releaseSongPads();
+  songSets?.stop();customSets?.stop();releaseSongPads();
   state.chordInstrument=e.target.value;save();
   if(state.chordInstrument==='kanun-sampled' && state.mode!=='midi')
     void engine.startAudio().then(ok=>{if(ok)void engine.preloadSamples();});
@@ -706,8 +760,9 @@ function onMIDI(e){
   const source='input:'+currentInput.id,prefix=source+':'+m.channel+':',owner=prefix+m.note;
   if(m.type==='noteon' && editing){selectKey(m.note);return;}
   if(m.type==='noteon' || m.type==='control')pitchCheck.stop();
+  if(m.type==='noteoff')captureKeys(owner);
   engine.handleMIDI(e.data,{source,mapNote:k=>noteData(k).pitch});
-  if(m.type==='noteon' && noteData(m.note).enabled && noteInRange(noteData(m.note).pitch,state.noteRange))keyOwners.set(owner,m.note);
+  if(m.type==='noteon' && engine.held.has(owner))pressedKey(owner,m.note);
   else if(m.type==='noteoff')keyOwners.delete(owner);
   else if(m.type==='panic')for(const key of keyOwners.keys())if(key.startsWith(prefix))keyOwners.delete(key);
   paintPerformance();
@@ -770,7 +825,7 @@ window.addEventListener('tihulu-performance-language',({detail})=>{
 });
 engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});engine.setNoteRange(state.noteRange);buildKeys();language();void refreshPorts();
 if(migrateAyriliq)save();
-const panelRoot=createMidiPanel();document.querySelector('.console').after(panelRoot);
+const panelRoot=createMidiPanel();$('pianoCustom').after(panelRoot);
 let panelRoute;
 const localControls=new Set(['pitch','sustain','expression','volume','modulation','vibratoRate','vibratoDepth','pan','brightness','resonance','attack','decay','release']);
 midiPanel=mountMidiPanel(panelRoot,{
