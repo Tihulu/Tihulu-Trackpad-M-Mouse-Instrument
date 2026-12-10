@@ -5,7 +5,7 @@ import {Sequencer as Pocket,transitionSettings} from '../../docs/mobile-studio/s
 import {Sequencer as Gamepad} from '../../docs/gamepad-studio/sequencer.js';
 import {Sequencer as Hand} from '../../docs/camera/accompaniment-clock.mjs';
 
-function rig(Type) {
+function rig(Type,rate='1/16') {
   let now=0, serial=0;
   const pending=new Map(), attacks=[], drums=[], commits=[], releases=[];
   const seq=new Type({
@@ -26,7 +26,7 @@ function rig(Type) {
     now=end;
   };
   seq.setBpm(120);
-  for(const lane of [0,1])seq.configure(lane,{enabled:true,part:lane?'bass':'synth',pattern:lane?'root':'up',source:0,follow:true,rate:'1/16'});
+  for(const lane of [0,1])seq.configure(lane,{enabled:true,part:lane?'bass':'synth',pattern:lane?'root':'up',source:0,follow:true,rate});
   seq.start();
   const play=(notes,settings={smooth:true},slot=0,immediate=false)=>seq.transition(slot,notes,settings,next=>{
     commits.push([now,slot,...next]);
@@ -81,14 +81,26 @@ for(const [name,Type] of Object.entries({Pocket,Gamepad,Hand})) {
     tickTo(590);play(D,{smooth:false});assert.deepEqual(seq.state(0).chord,D);
     seq.stop();
   });
-  test(name+' common-note attacks respect the gate and never change the next step',()=>{
-    const {seq,play,attacks,tickTo,releases}=rig(Type);
-    play(C);tickTo(30);play([60,63,67]);
-    assert.equal(attacks.length,2);
-    tickTo(45);play(C,{retriggerCommon:true});
-    assert.equal(releases.length,2);
-    assert.deepEqual(attacks.slice(2),[[45,0,60],[45,1,36]]);
-    tickTo(125);assert.deepEqual(attacks.slice(4),[[125,0,64],[125,1,36]]);
+  test(name+' re-striking pad notes never inserts extra bass or arp attacks between pulses',()=>{
+    for (const smooth of [false,true]) {
+      const {seq,play,attacks,tickTo,releases}=rig(Type);
+      play(C);tickTo(30);play([60,63,67],{smooth});
+      tickTo(45);play(C,{smooth,retriggerCommon:true});
+      assert.deepEqual(releases,[]);
+      assert.deepEqual(attacks,[[0,0,60],[0,1,36]]);
+      tickTo(125);assert.deepEqual(attacks.slice(2),[[125,0,64],[125,1,36]]);
+      seq.stop();
+    }
+  });
+  test(name+' a sixteenth-note change leaves eighth-note parts on eighths with both switches on',()=>{
+    const {seq,play,attacks,tickTo,drums}=rig(Type,'1/8');
+    const options={smooth:true,retriggerCommon:true,toleranceMs:50};
+    play(C,options);tickTo(100);play([60,63,67],options);
+    tickTo(125);assert.deepEqual(seq.state(1).chord,[60,63,67]);
+    tickTo(500);
+    assert.deepEqual(attacks.filter(a=>a[1]===1),[[0,1,36],[250,1,36],[500,1,36]]);
+    assert.deepEqual(attacks.filter(a=>a[1]===0),[[0,0,60],[250,0,63],[500,0,67]]);
+    assert.deepEqual(drums.map(([t])=>t),[0,125,250,375,500]);
     seq.stop();
   });
 }

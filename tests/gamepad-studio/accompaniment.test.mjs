@@ -174,6 +174,63 @@ test('early MIDI replacement lands before the due attack without a second input 
   assert.deepEqual(clock.state(0).chord,[]);
 });
 
+for(const spacing of [0,1]) test(`smooth USB release keeps the complete harmony across a sixteenth with ${spacing} ms between keys`,()=>{
+  const players=[0,1,2,3].map(createPlayer),notes=[],timers=new Set();
+  let now=0;
+  const advance=target=>{
+    while(timers.size){
+      const next=[...timers].sort((a,b)=>a.at-b.at)[0];
+      if(next.at>target)break;
+      timers.delete(next);now=next.at;next.fn();
+    }
+    now=target;
+  };
+  players[1].transition.smooth=true;
+  const perf=new Performance({getPlayers:()=>players,midi:new MidiManager(),audio:{noteOn(){},noteOff(){}}});
+  const clock=new Sequencer({clock:()=>now,onNoteOn:(_,n)=>notes.push([now,n]),
+    setTimer:(fn,ms)=>{const timer={fn,at:now+ms};timers.add(timer);return timer;},
+    clearTimer:timer=>timers.delete(timer)});
+  perf.running=true;perf.setSequenceTransport(clock);
+  clock.configure(0,{enabled:true,source:1,part:'bass',pattern:'root',rate:'1/16'});
+  clock.setBpm(200);clock.start();
+  const play=(pitches,velocity)=>pitches.forEach(n=>perf.inputNote(1,n,velocity,'input:usb:'+n));
+  play([60,64,67],90); // first MIDI batch starts at 4 ms, next sixteenth at 79 ms
+  [60,64,67].forEach((n,i)=>{advance(35+i*spacing);play([n],0);});
+  advance(80);
+  assert.deepEqual(notes,[[4,36],[79,36]]);
+  assert.deepEqual(clock.state(0).chord,[60,64,67]);
+  assert.deepEqual(perf.sourceChords[1],[60,64,67]);
+  play([62,65,69],90);advance(154);
+  assert.deepEqual(notes,[[4,36],[79,36],[154,38]]);
+  assert.deepEqual(clock.state(0).chord,[62,65,69]);
+  play([62,65,69],0);advance(204);
+  assert.deepEqual(clock.state(0).chord,[]);
+  assert.equal(timers.size,0);
+});
+
+test('a fully filtered toggle pad leaves the current chord latched and stoppable',()=>{
+  for(const smooth of [false,true]){
+    const players=[0,1,2,3].map(createPlayer),p=players[1],voices=new Set();
+    Object.assign(p,{role:'pads',padPreset:'custom',output:'internal',noteRange:{low:60,high:70}});
+    p.transition.smooth=smooth;
+    p.buttons[0]={type:'chord',notes:[60,64,67],mode:'toggle'};
+    p.buttons[1]={type:'chord',notes:[72,76,79],mode:'toggle'};
+    const perf=new Performance({getPlayers:()=>players,midi:new MidiManager(),audio:{
+      noteOn:n=>voices.add(n),noteOff:n=>voices.delete(n)
+    }});
+    const clock=new Sequencer(dummyTime);
+    perf.running=true;perf.setSequenceTransport(clock);
+    clock.configure(0,{enabled:true,source:1,part:'bass',pattern:'root'});clock.start();
+    const tap=i=>{perf.button(1,i,true);perf.button(1,i,false);};
+    tap(0);tap(1);
+    assert.equal(perf.isPadLatched(1,0),true);
+    assert.deepEqual([...voices],[60,64,67]);
+    assert.deepEqual(clock.state(0).chord,[60,64,67]);
+    tap(0);
+    assert.equal(voices.size,0);assert.deepEqual(clock.state(0).chord,[]);
+  }
+});
+
 test('chord latch can tie or re-strike common notes on local and MIDI outputs without stealing another owner',()=>{
   const players=[0,1,2,3].map(createPlayer),p=players[1],events=[],wire=[],voices=new Set();
   Object.assign(p,{role:'pads',padPreset:'custom',output:'both',midiOutput:'qa',channel:2});

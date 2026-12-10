@@ -546,7 +546,7 @@ export class MusicEngine {
     }
   }
 
-  _follow(deferAttack = false, immediateSeat = -1) {
+  _follow(deferAttack = false, immediateSeat = -1, releasing = false) {
     // USB and the first manual bank share a source. The second bank only
     // influences its own followers, including when both play the same pitches.
     // In Helper mode a live keyboard can solo over a pad or a recorded
@@ -571,7 +571,7 @@ export class MusicEngine {
         this.chordActive[seat]=!!kind;
         const gridEnabled=this.drumPatterns.some((_,seat)=>this._drumActive(seat));
         this.seq.setChord(source,notes,{gridEnabled,deferAttack:deferAttack && seat===0});
-      },{immediate:seat===immediateSeat || !!active?.fromLoop});
+      },{immediate:seat===immediateSeat || !!active?.fromLoop, releasing:releasing && kind==='usb'});
     }
   }
 
@@ -816,7 +816,7 @@ export class MusicEngine {
       this.keys.delete(id); this.loop.noteOff(owner);
       this._off(this.keyboardPart, owner, note);
     }
-    this._follow(true);
+    this._follow(true,-1,kind===128 || velocity===0);
   }
 
   _clearKeyboard(channel, {resetControls = true} = {}) {

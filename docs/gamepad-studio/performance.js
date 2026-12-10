@@ -174,7 +174,9 @@ export class Performance {
     let batchInput=source==='midi' && !immediate;
     const apply=next=>this._commitChord(slot,next,retrigger,source,batchInput);
     if (!clock.transition) return apply(notes);
-    clock.transition(slot,notes,this.getPlayers()[slot]?.transition,apply,{immediate});
+    clock.transition(slot,notes,this.getPlayers()[slot]?.transition,apply,{
+      immediate,releasing:source==='midi' && !retrigger
+    });
     batchInput=false;
   }
 
@@ -351,9 +353,14 @@ export class Performance {
       return;
     }
     const mode = mapping.type === 'drum' ? 'oneshot' : mapping.mode || 'hold';
+    // A filtered pad cannot take over a latch. Leave the current owner
+    // and its followers together so tapping the original pad still stops it.
+    const next=mapping.type==='chord' && mode==='toggle'
+      ? (mapping.notes || []).filter(n=>this.allowsNote(slot,n)) : null;
+    if (next && !next.length) return;
     this.mutedDrums.delete(slot);
     let ties;
-    if (mapping.type === 'chord' && mode === 'toggle') {
+    if (next) {
       let sameChordPad = false;
       for (const [owner, record] of this.active) {
         if (record.slot !== slot || !record.isChord || record.mode !== 'toggle') continue;
@@ -363,7 +370,6 @@ export class Performance {
             record.internal===(!silentSource(p) && this.canInternal(p)) &&
             record.midi===(!silentSource(p) && this.canMidi(p)) &&
             record.target===this.target(p) && record.output===p.midiOutput && record.channel===midiMainChannel(p)) {
-          const next=(mapping.notes || []).filter(n=>Number.isFinite(n) && this.allowsNote(slot,n));
           const melody=midiTuningMode(p)==='melody';
           ties=new Set(record.notes.filter(n=>next.includes(n) &&
             (!melody || (n===Math.max(...record.notes))===(n===Math.max(...next)))));

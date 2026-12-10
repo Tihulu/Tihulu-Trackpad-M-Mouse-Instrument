@@ -276,12 +276,11 @@ export class Sequencer extends ChordClock {
     }
   }
   _releaseChangedNotes(part, chord) {
-    if (!part.voices.length) return;
+    if (!part.voices.length || this._keepGate(part)) return;
     // Building a keyboard chord finger by finger must not clip a bass root
     // already ringing on this step. New chord tones enter on the next pulse.
     const index = part.lastTick / STRIDE[part.config.rate];
-    const {notes,velocity} = voiceStep(part.config, chord, index);
-    if(this._keepGate(part,notes,velocity))return;
+    const {notes} = voiceStep(part.config, chord, index);
     const released = part.voices.filter(voice => !notes.includes(voice.note));
     part.voices = part.voices.filter(voice => notes.includes(voice.note));
     if (!part.voices.length) part.gateEnd = null;

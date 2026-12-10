@@ -31,8 +31,8 @@ export class ChordClock {
     const change=this._changes.get(slot);
     if(!change)return false;
     this._changes.delete(slot);
-    const {notes,smooth,retriggerCommon,toleranceMs}=change;
-    this._timing.set(slot,{notes,smooth,retriggerCommon,toleranceMs});
+    const {notes,smooth}=change;
+    this._timing.set(slot,{notes,smooth});
     change.apply(change.notes);
     return true;
   }
@@ -40,7 +40,7 @@ export class ChordClock {
   // A release gets a fixed deadline. Repeated frames and another player's
   // input must never extend it. A new chord can replace it without first
   // sending an empty chord and destroying the transport phase.
-  transition(slot,values,raw,apply,{immediate=false}={}) {
+  transition(slot,values,raw,apply,{immediate=false,releasing=false}={}) {
     if(!Number.isInteger(slot)||slot<0||slot>=this.chords.length)return false;
     const settings=transitionSettings(raw);
     const notes=Array.isArray(values)?values.slice():[];
@@ -59,14 +59,19 @@ export class ChordClock {
       // Late input belongs to the running pulse. Never play that pulse a
       // second time or cut off its current gate. An early change may wait
       // at most half a sixteenth so two adjacent windows cannot overlap.
-      if(!notes.length || (wait>EPS && wait<=Math.min(settings.toleranceMs,this._tickMs()/2))) {
-        this._changes.set(slot,{...settings,notes,apply,tick:notes.length?tick:Infinity,
+      // USB sends a separate note-off for each finger. A partial release
+      // must not turn the last key lifted into a new root on a nearby tick.
+      // Live monitoring is immediate, only the backing waits for the grip.
+      const release=!notes.length || (releasing && notes.length<previous.length &&
+        notes.every(n=>previous.includes(n)));
+      if(release || (wait>EPS && wait<=Math.min(settings.toleranceMs,this._tickMs()/2))) {
+        this._changes.set(slot,{smooth:true,notes,apply,tick:release?Infinity:tick,
           deadline:now+settings.toleranceMs});
         this._pump();
         return false;
       }
     }
-    this._timing.set(slot,{...settings,notes});
+    this._timing.set(slot,{smooth:settings.smooth,notes});
     apply(notes);
     return true;
   }
@@ -91,26 +96,9 @@ export class ChordClock {
     return wake;
   }
 
-  // Only already sounding notes can be tied or re-articulated. Keep the
-  // original gate end and step, and never change any other source's owners.
-  _keepGate(part,notes,velocity) {
-    const policy=this._timing.get(part.config.source);
-    if(!policy)return false;
-    const phase=this._phase(this.clock());
-    if(policy.retriggerCommon && phase<part.gateEnd-EPS && phase<part.nextTick-EPS &&
-       (!policy.smooth || (phase-part.lastTick)*this._tickMs()>policy.toleranceMs)) {
-      const common=part.voices.filter(voice=>notes.includes(voice.note));
-      if(common.length){
-        const generation=this.generation;
-        for(const {note,owner} of common)this.onNoteOff(part.slot,note,owner);
-        this.onVoicesChanged?.(part.slot,part.voices.filter(voice=>!common.includes(voice)));
-        for(const {note,owner} of common){
-          if(generation!==this.generation || !this.running)return true;
-          this.onNoteOn(part.slot,note,velocity,owner);
-        }
-        if(generation===this.generation)this.onVoicesChanged?.(part.slot,part.voices);
-      }
-    }
-    return policy.smooth;
+  // Re-strikes belong to direct chord voices. Backing voices only attack
+  // on their own steps, even if a chord changes on a faster subdivision.
+  _keepGate(part) {
+    return this._timing.get(part.config.source)?.smooth===true;
   }
 }

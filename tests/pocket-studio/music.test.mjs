@@ -596,6 +596,25 @@ test('stopping a Pocket loop withdraws only its own drum latch',async t=>{
   const live=hits();advance(500);assert.ok(hits()>live,'the live latch still owns the groove');
 });
 
+test('smooth USB release keeps the complete last harmony through a short gap, not the last key up', async t=>{
+  const {engine,wire,advance,route}=setup(t);
+  await engine.start();route('bass','arp');
+  engine.setTempo(200);
+  engine.setTransition({smooth:true,toleranceMs:50,retriggerCommon:true});
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'});
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'});
+  const press=note=>engine._input([0x90,note,100]);
+  const lift=note=>engine._input([0x80,note,0]);
+  [60,64,67].forEach(press);
+  advance(35);lift(60);advance(1);lift(64);advance(1);lift(67);
+  advance(43);[62,65,69].forEach(press);
+  advance(72);
+  assert.deepEqual(notesFor(wire,0x92),[36,36,38]);
+  assert.deepEqual(notesFor(wire,0x91),[60,64,69]);
+  [62,65,69].forEach(lift);advance(200);
+  assert.equal(notesFor(wire,0x92).length,3);
+});
+
 test('a USB chord change on a sixteenth sounds the new bass and arp once and preserves live key timing', async t => {
   const {engine,wire,local,advance,route} = setup(t);
   await engine.start();
