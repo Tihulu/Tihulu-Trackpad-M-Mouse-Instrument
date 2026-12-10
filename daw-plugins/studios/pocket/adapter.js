@@ -71,9 +71,24 @@
     language();
     new MutationObserver(language).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
     pairButton.onclick = () => {
-      byId('mixer-open').click();
+      if (!byId('mixer').open) byId('mixer-open').click();
       byId('pairing').open = true;
-      byId('peer-offer').focus();
+      const output = byId('receiver-output');
+      const quick = byId('peer-quick');
+      // Reopening the mixer must leave a pending invitation or live performance intact.
+      if (!byId('peer-close').disabled) {
+        if (!byId('peer-qr-card').hidden) {
+          byId('peer-link').focus({preventScroll:true});
+          byId('peer-qr').scrollIntoView({block:'center'});
+        } else {
+          byId('peer-close').focus();
+        }
+      } else if (output.value && !quick.disabled) {
+        quick.focus();
+        quick.click();
+      } else {
+        output.focus();
+      }
     };
     // The FX endpoint is provided by the host and needs no physical-port permission.
     byId('midi-connect').click();

@@ -1,4 +1,11 @@
 {
+  "Show phone pairing QR": "QR-Code zum Koppeln anzeigen",
+  "Scan with the phone camera and open the link within 60 seconds. This private QR works once.": "Mit der Handykamera scannen und den Link innerhalb von 60 Sekunden öffnen. Dieser private QR-Code ist nur einmal gültig.",
+  "Pair manually": "Manuell koppeln",
+  "Copy address only": "Nur Adresse kopieren",
+  "Test this address on this Mac": "Adresse auf diesem Mac testen",
+  "Open this address and enter the one-time invitation on the phone.": "Öffne diese Adresse auf dem Handy und gib den einmaligen Einladungscode ein.",
+  "Cancel invitation": "Einladung abbrechen",
   "Bluetooth MIDI pairing with DAW": "Bluetooth-MIDI mit einer DAW koppeln",
   "Panel language": "Sprache dieses Bedienfelds",
   "App language": "App-Sprache",

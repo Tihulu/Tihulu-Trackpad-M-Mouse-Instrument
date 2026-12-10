@@ -43,6 +43,40 @@ import NoSpeakerCore
         _ = try await session.data(from: url.appendingPathComponent("Webcam-Music.html"))
     }
 }
+@Test func onlyFullPocketEditorCanExchangeAnEncryptedPairingReply() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let editor = "mobile-studio/index.html"
+    let files = [editor, "mobile-studio/paired-panel.html", "mobile-studio/pairing-auto.js", "scale-piano/index.html"]
+    for name in files {
+        let file = folder.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: file)
+    }
+    let server = RemoteLoopbackPageServer(handStudioDirectory: nil, publishedDirectory: folder)
+    defer { server.stop() }
+    let root = try await server.startStandalone()
+    let config = URLSessionConfiguration.ephemeral
+    config.connectionProxyDictionary = [:]
+    config.timeoutIntervalForRequest = 5
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    for name in files + ["control.js"] {
+        let (_, reply) = try await session.data(from: root.appendingPathComponent(name))
+        let response = try #require(reply as? HTTPURLResponse)
+        #expect(response.statusCode == 200)
+        let policy = try #require(response.value(forHTTPHeaderField: "Content-Security-Policy"))
+        if name == editor {
+            let connect = try #require(policy.components(separatedBy: "; ").first { $0.hasPrefix("connect-src ") })
+            #expect(connect.hasSuffix(" wss://ntfy.sh https://ntfy.sh"))
+            #expect(response.value(forHTTPHeaderField: "Permissions-Policy")?.contains("camera=(self)") == true)
+        } else {
+            #expect(!policy.contains("ntfy.sh"))
+        }
+        if name.hasSuffix(".js") { #expect(response.mimeType == "text/javascript") }
+    }
+}
+
 @Test func packagedHandStudioOffersItsPlayerAndKeepsTheClassicRoute() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

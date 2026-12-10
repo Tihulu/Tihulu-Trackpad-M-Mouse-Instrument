@@ -18,9 +18,9 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 ## Pocket telefonu QR ile eşleştirme
 
-Pocket Studio FX içinde **Telefonu eşleştir** bölümünü aç. DAW kanalını veya etkin MIDI alıcısı çıkışını seçip **Davet oluştur** düğmesine bas. Davetin QR kodunu telefonla tara ve **Yanıt QR’ı oluştur** seçeneğine dokun. Bilgisayarda aynı alıcı penceresinde **QR tara** düğmesine basıp telefonun yanıtını kameraya göster. Kamera yoksa **QR görseli oku** ile ekran görüntüsü kullan; **Kodla eşleştir** bölümünde önceki davet/yanıt kodları da çalışır. İki pencereyi açık tut ve telefonda çalacağın partiler için **Eşleşen MIDI alıcısı** çıkışını seç.
+Pocket Studio FX’te **Telefonu eşleştir**’e tıkla. DAW çıkışı hazırsa QR kodu görünür. Gerekiyorsa MIDI çıkışını seçip **Telefon bağla**’ya bas. Telefonunun kamerasıyla QR kodunu bir kez tara ve bağlantıyı aç. Eşleşme tamamlandığında telefonda çalacağın partiler için **MIDI → Eşleşen MIDI alıcısı**’nı seç.
 
-QR kodları cihazda üretilip okunur. Bluetooth için uygulamanın sağladığı sistem eşleştirme düğmesini kullan, MIDI çıkışlarını yenile ve seçtiğin hedefe test notası gönder. Tarayıcı doğrudan Bluetooth erişimi sunmuyorsa QR ile Wi-Fi eşleştirmesi kullanılabilir.
+Tek QR için iki cihazın da internete erişmesi gerekir. Telefon, şifrelenmiş bağlantı yanıtını ntfy.sh aracılığıyla iletir. MIDI doğrudan cihazlar arasında akar. QR kodu iki dakika geçerlidir. Kodu özel tut. Hizmete erişilemiyorsa iki cihazda da Pocket Studio’yu açıp **İki QR veya kodla eşleştir**’i seç. **QR görseli oku** ekran görüntüsü de kabul eder. Bluetooth MIDI ayarları ayrı çalışır.
 
 ## Kurulum
 
@@ -57,8 +57,8 @@ Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords ·
 
 ### Telefonu Pocket Studio ile bağla
 
-1. Bilgisayarı ve telefonu aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç**, ardından **Telefonu eşleştir → Davet oluştur** seç.
-2. Telefonda Pocket Studio’nun web sayfasını aç. **Mikser → MIDI alıcısıyla eşleştir** bölümüne daveti yapıştır ve **Davete yanıt ver**’e dokun. Telefondaki yanıtı bilgisayardaki eşleştirme ekranına yapıştırıp **Yanıtı kabul et**’i seç. [Telefonda Pocket Studio’yu aç](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/)
+1. Telefonu ve bilgisayarı aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç → Telefonu eşleştir**’i seç. Gerekirse bir MIDI çıkışı seçip **Telefon bağla**’ya bas.
+2. İki dakika içinde QR kodunu telefonun kamerasıyla tara ve bağlantıyı aç. Bilgisayarda MIDI alıcısının bağlandığını doğrula. İnternet erişimi yoksa önceden açtığın [Pocket Studio](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/) ile **İki QR veya kodla eşleştir** seçeneğini kullan.
 3. Telefonda **Mikser → Parti çıkışları** içinde çalacağın her parti için **MIDI → Eşleşen MIDI alıcısı** seç. Bilgisayardaki alıcı MIDI’yi **DAW track** hedefine iletir. Bir pade dokun. Mikrotonal akorlar için partinin akort seçeneğini aç ve synth’i yukarıdaki gibi ayarla.
 4. İki sayfayı ve DAW kanalını etkin tut. Telefonun kamerasını veya hareket sensörünü kullanırken cihazın istediği izni ver. Bağlantı doğrudan WebRTC üzerinden kurulur. Aynı ağdaki cihazları birbirinden ayıran misafir ağları eşleşmeyi engelleyebilir. Telefonun kendi sesi geliyor ama DAW sessizse hem bağlantı durumunu hem de çaldığın partinin çıkışını kontrol et. Projeyi yeniden açtığında telefonu yeniden eşleştir.
 
