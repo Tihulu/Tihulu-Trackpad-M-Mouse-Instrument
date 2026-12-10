@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {getScale,groupLabel,scaleLabel} from './world-scales.3e511947913cda09cb54d6c7d78060b40d7acbe7.js';
+import {getScale,groupLabel,scaleLabel} from './world-scales.62d06c027b1f952c1c76f53368fc52f3bd68288e.js';
 
 export function normalizeSongSearch(value) {
   return String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'')

@@ -1,8 +1,8 @@
-import {cameraLanguage} from './camera-language.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
-import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
-import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
-import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
-import {performanceTimers} from './performance-timers.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {cameraLanguage} from './camera-language.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {Sequencer,SEQUENCE_PATTERNS,transitionSettings} from './accompaniment-clock.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {drumsAtStep,normalizeParts,mountPartControls} from './drum-pattern.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {drumBanks,drumVoices,resolveDrumHit,populateDrumBanks} from './drums.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
+import {performanceTimers} from './performance-timers.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
 
 const preference='tihulu.handStudio.accompaniment.v1';
 const names=['accompaniment:arp','accompaniment:bass'];

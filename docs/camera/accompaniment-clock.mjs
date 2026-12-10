@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {ChordClock,transitionSettings} from './chord-timing.3e511947913cda09cb54d6c7d78060b40d7acbe7.mjs';
+import {ChordClock,transitionSettings} from './chord-timing.62d06c027b1f952c1c76f53368fc52f3bd68288e.mjs';
 export {transitionSettings};
 /** One musical clock for four independently routed, chord-following accompaniment parts. */
 export const SEQUENCE_PATTERNS = Object.freeze({
