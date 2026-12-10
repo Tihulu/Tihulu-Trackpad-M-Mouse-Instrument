@@ -173,21 +173,32 @@ test("Ah Bir Atas Ver keeps the documented folk meter separate from its timed sc
   assert.ok(folk.chords.flatMap(chord => chord.notes).some(note => Math.abs(note.cents) > 10));
 });
 
-test("Ayriliq separates Bayati-Shiraz identity from its exact Turkish score pitch reference", () => {
+test("Ayriliq defaults to the complete score tuning and explicitly separates the 12-TET comparison", () => {
   const main = SONG_REPERTOIRE.find(song => song.id === "ayriliq");
   const alternate = SONG_REPERTOIRE.find(song => song.id === "ayriliq-buselik-score53");
-  assert.equal(main.makam, "Bayatı-Şiraz");
+  const comparison = SONG_REPERTOIRE.find(song => song.id === "ayriliq-bayati-shiraz-12tet");
+  assert.match(main.makam, /^Bayatı-Şiraz/);
   assert.equal(main.composer, "Əli Səlimi");
   assert.equal(main.tradition, "Azerbaijan");
   assert.equal(main.bpm, 132);
-  assert.equal(main.meter, "3/4");
+  assert.match(main.meter, /3\/4/);
   assert.equal(main.tempoSource.url, alternate.source.url);
-  assert.deepEqual(studioScales[main.scaleId].steps, [0,2,3,5,7,8,9,11]);
-  assert.equal(studioScales[alternate.scaleId].equalDivisions, 53);
-  const third = alternate.chords[1].notes[1];
+  assert.equal(main.scaleId, "az.ayriliq-symbtr53");
+  assert.equal(alternate.scaleId, main.scaleId);
+  assert.equal(studioScales[main.scaleId].equalDivisions, 53);
+  assert.deepEqual(studioScales[main.scaleId].steps.map(step => Math.round(step * 53 / 12)),
+    [0,9,13,17,22,31,35,44,48]);
+  assert.deepEqual(main.chords, alternate.chords);
+  assert.match(main.chords[3].label, /G♯/);
+  assert.match(main.description.en, /ARANAĞME/);
+  assert.equal(comparison.scaleId, "az.bayati-shiraz");
+  assert.match(comparison.title, /12-TET comparison/);
+  assert.deepEqual(studioScales[comparison.scaleId].steps, [0,2,3,5,7,8,9,11]);
+  assert.ok(comparison.chords.flatMap(chord => chord.notes).every(note => note.cents === 0));
+  const third = main.chords[1].notes[1];
   assert.equal(third.midi, 60);
   assert.ok(Math.abs(third.cents - (13 * 1200 / 53 - 300)) < 1e-9);
-  const raisedThird = alternate.chords[4].notes[1];
+  const raisedThird = main.chords[4].notes[1];
   assert.equal(raisedThird.midi, 61);
   assert.ok(Math.abs(raisedThird.cents - (17 * 1200 / 53 - 400)) < 1e-9);
 });
@@ -234,7 +245,7 @@ test("explicit imported source BPM has its own localized label", () => {
 });
 
 test("new jazz and pop palettes preserve teaching keys, irregular meters and identified tempo references", () => {
-  assert.equal(SONG_REPERTOIRE.length,211);
+  assert.equal(SONG_REPERTOIRE.length,212);
   const jazz = SONG_REPERTOIRE.filter(song => song.style === "standard-palette");
   const popular = SONG_REPERTOIRE.filter(song => song.style === "pop-palette");
   assert.equal(jazz.length,12);

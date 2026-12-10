@@ -154,6 +154,7 @@ public:
             saved.setProperty("importedSongs", studio::json(importedStorage), nullptr);
             saved.setProperty("songID", selectedSong, nullptr);
         }
+        saved.setProperty("factorySongTuningVersion", 1, nullptr);
         if (state.getRawParameterValue("panelSpring")->load() >= 0.5f)
             if (auto bend = saved.getChildWithProperty("id", "panelPitch"); bend.isValid())
                 bend.setProperty("value", 0, nullptr);
@@ -168,7 +169,14 @@ public:
         if (auto xml = getXmlFromBinary(data, length); xml && xml->hasTagName(state.state.getType())) {
             auto saved = juce::ValueTree::fromXml(*xml);
             // Restoring by ID keeps a song's fine tuning if the catalogue is extended.
-            const juce::String wanted = saved["catalogID"].toString();
+            juce::String wanted = saved["catalogID"].toString();
+            // The original Ayriliq factory selection used the 12-TET comparison.
+            // Upgrade that legacy default together with its corrected pad bank;
+            // otherwise recalled keys and pads would use different tunings.
+            // Marked sessions and deliberately selected alternative scales stay intact.
+            if (!saved.hasProperty("factorySongTuningVersion")
+                && saved["songID"].toString() == "ayriliq" && wanted == "az.bayati-shiraz")
+                if (const auto song = findSong("ayriliq")) wanted = song->scaleID;
             auto param = saved.getChildWithProperty("id", "scale");
             if (param.isValid()) for (int i = 0; i < static_cast<int>(std::size(presets)); ++i) {
                 if (wanted == juce::String::fromUTF8(presets[i].id)) {

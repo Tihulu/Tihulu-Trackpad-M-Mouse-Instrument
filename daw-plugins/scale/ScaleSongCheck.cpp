@@ -6,6 +6,7 @@
 #include "../studios/SongSourceLinks.h"
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 #if JUCE_LINUX
 #include "../tests/X11TestEnvironment.h"
 #endif
@@ -57,6 +58,111 @@ float render(juce::AudioProcessor& plugin, int blocks = 1, juce::MidiBuffer midi
         peak = audio.getMagnitude(0, 0, 512);
     }
     return peak;
+}
+juce::ValueTree savedState(juce::AudioProcessor& plugin) {
+    juce::MemoryBlock data; plugin.getStateInformation(data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize()));
+    require(xml != nullptr, "Native song state did not serialize");
+    return juce::ValueTree::fromXml(*xml);
+}
+void restoreState(juce::AudioProcessor& plugin, const juce::ValueTree& state) {
+    auto xml = state.createXml(); require(xml != nullptr, "Native song state lost its XML");
+    juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary(*xml, data);
+    plugin.setStateInformation(data.getData(), static_cast<int>(data.getSize()));
+}
+double renderedKeyFrequency(juce::AudioProcessor& plugin, int key) {
+    plugin.reset();
+    juce::MidiBuffer midi; midi.addEvent(juce::MidiMessage::noteOn(1, key, juce::uint8(96)), 0);
+    double first = 0, last = 0; int crossings = 0, sample = 0; float previous = 0;
+    for (int block = 0; block < 48; ++block) {
+        juce::AudioBuffer<float> audio(2, 512); plugin.processBlock(audio, midi); midi.clear();
+        for (int i = 0; i < audio.getNumSamples(); ++i, ++sample) {
+            const auto value = audio.getSample(0, i);
+            if (sample >= 1500 && previous < 0 && value >= 0) {
+                last = sample - value / (value - previous);
+                if (crossings++ == 0) first = last;
+            }
+            previous = value;
+        }
+    }
+    plugin.reset();
+    require(crossings > 2, "Loaded Ayriliq keyboard produced no periodic audio");
+    return 48000.0 * (crossings - 1) / (last - first);
+}
+void checkAyriliq(juce::AudioProcessor& plugin, ScaleSongSession& songs) {
+    const auto original = savedState(plugin);
+    const auto bank = [&](const char* id) {
+        for (const auto& song : songs.songBanks()) if (song.id == id) return song;
+        throw std::runtime_error("Missing Ayriliq factory variant");
+    };
+    const auto main = bank("ayriliq"), alternate = bank("ayriliq-buselik-score53");
+    const auto comparison = bank("ayriliq-bayati-shiraz-12tet");
+    require(main.scaleID == "az.ayriliq-symbtr53" && alternate.scaleID == main.scaleID,
+            "Primary Ayriliq lost the complete score tuning");
+    require(comparison.scaleID == "az.bayati-shiraz", "Ayriliq comparison lost its distinct 12-TET scale");
+    for (size_t pad = 0; pad < main.chords.size(); ++pad) {
+        require(main.chords[pad].count == alternate.chords[pad].count, "Legacy score bank lost voices");
+        for (int voice = 0; voice < main.chords[pad].count; ++voice)
+            require(std::abs(main.chords[pad].pitches[static_cast<size_t>(voice)]
+                             - alternate.chords[pad].pitches[static_cast<size_t>(voice)]) < 1e-10,
+                    "Primary and legacy score banks disagree on cents");
+        for (int voice = 0; voice < comparison.chords[pad].count; ++voice) {
+            const double pitch = comparison.chords[pad].pitches[static_cast<size_t>(voice)];
+            require(pitch == std::round(pitch), "Explicit 12-TET comparison gained microtonal offsets");
+        }
+    }
+    require(std::abs(main.chords[1].pitches[1] - (57 + 13.0 * 12 / 53)) < 1e-10,
+            "Ayriliq C natural pad lost its source cents");
+    require(std::abs(main.chords[4].pitches[1] - (57 + 17.0 * 12 / 53)) < 1e-10,
+            "Ayriliq C sharp pad lost its source cents");
+    require(songs.loadSong("ayriliq"), "Cannot load the primary Ayriliq score bank");
+    plugin.prepareToPlay(48000, 512);
+    require(render(plugin) < 1e-8f, "Loading Ayriliq replayed a note");
+    for (const auto [key, commas] : {std::pair{60,13}, {61,17}, {67,44}, {68,48}}) {
+        const auto hz = 440 * std::exp2((57 + commas * 12.0 / 53 - 69) / 12);
+        require(std::abs(renderedKeyFrequency(plugin, key) - hz) < .02,
+                "Ayriliq keyboard audio rounded a score accidental or cents");
+    }
+    auto legacy = savedState(plugin);
+    legacy.removeProperty("factorySongTuningVersion", nullptr);
+    legacy.setProperty("catalogID", "az.bayati-shiraz", nullptr);
+    legacy.getChildWithProperty("id", "scale").setProperty("value", comparison.scale, nullptr);
+    legacy.getChildWithProperty("id", "level").setProperty("value", -18.0, nullptr);
+    legacy.getChildWithProperty("id", "panelHigh").setProperty("value", 100, nullptr);
+    restoreState(plugin, legacy);
+    const auto migrated = savedState(plugin);
+    require(migrated["catalogID"].toString() == main.scaleID && songs.loadedSongID() == "ayriliq",
+            "Legacy Ayriliq keyboard retained the 12-TET default after its pads changed");
+    require(static_cast<int>(migrated["factorySongTuningVersion"]) == 1,
+            "Migrated Ayriliq did not persist its one-time tuning marker");
+    for (const auto& parameter : legacy) if (parameter["id"].toString() != "scale")
+        require(std::abs(static_cast<double>(migrated.getChildWithProperty("id", parameter["id"])["value"])
+                         - static_cast<double>(parameter["value"])) < 1e-6,
+                "Ayriliq migration altered an unrelated DAW parameter");
+    require(render(plugin) < 1e-8f, "Ayriliq migration replayed a held note");
+    require(std::abs(renderedKeyFrequency(plugin, 61)
+                     - 440 * std::exp2((57 + 17.0 * 12 / 53 - 69) / 12)) < .02,
+            "Migrated Ayriliq keyboard audio differs from the score pad tuning");
+
+    auto deliberate = legacy.createCopy();
+    deliberate.setProperty("factorySongTuningVersion", 1, nullptr);
+    restoreState(plugin, deliberate);
+    require(savedState(plugin)["catalogID"].toString() == "az.bayati-shiraz",
+            "Marked deliberate 12-TET selection was overwritten");
+    require(std::abs(renderedKeyFrequency(plugin, 60) - 440 * std::exp2((60.0 - 69) / 12)) < .02,
+            "Marked 12-TET selection did not preserve its audible pitch");
+    for (const char* id : {"cranberries-zombie", "ayriliq-bayati-shiraz-12tet", ""}) {
+        auto unrelated = legacy.createCopy(); unrelated.setProperty("songID", id, nullptr);
+        restoreState(plugin, unrelated);
+        require(savedState(plugin)["catalogID"].toString() == "az.bayati-shiraz",
+                "Legacy migration changed an unrelated song or explicit comparison");
+    }
+    auto custom = legacy.createCopy(); custom.setProperty("catalogID", "classical.Major", nullptr);
+    restoreState(plugin, custom);
+    require(savedState(plugin)["catalogID"].toString() == "classical.Major",
+            "Ayriliq migration replaced an explicitly selected unrelated scale");
+    restoreState(plugin, original);
+    plugin.reset();
 }
 template<class T> T* control(juce::Component& parent, const juce::String& name) {
     for (auto* child : parent.getChildren()) {
@@ -180,6 +286,7 @@ void run(const juce::File& archive) {
     bool search = false;
     for (const auto& bank : all) if (bank.id == "yine-bir-gulnihal") search = bank.search.contains("gulnihal");
     require(search, "Accent-insensitive native song search lost Gulnihal");
+    checkAyriliq(*plugin, songs);
     require(songs.loadSong("cranberries-zombie"), "Cannot load Zombie");
     for (const auto& bank : all) if (bank.id == "cranberries-zombie") require(bank.bpm == 83 && bank.tempoKind == "recording", "Zombie reference BPM changed");
     plugin->prepareToPlay(48000, 512);

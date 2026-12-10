@@ -60,6 +60,23 @@ int main() {
 
     Engine engine;
     engine.prepare(48000);
+    // Both contextual thirds and both sevenths occur in the linked Ayriliq
+    // score. They must be distinct sounding pitches, not generic Buselik or 12-TET.
+    const Tuning ayriliq {presetIndex("az.ayriliq-symbtr53"), 9, true, false};
+    const Tuning buselik {presetIndex("tr.buselik"), 9, true, false};
+    const std::array<int, 9> ayriliqKeys {57,59,60,61,62,64,65,67,68};
+    const std::array<int, 9> ayriliqCommas {0,9,13,17,22,31,35,44,48};
+    for (size_t i = 0; i < ayriliqKeys.size(); ++i) {
+        const double expected = 57 + 12.0 * ayriliqCommas[i] / 53;
+        const auto pitch = pitchForKey(ayriliq, ayriliqKeys[i]);
+        check(pitch && std::abs(*pitch - expected) < 1e-10, "Ayriliq score collection lost a contextual pitch");
+        engine.reset(); engine.noteOn(0, ayriliqKeys[i], 96, ayriliq);
+        check(std::abs(frequency(engine) - 440 * std::exp2((expected - 69) / 12)) < .01,
+              "Ayriliq rendered keyboard lost the source's per-note cents");
+    }
+    check(!pitchForKey(buselik, 61) && !pitchForKey(buselik, 68),
+          "Song-specific accidentals changed the generic Buselik reference");
+    engine.reset();
     engine.noteOn(3, 61, 96, hicaz);
     check(std::abs(frequency(engine) - 440 * std::exp2((*tuned - 69.0) / 12.0)) < 0.01, "audible microtonal frequency");
     engine.reset();

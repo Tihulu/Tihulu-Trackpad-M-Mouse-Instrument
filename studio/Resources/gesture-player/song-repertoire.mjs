@@ -830,9 +830,30 @@ const ahBirAtasVer = namedPreset({
   tr: "İzmir/TRT 63 biçimi kaynakta Sol karar, Nihavent ve 9/4 olarak belirtilir. Özgün eşlik sesleri stüdyonun 53-EDO referansındaki yedeni içerir. Kaynakta metronom sayısı yoktur; 90 BPM çalışma ayarıdır. Ayrı 10/4 nota çeşidinde belgelenmiş 54 BPM korunur."
 });
 const ayriliqTempoSource = symbtrSource("buselik--turku--semai--fikrimden_geceler--", "Fikrimden Geceler Yatabilmirem / Ayrılıq");
+// Koma53 in the pinned TXT gives these nine pitch classes relative to A=305:
+// 0,9,13,17,22,31,35,44,48. Keep C/C#4 and G/G#4 available throughout the
+// score. ARANAĞME marks its opening; the same file also contains the vocals
+// and later SAZ passages. The pads below are our accompaniment arrangement.
+function ayriliqScorePreset(settings) {
+  const song = namedPreset({
+    aliases: ["Ayrilik", "Ayrılıg", "Ayriliq", "Ayrılık", "Fikrindən Gecələr", "Fikrimden Geceler Yatabilmirem"],
+    composer: "Əli Səlimi", country: "Azerbaijan",
+    scaleId: "az.ayriliq-symbtr53", tonicMidi: 57, meter: "Semâî · 3/4", bpm: 132, tempoKind: "score",
+    degrees: [[0,5],[0,2,5],[4,9],[5,8,10],[0,3,5]], source: ayriliqTempoSource,
+    ...settings
+  });
+  // Use the source's leading-tone spelling without changing its MIDI anchor.
+  return {...song, chords: song.chords.map(chord => ({...chord, label: chord.label.replaceAll("A♭", "G♯")}))};
+}
 const ayriliqSongs = [
+  {...ayriliqScorePreset({
+    id: "ayriliq", title: "Ayrılıq · 53-EDO score tuning", titleTR: "Ayrılıq (Ayrılık) · 53-EDO nota akordu",
+    makam: "Bayatı-Şiraz · Bûselik-labelled Turkish score",
+    en: "Ali Salimi's Bayati-Shiraz song, played here with the exact Koma53 pitch collection of the linked Buselik-labelled Turkish score. ARANAĞME labels only its instrumental opening; the file continues with the vocal sections and later SAZ passages. C and C-sharp, and G and G-sharp, keep their individual cents. These five pads are an original accompaniment, not the complete melody. The separate 12-TET comparison is explicitly labelled.",
+    tr: "Əli Səlimi'nin Bayatı-Şiraz eserini, bağlantıdaki Bûselik başlıklı Türkçe notanın Koma53 perdeleriyle çal. ARANAĞME yalnız çalgısal girişin etiketidir; dosya sözlü bölümler ve sonraki SAZ bölümleriyle devam eder. Do–Do diyez ve Sol–Sol diyez kendi sent değerlerini korur. Beş pad özgün bir eşlik düzenlemesidir; tam melodinin kaydı değildir. Ayrı 12-TET karşılaştırması açıkça adlandırılmıştır."
+  }), tempoSource: ayriliqTempoSource},
   {...namedPreset({
-    id: "ayriliq", title: "Ayrılıq", titleTR: "Ayrılıq (Ayrılık)", aliases: ["Ayrilik", "Ayrılıg", "Ayriliq", "Fikrindən Gecələr", "Fikrimden Geceler"],
+    id: "ayriliq-bayati-shiraz-12tet", title: "Ayrılıq · Bayatı-Şiraz · 12-TET comparison", titleTR: "Ayrılıq · Bayatı-Şiraz · 12-TET karşılaştırması", aliases: ["Ayrilik", "Ayrılıg", "Ayriliq", "Fikrindən Gecələr", "Fikrimden Geceler"],
     composer: "Əli Səlimi", makam: "Bayatı-Şiraz", country: "Azerbaijan",
     scaleId: "az.bayati-shiraz", tonicMidi: 57, meter: "3/4", bpm: 132, tempoKind: "score",
     degrees: [[0,4],[0,2,4],[3,8],[4,7,9],[0,1,4]],
@@ -840,11 +861,9 @@ const ayriliqSongs = [
     en: "Ali Salimi's song is identified as Bayati-Shiraz in Azerbaijani scholarship. This original bank uses the shared tonic, third, fourth, fifth and leading-tone vocabulary of Hajibeyov's notation model, set in A. The 12-TET comparison does not fix a singer's intonation. 132 BPM follows the cited Turkish score reference, not a universal recording tempo.",
     tr: "Əli Səlimi'nin eseri Azerbaycan kaynağında Bayatı-Şiraz olarak tanımlanır. Bu özgün bank La üzerinde Hacıbeyli'nin nota modelindeki ortak karar, üçlü, dörtlü, beşli ve yeden seslerini kullanır. 12-TET karşılaştırması icracının entonasyonunu sabitlemez. 132 BPM, belirtilen Türkçe nota referansına aittir; bütün kayıtlar için tek bir özgün tempo değildir."
   }), tempoSource: ayriliqTempoSource},
-  namedPreset({
+  ayriliqScorePreset({
     id: "ayriliq-buselik-score53", title: "Ayrılıq · Bûselik transcription · 53-EDO", titleTR: "Ayrılıq · Bûselik nota çeşidi · 53-EDO",
-    aliases: ["Ayrılık", "Fikrimden Geceler Yatabilmirem"], composer: "Əli Səlimi", makam: "Bûselik · Turkish transcription", country: "Azerbaijan",
-    scaleId: "az.ayriliq-symbtr53", tonicMidi: 57, meter: "Semâî · 3/4", bpm: 132, tempoKind: "score",
-    degrees: [[0,5],[0,2,5],[4,9],[5,8,10],[0,3,5]], source: ayriliqTempoSource,
+    makam: "Bûselik · Turkish transcription",
     en: "An alternate bank using the exact Koma53 pitch collection of SymbTr's Buselik-labelled Turkish transcription. Compare the minor and raised third on pads 2 and 5, and the leading tone on pad 4. This notation variant does not rename the Azerbaijani song's Bayati-Shiraz identity or claim its performed intonation.",
     tr: "SymbTr'deki Bûselik başlıklı Türkçe yazımın Koma53 seslerini kullanan alternatif bank. 2 ve 5 ile küçük ve yükseltilmiş üçlüyü, 4 ile yedeni karşılaştır. Bu nota çeşidi, Azerbaycan eserinin Bayatı-Şiraz kimliğini değiştirmez ve icradaki entonasyonun ölçümü değildir."
   })

@@ -115,7 +115,8 @@ For Dede Efendi’s *Bir Sevdâ Geldi Başıma*, the reference is Dilek Türkan,
 ## Expanded named repertoire and provenance (December 2026)
 
 The expansion adds 80 named accompaniment banks and 17 original dromos studies,
-bringing the shared repertoire from 114 to 211 banks. The named banks include
+bringing the shared repertoire from 114 to 211 banks. The Ayrılıq correction
+adds an explicitly labelled 12-TET comparison, making 212 banks. The named banks include
 explicitly labelled notation variants; they are not 80
 newly transcribed complete melodies. Every bank has five editable voicings
 created for Tihulu Instrument. No lyrics, tablature or complete score charts are
@@ -147,7 +148,7 @@ original tempo or meter of every rendition of the 9/4 folk song.
 
 [10/4 source header](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/mu2/nihavent--turku--agir_aksaksemai--bir_ates_ver--.mu2)
 
-### Ayrılıq: Bayatı-Şiraz and a separate Turkish transcription
+### Ayrılıq: score-tuned default and an explicit 12-TET comparison
 
 Fəthi Məhbub's *Əli Səliminin mahnı yaradıcılığı*, **Konservatoriya 2016/2**,
 identifies Əli Səlimi's **Ayrılıq** as **Bayatı-Şiraz**, in **3/4**. That is the
@@ -161,21 +162,47 @@ written theoretical comparison around C: lower **G–A–B–C**, then upper
 **D–E♭–F–G–A♭**. `az.bayati-shiraz` folds those pitch classes to
 **0, 2, 3, 5, 7, 8, 9, 11 semitones** from the tonic. The two sixths and lower
 leading tone are contextual and register-dependent; this is not an eight-note
-ascending mugham prescription. The main Ayrılıq bank uses a shared subset,
+ascending mugham prescription. The `ayriliq-bayati-shiraz-12tet` comparison uses a shared subset,
 transposed to A. This **12-TET theoretical comparison is not measured
 Azerbaijani intonation**.
 
 [Hajibeyov text and example 161](https://musbook.musigi-dunya.az/en/line_sm_sekst.html)
 
-The alternate `ayriliq-buselik-score53` preserves the Koma53 pitch collection in
+The default `ayriliq` and compatible `ayriliq-buselik-score53` banks preserve the Koma53 pitch collection in
 SymbTr's Turkish **Fikrimden Geceler Yatabilmirem** transcription, whose header
 labels it Bûselik. Normalized to A (`Koma53 = 305`), its positions are
 **0, 9, 13, 17, 22, 31, 35, 44, 48** in 53-EDO, including contextual C-sharp and
 both G and G-sharp. It does not assert that Azerbaijani performers use this
 Turkish grid. The transcription mislabels the composer anonymous; the catalog
-uses the conservatory's explicit Əli Səlimi attribution. Both banks use the
-transcription's **quarter = 132** as a labelled score reference. The main entry
-has a separate `tempoSource` link to keep this provenance explicit.
+uses the conservatory's explicit Əli Səlimi attribution. All three banks use the
+transcription's **quarter = 132** as a labelled score reference. The 12-TET
+comparison has a separate `tempoSource` link to keep this provenance explicit.
+
+`ARANAĞME` labels the opening instrumental section. The same file continues
+with vocal sections, the refrain and later `SAZ` passages; it is not an
+instrumental-only score. C-sharp with four komas appears in instrumental
+material, while the four-koma G-sharp occurs in both vocal and instrumental
+material. Natural C and G remain available too. The five accompaniment pads
+are Tihulu arrangements; the source itself contains a melody, not chord symbols.
+
+With A fixed at zero offset, the numerical source gives:
+
+| Note | Koma above A | Offset from the nearest 12-TET note (cents) |
+| --- | ---: | ---: |
+| A | 0 | 0.000000 |
+| B | 9 | +3.773585 |
+| C | 13 | -5.660377 |
+| C-sharp (4 komas) | 17 | -15.094340 |
+| D | 22 | -1.886792 |
+| E | 31 | +1.886792 |
+| F | 35 | -7.547170 |
+| G | 44 | -3.773585 |
+| G-sharp (4 komas) | 48 | -13.207547 |
+
+These are source coordinates interpreted in 53 equal divisions, not measured
+performance intonation. The MusicXML conversion uses an ordinary semitone
+`alter` for a four-koma sharp, so the exact tuning is taken from the pinned
+TXT's numeric `Koma53` column, not inferred from MusicXML sharps.
 
 [Pitch columns](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/buselik--turku--semai--fikrimden_geceler--.txt)
 · [Tempo header](https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/mu2/buselik--turku--semai--fikrimden_geceler--.mu2)
