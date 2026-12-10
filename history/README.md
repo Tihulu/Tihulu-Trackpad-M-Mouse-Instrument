@@ -300,3 +300,5 @@ The historical record is not a request to merge or install anything. Preserve pr
 - [4 December · Phone and tablet performance plan, private LAN setup and interactive design](2026-12-04/mobile-performance-plan/session.md)
 
 - [10 December · Webcam Music MIDI input recovery](2026-12-10/webcam-midi-input-recovery/session.md)
+
+- [10 December · Webcam Music input recovery CI pickup](2026-12-10/webcam-midi-input-recovery/handoff.md)
