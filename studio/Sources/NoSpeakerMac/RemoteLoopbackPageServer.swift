@@ -342,7 +342,9 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         // Only the full Pocket editor can exchange an encrypted WebRTC answer.
         let pairingSources = pocketEditor ? " wss://ntfy.sh https://ntfy.sh" : ""
-        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' \(songImportSource)\(pairingSources); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        // The offline QR reader decodes a local File via URL.createObjectURL.
+        let imageSources = pocketEditor ? "'self' data: blob:" : "'self' data:"
+        let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src \(imageSources); media-src 'self' blob:; connect-src 'self' \(songImportSource)\(pairingSources); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         let headers = [
             "HTTP/1.1 200 OK", "Content-Type: " + type, "Content-Length: " + String(body.count),
             "Connection: close", "Cache-Control: no-store", "Referrer-Policy: no-referrer",

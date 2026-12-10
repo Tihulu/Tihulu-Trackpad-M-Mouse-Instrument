@@ -69,9 +69,11 @@ import NoSpeakerCore
         if name == editor {
             let connect = try #require(policy.components(separatedBy: "; ").first { $0.hasPrefix("connect-src ") })
             #expect(connect.hasSuffix(" wss://ntfy.sh https://ntfy.sh"))
+            #expect(policy.contains("img-src 'self' data: blob:;"))
             #expect(response.value(forHTTPHeaderField: "Permissions-Policy")?.contains("camera=(self)") == true)
         } else {
             #expect(!policy.contains("ntfy.sh"))
+            #expect(!policy.contains("img-src 'self' data: blob:;"))
         }
         if name.hasSuffix(".js") { #expect(response.mimeType == "text/javascript") }
     }
