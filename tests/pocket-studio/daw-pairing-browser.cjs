@@ -79,7 +79,7 @@ async function run(base) {
     assert.match(await unsupported.locator('#ble-status').innerText(),/Direct Bluetooth access is disabled or unsupported/);
     await unsupported.click('#daw-wifi-pair');
     assert.equal(await unsupported.locator('#pairing').evaluate(e=>e.open&&e.closest('dialog').open),true);
-    assert.ok(['peer-scan','peer-offer'].includes(await unsupported.evaluate(()=>document.activeElement.id)));
+    assert.equal(await unsupported.evaluate(()=>document.activeElement.id),'peer-quick');
     await unsupported.locator('#daw-brave-help > summary').click();
     for(const [lang,title] of [['de','Bluetooth-Hilfe für Brave'],['tr','Brave’de Bluetooth’u açma'],['en','Brave Bluetooth help']]){
       await unsupported.selectOption('#daw-language',lang);

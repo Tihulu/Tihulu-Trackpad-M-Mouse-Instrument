@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The QR is an alternative way to exchange the existing local WebRTC signals.
-// It never navigates a scanned URL or sends a signal to a third-party service.
+// Scanned links are parsed locally and never followed. Only a fresh one-scan
+// ticket can start the encrypted reply path in the mixer.
 import {pairingLink,readPairingCode,drawPairingQR,decodeQRImage} from './pairing-qr.js';
+import {readAutoTicket} from './pairing-auto.js';
 
 const words={
   en:{scan:'Scan QR',image:'Read QR image',stop:'Stop camera',manual:'Use a code instead',reply:'Create reply QR',
+    quick:'Connect phone',backup:'Two QR codes or manual pairing',offlineOffer:'Create offline invite QR',
+    guide:'Choose a MIDI output on this computer. Scan the QR once with your phone and open the link. Keep both devices on the same Wi-Fi.',
+    privacy:'One scan uses the internet for an encrypted reply via ntfy.sh. MIDI stays on your local network.',
+    autoOffer:'Scan with your phone',autoHelp:'Open the link to pair automatically. The invite expires in 2 minutes.',
+    startingAuto:'Preparing a one-time invitation…',sending:'Connecting to the computer…',delivered:'Waiting for the MIDI connection…',
+    expired:'This invitation expired. Create a new QR on the computer.',
+    offline:'Automatic pairing is unavailable. Scan the invite below, then scan the phone’s reply on this computer.',
+    returnQR:'The computer did not connect automatically. Scan this reply in the original computer window.',
+    occupied:'A connection is already active. Disconnect before joining a new invitation.',
+    offlineHelp:'Scan the invite with your phone. Create a reply QR, then scan it in this same computer window.',
+    waitingAuto:'Waiting for your phone',
     received:'Invite received. Create a reply, then scan the reply QR in the same receiving computer window.',
     offer:'1 · Scan this invite with your phone',answer:'2 · Scan this reply on the receiving computer',
     offerHelp:'Open the link on your phone and choose Create reply QR. Keep this computer window open.',
@@ -21,6 +33,17 @@ const words={
     stopped:'Camera stopped.',reading:'Reading QR…',scanLabel:'Camera preview for pairing QR',qrLabel:'Tihulu MIDI pairing QR',
     stale:'Pairing ended. Create a new invite to connect again.'},
   tr:{scan:'QR tara',image:'QR görseli oku',stop:'Kamerayı durdur',manual:'Kodla eşleştir',reply:'Yanıt QR’ı oluştur',
+    quick:'Telefon bağla',backup:'İki QR veya kodla eşleştir',offlineOffer:'Çevrimdışı davet QR’ı oluştur',
+    guide:'Bu bilgisayarda MIDI çıkışını seç. Telefonunla QR’ı bir kez tarayıp bağlantıyı aç. İki cihaz da aynı Wi-Fi ağında olsun.',
+    privacy:'Tek taramada şifreli yanıt internet üzerinden ntfy.sh ile iletilir. MIDI yerel ağında kalır.',
+    autoOffer:'Telefonunla tara',autoHelp:'Otomatik eşleşmek için bağlantıyı aç. Davet 2 dakika geçerli.',
+    startingAuto:'Tek kullanımlık davet hazırlanıyor…',sending:'Bilgisayara bağlanılıyor…',delivered:'MIDI bağlantısı bekleniyor…',
+    expired:'Davetin süresi doldu. Bilgisayarda yeni bir QR oluştur.',
+    offline:'Otomatik eşleşme kullanılamıyor. Aşağıdaki daveti telefonla tara, sonra telefondaki yanıtı bu bilgisayarla tara.',
+    returnQR:'Bilgisayar otomatik bağlanamadı. Bu yanıtı daveti oluşturan bilgisayar penceresinde tara.',
+    occupied:'Etkin bir bağlantı var. Yeni davete katılmak için önce bağlantıyı kes.',
+    offlineHelp:'Daveti telefonunla tara. Yanıt QR’ı oluşturup bilgisayardaki bu pencerede tara.',
+    waitingAuto:'Telefon bekleniyor',
     received:'Davet alındı. Yanıt oluştur, ardından yanıt QR’ını alıcı bilgisayardaki aynı pencerede tara.',
     offer:'1 · Bu daveti telefonunla tara',answer:'2 · Bu yanıtı alıcı bilgisayarda tara',
     offerHelp:'Telefonda bağlantıyı açıp Yanıt QR’ı oluştur’a dokun. Bilgisayardaki bu pencereyi açık tut.',
@@ -37,6 +60,17 @@ const words={
     stopped:'Kamera durduruldu.',reading:'QR okunuyor…',scanLabel:'Eşleşme QR’ı için kamera görüntüsü',qrLabel:'Tihulu MIDI eşleşme QR’ı',
     stale:'Eşleşme sonlandı. Yeniden bağlanmak için yeni davet oluştur.'},
   de:{scan:'QR scannen',image:'QR-Bild lesen',stop:'Kamera stoppen',manual:'Stattdessen einen Code verwenden',reply:'Antwort-QR erstellen',
+    quick:'Telefon verbinden',backup:'Zwei QR-Codes oder manuelle Kopplung',offlineOffer:'Offline-Einladungs-QR erstellen',
+    guide:'Wähle an diesem Computer einen MIDI-Ausgang. Scanne den QR-Code einmal mit dem Telefon und öffne den Link. Beide Geräte müssen im selben WLAN sein.',
+    privacy:'Die verschlüsselte Antwort wird über das Internet mit ntfy.sh zugestellt. MIDI bleibt im lokalen Netzwerk.',
+    autoOffer:'Mit dem Telefon scannen',autoHelp:'Öffne den Link zum automatischen Koppeln. Die Einladung gilt 2 Minuten.',
+    startingAuto:'Einmalige Einladung wird vorbereitet…',sending:'Verbindung zum Computer wird hergestellt…',delivered:'Warte auf die MIDI-Verbindung…',
+    expired:'Diese Einladung ist abgelaufen. Erstelle am Computer einen neuen QR-Code.',
+    offline:'Automatische Kopplung nicht verfügbar. Scanne die Einladung mit dem Telefon und die Antwort dann an diesem Computer.',
+    returnQR:'Keine automatische Verbindung. Scanne diese Antwort im ursprünglichen Computerfenster.',
+    occupied:'Eine Verbindung ist bereits aktiv. Trenne sie, bevor du eine neue Einladung öffnest.',
+    offlineHelp:'Einladung mit dem Telefon scannen, Antwort-QR erstellen und in diesem Computerfenster scannen.',
+    waitingAuto:'Warte auf das Telefon',
     received:'Einladung empfangen. Eine Antwort erstellen und deren QR im selben Fenster des empfangenden Computers scannen.',
     offer:'1 · Diese Einladung mit dem Telefon scannen',answer:'2 · Diese Antwort am empfangenden Computer scannen',
     offerHelp:'Den Link am Telefon öffnen und Antwort-QR erstellen wählen. Dieses Computerfenster geöffnet lassen.',
@@ -54,7 +88,7 @@ const words={
     stale:'Kopplung beendet. Für eine neue Verbindung eine neue Einladung erstellen.'}
 };
 
-export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen=()=>{}}) {
+export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen=()=>{},onTooLarge=()=>{}}) {
   root.innerHTML=`<div class="pair-actions pair-qr-actions">
     <button type="button" class="outline" id="peer-scan" data-qr-t="scan"></button>
     <button type="button" class="outline" id="peer-image" data-qr-t="image"></button>
@@ -72,10 +106,12 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     <button type="button" class="outline" id="peer-link" data-qr-t="link"></button>
     <textarea id="peer-link-value" class="pair-code" readonly spellcheck="false" hidden></textarea>
   </figure>`;
-  const get=id=>root.querySelector('#'+id);
+  const backup=document.getElementById('peer-backup');
+  const get=id=>root.querySelector('#'+id) || backup?.querySelector('#'+id);
+  if(backup)backup.querySelector('#peer-scan-slot').append(root.querySelector('.pair-qr-actions'));
   const t=key=>(words[document.documentElement.dataset.desktopLanguage || language()] || words.en)[key];
   const manual=document.getElementById('peer-manual');
-  let code='',link='',role='',pendingInvite=false,busy=false,state='',message='';
+  let code='',link='',role='',ticket='',pendingInvite=false,busy=false,state='',message='',quickStatus='';
   let paintGeneration=0,scanGeneration=0,stream=null,timer=null,scanning=false;
   let importGeneration=0,disposed=false;
   let gridModules=0;
@@ -94,12 +130,14 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
   resize?.observe(get('peer-qr-card'));
   function notice(key) {message=key;get('peer-qr-status').textContent=key?t(key):'';}
   function refresh() {
-    for(const node of root.querySelectorAll('[data-qr-t]'))node.textContent=t(node.dataset.qrT);
+    for(const node of (root.closest('#pair-panel')||root).querySelectorAll('[data-qr-t]'))node.textContent=t(node.dataset.qrT);
+    const quick=document.getElementById('peer-quick-status');
+    if(quick)quick.textContent=quickStatus?t(quickStatus):'';
     if(manual)manual.querySelector('summary').textContent=t('manual');
     get('peer-qr').setAttribute('aria-label',t('qrLabel'));
     video.setAttribute('aria-label',t('scanLabel'));
-    get('peer-qr-caption').textContent=t(role==='A'?'answer':'offer');
-    get('peer-qr-help').textContent=t(role==='A'?'answerHelp':'offerHelp');
+    get('peer-qr-caption').textContent=t(ticket?'autoOffer':role==='A'?'answer':'offer');
+    get('peer-qr-help').textContent=t(ticket?'autoHelp':role==='A'?'answerHelp':'offerHelp');
     get('peer-invite').hidden=!pendingInvite;
     get('peer-reply').disabled=busy;
     get('peer-scan').disabled=busy || scanning;
@@ -119,12 +157,14 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     const generation=++importGeneration;
     try {
       const signal=await readPairingCode(text);
+      const token=readAutoTicket(text);
+      if(token && !signal.startsWith('TM1.O.'))throw new Error('invalid-code');
       if(disposed || generation!==importGeneration)return false;
       stopCamera(false,false);notice('');onOpen();
-      await onRead(signal,{automatic});
+      await onRead(signal,{automatic,ticket:token});
       return true;
-    }catch {
-      if(!disposed && generation===importGeneration)notice('invalid');
+    }catch(error) {
+      if(!disposed && generation===importGeneration)notice(error?.message==='expired'?'expired':'invalid');
       return false;
     }
   }
@@ -191,16 +231,17 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     try {await navigator.clipboard.writeText(link);notice('copied');}
     catch {const field=get('peer-link-value');field.hidden=false;field.value=link;field.focus();field.select();notice('copy');}
   };
-  async function showCode(next) {
-    if(next===code)return;
-    code=next;role=next.split('.')[1] || '';link='';pendingInvite=false;
+  async function showCode(next,nextTicket) {
+    if(next===code && nextTicket===ticket)return;
+    code=next;role=next.split('.')[1] || '';link='';ticket=nextTicket;pendingInvite=false;
     const generation=++paintGeneration;
-    get('peer-qr-card').hidden=true;get('peer-link-value').hidden=true;
+    get('peer-qr-card').hidden=true;get('peer-link-value').hidden=true;get('peer-link-value').value='';
+    get('peer-qr').width=1;
     refresh();
     if(!code){notice('');return;}
     notice('preparing');
     try {
-      const nextLink=await pairingLink(next);
+      const nextLink=await pairingLink(next)+(nextTicket?'&auto='+nextTicket:'');
       if(disposed || generation!==paintGeneration)return;
       // Draw off-screen: an obsolete asynchronous render must never replace a new QR.
       const canvas=document.createElement('canvas'),geometry=await drawPairingQR(canvas,nextLink);
@@ -209,8 +250,11 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
       target.getContext('2d').drawImage(canvas,0,0);
       gridModules=geometry.modules+8;
       link=nextLink;get('peer-qr-card').hidden=false;fitQR();notice('');refresh();
+      if(nextTicket)get('peer-qr-card').scrollIntoView({block:'nearest'});
     }catch(error) {
       if(disposed || generation!==paintGeneration)return;
+      if(nextTicket){onTooLarge();return;}
+      if(backup)backup.open=true;
       if(manual)manual.open=true;
       notice(/large|capacity|length|overflow/i.test(error?.message || '')?'large':'renderError');
     }
@@ -221,19 +265,21 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
   const dialog=document.getElementById('mixer'),pairing=document.getElementById('pairing');
   dialog?.addEventListener('close',hideCamera);pairing?.addEventListener('toggle',toggle);
   document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',hideCamera);
+  const localeObserver=new MutationObserver(refresh);
+  localeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-desktop-language']});
   refresh();
   return {
     read,refresh,stopCamera,
     setInvite(value){pendingInvite=Boolean(value);refresh();},
-    update({code:next,busy:working,state:nextState}) {
-      busy=working;state=nextState;
+    update({code:next,busy:working,state:nextState,ticket:token='',status=''}) {
+      busy=working;state=nextState;quickStatus=status;
       if(state==='connected') {
         stopCamera();pendingInvite=false;get('peer-qr-card').hidden=true;++paintGeneration;
-        code=next || '';notice('');refresh();return;
+        code='';ticket='';link='';get('peer-link-value').value='';get('peer-qr').width=1;notice('');refresh();return;
       }
-      void showCode(next || '');refresh();
+      void showCode(next || '',token);refresh();
     },
-    dispose(){disposed=true;hideCamera();++paintGeneration;resize?.disconnect();
+    dispose(){disposed=true;hideCamera();++paintGeneration;resize?.disconnect();localeObserver.disconnect();
       dialog?.removeEventListener('close',hideCamera);pairing?.removeEventListener('toggle',toggle);
       document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hideCamera);}
   };

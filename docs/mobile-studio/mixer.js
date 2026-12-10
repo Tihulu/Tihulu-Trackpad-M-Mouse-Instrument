@@ -8,6 +8,7 @@ import {MidiPeer} from './peer.js';
 import {MidiReceiver} from './receiver.js';
 import {mountPairingPanel} from './pairing-panel.js';
 import {readPairingCode} from './pairing-qr.js';
+import {createAutoInvite,sendAutoReply} from './pairing-auto.js';
 import {instrumentFamilies,manualInstrumentProfile,selectInstrumentProfile} from './instrument-profiles.js';
 import {translator} from './language.js';
 
@@ -201,27 +202,56 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   }
 
   const panel = $('pair-panel');
-  panel.innerHTML = `<p class="pair-help" data-mix-t="pairHelp"></p>
+  panel.innerHTML = `<div id="peer-receiver-setup">
+    <p class="pair-help" data-qr-t="guide"></p>
+    <div id="peer-midi-setup" hidden>
+      <button type="button" class="outline" id="peer-midi-connect" data-mix-t="connectMidi"></button>
+      <p class="pair-help" role="status" id="peer-midi-hint"></p>
+    </div>
     <label class="pair-field"><span data-mix-t="receiverOutput"></span><select class="pair-select" id="receiver-output"></select></label>
     <label class="pair-field"><span id="receiver-profile-label"></span><select class="pair-select" id="receiver-profile"></select></label>
     <p class="pair-help" id="receiver-profile-help"></p>
     <p class="pair-help" data-mix-t="receiverTip"></p>
-    <div class="pair-actions"><button type="button" class="outline" id="peer-offer" data-mix-t="makeOffer"></button></div>
+    <div class="pair-actions"><button type="button" class="start" id="peer-quick" data-qr-t="quick"></button></div>
+    <p id="peer-privacy" class="pair-help" data-qr-t="privacy"></p></div>
+    <p class="pair-help" role="status" id="peer-status"></p>
+    <p class="pair-help" role="status" id="peer-quick-status"></p>
     <div id="peer-qr-tools"></div>
+    <details id="peer-backup" class="pair-manual"><summary data-qr-t="backup"></summary>
+    <p class="pair-help" data-qr-t="offlineHelp"></p>
+    <div class="pair-actions"><button type="button" class="outline" id="peer-offer" data-qr-t="offlineOffer"></button></div>
+    <div id="peer-scan-slot"></div>
     <details id="peer-manual" class="pair-manual"><summary></summary>
     <label class="pair-field"><span data-mix-t="incoming"></span><textarea id="peer-paste" class="pair-code" spellcheck="false" autocapitalize="off" maxlength="23100"></textarea></label>
     <div class="pair-actions"><button type="button" class="outline" id="peer-join" data-mix-t="join"></button><button type="button" class="outline" id="peer-accept" data-mix-t="accept"></button></div>
     <label class="pair-field"><span data-mix-t="outgoing"></span><textarea id="peer-code" class="pair-code" readonly spellcheck="false"></textarea></label>
-    <div class="pair-actions"><button type="button" class="outline" id="peer-copy" data-mix-t="copyCode"></button></div></details>
-    <div class="pair-actions"><button type="button" class="outline" id="peer-close" data-mix-t="endPair"></button></div>
-    <p class="pair-help" role="status" id="peer-status"></p>`;
+    <div class="pair-actions"><button type="button" class="outline" id="peer-copy" data-mix-t="copyCode"></button></div></details></details>
+    <div class="pair-actions"><button type="button" class="outline" id="peer-close" data-mix-t="endPair"></button></div>`;
+
+  let automatic=null,quickStatus='';
+  function stopAuto(status='') {
+    const prior=automatic;
+    automatic=null;quickStatus=status;
+    if(prior){clearTimeout(prior.timer);prior.controller.abort();}
+  }
+  function useBackup(session,reason) {
+    if(!session || session!==automatic || peer.run!==session.run || peer.state==='connected')return;
+    if(reason==='expired') {
+      closeReceiver();pairMessage='';quickStatus='expired';drawPair();return;
+    }
+    stopAuto(session.run.role==='sender'?'returnQR':'offline');
+    $('peer-backup').open=true;
+    busyPair=false;drawPair();
+  }
 
   const sendToPeer = bytes => {
     if (!peer.send(bytes)) throw new Error('peer-closed');
   };
   const peer = new MidiPeer({
     onState(state) {
-      if(state==='closed' || state==='failed')$('peer-code').value='';
+      if(['closed','failed','connected','connecting'].includes(state)){
+        stopAuto();$('peer-code').value='';$('peer-paste').value='';
+      }
       pairMessage = ({gathering:'peerWait',connecting:'peerWait',waiting:'waitPeer',failed:'peerError',closed:'peerClosed'})[state] || '';
       drawPair();
     },
@@ -272,17 +302,22 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
 
 
   function drawPair() {
-    $('peer-status').textContent = pairMessage ? tr(pairMessage) : '';
+    $('peer-status').textContent = pairMessage && !quickStatus ? tr(pairMessage) : '';
+    $('peer-receiver-setup').hidden=peer.run?.role==='sender';
+    $('peer-quick').disabled=busyPair || peer.state==='connected';
     $('peer-offer').disabled = busyPair;
     $('peer-join').disabled = busyPair;
     $('peer-accept').disabled = busyPair || peer.run?.role !== 'receiver' || peer.state !== 'waiting';
     $('peer-copy').disabled = !$('peer-code').value;
     $('peer-close').disabled = !peer.run && !busyPair;
-    qrView?.update({code:$('peer-code').value,busy:busyPair,state:peer.state});
+    const hideReply=automatic && (automatic.run.role==='sender' || !automatic.ticket);
+    qrView?.update({code:hideReply?'':$('peer-code').value,busy:busyPair,state:peer.state,
+      ticket:automatic?.ticket || '',status:quickStatus});
   }
 
   function closeReceiver() {
     ++operation;
+    stopAuto();
     busyPair = false;
     receiver.silence();
     engine.setPeerOutput(null);
@@ -292,24 +327,59 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     drawPair();
   }
 
-  async function pairing(action) {
+  async function pairing(action,ticket='',incoming='') {
     if (busyPair) return;
-    if (action === 'offer' && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID && p.id!==BLE_ID))) {
-      pairMessage = 'peerSelect'; drawPair(); return;
+    const offering=action==='offer' || action==='quick';
+    if (offering && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID && p.id!==BLE_ID))) {
+      quickStatus='';pairMessage = 'peerSelect'; drawPair();
+      ($('peer-midi-setup').hidden || $('peer-midi-connect').hidden ? $('receiver-output') : $('peer-midi-connect')).focus();
+      return;
     }
     const current = ++operation;
+    if(offering) {
+      stopAuto();qrView?.stopCamera();$('peer-code').value='';$('peer-paste').value='';
+      if(action==='quick')$('peer-backup').open=false;
+    }
     busyPair = true; pairMessage = 'peerWait'; drawPair();
     try {
-      const pasted = action==='offer' ? '' : await readPairingCode($('peer-paste').value);
+      const pasted = offering ? '' : await readPairingCode(incoming || $('peer-paste').value);
       if(current!==operation)return;
       let code;
-      if (action === 'offer') code = await peer.makeOffer();
-      else if (action === 'join') code = await peer.answer(pasted);
-      else await peer.accept(pasted);
+      if(offering)code=await peer.makeOffer();
+      else if(action==='join') {
+        stopAuto();$('peer-code').value='';code=await peer.answer(pasted);
+      }else await peer.accept(pasted);
       if (current !== operation) return;
-      if (code) $('peer-code').value = code;
+      if (code && peer.state!=='connected') $('peer-code').value = code;
       $('peer-paste').value = '';
       qrView?.setInvite(false);
+      if((action==='quick' || ticket) && peer.state==='waiting') {
+        const session=automatic={controller:new AbortController(),run:peer.run,ticket:''};
+        const signal=session.controller.signal;
+        quickStatus=offering?'startingAuto':'sending';drawPair();
+        try {
+          if(offering) {
+            const invite=await createAutoInvite(code,{signal,
+              onAnswer:answer=>{
+                if(session!==automatic || peer.run!==session.run || peer.state!=='waiting')return;
+                // Retire the QR before applying the one authenticated answer.
+                stopAuto();$('peer-code').value='';busyPair=false;
+                void pairing('accept','',answer);
+              },
+              onFailure:reason=>useBackup(session,reason)
+            });
+            if(session!==automatic || current!==operation)return;
+            session.ticket=invite.ticket;quickStatus='waitingAuto';
+          }else {
+            await sendAutoReply(pasted,code,ticket,{signal});
+            if(session!==automatic || current!==operation)return;
+            quickStatus='delivered';
+            // Successful delivery to the service does not prove the original
+            // receiver is online. Only the WebRTC data channel means paired.
+            session.timer=setTimeout(()=>useBackup(session,'unavailable'),12000);
+          }
+        }catch(error){useBackup(session,error.message);}
+      }
     } catch (error) {
       if (current !== operation) return;
       pairMessage = error.message === 'unsupported' ? 'peerUnsupported' :
@@ -319,6 +389,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     }
   }
 
+  $('peer-quick').onclick = () => pairing('quick');
   $('peer-offer').onclick = () => pairing('offer');
   $('peer-join').onclick = () => pairing('join');
   $('peer-accept').onclick = () => pairing('accept');
@@ -328,7 +399,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       await navigator.clipboard.writeText($('peer-code').value);
       onSignal('copied'); $('peer-status').textContent = tr('copied');
     } catch {
-      $('peer-manual').open=true;
+      $('peer-backup').open=true;$('peer-manual').open=true;
       $('peer-code').focus(); $('peer-code').select();
       $('peer-status').textContent = tr('copyManual');
     }
@@ -337,6 +408,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     const selected = $('receiver-output').value;
     receiverFamily='';
     bleReceiver.select(selected===BLE_ID?'':selected); receiver.select(selected); preferredReceiver = selected; persist();refreshProfiles();drawProfiles();onProfileChange(peerProfile);
+    if(selected && pairMessage==='peerSelect'){pairMessage='';drawPair();}
     if (!selected && peer.run?.role === 'receiver') closeReceiver();
   };
 
@@ -375,6 +447,10 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       (ports.outputs.some(p=>p.id!==PEER_ID && p.id!==BLE_ID) || ports.inputs.length ? 'midiReady' : 'noMidi') :
       (engine.midi.supported ? 'midiIdle' : 'midiMissing'));
     $('midi-status').textContent = tr(status);
+    $('peer-midi-setup').hidden=ports.outputs.some(port=>port.id!==PEER_ID && port.id!==BLE_ID);
+    $('peer-midi-connect').disabled=busyMidi;
+    $('peer-midi-connect').hidden=!engine.midi.supported;
+    $('peer-midi-hint').textContent=tr(status==='midiReady'?'noMidi':status);
     addLabel('midi-input',ports.inputs,engine.midi.selectedInput,'off');
     addLabel('receiver-output',ports.outputs.filter(p => p.id !== PEER_ID && p.id !== BLE_ID),receiver.id,'selectPort');
     $('midi-note').textContent = lastNote ?
@@ -400,7 +476,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       midiError = ({denied:'midiDenied',unsupported:'midiMissing'})[error.code] || 'midiError';
     } finally { busyMidi = false; drawMidi(); }
   }
-  $('midi-connect').onclick=$('trackpad-connect').onclick=connectMidi;
+  $('midi-connect').onclick=$('trackpad-connect').onclick=$('peer-midi-connect').onclick=connectMidi;
 
   function portsChanged(list) {
     ports = list;
@@ -438,9 +514,25 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     $('pairing').open=true;$('pairing').scrollIntoView({block:'start'});
   }
   qrView=mountPairingPanel($('peer-qr-tools'),{language:getLanguage || (()=>'en'),onOpen:openPairing,
+    onTooLarge:()=>useBackup(automatic,'too-large'),
     onReply:()=>pairing('join'),
-    async onRead(code,{automatic}) {
+    async onRead(code,{automatic:scanned,ticket}) {
       if(busyPair)return;
+      if(ticket) {
+        // An untrusted embedding page must not silently initiate a connection.
+        if(!scanned && window!==window.top) {
+          try {if(window.top.location.origin!==location.origin)return;}catch{return;}
+        }
+        if(peer.run) {
+          if(!automatic) {quickStatus='occupied';drawPair();}
+          return;
+        }
+        // A fresh link or an explicit in-app scan is the join action. Never
+        // let an incoming invitation take over an existing MIDI session.
+        $('peer-backup').open=false;
+        await pairing('join',ticket,code);return;
+      }
+      $('peer-backup').open=true;
       // Scanning a reply must complete the original receiver, never replace it.
       const role=code.split('.')[1];
       $('peer-paste').value=code;
@@ -449,7 +541,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
           pairMessage='peerReplyWindow';drawPair();$('peer-manual').open=true;return;
         }
         await pairing('accept');
-      }else if(automatic && !peer.run)await pairing('join');
+      }else if(scanned && !peer.run)await pairing('join');
       else {qrView.setInvite(true);pairMessage='peerInviteReady';drawPair();}
     }});
   function inputEvent(event) {
