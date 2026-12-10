@@ -1,13 +1,13 @@
-import {cameraLanguage, cameraText, putCameraText} from "./camera-language.mjs";
-import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.mjs";
-import {matchesSongSearch} from "./song-search.mjs";
-import {mountSongImport, readImportedSongs} from "./song-import.mjs";
-import {normalizeChordSlot} from "./music.mjs";
-import {songPage, readOrder, mountSongSets} from "./song-sets.mjs";
+import {cameraLanguage, cameraText, putCameraText} from "./camera-language.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {SONG_REPERTOIRE, songTempoLabel} from "./song-repertoire.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {matchesSongSearch} from "./song-search.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {mountSongImport, readImportedSongs} from "./song-import.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {normalizeChordSlot} from "./music.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
+import {songPage, readOrder, mountSongSets} from "./song-sets.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 
 const availableSongs=()=>[...SONG_REPERTOIRE,...readImportedSongs()];
 export const findRepertoireSong=id=>availableSongs().find(song=>song.id===id);
-import {studioScales} from "./scale-catalog.mjs";
+import {studioScales} from "./scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs";
 
 const prefix = "tihulu.handStudio.presets.v1.";
 const viewKey = "tihulu.handStudio.view.v1";

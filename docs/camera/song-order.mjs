@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A preset is a palette, not a list of pad assignments. Keep pitch and spelling
 // together and only reference the palette by index in the editable arrangement.
-import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.mjs';
-import {studioScales} from './scale-catalog.mjs';
+import {chordVoicing, normalizeChordSymbol, tuneVoicing} from './song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
+import {studioScales} from './scale-catalog.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
 
 // Original short accompaniment arrangements in the key of each Tihulu preset.
 // Digits refer to the existing, explicitly tuned voicings. A space separates

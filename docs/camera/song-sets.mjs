@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {performanceTimers} from './performance-timers.mjs';
-import {safeSourceURL} from './song-import-core.mjs';
-import {readOrder,pageChords,stepLimit} from './song-order.mjs';
-export {songPage, readOrder} from './song-order.mjs';
+import {performanceTimers} from './performance-timers.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
+import {safeSourceURL} from './song-import-core.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
+import {readOrder,pageChords,stepLimit} from './song-order.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
+export {songPage, readOrder} from './song-order.2a1ae9428054363c4006938aa3a511e3ff05904d.mjs';
 
 // The host owns all sound, note-off and MIDI routing. This component owns only
 // the ordered turns of the score and a single cancellable playback deadline.
