@@ -115,7 +115,9 @@ import NoSpeakerCore
         true
         """)
     try await waitForStudio(pocket, "typeof window.fixtureQR === 'boolean'")
-    #expect(try await studioBool(pocket, "window.fixtureQR && Boolean(document.getElementById('peer-quick'))"))
+    #expect(try await studioBool(pocket, """
+        window.fixtureQR && ['peer-quick', 'peer-internet', 'peer-bank'].every(id => !!document.getElementById(id))
+        """))
     try await verifyPocketDAWDestination(pocket,port:pocketPort)
     try await verifyPackagedPairedMIDIPanel(root: root, store: store)
 

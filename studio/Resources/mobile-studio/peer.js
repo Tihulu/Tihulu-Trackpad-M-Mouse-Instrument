@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {normalizeInstrumentProfile} from './instrument-profiles.js';
+import {openInternet} from './pairing-internet.js';
 
-// Manual, one-to-one pairing. ICE uses local interfaces; neither SDP nor music
-// is uploaded. The receiver makes the offer, and only the answerer sends MIDI.
+// Local WebRTC pairing only accepts host candidates. The optional Internet
+// transport exchanges encrypted events and never accepts remote SDP.
 const LABEL='tihulu-mobile-midi';
 const PROTOCOL='tihulu-midi/1';
 const PROFILE_LABEL='tihulu-instrument-profiles';
@@ -80,9 +81,10 @@ function gather(pc,abort,env) {
 }
 
 export class MidiPeer {
-  constructor({onState=()=>{},onBytes=()=>{},onOpen=()=>{},onClose=()=>{},onProfile=()=>{},env=globalThis}={}) {
+  constructor({onState=()=>{},onBytes=()=>{},onOpen=()=>{},onClose=()=>{},onProfile=()=>{},onSound=()=>{},onBank=()=>{},env=globalThis}={}) {
     this.onState=onState;this.onBytes=onBytes;this.onOpen=onOpen;this.onClose=onClose;this.env=env;
     this.onProfile=onProfile;this.profile=null;
+    this.onSound=onSound;this.onBank=onBank;this.bank=false;
     this.run=null;this.state='idle';
   }
 
@@ -90,6 +92,43 @@ export class MidiPeer {
     if(this.state===state) return;
     this.state=state;
     this.onState(state);
+  }
+
+  async internet(ticket='') {
+    this.close();
+    const role=ticket?'sender':'receiver';
+    const run=this.run={role,abort:new AbortController(),internet:true,opened:false};
+    const leaving=()=>this.finish(run,'closed');
+    this.env.addEventListener?.('pagehide',leaving);
+    run.removePageListener=()=>this.env.removeEventListener?.('pagehide',leaving);
+    this.status('gathering');
+    try {
+      const relay=await openInternet({env:this.env,signal:run.abort.signal,ticket,
+        onOpen:()=>{
+          if(this.run!==run)return;
+          run.opened=true;run.profileReady=true;
+          this.status('connected');
+          this.onOpen(role);this.sendProfile(run);
+        },
+        onData:(kind,data)=>{
+          if(this.run!==run || !run.opened)return false;
+          if(role==='sender')return kind==='profile' && this.readProfile(run,data);
+          if(kind==='midi' && validMidiPacket(data)){this.onBytes(data);return true;}
+          if(kind==='sound' && Array.isArray(data)) {
+            if(this.bank)this.onSound(data);
+            return true;
+          }
+          return false;
+        },
+        onClose:reason=>this.finish(run,reason==='ended'?'closed':reason==='expired'?'expired':'failed')
+      });
+      this.check(run);run.relay=relay;
+      if(!run.opened)this.status('waiting');
+      return relay.ticket;
+    }catch(e) {
+      if(this.run===run)this.finish(run,e.message==='expired'?'expired':'failed');
+      throw e;
+    }
   }
 
   begin(role,id) {
@@ -186,7 +225,8 @@ export class MidiPeer {
     const clear=()=>{
       if(this.run!==run || run.profileChannel!==channel)return;
       run.profileChannel=null;run.profileSent=null;run.profileReady=false;
-      if(run.role==='sender')this.onProfile(null);
+      if(run.role==='sender'){this.onProfile(null);this.onBank(false);}
+      else if(this.bank)this.onSound(['panic']);
     };
     const open=()=>{
       if(this.run!==run || run.profileChannel!==channel)return;
@@ -202,19 +242,42 @@ export class MidiPeer {
       if(run.role==='receiver' && event.data===PROFILE_READY) {
         run.profileReady=true;this.sendProfile(run);return;
       }
-      if(run.role!=='sender' || typeof event.data!=='string' || event.data.length>MAX_PROFILE) {
+      if(typeof event.data!=='string' || event.data.length>MAX_PROFILE) {
         channel.close();return;
       }
-      let message,profile;
       try {
-        message=JSON.parse(event.data);
-        if(!message || message.version!==1 || !Object.hasOwn(message,'profile'))throw new Error('invalid-profile');
-        profile=message.profile===null ? null : normalizeInstrumentProfile(message.profile);
-        if(message.profile!==null && !profile)throw new Error('invalid-profile');
-      } catch {channel.close();return;}
-      this.onProfile(profile);
+        const message=JSON.parse(event.data);
+        if(run.role==='receiver' && Array.isArray(message) && event.data.length<=1024) {
+          if(this.bank)this.onSound(message);
+        }else if(run.role!=='sender' || !this.readProfile(run,message))channel.close();
+      }catch{channel.close();}
     });
     if(channel.readyState==='open')open();
+  }
+
+  readProfile(run,message) {
+    if(!message || message.version!==1 || !Object.hasOwn(message,'profile'))return false;
+    const profile=message.profile===null?null:normalizeInstrumentProfile(message.profile);
+    if(message.profile!==null && !profile)return false;
+    this.onProfile(profile);
+    const enabled=message.bank===true;
+    if(run.mirror!==enabled){run.mirror=enabled;this.onBank(enabled);}
+    return true;
+  }
+
+  setBank(value) {
+    this.bank=Boolean(value);
+    this.sendProfile(this.run);
+  }
+
+  sendSound(event) {
+    const run=this.run;
+    if(!run?.opened || !run.mirror || run.role!=='sender' || !Array.isArray(event))return false;
+    if(run.internet)return run.relay.send('sound',event);
+    const channel=run.profileChannel;
+    if(channel?.readyState!=='open')return false;
+    if(channel.bufferedAmount>MAX_BUFFER){channel.close();return false;}
+    try {channel.send(JSON.stringify(event));return true;}catch{channel.close();return false;}
   }
 
   setProfile(value) {
@@ -226,10 +289,16 @@ export class MidiPeer {
 
   sendProfile(run) {
     const channel=run?.profileChannel;
-    if(this.run!==run || !run?.opened || !run.profileReady || run.role!=='receiver' || channel?.readyState!=='open')return false;
-    const payload=JSON.stringify({version:1,profile:this.profile});
-    if(payload.length>MAX_PROFILE || channel.bufferedAmount>MAX_PROFILE*2){channel.close();return false;}
+    if(this.run!==run || !run?.opened || !run.profileReady || run.role!=='receiver')return false;
+    if(!run.internet && channel?.readyState!=='open')return false;
+    const snapshot={version:1,profile:this.profile,bank:this.bank};
+    const payload=JSON.stringify(snapshot);
+    if(payload.length>MAX_PROFILE || channel?.bufferedAmount>MAX_PROFILE*2){channel?.close();return false;}
     if(run.profileSent===payload)return true;
+    if(run.internet) {
+      if(!run.relay.send('profile',snapshot))return false;
+      run.profileSent=payload;return true;
+    }
     try {channel.send(payload);run.profileSent=payload;return true;}
     catch {channel.close();return false;}
   }
@@ -285,7 +354,9 @@ export class MidiPeer {
 
   send(bytes) {
     const run=this.run;
-    if(!run?.opened || run.role!=='sender' || run.channel.readyState!=='open' || !validMidiPacket(bytes))return false;
+    if(!run?.opened || run.role!=='sender' || !validMidiPacket(bytes))return false;
+    if(run.internet)return run.relay.send('midi',Array.from(bytes));
+    if(run.channel.readyState!=='open')return false;
     if(run.channel.bufferedAmount>MAX_BUFFER){this.finish(run,'failed');return false;}
     try{run.channel.send(Uint8Array.from(bytes));return true;}
     catch{this.finish(run,'failed');return false;}
@@ -295,8 +366,8 @@ export class MidiPeer {
     if(this.run!==run)return;
     this.run=null;run.abort.abort();run.removePageListener?.();
     this.env.clearInterval(run.heartbeat);this.env.clearTimeout(run.deadline);this.env.clearTimeout(run.disconnected);
-    try {run.profileChannel?.close();run.channel?.close();} finally {run.pc.close();}
-    if(run.role==='sender')this.onProfile(null);
+    try {run.profileChannel?.close();run.channel?.close();} finally {run.pc?.close();}
+    if(run.role==='sender'){this.onProfile(null);this.onBank(false);}
     if(run.opened)this.onClose();
     this.status(state);
   }

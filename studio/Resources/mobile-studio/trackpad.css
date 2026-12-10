@@ -80,8 +80,8 @@
 }
 .trackpad-drum-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: clamp(56px, 9vw, 78px);
+  grid-template-columns: repeat(var(--trackpad-columns, 4), minmax(0, 1fr));
+  grid-auto-rows: max(52px, calc(clamp(224px, 36vw, 312px) / var(--trackpad-columns, 4)));
   gap: 4px;
 }
 .trackpad-drum {
@@ -98,8 +98,8 @@
   border-radius: 7px;
   touch-action: none;
 }
-.trackpad-drum:nth-child(4n + 1) { background: #cbddca; }
-.trackpad-drum:nth-child(4n + 2) { background: #dad2bf; }
+.trackpad-drum[data-column="0"] { background: #cbddca; }
+.trackpad-drum[data-column="1"] { background: #dad2bf; }
 .trackpad-drum strong {
   max-width: 100%;
   display: -webkit-box;
@@ -110,5 +110,10 @@
   font: 650 clamp(12px, 1.55vw, 17px)/1.1 "DM Sans", sans-serif;
 }
 .trackpad-drum small { margin-top: 3px; font: 500 10px/1 var(--mono, monospace); }
+@media (max-width: 400px) {
+  .trackpad-drum-grid[data-size="5"] { gap: 3px; }
+  .trackpad-drum-grid[data-size="5"] .trackpad-drum { padding-inline: 1px; }
+  .trackpad-drum-grid[data-size="5"] small { font-size: 9px; }
+}
 .trackpad-drum.active { background: #ffe5bd; border-color: #885c31; }
 .trackpad-drum:focus-visible { outline: 2px solid #263b74; outline-offset: -4px; }

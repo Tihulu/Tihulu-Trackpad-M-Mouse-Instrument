@@ -4,12 +4,14 @@ import {performanceTimers} from './performance-timers.mjs';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {WORLD_SCALES,getScale,scaleLabel,groupLabel} from '../shared/world-scales.js';
 import {bankKey,pitchName,resolvePad,voicings,validPad,soundOptions,soundName} from './pad-bank.js';
-import {PAD_COUNT,chordBank,drumBank,scaleFamily} from './pad-library.js';
+import {mountSongSets} from './song-sets.mjs';
+import {readImportedSongs} from '../shared/song-import.mjs';
+import {MAX_PAD_COUNT,padKeys as shortcuts,gridSize,gridCount,chordBank,expandedDrums,scaleFamily,SONG_REPERTOIRE,pocketScope,asSongPad,songBank,resizeSong} from './pad-library.js';
 import {DRUM_KIT_TONES} from './drum-kits.js';
 import {makeDrumEditor,makePadLibrary} from './pad-presets.js';
 import {makePadEditor} from './pad-editor.js';
 import {normalizeDrumPattern,mountDrumPattern} from './drum-pattern.mjs';
-import {MusicEngine, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone} from './music.js';
+import {MusicEngine, MIX_PARTS, PATTERNS, DEFAULT_CHANNELS, partSound, drumTone} from './music.js';
 import {normalizeNoteRange} from './note-range.js';
 import {SensorInput} from './sensors.js';
 import {AIR_TARGETS,airNoteRange,airMapping,airMirrors,assignAirAxis,mapAirFrame,mirroredAirFrame,normalizeAirMirrors,normalizeAirProfiles,setAirMirror} from './air-mapping.js';
@@ -37,13 +39,16 @@ function padProfile(raw={}) {
     root:choices(raw.root,[...Array(12).keys()],0),scale:getScale(raw.scale)?.id||getScale('major').id,
     voicing:choices(raw.voicing,voicings,'stack'), customBanks:{}, latch:raw.latch===true,
     sound:partSound('chords',raw.sound ?? raw.activeBank?.sound), drumTone:drumTone(raw.drumTone),
-    drums:drumBank(raw.drums),activeBank:chordBank(raw.activeBank),directChords:raw.directChords!==false,
+    rhythmTone:DRUM_KIT_TONES.some(kit=>kit.id===raw.rhythmTone)?raw.rhythmTone:null,
+    levels:Object.fromEntries(MIX_PARTS.map(part=>[part,Number.isFinite(raw.levels?.[part])?clamp(raw.levels[part]):1])),
+    gridSizes:{chords:gridSize(raw.gridSizes?.chords),drums:gridSize(raw.gridSizes?.drums)},
+    drums:expandedDrums(raw.drums),activeBank:chordBank(raw.activeBank),directChords:raw.directChords!==false,
     loadedBanks:{chords:raw.loadedBanks?.chords??null,drums:raw.loadedBanks?.drums??null},
     sequences:{},drumPattern:normalizeDrumPattern(raw.drumPattern),
   };
   for(const [key,bank] of Object.entries(raw.customBanks||{})) {
     if(!bank || typeof bank!=='object' || !key.includes('@'))continue;
-    const clean={};for(let i=0;i<PAD_COUNT;i++){const pad=validPad(bank[i]);if(pad)clean[i]=pad;}
+    const clean={};for(let i=0;i<MAX_PAD_COUNT;i++){const pad=validPad(bank[i]);if(pad)clean[i]=pad;}
     if(Object.keys(clean).length)profile.customBanks[key]=clean;
   }
   for(const part of sequenceParts) {
@@ -87,6 +92,25 @@ const basePart=part=>part.replace(/2$/,'');
 let drumPatternView;
 const editGroup=()=>settings.tabletop.enabled?settings.tabletop.editGroup:0;
 const editProfile=()=>profile(editGroup());
+const padSide=part=>profile(groupOf(part)).gridSizes[basePart(part)];
+const visibleCount=part=>gridCount(padSide(part));
+const songControls=[null,null];
+const autoOwners=['order:0','order:1'];
+const factoryById=new Map(SONG_REPERTOIRE.map(item=>[item.id,item]));
+function resolveSong(bank) {
+  if(!bank?.songId)return;
+  return factoryById.get(bank.songId) || readImportedSongs().find(s=>s.id===bank.songId);
+}
+// Migrate only unedited five-slot factory banks that can be identified
+// unambiguously. Never replace a user's hand-built or named personal setup.
+for(const group of [0,1]){
+  const pads=profile(group), active=pads.activeBank, info=pads.loadedBanks.chords;
+  if(!active || active.songId || !info || info.id || Object.keys(active.pads).length!==5)continue;
+  const song=SONG_REPERTOIRE.find(item=>[item.title,item.titleTR].includes(info.name) &&
+    item.tonicMidi===active.tonic && getScale(item.scaleId)?.id===active.scale &&
+    item.chords.every((chord,i)=>JSON.stringify(asSongPad(chord))===JSON.stringify(active.pads[i])));
+  if(song)pads.activeBank={...songBank(song,group,pads.gridSizes.chords),sound:pads.sound};
+}
 const seatPart=(part,group=editGroup())=>part+(group===1?'2':'');
 function save() {
   const preferences=resumeTabletop ? {...settings,tabletop:{...settings.tabletop,enabled:true}} : settings;
@@ -135,7 +159,6 @@ let mode = startOnTrackpad?'trackpad':'chords', signalKey = 'ready', sensorState
 let epoch = 0, pendingStart = null, surfacePointer = null, lastFrame = null;
 const held = new Map();
 const latched=[null,null], drumRevision=[0,0];
-const shortcuts = ['a','s','d','f','g','h','j','k','z','x','c','v','b','n','m',','];
 const noteNames = {en:['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],tr:['Do','Re♭','Re','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si']};
 function currentBank(pads=editProfile()){return bankKey(getScale(pads.scale),pads.root);}
 function chord(index,group=editGroup()) {
@@ -168,16 +191,94 @@ function setKitTone(value) {
   const pads=editProfile();
   pads.drumTone=drumTone(value);
   engine.setDrumTone(pads.drumTone,editGroup());
-  for(const id of ['drum-tone','trackpad-tone','rhythm-tone'])$('#'+id).value=pads.drumTone;
+  for(const id of ['drum-tone','trackpad-tone'])$('#'+id).value=pads.drumTone;
+  syncRhythmTone();
   save();
 }
-$('#rhythm-tone').onchange=$('#drum-tone').onchange=e=>setKitTone(e.target.value);
-$('#chord-sound').onchange=e=>{
+$('#drum-tone').onchange=e=>setKitTone(e.target.value);
+// Legacy banks follow the live drum kit until a separate sequencer kit is chosen.
+function syncRhythmTone() {
   const pads=editProfile();
-  pads.sound=partSound('chords',e.target.value);
-  engine.setPartSound('chords',pads.sound,editGroup());
+  for(const el of all('[data-mix-sound="rhythm"]'))el.value=pads.rhythmTone??pads.drumTone;
+  for(const el of all('.rhythm-link input'))el.checked=pads.rhythmTone===null;
+}
+function chooseRhythmTone(id) {
+  const pads=editProfile();
+  pads.rhythmTone=id===null?null:drumTone(id);
+  engine.setRhythmTone(pads.rhythmTone,editGroup());
+  syncRhythmTone();
   save();
-};
+}
+function bindRhythmLink(checkbox) {
+  const pads=editProfile();
+  checkbox.checked=pads.rhythmTone===null;
+  checkbox.onchange=()=>chooseRhythmTone(checkbox.checked?null:pads.drumTone);
+}
+// The same controls appear beside each instrument and together in Mixer.
+function bindPartSound(select,part) {
+  const pads=editProfile(),group=editGroup();
+  select.dataset.mixSound=part;
+  select.title=t('localSoundInfo');
+  if(part==='rhythm') {
+    fillTones(select,pads.rhythmTone??pads.drumTone);
+    select.onchange=()=>chooseRhythmTone(select.value);
+    return;
+  }
+  const state=part==='chords'?pads:pads.sequences[part];
+  soundOptions(select,state.sound,displayLanguage);
+  select.onchange=()=>{
+    state.sound=partSound(part,select.value);
+    engine.setPartSound(part,state.sound,group);
+    for(const el of all('[data-mix-sound="'+part+'"]'))el.value=state.sound;
+    save();
+  };
+}
+function paintPartLevel(input,value) {
+  const percent=String(Math.round(value*100));
+  input.value=percent;
+  input.setAttribute('aria-valuetext',percent+'%');
+  input.nextElementSibling.textContent=percent+'%';
+}
+function bindPartLevel(row,part,prefix='') {
+  const group=editGroup(),levels=profile(group).levels;
+  const caption=document.createElement('span'),input=document.createElement('input'),output=document.createElement('output');
+  caption.textContent=t('partLevel');
+  input.type='range';input.min='0';input.max='100';input.id=prefix+part+'-volume';
+  input.dataset.mixLevel=part;
+  input.setAttribute('aria-label',t(part)+' · '+t('partLevel'));
+  output.setAttribute('for',input.id);
+  row.htmlFor=input.id;row.title=t('localSoundInfo');
+  row.replaceChildren(caption,input,output);
+  paintPartLevel(input,levels[part]);
+  input.oninput=()=>{
+    levels[part]=Number(input.value)/100;
+    engine.setPartLevel(part,levels[part],group);
+    for(const el of all('[data-mix-level="'+part+'"]'))paintPartLevel(el,levels[part]);
+  };
+  input.onchange=save;
+}
+function renderPartMix() {
+  const host=$('#mix-rows');
+  host.replaceChildren();
+  $('#part-mix-title').textContent=t('mixSounds')+(settings.tabletop.enabled?' · '+t(editGroup()?'padSet2':'padSet1'):'');
+  for(const part of MIX_PARTS) {
+    const row=document.createElement('div');
+    row.className='mix-row '+part;
+    row.innerHTML='<label class="mix-sound"><span></span><select></select></label><label class="part-level"></label>';
+    row.querySelector('span').textContent=t(part);
+    const select=row.querySelector('select');
+    select.id='mix-'+part+'-sound';
+    bindPartSound(select,part);
+    bindPartLevel(row.querySelector('.part-level'),part,'mix-');
+    if(part==='rhythm') {
+      const link=$('#rhythm-follow').parentElement.cloneNode(true);
+      const check=link.querySelector('input');check.id='mix-rhythm-follow';
+      bindRhythmLink(check);row.append(link);
+    }
+    host.append(row);
+  }
+}
+$('#mixer-open').addEventListener('click',renderPartMix);
 function signal(key) { signalKey=key; $('#signal-value').textContent=t(key); }
 let observedAudioContext;
 function audioUI() {
@@ -262,6 +363,7 @@ function defaultPanelNoteRange(part) {
 function renderTrackpad(languageOnly=false) {
   const prefs=settings.trackpad;
   const drums=prefs.mode==='drums';
+  $('#grid-size-trackpad').hidden=!drums;
   $('#trackpad-mode').value=prefs.mode;
   $('#trackpad-vibrato').checked=prefs.vibrato;
   for(const id of ['root','octave','scale','vibrato'])$('#trackpad-'+id).closest('label').hidden=drums;
@@ -297,14 +399,16 @@ function renderTrackpad(languageOnly=false) {
   updateTrackpadGuide();
   if(mode==='trackpad')$('#deck-label').textContent=t(drums?'perc':'poly');
   if(languageOnly)trackpad.setLanguage(displayLanguage,settings.drums);
-  else trackpad.configure({...prefs,noteRange:explicitRange,drums:settings.drums,scale:getScale(prefs.scale),lang:displayLanguage});
+  else trackpad.configure({...prefs,noteRange:explicitRange,gridSize:settings.gridSizes.drums,drums:settings.drums,scale:getScale(prefs.scale),lang:displayLanguage});
   mixer?.renderTrackpadOutput();
 }
 function updateTrackpadGuide() {
   const {mode:trackpadMode,vibrato}=settings.trackpad, drums=trackpadMode==='drums';
   const guide=t(drums?'drumGuide':trackpadMode==='fretted'?'trackpadFrettedGuide':'trackpadFretlessGuide');
   if(mode==='trackpad')$('#play-guide').textContent=guide+(!drums && vibrato?' '+t('trackpadVibratoGuide'):'');
-  $('#trackpad-keyboard-guide').textContent=t(drums?'trackpadDrumKeys':vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
+  $('#trackpad-keyboard-guide').textContent=drums
+    ?t('drumPadKeys').replace('{keys}',shortcuts.slice(0,visibleCount('drums')).join(' ').toUpperCase())
+    :t(vibrato?'trackpadVibratoKeys':'trackpadKeyboard');
 }
 // Browsers may only synthesize a checkbox click for the first finger. Let a
 // second finger switch vibrato while the first finger continues playing.
@@ -385,9 +489,14 @@ function lift(owner) {
 function unlatch(group=0) {engine.chordOff(seatPart('latch',group));latched[group]=null;lightPads();}
 function playPad(owner,i,part=mode) {
   const kind=basePart(part), group=groupOf(part), pads=profile(group);
-  if(held.has(owner)||!['drums','chords'].includes(kind))return;
+  if(held.has(owner)||!['drums','chords'].includes(kind)||i<0||i>=visibleCount(part))return;
   const item={mode:part,i};
   if(kind==='chords'&&!chord(i,group).notes.length)return;
+  if(kind==='chords'&&songControls[group]){
+    const control=songControls[group].control;
+    if(i<control.length)pads.activeBank.songAnchor=control.page*visibleCount(part)+i;
+    control.hit(i);
+  }
   held.set(owner,item);
   if(kind==='drums') {
     const drum=pads.drums[i], revision=drumRevision[group];
@@ -436,28 +545,74 @@ function bindHold(el,down,up) {
 }
 function labelPad(el,part,i,c,d) {
   const isChord=basePart(part)==='chords';
-  el.querySelector('.pad-degree span').textContent=isChord?c.degree:'MIDI '+d.note;
+  const control=isChord?songControls[groupOf(part)]?.control:null;
+  el.querySelector('.pad-degree span').textContent=isChord?(control?(i<control.length?String(i+1):'↻ '+(i-control.length+1)):c.degree):'MIDI '+d.note;
   el.querySelector('strong').textContent=isChord?c.name:d.name||t(d.voice);
-  el.querySelector('small').textContent=isChord?(c.sound?soundName(c.sound,displayLanguage):t(c.quality)):shortcuts[i].toUpperCase();
+  el.title=el.querySelector('strong').textContent+' · '+shortcuts[i].toUpperCase();
+  const beats=control?.steps[i]?.[1];
+  const detail=beats ? Number(beats.toFixed(2))+' '+t(beats===1?'oneBeat':'beatCount') : t(c.quality);
+  el.querySelector('small').textContent=isChord?(c.sound?soundName(c.sound,displayLanguage):detail):shortcuts[i].toUpperCase();
 }
 function makePads(grid=$('#pads'),part=mode) {
   grid.replaceChildren();
-  for(let i=0;i<PAD_COUNT;i++) {
+  grid.dataset.gridSize=padSide(part);
+  for(let i=0;i<visibleCount(part);i++) {
     const el=document.createElement('button'), isChord=basePart(part)==='chords', c=chord(i,groupOf(part)), d=profile(groupOf(part)).drums[i];
     el.type='button';el.className='pad';el.disabled=isChord&&!c.notes.length;el.dataset.index=i;el.dataset.part=part;el.dataset[isChord?'chord':'drum']=isChord?i:d.voice;
     el.innerHTML='<span class="pad-degree"><span></span><i></i></span><strong></strong><small></small>';
     labelPad(el,part,i,c,d);
     el.setAttribute('aria-keyshortcuts',shortcuts[i].toUpperCase());
     const padOwner=owner=>grid.id+':'+part+':'+i+':'+owner;
-    bindHold(el,owner=>playPad(padOwner(owner),i,part),owner=>lift(padOwner(owner)));
+    bindHold(el,owner=>{if(el.parentNode===grid)playPad(padOwner(owner),i,part);},owner=>lift(padOwner(owner)));
     grid.append(el);
   }
   lightPads();
 }
+// The view size does not change the bank capacity. Only stop the grid whose
+// pads are being replaced, including a pending audio start or latched chord.
+function chooseGrid(part,side) {
+  const group=editGroup(),pads=profile(group);
+  if(side===pads.gridSizes[part])return;
+  if(part==='chords')songControls[group]?.control.stop();
+  if(mode==='trackpad')trackpad.release();
+  clearPadHolds(seatPart(part,group));
+  pads.gridSizes[part]=side;
+  renderInstrument();
+  save();
+}
+const sizePickers=['chords','drums','trackpad'].map(id=>{
+  const host=$('#grid-size-'+id), part=id==='trackpad'?'drums':id;
+  const label=document.createElement('span'), group=document.createElement('div');
+  label.id=host.id+'-label';label.dataset.t=part==='chords'?'chordGrid':'drumGrid';
+  group.setAttribute('role','group');group.setAttribute('aria-labelledby',label.id);
+  host.append(label,group);
+  for(const size of [3,4,5]){
+    const button=document.createElement('button');
+    button.type='button';button.dataset.size=size;button.textContent=size+'×'+size;
+    button.onclick=()=>chooseGrid(part,size);
+    group.append(button);
+  }
+  return {host,id,part,buttons:group.children};
+});
+function renderSizePickers(ensemble) {
+  for(const {host,id,part,buttons} of sizePickers){
+    host.hidden=id==='trackpad' ? mode!=='trackpad'||settings.trackpad.mode!=='drums' :
+      !ensemble && mode!==part;
+    const side=editProfile().gridSizes[part];
+    for(const button of buttons){
+      const size=Number(button.dataset.size);
+      button.setAttribute('aria-pressed',String(size===side));
+      button.title=t(['gridLarge','gridMedium','gridSmall'][size-3]);
+      button.setAttribute('aria-label',button.textContent+' · '+button.title);
+    }
+  }
+}
 const patternLabel=id=>t(({root:'rootPattern',octave:'octavePattern',arp:'arpPattern'})[id]||id);
 function renderLanes() {
   const group=editGroup(),pads=profile(group);
-  fillTones($('#rhythm-tone'),pads.drumTone);
+  bindPartSound($('#rhythm-tone'),'rhythm');
+  bindRhythmLink($('#rhythm-follow'));
+  bindPartLevel($('#rhythm-level-row'),'rhythm');
   const host=$('#lanes');host.replaceChildren();
   for(const part of sequenceParts) {
     const lane=document.createElement('section'),state=pads.sequences[part];lane.className='lane '+part;
@@ -476,11 +631,11 @@ function renderLanes() {
     }
     const field=document.createElement('label'),caption=document.createElement('span'),sound=document.createElement('select');
     field.className='sound-option';caption.textContent=t('internalVoice');sound.id=part+'-sound';
-    sound.title=t('localSoundInfo');
-    soundOptions(sound,state.sound,displayLanguage);
-    sound.onchange=()=>{state.sound=partSound(part,sound.value);engine.setPartSound(part,state.sound,group);save();};
+    bindPartSound(sound,part);
     field.append(caption,sound);
-    lane.querySelector('.lane-settings').append(field);
+    const level=document.createElement('label');level.className='part-level';
+    bindPartLevel(level,part);
+    lane.querySelector('.lane-settings').append(field,level);
     host.append(lane);
   }
   if(drumPatternView)drumPatternView.set(pads.drumPattern,displayLanguage);
@@ -702,6 +857,8 @@ function renderInstrument(languageOnly=false) {
   for(const btn of all('[data-tab]'))btn.setAttribute('aria-pressed',String(btn.dataset.tab===mode));
   const ensemble=settings.tabletop.enabled;
   const chordSettings=mode==='chords'||ensemble;
+  renderSizePickers(ensemble);
+  for(const group of [0,1])syncSongSet(group,chordSettings && group===editGroup());
   $('#helper-keyboard-row').hidden=mode!=='helper'||ensemble;
   $('#helper-keyboard-mode').value=settings.helperKeyboardMode;
   const isTrackpad=mode==='trackpad';
@@ -711,12 +868,12 @@ function renderInstrument(languageOnly=false) {
   $('#pads').hidden=ensemble;$('#open-pad-library').hidden=ensemble;
   $('#voicing-row').hidden=$('#pad-edit').hidden=$('#chord-direct').hidden=!chordSettings;
   $('#drum-edit').hidden=mode!=='drums'&&!ensemble;paintDirect();
-  $('#chord-sound-row').hidden=!chordSettings;
+  $('#chord-sound-row').hidden=$('#chord-level-row').hidden=!chordSettings;
   $('#drum-tone-row').hidden=mode!=='drums'&&!ensemble;
   $('#open-pad-library').textContent=t(mode==='drums'?'trackpadKits':'padPresets');
   if(chordSettings) {
-    soundOptions($('#chord-sound'),pads.sound,displayLanguage);
-    $('#chord-sound').title=t('localSoundInfo');
+    bindPartSound($('#chord-sound'),'chords');
+    bindPartLevel($('#chord-level-row'),'chords');
   }
   if(mode==='drums'||ensemble)fillTones($('#drum-tone'),pads.drumTone);
   const title={chords:'chordBank',drums:'drumBank',air:'theremin',helper:'expressionPad',trackpad:'trackpad'};
@@ -743,16 +900,18 @@ function renderInstrument(languageOnly=false) {
   }
 }
 function releaseHands(surfacesOnly=false) {
+  if(!surfacesOnly)for(const slot of songControls)slot?.control.stop();
   midiPanel?.releaseGestures();
   trackpad.release();
   contactEnds.clear();
   drumRevision[0]++;drumRevision[1]++;
   table?.clearHelper();
-  for(const owner of [...held.keys()])lift(owner);
+  for(const owner of [...held.keys()])if(!surfacesOnly||!autoOwners.includes(owner))lift(owner);
   surfacePointer=null;
   if(!surfacesOnly || settings.source==='touch')releaseFrame();
 }
 function panic() {
+  for(const slot of songControls)slot?.control.stop();
   midiPanel?.reset();mixer?.stopPitchCheck();epoch++;pendingStart=null;stopSensor();releaseHands();unlatch();unlatch(1);engine.panic();
   all('.steps .current').forEach(el=>el.classList.remove('current'));updateSensorUI();signal('released');
 }
@@ -762,6 +921,7 @@ function renderText(languageOnly=false){
   loopView.render();
   document.documentElement.lang=displayLanguage;
   all('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
+  if($('#mixer').open)renderPartMix();
   $('#lang').innerHTML='<span class="'+(displayLanguage==='tr'?'dim':'')+'">EN</span> / <span class="'+(displayLanguage==='en'?'dim':'')+'">TR</span>';
   $('#lang').setAttribute('aria-label',displayLanguage==='en'?'Türkçeye geç':'Switch to English');
   $('.tabs').setAttribute('aria-label',t('instruments'));$('#panic').title=t('panic');$('#panic').setAttribute('aria-label',t('panic'));
@@ -771,6 +931,8 @@ for(const el of all('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 for(const group of [0,1]){
   const pads=profile(group);
   engine.setPartSound('chords',pads.sound,group);engine.setDrumTone(pads.drumTone,group);
+  engine.setRhythmTone(pads.rhythmTone,group);
+  for(const part of MIX_PARTS)engine.setPartLevel(part,pads.levels[part],group);
   for(const part of sequenceParts) {
     engine.setPartSound(part,pads.sequences[part].sound,group);
     engine.setSequence(part,pads.sequences[part],group);
@@ -806,10 +968,78 @@ for(const btn of all('[data-tab]'))btn.onclick=()=>{
   if(settings.tabletop.enabled || mode===btn.dataset.tab)return;
   stopSensor();releaseHands();mode=btn.dataset.tab;syncHelperKeyboard();renderInstrument();
 };
-makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;},get sound(){return editProfile().sound;}},t,getPad:chord,
-  onSave(i,pad){clearPadHolds(seatPart('chords'));const bank=editablePads();bank[i]=pad;save();renderInstrument();},
-  onReset(i){clearPadHolds(seatPart('chords'));delete editablePads()[i];save();renderInstrument();},
+makePadEditor({settings:{get lang(){return displayLanguage;},get root(){return editProfile().root;},get sound(){return editProfile().sound;}},t,getPad:chord,getCount:()=>visibleCount(seatPart('chords')),
+  onSave(i,pad){editSongPad(i,pad);},
+  onReset(i){editSongPad(i,null);},
 });
+function syncSongSet(group,visible) {
+  const host=$('#pocket-sets-'+group), pads=profile(group), bank=pads.activeBank;
+  const slot=songControls[group],side=pads.gridSizes.chords,count=gridCount(side);
+  if(slot && (slot.bank!==bank || slot.side!==side)) {
+    slot.control.destroy();
+    songControls[group]=null;
+  }
+  host.hidden=!visible || !bank?.songId;
+  if(songControls[group]){
+    const control=songControls[group].control;
+    if(!visible) control.stop();
+    else control.refresh();
+    return;
+  }
+  if(host.hidden)return;
+  const song=resolveSong(bank);
+  if(!song){host.hidden=true;return;}
+  resizeSong(bank,song,group,side);
+  const part=seatPart('chords',group),owner=autoOwners[group];
+  function show(chords,page){
+    clearPadHolds(part);
+    bank.songPage=page;
+    if(Math.floor(bank.songAnchor/count)!==page)bank.songAnchor=page*count;
+    bank.pads={};
+    chords.forEach((chord,i)=>{
+      const base=asSongPad(chord), edit=bank.overrides[page*count+i];
+      bank.pads[i]=edit?.base===JSON.stringify(base)?edit.pad:base;
+    });
+    for(const el of all('.pad[data-part="'+part+'"]')) {
+      const i=Number(el.dataset.index);
+      labelPad(el,part,i,chord(i,group),pads.drums[i]);
+    }
+    table?.refresh();save();
+  }
+  const control=mountSongSets(host,{
+    song,scope:pocketScope(group),size:count,page:bank.songPage,
+    bpm:()=>settings.tempo,language:()=>displayLanguage,
+    labels:()=>Array.from({length:count},(_,i)=>bank.pads[i]?.name),
+    onPage:show,
+    onPlay(i){
+      bank.songAnchor=bank.songPage*count+i;
+      if(latched[group]!=null)unlatch(group);
+      const item={mode:part,i};
+      held.set(owner,item);lightPads();
+      perform(()=>{if(held.get(owner)===item)playChord(owner,i,group);});
+    },
+    onRelease(){lift(owner);}
+  });
+  songControls[group]={control,bank,side};
+  // Only saved edits matching the same underlying chord may override a new
+  // arrangement. This also maps a restored bank onto a shorter edited score.
+  show(control.chords,control.page);
+  control.refresh();
+}
+function editSongPad(i,pad) {
+  const bank=editProfile().activeBank, control=songControls[editGroup()]?.control;
+  control?.stop();
+  clearPadHolds(seatPart('chords'));
+  const slots=editablePads();
+  if(control){
+    const index=bank.songPage*gridCount(bank.songSize)+i, base=asSongPad(control.chords[i]);
+    if(pad)bank.overrides[index]={base:JSON.stringify(base),pad};
+    else delete bank.overrides[index];
+    slots[i]=pad??base;
+  }else if(pad)slots[i]=pad;
+  else delete slots[i];
+  save();renderInstrument();
+}
 function editablePads() {
   const pads=editProfile();
   if(pads.activeBank)return pads.activeBank.pads;
@@ -833,11 +1063,11 @@ function setScale(id,root=editProfile().root) {
 }
 function currentPadBank(part) {
   const pads=editProfile();
-  if(part==='drums')return drumBank(pads.drums);
-  return chordBank({scale:pads.scale,tonic:pads.activeBank?.tonic??(60+pads.root),
+  if(part==='drums')return expandedDrums(pads.drums);
+  return chordBank({...pads.activeBank,scale:pads.scale,tonic:pads.activeBank?.tonic??(60+pads.root),
     sound:pads.sound,voicing:pads.voicing,pads:pads.activeBank?.pads??pads.customBanks[currentBank(pads)]});
 }
-const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getPart:()=>mode,getBank:currentPadBank,
+const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getGroup:editGroup,getGridSize:()=>editProfile().gridSizes.chords,getPart:()=>mode,getBank:currentPadBank,
   getDrumTone:()=>editProfile().drumTone,
   loaded:part=>editProfile().loadedBanks[part],
   setLoaded(part,info){editProfile().loadedBanks[part]=info;if(mode===part)$('#play-title').textContent=info.name;save();},
@@ -845,9 +1075,9 @@ const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getPart:()=>
     const pads=editProfile();
     clearPadHolds(seatPart(part));
     if(part==='drums') {
-      pads.drums=drumBank(bank);
+      pads.drums=expandedDrums(bank);
       pads.drumTone=drumTone(kit);engine.setDrumTone(pads.drumTone,editGroup());
-      $('#rhythm-tone').value=pads.drumTone;
+      syncRhythmTone();
     }
     else {
       pads.activeBank=chordBank(bank);pads.root=bank.tonic%12;pads.scale=bank.scale;pads.voicing=bank.voicing;
@@ -862,7 +1092,7 @@ const openPadLibrary=makePadLibrary({t,language:()=>displayLanguage,getPart:()=>
     if(Number.isFinite(songBpm))window.dispatchEvent(new CustomEvent('tihulu-song-tempo',{detail:{bpm:songBpm}}));
   }
 });
-const openDrumEditor=makeDrumEditor({t,read:()=>editProfile().drums,assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
+const openDrumEditor=makeDrumEditor({t,read:()=>editProfile().drums.slice(0,visibleCount(seatPart('drums'))),assign(i,pad){editProfile().drums[i]=pad;save();renderInstrument();}});
 $('#trackpad-edit-drums').onclick=openDrumEditor;
 $('#trackpad-kits').onclick=()=>openPadLibrary('drums','kits');
 $('#chord-direct').onclick=()=>{
@@ -937,9 +1167,10 @@ surface.onkeydown=e=>{
 surface.onkeyup=e=>{if(surfacePointer===null && [' ','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))releaseFrame();};
 surface.onblur=()=>{if(settings.source==='touch' && surfacePointer===null)releaseFrame();};
 document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!document.querySelector('dialog[open]')){panic();return;}
   if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target.closest('dialog,input,select,textarea')||$('#mixer').open)return;
   const i=shortcuts.indexOf(e.key.toLowerCase());
-  if(i!==-1 && ['chords','drums'].includes(mode)){e.preventDefault();playPad('key-'+i,i);}
+  if(i!==-1 && ['chords','drums'].includes(mode) && i<visibleCount(mode)){e.preventDefault();playPad('key-'+i,i);}
 });
 document.addEventListener('keyup',e=>{const i=shortcuts.indexOf(e.key.toLowerCase());if(i!==-1)lift('key-'+i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHands(true);});
@@ -954,8 +1185,8 @@ table=createTabletop({settings,translate:t,save,engine,perform,bindHold,
   openBank(part){settings.tabletop.editGroup=groupOf(part);save();renderInstrument();renderLanes();openPadLibrary(basePart(part));},
   bankSignature(part){
     const pads=profile(groupOf(part));
-    return JSON.stringify(basePart(part)==='drums'?[pads.drums]:
-      [pads.root,pads.scale,pads.voicing,pads.activeBank,pads.customBanks[currentBank(pads)]]);
+    return JSON.stringify(basePart(part)==='drums'?[pads.gridSizes.drums,pads.drums]:
+      [pads.gridSizes.chords,pads.root,pads.scale,pads.voicing,pads.activeBank?.pads,pads.customBanks[currentBank(pads)]]);
   },
   enter() {
     resumeTabletop=false;

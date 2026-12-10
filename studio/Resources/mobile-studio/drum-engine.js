@@ -74,7 +74,7 @@ export class DrumEngine {
     if (!player || typeof kit !== 'string' || !Object.hasOwn(KITS,kit)) return;
     player.kit=kit;this._updateBus(player);
   }
-  playDrum(instrument, velocity = 100, index = 0, key = null, kitOverride = null, seat = 0) {
+  playDrum(instrument, velocity = 100, index = 0, key = null, kitOverride = null, seat = 0, backing = false) {
     const player = this._players[index];
     if (!this.ready || !player || !drumIds.has(instrument) || !Number.isFinite(Number(velocity)) || Number(velocity) <= 0) return false;
     // A loop or a second pad bank may share the same mixer bus. Never change
@@ -83,14 +83,15 @@ export class DrumEngine {
     const v = Math.pow(clamp(velocity, 0, 127) / 127, 1.2);
     const now = this.context.currentTime;
     const hiHat = instrument === 'closedhat' || instrument === 'openhat' || instrument === 'pedalhat';
-    // Pocket's two seats share one drum bus but each kit has its own hi-hat.
+    // A muted backing groove must not choke a live open hat on the same seat.
     if (hiHat) for (const hat of [...player.hats]) {
-      if (hat.seat === seat) this._release(hat, .018);
+      if (hat.seat === seat && hat.backing === backing) this._release(hat, .018);
     }
-    const voice = this._voice(index, instrument, key);
+    const voice = this._voice(index, instrument, key, null, backing ? seat : null);
     if (!voice) return false;
     if (hiHat) {
       voice.seat = seat;
+      voice.backing = backing;
       player.hats.add(voice);
     }
     const out = voice.gain;

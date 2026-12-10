@@ -21,9 +21,13 @@ DAW’daki bir enstrümanı el hareketlerinle, telefonla, Xbox koluyla, trackpad
 
 ## Pocket telefonu tek QR ile eşleştirme
 
-Pocket Studio FX’te **Telefonu eşleştir**’e tıkla. DAW çıkışı hazırsa QR kodu görünür. Gerekiyorsa MIDI çıkışını seçip **Telefon bağla**’ya bas. Telefonunun kamerasıyla QR kodunu bir kez tara ve bağlantıyı aç. Eşleşme tamamlandığında telefonda çalacağın partiler için **MIDI → Eşleşen MIDI alıcısı**’nı seç.
+**Bilgisayarın ses bankası.** Pocket Studio FX editöründe **Mikser → Telefon eşleştir · Wi-Fi / İnternet QR** bölümünü aç. **Bu bilgisayarın ses bankasından çal** seçeneğini işaretle. Telefondan bir enstrüman veya davul seti seçtiğinde editör aynı sesi bilgisayarda üretir. İki cihazdan da duymak için telefonda **Telefonda da ses çal** seçeneğini aç. Editörün sesini bilgisayarın ses çıkışından duyarsın. DAW kanalına kaydetmek için aşağıdaki MIDI yönlendirmesini kullan.
 
-Tek QR için iki cihazın da internete erişmesi gerekir. Telefon, şifrelenmiş bağlantı yanıtını ntfy.sh aracılığıyla iletir. MIDI doğrudan cihazlar arasında akar. QR kodu iki dakika geçerlidir. Kodu özel tut. Hizmete erişilemiyorsa iki cihazda da Pocket Studio’yu açıp **İki QR veya kodla eşleştir**’i seç. **QR görseli oku** ekran görüntüsü de kabul eder. Bluetooth MIDI ayarları ayrı çalışır.
+**Aynı ağ.** **Telefon bağla** düğmesine bas. Şifrelenmiş eşleşme yanıtı ntfy.sh üzerinden döner. Sonrasında iki cihaz yerel ağda doğrudan haberleşir. İnternet erişimi yoksa önceden açtığın iki Pocket ekranında **İki QR veya kodla eşleştir** seçeneğini kullan.
+
+**Farklı ağlar.** **İnternet QR · Beta** seçeneğini kullan. İki cihazda da internet bağlantısı açık kalmalı. Şifrelenmiş notalar, ses seçimleri ve kontroller herkese açık EMQX test sunucusundan geçer. Ses kaydı gönderilmez. Hizmet kesilebilir ve gecikme değişebilir.
+
+QR kodunu özel tut. İki dakika içinde telefonun kamerasıyla tara ve bağlantıyı aç. İki pencereyi de açık tut.
 
 ## Kurulum
 
@@ -58,7 +62,7 @@ Metin ve çalma ayarları DAW projesiyle kaydedilir. Alan 4096 karakter saklar, 
 
 Her akor sesinin kendi ince akordunu koruması için **MIDI tuning → Chords · automatic channels** seç. Tihulu Scale Piano’da **Pitch source → Incoming MIDI** kullan. Başka bir synth kullanıyorsan gelen nota kanallarını kabul etmesini sağla ve pitch bend aralığını **±2 yarım ses** yap veya RPN ile pitch bend hassasiyeti alımını aç. Böylece aynı akordaki iki nota farklı sent değerleriyle çalabilir. Düzenlediğin akor bankasını **Song presets → Save this setup** ile adlandırarak **My presets** içine kaydet. Hand editörünün üstündeki davul ve kalem kamerası bağlantısından açılan sayfa, GM davul notalarını 10. kanala gönderir.
 
-### Telefonu Pocket Studio ile bağla
+### Aynı ağda Pocket Studio ile DAW kanalına MIDI gönder
 
 1. Telefonu ve bilgisayarı aynı Wi-Fi ağına bağla. Bilgisayarda **Tihulu Pocket Studio FX → Tarayıcıda aç → Telefonu eşleştir**’i seç. Gerekirse bir MIDI çıkışı seçip **Telefon bağla**’ya bas.
 2. İki dakika içinde QR kodunu telefonun kamerasıyla tara ve bağlantıyı aç. Bilgisayarda MIDI alıcısının bağlandığını doğrula. İnternet erişimi yoksa önceden açtığın [Pocket Studio](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/) ile **İki QR veya kodla eşleştir** seçeneğini kullan.
@@ -171,7 +175,13 @@ Open **Tihulu Hand Studio FX**. Choose a layout in **Play with**, click **Start 
 
 Use **MIDI tuning → Chords · automatic channels** for independent pitch bends. On Tihulu Scale Piano select **Pitch source → Incoming MIDI**. On a third-party synth, accept the incoming note channels and set its pitch-bend range to **±2 semitones** or enable receiving pitch-bend sensitivity via RPN. Preserving channels lets two notes in a chord have different cent offsets. **Song presets → Save this setup** keeps the edited bank in **My presets**. The drum and pen-camera page is accessible from the Hand editor's header and sends GM drums on channel 10.
 
-### Pocket Studio on your phone
+### Computer sound bank and Internet QR in Pocket Studio FX
+
+In the editor open **Mixer → Pair phone · Wi-Fi / Internet QR**. Enable **Play through this computer’s sound bank** for local playback. Changing the instrument on the phone changes what the computer plays. Use **Also play on this phone** for dual monitoring. The bank plays through the editor’s audio output. For MIDI events in the DAW track, configure part routing as described below.
+
+Choose **Connect phone** on the same network or **Internet QR · Beta** on separate networks. Scan the private QR and open it within two minutes. Internet QR keeps both devices connected to the public EMQX test broker for encrypted notes, instrument selections and controls. The editor generates the audio locally. Latency and availability can vary.
+
+### Pocket MIDI on the same Wi-Fi network
 
 1. On the same Wi-Fi network, open **Tihulu Pocket Studio FX → Open in browser → Pair phone**. If needed, select a MIDI output and click **Connect phone**.
 2. Scan the private QR once with the phone camera, open the link within two minutes and wait for **Receiving MIDI** on the computer. Both devices need internet access to exchange the encrypted reply via ntfy.sh. MIDI travels directly between the devices. With [Pocket Studio](https://tihulu.github.io/Tihulu-Trackpad-M-Mouse-Instrument/mobile-studio/) already open, **Two QR codes or manual pairing** also works without that service. **Read QR image** accepts screenshots.

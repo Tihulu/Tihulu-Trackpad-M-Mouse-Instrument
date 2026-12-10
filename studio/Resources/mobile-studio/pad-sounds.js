@@ -47,6 +47,8 @@ const german = {
   keys:'Klavier und Tasten',organs:'Orgeln und Zungeninstrumente',turkish:'Türkische Instrumente',
   plucked:'Zupfinstrumente',strings:'Streicher',winds:'Holzbläser',brass:'Blechbläser',
   mallets:'Stabspiele und Glocken',bass:'Bässe',synth:'Synth-Leads und Pads',
+  'world-strings':'Saiteninstrumente der Welt','electric-guitars':'E-Gitarren',
+  voices:'Stimmen und Chöre',percussion:'Gestimmte Schlaginstrumente',
   'grand-piano':'Flügel','electric-piano':'E-Piano','drawbar-organ':'Zugriegelorgel',
   kanun:'Kanun · Modell','analog-lead':'Analoger Lead','warm-pad':'Warmes Pad','pulse-keys':'Puls-Keys',
   'sub-bass':'Subbass','bright-piano':'Helles Klavier','upright-piano':'Klavier',
@@ -58,6 +60,16 @@ const german = {
   vibraphone:'Vibrafon','tubular-bell':'Röhrenglocke','finger-bass':'Gezupfter E-Bass',
   'picked-bass':'Plektrum-Bass','acoustic-bass':'Kontrabass','glass-pad':'Glas-Pad',
   'soft-lead':'Sanfter Lead','saw-pad':'Sägezahn-Pad',
+  'bouzouki-warm':'Warme Bouzouki','kalimba-bright':'Helle Kalimba',
+  'clean-electric':'Klare E-Gitarre','jazz-guitar':'Sanfte Jazzgitarre','funk-guitar':'Funk-Gitarre',
+  'chorus-guitar':'Gitarre mit Chorus','overdrive-guitar':'Angezerrte Gitarre','fuzz-guitar':'Fuzz-Gitarre',
+  'choir-ah':'Chor · Ah','choir-oo':'Chor · Uh','chamber-choir':'Kammerchor',
+  'vocal-air':'Hauchige Stimme',vocoder:'Vocoder-Pad','steel-pan':'Steelpan',
+  'music-box':'Spieluhr','wood-block':'Holzblock','crystal-bowl':'Kristallklangschale',
+  'felt-grand':'Filzflügel','tack-piano':'Reißzweckenklavier','fm-keys':'FM-Tasten',
+  harmonica:'Mundharmonika',bandoneon:'Bandoneon',pizzicato:'Pizzicato-Streicher',
+  'double-bass':'Gestrichener Kontrabass',piccolo:'Piccoloflöte','alto-sax':'Altsaxofon',
+  'tenor-sax':'Tenorsaxofon','bass-clarinet':'Bassklarinette','muted-trumpet':'Gedämpfte Trompete',
 };
 const label = ({id,name:n}) => name(n.en,n.tr,german[id]??n.en);
 export const PAD_SOUND_GROUPS = Object.freeze([

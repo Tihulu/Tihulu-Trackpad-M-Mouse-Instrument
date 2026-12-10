@@ -34,7 +34,13 @@ In the Mac Preview, open the **Webcam Music** menu and choose **Connect one phon
 
 The generated identity covers the Mac-only address `127.0.0.1` and the selected private IPv4 address. The server certificate expires after 89 days. If the address changes or the identity expires, create a new pair and repeat trust setup. The issuing private key is discarded during generation. Remove the old root from your devices when retiring that pair.
 
-## Connect a phone or tablet before playing
+## Play the Mac sound bank from a phone
+
+In compact Pocket Studio choose **Phone surface → Sound bank and Internet QR**. This opens the pairing section in Full Pocket Studio. Select **Play through this computer’s sound bank**. Use **Connect phone** for the same Wi-Fi network or **Internet QR · Beta** for different networks. Keep the QR private and open the camera link within two minutes. Selecting an instrument or drum kit on the phone updates the Mac’s local playback. **Also play on this phone** lets you monitor both devices. Keep both editors open.
+
+With one scan on the same Wi-Fi only the encrypted reply passes through ntfy.sh. Internet QR sends encrypted notes and controls through the public EMQX test service for the duration of the session. The Mac synthesizes the sound locally. Latency and availability can vary. The full editor does not expose the Mac’s private listener to the Internet.
+
+## Connect a phone or tablet to the private local listener
 
 In the compact Mac Pocket Studio, start the private LAN listener with a trusted TLS identity. Choose **Show phone pairing QR** and open the link with your phone’s camera within 60 seconds. This QR carries a single-use invitation in the URL fragment. The browser removes the fragment, then submits the invitation over the authenticated connection. Keep this QR private. **Pair manually** shows the address and invitation separately. Copying the address leaves out the invitation.
 

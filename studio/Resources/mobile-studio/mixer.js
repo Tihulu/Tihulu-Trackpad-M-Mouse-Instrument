@@ -5,6 +5,7 @@ import {mountPitchCheck} from '../shared/pitch-check.js';
 import {defaultMembers,parseMembers,validateRoutes} from './tuned-midi.js';
 import {DEFAULT_CHANNELS} from './music.js';
 import {MidiPeer} from './peer.js';
+import {PeerSound} from './peer-sound.js';
 import {MidiReceiver} from './receiver.js';
 import {mountPairingPanel} from './pairing-panel.js';
 import {readPairingCode} from './pairing-qr.js';
@@ -204,18 +205,28 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   const panel = $('pair-panel');
   panel.innerHTML = `<div id="peer-receiver-setup">
     <p class="pair-help" data-qr-t="guide"></p>
+    <label class="peer-toggle"><input type="checkbox" id="peer-bank"><span data-qr-t="bank"></span></label>
+    <p class="pair-help" data-qr-t="bankHint"></p>
     <div id="peer-midi-setup" hidden>
       <button type="button" class="outline" id="peer-midi-connect" data-mix-t="connectMidi"></button>
       <p class="pair-help" role="status" id="peer-midi-hint"></p>
     </div>
-    <label class="pair-field"><span data-mix-t="receiverOutput"></span><select class="pair-select" id="receiver-output"></select></label>
+    <label class="pair-field" id="peer-port-field"><span data-mix-t="receiverOutput"></span><select class="pair-select" id="receiver-output"></select></label>
+    <div id="peer-midi-options" hidden>
     <label class="pair-field"><span id="receiver-profile-label"></span><select class="pair-select" id="receiver-profile"></select></label>
     <p class="pair-help" id="receiver-profile-help"></p>
-    <p class="pair-help" data-mix-t="receiverTip"></p>
-    <div class="pair-actions"><button type="button" class="start" id="peer-quick" data-qr-t="quick"></button></div>
-    <p id="peer-privacy" class="pair-help" data-qr-t="privacy"></p></div>
+    <p class="pair-help" data-mix-t="receiverTip"></p></div>
+    <div class="peer-networks" id="peer-networks">
+      <section><strong data-qr-t="local"></strong><button type="button" class="start" id="peer-quick" data-qr-t="quick"></button>
+        <p id="peer-privacy" class="pair-help" data-qr-t="privacy"></p></section>
+      <section><strong data-qr-t="online"></strong><button type="button" class="outline" id="peer-internet" data-qr-t="internet"></button>
+        <p class="pair-help" data-qr-t="onlineInfo"></p></section>
+    </div></div>
     <p class="pair-help" role="status" id="peer-status"></p>
     <p class="pair-help" role="status" id="peer-quick-status"></p>
+    <div id="peer-bank-info" hidden><span data-qr-t="bankWaiting"></span><output id="peer-bank-name"></output></div>
+    <label class="peer-toggle" id="peer-monitor-row" hidden><input type="checkbox" id="peer-monitor" checked><span data-qr-t="monitor"></span></label>
+    <p id="peer-relay-info" class="pair-help" data-qr-t="onlineInfo" hidden></p>
     <div id="peer-qr-tools"></div>
     <details id="peer-backup" class="pair-manual"><summary data-qr-t="backup"></summary>
     <p class="pair-help" data-qr-t="offlineHelp"></p>
@@ -228,7 +239,18 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     <div class="pair-actions"><button type="button" class="outline" id="peer-copy" data-mix-t="copyCode"></button></div></details></details>
     <div class="pair-actions"><button type="button" class="outline" id="peer-close" data-mix-t="endPair"></button></div>`;
 
-  let automatic=null,quickStatus='';
+  let automatic=null,quickStatus='',internetInvite='',online=false,mirroring=false;
+  let bankChoice=false;
+  $('peer-bank').checked=!preferredReceiver;
+  const bank=new PeerSound(engine,showSound,()=>document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en');
+  function showSound() {
+    const selected=bank.current;
+    $('peer-bank-info').querySelector('span').hidden=Boolean(selected);
+    $('peer-bank-name').textContent=selected?.label || '';
+    $('peer-bank-name').dataset.patch=selected?.id || '';
+  }
+  const mirror=packet=>peer.sendSound(packet);
+  $('peer-monitor').onchange=()=>bank.setMonitor($('peer-monitor').checked);
   function stopAuto(status='') {
     const prior=automatic;
     automatic=null;quickStatus=status;
@@ -249,8 +271,15 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   };
   const peer = new MidiPeer({
     onState(state) {
-      if(['closed','failed','connected','connecting'].includes(state)){
+      if(['closed','failed','expired','connected','connecting'].includes(state)){
+        internetInvite='';
         stopAuto();$('peer-code').value='';$('peer-paste').value='';
+      }
+      if(['closed','failed','expired'].includes(state)) {
+        bank.close();
+        if(state==='expired')quickStatus='expired';
+        else if(online && state==='failed')quickStatus='onlineFailed';
+        online=false;
       }
       pairMessage = ({gathering:'peerWait',connecting:'peerWait',waiting:'waitPeer',failed:'peerError',closed:'peerClosed'})[state] || '';
       drawPair();
@@ -261,7 +290,14 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       pairMessage = role === 'sender' ? 'peerReady' : 'receiverReady';
       drawPair(); onSignal(pairMessage);
     },
+    onBank(enabled) {
+      mirroring=enabled;
+      if(!enabled)$('peer-monitor').checked=true;
+      bank.sendTo(enabled?mirror:null);drawPair();
+    },
+    onSound(packet) {if(peer.bank && bank.ready)bank.receive(packet);},
     onBytes(bytes) {
+      if(!receiver.id && peer.bank)return;
       if (receiver.receive(bytes)) return;
       if (!receiver.id || !engine.midi.access?.outputs.get(receiver.id) ||
           engine.midi.access.outputs.get(receiver.id).state === 'disconnected') {
@@ -270,6 +306,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     },
     onProfile(profile) { peerProfile=profile;onProfileChange(profile); },
     onClose() {
+      bank.close();
       receiver.silence();engine.setPeerOutput(null);
       peerProfile=null;onProfileChange(null);
     },
@@ -280,6 +317,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     return output===receiver.id && receiverFamily?manualInstrumentProfile(receiverFamily):getReceiverProfile(output);
   }
   function drawProfiles() {
+    $('peer-midi-options').hidden=!receiver.id;
     const lang=document.documentElement.dataset.desktopLanguage || getLanguage?.() || 'en';
     const index=lang==='tr'?1:lang==='de'?2:0;
     $('receiver-profile-label').textContent=['Receiver instrument set','Alıcının enstrüman seti','Instrument-Set des Empfängers'][index];
@@ -302,17 +340,27 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
 
 
   function drawPair() {
-    $('peer-status').textContent = pairMessage && !quickStatus ? tr(pairMessage) : '';
+    const connected=peer.state==='connected',sender=peer.run?.role==='sender';
+    const bankActive=connected && !sender && peer.bank;
+    const status=quickStatus || (bankActive?(receiver.id?'bankBoth':'bankLive'):mirroring?'bankPhone':'');
+    $('peer-status').textContent = pairMessage && !status ? tr(pairMessage) : '';
+    $('peer-bank-info').hidden=!bankActive;
+    $('peer-monitor-row').hidden=!mirroring;
+    $('peer-networks').hidden=connected;
+    $('peer-relay-info').hidden=!peer.run?.internet || (!sender && !connected);
+    $('peer-bank').disabled=busyPair;
+    $('peer-backup').hidden=Boolean(peer.run?.internet || connected);
+    showSound();
     $('peer-receiver-setup').hidden=peer.run?.role==='sender';
-    $('peer-quick').disabled=busyPair || peer.state==='connected';
+    $('peer-internet').disabled=$('peer-quick').disabled=busyPair || connected;
     $('peer-offer').disabled = busyPair;
     $('peer-join').disabled = busyPair;
     $('peer-accept').disabled = busyPair || peer.run?.role !== 'receiver' || peer.state !== 'waiting';
     $('peer-copy').disabled = !$('peer-code').value;
     $('peer-close').disabled = !peer.run && !busyPair;
     const hideReply=automatic && (automatic.run.role==='sender' || !automatic.ticket);
-    qrView?.update({code:hideReply?'':$('peer-code').value,busy:busyPair,state:peer.state,
-      ticket:automatic?.ticket || '',status:quickStatus});
+    qrView?.update({code:internetInvite || (hideReply?'':$('peer-code').value),busy:busyPair,state:peer.state,
+      ticket:automatic?.ticket || '',status});
   }
 
   function closeReceiver() {
@@ -321,7 +369,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     busyPair = false;
     receiver.silence();
     engine.setPeerOutput(null);
-    peer.close();
+    peer.close();bank.close();internetInvite='';online=false;
     $('peer-code').value = ''; $('peer-paste').value = '';
     qrView?.setInvite(false);qrView?.stopCamera();
     drawPair();
@@ -329,19 +377,37 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
 
   async function pairing(action,ticket='',incoming='') {
     if (busyPair) return;
-    const offering=action==='offer' || action==='quick';
-    if (offering && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID && p.id!==BLE_ID))) {
+    const internet=action==='internet';
+    const offering=action==='offer' || action==='quick' || (internet && !ticket);
+    if (offering && !$('peer-bank').checked && (!receiver.id || !ports.outputs.some(p=>p.id===receiver.id && p.id!==PEER_ID && p.id!==BLE_ID))) {
       quickStatus='';pairMessage = 'peerSelect'; drawPair();
       ($('peer-midi-setup').hidden || $('peer-midi-connect').hidden ? $('receiver-output') : $('peer-midi-connect')).focus();
       return;
     }
+    if(offering && peer.run)closeReceiver();
     const current = ++operation;
     if(offering) {
       stopAuto();qrView?.stopCamera();$('peer-code').value='';$('peer-paste').value='';
-      if(action==='quick')$('peer-backup').open=false;
+      if(action!=='offer')$('peer-backup').open=false;
     }
     busyPair = true; pairMessage = 'peerWait'; drawPair();
     try {
+      if(offering) {
+        const requested=$('peer-bank').checked;
+        if(requested) {
+          const ok=await bank.start();
+          if(current!==operation)return;
+          if(!ok){bank.close();quickStatus='bankFailed';return;}
+        }
+        peer.setBank(requested);
+      }
+      if(internet) {
+        stopAuto('onlineConnecting');online=true;
+        const invite=await peer.internet(ticket);
+        if(current!==operation || peer.state!=='waiting')return;
+        if(offering){internetInvite=invite;quickStatus='onlineWaiting';}
+        return;
+      }
       const pasted = offering ? '' : await readPairingCode(incoming || $('peer-paste').value);
       if(current!==operation)return;
       let code;
@@ -382,6 +448,8 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       }
     } catch (error) {
       if (current !== operation) return;
+      if(!peer.run)bank.close();
+      if(internet) {quickStatus=error.message==='expired'?'expired':'onlineFailed';return;}
       pairMessage = error.message === 'unsupported' ? 'peerUnsupported' :
         ['wrong-role','invalid-code'].includes(error.message) ? 'peerBadCode' : 'peerError';
     } finally {
@@ -390,6 +458,24 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   }
 
   $('peer-quick').onclick = () => pairing('quick');
+  $('peer-internet').onclick = () => pairing('internet');
+  $('peer-bank').onchange=async()=>{
+    bankChoice=true;
+    if(pairMessage==='peerSelect')pairMessage='';
+    if(quickStatus==='bankFailed')quickStatus='';
+    if(peer.run?.role!=='receiver'){drawPair();return;}
+    if(!$('peer-bank').checked) {
+      peer.setBank(false);bank.close();
+      if(!receiver.id)closeReceiver();
+    }else {
+      const active=peer.run;
+      const ok=await bank.start();
+      if(active!==peer.run || !$('peer-bank').checked)return;
+      if(ok)peer.setBank(true);
+      else {$('peer-bank').checked=false;bank.close();quickStatus='bankFailed';}
+    }
+    drawPair();
+  };
   $('peer-offer').onclick = () => pairing('offer');
   $('peer-join').onclick = () => pairing('join');
   $('peer-accept').onclick = () => pairing('accept');
@@ -409,7 +495,9 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     receiverFamily='';
     bleReceiver.select(selected===BLE_ID?'':selected); receiver.select(selected); preferredReceiver = selected; persist();refreshProfiles();drawProfiles();onProfileChange(peerProfile);
     if(selected && pairMessage==='peerSelect'){pairMessage='';drawPair();}
-    if (!selected && peer.run?.role === 'receiver') closeReceiver();
+    if(!peer.run && !bankChoice)$('peer-bank').checked=!selected;
+    if (!selected && peer.run?.role === 'receiver' && !peer.bank) closeReceiver();
+    drawPair();
   };
 
   function renderTrackpadOutput() {
@@ -447,7 +535,9 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
       (ports.outputs.some(p=>p.id!==PEER_ID && p.id!==BLE_ID) || ports.inputs.length ? 'midiReady' : 'noMidi') :
       (engine.midi.supported ? 'midiIdle' : 'midiMissing'));
     $('midi-status').textContent = tr(status);
-    $('peer-midi-setup').hidden=ports.outputs.some(port=>port.id!==PEER_ID && port.id!==BLE_ID);
+    const outputAvailable=ports.outputs.some(port=>port.id!==PEER_ID && port.id!==BLE_ID);
+    $('peer-port-field').hidden=!engine.midi.supported && !outputAvailable;
+    $('peer-midi-setup').hidden=outputAvailable || !engine.midi.supported;
     $('peer-midi-connect').disabled=busyMidi;
     $('peer-midi-connect').hidden=!engine.midi.supported;
     $('peer-midi-hint').textContent=tr(status==='midiReady'?'noMidi':status);
@@ -483,7 +573,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     receiver.refresh(); bleReceiver.refresh();
     if (receiver.id && !ports.outputs.some(p => p.id === receiver.id)) {
       receiver.select(''); bleReceiver.select('');
-      if (peer.run?.role === 'receiver') { closeReceiver(); pairMessage = 'peerSelect'; }
+      if (peer.run?.role === 'receiver' && !peer.bank) { closeReceiver(); pairMessage = 'peerSelect'; }
     }
     if (!receiver.id && preferredReceiver && ports.outputs.some(p => p.id === preferredReceiver && p.id !== PEER_ID && p.id !== BLE_ID)) {
       receiver.select(preferredReceiver); bleReceiver.select(preferredReceiver===BLE_ID?'':preferredReceiver);
@@ -494,18 +584,27 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
     drawMidi(); drawPair(); parts.forEach(renderRoute);updatePitchTools();
   }
 
+  function paintVolume() {
+    const percent = String(Math.round(volume*100));
+    for (const [id,readout] of [['volume','vol-value'],['global-volume','global-volume-value']]) {
+      $(id).value = percent;
+      $(id).setAttribute('aria-label',tr('volume'));
+      $(id).setAttribute('aria-valuetext',percent+'%');
+      $(readout).textContent = percent+'%';
+    }
+  }
   function render() {
     drawBluetooth();
     for (const el of panel.querySelectorAll('[data-mix-t]')) el.textContent = tr(el.dataset.mixT);
     $('mixer-close').setAttribute('aria-label',tr('close'));
-    $('volume').value = String(Math.round(volume*100));
-    $('vol-value').textContent = $('volume').value + '%';
+    paintVolume();
     parts.forEach(renderRoute); drawMidi(); drawPair();drawProfiles();updatePitchTools();
   }
-  $('volume').oninput = () => {
-    volume = Number($('volume').value) / 100;
-    engine.setVolume(volume); $('vol-value').textContent = Math.round(volume * 100) + '%';
-    persist(); onChange();
+  $('global-volume').oninput = $('volume').oninput = event => {
+    volume = Number(event.currentTarget.value) / 100;
+    engine.setVolume(volume);
+    paintVolume();
+    persist();
   };
   $('mixer-open').onclick = () => { render(); $('mixer').showModal(); };
   $('mixer-close').onclick = () => $('mixer').close();
@@ -516,9 +615,9 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   qrView=mountPairingPanel($('peer-qr-tools'),{language:getLanguage || (()=>'en'),onOpen:openPairing,
     onTooLarge:()=>useBackup(automatic,'too-large'),
     onReply:()=>pairing('join'),
-    async onRead(code,{automatic:scanned,ticket}) {
+    async onRead(code,{automatic:scanned,ticket,internet}) {
       if(busyPair)return;
-      if(ticket) {
+      if(ticket || internet) {
         // An untrusted embedding page must not silently initiate a connection.
         if(!scanned && window!==window.top) {
           try {if(window.top.location.origin!==location.origin)return;}catch{return;}
@@ -530,7 +629,9 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
         // A fresh link or an explicit in-app scan is the join action. Never
         // let an incoming invitation take over an existing MIDI session.
         $('peer-backup').open=false;
-        await pairing('join',ticket,code);return;
+        if(internet)await pairing('internet',internet);
+        else await pairing('join',ticket,code);
+        return;
       }
       $('peer-backup').open=true;
       // Scanning a reply must complete the original receiver, never replace it.
@@ -570,7 +671,7 @@ export function makeMixer({engine, t, getLanguage, trackpadPart, onSignal = () =
   window.addEventListener('hashchange',openDaw);openDaw();
   const openPairLink=()=>{
     if(location.hash==='#pairing'){openPairing();return;}
-    if(!location.hash.startsWith('#pair='))return;
+    if(!location.hash.startsWith('#pair=') && !location.hash.startsWith('#internet='))return;
     const incoming=location.href;
     // Keep the offer out of subsequent navigation/history while retaining the
     // live receiver in this window. A reload cannot restore a WebRTC session.

@@ -233,7 +233,56 @@ def open_camera_link(phone, origin, png):
     assert phone.url == origin + "/mobile-studio/index.html#pairing"
 
 
-def run(browser, origin, desktop_only, offline=False):
+def check_sound_bank(desktop, phone, origin):
+    # Tap the real output graph. The editor renders locally even when no MIDI
+    # notes are sent to the plug-in track.
+    desktop.evaluate("""() => {
+        const connect = AudioNode.prototype.connect;
+        const meters = [];
+        AudioNode.prototype.connect = function (target, ...args) {
+            const result = connect.call(this, target, ...args);
+            if (target === this.context.destination) {
+                const meter = this.context.createAnalyser();
+                connect.call(this, meter);
+                meters.push(meter);
+            }
+            return result;
+        };
+        window.bankAudible = () => meters.some(meter => {
+            if (meter.context.state !== 'running') return false;
+            const signal = new Float32Array(meter.fftSize);
+            meter.getFloatTimeDomainData(signal);
+            return signal.some(sample => Math.abs(sample) > .0001);
+        });
+    }""")
+    desktop.locator("#mixer-open").click()
+    desktop.locator("#pairing > summary").click()
+    expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
+    expect(desktop.locator("#peer-internet")).to_be_visible()
+    expect(desktop.locator("#peer-bank")).not_to_be_checked()
+    desktop.locator("#peer-bank").check()
+    desktop.locator("#peer-quick").click()
+    expect(desktop.locator("#peer-qr-card")).to_be_visible(timeout=15000)
+    open_camera_link(phone, origin, desktop.locator("#peer-qr").screenshot())
+    expect(phone.locator("#peer-monitor")).to_be_visible(timeout=20000)
+    phone.locator("#mixer-close").click()
+    phone.locator("#audio-start").click()
+    phone.locator('[data-tab="chords"]').click()
+    pad = phone.locator('[data-chord="0"]:visible').first
+    for patch, name in [("ney", "Ney"), ("choir-ah", "Choir")]:
+        phone.locator("#chord-sound").select_option(patch)
+        expect(desktop.locator("#peer-bank-name")).to_contain_text(name)
+        pad.hover()
+        phone.mouse.down()
+        desktop.wait_for_function("bankAudible()")
+        if patch == "choir-ah":
+            desktop.locator("#peer-close").click()
+        phone.mouse.up()
+        desktop.wait_for_function("!bankAudible()")
+    assert not desktop.evaluate("received.some(([s,n,v]) => (s & 240) === 144 && v)")
+
+
+def run(browser, origin, desktop_only, offline=False, bank=False):
     # On a loopback-only CI runner Chromium needs permission to enumerate the
     # local host candidate. Neither studio starts a microphone or camera here.
     desktop_context = browser.new_context(permissions=["microphone"])
@@ -332,6 +381,14 @@ def run(browser, origin, desktop_only, offline=False):
             raise AssertionError(f"Pocket startup failed with browser errors {errors}") from error
 
     assert phone.evaluate("typeof window.TihuluPocketDaw === 'undefined'")
+    if bank:
+        check_sound_bank(desktop, phone, origin)
+        assert len(replies) == len(listeners) == 1
+        assert not errors, json.dumps(errors)
+        desktop_context.close()
+        phone_context.close()
+        print("Pocket FX rendered two phone-selected patches, stopped on disconnect and left DAW MIDI idle.")
+        return
     check_trackpad_guides(desktop)
     check_system_midi(desktop, instrument)
 
@@ -342,6 +399,7 @@ def run(browser, origin, desktop_only, offline=False):
     else:
         desktop.locator("#fx-pair-phone").click()
     expect(desktop.locator("#receiver-output")).to_have_value("tihulu-daw")
+    expect(desktop.locator("#peer-bank")).not_to_be_checked()
     expect(desktop.locator("#route-chords-output")).to_have_value("tihulu-daw")
     expect(desktop.locator("#tuned-chords")).to_be_checked()
     player = desktop if desktop_only else phone
@@ -462,6 +520,7 @@ if __name__ == "__main__":
                 run(browser, f"http://127.0.0.1:{server.server_port}", options.desktop_only)
                 if not options.desktop_only:
                     run(browser, f"http://127.0.0.1:{server.server_port}", False, offline=True)
+                    run(browser, f"http://127.0.0.1:{server.server_port}", False, bank=True)
                 browser.close()
         finally:
             server.shutdown()

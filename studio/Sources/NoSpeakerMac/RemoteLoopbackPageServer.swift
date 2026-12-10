@@ -340,8 +340,9 @@ public final class RemoteLoopbackPageServer: @unchecked Sendable {
         let styles = handStudio ? "'self' 'unsafe-inline'" : "'unsafe-inline'"
         let workers = handStudio || pairedHandsAvailable ? "'self'" : "'none'"
         let gamepadPolicy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' \(songImportSource); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-        // Only the full Pocket editor can exchange an encrypted WebRTC answer.
-        let pairingSources = pocketEditor ? " wss://ntfy.sh https://ntfy.sh" : ""
+        // Only the full Pocket editor may exchange a one-scan reply or use
+        // the optional encrypted remote performance connection.
+        let pairingSources = pocketEditor ? " wss://ntfy.sh https://ntfy.sh wss://broker.emqx.io:8084/mqtt" : ""
         // The offline QR reader decodes a local File via URL.createObjectURL.
         let imageSources = pocketEditor ? "'self' data: blob:" : "'self' data:"
         let publishedPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src \(imageSources); media-src 'self' blob:; connect-src 'self' \(songImportSource)\(pairingSources); frame-ancestors 'none'; base-uri 'none'; form-action 'none'"

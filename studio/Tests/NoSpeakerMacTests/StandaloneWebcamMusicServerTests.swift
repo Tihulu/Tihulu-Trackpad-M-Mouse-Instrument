@@ -47,7 +47,8 @@ import NoSpeakerCore
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let editor = "mobile-studio/index.html"
-    let files = [editor, "mobile-studio/paired-panel.html", "mobile-studio/pairing-auto.js", "scale-piano/index.html"]
+    let files = [editor, "mobile-studio/paired-panel.html", "mobile-studio/pairing-auto.js",
+                 "mobile-studio/pairing-internet.js", "mobile-studio/peer-sound.js", "scale-piano/index.html"]
     for name in files {
         let file = folder.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -68,11 +69,12 @@ import NoSpeakerCore
         let policy = try #require(response.value(forHTTPHeaderField: "Content-Security-Policy"))
         if name == editor {
             let connect = try #require(policy.components(separatedBy: "; ").first { $0.hasPrefix("connect-src ") })
-            #expect(connect.hasSuffix(" wss://ntfy.sh https://ntfy.sh"))
+            #expect(connect.hasSuffix(" wss://ntfy.sh https://ntfy.sh wss://broker.emqx.io:8084/mqtt"))
             #expect(policy.contains("img-src 'self' data: blob:;"))
             #expect(response.value(forHTTPHeaderField: "Permissions-Policy")?.contains("camera=(self)") == true)
         } else {
             #expect(!policy.contains("ntfy.sh"))
+            #expect(!policy.contains("broker.emqx.io"))
             #expect(!policy.contains("img-src 'self' data: blob:;"))
         }
         if name.hasSuffix(".js") { #expect(response.mimeType == "text/javascript") }
