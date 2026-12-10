@@ -77,9 +77,11 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
   let layout, lang, useVibrato = true, keyboardX = 0;
   const noNotes = () => lang === 'tr' ? 'Bu aralıkta seçili diziden nota yok.' :
     lang === 'de' ? 'In diesem Bereich liegen keine Töne der gewählten Skala.' : 'No notes from the selected scale in this range.';
-  function showCursor() {
+  // Focus can survive a tap. Only explicit keyboard navigation selects a
+  // visible position, while the slider reports its pitch to screen readers.
+  function syncKeyboardPitch(navigating = false) {
     const pitch = pitchAtX(layout, keyboardX);
-    cursor.hidden = pitch === null;
+    cursor.hidden = !navigating || pitch === null || contacts.size > 0;
     if (pitch === null) {
       surface.removeAttribute('aria-valuenow');
       surface.setAttribute('aria-valuetext', noNotes());
@@ -178,6 +180,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     dot.style.top = y * 100 + '%';
   }
   function start(owner, x, y, velocity) {
+    cursor.hidden = true;
     if (contacts.has(owner)) return;
     const pitch = pitchAtX(layout, x);
     if (pitch === null) return;
@@ -243,6 +246,8 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     readout();
   }
   function release() {
+    cursor.hidden = true;
+    heldKey = null;
     for (const owner of contacts.keys()) end(owner);
     for (const owner of drumHolds.keys()) end(owner);
   }
@@ -329,14 +334,18 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       if (e.key === 'End') keyboardX = 1;
     }
     move(keyboardOwner, keyboardX, keyContact?.y ?? .53);
-    showCursor();
+    syncKeyboardPitch(true);
   });
   surface.addEventListener('keyup', e => {
     const owner = 'drum-key:' + e.key.toLowerCase();
     if (drumHolds.has(owner)) { e.preventDefault(); end(owner); return; }
     if (e.key === heldKey) { e.preventDefault(); end(keyboardOwner); heldKey = null; }
   });
-  surface.addEventListener('blur', () => { end(keyboardOwner); heldKey = null; });
+  surface.addEventListener('blur', () => {
+    cursor.hidden = true;
+    end(keyboardOwner);
+    heldKey = null;
+  });
   const observer = new ResizeObserver(refresh);
   observer.observe(surface);
   function setLanguage(next,bank) {
@@ -350,7 +359,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
       }
     }else{
       refresh();
-      showCursor();
+      syncKeyboardPitch();
     }
     readout();
   }
@@ -364,7 +373,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     surface.setAttribute('role', drums ? 'group' : 'slider');
     surface.tabIndex = drums ? -1 : 0;
     surface.setAttribute('aria-disabled', String(!drums && layout.mode === 'fretted' && !layout.pitches.length));
-    guides.hidden = cursor.hidden = drums;
+    guides.hidden = drums;
     drumGrid.hidden = !drums;
     if (drums) {
       for (const key of ['min', 'max', 'now', 'text']) surface.removeAttribute('aria-value' + key);
@@ -376,7 +385,7 @@ export function createTrackpad(surface, {onStart, onMove, onEnd, onDrum, onReado
     surface.setAttribute('aria-valuemax', String(layout.mode === 'fretted' ? layout.pitches.at(-1) ?? layout.top : layout.top));
     keyboardX = positionOfDegree(layout, 0);
     refresh();
-    showCursor();
+    syncKeyboardPitch();
     readout();
   }
   return {configure, release, refresh, setVibrato, setLanguage};

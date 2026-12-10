@@ -62,12 +62,13 @@
 }
 .trackpad-key-cursor {
   display: none;
-  width: 18px;
-  height: 18px;
-  top: 53%;
-  border: 2px dashed #c3ffde;
+  width: 16px;
+  height: 3px;
+  bottom: 8px;
+  border-radius: 2px;
+  background: #c3ffde;
 }
-.trackpad-surface:focus-visible:not(:has(.trackpad-contact)) .trackpad-key-cursor { display: block; }
+.trackpad-surface:focus .trackpad-key-cursor:not([hidden]) { display: block; }
 @media (orientation: landscape) and (max-height: 500px) {
   .trackpad-surface { height: clamp(132px, 42dvh, 200px); }
 }
