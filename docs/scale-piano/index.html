@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a4038"><meta name="description" content="Play a microtonal piano with world scales, per-key tuning, Turkish instruments and expressive MIDI.">
-<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=c30dfb1a25fca0d5"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
+<title>Scale Piano · Tihulu Instrument</title><link rel="stylesheet" href="./studio.css?v=f1f0003da6368870"><link rel="stylesheet" href="../mobile-studio/midi-panel.css?v=dca8a741610dab68">
 <!-- Shared panel application module revisions -->
 <script type="importmap">
 {
@@ -9,9 +9,13 @@
     "../camera/scale-catalog.733771ee9bc73cee6de173886aa89f550238f4fd.mjs": "../camera/scale-catalog.733771ee9bc73cee6de173886aa89f550238f4fd.mjs?v=e8d18c06fe0a98b0",
     "../camera/scale-catalog.mjs": "../camera/scale-catalog.mjs?v=e8d18c06fe0a98b0",
     "../camera/song-repertoire.mjs": "../camera/song-repertoire.mjs?v=1fb8e2b8bfd084f7",
+    "../mobile-studio/audio.js": "../mobile-studio/audio.js?v=ff6786e2ba6bd1ed",
+    "../mobile-studio/drum-engine.js": "../mobile-studio/drum-engine.js?v=9831293503d99586",
+    "../mobile-studio/drum-kits.js": "../mobile-studio/drum-kits.js?v=b22e1da5fa8500e9",
     "../mobile-studio/instrument-profiles.js": "../mobile-studio/instrument-profiles.js?v=6ee4dbf2f28587b8",
     "../mobile-studio/midi-panel.js": "../mobile-studio/midi-panel.js?v=d079ca8156ba807c",
     "../mobile-studio/note-range.js": "../mobile-studio/note-range.js?v=c22db83a05e46705",
+    "../mobile-studio/pad-sounds.js": "../mobile-studio/pad-sounds.js?v=640b41228a3fa021",
     "../mobile-studio/panel-controls.js": "../mobile-studio/panel-controls.js?v=83fda163902be4df",
     "../mobile-studio/panel-presets.js": "../mobile-studio/panel-presets.js?v=974e61eeebda9231",
     "../mobile-studio/panel-template.js": "../mobile-studio/panel-template.js?v=4cb3b52dc7833566",
@@ -21,8 +25,8 @@
     "../shared/song-import.mjs": "../shared/song-import.mjs?v=aa7463ecafdcf0b2",
     "../shared/song-search.mjs": "../shared/song-search.mjs?v=809182562d50d286",
     "../shared/world-scales.js": "../shared/world-scales.js?v=f65ce67d4945bafe",
-    "./app.js": "./app.js?v=325da7f3aa2b7852",
-    "./engine.js": "./engine.js?v=02e814879c3482f9",
+    "./app.js": "./app.js?v=93f0d957876aefc3",
+    "./engine.js": "./engine.js?v=61df28add9c2a19a",
     "./samples.js": "./samples.js?v=a128c792f3d1adf2",
     "./sound-bank.js": "./sound-bank.js?v=fd1e19241d902b5e",
     "./tuning.js": "./tuning.js?v=9b7b189f639eb7cf"
@@ -52,6 +56,7 @@
 <div class="card-title"><h2 id="loadedSongTitle"></h2><button id="clearSong" type="button" data-i="clearSong">Close song pads</button></div>
 <p id="loadedSongDetails" class="detail"></p><a id="loadedSongSource" class="detail" target="_blank" rel="noopener noreferrer" hidden></a>
 <a id="loadedSongTempoSource" class="detail song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
+<label class="chord-instrument"><span data-i="chordInstrument">Chord pad sound</span><select id="chordInstrument"></select></label>
 <div id="songPads" class="song-pads" role="group" aria-label="Song chord pads"></div>
 <p class="detail" data-i="songPadHelp">Hold a chord pad to play its individual note tunings.</p></section>
 <section class="editor card" id="keyEditor" hidden aria-labelledby="editorTitle">
@@ -75,6 +80,14 @@
 <label><span data-i="expression">Expression</span><input id="expression" type="range" min="0" max="127" value="127"><output id="expressionVal">127</output></label>
 <label><span data-i="vibrato">Vibrato</span><input id="modulation" type="range" min="0" max="127" value="0"><output id="modulationVal">0</output></label></div></section>
 </div>
+<details class="card percussion" id="drumLibrary">
+<summary data-i="drumLibrary">Drum pads</summary>
+<div class="kit-controls">
+<label><span data-i="drumLayout">Kit layout</span><select id="drumLayout"></select></label>
+<label><span data-i="drumTone">Drum sound</span><select id="drumTone"></select></label>
+</div>
+<div id="drumPads" class="drum-pads" role="group"></div>
+<p class="detail" id="drumInfo"></p></details>
 <section class="card routing" aria-labelledby="routeHead"><div class="card-title"><h2 id="routeHead" data-i="routing">Sound &amp; MIDI</h2><button id="connect" data-i="connect">Connect MIDI</button></div>
 <div class="fields"><label><span data-i="route">Play through</span><select id="mode"><option value="internal" data-i="internal">Built-in sound</option><option value="both" data-i="both">Built-in sound + MIDI</option><option value="midi" data-i="midi">MIDI only</option></select></label>
 <label><span data-i="input">Keyboard input</span><select id="input"></select></label><label><span data-i="output">MIDI destination</span><select id="output"></select></label></div>
@@ -93,4 +106,4 @@
 <p id="songPreview" class="detail"></p><ol id="songVoices"></ol><a id="songSource" target="_blank" rel="noopener noreferrer" hidden></a><a id="songTempoSource" class="song-tempo-source" target="_blank" rel="noopener noreferrer" hidden></a>
 <div class="song-library-actions"><button id="loadSong" type="button" data-i="loadSong" disabled>Load song</button></div>
 </dialog>
-<script type="module" src="./app.js?v=325da7f3aa2b7852"></script></body></html>
+<script type="module" src="./app.js?v=93f0d957876aefc3"></script></body></html>

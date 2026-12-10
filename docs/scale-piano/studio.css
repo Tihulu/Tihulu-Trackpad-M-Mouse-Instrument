@@ -561,6 +561,51 @@ footer a {
 .song-performance {
   margin-top:16px;
 }
+.chord-instrument {
+  display:block;
+  max-width:24rem;
+  margin-top:12px;
+}
+.percussion { margin-top:13px; }
+.percussion summary {
+  cursor:pointer;
+  font-size:1.08rem;
+  font-weight:700;
+  letter-spacing:-.028em;
+}
+.percussion summary:focus-visible {outline:3px solid #dc8625;outline-offset:3px}
+.kit-controls {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  max-width:46rem;
+  gap:12px;
+  margin:14px 0;
+}
+.kit-controls label { min-width:0; }
+.drum-pads {
+  display:grid;
+  grid-template-columns:repeat(8,minmax(0,1fr));
+  gap:8px;
+  margin-bottom:10px;
+}
+.drum-pads button {
+  padding:9px 8px;
+  min-height:68px;
+  border-top:5px solid var(--hit);
+  font-size:.83rem;
+  line-height:1.19;
+  overflow-wrap:anywhere;
+  user-select:none;
+  touch-action:none;
+}
+.drum-pads button:active { background:var(--hit); }
+@media (max-width:900px) {
+  .drum-pads {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+}
+@media (max-width:480px) {
+  .kit-controls {grid-template-columns:1fr;}
+  .drum-pads button {padding:7px 3px;font-size:.75rem;}
+}
 .song-tempo-source {
   display:block;
   margin-top:8px;

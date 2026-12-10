@@ -262,3 +262,6 @@ button[data-pedal-hold] {touch-action:none; user-select:none; -webkit-user-selec
 .drum-kit-controls .field-help {flex:0 0 100%;margin:0}
 .groove-kit-link {display:flex;align-items:center;gap:.55rem;margin:.75rem 1rem;font-size:.85rem}
 .groove-kit-link input {flex:none}
+.pad-sound-override {max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--pad);font-size:.75rem;margin-top:-6px}
+.inspector-body .pad-sound-field {min-width:0}
+@media(max-width:580px){.route-card .pad-sound-field {grid-column:1/-1}}

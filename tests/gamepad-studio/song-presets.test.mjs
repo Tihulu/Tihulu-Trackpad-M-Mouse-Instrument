@@ -46,6 +46,9 @@ test('all song banks make five playable chords or notes and preserve individual 
 
 test('named presets survive JSON reload, preserve all button/axis settings and move to a different player without copying routing', () => {
   const first = applyRepertoire(createPlayer(3),SONG_REPERTOIRE[1]);
+  first.noteSound = 'kalimba';
+  first.chordSound = 'jazz-hollow';
+  first.buttons[0].sound = 'kanun';
   first.axes.lx.sensitivity = 1.8;
   first.padPreset = 'bass-seq';
   first.sequence = {pattern:'groove',source:3,rate:'1/16',gate:0.4,playChord:false};
@@ -53,6 +56,9 @@ test('named presets survive JSON reload, preserve all button/axis settings and m
   const second = {...createPlayer(2),name:'Jam synth',midiOutput:'usb',channel:3,output:'both',volume:.3,helperTarget:1};
   const saved = saveSong(storage,'My makam',first);
   const loaded = applyPersonal(second,personalSongs(storage)[0]);
+  assert.equal(loaded.noteSound,'kalimba');
+  assert.equal(loaded.chordSound,'jazz-hollow');
+  assert.equal(loaded.buttons[0].sound,'kanun');
   assert.equal(loaded.id,2); assert.equal(loaded.name,'Jam synth'); assert.equal(loaded.midiOutput,'usb');
   assert.equal(loaded.channel,3); assert.equal(loaded.output,'both'); assert.equal(loaded.volume,.3);
   assert.equal(loaded.sequence.source,2); assert.equal(loaded.sequence.rate,'1/16');

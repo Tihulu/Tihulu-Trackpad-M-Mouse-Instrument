@@ -2,7 +2,10 @@
 import {panelControls,controlCC,customAction,canonicalPanelAction} from '../mobile-studio/panel-controls.js';
 import {normalizeNoteRange,noteInRange} from '../mobile-studio/note-range.js';
 import {PIANO_PRESETS,PIANO_GROUPS} from './sound-bank.js';
+import {CHORD_PATCHES} from '../mobile-studio/pad-sounds.js';
 export {PIANO_PRESETS,PIANO_GROUPS};
+export const CHORD_PRESETS=Object.freeze([...CHORD_PATCHES,...PIANO_PRESETS]);
+const chordPresets = new Map(CHORD_PRESETS.map(p=>[p.id,p]));
 // Member channels carry a single tuned pitch. Channel 1 carries common expression.
 export const PIANO_CHANNELS = Object.freeze([2,3,4,5,6,7,8,9,11,12,13,14,15,16]);
 export const MIDI_BEND_RANGE = 12;
@@ -276,7 +279,7 @@ export class PianoEngine {
     }).catch(()=>{
       if (this.synth===synth && this.audioGeneration===generation) {
         this.sampleTask=null;
-        if(this.preset==='kanun-sampled' && this.mode!=='midi')this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');
+        if(this.mode!=='midi' && (this.preset==='kanun-sampled' || [...this.voices].some(v=>v.preset==='kanun-sampled')))this.onStatus('Kanun samples could not load. Select modeled Kanun or retry.');
       }
       return null;
     });
@@ -314,8 +317,8 @@ export class PianoEngine {
     }
     this.controlDebts.delete(id);return true;
   }
-  remember(member){
-    const id=this.output?.id??this.output;
+  remember(member,port=this.output){
+    const id=port?.id??port;
     if (!id) return;
     if(!this.debts.has(id))this.debts.set(id,new Set());
     this.debts.get(id).add(member);
@@ -389,28 +392,29 @@ export class PianoEngine {
     for(const voice of [...this.voices])if(!noteInRange(voice.pitch,next))this.retire(voice,true);
     this.syncMelody();this.onChange();return true;
   }
-  noteOn(owner,pitch,velocity=96){
+  noteOn(owner,pitch,velocity=96,padPreset=this.preset){
+    const instrument=chordPresets.get(padPreset) ?? presets.get(this.preset);
     if (!Number.isFinite(pitch)||pitch<0||pitch>127 || !Number.isFinite(velocity)) return false;
     if (velocity<=0) return this.noteOff(owner);
     if (!noteInRange(pitch,this.noteRange)) {this.noteOff(owner);return false;}
     owner=String(owner);
     if (this.held.has(owner)) this.releaseKey(this.held.get(owner));
     if (this.voices.size>=96) return false;
-    const voice={owner,pitch,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
+    const voice={owner,pitch,preset:instrument.id,note:Math.round(pitch),velocity:byte(velocity)||1,down:true,member:null,sound:null};
     this.voices.add(voice);this.held.set(owner,voice);
     if (this.melodyOutput) this.syncMelody();
     else if (this.mode!=='internal') this.startMember(voice);
     if (this.mode!=='midi') {
       void this.startAudio();
       const synth=this.synth,soundGeneration=this.soundGeneration,audioGeneration=this.audioGeneration;
-      if (synth && this.preset==='kanun-sampled') {
+      if (synth && instrument.kind==='sample') {
         const play=bank=>{
           if (bank && this.voices.has(voice) && voice.down && this.synth===synth &&
               this.soundGeneration===soundGeneration && this.audioGeneration===audioGeneration)
             voice.sound=synth.playSample(bank,pitch,voice.velocity,this.wheelSemitones);
         };
         if (this.sampleBank) play(this.sampleBank);else void this.preloadSamples().then(play);
-      } else if (synth) voice.sound=synth.play(presets.get(this.preset),pitch,voice.velocity,this.wheelSemitones);
+      } else if (synth) voice.sound=synth.play(instrument,pitch,voice.velocity,this.wheelSemitones);
     }
     this.onChange();return true;
   }

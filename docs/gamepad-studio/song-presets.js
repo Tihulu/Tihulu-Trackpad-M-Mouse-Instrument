@@ -12,11 +12,11 @@ const roles = ['pads', 'drums', 'helper'];
 const cleanName = value => typeof value === 'string' ? value.trim().slice(0, 72) : '';
 
 function musicalSettings(player) {
-  const {role, kit, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch} =
+  const {role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, sequence, worldBank, accompaniment, chordPadLatch} =
     sanitizePlayer(player, player.id);
   const {scale, tonic, voicing} = normalizeBank(worldBank, player.id);
   return {
-    role, kit, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
+    role, kit, noteSound, chordSound, transpose, velocity, buttons, axes, padPreset, scale, tonic, voicing,
     ...(chordPadLatch ? {chordPadLatch:true} : {}),
     ...(accompaniment ? {accompaniment:{...accompaniment,source:accompaniment.source===player.id?'self':accompaniment.source}} : {}),
     ...(sequence ? {sequence: {...sequence, source: sequence.source === player.id ? 'self' : sequence.source}} : {})
@@ -29,6 +29,7 @@ export function applyPersonal(player, record) {
   const worldBank = normalizeBank({...normalizeBank(player.worldBank, player.id), scale, tonic, voicing}, player.id);
   return sanitizePlayer({
     ...player, role, kit, transpose, velocity, buttons, axes, padPreset, worldBank, chordPadLatch:record.settings.chordPadLatch===true,
+    noteSound:record.settings.noteSound ?? player.noteSound, chordSound:record.settings.chordSound ?? player.chordSound,
     accompaniment:accompaniment && {...accompaniment,source:accompaniment.source==='self'?player.id:accompaniment.source},
     sequence: sequence && {...sequence, source: sequence.source === 'self' ? player.id : sequence.source}
   }, player.id);
@@ -42,6 +43,7 @@ export function applyRepertoire(player, song) {
     buttons[index] = pitches.length === 1
       ? {type: 'note', note: pitches[0], label, mode: 'hold'}
       : {type: 'chord', notes: pitches, label, mode: 'hold'};
+    if (player.buttons[index]?.sound) buttons[index].sound = player.buttons[index].sound;
   }
   const worldBank = normalizeBank({
     ...normalizeBank(player.worldBank, player.id), scale: song.scaleId, tonic: song.tonicMidi

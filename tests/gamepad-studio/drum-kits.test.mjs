@@ -13,21 +13,22 @@ const reload = (p) => sanitizeConfig(JSON.parse(JSON.stringify({players:[p]}))).
 test('factory layouts match every existing drum groove and hold valid, named internal and MIDI voices', () => {
   const tones = new Set(DRUM_KIT_TONES.map(t => t.id));
   const voices = new Map(DRUMS.map(d => [d.id,d]));
-  assert.equal(voices.size,23);
-  assert.equal(DRUM_KIT_PRESETS.length,10);
-  assert.equal(new Set(DRUM_KIT_PRESETS.map(k => k.voices.join())).size,10);
-  for (const id of ['rock','house','hiphop','funk','reggae','bossa','jazzfunk','hand']) {
-    assert.equal(chooseDrumStyle(normalizeDrumPattern(null),id).style,id);
-    assert.ok(DRUM_KIT_PRESETS.some(k => k.id===id));
-  }
+  assert.equal(voices.size,DRUMS.length);
+  assert.equal(tones.size,DRUM_KIT_TONES.length);
+  assert.ok(voices.size>=52 && tones.size>=24 && DRUM_KIT_PRESETS.length>=22);
+  assert.equal(new Set(DRUM_KIT_PRESETS.map(k => k.voices.join())).size,DRUM_KIT_PRESETS.length);
+  assert.deepEqual(new Set(DRUM_KIT_PRESETS.flatMap(p=>p.voices)),new Set(voices.keys()));
   for (const preset of DRUM_KIT_PRESETS) {
-    assert.ok(preset.name.en && preset.name.tr && tones.has(preset.kit));
+    if (preset.id!=='classic') assert.equal(chooseDrumStyle(normalizeDrumPattern(null),preset.id).style,preset.id);
+    assert.ok(preset.name.en && preset.name.tr && preset.name.de && tones.has(preset.kit));
     assert.equal(preset.voices.length,DRUM_SLOTS.length);
+    assert.equal(preset.voices.length+preset.extras.length,16);
+    assert.ok(preset.extras.every(id=>voices.has(id)));
     const player = applyDrumKit(fresh(),preset.id);
     assert.equal(currentDrumKit(reload(player)),preset.id);
     DRUM_SLOTS.forEach((slot,i) => {
       const expected = voices.get(preset.voices[i]);
-      assert.ok(expected.name && expected.tr);
+      assert.ok(expected.name && expected.tr && expected.de);
       assert.ok(Number.isInteger(expected.note) && expected.note>=0 && expected.note<=127);
       assert.deepEqual(player.buttons[slot],{type:'drum',drum:expected.id,note:expected.note,mode:'oneshot'});
     });

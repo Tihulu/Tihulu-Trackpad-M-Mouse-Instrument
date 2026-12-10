@@ -43,6 +43,51 @@ function setup(t, options = {}) {
 const notesFor = (wire, status) => wire.filter(bytes => bytes[0] === status).map(([,note]) => note);
 const isMessage = (wire, expected) => wire.some(bytes => bytes.join() === expected.join());
 
+test('two banks audition held chords independently without external MIDI retriggers; overrides and single notes survive mute', async t=>{
+  const {engine,wire,local,route}=setup(t);
+  await engine.start();route('chords');
+  engine.setPartSound('chords','felt-piano');
+  engine.setPartSound('chords','bouzouki',1);
+  engine.chordOn('left',[60.12,63.8,67]);
+  engine.chordOn('right',[67],95,1);
+  engine.chordOn('custom',[72],95,0,false,'kalimba');
+  const tones=()=>local.filter(([action])=>action==='noteOn').map(record=>record[5]);
+  assert.deepEqual(tones(),['felt-piano','felt-piano','felt-piano','bouzouki','kalimba']);
+  const before=wire.slice();
+  local.length=0;
+  assert.equal(engine.setPartSound('chords','constructor'),false);
+  engine.setPartSound('chords','tape-choir');
+  assert.deepEqual(tones(),['tape-choir','tape-choir','tape-choir']);
+  assert.deepEqual(wire,before);
+  local.length=0;engine.setDirectChords(false,0);engine.setDirectChords(true,0);
+  assert.deepEqual(tones(),['tape-choir','tape-choir','tape-choir','kalimba']);
+  engine.chordOff('left');engine.chordOff('custom');engine.chordOff('right');
+  assert.equal(engine.voices.size,0);
+});
+
+test('bank-specific lanes, percussion tones and recorded custom voices survive repeat without shared GM duplicates', async t=>{
+  const {engine,wire,local,advance,route}=setup(t);
+  await engine.start();route('drums');
+  engine.setTempo(120);
+  engine.setPartSound('arp','fm-tines',1);
+  engine.setPartSound('bass','jazz-hollow',1);
+  engine.setDrumTone('davul',1);
+  engine.setSequence('arp',{enabled:true,pattern:'up',rate:'1/16'},1);
+  engine.setSequence('bass',{enabled:true,pattern:'root',rate:'1/16'},1);
+  engine.setDrumPattern(1,{enabled:true,trigger:'notes',sounds:{kick:'darbukadum',snare:'congalow'},rows:{kick:[true],snare:[true],hat:[],lowTom:[]}});
+  engine.loop.record(1);
+  engine.chordOn('second',[60.23,63,67],90,1,false,'twelve-string');
+  engine.drum('davultak',97,'live',1);
+  assert.deepEqual(local.filter(([action])=>action==='noteOn').map(record=>record[5]).sort(),
+    ['fm-tines','jazz-hollow','twelve-string','twelve-string','twelve-string']);
+  const hits=()=>local.filter(([action])=>action==='playDrum');
+  assert.deepEqual(hits().map(hit=>[hit[1],hit[5],hit[6]]),[['darbukadum','davul',1],['congalow','davul',1],['davultak','davul',1]]);
+  assert.equal(notesFor(wire,0x99).filter(n=>n===64).length,1);
+  advance(120);engine.chordOff('second');local.length=0;advance(1900);
+  assert.ok(local.some(hit=>hit[0]==='noteOn'&&hit[1]===60.23&&hit[5]==='twelve-string'));
+  assert.ok(hits().some(hit=>hit[1]==='davultak'&&hit[5]==='davul'&&hit[6]===1));
+});
+
 test('the two accompaniment lanes follow the latest held chord on independent MIDI channels', async t => {
   const {engine, wire, steps, advance, route} = setup(t);
   await engine.start(); route('chords','bass','arp','drums');

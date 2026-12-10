@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright checks for per-player drum presets, held notes and project recall."""
+"""Playwright checks for built-in instruments, per-player presets and project recall."""
 import argparse
 import os
 from functools import partial
@@ -22,6 +22,56 @@ class Assets(SimpleHTTPRequestHandler):
         pass
 
 
+def check_pad_sounds(page, url):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(6000)
+    page.goto(url)
+    page.click('[data-select-player="3"]')
+    note, chord = page.locator("#note-sound-3"), page.locator("#chord-sound-3")
+    expect(note).to_have_value("keys")
+    expect(chord).to_have_value("")
+    assert note.locator("optgroup").count() >= 10
+    assert chord.locator("optgroup option").count() >= 60
+    note.select_option("baglama")
+    chord.select_option("cinema-strings")
+    page.locator('.pad-card [data-edit-button="0"]').click()
+    page.select_option("#mapping-sound", "kanun")
+    page.click("#save-mapping")
+    page.reload()
+    expect(note).to_have_value("baglama")
+    expect(chord).to_have_value("cinema-strings")
+    expect(page.locator('[data-pad="0"] .pad-sound-override')).to_contain_text("Kanun")
+    # Observe actual calls into the live engine without replacing synthesis.
+    page.evaluate("""async () => {
+      const {SoundEngine} = await import('./audio.js?v=drum-kits-1');
+      const play = SoundEngine.prototype.noteOn;
+      window.tones = [];
+      SoundEngine.prototype.noteOn = function(n,v,i,k,t) {
+        const result = play.call(this,n,v,i,k,t);
+        window.synth = this;
+        window.tones.push([n,i,t]);
+        return result;
+      };
+    }""")
+    page.click("#start-button")
+    page.locator('[data-pad="0"]').focus()
+    page.keyboard.down("a")
+    page.wait_for_function("window.synth?.getLevel() > .0001")
+    page.keyboard.up("a")
+    assert page.evaluate("window.tones") == [[n, 3, "kanun"] for n in (60, 64, 67)]
+    page.locator('[data-pad="1"]').click()
+    assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "cinema-strings"] for n in (62, 65, 69)]
+    chord.select_option("")
+    page.locator('[data-pad="1"]').click()
+    assert page.evaluate("window.tones.slice(-3)") == [[n, 3, "baglama"] for n in (62, 65, 69)]
+    page.click("#language-button")
+    expect(page.locator('[for="chord-sound-3"]')).to_have_text("Dahili akor sesi")
+    page.locator('[data-select-player="1"]').click()
+    expect(page.locator("#note-sound-1")).to_have_value("keys")
+    assert not errors, errors
+
+
 def check(page, url, desktop_language=None):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -35,9 +85,14 @@ def check(page, url, desktop_language=None):
     page.goto(url)
     kit = page.locator("#drum-kit-select")
     expect(kit).to_have_value("classic")
-    expect(kit.locator('optgroup').first.locator('option')).to_have_count(10)
+    expect(kit.locator('optgroup').first.locator('option')).to_have_count(22)
     stored = lambda: page.evaluate("JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players")
     follow = page.locator("#follow-drum-style")
+
+    kit.select_option("davul")
+    expect(page.locator("#kit-select")).to_have_value("davul")
+    assert stored()[0]["buttons"]["0"]["drum"] == "davuldum"
+    expect(page.locator('[data-pad="0"] .pad-label')).to_contain_text("Davul")
 
     # Selecting a genre directly updates the diagram, pad, built-in timbre and external MIDI.
     kit.select_option("turkish")
@@ -57,6 +112,9 @@ def check(page, url, desktop_language=None):
     details.locator("summary").click()
     groove = page.locator("#player-accompaniment .groove-picker select").first
     expect(follow).to_be_checked()
+    groove.select_option("frame")
+    expect(kit).to_have_value("frame")
+    expect(page.locator("#player-accompaniment .drum-lane-tools select").first).to_have_value("bendirdum")
     groove.select_option("house")
     expect(kit).to_have_value("house")
     expect(page.locator('[data-pad="1"] .pad-label')).to_have_text("Clap")
@@ -137,9 +195,11 @@ if __name__ == "__main__":
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
                 try:
-                    check(browser.new_page(), f"http://127.0.0.1:{server.server_port}/gamepad-studio/", args.desktop_language)
+                    url = f"http://127.0.0.1:{server.server_port}/gamepad-studio/"
+                    check(browser.new_page(), url, args.desktop_language)
+                    check_pad_sounds(browser.new_page(viewport={"width":390, "height":844}), url)
                 finally:
                     browser.close()
         finally:
             server.shutdown()
-    print("PASS Gamepad drum kit UI, groove follow, MIDI on/off, custom recall, player isolation and Turkish labels")
+    print("PASS Gamepad note and chord sounds, pad override, drum kits, grooves, MIDI, recall, player isolation and Turkish labels")

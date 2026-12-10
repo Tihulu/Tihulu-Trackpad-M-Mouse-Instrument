@@ -13,6 +13,35 @@ const nihavend=SONG_REPERTOIRE.find(song=>song.id==='kimseye-etmem-sikayet');
 const chord=nihavend.chords[2].notes.map(({midi,cents})=>midi+cents/100);
 const dummyTime={clock:()=>0,setTimer:()=>0,clearTimer:()=>{}};
 
+test('independent pad voices survive tuned chords, dry mute and live loop replay without changing MIDI or accompaniment',()=>{
+  const players=[0,1,2,3].map(createPlayer);
+  const p=players[1]=applyRepertoire(players[1],nihavend);
+  p.noteSound='ney';p.chordSound='oud';p.output='internal';
+  p.buttons[2].sound='kanun';
+  const played=[],released=[],events=[];
+  const perf=new Performance({getPlayers:()=>players,midi:{noteOn:()=>assert.fail('unexpected MIDI')},
+    audio:{noteOn:(pitch,velocity,slot,key,sound)=>played.push([pitch,sound,key]),noteOff:(pitch,slot,key)=>released.push(key)}});
+  perf.looper={noteOn:(_,event)=>events.push(event),noteOff(){}};
+  perf.running=true;
+  perf.button(1,2,true);
+  assert.deepEqual(played.map(([pitch,sound])=>[pitch,sound]),chord.map(pitch=>[pitch,'kanun']));
+  p.accompaniment={source:1,dry:false};perf.setDryChord(1);
+  assert.deepEqual(released,played.map(row=>row[2]));
+  p.accompaniment.dry=true;perf.setDryChord(1);
+  assert.deepEqual(played.slice(chord.length),played.slice(0,chord.length));
+  perf.button(1,2,false);
+  perf.replayGesture('take',events[0]);
+  assert.deepEqual(played.slice(-chord.length).map(row=>row[1]),chord.map(()=>'kanun'));
+  perf.releaseLoopGesture('take',events[0]);
+  perf.inputNote(1,64,100,'keyboard');perf.inputNote(1,64,0,'keyboard');
+  assert.equal(played.at(-1)[1],'ney');
+  perf.sequenceNoteOn(1,36,90,'low','bass');perf.sequenceNoteOff(1,36,'low');
+  assert.equal(played.at(-1)[1],'bass');
+  assert.deepEqual(released,played.map(row=>row[2]));
+  const invalid=sanitizePlayer({...p,noteSound:'unknown',chordSound:'__proto__',buttons:{0:{type:'note',note:60,sound:'bogus'}}},1);
+  assert.equal(invalid.noteSound,'keys');assert.equal(invalid.chordSound,'');assert.equal(invalid.buttons[0].sound,undefined);
+});
+
 test('editable sixteen-step groove keeps silent tracks, skips late beats and never doubles a step on restart',()=>{
   const blank=normalizeDrumPattern({enabled:true,rows:{kick:[]}});
   assert.deepEqual(drumsAtStep(blank,0).map(t=>t.id),['hat']);
