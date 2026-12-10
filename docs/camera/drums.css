@@ -15,7 +15,7 @@ button:focus-visible, select:focus-visible { outline:3px solid #a4e7b6; outline-
 #enableSound, #startMotion { color:#0e2818; background:#b3edc6; }
 #pads { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; }
 .pad { display:flex; flex-direction:column; gap:.65rem; align-items:center; justify-content:center; min-height:122px; touch-action:none; user-select:none; -webkit-user-select:none; }
-.pad strong { font-size:clamp(.85rem,2.7vw,1.15rem); }
+.pad strong { max-width:100%; overflow-wrap:anywhere; font-size:clamp(.85rem,2.7vw,1.15rem); }
 .pad small { color:#bccfc2; }
 .pad[data-hit="true"] { background:#b5edca; color:#0e2818; border-color:#effff4; }
 .pad[data-hit="true"] small { color:#244c31; }
@@ -25,7 +25,12 @@ section h2 { margin-top:0; }
 label { display:grid; gap:.4rem; }
 select { max-width:100%; width:100%; }
 .hint { color:#b2c4b8; font-size:.9rem; }
-.soundTransport { align-items:center; }
+.soundTransport { align-items:end; }
+.kitBank { min-width:0; flex:1 1 13rem; max-width:19rem; font-size:.87rem; color:#c1d0c6; }
+.kitBank select { min-width:0; font-size:1rem; color:#e7f2eb; }
+#kitScope { margin:.45rem 0; }
+.soundTransport #soundStatus { align-self:center; }
+@media (max-width:500px) { .kitBank { flex-basis:100%; max-width:none; } }
 #soundStatus { margin:.2rem 0; color:#bacfc1; }
 #motionStatus { min-height:1.5em; }
 @media (max-width:500px) { #pads { grid-template-columns:repeat(2,minmax(0,1fr)); } .pad { min-height:90px; } .settings { grid-template-columns:1fr; } }
@@ -111,15 +116,16 @@ select { max-width:100%; width:100%; }
 #laneEditor legend { font-size:.93rem; font-weight:600; padding-right:.6rem; }
 #laneAssignments { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; }
 #laneAssignments select { min-width:0; }
-.penZone[data-sound=kick] { --zone-color:#c3b5f4; --rim:#a394d6; }
-.penZone:is([data-sound=snare],[data-sound=rim],[data-sound=clap]) { --zone-color:#f6b09c; --rim:#d09483; }
-.penZone:is([data-sound=hat],[data-sound=openHat],[data-sound=crash],[data-sound=ride],[data-sound=cowbell]) { --zone-color:#f5d596; --rim:#cdab70; }
+.penZone[data-family=wood] { --zone-color:#f0c599; --rim:#ba8c5e; }
+.penZone[data-family=bass] { --zone-color:#c3b5f4; --rim:#a394d6; }
+.penZone[data-family=snare] { --zone-color:#f6b09c; --rim:#d09483; }
+.penZone:is([data-family=hat],[data-family=openHat],[data-family=cymbal],[data-family=metal]) { --zone-color:#f5d596; --rim:#cdab70; }
 #penScene[data-surface=kit] .penZone::before {
   position:absolute; content:""; inset:3% 1% 11%; border:2px solid var(--rim); border-radius:50%;
   box-shadow:0 3px 0 #1e2c26,0 .63cqw 0 var(--rim),0 1.1cqw 0 #12231bd9,0 1.3cqw 1.3cqw #02060361;
   background:radial-gradient(ellipse at center,#1b2c25bf 50%,#344c40cc 73%,#18261e 74%);
 }
-#penScene[data-surface=kit] .penZone:is([data-sound=hat],[data-sound=openHat],[data-sound=crash],[data-sound=ride])::before {
+#penScene[data-surface=kit] .penZone:is([data-family=hat],[data-family=openHat],[data-family=cymbal])::before {
   inset:5% 0 14%; background:repeating-radial-gradient(ellipse at center,#4d4434a8 0 13%,#af945f88 14% 15%,#3b352898 16% 23%);
   box-shadow:0 .3cqw 0 #63543b,0 .7cqw 1.6cqw #070b0859;
 }

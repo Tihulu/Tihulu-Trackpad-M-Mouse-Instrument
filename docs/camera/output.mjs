@@ -1,10 +1,10 @@
-import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.js';
-import {normalizeNoteRange,noteInRange} from './note-range.js';
-import {createDrumSynth} from './drums.mjs';
-import {createHandVoiceFactory,isHandTone} from './hand-voices.mjs';
-export {handTones,handToneGroups,isHandTone} from './hand-voices.mjs';
-import {performanceTimers} from './performance-timers.mjs';
-import {bridgeKeyboard} from "./keyboard-bridge.mjs";
+import {panelControls,assignableCCs,canonicalPanelAction} from './panel-controls.7dbe2071dd3bbdc057786f08867303088d54d0d3.js';
+import {normalizeNoteRange,noteInRange} from './note-range.7dbe2071dd3bbdc057786f08867303088d54d0d3.js';
+import {createDrumSynth} from './drums.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs';
+import {createHandVoiceFactory,isHandTone} from './hand-voices.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs';
+export {handTones,handToneGroups,isHandTone} from './hand-voices.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs';
+import {performanceTimers} from './performance-timers.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs';
+import {bridgeKeyboard} from "./keyboard-bridge.7dbe2071dd3bbdc057786f08867303088d54d0d3.mjs";
 // MIDI pitch values can contain fractional semitones. Each helper owns one controller.
 const effects = {
   modulation: {cc:1, neutral:0},
