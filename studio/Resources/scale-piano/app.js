@@ -61,10 +61,17 @@ const state={noteRange:normalizeNoteRange(saved.noteRange) ?? null,lang:saved.la
   preset:PIANO_PRESETS.some(p=>p.id===saved.preset)?saved.preset:'grand-piano',
   inputId:typeof saved.inputId==='string'?saved.inputId:'',outputId:typeof saved.outputId==='string'?saved.outputId:'',
   songId:typeof saved.songId==='string'?saved.songId:'',
+  factorySongTuningVersion:1,
   profiles:Object.create(null)};
 for(const [key,v] of Object.entries(saved.profiles ?? {})) {
   const [id,num]=key.split('@');if(getScale(id) && isKey(Number(num)))state.profiles[key]=cleanEdits(v);
 }
+// Older factory Ayrılıq sessions selected the 12-TET comparison. Keep the
+// restored keyboard and current factory pads on the same score tuning. Manual
+// tuning profiles remain saved under their original scale/tonic keys.
+const migrateAyriliq = !(Number(saved.factorySongTuningVersion)>=1) &&
+  state.songId==='ayriliq' && state.scale==='az.bayati-shiraz';
+if(migrateAyriliq)state.scale='az.ayriliq-symbtr53';
 let midiPanel=null;const panelPrograms=new ProgramProfiles();
 let displayLanguage=state.lang;
 const say=(en,tr)=>displayLanguage==='tr'?tr:en;
@@ -176,9 +183,13 @@ function paintPerformance(){
   for(const b of $('keys').children){
     const down=notes.has(Number(b.dataset.note));b.classList.toggle('active',down);b.setAttribute('aria-pressed',String(down));
   }
-  const latest=[...notes].at(-1);
-  const sounding=latest==null?null:noteData(latest);
-  $('noteDisplay').textContent=sounding ? (latest!==sounding.anchor ? name(latest)+' → ' : '')+name(sounding.anchor)+'  '+signed(sounding.cents) : '—';
+  // Song pads carry their own tuning and may differ from a manually edited
+  // keyboard profile. Report the held voice, not a second keyboard lookup.
+  const voice=[...engine.held.values()].at(-1);
+  const physical=voice ? (keyOwners.get(voice.owner) ?? voice.note) : null;
+  const anchor=voice ? Math.round(voice.pitch) : null;
+  $('noteDisplay').textContent=voice ? (physical!==anchor ? name(physical)+' → ' : '')+
+    name(anchor)+'  '+signed((voice.pitch-anchor)*100) : '—';
   for(const n of ['pitch','expression','modulation']) {
     const v=engine.controls[n];$(n).value=v;$(n+'Val').textContent=n==='pitch'?engine.wheelSemitones.toFixed(2):v;
   }
@@ -466,6 +477,7 @@ window.addEventListener('tihulu-performance-language',({detail})=>{
   if((detail==='en'||detail==='tr') && detail!==displayLanguage){displayLanguage=detail;language();}
 });
 engine.configure({preset:state.preset,mode:state.mode,midiTuning:state.midiTuning});engine.setNoteRange(state.noteRange);buildKeys();language();void refreshPorts();
+if(migrateAyriliq)save();
 const panelRoot=createMidiPanel();document.querySelector('.console').after(panelRoot);
 let panelRoute;
 const localControls=new Set(['pitch','sustain','expression','volume','modulation','vibratoRate','vibratoDepth','pan','brightness','resonance','attack','decay','release']);

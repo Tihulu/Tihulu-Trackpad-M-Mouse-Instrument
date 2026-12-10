@@ -11,7 +11,7 @@ tradition, choose a bank and press **Load**. Searching and changing the
 selection only preview the bank. Turkish and Azerbaijani diacritics are folded
 for search, so plain `ayrilik` also finds **Ayriliq**.
 
-The December 2026 catalogue contains 211 five-slot banks: 62 Turkish, 82 world,
+The December 2026 catalogue contains 212 five-slot banks: 62 Turkish, 83 world,
 32 jazz, 15 experimental and 20 popular. The expansion adds 80 named banks
 (including explicitly named notation variants) and 17 Greek dromos studies.
 See the [source and arrangement notes](../studio/Resources/gesture-player/SONG_DATA_LICENSE.md)
@@ -41,9 +41,23 @@ reference and publishes that event. Its native VST3/AU editor displays the
 reference tempo; the DAW retains ownership of the project transport.
 
 The Ah Bir Atas Ver main bank uses the documented 9/4 folk reference. Its
-separate 10/4 score bank carries that notation's 54 BPM. Ayriliq's Bayati-Shiraz
-identity and the separately labelled Turkish Buselik transcription are kept
-distinct. The notes explain which pitches and reference tempo each uses.
+separate 10/4 score bank carries that notation's 54 BPM.
+
+**Ayriliq defaults to the linked score's individual 53-EDO offsets.** The
+factory ID `ayriliq` selects `az.ayriliq-symbtr53`; C and C-sharp, and G and
+G-sharp, all remain available. Its source labels the Turkish transcription
+Buselik; the song's Azerbaijani Bayati-Shiraz identity is retained in the
+description. `ARANAĞME` marks the instrumental opening, followed by vocal and
+later `SAZ` sections in the same source. The five pads are an accompaniment
+arrangement, not a transcription player.
+
+The zero-cent option is explicitly named **Ayriliq · Bayati-Shiraz · 12-TET
+comparison**, with ID `ayriliq-bayati-shiraz-12tet`. The older
+`ayriliq-buselik-score53` factory ID remains available for compatibility.
+Old factory Ayriliq sessions in Scale Piano migrate their keyboard scale to
+match the current score-tuned pads. Individual user tuning profiles stay
+saved. Reload **Ayriliq · 53-EDO score tuning** to replace a previously copied
+pad bank; saved or edited personal banks are not silently rewritten.
 
 ## Import a link or chord text
 

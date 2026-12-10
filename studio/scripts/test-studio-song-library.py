@@ -274,6 +274,193 @@ def check_hand(page, base, shared_song):
     expect(page.locator("#songPieceTitle")).to_have_text("Çığlık Əsəri Hand")
 
 
+# Independent source facts from the pinned SymbTr TXT, with La4 fixed at 305
+# komas. No melody or lyrics are copied into this fixture.
+# https://github.com/MTG/SymbTr/blob/246bbe362ef17cf9d200b5296e06473f29768be3/txt/buselik--turku--semai--fikrimden_geceler--.txt
+AYRILIQ_SCALE = "az.ayriliq-symbtr53"
+AYRILIQ_KEYS = [57, 59, 60, 61, 62, 64, 65, 67, 68]
+AYRILIQ_CENTS = [0, 3.7735849056603774, -5.660377358490566,
+                -15.09433962264151, -1.8867924528301887, 1.8867924528301887,
+                -7.547169811320755, -3.7735849056603774, -13.20754716981132]
+AYRILIQ_BANK = [[57 + step * 12 / 53 for step in chord] for chord in
+                [[0, 31], [0, 13, 31], [22, 53], [31, 48, 62], [0, 17, 31]]]
+AYRILIQ_COMPARISON = "ayriliq-bayati-shiraz-12tet"
+AYRILIQ_COMPARISON_BANK = [[57, 64], [57, 60, 64], [62, 69], [64, 68, 71], [57, 59, 64]]
+
+
+def cent_label(value):
+    number = f"{abs(value):.3f}".rstrip("0").rstrip(".")
+    return ("−" if value < -.000001 else "+" if value > .000001 else "") + number + " ¢"
+
+
+def assert_bank(actual, expected):
+    assert len(actual) == len(expected), (actual, expected)
+    for voices, wanted in zip(actual, expected):
+        assert len(voices) == len(wanted), (voices, wanted)
+        assert all(abs(a - b) < 1e-8 for a, b in zip(voices, wanted)), (voices, wanted)
+
+
+def connect_piano_midi(page):
+    page.click("#connect")
+    page.select_option("#output", "test")
+    page.select_option("#input", "keys")
+    page.select_option("#mode", "midi")
+
+
+def load_piano_ayriliq(page, song_id="ayriliq"):
+    page.click("#openSongs")
+    page.select_option("#songCollection", "all")
+    page.select_option("#songScale", "")
+    search(page, "#songSearch", "#songChoice", "ayrilik", song_id)
+    page.select_option("#songChoice", song_id)
+    expect(page.locator("#songPreview")).to_contain_text("132 BPM")
+    if song_id == "ayriliq":
+        expect(page.locator("#songPreview")).to_contain_text("ARANAĞME")
+        expect(page.locator("#songPreview")).to_contain_text("SAZ")
+    page.click("#loadSong")
+
+
+def play_piano_key(page, note, cents):
+    page.evaluate("note=>{wire.length=0;playInput(0x90,note,96);}", note)
+    assert_pitches(pitches(page.evaluate("wire")), [note + cents / 100])
+    expect(page.locator("#noteDisplay")).to_contain_text(cent_label(cents))
+    page.evaluate("note=>playInput(0x80,note,0)", note)
+    assert note_count(page.evaluate("wire"), 128) == 1
+
+
+def play_piano_pad(page, index, expected):
+    pad = page.locator(f'[data-song-chord="{index}"]')
+    pad.focus()
+    page.evaluate("wire.length=0")
+    page.keyboard.down("Enter")
+    try:
+        expect(pad).to_have_attribute("aria-pressed", "true")
+        assert_pitches(pitches(page.evaluate("wire")), expected)
+        last_cents = (expected[-1] - round(expected[-1])) * 100
+        expect(page.locator("#noteDisplay")).to_contain_text(cent_label(last_cents))
+    finally:
+        page.keyboard.up("Enter")
+    assert note_count(page.evaluate("wire"), 128) == len(expected)
+
+
+def check_ayriliq_piano(page, base):
+    page.goto(base + "/scale-piano/")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    expect(page.locator(".key.white").first).to_be_visible()
+    connect_piano_midi(page)
+    load_piano_ayriliq(page)
+    expect(page.locator("#scale")).to_have_value(AYRILIQ_SCALE)
+    expect(page.locator("#tonic")).to_have_value("57")
+    expect(page.locator("#loadedSongTitle")).to_contain_text("53-EDO")
+    expect(page.locator('[data-song-chord="1"] small')).to_contain_text(cent_label(AYRILIQ_CENTS[2]))
+    expect(page.locator('[data-song-chord="3"] small')).to_contain_text(cent_label(AYRILIQ_CENTS[8]))
+    expect(page.locator('[data-song-chord="4"] small')).to_contain_text(cent_label(AYRILIQ_CENTS[3]))
+    for note, cents in zip(AYRILIQ_KEYS, AYRILIQ_CENTS):
+        play_piano_key(page, note, cents)
+    for index, expected in enumerate(AYRILIQ_BANK):
+        play_piano_pad(page, index, expected)
+
+    # Visible editor values must match the source, not a rounded scale label.
+    page.click("#editMode")
+    for note, cents in zip(AYRILIQ_KEYS, AYRILIQ_CENTS):
+        page.select_option("#editKey", str(note))
+        assert abs(float(page.input_value("#cents")) - cents) < .000001
+    # A key-specific edit must not change a factory pad's pitch or its readout.
+    page.select_option("#editKey", "71")
+    page.select_option("#scope", "one")
+    page.fill("#cents", "25")
+    page.click("#applyCents")
+    profiles = page.evaluate("JSON.parse(localStorage.getItem('tihulu-scale-piano-v1')).profiles")
+    page.click("#editMode")
+    play_piano_key(page, 71, 25)
+    play_piano_pad(page, 3, AYRILIQ_BANK[3])
+
+    page.reload()
+    expect(page.locator("#scale")).to_have_value(AYRILIQ_SCALE)
+    expect(page.locator("#loadedSongTitle")).to_contain_text("53-EDO")
+    assert page.evaluate("JSON.parse(localStorage.getItem('tihulu-scale-piano-v1')).profiles") == profiles
+    connect_piano_midi(page)
+    play_piano_key(page, 61, AYRILIQ_CENTS[3])
+    play_piano_pad(page, 3, AYRILIQ_BANK[3])
+
+    # The explicitly selected comparison must remain equal-tempered on reload.
+    load_piano_ayriliq(page, AYRILIQ_COMPARISON)
+    expect(page.locator("#scale")).to_have_value("az.bayati-shiraz")
+    expect(page.locator("#loadedSongTitle")).to_contain_text("12-TET")
+    for note in (59, 60, 62, 64, 65, 68):
+        play_piano_key(page, note, 0)
+    for index, expected in enumerate(AYRILIQ_COMPARISON_BANK):
+        play_piano_pad(page, index, expected)
+    page.reload()
+    expect(page.locator("#scale")).to_have_value("az.bayati-shiraz")
+    expect(page.locator("#loadedSongTitle")).to_contain_text("12-TET")
+
+    # Reproduce an old session that called the comparison simply 'ayriliq'.
+    old_profiles = page.evaluate("""() => {
+      const key='tihulu-scale-piano-v1', old=JSON.parse(localStorage.getItem(key));
+      old.songId='ayriliq';old.scale='az.bayati-shiraz';delete old.factorySongTuningVersion;
+      old.profiles['az.bayati-shiraz@57']={keys:{59:{cents:17.125}},degrees:{}};
+      localStorage.setItem(key,JSON.stringify(old));return old.profiles;
+    }""")
+    page.reload()
+    expect(page.locator("#scale")).to_have_value(AYRILIQ_SCALE)
+    expect(page.locator("#loadedSongTitle")).to_contain_text("53-EDO")
+    assert page.evaluate("JSON.parse(localStorage.getItem('tihulu-scale-piano-v1')).profiles") == old_profiles
+    connect_piano_midi(page)
+    play_piano_key(page, 59, AYRILIQ_CENTS[1])
+    play_piano_pad(page, 3, AYRILIQ_BANK[3])
+
+
+def read_ayriliq_bank(page, host):
+    if host == "gamepad":
+        state = page.evaluate("JSON.parse(localStorage.getItem('tihulu-gamepad-studio-v1')).players[0]")
+        notes = [state["buttons"][str(i)].get("notes", [state["buttons"][str(i)].get("note")]) for i in range(5)]
+        return state["worldBank"]["scale"], notes
+    if host == "pocket":
+        state = page.evaluate("JSON.parse(localStorage.getItem('tihulu-pocket-instrument-v1'))")
+        return state["scale"], [state["activeBank"]["pads"][str(i)]["notes"] for i in range(5)]
+    state = page.evaluate("JSON.parse(localStorage.getItem('tihulu.handStudio.fingerBank.v1'))")
+    notes = [[note["midi"] + note["cents"] / 100 for note in chord["notes"]] for chord in state["definitions"]]
+    return state["scale"], notes
+
+
+def check_ayriliq_other_hosts(page, base):
+    hosts = [
+        ("gamepad", "gamepad-studio", "#song-presets", "#song-collection", "#song-search", "#song-choice", "#song-preview", "#song-load"),
+        ("pocket", "mobile-studio", "#open-pad-library", "#library-family", "#library-search", "#library-item", "#library-description", "#library-load"),
+        ("hand", "camera", "#openPresets", "#presetGroup", "#presetSearch", "#presetChoice", "#presetDescription", "#loadPreset"),
+    ]
+    for host, path, opener, collection, query, choice, preview, load in hosts:
+        page.goto(base + "/" + path + "/")
+        for song_id, scale, expected in [
+            ("ayriliq", AYRILIQ_SCALE, AYRILIQ_BANK),
+            (AYRILIQ_COMPARISON, "az.bayati-shiraz", AYRILIQ_COMPARISON_BANK),
+            ("ayriliq-buselik-score53", AYRILIQ_SCALE, AYRILIQ_BANK),
+        ]:
+            page.click(opener)
+            page.select_option(collection, "all")
+            search(page, query, choice, "ayrilik", song_id)
+            page.select_option(choice, song_id)
+            expect(page.locator(preview)).to_contain_text("132 BPM")
+            if song_id == "ayriliq":
+                expect(page.locator(preview)).to_contain_text("ARANAĞME")
+            page.click(load)
+            if host == "hand":
+                expect(page.locator("#presetDialog")).not_to_be_visible()
+                expect(page.locator("#scale")).to_have_value(scale)
+            elif host == "pocket":
+                expect(page.locator("#tempo")).to_have_value("132")
+            actual_scale, notes = read_ayriliq_bank(page, host)
+            assert actual_scale == scale, (host, song_id, actual_scale)
+            assert_bank(notes, expected)
+            page.reload()
+            expect(page.locator(opener)).to_be_visible()
+            actual_scale, notes = read_ayriliq_bank(page, host)
+            assert actual_scale == scale, (host, song_id, "reload", actual_scale)
+            assert_bank(notes, expected)
+
+
 def check_import_guards(page, base):
     page.goto(base + "/scale-piano/")
     page.click("#openSongs")
@@ -330,6 +517,8 @@ def check(page, base):
     check_gamepad(page, base, shared)
     check_pocket(page, base, shared)
     check_hand(page, base, shared)
+    check_ayriliq_piano(page, base)
+    check_ayriliq_other_hosts(page, base)
     assert not errors, errors
 
 
@@ -348,4 +537,4 @@ if __name__ == "__main__":
                     browser.close()
         finally:
             server.shutdown()
-    print("PASS four studio song libraries: search, shared imports, explicit load, BPM, cents, Piano MIDI owners and narrow screens")
+    print("PASS four studio song libraries: search, shared imports, explicit load, BPM, cents, Piano MIDI owners, Ayriliq source tuning/comparison/reload and narrow screens")
