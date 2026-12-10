@@ -4,7 +4,7 @@
 // with TIHULU_LIVE_PAIR=1, never as part of a routine test job.
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const live=process.env.TIHULU_LIVE_PAIR==='1';
+const live=require.main===module && process.env.TIHULU_LIVE_PAIR==='1';
 
 async function installTransport(context,relay) {
   if(!live) {
@@ -204,4 +204,5 @@ async function run(url) {
     console.log(`PASS one rendered QR, automatic encrypted reply (${live?'opt-in live':'local transport'}), no camera or second tap, WebRTC MIDI note-on/off and disconnect${live?'':', old topic retirement and offline fallback'}.`);
   }finally{await browser.close();}
 }
-run(process.argv[2] || 'http://127.0.0.1:8765/mobile-studio/').catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={installTransport,readRenderedQR};
+if(require.main===module)run(process.argv[2] || 'http://127.0.0.1:8765/mobile-studio/').catch(error=>{console.error(error);process.exitCode=1;});

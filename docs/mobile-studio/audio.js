@@ -47,6 +47,7 @@ export class SoundEngine extends DrumEngine {
     this.lastError = '';
     this._Context = options.AudioContext || null;
     this._masterVolume = .72;
+    this._monitor = true;
     this._starting = null;
     this._voices = new Set();
     this._players = Array.from({ length: options.playerCount===1 ? 1 : 6 }, () => ({
@@ -90,7 +91,7 @@ export class SoundEngine extends DrumEngine {
     limiter.attack.value = .002;
     limiter.release.value = .12;
     this._masterGain = ctx.createGain();
-    this._masterGain.gain.value = this._masterVolume;
+    this._masterGain.gain.value = this._monitor ? this._masterVolume : 0;
     this._masterInput.connect(limiter);
     limiter.connect(this._masterGain);
     this._masterGain.connect(ctx.destination);
@@ -173,9 +174,18 @@ export class SoundEngine extends DrumEngine {
     this._smooth(player.vibrato.gain, Math.max(c.modulation, c.vibratoDepth) * 45, immediate);
   }
 
+  get masterVolume() { return this._masterVolume; }
+  getMixLevel(index, seat) { return this._players[index]?.mixLevels[seat] ?? 1; }
+
+  // Phone monitoring is independent of the user's saved volume and MIDI routing.
+  setMonitor(enabled) {
+    this._monitor=Boolean(enabled);
+    this.setMaster(this._masterVolume);
+  }
+
   setMaster(value) {
     this._masterVolume = clamp(value, 0, 1);
-    this._smooth(this._masterGain?.gain, this._masterVolume);
+    this._smooth(this._masterGain?.gain, this._monitor ? this._masterVolume : 0);
   }
 
   // A tabletop seat has its own level before shared bus effects, independent

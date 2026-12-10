@@ -3,12 +3,21 @@
 // ticket can start the encrypted reply path in the mixer.
 import {pairingLink,readPairingCode,drawPairingQR,decodeQRImage} from './pairing-qr.js';
 import {readAutoTicket} from './pairing-auto.js';
+import {internetLink,readInternetTicket} from './pairing-internet.js';
 
 const words={
   en:{scan:'Scan QR',image:'Read QR image',stop:'Stop camera',manual:'Use a code instead',reply:'Create reply QR',
     quick:'Connect phone',backup:'Two QR codes or manual pairing',offlineOffer:'Create offline invite QR',
-    guide:'Choose a MIDI output on this computer. Scan the QR once with your phone and open the link. Keep both devices on the same Wi-Fi.',
-    privacy:'One scan uses the internet for an encrypted reply via ntfy.sh. MIDI stays on your local network.',
+    guide:'Choose where to play, then scan one QR with your phone.',
+    bank:'Play through this computer’s sound bank',bankHint:'Follow the phone’s instruments, drums and controls. No MIDI port required.',
+    monitor:'Also play on this phone',bankLive:'Playing through this computer',bankPhone:'Connected to the computer’s sound bank. Play an instrument or change its sound.',
+    bankFailed:'Could not start audio. Enable sound on this computer and try again.',
+    bankBoth:'Computer sound bank and MIDI are on',bankWaiting:'Waiting for the first instrument',
+    local:'Same Wi-Fi',online:'Different networks',internet:'Internet QR · Beta',onlineOffer:'Scan to pair over the internet',
+    onlineWaiting:'Waiting for your phone over the internet',onlineConnecting:'Connecting over the internet…',
+    onlineFailed:'The internet connection ended or the relay is unavailable. Create a new Internet QR or use the same Wi-Fi.',
+    onlineInfo:'Encrypted notes, sounds and controls travel via the public EMQX test service. Latency can vary. No audio is sent.',
+    privacy:'Only the encrypted pairing reply uses ntfy.sh. Playing stays on your local network.',
     autoOffer:'Scan with your phone',autoHelp:'Open the link to pair automatically. The invite expires in 2 minutes.',
     startingAuto:'Preparing a one-time invitation…',sending:'Connecting to the computer…',delivered:'Waiting for the MIDI connection…',
     expired:'This invitation expired. Create a new QR on the computer.',
@@ -34,8 +43,16 @@ const words={
     stale:'Pairing ended. Create a new invite to connect again.'},
   tr:{scan:'QR tara',image:'QR görseli oku',stop:'Kamerayı durdur',manual:'Kodla eşleştir',reply:'Yanıt QR’ı oluştur',
     quick:'Telefon bağla',backup:'İki QR veya kodla eşleştir',offlineOffer:'Çevrimdışı davet QR’ı oluştur',
-    guide:'Bu bilgisayarda MIDI çıkışını seç. Telefonunla QR’ı bir kez tarayıp bağlantıyı aç. İki cihaz da aynı Wi-Fi ağında olsun.',
-    privacy:'Tek taramada şifreli yanıt internet üzerinden ntfy.sh ile iletilir. MIDI yerel ağında kalır.',
+    guide:'Sesin nereden çıkacağını seç, ardından telefonunla tek QR kodunu tara.',
+    bank:'Bu bilgisayarın ses bankasından çal',bankHint:'Telefonda seçtiğin enstrüman, davul ve kontrolleri izler. MIDI portu gerekmez.',
+    monitor:'Telefonda da ses çal',bankLive:'Bu bilgisayarın ses bankası bağlı',bankPhone:'Bilgisayarın ses bankasına bağlandın. Bir enstrüman çal veya sesini değiştir.',
+    bankFailed:'Ses başlatılamadı. Bu bilgisayarda sesi açıp tekrar dene.',
+    bankBoth:'Bilgisayarın ses bankası ve MIDI açık',bankWaiting:'İlk enstrüman bekleniyor',
+    local:'Aynı Wi-Fi',online:'Farklı ağlar',internet:'İnternet QR · Beta',onlineOffer:'İnternet üzerinden eşleşmek için tara',
+    onlineWaiting:'İnternet üzerinden telefon bekleniyor',onlineConnecting:'İnternet üzerinden bağlanılıyor…',
+    onlineFailed:'İnternet bağlantısı koptu veya sunucuya ulaşılamadı. Yeni İnternet QR kodu oluştur ya da aynı Wi-Fi ağını kullan.',
+    onlineInfo:'Şifreli nota, enstrüman seçimi ve kontroller EMQX’in herkese açık test sunucusundan geçer. Gecikme değişebilir. Ses kaydı gönderilmez.',
+    privacy:'Sadece şifreli eşleşme yanıtı ntfy.sh üzerinden gider. Çalarken yerel ağ kullanılır.',
     autoOffer:'Telefonunla tara',autoHelp:'Otomatik eşleşmek için bağlantıyı aç. Davet 2 dakika geçerli.',
     startingAuto:'Tek kullanımlık davet hazırlanıyor…',sending:'Bilgisayara bağlanılıyor…',delivered:'MIDI bağlantısı bekleniyor…',
     expired:'Davetin süresi doldu. Bilgisayarda yeni bir QR oluştur.',
@@ -61,8 +78,16 @@ const words={
     stale:'Eşleşme sonlandı. Yeniden bağlanmak için yeni davet oluştur.'},
   de:{scan:'QR scannen',image:'QR-Bild lesen',stop:'Kamera stoppen',manual:'Stattdessen einen Code verwenden',reply:'Antwort-QR erstellen',
     quick:'Telefon verbinden',backup:'Zwei QR-Codes oder manuelle Kopplung',offlineOffer:'Offline-Einladungs-QR erstellen',
-    guide:'Wähle an diesem Computer einen MIDI-Ausgang. Scanne den QR-Code einmal mit dem Telefon und öffne den Link. Beide Geräte müssen im selben WLAN sein.',
-    privacy:'Die verschlüsselte Antwort wird über das Internet mit ntfy.sh zugestellt. MIDI bleibt im lokalen Netzwerk.',
+    guide:'Wähle den Ausgang und scanne einen QR-Code mit dem Telefon.',
+    bank:'Klangbank dieses Computers nutzen',bankHint:'Folgt Instrumenten, Drums und Reglern des Telefons. Kein MIDI-Anschluss nötig.',
+    monitor:'Auch auf dem Telefon spielen',bankLive:'Klangbank dieses Computers verbunden',bankPhone:'Klangbank des Computers verbunden. Spiele oder ändere den Klang am Telefon.',
+    bankFailed:'Audio konnte nicht starten. Aktiviere den Ton und versuche es erneut.',
+    bankBoth:'Klangbank und MIDI aktiv',bankWaiting:'Warte auf das erste Instrument',
+    local:'Gleiches WLAN',online:'Verschiedene Netze',internet:'Internet-QR · Beta',onlineOffer:'Zum Koppeln über das Internet scannen',
+    onlineWaiting:'Warte über das Internet auf das Telefon',onlineConnecting:'Internetverbindung wird hergestellt…',
+    onlineFailed:'Internetverbindung getrennt oder Dienst nicht erreichbar. Neuen Internet-QR erstellen oder gleiches WLAN verwenden.',
+    onlineInfo:'Verschlüsselte Noten, Klangwahl und Regler laufen über den öffentlichen EMQX-Testserver. Latenz kann variieren. Kein Audiostream.',
+    privacy:'Nur die verschlüsselte Antwort läuft über ntfy.sh. Beim Spielen bleibt alles im lokalen Netz.',
     autoOffer:'Mit dem Telefon scannen',autoHelp:'Öffne den Link zum automatischen Koppeln. Die Einladung gilt 2 Minuten.',
     startingAuto:'Einmalige Einladung wird vorbereitet…',sending:'Verbindung zum Computer wird hergestellt…',delivered:'Warte auf die MIDI-Verbindung…',
     expired:'Diese Einladung ist abgelaufen. Erstelle am Computer einen neuen QR-Code.',
@@ -136,8 +161,9 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     if(manual)manual.querySelector('summary').textContent=t('manual');
     get('peer-qr').setAttribute('aria-label',t('qrLabel'));
     video.setAttribute('aria-label',t('scanLabel'));
-    get('peer-qr-caption').textContent=t(ticket?'autoOffer':role==='A'?'answer':'offer');
-    get('peer-qr-help').textContent=t(ticket?'autoHelp':role==='A'?'answerHelp':'offerHelp');
+    const online=code.startsWith('TI1.');
+    get('peer-qr-caption').textContent=t(online?'onlineOffer':ticket?'autoOffer':role==='A'?'answer':'offer');
+    get('peer-qr-help').textContent=t(online || ticket?'autoHelp':role==='A'?'answerHelp':'offerHelp');
     get('peer-invite').hidden=!pendingInvite;
     get('peer-reply').disabled=busy;
     get('peer-scan').disabled=busy || scanning;
@@ -156,12 +182,13 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
   async function read(text,{automatic=false}={}) {
     const generation=++importGeneration;
     try {
-      const signal=await readPairingCode(text);
+      const internet=readInternetTicket(text);
+      const signal=internet || await readPairingCode(text);
       const token=readAutoTicket(text);
       if(token && !signal.startsWith('TM1.O.'))throw new Error('invalid-code');
       if(disposed || generation!==importGeneration)return false;
       stopCamera(false,false);notice('');onOpen();
-      await onRead(signal,{automatic,ticket:token});
+      await onRead(signal,{automatic,ticket:token,internet});
       return true;
     }catch(error) {
       if(!disposed && generation===importGeneration)notice(error?.message==='expired'?'expired':'invalid');
@@ -241,7 +268,8 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
     if(!code){notice('');return;}
     notice('preparing');
     try {
-      const nextLink=await pairingLink(next)+(nextTicket?'&auto='+nextTicket:'');
+      const online=next.startsWith('TI1.');
+      const nextLink=online?internetLink(next):await pairingLink(next)+(nextTicket?'&auto='+nextTicket:'');
       if(disposed || generation!==paintGeneration)return;
       // Draw off-screen: an obsolete asynchronous render must never replace a new QR.
       const canvas=document.createElement('canvas'),geometry=await drawPairingQR(canvas,nextLink);
@@ -250,7 +278,7 @@ export function mountPairingPanel(root,{language=()=> 'en',onRead,onReply,onOpen
       target.getContext('2d').drawImage(canvas,0,0);
       gridModules=geometry.modules+8;
       link=nextLink;get('peer-qr-card').hidden=false;fitQR();notice('');refresh();
-      if(nextTicket)get('peer-qr-card').scrollIntoView({block:'nearest'});
+      if(nextTicket || online)get('peer-qr-card').scrollIntoView({block:'nearest'});
     }catch(error) {
       if(disposed || generation!==paintGeneration)return;
       if(nextTicket){onTooLarge();return;}
